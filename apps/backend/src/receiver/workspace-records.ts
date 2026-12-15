@@ -18,7 +18,7 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { deepFreeze } from '@alpacawork/core';
-import { fieldCatalog, fieldDefSchema, hasRequesterSeat, isSeatContinuation, RESULT_HEAD_LENGTH, resultHead,
+import { fieldCatalog, fieldDefSchema, RESULT_HEAD_LENGTH, resultHead,
   type FieldCatalog, type FieldDef, type ReadRunRecord, type RunId, type RunResultState } from '@alpacawork/contract';
 import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
@@ -39,8 +39,15 @@ import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
 import { recordVersionOf } from './projection-contract.js';
 import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, ProofOwnerIndex, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
-import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf } from './task-tree.js';
-import { historyNames, historyReferrersOf } from './workspace-history-refs.js';
+import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf, subtreeOf } from './task-tree.js';
+import {
+  childrenOf, deliveriesByWakeRequestOf, dependentsOf, dialogueTasksOf, fieldUsersOf, historyReferrersQueryOf,
+  joinedMessagesOf, messageTasksOf, placementWritesToOf, questionsByDestinationOf, returnsByCauseTaskOf,
+  runReferrersOf, schemaUsersOf, sendersToOf, targetsFromAllOf,
+  type RecordQueryPort, type ReverseIndexName as IndexName,
+} from './record-queries.js';
+export { requestIn } from './record-queries.js';
+import { historyNames } from './workspace-history-refs.js';
 import { heldResetPosition, runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
 import { finishRecords, type RecordWork } from './record-work.js';
@@ -130,11 +137,6 @@ export interface WorkspaceObservations {
   /** A config observation is acquired once for load, and only on a config key afterwards. */
   configuration?(): { environment: Environment; settings: Settings };
 }
-type IndexName = 'children' | 'dependents' | 'runsByTask' | 'runsByPlacement' | 'runByRequest' | 'runReferrers'
-  | 'requestsByReceiver' | 'logOwner' | 'placementOwner' | 'returnOwner' | 'closedRequests' | 'returnsByCauseLog'
-  | 'deliveriesByWakeRequest' | 'questionsByDestination' | 'dialogueTasks' | 'joinedMessages' | 'messageTasks'
-  | 'placementWritesTo' | 'placementsByTask' | 'returnCauseLog' | 'historyReferrers' | 'requestOwner' | 'requestsByCaller' | 'schemaUsers' | 'fieldUsers'
-  | 'inputsByAttempt' | 'inputsByInstruction' | 'requesterTasks' | 'runWritesTo' | 'returnsByCauseTask';
 type EdgeRows = {
   kind?: DatabaseChangeKind;
   indexes: readonly IndexName[];
@@ -145,7 +147,7 @@ type EdgeRows = {
 };
 type Relations = Partial<Record<IndexName, RecordsIndex>>;
 type Edge = readonly [IndexName, string, string];
-const empty: readonly string[] = Object.freeze([]);
+const empty: readonly string[] = deepFreeze([]);
 const emptyChanges: ReadonlySet<string> = new Set();
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 /** A read that finds what is already held keeps the held value, so unchanged records stay shared between versions. */
@@ -165,16 +167,6 @@ const asRunId = (id: string) => (id.startsWith('R') ? id : `R${id}`) as RunId;
 const recorded = ({ body: _body, ...request }: StoredRequest): StoredRequestFacts => deepFreeze(request);
 const rowOrder = (a: { submittedAt: string; id: string }, b: { submittedAt: string; id: string }) =>
   a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id);
-/** Immutable Request arrays share their lookup across publications; replacement arrays get a fresh lookup. */
-const requestIndexes = new WeakMap<TaskBundle['requests'], ReadonlyMap<string, TaskBundle['requests'][number]>>();
-export function requestIn(requests: TaskBundle['requests'], id: string): TaskBundle['requests'][number] | undefined {
-  let index = requestIndexes.get(requests);
-  if (!index) {
-    index = new Map(requests.map(request => [request.id, request]));
-    requestIndexes.set(requests, index);
-  }
-  return index.get(id);
-}
 const logMessage = (entry: TaskLog) => entry.actor.kind === 'main' ? entry.actor.message : undefined;
 /** Single Owner of reverse-index source naming: `sourceOf` builds strings for writes, `isSource` matches without allocation. */
 export function sourceOf(a: string, b: string, c?: string): string {
@@ -409,9 +401,6 @@ export function historyBundle(records: RecordsReader, id: TaskId): HistoryBundle
   return records.recordParts(id, historySelection);
 }
 
-const returnParts = new Set<keyof TaskBundle>(['returns']);
-const logParts = new Set<TaskRecordPart>(['taskLog']);
-const requestParts = new Set<keyof TaskBundle>(['requests']);
 const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
@@ -585,19 +574,30 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     return true;
   }
-  private residentValues(index: IndexName, key: string): readonly string[] {
+  residentValues(index: IndexName, key: string): readonly string[] {
     return this.relations[index]?.values(key) ?? empty;
   }
   private values(index: IndexName, key: string): readonly string[] {
     return this.reverseValues(index, key);
   }
+  /**
+   * Returns a record's known owning Task when resident metadata already names it (`null` for coordinator/non-Task),
+   * or `undefined` when the owner may belong to a frozen Task whose identity was released.
+   */
+  private knownRecordOwner(kind: DatabaseChangeKind, key: string): TaskId | null | undefined {
+    if (kind === 'task') return key;
+    if (kind === 'run') return this.runOwner(key as RunId);
+    return this.identities.get(`${kind}:${key}`)?.primary.task;
+  }
+  /** True when the record's owner is known to be resident or non-Task, so no frozen Task can hide an edge for it. */
+  private cannotBeInFrozenTask(kind: DatabaseChangeKind, key: string): boolean {
+    const known = this.knownRecordOwner(kind, key);
+    return known !== undefined && (!known || !this.isFrozen(known));
+  }
   private frozenReverseValues(index: IndexName, key: string, successor: DatabaseWorkspaceRecords): readonly string[] | undefined {
     const { kind, input, retain } = classifyEdge(index);
-    if (!this.frozen.size || !kind || retain) return undefined;
-    const held = this.identities.get(`${kind}:${key}`)?.primary;
-    const known = kind === 'task' ? key : kind === 'run' ? this.runOwner(key as RunId) : held?.task;
-    if (known !== undefined && (!known || !this.isFrozen(known))) return undefined;
-    const id = known ?? successor.rowOwner(kind, key);
+    if (!this.frozen.size || !kind || retain || this.cannotBeInFrozenTask(kind, key)) return undefined;
+    const id = this.knownRecordOwner(kind, key) ?? successor.rowOwner(kind, key);
     if (!id || !this.isFrozen(id) || !successor.isFrozen(id)) return undefined;
     const version = successor.frozen.get(id)!;
     const owned = frozenReadMemo(version, `relations:${id}:${input}`, () => {
@@ -1525,14 +1525,24 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   runtimeRun(id: RunId): RuntimeRunRecord | undefined { return this.runs.get(id)?.record; }
   /** Only coordinator Runs whose activity or failed stdout needs observation; no Task Runs are traversed. */
   coordinatorFileRuns(): Iterable<WatchedRun> { return this.coordinatorFileIndex.values(); }
+  private readonly queryPort: RecordQueryPort = {
+    summary: id => this.summary(id),
+    bundle: id => this.bundle(id),
+    recordParts: (id, selection) => this.recordParts(id, selection),
+    values: (index, key) => this.reverseValues(index, key),
+    residentValues: (index, key) => this.residentValues(index, key),
+    owner: (index, id) => this.reverseOwner(index, id),
+    closingReturnOwner: request => this.closingReturnOwner(request),
+    run: id => this.run(id),
+    runtimeRun: id => this.runtimeRun(id),
+    runByRequest: request => this.runByRequest(request),
+    runOwner: run => this.runOwner(run),
+    frozenHistoryNames: id => this.frozen.get(id)?.historyNames,
+  };
   parent(task: TaskId): TaskId | null { return parentOf(id => this.summary(id), task); }
-  children(task: TaskId): readonly TaskId[] { return this.values('children', task); }
+  children(task: TaskId): readonly TaskId[] { return childrenOf(this.queryPort, task); }
   ancestors(task: TaskId): readonly TaskId[] { return ancestorsOf(id => this.summary(id), task); }
-  *subtree(task: TaskId): Iterable<TaskId> {
-    if (!this.summary(task)) return;
-    const pending = [task], seen = new Set<string>();
-    while (pending.length) { const id = pending.pop()!; if (seen.has(id)) continue; seen.add(id); yield id; pending.push(...this.children(id)); }
-  }
+  subtree(task: TaskId): Iterable<TaskId> { return subtreeOf(id => this.summary(id), id => this.children(id), task); }
   projectOf(task: TaskId): TaskId { return projectOf(id => this.summary(id), task); }
   scopes(task: TaskId): readonly string[] { return scopesOf(id => this.summary(id), this.projectShelf.listed, task); }
   logOwner(log: string): TaskId | undefined { return this.reverseOwner('logOwner', log); }
@@ -1540,7 +1550,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   requestOwner(request: string): TaskId | null { return this.reverseOwner('requestOwner', request) ?? null; }
   placementOwner(placement: string): TaskId | undefined { return this.reverseOwner('placementOwner', placement); }
   returnOwner(id: string): TaskId | undefined { return this.reverseOwner('returnOwner', id); }
-  dependents(task: TaskId): readonly TaskId[] { return this.values('dependents', task); }
+  dependents(task: TaskId): readonly TaskId[] { return dependentsOf(this.queryPort, task); }
   runByRequest(request: string): RunId | undefined {
     // `runByRequest` retains all edges (`retainEdge: true`), so resident lookup is exact and allocation-free.
     return this.residentRunByRequest(request);
@@ -1552,7 +1562,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return (ids as readonly RunId[]).reduce<RunId | undefined>((last, id) =>
       last === undefined || runNumber(id) > runNumber(last) ? id : last, undefined);
   }
-  runReferrers(run: RunId): readonly RunId[] { return this.values('runReferrers', run) as readonly RunId[]; }
+  runReferrers(run: RunId): readonly RunId[] { return runReferrersOf(this.queryPort, run); }
   private readClosingReturnOwner(request: string): TaskId | undefined {
     return this.readAtFrame(db => {
       const row = closingReturnStatement(db).get(request) as { to_task_id?: unknown } | undefined;
@@ -1564,11 +1574,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (this.unassembled.size) return this.readClosingReturnOwner(request);
     const resident = this.residentOwner('closingReturnOwner', request);
     if (resident !== undefined) return resident;
-    if (!this.frozen.size) return undefined;
-    // A request owned by a resident Task or coordinator cannot have its closing return hidden inside a frozen Task:
-    // cross-task `closedRequests` edges have `ownEdges === false` and stay resident in `relations.closedRequests`.
-    const held = this.identities.get(`request:${request}`)?.primary;
-    if (held && (!held.task || !this.isFrozen(held.task))) return undefined;
+    // Cross-task `closedRequests` edges have `ownEdges === false` and stay resident, so only a frozen owner can hide one.
+    if (!this.frozen.size || this.cannotBeInFrozenTask('request', request)) return undefined;
     const owner = frozenReadMemo(successor, `closingReturnOwner:${request}`, () => successor.readClosingReturnOwner(request));
     return owner && this.isFrozen(owner) && successor.isFrozen(owner) ? owner : undefined;
   }
@@ -1577,25 +1584,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   /** The stored identities let a bounded audit remove a missing closing return without scanning other bundles. */
   closingReturnIds(request: string): readonly string[] { return this.values('closedRequests', request); }
-  private request(id: string, reader: RecordsReader = this) {
-    const owner = reader.requestOwner(id), requests = owner ? reader.recordParts(owner, requestParts)?.requests : undefined;
-    return requests ? requestIn(requests, id) : undefined;
-  }
-  private sender(request: StoredRequestFacts | undefined): TaskId | null {
-    if (!request || isSeatContinuation(request.purpose) || !hasRequesterSeat(request)) return null;
-    const run = this.runByRequest(request.id);
-    const caller = run && this.runs.get(run)?.record.caller?.run;
-    return caller ? this.runOwner(caller) : null;
-  }
-  sendersTo(task: TaskId, reader: RecordsReader = this, successor: DatabaseWorkspaceRecords = this): readonly TaskId[] {
-    return unique(this.reverseValues('requestsByReceiver', task, successor).flatMap(id => {
-      const sender = this.sender(this.request(id, reader));
-      return sender && this.closingReturnOwner(id, successor) === undefined ? [sender] : [];
-    }));
-  }
-  targetsFromAll(task: TaskId): readonly TaskId[] {
-    return this.values('requesterTasks', task);
-  }
+  sendersTo(task: TaskId): readonly TaskId[] { return sendersToOf(this.queryPort, task); }
+  targetsFromAll(task: TaskId): readonly TaskId[] { return targetsFromAllOf(this.queryPort, task); }
   sentRequests(task: TaskId): readonly StoredRequestFacts[] { return this.recordParts(task, sentParts)?.unclosedSent ?? []; }
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string> {
     // Request bodies are immutable and never deleted, so resident and frozen Tasks use the same unfenced read.
@@ -1606,44 +1596,17 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (missing !== undefined) throw new Error(`Request ${missing} has no stored body`);
     return bodies;
   }
-  returnsByCauseTask(task: TaskId, otherTasksOnly?: true, successor: DatabaseWorkspaceRecords = this): readonly TaskId[] {
-    // Edges across Tasks are resident. Only the returns to the cause Task itself may need reconstruction.
-    const ids = otherTasksOnly ? this.residentValues('returnsByCauseTask', task) : this.reverseValues('returnsByCauseTask', task, successor);
-    return unique(ids.flatMap(id => {
-      const owner = this.reverseOwner('returnOwner', id, successor);
-      return owner && (!otherTasksOnly || owner !== task) ? [owner] : [];
-    }));
-  }
-  deliveriesByWakeRequest(request: string): readonly string[] { return this.values('deliveriesByWakeRequest', request); }
-  questionsByDestination(task: TaskId): readonly TaskId[] { return this.values('questionsByDestination', task); }
-  dialogueTasks(request: string): readonly TaskId[] { return this.values('dialogueTasks', request); }
-  joinedMessages(run: RunId, successor: DatabaseWorkspaceRecords = this): readonly string[] {
-    const trial = this.runs.get(run)?.record;
-    if (trial?.role !== 'coordinator' || trial.attempt === undefined) return this.reverseValues('joinedMessages', run, successor);
-    return unique(this.residentValues('runByRequest', trial.requestId).filter(id => runNumber(id as RunId) <= runNumber(run))
-      .flatMap(id => this.reverseValues('joinedMessages', id, successor)));
-  }
-  messageTasks(message: string): readonly TaskId[] { return this.values('messageTasks', message); }
-  placementWritesTo(placement: string): readonly TaskId[] {
-    return this.values('placementWritesTo', placement).filter(task => task !== this.placementOwner(placement));
-  }
-  historyReferrers(task: TaskId, reader: RecordsReader = this, successor: DatabaseWorkspaceRecords = this): readonly TaskId[] {
-    const own = this.reverseValues('historyReferrers', task, successor);
-    const authors = this.residentValues('placementsByTask', task)
-      .flatMap(placement => this.residentValues('placementWritesTo', placement));
-    const caused = this.reverseValues('returnsByCauseTask', task, successor)
-      .flatMap(id => { const owner = this.reverseOwner('returnOwner', id, successor); return owner ? reader.recordParts(owner, returnParts)?.returns.filter(value => value.id === id) ?? [] : []; });
-    return historyReferrersOf(reader, task, [...own, ...authors], id => {
-      const frozen = this.frozen.get(id);
-      if (frozen) return frozen.historyNames;
-      const bundle = reader.bundle(id);
-      return bundle && historyNames(reader, bundle);
-    }, caused, run => this.reverseValues('runWritesTo', run, successor),
-    id => reader.recordParts(id, logParts)?.task.meta.log ?? []);
-  }
+  returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[] { return returnsByCauseTaskOf(this.queryPort, task, otherTasksOnly); }
+  deliveriesByWakeRequest(request: string): readonly string[] { return deliveriesByWakeRequestOf(this.queryPort, request); }
+  questionsByDestination(task: TaskId): readonly TaskId[] { return questionsByDestinationOf(this.queryPort, task); }
+  dialogueTasks(request: string): readonly TaskId[] { return dialogueTasksOf(this.queryPort, request); }
+  joinedMessages(run: RunId): readonly string[] { return joinedMessagesOf(this.queryPort, run); }
+  messageTasks(message: string): readonly TaskId[] { return messageTasksOf(this.queryPort, message); }
+  placementWritesTo(placement: string): readonly TaskId[] { return placementWritesToOf(this.queryPort, placement); }
+  historyReferrers(task: TaskId): readonly TaskId[] { return historyReferrersQueryOf(this.queryPort, task); }
   returnCauseLog(id: string): string | undefined { return this.residentValues('returnCauseLog', id)[0]; }
-  schemaUsers(project: TaskId): readonly TaskId[] { return this.values('schemaUsers', project); }
-  fieldUsers(field: string): readonly TaskId[] { return this.values('fieldUsers', field); }
+  schemaUsers(project: TaskId): readonly TaskId[] { return schemaUsersOf(this.queryPort, project); }
+  fieldUsers(field: string): readonly TaskId[] { return fieldUsersOf(this.queryPort, field); }
   inputsByAttempt(attempt: string): readonly string[] { return this.values('inputsByAttempt', attempt); }
   inputsByInstruction(run: RunId): readonly string[] { return this.values('inputsByInstruction', run); }
   fileOwner(folder: string): TaskId | undefined {

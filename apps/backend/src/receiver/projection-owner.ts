@@ -56,11 +56,12 @@ type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; 
   readonly values: RecordsMap<TaskDerived>; readonly proofs: RecordsMap<TaskProof>; readonly rebuiltProofs: Map<string, TaskProof>; readonly clearedC9Marks: Set<string>;
   readonly liveTurns: RecordsMap<HeldTurnStart>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
   readonly lastFrozen: RecordsMap<FrozenTaskRecords>; readonly failedTasks: ReadonlyMap<string, TaskFailure>; readonly notices: RecordsMap<Map<string, HeldNotice>>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
+type ReadableHeldFrame = Omit<HeldFrame, 'records'> & { readonly records: DatabaseWorkspaceRecords | DerivationReader };
 /** A Task can still have a listed row when its last successful records cannot be read. */
 export function hasPublishedTaskRecords(frame: PublishedFrame, id: string): boolean {
   if (!('good' in frame)) return frame.projectedSummary(id) !== undefined;
-  const held = frame as HeldFrame;
-  return held.good.has(id) || held.records.frozenVersion(id) !== undefined;
+  const held = frame as ReadableHeldFrame;
+  return held.good.has(id) || held.records.isFrozen(id);
 }
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
 const failureErrors = (failures: ReadonlyMap<string, TaskFailure>) => [...failures].map(([id, failure]) => [id, failure.error]);
@@ -154,7 +155,8 @@ export class ProjectionOwner {
     if (!frame.failedTasks.size) return frame;
     let readable = this.readFrames.get(frame);
     if (!readable) {
-      readable = { ...frame, records: new DerivationReader(frame.records, id => frame.good.get(id), id => frame.lastFrozen.get(id)) };
+      const wrapped: ReadableHeldFrame = { ...frame, records: new DerivationReader(frame.records, id => frame.good.get(id), id => frame.lastFrozen.get(id)) };
+      readable = wrapped;
       this.readFrames.set(frame, readable);
     }
     return readable;
@@ -425,6 +427,10 @@ export class ProjectionOwner {
     const changedOwners = new Set(change?.owners);
     const evaluating = new Set<string>();
     const evaluateTasks = new Set([...changedOwners, ...repairing.keys(), ...retrying]);
+    const readableOf = (records: DatabaseWorkspaceRecords) => new DerivationReader(records,
+      task => good.get(task),
+      task => lastFrozen.get(task),
+      task => { if (evaluateTasks.has(task)) deriveAt(records, task); });
     const deriveFrom = (records: DatabaseWorkspaceRecords, recorder?: ProofRecorder) => new DerivationReader(records,
       task => evaluating.has(task) ? undefined : good.get(task),
       task => evaluating.has(task) ? undefined : lastFrozen.get(task),
@@ -452,7 +458,7 @@ export class ProjectionOwner {
       }
       evaluating.add(id);
       try {
-        const recorder = new ProofRecorder();
+        const recorder = new ProofRecorder(id);
         const evaluate = () => {
           if (!records.summary(id)) return undefined;
           const inputs = deriveFrom(records, recorder);
@@ -478,24 +484,17 @@ export class ProjectionOwner {
       derived.set(id, value);
       return value;
     };
-    const keepSuccess = (records: DatabaseWorkspaceRecords, id: string, value: TaskDerived | undefined) => {
+    const keepSuccess = (records: DatabaseWorkspaceRecords, id: string, value: TaskDerived | undefined, baseReader?: DerivationReader) => {
       if (!value || retain?.has(id)) return value;
       if (!records.isFrozen(id)) {
         let recorder = collectors.get(id);
         if (!records.freezeTask(id, () => {
           if (!recorder) {
-            recorder = new ProofRecorder();
+            recorder = new ProofRecorder(id);
             const prior = before?.rebuiltProofs.get(id) ?? before?.proofs.get(id);
             if (prior) recorder.seedFrom(prior);
           }
-          return new DerivationReader(
-            records,
-            task => good.get(task),
-            task => lastFrozen.get(task),
-            task => { if (evaluateTasks.has(task)) deriveAt(records, task); },
-            undefined,
-            recorder,
-          );
+          return (baseReader ?? readableOf(records)).recordingInto(recorder);
         })) return value;
         if (recorder) collectors.set(id, recorder);
       }
@@ -520,8 +519,7 @@ export class ProjectionOwner {
     const derive = (id: string) => deriveAt(records, id);
     // Related bundles outside the changed owners retain their existing successful facts. Merely looking up a parent
     // or a history reference must not recursively derive the reference graph; only affected Tasks join this set.
-    const readable = new DerivationReader(records, id => good.get(id), id => lastFrozen.get(id),
-      id => { if (evaluateTasks.has(id)) derive(id); });
+    const readable = readableOf(records);
     const previous = before && new DerivationReader(before.records, id => before.good.get(id), id => before.lastFrozen.get(id), undefined, records);
     const rows = {
       before: (id: string) => before?.values.get(id),
@@ -588,7 +586,7 @@ export class ProjectionOwner {
         notices = holding?.size ? notices.set(id, holding) : notices.delete(id);
       }
       structural = structural.delete(id);
-      if (!full || before && !runRecordsAvailable(records)) value = keepSuccess(records, id, value);
+      if (!full || before && !runRecordsAvailable(records)) value = keepSuccess(records, id, value, readable);
       values = value ? values.set(id, deepFreeze(value)) : values.delete(id);
       changes.set(id, { before: before?.projectedSummary(id)?.contribution ?? before?.structural.get(id), after: value?.contribution });
       if (value) facts.set(id, aggregateFactsOf(readable, id));
@@ -598,7 +596,7 @@ export class ProjectionOwner {
       // A retry may need a resident copy for one read. The next publication applies the ordinary freeze
       // decision even if that Task had no writes of its own. Residency alone does not change any resource.
       if (effects.tasks.has(id) || taskFailures.has(id)) continue;
-      const value = values.get(id), kept = keepSuccess(records, id, value);
+      const value = values.get(id), kept = keepSuccess(records, id, value, readable);
       if (kept && kept !== value) values = values.set(id, deepFreeze(kept));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
@@ -652,7 +650,7 @@ export class ProjectionOwner {
     let proofs = full ? new RecordsMap<TaskProof>() : applyRebuiltProofs(before!.proofs, before!.rebuiltProofs);
     for (const [id, collector] of collectors) {
       if (failed.has(id) || taskFailures.has(id) || !values.has(id)) continue;
-      proofs = proofs.set(id, collector.finalize(records, id, values.get(id)));
+      proofs = proofs.set(id, collector.finalize(records, values.get(id)));
     }
     for (const id of [...effects.tasks.keys(), ...failed, ...taskFailures.keys()]) {
       if (failed.has(id) || taskFailures.has(id) || !values.has(id)) proofs = proofs.delete(id);

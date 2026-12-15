@@ -2,7 +2,7 @@ import { dirname, isAbsolute, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { z } from 'zod';
-import { platform, redactSecrets } from '@alpacawork/core';
+import { deepFreeze, platform, redactSecrets } from '@alpacawork/core';
 import {
   automationOperations, automationRunResultSchema, automationTriggerResultSchema,
   type AutomationOperation,
@@ -70,8 +70,8 @@ function buildContext(
     if (!group || !method) throw new Error(`Automation operations must use group.method form: ${operation}`);
     (groups[group] ??= {})[method] = call;
   }
-  for (const [group, groupMembers] of Object.entries(groups)) members[group] = Object.freeze(groupMembers);
-  return Object.freeze(members);
+  for (const [group, groupMembers] of Object.entries(groups)) members[group] = groupMembers;
+  return deepFreeze(members);
 }
 
 type BundleWorkerInput = { launch: BundleLaunch; programStarted: Int32Array };

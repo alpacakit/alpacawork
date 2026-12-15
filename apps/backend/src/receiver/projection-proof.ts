@@ -13,28 +13,40 @@ import type { StoredRequestFacts } from '@alpacawork/runs';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { seatSettings } from '../control/wake.js';
 import {
-  PROOF_OWNER_INDEXES, PROOF_PART_NAMES, TASK_SUMMARY_FIELDS, recordVersionOf,
-  type CoordinatorRunFact, type ProjectedTaskSummary, type ProofOwnerIndex, type ProofOwnerInputs, type ProofPartName,
-  type ProofTaskInputs, type RecordsReader, type TaskBundle, type TaskDerived, type TaskId, type TaskProof,
-  type TaskRecordPart, type TaskRecordParts, type TaskSummary, type TaskSummaryFacts,
+  PROOF_PART_NAMES, TASK_SUMMARY_FIELDS, recordVersionOf,
+  type CoordinatorRunFact, type KeyedValues, type ProjectedTaskSummary, type ProofOwnerEntry, type ProofOwnerIndex,
+  type ProofPartName, type ProofTaskEntry, type RecordsReader, type TaskBundle, type TaskDerived, type TaskId,
+  type TaskProof, type TaskRecordPart, type TaskRecordParts, type TaskSummary, type TaskSummaryFacts,
 } from './projection-contract.js';
-import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf } from './task-tree.js';
+import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf, subtreeOf } from './task-tree.js';
+import {
+  childrenOf, deliveriesByWakeRequestOf, dependentsOf, dialogueTasksOf, fieldUsersOf, historyReferrersQueryOf,
+  joinedMessagesOf, messageTasksOf, placementWritesToOf, questionsByDestinationOf, returnsByCauseTaskOf,
+  runReferrersOf, schemaUsersOf, sendersToOf, targetsFromAllOf,
+  type RecordQueryPort, type ReverseIndexName, type ReverseOwnerIndexName,
+} from './record-queries.js';
 import { heldTaskFact, type DatabaseWorkspaceRecords, type FrozenTaskRecords, type HeldTaskRecords } from './workspace-records.js';
 
 export type { ProofOwnerIndex, ProofPartName, TaskProof } from './projection-contract.js';
 
 export type ProofVerdict = 'ok' | 'held-mismatch' | 'input-mismatch';
 
-// Compile-time exhaustiveness checks: bitmasks require exact alignment between the tuples and the contract unions.
+// Compile-time checks: bitmasks require exact alignment with contract unions and fit in 31 signed bit positions.
 type AssertNever<T extends never> = T;
+type BitCount31 = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
+  | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31;
+type AssertFitsBitmask<N extends BitCount31> = N;
 export type _CheckProofPartExhaustive = AssertNever<
   Exclude<ProofPartName, (typeof PROOF_PART_NAMES)[number]> | Exclude<(typeof PROOF_PART_NAMES)[number], ProofPartName>
 >;
 export type _CheckSummaryFieldExhaustive = AssertNever<
   Exclude<keyof TaskSummary, (typeof TASK_SUMMARY_FIELDS)[number]> | Exclude<(typeof TASK_SUMMARY_FIELDS)[number], keyof TaskSummary>
 >;
+export type _CheckProofPartBitCount = AssertFitsBitmask<(typeof PROOF_PART_NAMES)['length']>;
+export type _CheckSummaryFieldBitCount = AssertFitsBitmask<(typeof TASK_SUMMARY_FIELDS)['length']>;
 
 const EMPTY: readonly never[] = deepFreeze([]);
+const EMPTY_KEYED: KeyedValues<never, never> = deepFreeze({ keys: [], values: [] });
 
 const PART_BIT: Record<ProofPartName, number> = Object.assign(
   Object.create(null) as Record<ProofPartName, number>,
@@ -44,11 +56,6 @@ const PART_BIT: Record<ProofPartName, number> = Object.assign(
 const SUMMARY_FIELD_BIT: Record<keyof TaskSummary, number> = Object.assign(
   Object.create(null) as Record<keyof TaskSummary, number>,
   Object.fromEntries(TASK_SUMMARY_FIELDS.map((name, index) => [name, index])),
-);
-
-const OWNER_INDEX_SLOT: Record<ProofOwnerIndex, number> = Object.assign(
-  Object.create(null) as Record<ProofOwnerIndex, number>,
-  Object.fromEntries(PROOF_OWNER_INDEXES.map((name, index) => [name, index])),
 );
 
 const SCHEMA_PART_MASK = 1 << PART_BIT.schema;
@@ -131,13 +138,53 @@ function buildFieldTags(
   return tags;
 }
 
+/**
+ * Single Owner of proof input merging: preserves every prior key's tag verbatim, combines overlapping keys only when
+ * `combine` adds newly observed sub-inputs, appends newly observed keys, and returns `prior` by reference when unchanged.
+ * An absent prior is merged against `EMPTY_KEYED` through the same path.
+ */
+function mergeKeyed<K, R, V>(
+  prior: KeyedValues<K, V> | undefined,
+  recorded: ReadonlyMap<K, R> | undefined,
+  resolve: (key: K, value: R) => V,
+  combine?: (priorValue: V, key: K, value: R) => V,
+): KeyedValues<K, V> {
+  if (!recorded?.size) return prior ?? EMPTY_KEYED;
+  const base = prior ?? (EMPTY_KEYED as KeyedValues<K, V>);
+  let changed = false;
+  const keys: K[] = [];
+  const values: V[] = [];
+  const seen = new Set<K>();
+  for (let i = 0; i < base.keys.length; i++) {
+    const key = base.keys[i]!;
+    const priorValue = base.values[i]!;
+    seen.add(key);
+    keys.push(key);
+    if (combine && recorded.has(key)) {
+      const nextValue = combine(priorValue, key, recorded.get(key)!);
+      if (nextValue !== priorValue) changed = true;
+      values.push(nextValue);
+    } else {
+      values.push(priorValue);
+    }
+  }
+  for (const [key, rec] of recorded) {
+    if (seen.has(key)) continue;
+    changed = true;
+    keys.push(key);
+    values.push(resolve(key, rec));
+  }
+  if (!changed && prior) return prior;
+  return keys.length ? { keys, values } : EMPTY_KEYED;
+}
+
 /** Compact recorder of `DerivationReader` inputs; `seedFrom` holds a reference to the prior proof and merges in `finalize`. */
 export class ProofRecorder {
   private prior?: TaskProof;
   private tasks?: Map<TaskId, { partMask: number; fieldMask: number }>;
-  private runs?: Set<RunId>;
+  private runs?: Map<RunId, true>;
   private runByRequest?: Map<string, RunId | undefined>;
-  private owners?: (Map<string, TaskId | undefined> | undefined)[];
+  private owners?: Map<ProofOwnerIndex, Map<string, TaskId | undefined>>;
   private settings = false;
   private summaryProxies?: WeakMap<TaskSummary, TaskSummary>;
 
@@ -153,20 +200,24 @@ export class ProofRecorder {
     },
   };
 
+  constructor(private readonly selfId: TaskId) {}
+
   seedFrom(proof: TaskProof): void {
     this.prior = proof;
   }
 
   addPartMask(task: TaskId, mask: number): void {
-    if (mask === 0) return;
+    // The Task's own non-schema records are guarded by `heldRecords` so freezing `selfId` keeps one consistent token.
+    const effective = task === this.selfId ? (mask & SCHEMA_PART_MASK) : mask;
+    if (effective === 0) return;
     let map = this.tasks;
     if (!map) this.tasks = map = new Map();
     let entry = map.get(task);
     if (!entry) {
-      entry = { partMask: mask, fieldMask: 0 };
+      entry = { partMask: effective, fieldMask: 0 };
       map.set(task, entry);
     } else {
-      entry.partMask |= mask;
+      entry.partMask |= effective;
     }
   }
 
@@ -177,6 +228,7 @@ export class ProofRecorder {
   }
 
   addSummaryFieldBit(task: TaskId, bit: number): void {
+    if (task === this.selfId) return;
     const mask = 1 << bit;
     let map = this.tasks;
     if (!map) this.tasks = map = new Map();
@@ -190,6 +242,7 @@ export class ProofRecorder {
   }
 
   trackSummary(task: TaskId, summary: TaskSummary | undefined): TaskSummary | undefined {
+    if (task === this.selfId) return summary;
     this.addSummaryFieldBit(task, SUMMARY_ID_BIT);
     if (!summary) return summary;
     let proxies = this.summaryProxies;
@@ -203,9 +256,9 @@ export class ProofRecorder {
   }
 
   addRun(run: RunId): void {
-    let set = this.runs;
-    if (!set) this.runs = set = new Set();
-    set.add(run);
+    let map = this.runs;
+    if (!map) this.runs = map = new Map();
+    map.set(run, true);
   }
 
   addRunByRequest(request: string, run: RunId | undefined): void {
@@ -215,11 +268,10 @@ export class ProofRecorder {
   }
 
   addOwner(index: ProofOwnerIndex, id: string, owner: TaskId | undefined): void {
-    const slot = OWNER_INDEX_SLOT[index];
-    let buckets = this.owners;
-    if (!buckets) this.owners = buckets = new Array<Map<string, TaskId | undefined> | undefined>(PROOF_OWNER_INDEXES.length);
-    let map = buckets[slot];
-    if (!map) buckets[slot] = map = new Map();
+    let groups = this.owners;
+    if (!groups) this.owners = groups = new Map();
+    let map = groups.get(index);
+    if (!map) groups.set(index, map = new Map());
     map.set(id, owner);
   }
 
@@ -227,215 +279,59 @@ export class ProofRecorder {
     this.settings = true;
   }
 
-  private finalizeTasks(records: DatabaseWorkspaceRecords, selfId: TaskId): readonly ProofTaskInputs[] {
-    const priorTasks = this.prior?.tasks;
-    const recorded = this.tasks;
-    if (!recorded?.size) return priorTasks ?? EMPTY;
-
-    if (!priorTasks?.length) {
-      const out: ProofTaskInputs[] = [];
-      for (const [task, entry] of recorded) {
-        // The Task's own non-schema records are guarded by `heldRecords` so freezing `selfId` keeps one consistent token.
-        const partMask = task === selfId ? (entry.partMask & SCHEMA_PART_MASK) : entry.partMask;
-        const fieldMask = task === selfId ? 0 : entry.fieldMask;
-        if (partMask === 0 && fieldMask === 0) continue;
-        out.push({
-          task,
+  finalize(records: DatabaseWorkspaceRecords, heldDerived: TaskDerived | ProjectedTaskSummary | undefined): TaskProof {
+    const tasks = mergeKeyed<TaskId, { partMask: number; fieldMask: number }, ProofTaskEntry>(
+      this.prior?.tasks,
+      this.tasks,
+      (task, entry) => ({
+        partMask: entry.partMask,
+        partTags: buildPartTags(records, task, entry.partMask, 0, EMPTY),
+        fieldMask: entry.fieldMask,
+        fieldTags: buildFieldTags(records, task, entry.fieldMask, 0, EMPTY),
+      }),
+      (priorEntry, task, rec) => {
+        const partMask = priorEntry.partMask | rec.partMask;
+        const fieldMask = priorEntry.fieldMask | rec.fieldMask;
+        if (partMask === priorEntry.partMask && fieldMask === priorEntry.fieldMask) return priorEntry;
+        return {
           partMask,
-          partTags: buildPartTags(records, task, partMask, 0, EMPTY),
+          partTags: buildPartTags(records, task, partMask, priorEntry.partMask, priorEntry.partTags),
           fieldMask,
-          fieldTags: buildFieldTags(records, task, fieldMask, 0, EMPTY),
-        });
-      }
-      return out.length ? out : EMPTY;
-    }
-
-    // Merge prior and newly recorded task entries; prior bits always retain their prior tags.
-    let changed = false;
-    const merged: ProofTaskInputs[] = [];
-    const seen = new Set<TaskId>();
-    for (let i = 0; i < priorTasks.length; i++) {
-      const priorEntry = priorTasks[i]!;
-      const task = priorEntry.task;
-      seen.add(task);
-      const rec = recorded.get(task);
-      if (!rec) {
-        merged.push(priorEntry);
-        continue;
-      }
-      const addPartMask = task === selfId ? (rec.partMask & SCHEMA_PART_MASK) : rec.partMask;
-      const addFieldMask = task === selfId ? 0 : rec.fieldMask;
-      const partMask = priorEntry.partMask | addPartMask;
-      const fieldMask = priorEntry.fieldMask | addFieldMask;
-      if (partMask === priorEntry.partMask && fieldMask === priorEntry.fieldMask) {
-        merged.push(priorEntry);
-        continue;
-      }
-      changed = true;
-      merged.push({
-        task,
-        partMask,
-        partTags: buildPartTags(records, task, partMask, priorEntry.partMask, priorEntry.partTags),
-        fieldMask,
-        fieldTags: buildFieldTags(records, task, fieldMask, priorEntry.fieldMask, priorEntry.fieldTags),
-      });
-    }
-    for (const [task, entry] of recorded) {
-      if (seen.has(task)) continue;
-      const partMask = task === selfId ? (entry.partMask & SCHEMA_PART_MASK) : entry.partMask;
-      const fieldMask = task === selfId ? 0 : entry.fieldMask;
-      if (partMask === 0 && fieldMask === 0) continue;
-      changed = true;
-      merged.push({
-        task,
-        partMask,
-        partTags: buildPartTags(records, task, partMask, 0, EMPTY),
-        fieldMask,
-        fieldTags: buildFieldTags(records, task, fieldMask, 0, EMPTY),
-      });
-    }
-    return changed ? merged : priorTasks;
-  }
-
-  private finalizeRuns(records: DatabaseWorkspaceRecords): { readonly runIds: readonly RunId[]; readonly runTags: readonly (object | undefined)[] } {
-    const prior = this.prior;
-    const recorded = this.runs;
-    if (!recorded?.size) return { runIds: prior?.runIds ?? EMPTY, runTags: prior?.runTags ?? EMPTY };
-    if (!prior?.runIds.length) {
-      const runIds: RunId[] = [];
-      const runTags: (object | undefined)[] = [];
-      for (const run of recorded) {
-        runIds.push(run);
-        runTags.push(records.runTag(run));
-      }
-      return { runIds, runTags };
-    }
-    const existing = new Set(prior.runIds);
-    let addedIds: RunId[] | undefined;
-    let addedTags: (object | undefined)[] | undefined;
-    for (const run of recorded) {
-      if (existing.has(run)) continue;
-      if (!addedIds) {
-        addedIds = [...prior.runIds];
-        addedTags = [...prior.runTags];
-      }
-      addedIds.push(run);
-      addedTags!.push(records.runTag(run));
-    }
-    return addedIds ? { runIds: addedIds, runTags: addedTags! } : { runIds: prior.runIds, runTags: prior.runTags };
-  }
-
-  private finalizeRunByRequest(records: DatabaseWorkspaceRecords): { readonly requestIds: readonly string[]; readonly requestRuns: readonly (RunId | undefined)[] } {
-    const prior = this.prior;
-    const recorded = this.runByRequest;
-    if (!recorded?.size) return { requestIds: prior?.requestIds ?? EMPTY, requestRuns: prior?.requestRuns ?? EMPTY };
-    if (!prior?.requestIds.length) {
-      const requestIds: string[] = [];
-      const requestRuns: (RunId | undefined)[] = [];
-      for (const [request, run] of recorded) {
-        requestIds.push(request);
-        requestRuns.push(records.residentRunByRequest(request) ?? run);
-      }
-      return { requestIds, requestRuns };
-    }
-    const existing = new Set(prior.requestIds);
-    let addedIds: string[] | undefined;
-    let addedRuns: (RunId | undefined)[] | undefined;
-    for (const [request, run] of recorded) {
-      if (existing.has(request)) continue;
-      if (!addedIds) {
-        addedIds = [...prior.requestIds];
-        addedRuns = [...prior.requestRuns];
-      }
-      addedIds.push(request);
-      addedRuns!.push(records.residentRunByRequest(request) ?? run);
-    }
-    return addedIds ? { requestIds: addedIds, requestRuns: addedRuns! } : { requestIds: prior.requestIds, requestRuns: prior.requestRuns };
-  }
-
-  private finalizeOwners(records: DatabaseWorkspaceRecords): readonly ProofOwnerInputs[] {
-    const priorOwners = this.prior?.owners;
-    const buckets = this.owners;
-    if (!buckets) return priorOwners ?? EMPTY;
-
-    const priorBySlot = new Array<ProofOwnerInputs | undefined>(PROOF_OWNER_INDEXES.length);
-    if (priorOwners) {
-      for (let i = 0; i < priorOwners.length; i++) {
-        const group = priorOwners[i]!;
-        priorBySlot[OWNER_INDEX_SLOT[group.index]] = group;
-      }
-    }
-
-    let changed = false;
-    const out: ProofOwnerInputs[] = [];
-    for (let slot = 0; slot < PROOF_OWNER_INDEXES.length; slot++) {
-      const priorGroup = priorBySlot[slot];
-      const recorded = buckets[slot];
-      if (!recorded?.size) {
-        if (priorGroup) out.push(priorGroup);
-        continue;
-      }
-      if (!priorGroup) {
-        changed = true;
-        const ids: string[] = [];
-        const owners: (TaskId | undefined)[] = [];
-        const frozenTags: (object | undefined)[] = [];
-        for (const [id, owner] of recorded) {
-          ids.push(id);
-          owners.push(owner);
-          frozenTags.push(owner && records.isFrozen(owner) ? records.heldRecordTag(owner) : undefined);
-        }
-        out.push({ index: PROOF_OWNER_INDEXES[slot]!, ids, owners, frozenTags });
-        continue;
-      }
-      const existing = new Set(priorGroup.ids);
-      let ids: string[] | undefined;
-      let owners: (TaskId | undefined)[] | undefined;
-      let frozenTags: (object | undefined)[] | undefined;
-      for (const [id, owner] of recorded) {
-        if (existing.has(id)) continue;
-        if (!ids) {
-          ids = [...priorGroup.ids];
-          owners = [...priorGroup.owners];
-          frozenTags = [...priorGroup.frozenTags];
-        }
-        ids.push(id);
-        owners!.push(owner);
-        frozenTags!.push(owner && records.isFrozen(owner) ? records.heldRecordTag(owner) : undefined);
-      }
-      if (ids) {
-        changed = true;
-        out.push({ index: priorGroup.index, ids, owners: owners!, frozenTags: frozenTags! });
-      } else {
-        out.push(priorGroup);
-      }
-    }
-    if (!changed && priorOwners) return priorOwners;
-    return out.length ? out : EMPTY;
-  }
-
-  finalize(records: DatabaseWorkspaceRecords, id: TaskId, heldDerived: TaskDerived | ProjectedTaskSummary | undefined): TaskProof {
-    const tasks = this.finalizeTasks(records, id);
-    const { runIds, runTags } = this.finalizeRuns(records);
-    const { requestIds, requestRuns } = this.finalizeRunByRequest(records);
-    const owners = this.finalizeOwners(records);
+          fieldTags: buildFieldTags(records, task, fieldMask, priorEntry.fieldMask, priorEntry.fieldTags),
+        };
+      },
+    );
+    const runs = mergeKeyed(this.prior?.runs, this.runs, run => records.runTag(run));
+    const runByRequest = mergeKeyed(
+      this.prior?.runByRequest,
+      this.runByRequest,
+      (request, run) => records.residentRunByRequest(request) ?? run,
+    );
+    const ownerEntry = (_id: string, owner: TaskId | undefined): ProofOwnerEntry => ({
+      owner,
+      frozenTag: owner && records.isFrozen(owner) ? records.heldRecordTag(owner) : undefined,
+    });
+    const owners = mergeKeyed(
+      this.prior?.owners,
+      this.owners,
+      (_index, group) => mergeKeyed(undefined, group, ownerEntry),
+      (priorGroup, _index, group) => mergeKeyed(priorGroup, group, ownerEntry),
+    );
     const hasSettings = (this.prior?.hasSettings ?? false) || this.settings;
     const settingsTag = this.prior?.hasSettings
       ? this.prior.settingsTag
       : this.settings ? records.settingsTag() : undefined;
     return deepFreeze({
       tasks,
-      runIds,
-      runTags,
-      requestIds,
-      requestRuns,
+      runs,
+      runByRequest,
       owners,
       hasSettings,
       settingsTag,
       runErrors: this.prior ? this.prior.runErrors : records.runErrorsTag(),
       shelf: this.prior ? this.prior.shelf : records.shelfTag(),
       heldDerived: recordVersionOf(heldDerived),
-      heldRecords: records.heldRecordTag(id),
+      heldRecords: records.heldRecordTag(this.selfId),
     });
   }
 }
@@ -447,6 +343,20 @@ export class ProofRecorder {
 export class DerivationReader implements RecordsReader {
   private readonly readSummary = (task: TaskId) => this.summary(task);
   private readonly readSchemaPart = (project: TaskId) => this.schemaPart(project);
+  private readonly queryPort: RecordQueryPort = {
+    summary: id => this.rawSummary(id),
+    bundle: id => this.readBundle(id),
+    recordParts: (id, selection) => this.readRecordParts(id, selection),
+    values: (index, key) => this.reverseValues(index, key),
+    residentValues: (index, key) => this.records.residentValues(index, key),
+    owner: (index, id) => this.reverseOwner(index, id),
+    closingReturnOwner: request => this.records.closingReturnOwner(request, this.activeSuccessor()),
+    run: id => this.readRun(id),
+    runtimeRun: id => this.records.runtimeRun(id),
+    runByRequest: request => this.records.runByRequest(request),
+    runOwner: run => this.records.runOwner(run),
+    frozenHistoryNames: id => this.records.frozenBefore(id)?.historyNames,
+  };
 
   constructor(
     private readonly records: DatabaseWorkspaceRecords,
@@ -459,6 +369,13 @@ export class DerivationReader implements RecordsReader {
 
   get pv(): ProjectionVersion { return this.records.pv; }
 
+  isFrozen(task: TaskId): boolean { return this.records.isFrozen(task); }
+
+  /** Return a sibling reader sharing this resolution configuration and recording into `recorder`. */
+  recordingInto(recorder: ProofRecorder): DerivationReader {
+    return new DerivationReader(this.records, this.successful, this.lastFrozen, this.evaluate, this.successor, recorder);
+  }
+
   private activeSuccessor(): DatabaseWorkspaceRecords | undefined {
     return this.successor && this.records.frozenCount() ? this.successor : undefined;
   }
@@ -466,6 +383,14 @@ export class DerivationReader implements RecordsReader {
   private rawSummary(id: TaskId): TaskSummary | undefined {
     this.evaluate?.(id);
     return this.lastFrozen?.(id)?.summary ?? this.successful?.(id)?.summary ?? this.records.summary(id);
+  }
+
+  private readBundle(id: TaskId): TaskBundle | undefined {
+    this.evaluate?.(id);
+    if (this.successor && this.records.isFrozen(id)) {
+      return this.successor.isFrozen(id) ? this.successor.bundle(id) : undefined;
+    }
+    return this.successful?.(id)?.bundle ?? this.records.bundle(id);
   }
 
   private readRecordParts<K extends TaskRecordPart>(id: TaskId, selection: ReadonlySet<K>): TaskRecordParts<K> | undefined {
@@ -476,31 +401,36 @@ export class DerivationReader implements RecordsReader {
     return this.successful?.(id)?.bundle ?? this.records.recordParts(id, selection);
   }
 
-  private reverseValues(index: Parameters<DatabaseWorkspaceRecords['reverseValues']>[0], key: string): readonly string[] {
+  private readRun(id: RunId): ReadRunRecord | undefined {
+    const owner = this.records.runOwner(id);
+    if (!owner) return this.records.run(id);
+    this.evaluate?.(owner);
+    const previous = this.successful?.(owner);
+    if (!previous || previous === this.records.residentTaskRecords(owner)) return this.records.run(id);
+    const { bundle } = previous;
+    let runs = retainedRuns.get(bundle.runs);
+    if (!runs) {
+      runs = new Map(bundle.runs.map(run => [run.id, run]));
+      retainedRuns.set(bundle.runs, runs);
+    }
+    return runs.get(id);
+  }
+
+  private reverseValues(index: ReverseIndexName, key: string): readonly string[] {
     const successor = this.activeSuccessor();
     return successor ? this.records.reverseValues(index, key, successor) : this.records.reverseValues(index, key);
   }
 
-  private reverseOwner(index: Parameters<DatabaseWorkspaceRecords['reverseOwner']>[0], id: string): TaskId | undefined {
+  private reverseOwner(index: ReverseOwnerIndexName, id: string): TaskId | undefined {
     const successor = this.activeSuccessor();
     return successor ? this.records.reverseOwner(index, id, successor) : this.records.reverseOwner(index, id);
-  }
-
-  private untracked(): RecordsReader {
-    return this.recorder
-      ? new DerivationReader(this.records, this.successful, this.lastFrozen, this.evaluate, this.successor)
-      : this;
   }
 
   // Recorded inputs
 
   bundle(task: TaskId): TaskBundle | undefined {
     this.recorder?.addPartMask(task, BUNDLE_PART_MASK);
-    this.evaluate?.(task);
-    if (this.successor && this.records.isFrozen(task)) {
-      return this.successor.isFrozen(task) ? this.successor.bundle(task) : undefined;
-    }
-    return this.successful?.(task)?.bundle ?? this.records.bundle(task);
+    return this.readBundle(task);
   }
 
   recordParts<K extends TaskRecordPart>(task: TaskId, selection: ReadonlySet<K>): TaskRecordParts<K> | undefined {
@@ -555,18 +485,7 @@ export class DerivationReader implements RecordsReader {
 
   run(id: RunId): ReadRunRecord | undefined {
     this.recorder?.addRun(id);
-    const owner = this.records.runOwner(id);
-    if (!owner) return this.records.run(id);
-    this.evaluate?.(owner);
-    const previous = this.successful?.(owner);
-    if (!previous || previous === this.records.residentTaskRecords(owner)) return this.records.run(id);
-    const { bundle } = previous;
-    let runs = retainedRuns.get(bundle.runs);
-    if (!runs) {
-      runs = new Map(bundle.runs.map(run => [run.id, run]));
-      retainedRuns.set(bundle.runs, runs);
-    }
-    return runs.get(id);
+    return this.readRun(id);
   }
 
   runOwner(run: RunId): TaskId | null {
@@ -636,20 +555,10 @@ export class DerivationReader implements RecordsReader {
     return recordVersionOf(this.successful?.(task)?.bundle) ?? this.records.recordVersion(task);
   }
 
-  children(task: TaskId): readonly TaskId[] {
-    return this.reverseValues('children', task);
-  }
+  children(task: TaskId): readonly TaskId[] { return childrenOf(this.queryPort, task); }
 
-  *subtree(task: TaskId): Iterable<TaskId> {
-    if (!this.rawSummary(task)) return;
-    const pending = [task], seen = new Set<string>();
-    while (pending.length) {
-      const id = pending.pop()!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      yield id;
-      pending.push(...this.children(id));
-    }
+  subtree(task: TaskId): Iterable<TaskId> {
+    return subtreeOf(id => this.rawSummary(id), id => this.children(id), task);
   }
 
   requestBodies(requests: readonly string[]): ReadonlyMap<string, string> {
@@ -660,66 +569,47 @@ export class DerivationReader implements RecordsReader {
     return this.records.returnCauseLog(returnId);
   }
 
-  dependents(task: TaskId): readonly TaskId[] {
-    return this.reverseValues('dependents', task);
-  }
+  dependents(task: TaskId): readonly TaskId[] { return dependentsOf(this.queryPort, task); }
 
-  runReferrers(run: RunId): readonly RunId[] {
-    return this.reverseValues('runReferrers', run) as readonly RunId[];
-  }
+  runReferrers(run: RunId): readonly RunId[] { return runReferrersOf(this.queryPort, run); }
 
-  sendersTo(task: TaskId): readonly TaskId[] {
-    return this.records.sendersTo(task, this.untracked(), this.activeSuccessor());
-  }
+  sendersTo(task: TaskId): readonly TaskId[] { return sendersToOf(this.queryPort, task); }
 
-  targetsFromAll(task: TaskId): readonly TaskId[] {
-    return this.reverseValues('requesterTasks', task);
-  }
+  targetsFromAll(task: TaskId): readonly TaskId[] { return targetsFromAllOf(this.queryPort, task); }
 
   returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[] {
-    return this.records.returnsByCauseTask(task, otherTasksOnly, this.activeSuccessor());
+    return returnsByCauseTaskOf(this.queryPort, task, otherTasksOnly);
   }
 
   deliveriesByWakeRequest(request: string): readonly string[] {
-    return this.reverseValues('deliveriesByWakeRequest', request);
+    return deliveriesByWakeRequestOf(this.queryPort, request);
   }
 
   questionsByDestination(task: TaskId): readonly TaskId[] {
-    return this.reverseValues('questionsByDestination', task);
+    return questionsByDestinationOf(this.queryPort, task);
   }
 
   dialogueTasks(request: string): readonly TaskId[] {
-    return this.reverseValues('dialogueTasks', request);
+    return dialogueTasksOf(this.queryPort, request);
   }
 
-  joinedMessages(run: RunId): readonly string[] {
-    return this.records.joinedMessages(run, this.activeSuccessor());
-  }
+  joinedMessages(run: RunId): readonly string[] { return joinedMessagesOf(this.queryPort, run); }
 
-  messageTasks(message: string): readonly TaskId[] {
-    return this.reverseValues('messageTasks', message);
-  }
+  messageTasks(message: string): readonly TaskId[] { return messageTasksOf(this.queryPort, message); }
 
   placementWritesTo(placement: string): readonly TaskId[] {
-    const owner = this.reverseOwner('placementOwner', placement);
-    return this.reverseValues('placementWritesTo', placement).filter(task => task !== owner);
+    return placementWritesToOf(this.queryPort, placement);
   }
 
   historyReferrers(task: TaskId): readonly TaskId[] {
-    return this.records.historyReferrers(task, this.untracked(), this.activeSuccessor());
+    return historyReferrersQueryOf(this.queryPort, task);
   }
 
-  schemaUsers(project: TaskId): readonly TaskId[] {
-    return this.reverseValues('schemaUsers', project);
-  }
+  schemaUsers(project: TaskId): readonly TaskId[] { return schemaUsersOf(this.queryPort, project); }
 
-  fieldUsers(field: string): readonly TaskId[] {
-    return this.reverseValues('fieldUsers', field);
-  }
+  fieldUsers(field: string): readonly TaskId[] { return fieldUsersOf(this.queryPort, field); }
 
-  tallyReady(run: RunId): boolean {
-    return this.records.tallyReady(run);
-  }
+  tallyReady(run: RunId): boolean { return this.records.tallyReady(run); }
 
   coordinatorRequestOfRun(run: RunId): string | undefined {
     return this.records.coordinatorRequestOfRun(run);
@@ -737,13 +627,9 @@ export class DerivationReader implements RecordsReader {
     return this.records.coordinatorRun(message);
   }
 
-  catalog(): FieldCatalog {
-    return this.records.catalog();
-  }
+  catalog(): FieldCatalog { return this.records.catalog(); }
 
-  shelf(): ProjectShelf {
-    return this.records.shelf();
-  }
+  shelf(): ProjectShelf { return this.records.shelf(); }
 
   environment(): Pick<ControlTreeDTO, 'root' | 'profiles' | 'attachmentBytes' | 'errors' | 'writable'> {
     return this.records.environment();
@@ -763,21 +649,22 @@ export function verifyTaskProof(
   if (records.runErrorsTag() !== proof.runErrors || records.shelfTag() !== proof.shelf) {
     return 'input-mismatch';
   }
-  const tasks = proof.tasks;
-  for (let i = 0; i < tasks.length; i++) {
-    const entry = tasks[i]!;
+  const { keys: taskIds, values: taskEntries } = proof.tasks;
+  for (let i = 0; i < taskIds.length; i++) {
+    const taskId = taskIds[i]!;
+    const entry = taskEntries[i]!;
     let bits = entry.partMask;
     if (bits !== 0) {
       const tags = entry.partTags;
       let index = 0;
       for (; bits !== 0; bits &= bits - 1, index++) {
         const bit = 31 - Math.clz32(bits & -bits);
-        if (records.partTag(entry.task, PROOF_PART_NAMES[bit]!) !== tags[index]) return 'input-mismatch';
+        if (records.partTag(taskId, PROOF_PART_NAMES[bit]!) !== tags[index]) return 'input-mismatch';
       }
     }
     bits = entry.fieldMask;
     if (bits !== 0) {
-      const summary = records.summary(entry.task);
+      const summary = records.summary(taskId);
       const tags = entry.fieldTags;
       let index = 0;
       for (; bits !== 0; bits &= bits - 1, index++) {
@@ -786,28 +673,24 @@ export function verifyTaskProof(
       }
     }
   }
-  const runIds = proof.runIds;
-  const runTags = proof.runTags;
+  const { keys: runIds, values: runTags } = proof.runs;
   for (let i = 0; i < runIds.length; i++) {
     if (records.runTag(runIds[i]!) !== runTags[i]) return 'input-mismatch';
   }
-  const requestIds = proof.requestIds;
-  const requestRuns = proof.requestRuns;
+  const { keys: requestIds, values: requestRuns } = proof.runByRequest;
   for (let i = 0; i < requestIds.length; i++) {
     if (records.residentRunByRequest(requestIds[i]!) !== requestRuns[i]) return 'input-mismatch';
   }
-  const owners = proof.owners;
-  for (let i = 0; i < owners.length; i++) {
-    const group = owners[i]!;
-    const ids = group.ids;
-    const expectedOwners = group.owners;
-    const frozenTags = group.frozenTags;
+  const { keys: ownerIndexes, values: ownerGroups } = proof.owners;
+  for (let i = 0; i < ownerIndexes.length; i++) {
+    const ownerIndex = ownerIndexes[i]!;
+    const { keys: ids, values: entries } = ownerGroups[i]!;
     for (let j = 0; j < ids.length; j++) {
-      const resident = records.residentOwner(group.index, ids[j]!);
-      const expected = expectedOwners[j];
-      if (resident !== expected) {
-        const tag = frozenTags[j];
-        if (!expected || !tag || !records.isFrozen(expected) || records.heldRecordTag(expected) !== tag) {
+      const resident = records.residentOwner(ownerIndex, ids[j]!);
+      const expected = entries[j]!;
+      if (resident !== expected.owner) {
+        const tag = expected.frozenTag;
+        if (!expected.owner || !tag || !records.isFrozen(expected.owner) || records.heldRecordTag(expected.owner) !== tag) {
           return 'input-mismatch';
         }
       }

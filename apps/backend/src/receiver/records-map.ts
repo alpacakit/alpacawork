@@ -1,4 +1,5 @@
 /** Path-copying AVL map: a publication shares every branch that its changes did not touch. */
+import { deepFreeze } from '@alpacawork/core';
 type Node<V> = { readonly key: string; readonly value: V; readonly left?: Node<V>; readonly right?: Node<V>; readonly height: number; readonly size: number };
 const height = <V>(node: Node<V> | undefined) => node?.height ?? 0;
 const size = <V>(node: Node<V> | undefined) => node?.size ?? 0;
@@ -121,7 +122,7 @@ export class RecordsIndex {
     const group = this.rows.get(key) ?? new RecordsMap<readonly string[]>();
     const sources = group.get(value) ?? [];
     if (sources.includes(source) === add) return this;
-    const next = add ? Object.freeze([...sources, source]) : Object.freeze(sources.filter(item => item !== source));
+    const next = add ? deepFreeze([...sources, source]) : deepFreeze(sources.filter(item => item !== source));
     const changed = next.length ? group.set(value, next) : group.delete(value);
     return new RecordsIndex(changed.size ? this.rows.set(key, changed) : this.rows.delete(key));
   }

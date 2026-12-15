@@ -4,17 +4,20 @@ import { historyRunKind } from './row-facts.js';
 import type { TaskLog } from '@alpacawork/raw';
 import type { RecordsReader, TaskBundle, TaskId } from './projection-contract.js';
 
-const kindOf = (records: RecordsReader, owner: TaskId, entry: TaskLog) => {
+export type HistoryNamesReader = Pick<RecordsReader, 'runOwner' | 'run' | 'placementOwner' | 'runByRequest'>;
+export type HistoryReferrersReader = HistoryNamesReader & Pick<RecordsReader, 'parent' | 'summary' | 'runReferrers'>;
+
+const kindOf = (records: Pick<RecordsReader, 'runOwner' | 'run'>, owner: TaskId, entry: TaskLog) => {
   const kind = entry.kind === 'dependencies_changed' ? 'changed' : eventOf(entry);
   return kind === 'error' && entry.runId && records.runOwner(entry.runId) === owner && historyRunKind(records.run(entry.runId)) ? null : kind;
 };
 const parentSees = (kind: ReturnType<typeof kindOf>, entry: TaskLog) =>
   !!kind && PARENT_VISIBLE_EVENTS.has(kind) && kind !== 'review' && !(kind === 'question' && !entry.askedTo);
 
-type Audience = 'self' | 'parent' | 'project';
-export function historyNames(records: RecordsReader, bundle: TaskBundle): ReadonlyMap<TaskId, Audience> {
-  const id = bundle.task.id, names = new Map<TaskId, Audience>();
-  const add = (name: TaskId, audience: Audience) => {
+export type HistoryAudience = 'self' | 'parent' | 'project';
+export function historyNames(records: HistoryNamesReader, bundle: TaskBundle): ReadonlyMap<TaskId, HistoryAudience> {
+  const id = bundle.task.id, names = new Map<TaskId, HistoryAudience>();
+  const add = (name: TaskId, audience: HistoryAudience) => {
     const was = names.get(name);
     if (was === undefined || was === 'self' || audience === 'parent') names.set(name, audience);
   };
@@ -45,8 +48,8 @@ export function historyNames(records: RecordsReader, bundle: TaskBundle): Readon
 }
 
 /** Resolve direct names at this frame's parent, including when the named records are frozen. */
-export function historyReferrersOf(records: RecordsReader, named: TaskId, candidates: Iterable<TaskId>,
-  names: (id: TaskId) => ReadonlyMap<TaskId, Audience> | undefined,
+export function historyReferrersOf(records: HistoryReferrersReader, named: TaskId, candidates: Iterable<TaskId>,
+  names: (id: TaskId) => ReadonlyMap<TaskId, HistoryAudience> | undefined,
   causedReturns: readonly TaskBundle['returns'][number][], writtenTasks: (run: RunId) => readonly TaskId[],
   logOf: (id: TaskId) => readonly TaskLog[]): readonly TaskId[] {
   const found = new Set<TaskId>();

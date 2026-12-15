@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
+import { deepFreeze } from '@alpacawork/core';
 import { ChangeLog, ControlStore, controlWriteMark, keepControlChanges, openControlDatabase, openServerWriter, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
@@ -791,17 +792,17 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(residentFrame.records.isFrozen('T14'), false);
   const prior = residentFrame.proof?.('T14');
   assert.ok(prior, 'expected proof on resident T14');
-  const taskEntryIndex = prior.tasks.findIndex(entry => entry.partTags.length > 0 || entry.fieldTags.length > 0);
+  const taskEntryIndex = prior.tasks.values.findIndex(entry => entry.partTags.length > 0 || entry.fieldTags.length > 0);
   assert.ok(taskEntryIndex >= 0, 'expected T14 proof to include a part or summaryField input (e.g. parent task)');
 
   // Simulate a missed derivation: an upstream tag in T14's proof no longer matches current records.
   const staleTag = {};
-  const staleTasks = prior.tasks.map((entry, index) => {
+  const staleTaskValues = prior.tasks.values.map((entry, index) => {
     if (index !== taskEntryIndex) return entry;
     if (entry.partTags.length > 0) return { ...entry, partTags: [staleTag, ...entry.partTags.slice(1)] };
     return { ...entry, fieldTags: [staleTag, ...entry.fieldTags.slice(1)] };
   });
-  const staleProof = Object.freeze({ ...prior, tasks: Object.freeze(staleTasks) });
+  const staleProof = deepFreeze({ ...prior, tasks: { keys: prior.tasks.keys, values: staleTaskValues } });
   const internalFrame = (h.owner as unknown as { frame: { proofs: { set(id: string, value: typeof staleProof): unknown } } }).frame;
   internalFrame.proofs = internalFrame.proofs.set('T14', staleProof) as typeof internalFrame.proofs;
 
@@ -820,7 +821,7 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   const frozenProof = frozenFrame.proof?.('T14');
   assert.ok(frozenProof, 'expected proof on frozen T14');
   assert.equal(
-    frozenProof.tasks.some(entry => entry.partTags.includes(staleTag) || entry.fieldTags.includes(staleTag)),
+    frozenProof.tasks.values.some(entry => entry.partTags.includes(staleTag) || entry.fieldTags.includes(staleTag)),
     true,
   );
   assert.equal(
@@ -848,18 +849,20 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
         const reasons: unknown[] = [];
         if (records.runErrorsTag() !== proof.runErrors) reasons.push('runErrors');
         if (records.shelfTag() !== proof.shelf) reasons.push('shelf');
-        for (const entry of proof.tasks) {
+        for (let i = 0; i < proof.tasks.keys.length; i++) {
+          const task = proof.tasks.keys[i]!;
+          const entry = proof.tasks.values[i]!;
           for (let bits = entry.partMask, idx = 0; bits !== 0; bits &= bits - 1, idx++) {
             const part = PROOF_PART_NAMES[31 - Math.clz32(bits & -bits)]!;
-            if (records.partTag(entry.task, part) !== entry.partTags[idx]) reasons.push(['part', entry.task, part]);
+            if (records.partTag(task, part) !== entry.partTags[idx]) reasons.push(['part', task, part]);
           }
           for (let bits = entry.fieldMask, idx = 0; bits !== 0; bits &= bits - 1, idx++) {
             const field = TASK_SUMMARY_FIELDS[31 - Math.clz32(bits & -bits)]!;
-            if (records.summary(entry.task)?.[field] !== entry.fieldTags[idx]) reasons.push(['summaryField', entry.task, field]);
+            if (records.summary(task)?.[field] !== entry.fieldTags[idx]) reasons.push(['summaryField', task, field]);
           }
         }
-        for (let i = 0; i < proof.runIds.length; i++) {
-          if (records.runTag(proof.runIds[i]!) !== proof.runTags[i]) reasons.push(['run', proof.runIds[i]]);
+        for (let i = 0; i < proof.runs.keys.length; i++) {
+          if (records.runTag(proof.runs.keys[i]!) !== proof.runs.values[i]) reasons.push(['run', proof.runs.keys[i]]);
         }
         if (proof.hasSettings && records.settingsTag() !== proof.settingsTag) reasons.push(['settings']);
         assert.equal(verdict, 'ok', `${step}: Task ${id} proof verdict was ${verdict}; reasons=${JSON.stringify(reasons)}`);
@@ -1044,7 +1047,7 @@ test('proof round-trip records summary spread and closingReturnOwner inputs and 
     'frozen self-owned closing return must rely on frozenTag verification');
 
   // Record a synthetic derivation on T6 that spreads P1's summary and queries all three closingReturnOwner cases.
-  const recorder = new ProofRecorder();
+  const recorder = new ProofRecorder('T6');
   const reader = new DerivationReader(baseRecords, undefined, undefined, undefined, undefined, recorder);
   const spread = withFrozenReads(() => {
     const copy = { ...reader.summary('P1')! };
@@ -1055,7 +1058,7 @@ test('proof round-trip records summary spread and closingReturnOwner inputs and 
   });
   assert.equal(spread.id, 'P1');
   const heldDerived = baseFrame.projectedSummary('T6');
-  const proof = recorder.finalize(baseRecords, 'T6', heldDerived);
+  const proof = recorder.finalize(baseRecords, heldDerived);
   assert.equal(verifyTaskProof(baseRecords, 'T6', heldDerived, proof), 'ok');
 
   // 1. Changing a field read through summary spread (P1 color) invalidates the proof.
@@ -1073,10 +1076,10 @@ test('proof round-trip records summary spread and closingReturnOwner inputs and 
   const anchorRecords = anchorFrame.records as DatabaseWorkspaceRecords;
   const anchorDerived = anchorFrame.projectedSummary('T6');
   const recordClose = (request: string, expected: boolean) => {
-    const rec = new ProofRecorder();
+    const rec = new ProofRecorder('T6');
     const r = new DerivationReader(anchorRecords, undefined, undefined, undefined, undefined, rec);
     assert.equal(withFrozenReads(() => r.closedRequest(request)), expected);
-    const p = rec.finalize(anchorRecords, 'T6', anchorDerived);
+    const p = rec.finalize(anchorRecords, anchorDerived);
     assert.equal(verifyTaskProof(anchorRecords, 'T6', anchorDerived, p), 'ok');
     return p;
   };

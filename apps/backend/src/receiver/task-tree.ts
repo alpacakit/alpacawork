@@ -9,6 +9,22 @@ export function parentOf(summary: SummaryLookup, task: TaskId): TaskId | null {
   return summary(task)?.parentId ?? null;
 }
 
+export function* subtreeOf(
+  summary: SummaryLookup,
+  children: (task: TaskId) => readonly TaskId[],
+  task: TaskId,
+): Iterable<TaskId> {
+  if (!summary(task)) return;
+  const pending = [task], seen = new Set<string>();
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    yield id;
+    pending.push(...children(id));
+  }
+}
+
 export function ancestorsOf(summary: SummaryLookup, task: TaskId): readonly TaskId[] {
   const found: TaskId[] = [], seen = new Set([task]);
   let parent = parentOf(summary, task);

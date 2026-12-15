@@ -266,7 +266,7 @@ export class ProjectionAudit {
         if (recordVersionOf(frame.projectedSummary(id)) !== proof.heldDerived) add(id, 'derived');
       } else if (verdict === 'input-mismatch') {
         stats.rederivedTasks++;
-        const recorder = new ProofRecorder();
+        const recorder = new ProofRecorder(id);
         const tracked = new DerivationReader(original, undefined, undefined, undefined, undefined, recorder);
         const recomputed = original.summary(id) ? deriveTask(tracked, id) : undefined;
         const frozen = original.frozenBefore(id);
@@ -276,7 +276,7 @@ export class ProjectionAudit {
         if (!derivedOk) add(id, 'derived');
         if (!frozenOk) add(id, 'records');
         if (derivedOk && frozenOk) {
-          rebuiltProofs.set(id, recorder.finalize(original, id, frame.projectedSummary(id)));
+          rebuiltProofs.set(id, recorder.finalize(original, frame.projectedSummary(id)));
           stats.rebuiltProofs++;
         }
         redDerived.set(id, recomputed);

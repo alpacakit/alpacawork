@@ -35,8 +35,11 @@ export const PROOF_OWNER_INDEXES = [
   'logOwner', 'placementOwner', 'requestOwner', 'returnOwner', 'closingReturnOwner',
 ] as const;
 export type ProofOwnerIndex = (typeof PROOF_OWNER_INDEXES)[number];
-export interface ProofTaskInputs {
-  readonly task: TaskId;
+export interface KeyedValues<K, V> {
+  readonly keys: readonly K[];
+  readonly values: readonly V[];
+}
+export interface ProofTaskEntry {
   readonly partMask: number;
   /** Parallel to set bits of `partMask`, from lowest bit to highest bit. */
   readonly partTags: readonly unknown[];
@@ -44,19 +47,15 @@ export interface ProofTaskInputs {
   /** Parallel to set bits of `fieldMask`, from lowest bit to highest bit. */
   readonly fieldTags: readonly unknown[];
 }
-export interface ProofOwnerInputs {
-  readonly index: ProofOwnerIndex;
-  readonly ids: readonly string[];
-  readonly owners: readonly (TaskId | undefined)[];
-  readonly frozenTags: readonly (object | undefined)[];
+export interface ProofOwnerEntry {
+  readonly owner: TaskId | undefined;
+  readonly frozenTag: object | undefined;
 }
 export interface TaskProof {
-  readonly tasks: readonly ProofTaskInputs[];
-  readonly runIds: readonly RunId[];
-  readonly runTags: readonly (object | undefined)[];
-  readonly requestIds: readonly string[];
-  readonly requestRuns: readonly (RunId | undefined)[];
-  readonly owners: readonly ProofOwnerInputs[];
+  readonly tasks: KeyedValues<TaskId, ProofTaskEntry>;
+  readonly runs: KeyedValues<RunId, object | undefined>;
+  readonly runByRequest: KeyedValues<string, RunId | undefined>;
+  readonly owners: KeyedValues<ProofOwnerIndex, KeyedValues<string, ProofOwnerEntry>>;
   readonly hasSettings: boolean;
   readonly settingsTag: object | undefined;
   readonly runErrors: object | undefined;
