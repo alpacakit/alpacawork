@@ -15,7 +15,7 @@ import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-d
 import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { ProductionMeta } from "./ProductionMeta";
-import { COLUMN, looksWide } from "./reading-column";
+import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
 
@@ -204,7 +204,7 @@ export function DeliverableStage({
         className={cn(
           "min-h-0 flex-1",
           useDesktopSplit
-            ? cn("grid overflow-hidden", journal ? "grid-cols-[minmax(12.5rem,14.5rem)_minmax(0,1fr)]" : "grid-cols-1")
+            ? cn("grid overflow-hidden", journal ? STAGE_HISTORY_SPLIT : "grid-cols-1")
             : "overflow-y-auto",
         )}
       >

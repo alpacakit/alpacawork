@@ -21,7 +21,7 @@ import { AnnotatedDocument, AnnotatedImage, AnnotatedText, type MediaAnnotation 
 import { useDeliverableRead } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
-import { COLUMN } from "./reading-column";
+import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
 import { VerdictSquare } from "./VerdictSquare";
 
@@ -220,7 +220,7 @@ export function CheckStage({
         className={cn(
           "min-h-0 flex-1",
           useDesktopSplit
-            ? cn("grid overflow-hidden", showHistoryStrip ? "grid-cols-[minmax(12rem,13.5rem)_minmax(0,1fr)]" : "grid-cols-1")
+            ? cn("grid overflow-hidden", showHistoryStrip ? STAGE_HISTORY_SPLIT : "grid-cols-1")
             : "overflow-y-auto",
         )}
       >
@@ -463,12 +463,12 @@ export function CheckStage({
 
           {/* Compact collapsible pass criteria & method */}
           {checklistItem && (
-            <details className="group border-t border-line pt-(--inbox-sp-2) text-xs text-soft">
-              <DisclosureSummary className="min-h-9 gap-1.5 font-medium text-muted hover:text-ink narrow:min-h-11">
+            <details className="group border-t border-line pt-(--inbox-sp-2) text-sm text-muted">
+              <DisclosureSummary className="min-h-9 gap-1.5 font-medium hover:text-ink narrow:min-h-11">
                 <Caret className="transition-transform duration-(--inbox-dur) ease-(--inbox-ease-out) group-open:rotate-90" />
                 <span>{t("turns.checklist.pass")}</span>
               </DisclosureSummary>
-              <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5 [&>dt]:text-xs">
+              <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5">
                 {checklistItem.pass.trim() !== checklistItem.text.trim() && (
                   <>
                     <dt>{t("turns.checklist.pass")}</dt>

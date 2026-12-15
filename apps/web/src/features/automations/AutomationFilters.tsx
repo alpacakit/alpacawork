@@ -131,7 +131,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
     <SearchField
       scope="automations"
       compact
-      className="h-7 w-44 min-w-32 shrink gap-1.5 border-rule bg-surface px-2 narrow:w-full"
+      className="h-7 w-60 min-w-44 shrink gap-1.5 border-rule bg-surface px-2 narrow:w-full"
     />
   );
   return <div data-automation-filters className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-rule pb-2.5 narrow:flex-col narrow:items-stretch narrow:gap-y-1.5">

@@ -114,7 +114,7 @@ function VersionRow({
             )}
           </span>
           {row.change && (
-            <span className="mt-0.5 block truncate text-xs text-muted" title={row.change}>
+            <span className="mt-0.5 line-clamp-2 text-xs text-muted" title={row.change}>
               {row.change}
             </span>
           )}
