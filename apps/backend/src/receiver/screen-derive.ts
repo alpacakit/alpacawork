@@ -438,10 +438,12 @@ export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozen
   for (const y of owners) {
     yield;
     try {
+      if (coordinator) gather.add(y, ['history']);
+      const version = before.frozenVersion(y);
+      if (version && version === after.frozenVersion(y)) continue;
       const frozen = frozenBefore?.(y);
       const was = frozen ? undefined : before.bundle(y), is = after.bundle(y);
       const c = changesOf(was, is, frozen);
-      if (coordinator) gather.add(y, ['history']);
       // The folder's list is its own read: a file written under a working Task moves nothing else.
       if (c.files) gather.add(y, ['files']);
       if (!c.any) continue;

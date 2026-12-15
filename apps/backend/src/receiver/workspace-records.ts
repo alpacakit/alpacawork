@@ -604,7 +604,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const targets = this.bundleReadTargets(db, key, joined);
       const protectedTask = (id: TaskId) => task === undefined ? this.isFrozen(id) : id === task;
       if (targets.fence === 'all' || targets.owners.some(protectedTask) ||
-        targets.reads.some(([id]) => protectedTask(id))) throw new FrozenRecordsMoved(range.through);
+        targets.reads.some(([id, parts]) => parts.length && protectedTask(id))) throw new FrozenRecordsMoved(range.through);
     }
   }
   private readAtFrame<T>(read: (db: DatabaseSync) => T, task?: TaskId): T {
@@ -949,7 +949,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     };
     let projectFacts = false;
     const need = (id: string, ...parts: (keyof TaskBundle)[]) => {
-      owners.add(id); const wanted = reads.get(id) ?? new Set<keyof TaskBundle>();
+      owners.add(id);
+      if (!parts.length) return;
+      const wanted = reads.get(id) ?? new Set<keyof TaskBundle>();
       parts.forEach(part => wanted.add(part)); reads.set(id, wanted);
     };
     const reloadTasks = new Set(reload);
