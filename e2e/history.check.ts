@@ -500,26 +500,31 @@ const shortDetails = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
+async function openLongPhoneChecklist(page: import('@playwright/test').Page, runtime: Parameters<typeof open>[1]) {
+  await open(page, runtime, '?task=T115&agent=1');
+  const reader = page.locator('aside[data-reader-mode="sheet"]');
+  const grow = reader.locator('[data-reader-grow]');
+  if (await grow.isVisible()) await grow.tap();
+  await reader.locator('[data-phone-switch]').tap();
+  const checklist = reader.locator('[data-phone-details] [data-inbox-widget="checklist"]');
+  await checklist.locator('[data-widget-fold-head]').tap();
+  await settleMotion(page, reader, true);
+  const more = checklist.locator('[data-widget-more]');
+  await more.tap();
+  await settleMotion(page, reader, true);
+  await more.evaluate(button => button.scrollIntoView({ block: 'start' }));
+  const header = reader.locator('[data-reader-header]');
+  await expect(header).toHaveAttribute('data-reader-header', 'hidden');
+  await settleMotion(page, reader, true);
+  await expect(more).toBeInViewport();
+  return { reader, more, header };
+}
+
 shortDetails.describe('a checklist that fits after closing', () => {
   shortDetails.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
 
   shortDetails('the pressed row glides into view when the closed checklist fits on screen', async ({ page, runtime }, info) => {
-    await open(page, runtime, '?task=T115&agent=1');
-    const reader = page.locator('aside[data-reader-mode="sheet"]');
-    const grow = reader.locator('[data-reader-grow]');
-    if (await grow.isVisible()) await grow.tap();
-    await reader.locator('[data-phone-switch]').tap();
-    const checklist = reader.locator('[data-phone-details] [data-inbox-widget="checklist"]');
-    await checklist.locator('[data-widget-fold-head]').tap();
-    await settleMotion(page, reader, true);
-    const more = checklist.locator('[data-widget-more]');
-    await more.tap();
-    await settleMotion(page, reader, true);
-    await more.evaluate(button => button.scrollIntoView({ block: 'start' }));
-    const header = reader.locator('[data-reader-header]');
-    await expect(header).toHaveAttribute('data-reader-header', 'hidden');
-    await settleMotion(page, reader, true);
-    await expect(more).toBeInViewport();
+    const { reader, more, header } = await openLongPhoneChecklist(page, runtime);
     const before = (await more.boundingBox())!.y;
     await keepShot(page, 'fitting-checklist-before-close');
 
@@ -555,6 +560,59 @@ shortDetails.describe('a checklist that fits after closing', () => {
     const high = Math.max(before, after);
     expect(frames.some(({ y }) => y > low + 3 && y < high - 3)).toBe(true);
     expect(frames.every(({ y }) => y >= low - 1 && y <= high + 1)).toBe(true);
+  });
+
+  shortDetails('interrupting a checklist close keeps the row steady on reopening and on return from History', async ({ page, runtime }, info) => {
+    for (const action of ['reopen', 'reopen-after-glide', 'history'] as const) {
+      const { reader, more } = await openLongPhoneChecklist(page, runtime);
+      // Locator clicks wait for a steady target. Use the live buttons within consecutive browser frames.
+      const trace = await more.evaluate(async (button, action) => {
+        const column = button.closest<HTMLElement>('[data-reader-content]')!;
+        const history = column.querySelector<HTMLButtonElement>('[data-inbox-tab="history"]')!;
+        const details = column.querySelector<HTMLButtonElement>('[data-phone-switch]')!;
+        const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        const sample = () => {
+          const rect = button.getBoundingClientRect();
+          return { y: rect.top, max: column.scrollHeight - column.clientHeight,
+            visible: button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) };
+        };
+        const expanded = sample();
+        button.click();
+        await frame();
+        const closing = sample();
+        if (action === 'reopen-after-glide') {
+          for (let index = 0; index < 8 && Math.abs(sample().y - expanded.y) < 12; index++) await frame();
+        }
+        const pressed = sample();
+        if (action === 'history') {
+          history.click();
+          await frame();
+          details.click();
+        } else button.click();
+        const frames = [];
+        for (let index = 0; index < 16; index++) {
+          await frame();
+          frames.push(sample());
+        }
+        return { expanded, closing, pressed, frames };
+      }, action);
+      await settleMotion(page, reader, true);
+      const rested = (await more.boundingBox())!.y;
+      await info.attach(`checklist-interruption-${action}`, { contentType: 'application/json', body: JSON.stringify({ ...trace, rested }) });
+      expect(trace.closing.max).toBe(0);
+      if (action !== 'history') {
+        if (action === 'reopen-after-glide') expect(Math.abs(trace.pressed.y - trace.expanded.y)).toBeGreaterThan(8);
+        await expect(more).toHaveAttribute('aria-expanded', 'true');
+        expect.soft(Math.max(...trace.frames.map(({ max }) => max))).toBeLessThanOrEqual(trace.expanded.max);
+        expect.soft(Math.abs(rested - trace.expanded.y)).toBeLessThanOrEqual(1);
+        const low = Math.min(trace.pressed.y, rested) - 2;
+        const high = Math.max(trace.pressed.y, rested) + 2;
+        expect.soft(trace.frames.every(({ y, visible }) => visible && y >= low && y <= high)).toBe(true);
+      } else {
+        await expect(more).toHaveAttribute('aria-expanded', 'false');
+        expect.soft(Math.max(...trace.frames.map(({ y }) => Math.abs(y - rested)))).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });
 

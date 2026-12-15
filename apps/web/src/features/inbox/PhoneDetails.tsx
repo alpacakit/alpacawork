@@ -229,25 +229,27 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
       </div>
     )}
     {visited && <TurnWordsScope>
-      <div ref={foldFlow} data-widget-right hidden={!open} aria-busy={loading}>
-        {loading && widgets.length === 0 ? (
-          <div data-phone-skeleton><RegionSkeleton shape="rows" /></div>
-        ) : !hasRightContent(widgets, data.detail) ? (
-          <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
-        ) : (
-          <Widgets
-            key={data.task.id}
-            task={data.task}
-            detail={data.detail}
-            shelves={data.shelves}
-            index={data.index}
-            lists={data.lists}
-            widgets={widgets}
-            checklist={checklist}
-            arrived={neverArrived}
-            phone
-          />
-        )}
+      <div data-phone-fold-view hidden={!open}>
+        <div ref={foldFlow} data-widget-right aria-busy={loading}>
+          {loading && widgets.length === 0 ? (
+            <div data-phone-skeleton><RegionSkeleton shape="rows" /></div>
+          ) : !hasRightContent(widgets, data.detail) ? (
+            <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
+          ) : (
+            <Widgets
+              key={data.task.id}
+              task={data.task}
+              detail={data.detail}
+              shelves={data.shelves}
+              index={data.index}
+              lists={data.lists}
+              widgets={widgets}
+              checklist={checklist}
+              arrived={neverArrived}
+              phone
+            />
+          )}
+        </div>
       </div>
     </TurnWordsScope>}
   </div>;

@@ -51,6 +51,7 @@ type FoldSession = {
   closing: boolean;
   finished: boolean;
   cancel: () => void;
+  settle: () => void;
 };
 
 const activeFolds = new WeakMap<HTMLElement, FoldSession>();
@@ -176,6 +177,13 @@ export function currentFoldHeight(body: HTMLElement, clip: HTMLElement | null): 
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */
 export function cancelFold(body: HTMLElement): void {
   activeFolds.get(body)?.cancel();
+}
+
+/** Finish a surface's disclosures at their committed heights when it leaves view. */
+export function settleFolds(scope: HTMLElement): void {
+  for (const session of runningFolds) {
+    if (scope.contains(session.body)) session.settle();
+  }
 }
 
 /**
@@ -316,6 +324,15 @@ export function startFold({
   const laidOut = opening ? to : from;
   lastRecord.set(body, { from: laidOut + edge.from, to: laidOut + edge.to, at: performance.now(), time, curve });
 
+  const settle = () => {
+    if (session.finished) return;
+    // Commit the final height in the same turn as clearing the transforms.
+    session.cancel();
+    body.style.height = finalHeight;
+    findFoldAnchor(body)?.host.onHeightCommit();
+    onFinish?.();
+    for (const listener of [...settledListeners]) listener(body);
+  };
   const session: FoldSession = {
     body,
     clip,
@@ -330,6 +347,7 @@ export function startFold({
     onFinish,
     closing: !opening,
     finished: false,
+    settle,
     cancel() {
       if (session.finished) return;
       session.finished = true;
@@ -346,25 +364,8 @@ export function startFold({
   activeFolds.set(body, session);
   runningFolds.add(session);
 
-  const settle = () => {
-    if (session.finished) return;
-    session.finished = true;
-    runningFolds.delete(session);
-    if (activeFolds.get(body) === session) activeFolds.delete(body);
-    trackOwnHeight(body, null);
-    // Cancel forwards-filled closing animations in the same turn as setting the collapsed height so siblings never jump.
-    for (const anim of session.animations) {
-      anim.cancel();
-    }
-    flow.cleanup();
-    session.siblingGlides = [];
-    body.style.height = finalHeight;
-    findFoldAnchor(body)?.host.onHeightCommit();
-    onFinish?.();
-    for (const listener of [...settledListeners]) listener(body);
-  };
-
   void clipAnimation.finished.then(settle, () => {
+    if (session.finished) return;
     runningFolds.delete(session);
     if (activeFolds.get(body) === session) activeFolds.delete(body);
     trackOwnHeight(body, null);

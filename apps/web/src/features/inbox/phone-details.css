@@ -242,6 +242,11 @@
   color: var(--done);
 }
 
+/* The glide can paint outside this box without extending the reader's scrollable overflow. */
+[data-phone-fold-view] {
+  contain: layout;
+}
+
 /* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. */
 [data-phone-details] [data-widget-right] > * + * {
   border-top: var(--inbox-hair) solid var(--inbox-line);

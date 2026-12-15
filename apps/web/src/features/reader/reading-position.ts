@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
+import { settleFolds } from "@/components/ui/fold-motion";
 import { glideReading, type Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
 import { flushScroll, hasPendingScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
@@ -324,6 +325,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     // held, so the column still keeps what is read where it stands.
     let anchors: Anchor[] = [];
     let pressed: HTMLElement | null = null;
+    // The view's layout boundary keeps its drawn glide out of the scroll range the anchor uses.
+    const flow = foldFlow?.current;
+    let foldGlide: Animation | undefined;
     // A sudden scrollTop drop seen in settle() before any scroll event: kept through the current frame in case a
     // sibling MutationObserver (useListMotion) runs right after and braces the shrunken content back to its prior height.
     let dropped: { top: number; to: number; anchors: Anchor[] } | null = null;
@@ -641,12 +645,11 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         area.scrollTop = Math.max(0, target);
         col.top = area.scrollTop;
         // Draw any shift the scroll range cannot absorb from the held position to its landing.
-        const flow = foldFlow?.current;
         const remaining = col.top - target;
         if (flow && pressed === anchor.row && Math.abs(remaining) >= 1) {
           // Settle the layout anchor now so observers do not add the same shift to the running glide.
           anchor.offset -= remaining;
-          glideReading(flow, remaining, "out");
+          foldGlide = glideReading(flow, remaining, "out");
         }
         // This is layout compensation, not a person's reading movement that hides the phone's header.
         rebaseRef.current();
@@ -778,6 +781,13 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       });
     };
     pressedIn.set(area, press);
+    // A fold pressed during a glide starts with a fresh anchor, even after the previous disclosure has settled.
+    const pressWhileGliding = (event: MouseEvent) => {
+      if (foldGlide?.playState !== "running" || !(event.target instanceof Element)) return;
+      const row = event.target.closest<HTMLElement>("button[aria-expanded]");
+      if (row) press(row);
+    };
+    flow?.addEventListener("click", pressWhileGliding, true);
     // Title/reason changes above the feed and folding within it both move the report. Only this reader's
     // reading layout is observed; transform animations deliberately do not establish new layout positions.
     const sizes = new ResizeObserver(settle);
@@ -874,6 +884,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       col.stopFoldAnchor?.();
       col.stopFoldAnchor = null;
       stopMutations(); sizes.disconnect(); unwatchScroll();
+      flow?.removeEventListener("click", pressWhileGliding, true);
+      foldGlide?.cancel();
+      if (flow) settleFolds(flow);
       col.active = false;
       col.resumedPlace = null;
       col.clearState = null;

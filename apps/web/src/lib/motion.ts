@@ -1312,7 +1312,7 @@ export function glideReading(element: HTMLElement, by: number, curve: Curve = "m
   moving.forEach((each) => each.cancel());
   const from = by + drawn;
   if (reducedMotion() || Math.abs(from) < 1) return;
-  element.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { id: "reading-glide", duration: duration("base"), easing: easing(curve) });
+  return element.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { id: "reading-glide", duration: duration("base"), easing: easing(curve) });
 }
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
