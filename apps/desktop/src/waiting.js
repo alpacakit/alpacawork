@@ -25,6 +25,7 @@ function retryNow() {
 }
 
 async function checkUntilConnected() {
+  // Wait for the main process to register this window before sending its first request.
   await waitForWake(wake.signal);
   window.addEventListener('online', retryNow);
   let firstRunShown = false;

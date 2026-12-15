@@ -91,6 +91,7 @@ function createWindow(preload, options, closeWorkspace) {
 
 async function loadWindow(window, url, source) {
   const signal = AbortSignal.any([source, windows.signalFor(window)]);
+  // Cancellation destroys the window until the caller releases it.
   const discard = () => { if (!window.isDestroyed()) window.destroy(); };
   const release = () => signal.removeEventListener('abort', discard);
   signal.addEventListener('abort', discard, { once: true });
