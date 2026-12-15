@@ -2399,7 +2399,7 @@ test('frozen read-point contract across database changes, server states, mixed w
     }>;
     readonly expectedRetries: number;
     readonly expectedCatchUp: CatchUpKind;
-    readonly cleanupBeforeDelta?: (w: World) => Promise<void>;
+    readonly expectNextSWriteDelta?: boolean;
   };
 
   const standardRead = (w: World, mutate: () => Promise<void> | void, expectReturn: boolean) => {
@@ -2564,23 +2564,50 @@ test('frozen read-point contract across database changes, server states, mixed w
       expectedCatchUp: 'full+reset',
     },
     {
-      row: '13a (extra ledger trigger with no writes: readable with 0 retries and 0 rebuilds)',
+      row: '13a -> 13b -> 14 (extra ledger trigger: 13a readable with 0 rebuilds, 13b S write full, 14 drop restores delta)',
       prepare: async w => {
         rawControlWrite(w.root, db => {
           db.exec('CREATE TRIGGER user_extra_13a AFTER UPDATE OF title ON tasks WHEN 0 BEGIN SELECT 1; END');
         }, { foreignKeys: true, trustedSchema: false });
         await w.owner.catchUp();
       },
-      readAndMutate: w => standardRead(w, () => {}, false),
+      readAndMutate: async w => ({
+        ...(await standardRead(w, () => {}, false)),
+        checkAfter: async () => {
+          await w.assertMatchesFresh('13a');
+          // 13b: while the extra trigger remains, an S write must retry via full rebuild (without watch reset).
+          w.resetMetrics();
+          const res13b = await standardRead(w, () => {
+            productWrite(w.store!, [{ kind: 'return', id: 'tbl-ret-t14' }], db => w.insertClosingReturnT14(db));
+          }, true);
+          assert.equal(res13b.consistent, true, '13b: read point disagreed within one answer');
+          assert.equal(res13b.retries, 1, '13b: S write under extra trigger must retry once');
+          assert.equal(w.observedCatchUp(), 'full', '13b: S write under extra trigger must rebuild full without watch reset');
+          await w.assertMatchesFresh('13b');
+
+          // 14: dropping the extra trigger from outside restores shipped schema via full+reset, then S writes return to delta.
+          w.resetMetrics();
+          rawControlWrite(w.root, db => { db.exec('DROP TRIGGER user_extra_13a'); }, { foreignKeys: true, trustedSchema: false });
+          await w.owner.catchUp();
+          assert.equal(w.observedCatchUp(), 'full+reset', '14: dropping extra trigger must rebuild full with watch reset');
+          await w.assertMatchesFresh('14');
+          await w.assertNextSWriteDelta('14');
+        },
+      }),
       expectedRetries: 0,
       expectedCatchUp: 'none',
-      cleanupBeforeDelta: async w => {
-        rawControlWrite(w.root, db => { db.exec('DROP TRIGGER user_extra_13a'); }, { foreignKeys: true, trustedSchema: false });
-        await w.owner.catchUp();
-      },
+      expectNextSWriteDelta: false,
     },
     {
       row: '21 (operation straddling watch reset and seq=1 S write on unrelated task)',
+      prepare: async w => {
+        // Prune seq = 1 before the watch reset so post-reset seq = 1 verifies lastPruned reset.
+        productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => {
+          db.prepare("UPDATE tasks SET title='Pre-reset seq=1', revision=revision+1 WHERE external_id='T5'").run();
+        });
+        await w.owner.read(w.log.latest);
+        assert.equal(w.owner.pruneRecordChanges(), 1, 'row 21 prepare: pre-reset seq=1 must prune');
+      },
       readAndMutate: async w => {
         let attempts = 0;
         let mutated = false;
@@ -2609,6 +2636,10 @@ test('frozen read-point contract across database changes, server states, mixed w
         return {
           consistent: answer.hasReturn === false && answer.closingOwner === undefined,
           retries: attempts - 1,
+          checkAfter: () => {
+            assert.equal(w.owner.resolvedRecordChangeSeq, 1, 'row 21: post-reset S write must produce seq=1');
+            assert.equal(w.owner.pruneRecordChanges(), 1, 'row 21: post-reset seq=1 must be pruned, not skipped by pre-reset watermark');
+          },
         };
       },
       expectedRetries: 1,
@@ -2665,8 +2696,7 @@ test('frozen read-point contract across database changes, server states, mixed w
       assert.equal(w.observedCatchUp(), entry.expectedCatchUp, `${entry.row}: catch-up kind`);
       if (result.checkAfter) await result.checkAfter();
       await w.assertMatchesFresh(entry.row);
-      if (entry.cleanupBeforeDelta) await entry.cleanupBeforeDelta(w);
-      await w.assertNextSWriteDelta(entry.row);
+      if (entry.expectNextSWriteDelta !== false) await w.assertNextSWriteDelta(entry.row);
     });
   }
 

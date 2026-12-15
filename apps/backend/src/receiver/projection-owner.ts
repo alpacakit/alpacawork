@@ -110,6 +110,7 @@ export class ProjectionOwner {
   private auditing?: Promise<unknown>;
   private readonly assemblyReader: ControlStore;
   private readonly observer: ReadPointObserver;
+  /** Last pruned seq; valid only within the same external mark and cleared whenever `resetWatch` commits. */
   private lastPruned?: { readonly external: WriteMark; readonly seq: number };
   constructor(private readonly options: ProjectionOptions) {
     this.history = options.history ?? new ProjectedHistory();
@@ -294,12 +295,16 @@ export class ProjectionOwner {
     const run = () => {
       const store = new ControlStore(this.options.root);
       try {
-        return store.write(db => {
+        const mark = store.write(db => {
           resetRecordWatch(db);
           // Read S's external mark while still holding S's write lock so any external commit right after
           // COMMIT advances S's data_version and is caught on the next catch-up or audit.
           return controlWriteMark(this.options.root);
         });
+        // Reset the pruned watermark only after COMMIT so a rolled-back watch reset preserves it and a
+        // committed reset does not skip pruning new rows starting at seq = 1.
+        this.lastPruned = undefined;
+        return mark;
       } finally {
         store.close();
       }
