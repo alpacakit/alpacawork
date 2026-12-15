@@ -728,10 +728,8 @@ export const automationOperations = {
       preview: z.boolean().describe('True during preview without running the AI; false when executed live.'),
     }).describe('Result returned by coordinator.run.'),
     phase: 'run', write: true, grant: 'coordinator',
-    record: ({ prompt, data, ai, projectId, awaitReview }: RecordedInput) =>
+    record: ({ ai, projectId, awaitReview }: RecordedInput) =>
       recordNamedInput(Array.isArray(ai) ? ai[0] ?? null : ai ?? null, {
-        prompt,
-        ...(data !== undefined ? { data } : {}),
         ...(ai !== undefined ? { ai } : {}),
         ...(projectId !== undefined ? { projectId } : {}),
         ...(awaitReview !== undefined ? { awaitReview } : {}),

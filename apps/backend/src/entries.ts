@@ -2,7 +2,13 @@ import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
-import { automationRunTouchedTaskIds, readCoordinatorRunContext } from './automations/automation-task-records.js';
+import {
+  automationRunTouchedTaskIds,
+  CommittedRefusal,
+  hasAutomationTaskBudget,
+  readCoordinatorRunContext,
+  recordCoordinatorLimitRefusal,
+} from './automations/automation-task-records.js';
 import { bundleCommands } from './automations/bundle-commands.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
@@ -547,7 +553,8 @@ export const taskCommands = {
         const created = withControlWrite(root, (tx, db) => {
           const { origin, tasksPerRun } = readCoordinatorRunContext(db, caller);
           const touched = automationRunTouchedTaskIds(db, caller.automationId, caller.runNumber);
-          if (touched.size + drafts.length > tasksPerRun) {
+          if (!hasAutomationTaskBudget(touched, tasksPerRun, { additionalCount: drafts.length })) {
+            recordCoordinatorLimitRefusal(db, caller);
             return { limitRefused: true as const, limit: tasksPerRun };
           }
           const result = new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
@@ -558,7 +565,7 @@ export const taskCommands = {
           return { limitRefused: false as const, tasks: result.tasks };
         });
         if (created.limitRefused) {
-          throw new Problem(PROBLEM_CODE.conflict, 'Automation run reached its task limit (tasksPerRun)',
+          throw new CommittedRefusal(PROBLEM_CODE.conflict, 'Automation run reached its task limit (tasksPerRun)',
             { reason: 'tasks_per_run_limit', limit: created.limit });
         }
         return input.plan !== undefined ? { tasks: created.tasks } : { task: created.tasks[0]! };

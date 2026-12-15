@@ -365,9 +365,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL) AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS( SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id WHERE o.automation_id=r.automation_id AND o.run_number=r.number AND t.lifecycle='active' AND t.base_state NOT IN ('done','stopped')))) RETURNING automation_id,number",
+    "sql": "DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL) AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT {{}})) RETURNING automation_id,number",
     "table": "automation_runs",
-    "line": 366,
+    "line": 772,
     "status": "touch"
   },
   {

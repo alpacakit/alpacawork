@@ -215,6 +215,10 @@ const automationSdkRunMetaCommon = {
   kind: automationSdkRunKindSchema,
   projectId: taskIdSchema.nullable(),
   deadlineAt: z.iso.datetime({ offset: true }),
+  /** For `coordinator.run`, whether tasks created during this call wait for user review. */
+  awaitReview: z.boolean().optional(),
+  /** For `coordinator.run`, the automation run's trigger task ID when triggered by a task event. */
+  triggerTaskId: taskIdSchema.nullable().optional(),
 };
 export const automationRunMetaSchema = z.union([
   z.object({

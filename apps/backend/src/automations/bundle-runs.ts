@@ -11,7 +11,11 @@ import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWr
 import { operationErrorCode } from './bundle-ipc.js';
 import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
 import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
-import { automationRunRequestedTaskIds } from './automation-task-records.js';
+import {
+  automationRunHasActiveTaskSql,
+  automationRunListTasks,
+  automationRunRequestedTaskIds,
+} from './automation-task-records.js';
 
 const WEEK_MS = 7 * 86_400_000;
 const THIRTY_DAYS_MS = 30 * 86_400_000;
@@ -424,13 +428,16 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
       (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
         ${forView === 'overview' ? "OR (o.name IN ('agent.run','coordinator.run','tasks.create','tasks.createAndRequest','tasks.request') AND o.code='ai_unavailable')" : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
+  const fallbackTitles = new Map<string, string>();
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
     if ((row.name === 'tasks.create' || row.name === 'tasks.createAndRequest' || row.name === 'tasks.request') && row.task_id !== null) {
       const id = String(row.task_id);
+      const title = text(row.title);
+      if (title) fallbackTitles.set(`${key}\0${id}`, title);
       if (!item.tasks.some(existing => existing.id === id)) {
-        item.tasks.push({ id, title: text(row.title) ?? '', state: row.base_state === null ? null
+        item.tasks.push({ id, title: title ?? '', state: row.base_state === null ? null
           : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
       }
     } else if (row.name === 'destinations.send' || row.name === 'destinations.get') {
@@ -440,6 +447,19 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
     if (forView === 'overview' && row.code === 'ai_unavailable') {
       const parsed = json<string | string[] | null>(row.ai_alias, null);
       item.aiAlias = Array.isArray(parsed) ? parsed.join(', ') : typeof parsed === 'string' ? parsed : null;
+    }
+    details.set(key, item);
+  }
+  for (const row of automationRunListTasks(db, page, forView === 'history')) {
+    const key = runKey(row.automation_id, row.run_number);
+    const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
+    if (!item.tasks.some(existing => existing.id === row.task_id)) {
+      item.tasks.push({
+        id: row.task_id,
+        title: text(row.title) ?? fallbackTitles.get(`${key}\0${row.task_id}`) ?? '',
+        state: row.base_state === null ? null
+          : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }),
+      });
     }
     details.set(key, item);
   }
@@ -750,9 +770,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     WHERE c.op_id=r.op_id AND c.committed_at<?
   )`).run(week);
   mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
-    AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS(
-      SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
-      WHERE o.automation_id=r.automation_id AND o.run_number=r.number AND t.lifecycle='active' AND t.base_state NOT IN ('done','stopped'))))
+    AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT ${automationRunHasActiveTaskSql('r.automation_id', 'r.number')}))
     RETURNING automation_id,number`).all(month, quarter), 'run');
   mark(db.prepare(`DELETE FROM automation_runs WHERE (automation_id,number) IN (SELECT automation_id,number FROM (
     SELECT automation_id,number,row_number() OVER (PARTITION BY automation_id ORDER BY finished_at DESC,number DESC) AS ordinal

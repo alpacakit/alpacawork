@@ -220,13 +220,13 @@ export async function run(event, context) {
       assert.equal(run?.state, 'skipped');
       assert.equal(run?.version, queued.version + 1);
     }));
-    await step('record a coordinator task-limit refusal on an automation operation', () => {
-      const op = control.read(db => db.prepare(
+    await step('record a coordinator task-limit refusal on an automation operation', () => write(db => {
+      const op = db.prepare(
         'SELECT o.id, a.external_id, o.run_number FROM automation_operations o JOIN automations a ON a.id=o.automation_id JOIN automation_operation_data d ON d.operation_id=o.id WHERE o.run_number IS NOT NULL LIMIT 1',
-      ).get());
+      ).get();
       assert.ok(op);
-      recordCoordinatorLimitRefusal(root, { automationId: String(op.external_id), runNumber: Number(op.run_number), operationId: String(op.id) });
-    });
+      recordCoordinatorLimitRefusal(db, { automationId: String(op.external_id), runNumber: Number(op.run_number), operationId: String(op.id) });
+    }));
     await step('prune expired reference data while preserving recent run metadata', () =>
       write(db => pruneBundleHistory(db, new Date(Date.now() + 32 * 86_400_000))));
     await step('prune expired automation runs', () =>

@@ -34,7 +34,7 @@ export function toPreview(preview: AutomationTrialPreview): Preview {
 
 function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
   if (!uses?.length) return {};
-  const hasAsk = uses.some(u => u === "agent.run" || u === "trigger.agent.run" || u === "run.agent.run");
+  const hasAsk = uses.some(u => u === "agent.run" || u === "trigger.agent.run" || u === "run.agent.run" || u === "coordinator.run");
   const hasTask = uses.some(u => u === "tasks.request" || u === "tasks.createAndRequest");
   const hasTrigger = uses.includes("trigger.agent.run");
   const hasRun = uses.includes("run.agent.run") || uses.includes("coordinator.run") || hasTask;

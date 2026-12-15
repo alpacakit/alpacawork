@@ -38,6 +38,7 @@
       "required": "Solo {{grants}} puede ejecutar {{action}}",
       "seat": {
         "asked": "el destinatario de la pregunta",
+        "automation_ai": "una ejecución de IA de automatización",
         "automation_coordinator": "una ejecución de coordinador de automatización",
         "human": "el usuario",
         "own": "la ejecución del responsable de la tarea",

@@ -38,6 +38,7 @@
       "required": "Only {{grants}} can run {{action}}",
       "seat": {
         "asked": "the recipient of the question",
+        "automation_ai": "an automation AI run",
         "automation_coordinator": "an automation coordinator run",
         "human": "the user",
         "own": "the task owner's run",

@@ -144,22 +144,13 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
     }
     if (run.automation.kind === 'coordinator' && run.automation.previewId === null && run.automation.projectId !== null) {
       const db = store.connection;
-      const op = db.prepare(`SELECT o.automation_id, o.run_number, r.activation_revision, a.external_id, a.revision,
-          d.data AS op_data, rd.event AS run_event
+      const op = db.prepare(`SELECT o.automation_id, o.run_number, r.activation_revision, a.external_id, a.revision
         FROM automation_operations o
         JOIN automations a ON a.id = o.automation_id
         JOIN automation_runs r ON r.automation_id = o.automation_id AND r.number = o.run_number
-        LEFT JOIN automation_operation_data d ON d.operation_id = o.id
-        LEFT JOIN automation_run_data rd ON rd.automation_id = o.automation_id AND rd.run_number = o.run_number
         WHERE o.id = ?`).get(run.automation.operationId);
       if (!op)
         throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
-      const opData = typeof op.op_data === 'string'
-        ? JSON.parse(op.op_data) as { input?: { awaitReview?: boolean } }
-        : {};
-      const runEvent = typeof op.run_event === 'string'
-        ? JSON.parse(op.run_event) as { task?: { id?: string } }
-        : null;
       return {
         kind: 'automation_coordinator_run',
         runId: run.id,
@@ -169,8 +160,8 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
         runNumber: Number(op.run_number),
         operationId: run.automation.operationId,
         projectId: run.automation.projectId,
-        awaitReview: opData.input?.awaitReview === true,
-        triggerTaskId: typeof runEvent?.task?.id === 'string' ? runEvent.task.id : null,
+        awaitReview: run.automation.awaitReview === true,
+        triggerTaskId: run.automation.triggerTaskId ?? null,
       };
     }
     throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });

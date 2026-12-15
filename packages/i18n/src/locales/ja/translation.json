@@ -38,6 +38,7 @@
       "required": "{{action}}を実行できるのは{{grants}}です",
       "seat": {
         "asked": "問いの届け先",
+        "automation_ai": "自動化のAIのRun",
         "automation_coordinator": "自動化のコーディネーター役のRun",
         "human": "利用者",
         "own": "タスクの責任者のRun",

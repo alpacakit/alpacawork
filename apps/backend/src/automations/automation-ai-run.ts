@@ -17,8 +17,13 @@ export type AutomationAiRunRequest = {
   signal: AbortSignal;
   /** Optional remaining call budget in ms (e.g. `operationRemainingMs`), evaluated once the Run leaves `queued`. */
   remainingMs?: () => number | null;
-  /** Called once when the Run leaves `queued` (or ends before starting) so callers can resume clocks. */
-  onStarted?: () => void;
+  /** Optional remaining queue-wait budget in ms for this attempt (caps Stage A queue waiting across fallback retries). */
+  maxQueueWaitMs?: number;
+  /**
+   * Called once when the Run leaves `queued` (or ends before starting) with the Run ID and whether execution actually
+   * began, so callers can resume clocks and retain `runId` even if Stage B throws unexpectedly.
+   */
+  onStarted?: (runId: RunRecord['id'], startedRunning: boolean) => void;
   pollIntervalMs?: number;
 };
 
@@ -32,6 +37,8 @@ export type AutomationAiRunOutcome = {
    */
   status: AutomationAiRunStatus;
   startedRunning: boolean;
+  /** Elapsed milliseconds spent waiting in Stage A (`queued`) before leaving the queue. */
+  queueWaitMs: number;
   ended: RuntimeRunRecord | null;
   text: ReturnType<RunStore['getText']>;
 };
@@ -73,6 +80,7 @@ export async function executeAutomationAiRun(
   let startedRunning = false;
   let timedOut = false;
   let aborted = false;
+  let queueWaitMs = 0;
 
   try {
     const created = store.write(tx => tx.createAutomationRun({
@@ -84,22 +92,30 @@ export async function executeAutomationAiRun(
     createdId = created.id;
     store.prepareFolder(created.id);
 
+    const queueStartedAt = Date.now();
+    const queueDeadlineAt = request.maxQueueWaitMs !== undefined
+      ? queueStartedAt + Math.max(0, request.maxQueueWaitMs)
+      : null;
+
     let endedBeforeRunStage = false;
     // Stage A: wait for a workspace automation AI slot while queued.
-    // The Run layer owns both the 60 s queue-wait ceiling and explicit `timeoutMs` (`automationRunDeadline`).
-    // This loop observes Run termination, start, or caller abort, and settles an expired queued Run via
-    // `settleStoppedOrExpiredQueuedAutomation` if the scheduler has not already collected it.
+    // The Run layer owns both the 60 s queue-wait ceiling and explicit `timeoutMs` (`automationRunDeadline`), while
+    // `maxQueueWaitMs` caps cumulative queue wait across fallback attempts of a single call.
+    // This loop observes Run termination, start, caller abort, or queue-wait exhaustion, and settles an expired
+    // queued Run via `settleStoppedOrExpiredQueuedAutomation` or `stopAndSettleRun`.
     for (;;) {
       const current = store.runtimeGet(created.id);
       if (!current || isRunEnded(current.state)) {
         startedRunning = Boolean(current?.started_at);
-        request.onStarted?.();
+        queueWaitMs = Math.max(0, Date.now() - queueStartedAt);
+        request.onStarted?.(created.id, startedRunning);
         endedBeforeRunStage = true;
         break;
       }
       if (current.state !== 'queued') {
         startedRunning = true;
-        request.onStarted?.();
+        queueWaitMs = Math.max(0, Date.now() - queueStartedAt);
+        request.onStarted?.(created.id, true);
         break;
       }
       if (request.signal.aborted) {
@@ -107,6 +123,8 @@ export async function executeAutomationAiRun(
         await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
         const afterStop = store.runtimeGet(created.id);
         startedRunning = Boolean(afterStop?.started_at);
+        queueWaitMs = Math.max(0, Date.now() - queueStartedAt);
+        request.onStarted?.(created.id, startedRunning);
         endedBeforeRunStage = true;
         break;
       }
@@ -120,12 +138,24 @@ export async function executeAutomationAiRun(
         });
         if (expired) {
           timedOut = true;
-          request.onStarted?.();
+          queueWaitMs = Math.max(0, nowMs - queueStartedAt);
+          request.onStarted?.(created.id, false);
           endedBeforeRunStage = true;
           break;
         }
       }
-      await waitWithSignal(pollMs, request.signal);
+      if (queueDeadlineAt !== null && Date.now() >= queueDeadlineAt) {
+        timedOut = true;
+        await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
+        const afterStop = store.runtimeGet(created.id);
+        startedRunning = Boolean(afterStop?.started_at);
+        queueWaitMs = Math.max(0, Date.now() - queueStartedAt);
+        request.onStarted?.(created.id, startedRunning);
+        endedBeforeRunStage = true;
+        break;
+      }
+      const waitMs = queueDeadlineAt === null ? pollMs : Math.min(pollMs, Math.max(1, queueDeadlineAt - Date.now()));
+      await waitWithSignal(waitMs, request.signal);
     }
 
     // Stage B: AI is executing; the Run layer enforces `deadlineAt`, while `remainingMs` enforces
@@ -165,7 +195,7 @@ export async function executeAutomationAiRun(
         : ended?.state === 'succeeded' && text?.resultState === 'present' && text.result !== null
           ? 'succeeded'
           : 'failed';
-    return { runId: created.id, status, startedRunning, ended, text };
+    return { runId: created.id, status, startedRunning, queueWaitMs, ended, text };
   } catch (error) {
     if (createdId !== null) {
       try { await stopAndSettleRun(store, createdId, request.automation.operationId, pollMs); }

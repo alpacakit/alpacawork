@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AiRow, AiStackPrefix } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationConfig } from '@alpacawork/contract/automation-program';
+import { isTaskDirectlyCreatedByAutomation } from '@alpacawork/contract/command-access';
 import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { Problem } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
@@ -90,7 +91,11 @@ export function evaluateAutomationTaskWrite(
   purpose: AutomationTaskWritePurpose,
   stoppedOverride = false,
 ): AutomationTaskWriteEligibility {
-  if (!automation || publicOrigin(row.origin)?.automationId !== automation.id || row.parent_id !== row.project_task_id) {
+  if (!automation || !isTaskDirectlyCreatedByAutomation(automation.id, {
+    parentId: row.parent_id === null || row.parent_id === undefined ? null : String(row.parent_id),
+    project: String(row.project_task_id),
+    originAutomationId: publicOrigin(row.origin)?.automationId ?? null,
+  })) {
     return { ok: false, code: 'forbidden' };
   }
   const log = typeof logOrRead === 'function' ? logOrRead() : logOrRead;

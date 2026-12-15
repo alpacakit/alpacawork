@@ -38,6 +38,7 @@
       "required": "可以执行 {{action}} 的只有{{grants}}",
       "seat": {
         "asked": "提问的接收方",
+        "automation_ai": "自动化 AI 运行",
         "automation_coordinator": "自动化协调员运行",
         "human": "用户",
         "own": "任务负责人的运行",

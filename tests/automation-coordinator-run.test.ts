@@ -10,8 +10,12 @@ import {
   automationProgramRunViewSchema, automationProgramSaveResultSchema,
   automationProgramViewResultSchema, type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
+import { decide, type Caller, type TaskFacts } from '@alpacawork/contract/command-access';
 import { isAutomationRun } from '@alpacawork/contract/run';
+import { Problem } from '@alpacawork/core';
+import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
+import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { installAutomationAiStub, type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
@@ -304,6 +308,41 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
   assert.equal(out.coordRunRead.replyStatus, 'present');
   assert.deepEqual(out.coordRunRead.automation, { automationId, runNumber, kind: 'coordinator' });
 
+  // Verify coordinator.run metadata stores awaitReview & triggerTaskId on the Run and omits prompt/data from operation data.
+  const storedCoordMeta = f.store(runs => {
+    const r1 = runs.runtimeGet(out.coord1.runId);
+    const r2 = runs.runtimeGet(out.coord2.runId);
+    const opRows = runs.connection.prepare(
+      `SELECT d.data FROM automation_operations o JOIN automation_operation_data d ON d.operation_id = o.id
+       WHERE o.name = 'coordinator.run' ORDER BY o.ordinal`,
+    ).all() as { data: string }[];
+    return {
+      r1: r1 && isAutomationRun(r1) && r1.automation.kind === 'coordinator' ? r1.automation : null,
+      r2: r2 && isAutomationRun(r2) && r2.automation.kind === 'coordinator' ? r2.automation : null,
+      opInputs: opRows.map(row => (JSON.parse(row.data) as { input?: Record<string, unknown> }).input ?? {}),
+    };
+  });
+  assert.equal(storedCoordMeta.r1?.awaitReview, false);
+  assert.equal(storedCoordMeta.r1?.triggerTaskId, triggerTaskId);
+  assert.equal(storedCoordMeta.r2?.awaitReview, true);
+  assert.equal(storedCoordMeta.r2?.triggerTaskId, triggerTaskId);
+  assert.equal(storedCoordMeta.opInputs.length, 2);
+  for (const opInput of storedCoordMeta.opInputs) {
+    assert.equal('prompt' in opInput, false, `coordinator.run must not persist prompt in operation data: ${JSON.stringify(opInput)}`);
+    assert.equal('data' in opInput, false, `coordinator.run must not persist data in operation data: ${JSON.stringify(opInput)}`);
+  }
+
+  // Verify run list details include tasks created/requested by coordinator.run AI Runs.
+  const listedRuns = await f.get('automation/run/list', { automation: automationId }) as {
+    runs: Array<{ number: number; tasks: Array<{ id: string; title: string }> }>;
+  };
+  const listedRun = listedRuns.runs.find(r => r.number === runNumber);
+  assert.ok(listedRun, `Expected run #${runNumber} in automation/run/list`);
+  const listedTaskIds = listedRun.tasks.map(task => task.id);
+  assert.ok(listedTaskIds.includes(newTaskId), `Expected AI-created ${newTaskId} in run list tasks: ${JSON.stringify(listedRun.tasks)}`);
+  assert.ok(listedTaskIds.includes(reviewedTaskId), `Expected AI-created ${reviewedTaskId} in run list tasks: ${JSON.stringify(listedRun.tasks)}`);
+  assert.ok(listedTaskIds.includes(out.preExistingTaskId), `Expected AI-requested ${out.preExistingTaskId} in run list tasks: ${JSON.stringify(listedRun.tasks)}`);
+
   // Verify pre-enable review Run and other-project automation Run return not_found via runs.get.
   const reviewRunId = f.store(runs => {
     const row = runs.connection.prepare(
@@ -486,12 +525,13 @@ test('coordinator.run refuses every forbidden CLI operation, --quote, and stripp
     assert.equal(steps[name].status, 403, `${name} must be 403 forbidden, got ${JSON.stringify(steps[name])}`);
   }
 
-  // Verify -h Access mentions automation coordinator on allowed commands and excludes it on disallowed ones.
-  for (const cmd of ['task.new', 'agent.assign', 'task.request', 'task.comment', 'task.get'] as const) {
+  // Verify -h Access mentions automation coordinator on allowed write commands, automation AI Run on reads, and excludes both on disallowed writes.
+  for (const cmd of ['task.new', 'agent.assign', 'task.request', 'task.comment'] as const) {
     assert.match(accessHelp(cmd), /automation coordinator/i, `Expected automation coordinator in ${cmd} help`);
   }
+  assert.match(accessHelp('task.get'), /automation AI Run/i, `Expected automation AI Run in task.get help`);
   for (const cmd of ['dependency.set', 'dependency.clear', 'task.update', 'task.decide', 'agent.handover', 'agent.release'] as const) {
-    assert.doesNotMatch(accessHelp(cmd), /automation coordinator/i, `Unexpected automation coordinator in ${cmd} help`);
+    assert.doesNotMatch(accessHelp(cmd), /automation coordinator|automation AI Run/i, `Unexpected automation AI seat in ${cmd} help`);
   }
   // Specifically check that agent.assign --replace does not grant automation coordinator.
   const assignHelp = accessHelp('agent.assign');
@@ -537,8 +577,9 @@ test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-che
               expectedTaskHash: '{{assign2.body.task.hash}}',
               expectedPlacementRevision: '{{assign2.body.agent.placement.revision}}',
             } },
-            // Over-limit creation #1
-            { name: 'over1', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 1' } },
+            // Over-limit creation #1 (with explicit opId to also verify idempotent replay does not double-count refusedByLimit)
+            { name: 'over1', opId: 'coord-limit-replay-1', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 1' } },
+            { name: 'over1Replay', opId: 'coord-limit-replay-1', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 1' } },
             // Over-limit creation #2
             { name: 'over2', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 2' } },
           ],
@@ -566,9 +607,10 @@ test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-che
     assert.equal(steps.assign2.status, 200);
     assert.equal(steps.request2.status, 200);
     assert.equal(steps.over1.status, 409, JSON.stringify(steps.over1));
+    assert.equal(steps.over1Replay.status, 409, JSON.stringify(steps.over1Replay));
     assert.equal(steps.over2.status, 409, JSON.stringify(steps.over2));
 
-    assert.equal(out.coord.refusedByLimit, 2, `over1=${JSON.stringify(steps.over1)} over2=${JSON.stringify(steps.over2)}`);
+    assert.equal(out.coord.refusedByLimit, 2, `over1=${JSON.stringify(steps.over1)} over1Replay=${JSON.stringify(steps.over1Replay)} over2=${JSON.stringify(steps.over2)}`);
     assert.deepEqual(out.coord.taskIds, [steps.create2.body.task.id]);
     assert.equal(out.preCheckError?.code, 'limit');
 
@@ -581,6 +623,28 @@ test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-che
     const settled2 = await f.finished(automationId, run2);
     assert.equal(settled2.run.state, 'skipped', JSON.stringify(settled2.run));
     assert.equal(settled2.run.reasonKind, 'previous_task_active');
+
+    // Verify pruneBundleHistory retains run #1 while its AI-created task (create2) is active, and prunes once terminal.
+    const oldFinishedAt = new Date(Date.now() - 120 * 86_400_000).toISOString();
+    const coordTaskId = steps.create2.body.task.id as string;
+    const control = new ControlStore(f.root);
+    try {
+      const keptWhileActive = control.write(db => {
+        db.prepare(`UPDATE automation_runs SET finished_at = ? WHERE number = ?`).run(oldFinishedAt, run1);
+        db.prepare(`UPDATE tasks SET base_state = 'done' WHERE external_id = ?`).run(out.codeTask.taskId);
+        pruneBundleHistory(db, new Date());
+        return db.prepare(`SELECT 1 FROM automation_runs WHERE number = ?`).get(run1) !== undefined;
+      });
+      assert.equal(keptWhileActive, true, 'pruneBundleHistory must retain runs that have an active AI-created/requested task');
+      const prunedAfterDone = control.write(db => {
+        db.prepare(`UPDATE tasks SET base_state = 'done' WHERE external_id = ?`).run(coordTaskId);
+        pruneBundleHistory(db, new Date());
+        return db.prepare(`SELECT 1 FROM automation_runs WHERE number = ?`).get(run1) === undefined;
+      });
+      assert.equal(prunedAfterDone, true, 'pruneBundleHistory must prune aged runs once AI-created/requested tasks are terminal');
+    } finally {
+      control.close();
+    }
   } finally {
     // Release the held worker so server shutdown is fast and clean.
     writeFileSync(workerGate, 'go');
@@ -802,4 +866,70 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
 
   // Confirm preview NEVER invoked the AI stub.
   assert.equal(f.stub.readPrompts().length, 0, 'Preview must never launch AI for coordinator.run');
+});
+
+test('dependency.write on a failed user-requested task stays restricted to user, and automation_ai seat covers agent.run reads', () => {
+  const failedUserTask: TaskFacts = {
+    id: 'T3',
+    kind: 'task',
+    parentId: 'T2',
+    project: 'T1',
+    state: 'error',
+    baseState: 'error',
+    hold: false,
+    userRequested: true,
+  };
+  const parentRun: Caller = {
+    kind: 'run',
+    runId: 'R2',
+    placementId: 'P2',
+    taskId: 'T2',
+    role: 'owner',
+    responsible: true,
+  };
+  const human: Caller = { kind: 'human' };
+  const agentRun: Caller = { kind: 'automation_agent_run', runId: 'R8', projectId: 'T1' };
+
+  const parentDecision = decide(parentRun, { name: 'dependency.write' }, {
+    task: failedUserTask,
+    runProject: 'T1',
+    runState: 'doing',
+    quote: null,
+  });
+  assert.ok(parentDecision instanceof Problem, 'Parent responsible Run must be refused dependency.write on a failed user-requested task');
+  assert.equal(parentDecision.code, 'forbidden');
+
+  const humanDecision = decide(human, { name: 'dependency.write' }, {
+    task: failedUserTask,
+    runProject: null,
+    runState: null,
+    quote: null,
+  });
+  assert.ok(!(humanDecision instanceof Problem), 'Human must be allowed dependency.write on a failed user-requested task');
+
+  for (const cmd of ['dependency.set', 'dependency.clear'] as const) {
+    const help = accessHelp(cmd);
+    const failedLine = help.split('\n').find(line => line.includes('failed user-requested Task'));
+    assert.ok(failedLine, `Expected failed user-requested Task example in ${cmd} help:\n${help}`);
+    assert.doesNotMatch(failedLine, /parent/i);
+  }
+
+  // Verify agent.run goes through the table's automation_ai seat (readOnly: true) and is refused writes.
+  const readDecision = decide(agentRun, { name: 'task.read' }, {
+    task: { ...failedUserTask, state: 'doing', baseState: 'doing', userRequested: false },
+    runProject: 'T1',
+    runState: null,
+    quote: null,
+  });
+  assert.ok(!(readDecision instanceof Problem));
+  assert.deepEqual(readDecision, { readOnly: true, readScope: 'T1' });
+
+  const writeDecision = decide(agentRun, { name: 'task.new', kind: 'task', userRequested: false }, {
+    task: { id: 'T1', kind: 'project', parentId: null, project: 'T1', state: 'doing', baseState: 'doing', hold: false, userRequested: false },
+    runProject: 'T1',
+    runState: null,
+    quote: null,
+  });
+  assert.ok(writeDecision instanceof Problem);
+  assert.equal(writeDecision.code, 'forbidden');
 });
