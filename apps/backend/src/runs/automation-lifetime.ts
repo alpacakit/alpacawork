@@ -25,10 +25,13 @@ export function automationTerminalFailure(run: Pick<AutomationRunRecord, 'state'
 
 /** Ends a queued automation Run immediately if it was stopped or its deadline already elapsed. */
 export function settleStoppedOrExpiredQueuedAutomation(tx: RunTransaction, run: AutomationRunRecord,
-  nowIso: string, nowMs: number): boolean {
+  nowIso: string, nowMs: number, options?: { expired?: boolean }): boolean {
   if (run.state !== 'queued') return false;
-  if (!run.stop_requested && !automationDeadlineExceeded(run, nowMs)) return false;
-  const outcome = automationTerminalFailure(run, nowMs, 'launch');
+  const expired = Boolean(options?.expired) || automationDeadlineExceeded(run, nowMs);
+  if (!run.stop_requested && !expired) return false;
+  const outcome: AutomationTerminalOutcome = run.stop_requested
+    ? { state: 'cancelled', reason: 'stopped' }
+    : { state: 'failed', reason: 'timeout' };
   tx.update({ ...run, state: outcome.state, reason: outcome.reason, ended_at: run.ended_at ?? nowIso });
   return true;
 }

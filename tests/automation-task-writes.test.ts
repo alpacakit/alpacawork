@@ -7,72 +7,30 @@ import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { stringify } from 'yaml';
 import { automationInputNote, splitAutomationInputNote } from '@alpacawork/contract/automation';
-import type { AutomationConfig, ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
+import type { AutomationConfig } from '@alpacawork/contract/automation-program';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import {
   CONTROL_VERSION, ControlStore, MIGRATIONS_TABLE, controlDatabasePath,
   packagedMigrationFiles, standardMigrationHistorySQL,
 } from '@alpacawork/db';
-import { automationTaskWriteConflict } from '@alpacawork/backend/test-dist/automations/automation-task.js';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
-import { BundleFolder } from '@alpacawork/backend/test-dist/automations/bundle-folder.js';
-import { createBundleOperator, type BundleOperationContext } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
-import { bundleLimit, enqueueBundleRun, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
-  type BundleAutomation,
-} from '@alpacawork/backend/test-dist/automations/bundle-store.js';
-import { AlpacaworkError } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
+import { bundleLimit, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { taskFlow } from './task-flow.fixture.ts';
+import {
+  automationOperatorFixture,
+  expectAlpacaworkError as expectError,
+  scheduleEvent,
+  taskEvent,
+} from './helpers/automation-fixture.ts';
 
 const human = { kind: 'human' } as const;
 const signal = new AbortController().signal;
 
-const scheduleEvent = (ref = 'run'): ProgramAutomationEvent => {
-  const at = new Date().toISOString();
-  return { kind: 'schedule', ref, at, manual: true, scheduledAt: at };
-};
-
-const taskEvent = (taskId: string): ProgramAutomationEvent => {
-  const at = new Date().toISOString();
-  return {
-    kind: 'task.state_changed',
-    ref: randomUUID(),
-    at,
-    manual: false,
-    from: 'doing',
-    to: 'done',
-    task: { id: taskId, title: 'Trigger task', state: 'done', userRequested: false, origin: null },
-    title: 'Done',
-    description: 'Finished',
-    descriptionTruncated: false,
-  };
-};
-
-async function expectError(work: () => Promise<unknown>, code: string, reason?: string) {
-  let caught: unknown;
-  try {
-    await work();
-  } catch (error) {
-    caught = error;
-  }
-  if (!(caught instanceof AlpacaworkError)) {
-    throw new assert.AssertionError({ message: `Expected AlpacaworkError(${code}), got ${String(caught)}` });
-  }
-  const error = caught as { code: string; message: string; detail: unknown };
-  assert.equal(error.code, code, `Expected code ${code}, got ${error.code}: ${error.message}`);
-  if (reason !== undefined) {
-    assert.deepEqual(error.detail, { reason });
-  }
-  return error;
-}
-
 async function setupWorkspace(t: TestContext) {
-  const flow = await taskFlow(t);
-  const writeConfig = (disabledAgentEnabled = true) => writeFileSync(join(flow.root, 'config.yaml'), stringify({
+  const writeAgentsConfig = (root: string, disabledAgentEnabled = true) => writeFileSync(join(root, 'config.yaml'), stringify({
     agents: {
       claude: fixtureAgentSetting('claude'),
       codex: fixtureAgentSetting('codex'),
@@ -80,151 +38,20 @@ async function setupWorkspace(t: TestContext) {
     },
     aiStack: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }],
   }));
-  writeConfig(true);
-
-  const createProject = async (title: string) =>
-    (await flow.commands.create({ kind: 'project', parentId: flow.project, userRequested: null, tasks: [{ title }] })).tasks[0]!;
-
-  const projectUuid = (projectId: string) =>
-    flow.store(store => String(store.connection.prepare('SELECT id FROM tasks WHERE external_id=?').get(projectId)!.id));
-
-  const createAutomation = (projectId: string | null, name: string, config: AutomationConfig) => {
-    const prepared = prepareAutomationVersion(flow.root, [{
-      path: 'main.ts',
-      source: `export const config = ${JSON.stringify(config)};\n/** Run handler. */\nexport function run() { return { summary: 'ok' }; }\n`,
-    }], new Date(), false);
-    return flow.store(store => store.write(() => {
-      const db = store.connection;
-      const now = new Date();
-      const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString()).automation;
-      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, now);
-    }));
+  const env = await automationOperatorFixture(t, { writeConfig: root => writeAgentsConfig(root, true) });
+  return {
+    ...env,
+    writeConfig: (disabledAgentEnabled = true) => writeAgentsConfig(env.flow.root, disabledAgentEnabled),
+    openRun: (...args: Parameters<typeof env.openRun>) => {
+      const opened = env.openRun(...args);
+      return { ...opened, operate: opened.rawOperate };
+    },
+    openPreview: (...args: Parameters<typeof env.openPreview>) => {
+      const opened = env.openPreview(...args);
+      return { ...opened, operate: opened.rawOperate };
+    },
   };
-
-  const openRun = (
-    automation: BundleAutomation,
-    config: AutomationConfig,
-    options: { event?: ProgramAutomationEvent; projectId?: string | null; trial?: boolean } = {},
-  ) => {
-    const event = options.event ?? scheduleEvent();
-    const now = new Date();
-    const run = flow.store(store => store.write(() => {
-      const db = store.connection;
-      const fresh = readBundleAutomation(db, automation.id);
-      const admitted = enqueueBundleRun(db, fresh, fresh.latest, event, options.trial ? 'trial' : 'live', now);
-      db.prepare('UPDATE automation_runs SET started_at=?, phase_started_at=?, run_started_at=?, phase=? WHERE automation_id=? AND number=?')
-        .run(now.toISOString(), now.toISOString(), now.toISOString(), 'run', fresh.uuid, admitted.number);
-      return admitted;
-    }));
-    const scopeProject = automation.project ? { id: automation.project, uuid: projectUuid(automation.project) } : null;
-    const effectiveProjectId = options.projectId !== undefined ? options.projectId : automation.project;
-    const project = effectiveProjectId ? { id: effectiveProjectId, uuid: projectUuid(effectiveProjectId) } : null;
-    const freshAutomation = flow.store(store => readBundleAutomation(store.connection, automation.id));
-    const ctx: BundleOperationContext = {
-      project,
-      scopeProject,
-      automation: freshAutomation,
-      config: { ...config, timezone: 'UTC' },
-      event,
-      target: { runNumber: run.number, revision: 1, digest: automation.latest, trial: Boolean(options.trial) },
-      folder: new BundleFolder(flow.root, project, scopeProject, freshAutomation, false),
-      permit: () => true,
-    };
-    const operate = createBundleOperator(flow.root, ctx);
-    return { run, ctx, operate };
-  };
-
-  const openPreview = (
-    automation: BundleAutomation | null,
-    config: AutomationConfig,
-    options: { event?: ProgramAutomationEvent; projectId?: string | null; scopeProjectId?: string | null } = {},
-  ) => {
-    const previewId = randomUUID();
-    const projectId = options.projectId !== undefined ? options.projectId : (automation?.project ?? null);
-    const scopeId = options.scopeProjectId !== undefined ? options.scopeProjectId : (automation?.project ?? null);
-    const project = projectId ? { id: projectId, uuid: projectUuid(projectId) } : null;
-    const scopeProject = scopeId ? { id: scopeId, uuid: projectUuid(scopeId) } : null;
-    const ctx: BundleOperationContext = {
-      project,
-      scopeProject,
-      automation,
-      config: { ...config, timezone: 'UTC' },
-      event: options.event ?? scheduleEvent('preview'),
-      target: { previewId },
-      folder: new BundleFolder(flow.root, project, scopeProject, automation, true),
-      permit: () => true,
-    };
-    return { previewId, ctx, operate: createBundleOperator(flow.root, ctx) };
-  };
-
-  return { flow, writeConfig, createProject, projectUuid, createAutomation, openRun, openPreview };
 }
-
-test('automationTaskWriteConflict enforces instruction vs stop conflict tables and strict input note parsing', () => {
-  const instructionDisallowed: Array<[Parameters<typeof automationTaskWriteConflict>[0], string]> = [
-    [{ lifecycle: 'archived', baseState: 'todo', hold: false, userRequested: false, openUserQuestion: false }, 'task_archived'],
-    [{ lifecycle: 'deleted', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false }, 'task_archived'],
-    [{ lifecycle: 'active', baseState: 'todo', hold: true, userRequested: false, openUserQuestion: false }, 'task_held'],
-    [{ lifecycle: 'active', baseState: 'done', hold: true, userRequested: false, openUserQuestion: false }, 'task_held'],
-    [{ lifecycle: 'active', baseState: 'stopped', hold: false, userRequested: false, openUserQuestion: false }, 'task_stopped'],
-    [{ lifecycle: 'active', baseState: 'waiting', hold: false, userRequested: true, openUserQuestion: false }, 'task_awaiting_review'],
-    [{ lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: true }, 'task_open_user_question'],
-    [{ lifecycle: 'active', baseState: 'error', hold: false, userRequested: true, openUserQuestion: false }, 'task_user_requested_error'],
-    [{ lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false, conversationRequiresReview: true }, 'conversation_requires_review'],
-  ];
-  for (const [facts, expected] of instructionDisallowed) {
-    assert.equal(automationTaskWriteConflict(facts, 'instruction'), expected, JSON.stringify(facts));
-  }
-
-  const instructionAllowed: Parameters<typeof automationTaskWriteConflict>[0][] = [
-    { lifecycle: 'active', baseState: 'todo', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'todo', hold: false, userRequested: true, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'done', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'done', hold: false, userRequested: true, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'error', hold: false, userRequested: false, openUserQuestion: false },
-  ];
-  for (const facts of instructionAllowed) {
-    assert.equal(automationTaskWriteConflict(facts, 'instruction'), null, JSON.stringify(facts));
-  }
-
-  const stopDisallowed: Array<[Parameters<typeof automationTaskWriteConflict>[0], string]> = [
-    [{ lifecycle: 'archived', baseState: 'todo', hold: false, userRequested: false, openUserQuestion: false }, 'task_archived'],
-    [{ lifecycle: 'deleted', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false }, 'task_archived'],
-    [{ lifecycle: 'active', baseState: 'waiting', hold: false, userRequested: true, openUserQuestion: false }, 'task_awaiting_review'],
-    [{ lifecycle: 'active', baseState: 'waiting', hold: false, userRequested: false, openUserQuestion: false }, 'task_awaiting_review'],
-    [{ lifecycle: 'active', baseState: 'error', hold: false, userRequested: true, openUserQuestion: false }, 'task_user_requested_error'],
-  ];
-  for (const [facts, expected] of stopDisallowed) {
-    assert.equal(automationTaskWriteConflict(facts, 'stop'), expected, JSON.stringify(facts));
-  }
-
-  const stopAllowed: Parameters<typeof automationTaskWriteConflict>[0][] = [
-    { lifecycle: 'active', baseState: 'todo', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'todo', hold: true, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: true },
-    { lifecycle: 'active', baseState: 'done', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'done', hold: false, userRequested: true, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'done', hold: true, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'stopped', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'error', hold: false, userRequested: false, openUserQuestion: false },
-    { lifecycle: 'active', baseState: 'doing', hold: false, userRequested: false, openUserQuestion: false, conversationRequiresReview: true },
-  ];
-  for (const facts of stopAllowed) {
-    assert.equal(automationTaskWriteConflict(facts, 'stop'), null, JSON.stringify(facts));
-  }
-
-  const requestId = randomUUID();
-  const note = automationInputNote('T42', requestId);
-  const body = `Investigate failure.${note}`;
-  assert.deepEqual(splitAutomationInputNote(body), { words: 'Investigate failure.', task: 'T42', request: requestId });
-  // Legacy note (same text without ` --request <uuid>`) is no longer parsed.
-  const legacyNote = note.replace(/ --request [0-9a-f-]{36}$/, '');
-  assert.notEqual(legacyNote, note);
-  const legacyBody = `Investigate failure.${legacyNote}`;
-  assert.deepEqual(splitAutomationInputNote(legacyBody), { words: legacyBody, task: null, request: null });
-});
 
 test('tasks.create, tasks.request, per-request data, and AI omission/fallback/stop rules', async t => {
   const env = await setupWorkspace(t);

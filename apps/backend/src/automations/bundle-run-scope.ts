@@ -3,6 +3,7 @@ import {
   AUTOMATION_AI_CALL_OPERATIONS, automationOperations, type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { authorize, type Caller } from '../control/authorize.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 
@@ -18,6 +19,31 @@ export function sqlOperationList(operations: readonly AutomationOperation[]): st
 
 /** SQL `IN (...)` literal list for operations counted as automation AI calls. */
 export const AUTOMATION_AI_CALL_OPERATIONS_SQL = sqlOperationList(AUTOMATION_AI_CALL_OPERATIONS);
+
+export const AUTOMATION_TASK_CREATE_OPERATIONS = ['tasks.create', 'tasks.createAndRequest'] as const satisfies readonly AutomationOperation[];
+export const AUTOMATION_TASK_TOUCH_OPERATIONS = ['tasks.create', 'tasks.createAndRequest', 'tasks.request'] as const satisfies readonly AutomationOperation[];
+export const AUTOMATION_TASK_WRITE_OPERATIONS = [
+  'tasks.create', 'tasks.createAndRequest', 'tasks.request', 'tasks.stop',
+] as const satisfies readonly AutomationOperation[];
+export const AUTOMATION_DESTINATION_OPERATIONS = ['destinations.get', 'destinations.send'] as const satisfies readonly AutomationOperation[];
+export const AUTOMATION_PREVIEW_RUN_OPERATIONS = [
+  'tasks.createAndRequest', 'tasks.request', 'coordinator.run',
+] as const satisfies readonly AutomationOperation[];
+export const AUTOMATION_AI_UNAVAILABLE_OPERATIONS = [
+  ...AUTOMATION_AI_CALL_OPERATIONS, ...AUTOMATION_TASK_TOUCH_OPERATIONS,
+] as const satisfies readonly AutomationOperation[];
+
+export const AUTOMATION_TASK_CREATE_OPERATIONS_SQL = sqlOperationList(AUTOMATION_TASK_CREATE_OPERATIONS);
+export const AUTOMATION_TASK_TOUCH_OPERATIONS_SQL = sqlOperationList(AUTOMATION_TASK_TOUCH_OPERATIONS);
+export const AUTOMATION_TASK_WRITE_OPERATIONS_SQL = sqlOperationList(AUTOMATION_TASK_WRITE_OPERATIONS);
+export const AUTOMATION_DESTINATION_OPERATIONS_SQL = sqlOperationList(AUTOMATION_DESTINATION_OPERATIONS);
+export const AUTOMATION_PREVIEW_RUN_OPERATIONS_SQL = sqlOperationList(AUTOMATION_PREVIEW_RUN_OPERATIONS);
+export const AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL = sqlOperationList(AUTOMATION_AI_UNAVAILABLE_OPERATIONS);
+
+export const isTaskCreateOperation = (name: string): name is (typeof AUTOMATION_TASK_CREATE_OPERATIONS)[number] =>
+  (AUTOMATION_TASK_CREATE_OPERATIONS as readonly string[]).includes(name);
+export const isDestinationOperation = (name: string): name is (typeof AUTOMATION_DESTINATION_OPERATIONS)[number] =>
+  (AUTOMATION_DESTINATION_OPERATIONS as readonly string[]).includes(name);
 
 /** Shared definitions do not grant access to runs or their evidence. */
 export function bundleRunScope(project: string | null) {
@@ -41,10 +67,15 @@ export function bundleTaskProject(db: DatabaseSync, task: string) {
   return row ? { id: String(row.external_id), uuid: String(row.id) } : null;
 }
 
+export function findBundleProject(db: DatabaseSync, project: string): BundleProjectRef | null {
+  const row = db.prepare("SELECT id, external_id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project);
+  return row ? { id: String(row.external_id), uuid: String(row.id) } : null;
+}
+
 export function bundleProject(db: DatabaseSync, project: string): string {
-  const row = db.prepare("SELECT id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
-  return String(row.id);
+  const found = findBundleProject(db, project);
+  if (!found) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+  return found.uuid;
 }
 
 /** Single owner for projectId scoping across automation folder and task operations. */
@@ -101,4 +132,11 @@ export function authorizePreviewRead(
     }
     throw error;
   }
+}
+
+/** Single authoritative public projection of a Task's automation origin. */
+export function publicOrigin(value: unknown): { automationId: string; name: string; runNumber: number } | null {
+  if (typeof value !== 'string') return null;
+  const { automationId, name, runNumber } = JSON.parse(value) as AutomationOrigin;
+  return { automationId, name, runNumber };
 }

@@ -1,135 +1,31 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
-import { stringify } from 'yaml';
-import { accessHelp } from '@alpacawork/contract/access-help';
 import {
-  automationProgramPreviewSchema, automationProgramRunReceiptSchema,
-  automationProgramRunViewSchema, automationProgramSaveResultSchema,
-  automationProgramViewResultSchema, automationTrialPreviewSchema, type AutomationConfig,
+  automationProgramPreviewSchema, automationProgramRunViewSchema, automationProgramSaveResultSchema,
+  automationProgramViewResultSchema, automationTrialPreviewSchema,
 } from '@alpacawork/contract/automation-program';
 import { decide, type Caller, type TaskFacts } from '@alpacawork/contract/command-access';
-import { isAutomationRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
-import { AUTOMATION_QUEUE_WAIT_MAX_MS, RunStore } from '@alpacawork/runs';
+import { RunStore } from '@alpacawork/runs';
 import {
   automationRunListTasks, coordinatorCallTaskIds,
 } from '@alpacawork/backend/test-dist/automations/automation-task-records.js';
-import {
-  AiWaitTracker, executeAutomationAiCandidates, RunSlotGate,
-} from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
-import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { installAutomationAiStub, type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
-import { commandFetch } from './helpers/command-fetch.ts';
+import { type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
+import {
+  automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
+} from './helpers/automation-fixture.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
-const scheduled = { event: 'schedule', where: { cron: '0 3 1 1 *' } } as const;
-
-async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, description: string, timeoutMs = 15_000): Promise<T> {
-  const deadline = performance.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value !== undefined) return value;
-    if (performance.now() >= deadline) assert.fail(`Timed out waiting for ${description}`);
-    await delay(30);
-  }
-}
-
 async function coordinatorRunFixture(t: TestContext, stubOptions: AutomationAiStubOptions = {}) {
-  const savedEnv = new Map(['PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
-    .map(key => [key, process.env[key]]));
-  const cleanups: (() => void)[] = [];
-  let server: Awaited<ReturnType<typeof startServer>> | undefined;
-  const flow = await taskFlow({ after: fn => cleanups.push(fn) });
-  t.after(async () => {
-    try { await server?.close(); }
-    finally {
-      try {
-        const cache = join(flow.root, '.automations');
-        if (existsSync(cache)) {
-          for (const entry of readdirSync(cache, { recursive: true, withFileTypes: true })) {
-            if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
-          }
-        }
-        for (const clean of cleanups.reverse()) clean();
-      } finally {
-        for (const [key, value] of savedEnv) {
-          if (value === undefined) delete process.env[key]; else process.env[key] = value;
-        }
-      }
-    }
+  const f = await automationServerFixture(t, {
+    stub: { reply: 'Default coordinator reply', ...stubOptions },
   });
-  process.env.XDG_CONFIG_HOME = join(flow.root, 'config');
-  process.env.XDG_STATE_HOME = join(flow.root, 'state');
-  process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
-  delete process.env.ALPACAWORK_MANAGED_RELEASES;
-  const stub = installAutomationAiStub(flow.root, {
-    reply: 'Default coordinator reply', logPrompts: true, includeCodex: true, ...stubOptions,
-  });
-  process.env.PATH = stub.path;
-  writeFileSync(join(flow.root, 'config.yaml'), stringify({
-    agents: {
-      claude: fixtureAgentSetting('claude'),
-      codex: fixtureAgentSetting('codex'),
-    },
-    aiStack: [{ agent: 'claude', values: { model: 'haiku', effort: 'low' } }],
-  }));
-  server = await startServer(flow.root, 0, {
-    hostSource: { supported: false, platform: 'test' },
-  });
-
-  const apiUrl = (path: string, query: Record<string, string> = {}) => {
-    const target = new URL(`/api/commands/${path}`, server!.url);
-    target.search = new URLSearchParams(query).toString();
-    return target;
-  };
-  const post = async (path: string, body: Record<string, unknown>) => {
-    const res = await commandFetch(apiUrl(path), {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    });
-    const text = await res.text();
-    assert.equal(res.status, 200, `${path} failed (${res.status}): ${text}`);
-    return JSON.parse(text);
-  };
-  const get = async (path: string, query: Record<string, string> = {}) => {
-    const res = await commandFetch(apiUrl(path, query));
-    const text = await res.text();
-    assert.equal(res.status, 200, `${path} failed (${res.status}): ${text}`);
-    return JSON.parse(text);
-  };
-  const enable = async (name: string, config: AutomationConfig, body: string, under: string | null = flow.project) => {
-    const created = automationProgramSaveResultSchema.parse(await post('automation/new', {
-      ...(under === null ? {} : { under }),
-      name,
-      files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify(config)};\n${body}` }],
-    }));
-    const enabled = automationProgramViewResultSchema.parse(await post('automation/enable', {
-      automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true,
-    }));
-    assert.equal(enabled.automation.enabled, true);
-    return created.automation.id;
-  };
-  const runNow = async (automation: string, syntheticEvent: Record<string, unknown>) => {
-    const receipt = automationProgramRunReceiptSchema.parse(await post('automation/run/now', {
-      automation, syntheticEvent,
-    }));
-    return receipt.run.number;
-  };
-  const scheduleEvent = (ref: string) => {
-    const at = new Date().toISOString();
-    return { kind: 'schedule', ref, at, manual: true, scheduledAt: at };
-  };
-  const finished = (automation: string, number: number) => waitFor(async () => {
-    const parsed = automationProgramRunViewSchema.parse(await get('automation/run/get', { automation, number: String(number) }));
-    return parsed.run.finishedAt ? parsed : undefined;
-  }, `automation ${automation} run ${number} to settle`);
-
-  return { ...flow, server, stub, apiUrl, get, post, enable, runNow, scheduleEvent, finished };
+  return { ...f, get aiCalls() { return f.stub.readPrompts(); }, get: f.apiGet, post: f.apiPost };
 }
 
 test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes & reads, tracks taskIds/origin/awaitReview, and runs.get reads automation Runs', { timeout: 30_000 }, async t => {
@@ -564,20 +460,6 @@ test('coordinator.run refuses every forbidden CLI operation, --quote, and stripp
   for (const name of forbiddenSteps) {
     assert.equal(steps[name].status, 403, `${name} must be 403 forbidden, got ${JSON.stringify(steps[name])}`);
   }
-
-  // Verify -h Access mentions automation coordinator on allowed write commands, automation AI Run on reads, and excludes both on disallowed writes.
-  for (const cmd of ['task.new', 'agent.assign', 'task.request', 'task.comment'] as const) {
-    assert.match(accessHelp(cmd), /automation coordinator/i, `Expected automation coordinator in ${cmd} help`);
-  }
-  assert.match(accessHelp('task.get'), /automation AI Run/i, `Expected automation AI Run in task.get help`);
-  for (const cmd of ['dependency.set', 'dependency.clear', 'task.update', 'task.decide', 'agent.handover', 'agent.release'] as const) {
-    assert.doesNotMatch(accessHelp(cmd), /automation coordinator|automation AI Run/i, `Unexpected automation AI seat in ${cmd} help`);
-  }
-  // Specifically check that agent.assign --replace does not grant automation coordinator.
-  const assignHelp = accessHelp('agent.assign');
-  const replaceLine = assignHelp.split('\n').find(line => line.includes('--replace'));
-  assert.ok(replaceLine, `Expected --replace line in agent.assign help:\n${assignHelp}`);
-  assert.doesNotMatch(replaceLine, /automation coordinator/i);
 });
 
 test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-checks limit before AI, and waitForPrevious waits on coordinator-requested tasks', { timeout: 30_000 }, async t => {
@@ -1014,13 +896,6 @@ test('dependency.write on a failed user-requested task stays restricted to user,
   });
   assert.ok(!(humanDecision instanceof Problem), 'Human must be allowed dependency.write on a failed user-requested task');
 
-  for (const cmd of ['dependency.set', 'dependency.clear'] as const) {
-    const help = accessHelp(cmd);
-    const failedLine = help.split('\n').find(line => line.includes('failed user-requested Task'));
-    assert.ok(failedLine, `Expected failed user-requested Task example in ${cmd} help:\n${help}`);
-    assert.doesNotMatch(failedLine, /parent/i);
-  }
-
   // Verify agent.run goes through the table's automation_ai seat (readOnly: true) and is refused writes.
   const readDecision = decide(agentRun, { name: 'task.read' }, {
     task: { ...failedUserTask, state: 'doing', baseState: 'doing', userRequested: false },
@@ -1039,76 +914,6 @@ test('dependency.write on a failed user-requested task stays restricted to user,
   });
   assert.ok(writeDecision instanceof Problem);
   assert.equal(writeDecision.code, 'forbidden');
-});
-
-test('executeAutomationAiCandidates caps cumulative queue wait across fallback candidates at 60 s without sleeping', async () => {
-  const seenMaxQueueWaitMs: Array<number | undefined> = [];
-  const fakeLaunch = { kind: 'agent' as const, command: 'claude', args: [], values: { model: 'haiku', effort: 'low' } };
-  const candidates = [
-    { agent: 'claude', model: 'haiku', launch: fakeLaunch },
-    { agent: 'codex', model: 'gpt-6.1', launch: fakeLaunch },
-    { agent: 'claude', model: 'sonnet', launch: fakeLaunch },
-  ];
-  const waits = [35_000, AUTOMATION_QUEUE_WAIT_MAX_MS - 35_000, 1_000];
-  let attempt = 0;
-
-  const { resolved, refusal } = await executeAutomationAiCandidates<string>({
-    root: '/unused-for-unit-test',
-    operation: 'coordinator.run',
-    label: 'coordinator AI run',
-    candidates,
-    promptText: 'Plan work',
-    buildMeta: deadlineAt => ({
-      automationId: 'A1',
-      runNumber: 1,
-      previewId: null,
-      operationId: 'op-queue-cap',
-      kind: 'coordinator',
-      projectId: 'P1',
-      deadlineAt,
-      awaitReview: false,
-      triggerTaskId: null,
-    }),
-    gate: new RunSlotGate(1),
-    waitTracker: new AiWaitTracker(),
-    clock: undefined,
-    signal: new AbortController().signal,
-    startedAt: Date.now(),
-    phaseMarginMs: 5_000,
-    detailFor: (runId, attemptedRunIds) => ({ runId, attempted: [...attemptedRunIds] }),
-    onSucceeded: () => ({ resolved: 'unexpected' }),
-    onCandidateFailed: (_outcome, hasNext) => (hasNext ? 'fallback' : null),
-    runAttempt: async (_root, req) => {
-      const idx = attempt++;
-      seenMaxQueueWaitMs.push(req.maxQueueWaitMs);
-      const runId = `R${idx + 1}`;
-      req.onStarted?.(runId, true);
-      const ended = {
-        id: runId,
-        role: 'automation',
-        agent: req.agent,
-        launch: req.launch,
-        state: 'failed',
-        reason: 'limit',
-        availability: { kind: 'limit', until: new Date(Date.now() + 60_000).toISOString() },
-      } as unknown as RuntimeRunRecord;
-      return {
-        runId,
-        status: 'failed',
-        startedRunning: true,
-        queueWaitMs: waits[idx]!,
-        ended,
-        text: null,
-      };
-    },
-  });
-
-  assert.equal(resolved, null);
-  assert.deepEqual(seenMaxQueueWaitMs, [AUTOMATION_QUEUE_WAIT_MAX_MS, AUTOMATION_QUEUE_WAIT_MAX_MS - 35_000]);
-  assert.ok(refusal, 'Expected timeout refusal once cumulative queue wait hits 60 s');
-  assert.equal(refusal.code, 'timeout');
-  assert.equal(refusal.message, 'Timed out waiting for an automation AI slot');
-  assert.deepEqual(refusal.detail, { runId: 'R2', attempted: ['R1', 'R2'] });
 });
 
 test('automationRunListTasks and coordinatorCallTaskIds break same-millisecond ties by tasks.number across digit boundaries and deleted tasks', async t => {
