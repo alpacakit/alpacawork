@@ -85,8 +85,6 @@ export type ReaderInline = {
   place: string | null;
   /** True while the active inline item renders the URL's view target in place of UrlViewer. */
   handlesUrlView: boolean;
-  /** True while the phone sheet is reading an inline details, item, or non-task pane instead of History. */
-  reading: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /** Renders the inline tab row and body under the task title. */
@@ -333,7 +331,7 @@ function ReaderSurface({
     </div>
     {/* Under the head: the reports, and a diff or a file the URL names over them while the reader takes the screen (UrlViewer). */}
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={content} data-sheet-scroll data-reader-content data-phone-reading-content={inline?.reading ? "" : undefined} style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
+      <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}

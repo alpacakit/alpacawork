@@ -35,7 +35,6 @@ export function usePhoneReaderInline(): ReaderInline {
   const detailsOpen = open && !!detailsFor && detailsFor === selected && !activeTab && pane === "task";
   const handlesUrlView = showsInlineItemBody(activeTab);
   const place = detailsOpen ? "details" : handlesUrlView ? target : null;
-  const reading = readingNonHistory(detailsOpen, activeTab, pane);
   const onChange = useCallback((taskId: string, show: boolean) => {
     setDetailsFor(show ? taskId : null);
     const { reader, view } = useViewStore.getState();
@@ -46,7 +45,6 @@ export function usePhoneReaderInline(): ReaderInline {
   return useMemo(() => ({
     place,
     handlesUrlView,
-    reading,
     foldFlow: detailsOpen ? foldFlow : undefined,
     render: (task, currentPane) => (
       <PhoneDetails
@@ -58,7 +56,7 @@ export function usePhoneReaderInline(): ReaderInline {
         onChange={show => onChange(task.id, show)}
       />
     ),
-  }), [place, handlesUrlView, reading, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
+  }), [place, handlesUrlView, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
 }
 
 export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }: {
