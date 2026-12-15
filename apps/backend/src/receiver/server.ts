@@ -567,8 +567,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return false;
     });
   startupCleanup.push(() => routing.close());
-  context.readFrame = (floor, retain) => projection.read(
-    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain);
+  context.readFrame = (floor, retain, after) => projection.read(
+    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain, after);
   context.readTaskFiles = async task => {
     const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
     const prior = queue.tail;

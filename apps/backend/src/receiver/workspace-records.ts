@@ -23,9 +23,9 @@ import { fieldCatalog, fieldDefSchema, RESULT_HEAD_LENGTH, resultHead,
 import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
-import type { ChangeKey, ChangeLog, ChangeSeq, WriteMark } from '@alpacawork/db';
+import type { ChangeKey, WriteMark } from '@alpacawork/db';
 import { RunStore, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { controlSchemaFingerprint, readControlDatabase, recordSequence, shippedControlSchemaFingerprint } from '@alpacawork/db';
+import { controlSchemaFingerprint, controlWriteMark, readControlDatabase, recordSequence, shippedControlSchemaFingerprint } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -418,20 +418,22 @@ function closingReturnStatement(db: DatabaseSync) {
 export type DeltaFallbackReason =
   | 'outside-write'
   | 'schema-not-shipped'
-  | 'fixed-column-changed';
+  | 'fixed-column-changed'
+  | 'record-rows-missing';
 
 export type DeltaDecision =
-  | { readonly delta: true; readonly resolveRecords: boolean }
+  | { readonly delta: true; readonly resolveRecords: boolean; readonly rows: readonly RecordChangeRow[]; readonly sequence: number }
   | { readonly delta: false; readonly reason: DeltaFallbackReason };
-export type DeltaMode = Extract<DeltaDecision, { readonly delta: true }>;
+export type DeltaMode = Pick<Extract<DeltaDecision, { readonly delta: true }>, 'delta' | 'resolveRecords'>;
 
 const EMPTY_MARK_SOURCE = Symbol('empty-write-mark');
+const EMPTY_RECORD_CHANGES: readonly RecordChangeRow[] = deepFreeze([]);
 
 export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private tallies = new RecordsMap<true>();
   private tasks = new RecordsMap<HeldTaskRecords>();
   private frozen = new RecordsMap<FrozenTaskRecords>();
-  private readSource?: { db: DatabaseSync; fence?: { log: ChangeLog; applied: ChangeSeq } };
+  private readSource?: { readonly db: DatabaseSync; readonly markConnection?: DatabaseSync; readonly writable?: boolean };
   private runs = new RecordsMap<RunFact>();
   private coordinatorFileIndex = new RecordsMap<WatchedRun>();
   private runErrors = new RecordsMap<ControlTreeDTO['errors'][number]>();
@@ -919,7 +921,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (!db.isTransaction) throw new Error('Record assembly requires a SQLite read transaction');
     this.readSource = { db };
   }
-  seal(log: ChangeLog, applied: ChangeSeq, db: DatabaseSync): void { this.readSource = { db, fence: { log, applied } }; }
+  seal(db: DatabaseSync, markConnection: DatabaseSync, writable: boolean): void {
+    this.readSource = { db, markConnection, writable };
+  }
   freezeTask(id: TaskId, readerFor?: () => RecordsReader): boolean {
     const bundle = this.tasks.get(id)?.bundle;
     if (!bundle || freezeObstacle(bundle, target => this.summary(target))) return false;
@@ -927,17 +931,44 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return true;
   }
   private checkFrozenRead(db: DatabaseSync, task?: TaskId): void {
-    const fence = this.readSource?.fence;
-    if (!fence || fence.log.latest === fence.applied) return;
-    if (this.unassembled.size) throw new FrozenRecordsMoved(fence.log.latest);
-    const range = fence.log.readSince(fence.applied);
-    if (range.kind === 'overflow') throw new FrozenRecordsMoved(range.through);
-    const joined = joinedMessagesAt(db);
-    for (const key of recordKeys(db, range.batches.flatMap(batch => batch.keys))) {
-      const targets = this.bundleReadTargets(db, key, joined);
-      const protectedTask = (id: TaskId) => task === undefined ? this.isFrozen(id) : id === task;
-      if (targets.fence === 'all' || targets.owners.some(protectedTask) ||
-        targets.reads.some(([id, parts]) => parts.length && protectedTask(id))) throw new FrozenRecordsMoved(range.through);
+    const source = this.readSource;
+    if (!source?.markConnection) return;
+    const writable = source.writable ?? false;
+    // 1. Pin SQLite's read snapshot on `db` before sampling `controlWriteMark`, so any external commit visible
+    //    at this read point has already advanced `data_version` on the mark connection.
+    let prefetched: { readonly rows: readonly RecordChangeRow[]; readonly sequence: number } | undefined;
+    if (writable) prefetched = this.readRecordChangesSince(db);
+    else db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+    // 2. Read the write mark from the same connection class as publication assembly.
+    const mark = controlWriteMark(this.root, source.markConnection);
+    // 3. Delegate to the single delta-vs-full decision Owner; any fallback means the snapshot cannot be proved.
+    const decision = this.readsAsDelta(db, mark, writable, prefetched);
+    if (!decision.delta) throw new FrozenRecordsMoved(this);
+    if (!decision.rows.length) return;
+    if (this.unassembled.size) throw new FrozenRecordsMoved(this);
+    // 4. Decode unseen `record_changes` rows through the same resolution path as catch-up.
+    const protectedTask = (id: TaskId) => task === undefined ? this.isFrozen(id) : id === task;
+    let joined: ReturnType<typeof joinedMessagesAt> | undefined;
+    for (const row of decision.rows) {
+      const affected = frozenReadMemo(this, `fence:${row.seq}`, () => {
+        joined ??= joinedMessagesAt(db);
+        const decoded = this.decodeRecordChange(db, row);
+        const keys = [
+          ...recordKeys(db, decoded.keys),
+          ...decoded.conversations.map(id => ({ kind: 'conversation' as const, id })),
+        ];
+        let all = false;
+        const tasks = new Set<TaskId>(decoded.extraOwners);
+        for (const key of keys) {
+          const targets = this.bundleReadTargets(db, key, joined, decoded.extraOwners);
+          if (targets.fence === 'all') { all = true; break; }
+          for (const id of targets.owners) tasks.add(id);
+          for (const [id, parts] of targets.reads) if (parts.length) tasks.add(id);
+        }
+        return { all, tasks };
+      });
+      if (affected.all) throw new FrozenRecordsMoved(this);
+      for (const id of affected.tasks) if (protectedTask(id)) throw new FrozenRecordsMoved(this);
     }
   }
   private readAtFrame<T>(read: (db: DatabaseSync) => T, task?: TaskId): T {
@@ -1283,28 +1314,38 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   hasOutsideWrite(mark: WriteMark): boolean {
     return mark.value !== this.readPointFacts.mark.value || mark.source !== this.readPointFacts.mark.source;
   }
+  private readRecordChangesSince(db: DatabaseSync): { readonly rows: readonly RecordChangeRow[]; readonly sequence: number } {
+    return readPoint(db, () => {
+      const rows = db.prepare(
+        'SELECT seq, tbl, op, old_pk, new_pk, old_link, new_link FROM record_changes WHERE seq > ? ORDER BY seq',
+      ).all(this.resolvedChangeSeq) as unknown as RecordChangeRow[];
+      return { rows, sequence: recordSequence(db) };
+    });
+  }
   /**
-   * Single Owner of the delta-vs-full decision at a SQLite read point.
+   * Single Owner of the delta-vs-full decision at a SQLite read point, shared by catch-up and frozen-read fencing.
    * When writable (server writer S is active), delta resolution is valid only when (a) no writer
    * outside S committed (`mark` matches), (b) the schema at the previous read point matched the
-   * shipped migrations, and (c) no unseen `record_changes` row carries `op = 'X'`.
+   * shipped migrations, (c) no `record_changes` row after `resolvedChangeSeq` is missing, and
+   * (d) no unseen row carries `op = 'X'`.
    * When read-only, (a) alone decides whether loaded business records can be reused without
    * resolving `record_changes`.
    */
-  readsAsDelta(db: DatabaseSync, mark: WriteMark, writable: boolean): DeltaDecision {
+  readsAsDelta(
+    db: DatabaseSync,
+    mark: WriteMark,
+    writable: boolean,
+    prefetched?: { readonly rows: readonly RecordChangeRow[]; readonly sequence: number },
+  ): DeltaDecision {
     if (this.hasOutsideWrite(mark)) return { delta: false, reason: 'outside-write' };
-    if (!writable) return { delta: true, resolveRecords: false };
+    if (!writable) return { delta: true, resolveRecords: false, rows: EMPTY_RECORD_CHANGES, sequence: this.resolvedChangeSeq };
     if (!this.readPointFacts.shipped) return { delta: false, reason: 'schema-not-shipped' };
-    const fixed = db.prepare(
-      "SELECT 1 FROM record_changes WHERE seq > ? AND op = 'X' LIMIT 1",
-    ).get(this.resolvedChangeSeq);
-    if (fixed) return { delta: false, reason: 'fixed-column-changed' };
-    return { delta: true, resolveRecords: true };
-  }
-  /** Read `record_changes` rows committed after this snapshot's high-water mark, inside the caller's read transaction. */
-  readUnseenRecordChanges(db: DatabaseSync): readonly RecordChangeRow[] {
-    return db.prepare('SELECT seq, tbl, op, old_pk, new_pk, old_link, new_link FROM record_changes WHERE seq > ? ORDER BY seq')
-      .all(this.resolvedChangeSeq) as unknown as RecordChangeRow[];
+    const { rows, sequence } = prefetched ?? this.readRecordChangesSince(db);
+    if (sequence < this.resolvedChangeSeq || rows.length !== sequence - this.resolvedChangeSeq) {
+      return { delta: false, reason: 'record-rows-missing' };
+    }
+    if (rows.some(row => row.op === 'X')) return { delta: false, reason: 'fixed-column-changed' };
+    return { delta: true, resolveRecords: true, rows, sequence };
   }
   /** Resolve a `record_changes` row against the current DB plus this snapshot's retained identities. */
   decodeRecordChange(db: DatabaseSync, row: RecordChangeRow) {
@@ -1336,8 +1377,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const addKey = (key: ChangeKey) => { const id = JSON.stringify(key); if (!deduped.has(id)) deduped.set(id, key); };
     for (const key of normalizedWritten) addKey(key);
     if (options.delta?.resolveRecords !== false) {
-      const unseen = this.readUnseenRecordChanges(db);
-      next.resolvedChangeSeq = recordSequence(db);
+      const { rows: unseen, sequence } = this.readRecordChangesSince(db);
+      next.resolvedChangeSeq = sequence;
       if (unseen.length) {
         for (const row of unseen) {
           yield;

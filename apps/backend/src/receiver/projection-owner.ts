@@ -212,9 +212,9 @@ export class ProjectionOwner {
     }, due - now);
   }
   /** A floor is captured by the HTTP adapter at arrival, before asynchronous authorization or folder observations. */
-  async read(floor = this.options.log.latest, signal?: AbortSignal, retain?: ReadonlySet<string>): Promise<PublishedFrame> {
+  async read(floor = this.options.log.latest, signal?: AbortSignal, retain?: ReadonlySet<string>, after?: object): Promise<PublishedFrame> {
     signal?.throwIfAborted();
-    while (!this.frame || this.frame.applied < floor || this.needsResident(retain)) {
+    while (!this.frame || this.frame.applied < floor || this.frame.records === after || this.needsResident(retain)) {
       if (this.closed) throw new Error('Projection has closed');
       if (this.paused || !this.accepting()) {
         if (this.frame) return this.forRead(this.frame);
@@ -244,7 +244,7 @@ export class ProjectionOwner {
     if (this.paused || !this.accepting()) return Promise.resolve();
     const promise = Promise.resolve().then(() => {
       if (this.paused || !this.accepting()) return;
-      const build = () => atFrozenReadPoint((_floor, visited) => this.build(full,
+      const build = () => atFrozenReadPoint((_after, visited) => this.build(full,
         visited ? new Set([...retain ?? [], ...visited]) : retain));
       return this.options.run ? this.options.run(build) : build();
     })
@@ -320,15 +320,15 @@ export class ProjectionOwner {
       const writable = this.writable();
       const mark = controlWriteMark(this.options.root, this.assemblyReader.connection);
       const range = this.options.log.read('projection');
-      const outsideWrite = Boolean(before && before.records.hasOutsideWrite(mark));
       const watchUnpublished = this.watchGeneration !== this.publishedWatchGeneration;
       const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= now).map(([id]) => id));
-      if (!force && before && range.kind !== 'overflow' && !outsideWrite && !watchUnpublished && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) {
-        return { kind: 'noop' as const };
-      }
       const deltaCheck: DeltaDecision | undefined = !force && before && range.kind !== 'overflow' && !watchUnpublished
         ? before.records.readsAsDelta(this.assemblyReader.connection, mark, writable)
         : undefined;
+      const hasUnseenRecords = Boolean(deltaCheck && (!deltaCheck.delta || deltaCheck.rows.length > 0));
+      if (!force && before && range.kind !== 'overflow' && !hasUnseenRecords && !watchUnpublished && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) {
+        return { kind: 'noop' as const };
+      }
       const full = force || !before || range.kind === 'overflow' || watchUnpublished || Boolean(deltaCheck && !deltaCheck.delta);
       return { kind: 'run' as const, writable, mark, range, retrying, deltaCheck, full };
     };
@@ -607,7 +607,8 @@ export class ProjectionOwner {
       repairKeys: reloadKeys.size,
       calendarChanged: marksDayChanged,
       outsideChanges: false,
-    }) && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures)) && !changes.size) {
+    }) && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures))
+      && !changes.size && change!.next.resolvedSeq() === before!.records.resolvedSeq()) {
       this.taskFailures = taskFailures;
       this.outsideChanges = false;
       return { kind: 'noop' };
@@ -669,7 +670,7 @@ export class ProjectionOwner {
     next = { ...next, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates)) };
     // Publish only after the assembly transaction has ended.
     return { kind: 'publish', publish: () => {
-      records.seal(this.options.log, through, this.reader.connection);
+      records.seal(this.reader.connection, this.assemblyReader.connection, this.writable());
       // Patch and initial index use the same already assembled answers. The patcher changes only at publication.
       const source = this.source(next, candidates, required.patch, changed.counts || full);
       if (full) this.patcher = new IndexPatcher();
