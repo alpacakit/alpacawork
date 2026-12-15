@@ -110,7 +110,6 @@ html[data-inbox-page] {
   --inbox-chat-edge-bar-rest-scale: calc(40 / 56); /* resting ratio, scaled via transform */
   --inbox-tip-max-w: 320px;     /* most width of a tooltip that shows a title; past it the words wrap */
   --inbox-tree-max-h: 320px;    /* most height of the task tree in the right column; past it the tree scrolls */
-  --inbox-file-tab-min: 104px;  /* 3 item tabs (312px) + History fit inside the 420px minimum center column */
   --inbox-file-tab-max: 210px;
   --inbox-check-tab-max: 230px;
   --inbox-check-body-max: 46rem;

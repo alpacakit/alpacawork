@@ -61,7 +61,8 @@ export function DeliverableFrame(props: Props) {
   const versionLabel = current && t("deliverable.version", { n: current.number });
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
 
-  // Row 1 is a 32px button with 6px internal top inset, so 8px top padding balances visually with 12px side/bottom padding.
+  // Row 1 is a 32px button (expanded to 44px hit area via ::after on touch/narrow) with 6px internal top inset,
+  // so 8px top padding balances visually with 12px side/bottom padding on both desktop and mobile.
   return (
     <section
       data-deliverable-frame=""
@@ -72,9 +73,10 @@ export function DeliverableFrame(props: Props) {
         <Button
           type="button"
           variant="quiet"
+          data-frame-title=""
           aria-label={[t("deliverable.open"), name, versionLabel].join(" ")}
           title={current ? formatLogTime(current.created_at, i18n.language) : name}
-          className="min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 font-semibold text-ink hover:underline narrow:min-h-11 pointer-coarse:min-h-11"
+          className="min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 font-semibold text-ink hover:underline"
           onClick={() => openInboxDeliverable(taskId || undefined, id, { version: current?.number })}
         >
           <span className="truncate">{name}</span>

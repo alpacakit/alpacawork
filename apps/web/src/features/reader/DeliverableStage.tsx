@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fileFormat } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -101,23 +100,18 @@ export function DeliverableStage({
   const hasMultipleVersions = (data.latest ?? 0) > 1;
   const useDesktopSplit = !narrow;
   const partPath = part?.kind === "file" ? part.path ?? part.label : null;
-  const partFormat = partPath ? fileFormat(partPath) : null;
-  const wide =
-    isComparing ||
-    looksWide(partPath) ||
-    partFormat?.kind === "image" ||
-    partFormat?.kind === "video" ||
-    (!!partPath && /\.(csv|tsv)$/i.test(partPath));
+  const wide = isComparing || looksWide(partPath);
 
   return (
     <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      {/* Header: two clean rows, zero redundant mode tabs, zero internal IDs */}
+      {/* Header stays full pane width (reading-column.ts) so controls never shift when toggling compare, rail, or parts. */}
       <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
-        <div className={cn(!journal && !wide && COLUMN.body)}>
         <div className="flex min-h-9 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
+          {/* Keep at least 12rem for the title before wrapping the action buttons onto a second row on narrow sheets. */}
           <h2 className="m-0 min-w-[min(12rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {data.deliverable.name}
           </h2>
+          {/* Cancel the first toggle button's px-2.5 when wrapped on narrow sheets so its label aligns flush with the title. */}
           <div className="flex shrink-0 items-center gap-(--inbox-sp-1) narrow:-ms-2.5">
             {canCompare && (
               <Button
@@ -203,7 +197,24 @@ export function DeliverableStage({
             )}
           </div>
         )}
-        </div>
+
+        {/* Part switcher lives in the full-width header so switching between text and wide parts never shifts controls. */}
+        {options.length > 1 && (
+          <div data-stage-parts="" className="mt-1.5 -ms-2.5 flex flex-wrap gap-1.5">
+            {options.map(option => (
+              <Button
+                key={option}
+                variant="quiet"
+                data-stage-toggle=""
+                aria-pressed={option === selected}
+                onClick={() => setLabel(option)}
+                className="min-h-(--inbox-ctrl-h) px-2.5"
+              >
+                {option}
+              </Button>
+            ))}
+          </div>
+        )}
       </header>
 
       {/* Content area: desktop split rail + stage, mobile single scroll */}
@@ -259,23 +270,6 @@ export function DeliverableStage({
                   </span>
                   {v.note && <span className="text-sm font-normal text-ink">{v.note}</span>}
                 </button>
-              ))}
-            </div>
-          )}
-
-          {options.length > 1 && (
-            <div data-stage-parts="" className="mb-(--inbox-sp-3) flex flex-wrap gap-1.5">
-              {options.map(option => (
-                <Button
-                  key={option}
-                  variant="quiet"
-                  data-stage-toggle=""
-                  aria-pressed={option === selected}
-                  onClick={() => setLabel(option)}
-                  className="min-h-(--inbox-ctrl-h) px-2.5"
-                >
-                  {option}
-                </Button>
               ))}
             </div>
           )}

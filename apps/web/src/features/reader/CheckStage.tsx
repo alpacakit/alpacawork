@@ -184,9 +184,9 @@ export function CheckStage({
 
   return (
     <div data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      {/* Header: clean title + collapsible vertical history toggle, zero internal IDs */}
+      {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally. */}
       <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
-        <div className={cn("flex min-h-9 items-center gap-(--inbox-sp-2)", !showHistoryStrip && !wide && COLUMN.body)}>
+        <div className="flex min-h-9 items-center gap-(--inbox-sp-2)">
           <span className="flex shrink-0 items-center">
             {status === "ok" || status === "ng" ? (
               <VerdictSquare kind={status} />
