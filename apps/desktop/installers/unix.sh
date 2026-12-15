@@ -1,5 +1,15 @@
 #!/bin/sh
-# The caller reads protocol lines on stdout. Keep child output in the private log.
+# Desktop installer contract:
+#   Usage: /bin/sh unix.sh <language> <log-path> <installation-path>
+#     <language>          Language passed to `alpacawork setup`.
+#     <log-path>          File where all command output is appended.
+#     <installation-path> Path to the alpacawork installation record (installation.json).
+#   Stdout: progress and error lines only (`step download`, `step install`, `step setup`;
+#     `fail network`, `fail disk`, `fail unsupported` when the cause is known).
+#     Send all other output to <log-path>.
+#   Exit code: 0 on success, non-zero on failure (including after printing `fail ...`).
+#   Env: ALPACAWORK_DESKTOP_PACKAGE overrides the `alpacawork` npm package (for tests).
+#   Output: do not print a server URL; the caller reads the connection from <installation-path>.
 set -eu
 umask 077
 lang=$1
