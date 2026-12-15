@@ -66,6 +66,10 @@ export type FrozenTaskRecords = FrozenBefore & {
 };
 type Identity = { primary: KeyOwner; instruction?: KeyOwner };
 type ResolvedIdentity = { canonical: string; before?: Identity; after?: Identity };
+function keyOfIdentity(identity: string): ChangeKey {
+  const colon = identity.indexOf(':');
+  return { kind: identity.slice(0, colon) as ChangeKey['kind'], id: identity.slice(colon + 1) };
+}
 const taskIdentityKinds: ReadonlySet<ChangeKey['kind']> =
   new Set(['task_value', 'dependency', 'stop_epoch', 'files', 'project_field', 'checklist']);
 function identityRecord({ kind, id }: ChangeKey): { kind: DatabaseChangeKind; id: string } {
@@ -842,21 +846,41 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (!db.isTransaction) throw new Error('Bundle assembly requires a SQLite read transaction');
     const keys = new Map<string, ChangeKey>();
     const add = (key: ChangeKey) => keys.set(JSON.stringify(key), key);
-    const previous = (identity: string): ChangeKey => {
-      const colon = identity.indexOf(':');
-      return { kind: identity.slice(0, colon) as ChangeKey['kind'], id: identity.slice(colon + 1) };
-    };
     for (const task of tasks) {
-      for (const identity of this.ownerIdentities.values(task)) { add(previous(identity)); yield; }
+      for (const identity of this.ownerIdentities.values(task)) { add(keyOfIdentity(identity)); yield; }
       for (const key of bundleReloadKeys(db, [task])) { add(key); yield; }
     }
     for (const key of extraKeys) {
       add(key); yield;
       if (key.kind !== 'conversation') continue;
-      for (const identity of this.conversationIdentities.values(key.id)) { add(previous(identity)); yield; }
-      for (const linked of conversationReloadKeys(db, key.id)) { add(linked); yield; }
+      for (const linked of this.conversationKeys(db, key.id)) { add(linked); yield; }
     }
     return yield* this.advanceSteps(db, [...keys.values()], pv, tasks);
+  }
+  private *conversationKeys(db: DatabaseSync, id: string): Iterable<ChangeKey> {
+    for (const identity of this.conversationIdentities.values(id)) yield keyOfIdentity(identity);
+    yield* conversationReloadKeys(db, id);
+  }
+  /** Read the conversation's own rows at this read point. Task bundles that consume them are a separate read. */
+  *readConversationFactsSteps(db: DatabaseSync, ids: readonly string[]): RecordWork<ReadonlyMap<string, unknown>> {
+    if (!db.isTransaction) throw new Error('Conversation assembly requires a SQLite read transaction');
+    const next = this.fork(this.pv), store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
+    try {
+      const keys = new Map<string, ChangeKey>();
+      for (const id of ids) for (const key of this.conversationKeys(db, id)) {
+        keys.set(`${key.kind}:${key.id}`, key);
+        yield;
+      }
+      for (const key of keys.values()) {
+        next.readIdentity(db, key, this.resolveIdentity(db, key));
+        if (key.kind === 'run') {
+          const id = asRunId(key.id);
+          yield* next.setRunSteps(id, next.readRunFact(db, store, id));
+        }
+        yield;
+      }
+      return new Map(ids.map(id => [id, next.conversationFacts(id)]));
+    } finally { store.close(); }
   }
   conversationIds(): Iterable<string> { return this.conversations.keys(); }
   conversation(id: string): Readonly<Record<string, unknown>> | undefined { return this.conversations.get(id); }

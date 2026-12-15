@@ -146,10 +146,10 @@ export class ProjectionAudit {
     const conversationRows = db.prepare('SELECT id FROM coordinator_conversations WHERE id>? ORDER BY id LIMIT 1').all(this.conversationCursor);
     this.conversationCursor = conversationRows.length ? String(conversationRows[0]!.id) : '';
     const conversations = [...new Set([...conversationRows.map(row => String(row.id)), ...this.takePublished('conversation', original, 1)])];
-    const ownerKeys: ChangeKey[] = [...fields.map(id => ({ kind: 'field_def' as const, id })),
-      ...conversations.map(id => ({ kind: 'conversation' as const, id }))];
+    const fieldKeys = fields.map(id => ({ kind: 'field_def' as const, id }));
     yield;
-    const fresh = auditCandidate(db, original, tasks, ownerKeys);
+    const conversationFacts = yield* original.readConversationFactsSteps(db, conversations);
+    const fresh = auditCandidate(db, original, tasks, fieldKeys);
     const observed = yield* fresh.readSteps(function* (id) {
       const value = fresh.reader.summary(id) ? deriveTask(fresh.reader, id) : undefined;
       yield;
@@ -178,7 +178,7 @@ export class ProjectionAudit {
       repairKeys.push({ kind: 'field_def', id: field });
       for (const project of new Set([...original.fieldUsers(field), ...fresh.records().fieldUsers(field)])) add(project, 'records');
     }
-    for (const conversation of conversations) if (!same(original.conversationFacts(conversation), fresh.records().conversationFacts(conversation))) {
+    for (const conversation of conversations) if (!same(original.conversationFacts(conversation), conversationFacts.get(conversation))) {
       repairKeys.push({ kind: 'conversation', id: conversation }, { kind: 'person', id: 'coordinator' });
     }
     for (const id of fresh.loaded) {
