@@ -118,7 +118,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | --- | --- | --- |
 | `perDay` | 必須 | 1日の実行回数の上限（1〜200） |
 | `cooldownMinutes` | `0` | 次の実行まで空ける間隔（分） |
-| `waitForPrevious` | `true` | 前の回が依頼したタスク（新規作成して依頼したものと、既存タスクへ `tasks.request` で依頼したものの両方）が未着手・作業中・エラー・保留の間、次の回の実行を見合わせるか |
+| `waitForPrevious` | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、および `coordinator.run` の AI が作成・依頼したタスクを含む）が未着手・作業中・エラー・保留の間、次の回の実行を見合わせるか |
 | `until` | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
 | `timeoutMinutes` | `10` | `run` の実行時間の上限（1〜60分） |
 | `aiCallsPerDay` | `20` | 1日に `agent.run` と `coordinator.run` を呼べる回数 |

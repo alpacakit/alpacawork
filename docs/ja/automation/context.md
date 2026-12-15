@@ -405,12 +405,12 @@ const coordinator = await aw.coordinator.getContext();
   - 同じ回の中で複数並べた場合は 1 つずつ順番に動きます（全体の同時 4 枠・枠待ち時間・`timeoutMs` の扱いは [第2引数（オプション）](#第2引数オプション)）。
   - `ai` に配列を渡して上限に当たった場合、まだ何も書いていなければ次の AI で新しい Run を起こします（返る `runId` は最後の Run）。タスクを作成・依頼した後に上限に当たった場合は次へ移らず、`temporary`（`detail.reason: 'ai_limit_after_write'`、`detail.runId`、`detail.taskIds`）で返ります。
 - **プレビュー**: AI は動かず `{ reply: '(preview) The coordinator was not run.', runId: 'preview-run-1', taskIds: [], refusedByLimit: 0, preview: true }` を返し、実行予定の処理に呼び出し内容が表示されます。設定や引数の誤り（`forbidden`・`invalid`）はプレビューでもエラーになります。
-- **実行ディレクトリと画面の見え方**: AI の実行ディレクトリ（カレントディレクトリ）は Run ごとの空ディレクトリです（`folder.*` の記憶フォルダやプロジェクトの作業フォルダとは別です）。画面のコーディネーター会話やタスクの Run 欄には出ません（作ったタスクはプロジェクト直下に出て、作り手はこの自動化になります）。
+- **実行ディレクトリと画面の見え方**: AI の実行ディレクトリ（カレントディレクトリ）は Run ごとの空ディレクトリです（`folder.*` の記憶フォルダとは別です）。画面のコーディネーター会話やタスクの Run 欄には出ません（作ったタスクはプロジェクト直下に出て、作り手はこの自動化になります）。
 - **固有エラー**: `invalid`・`not_found`（存在しない `projectId`）・`forbidden`・`limit`・`temporary`・`timeout`・`aborted`
 
 ## folder.list
 
-この自動化専用の記憶フォルダ（プロジェクト内の `automations/<自動化ID>`）にあるテキストファイル一覧をパス順で取得します。`trigger`・`run` の両方で使えます。
+この自動化専用の記憶フォルダ（プロジェクト内の `automations/<自動化ID>`）にあるテキストファイル一覧をパス順で取得します。`trigger`・`run` の両方で使えます。同じ自動化の回は同時に 1 つずつ動くため同じ自動化どうしでは競合しませんが、人・CLI・タスクの AI が同じ記憶フォルダを書き換えた場合は `expectedDigest` の照合で `conflict` になるため、必要に応じて読み直して書き直します。
 
 - **入力**: `{ projectId?: string }`（省略可）
 - **戻り値**: `{ location: { projectId: string, path: string } | null, files: { path: string, bytes: number, digest: string, updatedAt: string }[] }`（保存前のプレビューでは `location: null`）
@@ -564,7 +564,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-- 2つの回が同時に書くと後の方の `folder.put` は `conflict` になるため、必要に応じて読み直して数え直します。ファイルは 1 つ 64 KiB までです。
+- 人・CLI・タスクの AI が同じファイルを同時に書き換えると `folder.put` は `conflict` になるため、必要に応じて読み直して数え直します。
 - 5 の保存だけが失敗すると次の回で同じタスクがもう1つできることがあります。防ぎたい場合は 4 の前に `tasks.list({ createdByThis: true, title })` で確認します。
 
 手順 4 を基本 API（`tasks.create`・`tasks.request`・`tasks.stop`）で書く場合は、依頼が確実に拒否されたときだけタスクを止めます（`unknown_result` のときは止めません）。

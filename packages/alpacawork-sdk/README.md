@@ -1,6 +1,6 @@
 # @alpacakit/alpacawork-sdk (beta)
 
-Node.js SDK for [alpacawork](https://github.com/alpacakit/alpacawork): create and request tasks, wait for results, answer questions, read AI runs and coordinator context, and signal or inspect automations. This beta package may change its public interface between releases.
+Node.js SDK for [alpacawork](https://github.com/alpacakit/alpacawork): create and request tasks, wait for results, answer questions, read AI runs and coordinator context, and signal or inspect automations. Use this package in programs outside alpacawork; inside an automation’s `main.ts`, use the second argument `aw` instead of importing this package. This beta package may change its public interface between releases.
 
 ```sh
 npm install @alpacakit/alpacawork-sdk@beta
