@@ -1,4 +1,4 @@
-import { Profiler } from "react";
+import { createRef, Profiler } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -202,12 +202,13 @@ test("phone details builds a folded section's rows only once it is unfolded, and
 
   const store = createWorkspaceStore(toWorkspaceData(initialIndex));
   const task = store.getState().tasks.find((item) => item.id === "T1")!;
+  const foldFlow = createRef<HTMLDivElement>();
 
   const ui = (open: boolean) => (
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={task} pane="task" open={open} activeTab={null} onChange={() => {}} />
+          <PhoneDetails task={task} pane="task" open={open} activeTab={null} onChange={() => {}} foldFlow={foldFlow} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>

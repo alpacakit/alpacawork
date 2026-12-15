@@ -566,7 +566,7 @@ shortDetails.describe('a checklist that fits after closing', () => {
     for (const action of ['reopen', 'reopen-after-glide', 'history'] as const) {
       const { reader, more } = await openLongPhoneChecklist(page, runtime);
       // Locator clicks wait for a steady target. Use the live buttons within consecutive browser frames.
-      const trace = await more.evaluate(async (button, action) => {
+      const trace = await more.evaluate(async (button: HTMLButtonElement, action) => {
         const column = button.closest<HTMLElement>('[data-reader-content]')!;
         const history = column.querySelector<HTMLButtonElement>('[data-inbox-tab="history"]')!;
         const details = column.querySelector<HTMLButtonElement>('[data-phone-switch]')!;
