@@ -46,6 +46,7 @@ export function usePhoneReaderInline(): ReaderInline {
     place,
     handlesUrlView,
     reading,
+    foldsWhereSeen: detailsOpen,
     render: (task, currentPane) => (
       <PhoneDetails
         task={task}

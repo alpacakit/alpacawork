@@ -6,7 +6,6 @@ import {
   FOLD_CLIP_ID,
   glideFlowAround,
   reducedMotion,
-  scrollHostOf,
   syncStartTimes,
   trackOwnHeight,
   type FlowSiblingGlide,
@@ -25,6 +24,13 @@ export type FoldAnchorHost = {
   pinnedRow: () => HTMLElement | null;
   /** Holds `row` where it stands on the screen through the next height commits, as a row a person pressed. */
   keepRow: (row: HTMLElement) => void;
+  /**
+   * Whether a fold here moves only what is seen of the scrollport: a close starts its edge no lower than the
+   * scrollport's bottom and, when that edge would end above its top, lands at once with the first row seen below it
+   * held by `keepRow`; what follows glides wherever it is drawn in sight during the move. Otherwise a fold moves its
+   * whole height, and only what is laid out near the screen glides.
+   */
+  foldsWhereSeen: boolean;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
   onHeightCommit: () => void;
 };
@@ -192,8 +198,9 @@ export function closingFoldSummary(scope: HTMLElement | null | undefined): { hei
 /**
  * Runs a single compositor-only fold/unfold transition on `body` (`[data-disclosure-body]`) using:
  * - Two-layer pure `translate3d` clipping (`clip` + counter-translated `held`) so text stays stationary and never distorts.
- * - A close moves only where it is seen: its edge starts no lower than the scroller's bottom, and a close whose edge
- *   would end above its top lands at once, holding the first row seen below it where it stands.
+ * - Where the scrollport's reading-position owner asks for it (`foldsWhereSeen`), a close moves only where it is seen:
+ *   its edge starts no lower than the scrollport's bottom, and a close whose edge would end above its top lands at
+ *   once, the owner holding the first row seen below it where it stands.
  * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout,
  *   unless the scrollport's reading-position owner holds a pinned row below `body` (in which case siblings stay still
  *   and the owner compensates `scrollTop` symmetrically when height commits).
@@ -241,20 +248,16 @@ export function startFold({
 
   const anchor = findFoldAnchor(body);
   const opening = to > from;
-  const view = flowView(body, anchor?.scope);
+  // The part of the screen this fold keeps to, when its scrollport's owner asks for one.
+  const seen = anchor?.host.foldsWhereSeen ? flowView(body, anchor.scope) : null;
   // A close whose edge ends above the screen would carry what is seen out of sight: it lands at once instead, and the
-  // first row seen below it stays where it stands.
-  const landsOutOfView = !opening && body.getBoundingClientRect().top + to < view.top;
-  const kept = landsOutOfView ? firstFlowInView(body, view, anchor?.scope) : null;
-  // The scroller's reading-position owner holds it; a scroller without one (such as a phone's details shown in place of
-  // History, whose owner rests meanwhile) is held here.
-  let holdKept = () => {};
-  if (kept && anchor) anchor.host.keepRow(kept);
-  else if (kept) holdKept = holdWhereItStands(kept);
+  // owner holds the first row seen below it where it stands.
+  const landsOutOfView = !!seen && !opening && body.getBoundingClientRect().top + to < seen.top;
+  const kept = seen && landsOutOfView ? firstFlowInView(body, seen, anchor?.scope) : null;
+  if (kept) anchor?.host.keepRow(kept);
   if (Math.abs(to - from) < 1 || landsOutOfView || reducedMotion() || typeof clip.animate !== "function" || typeof held.animate !== "function" || body.ownerDocument.hidden) {
     body.style.height = finalHeight;
     anchor?.host.onHeightCommit();
-    holdKept();
     return null;
   }
 
@@ -267,11 +270,10 @@ export function startFold({
   trackOwnHeight(body, from);
   if (opening) anchor?.host.onHeightCommit();
 
-  // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close starts where it is
-  // seen: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
-  const edge = opening
-    ? { from: from - to, to: 0 }
-    : { from: Math.max(to - from, Math.min(0, view.bottom - body.getBoundingClientRect().bottom)), to: to - from };
+  // Where the body's edge is drawn against its laid-out bottom, at the start and at the end. A close kept to what is
+  // seen starts there: the part of its move below the screen is not drawn, so its edge starts at the screen's bottom.
+  const below = seen ? Math.min(0, seen.bottom - body.getBoundingClientRect().bottom) : 0;
+  const edge = opening ? { from: from - to, to: 0 } : { from: Math.max(to - from, below), to: to - from };
   const distance = Math.abs(edge.to - edge.from);
   if (distance < 1) {
     trackOwnHeight(body, null);
@@ -302,6 +304,7 @@ export function startFold({
     pinned,
     pinnedBelow,
     scope: anchor?.scope,
+    drawnInSight: !!seen,
     siblingId: FOLD_SIBLING_ID,
     surfaceId: FOLD_SURFACE_ID,
     startTime: clipAnimation.startTime,
@@ -392,15 +395,6 @@ export function adjustFoldForHandOver(body: HTMLElement, previewHeight: number, 
   }
   const nextFrom = Math.max(to, from - previewHeight);
   startFold({ body, clip, held, from: nextFrom, to, contentShift: previewHeight, finalHeight, preserveVelocity: false, onFinish });
-}
-
-/** Returns what scrolls `row` back to where it stands now on the screen, after a height above it changed. */
-function holdWhereItStands(row: HTMLElement): () => void {
-  const top = row.getBoundingClientRect().top;
-  return () => {
-    const moved = row.getBoundingClientRect().top - top;
-    if (Math.abs(moved) >= 1) scrollHostOf(row).scrollBy(0, moved);
-  };
 }
 
 function findFoldAnchor(element: HTMLElement): { scope: HTMLElement; host: FoldAnchorHost } | null {

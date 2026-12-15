@@ -237,7 +237,7 @@ function findScrollContainer(element: HTMLElement, stopAtScope?: HTMLElement | n
 }
 
 /** Resolves the scroll container listening target for `root` (itself when scrollable, else scroll ancestor or `window`). */
-export function scrollHostOf(root: HTMLElement): HTMLElement | Window {
+function scrollHostOf(root: HTMLElement): HTMLElement | Window {
   const own = getComputedStyle(root).overflowY;
   if (own === "auto" || own === "scroll" || own === "overlay") return root;
   const scroller = findScrollContainer(root);
@@ -282,9 +282,9 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
  * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
- * - Following siblings seen at any point of the glide glide via additive `flipTranslateY`, omitted symmetrically on
- *   both open and close when `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below
- *   `element`.
+ * - Following siblings near the screen glide via additive `flipTranslateY`, omitted symmetrically on both open and
+ *   close when `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below `element`.
+ *   Near the screen is where they are laid out, or, with `drawnInSight`, anywhere they are drawn during the glide.
  * - Ancestor surfaces explicitly marked with `data-fold-surface` animate their bottom edge without per-frame layout:
  *   growing surfaces paint through `clipFramedBox` so a compositor `clip-path` on the surface itself never clips
  *   pointer/hit-test queries against its 0% keyframe, while shrinking surfaces use `clipBottom`.
@@ -299,6 +299,7 @@ export function glideFlowAround(
     pinned?: HTMLElement | null;
     pinnedBelow?: boolean;
     scope?: HTMLElement | null;
+    drawnInSight?: boolean;
     siblingId?: string;
     surfaceId?: string;
     startTime?: CSSNumberish | null;
@@ -307,13 +308,14 @@ export function glideFlowAround(
   const { from: fromY, to: toY } = shift;
   if (Math.abs(toY - fromY) < 0.5) return { animations: [], siblingGlides: [], cleanup: () => {} };
   const opening = toY > fromY;
-  const { pinned = null, pinnedBelow = false, scope = null } = options;
+  const { pinned = null, pinnedBelow = false, scope = null, drawnInSight = false } = options;
   const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -FLOW_VIEW_MARGIN;
   const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
   const scrollRoot = findScrollContainer(element, scope);
-  const highest = Math.min(fromY, toY);
-  const lowest = Math.max(fromY, toY);
+  // How far above and below where it is laid out a sibling is judged to be near the screen.
+  const highest = drawnInSight ? Math.min(fromY, toY) : 0;
+  const lowest = drawnInSight ? Math.max(fromY, toY) : 0;
 
   const siblings: HTMLElement[] = [];
   const surfaces: { element: HTMLElement; radius: string; borderRadius: string }[] = [];

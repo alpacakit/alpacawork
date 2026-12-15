@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
-import { expect, open, openAbout, readOnlyTest, settleMotion, test } from "./fixtures.ts";
+import { expect, keepShot, open, openAbout, readOnlyTest, settleMotion, test } from "./fixtures.ts";
 import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
@@ -451,6 +451,40 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(catalog).toHaveCount(0);
   await expect(sideWindow.locator('[data-report-key="log:T111:checklist-viewer-file"]')).toBeVisible();
   await expect(sideWindow.locator('[data-checklist-toggle]')).toBeVisible();
+});
+
+checklistPlaceTest.describe('phone task details', () => {
+  checklistPlaceTest.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  checklistPlaceTest('closing a long checklist keeps the pressed row in place and the header out of sight', async ({ page, runtime }) => {
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]');
+    await reader.locator('[data-reader-grow]').tap();
+    await reader.locator('[data-phone-switch]').tap();
+    const checklist = reader.locator('[data-phone-details] [data-inbox-widget="checklist"]');
+    await checklist.locator('[data-widget-fold-head]').tap();
+    const more = checklist.locator('[data-widget-more]').first();
+    await more.tap();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await settleMotion(page, reader, true);
+    const column = reader.locator('[data-reader-content]');
+    await more.evaluate(button => button.scrollIntoView({ block: 'start' }));
+    const header = reader.locator('[data-reader-header]');
+    await expect(header).toHaveAttribute('data-reader-header', 'hidden');
+    await settleMotion(page, reader, true);
+    const firstExtraCheck = checklist.getByRole('button', { name: 'Waiting check 4', exact: true });
+    expect((await firstExtraCheck.boundingBox())!.y).toBeLessThan((await column.boundingBox())!.y);
+    await expect(more).toBeInViewport();
+    const top = (await more.boundingBox())!.y;
+    await keepShot(page, 'phone-checklist-before-close');
+
+    await more.tap();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await settleMotion(page, reader, true);
+    expect(Math.abs((await more.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+    await expect(header).toHaveAttribute('data-reader-header', 'hidden');
+    await keepShot(page, 'phone-checklist-after-close');
+  });
 });
 
 checklistPlaceTest("a phone checklist tab switches past verdicts, survives reload and resize, and returns focus on Back and Escape", async ({ page, runtime }) => {

@@ -87,6 +87,11 @@ export type ReaderInline = {
   handlesUrlView: boolean;
   /** True while the phone sheet is reading an inline details, item, or non-task pane instead of History. */
   reading: boolean;
+  /**
+   * True while what is shown in place of History holds its place through the reading-position owner, where a
+   * disclosure folding moves only what is seen (`FoldAnchorHost.foldsWhereSeen`).
+   */
+  foldsWhereSeen: boolean;
   /** Renders the inline tab row and body under the task title. */
   render: (task: Task, pane: ReaderPane) => ReactNode;
 };
@@ -371,9 +376,26 @@ function ReaderSurface({
         </PreservedSurface>
         <SheetScrollRoom />
       </div>
+      {/* After the column, so it finds the column on the first layout pass. */}
+      {inlinePlace && inline?.foldsWhereSeen && <InlineReadingPosition content={content} place={`${task.id}/inline/${inlinePlace}`} placing={placing} rebaseHeader={rebaseHeader} />}
       {showUrlViewer && !handlesUrlView && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
     </div>
   </div>;
+}
+
+/**
+ * What a phone shows in place of History holds its place through the same owner as History, which rests meanwhile:
+ * a row pressed or kept stays where it stands, and a disclosure folding there moves only what is seen. History,
+ * hidden meanwhile, lays out no row in view, so it holds none of its own.
+ */
+function InlineReadingPosition({ content, place, placing, rebaseHeader }: {
+  content: RefObject<HTMLDivElement | null>;
+  place: string;
+  placing: RefObject<string | null>;
+  rebaseHeader: () => void;
+}) {
+  useReaderReportPosition(content, place, placing, rebaseHeader, true);
+  return null;
 }
 
 /**

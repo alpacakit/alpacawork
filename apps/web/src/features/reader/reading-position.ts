@@ -287,9 +287,10 @@ export function noteExplicitScroll(area: HTMLElement): void {
  * row the person last pressed, until they move the column themselves, otherwise the first visible report (History's). Where the column's
  * end is too near to keep it (the oldest rows), room is lent under the end and taken back once it is out of view.
  * Explicit Back restoration remains the owner until it finishes. At the top a new report is allowed to appear normally.
+ * `foldsWhereSeen`: a disclosure folding in the column moves only what is seen of it (`FoldAnchorHost`).
  */
 export function useReaderReportPosition(content: RefObject<HTMLElement | null>, place: string | null,
-  placing: RefObject<string | null>, rebaseDirection: () => void) {
+  placing: RefObject<string | null>, rebaseDirection: () => void, foldsWhereSeen = false) {
   const rebaseRef = useRef(rebaseDirection);
   rebaseRef.current = rebaseDirection;
   // Snapshot of the live anchored position captured when `<Activity>` suspends this place, restored before paint on return.
@@ -787,6 +788,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
       keepRow: press,
       onHeightCommit: settle,
+      foldsWhereSeen,
     });
     const stopMutations = observeSubtree(area, records => {
       invalidateDomCache();
@@ -870,5 +872,5 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       queueMicrotask(() => retireColumn(area, col));
       pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
-  }, [content, place, placing]);
+  }, [content, place, placing, foldsWhereSeen]);
 }
