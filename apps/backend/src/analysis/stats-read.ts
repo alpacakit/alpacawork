@@ -1,10 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { ControlStore } from '@alpacawork/db';
-import { checklistId, runUsageMs, runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
-import type { AnalysisStatsInput } from '@alpacawork/contract/analysis';
+import { checklistId, deliverableId, runUsageMs, runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
+import { addAnalysisDays, type AnalysisStatsInput } from '@alpacawork/contract/analysis';
 import { authorize, type Caller } from '../control/authorize.js';
 import { advanceChecklist, initialChecklistState, type ChecklistEvent } from '../control/checklist-events.js';
-import { calendar, inDays, makeHead } from './calendar.js';
+import { calendar, endOfDay, makeHead } from './calendar.js';
 import { launchOf, modelRun, type RunEvidence } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { Slices } from './slices.js';
@@ -51,26 +51,54 @@ function groupOf(groups: Map<string, Group>, next: Group['identity']) {
   return group;
 }
 
-type Target = { key: string; ref: string; task: string; name: string; evidence: boolean };
-function* subjects(db: DatabaseSync, projects: string) {
+// Used for the selected versions and for the subjects of verdicts. Keep sibling links on a source record.
+function outputFilter(input: AnalysisStatsInput) {
+  const conditions = [];
+  const params: number[] = [];
+  if (input.kind !== 'all') conditions.push(input.kind === 'evidence' ? 'd.for_item IS NOT NULL' : 'd.for_item IS NULL');
+  if (input.key) {
+    if (!deliverableId.safeParse(input.key).success) return { sql: '0', params };
+    conditions.push('v.deliverable_id=?');
+    params.push(Number(input.key.slice(1)));
+  }
+  return { sql: conditions.join(' AND ') || '1', params };
+}
+
+type Target = { key: string; ref: string; task: string; name: string; evidence: boolean; selected: boolean };
+function* subjects(db: DatabaseSync, context: Context) {
+  const { input, projects, bounds, noteDay } = context;
   const byEvent = new Map<number, Target[]>();
+  const output = input.by === 'deliverable';
+  const filter = output ? outputFilter(input) : { sql: '1', params: [] };
   // Subject and verdict may belong to different tasks. Restrict both ends independently.
-  for (const row of db.prepare(`SELECT vv.event_seq,d.id,v.number,d.name,d.for_item,t.external_id
-    FROM verdict_versions vv CROSS JOIN deliverable_versions v ON v.id=vv.version_id
+  const scope = `FROM verdict_versions vv CROSS JOIN checklist_events e ON e.seq=vv.event_seq
+    CROSS JOIN deliverable_versions v ON v.id=vv.version_id
     CROSS JOIN deliverables d ON d.id=v.deliverable_id CROSS JOIN tasks t ON t.id=d.task_id
-    WHERE vv.role='subject' AND t.lifecycle!='deleted' AND t.project_task_id IN (SELECT value FROM json_each(?))
-    ORDER BY vv.event_seq,vv.version_id`).iterate(projects)) {
+    WHERE vv.role='subject' AND t.lifecycle!='deleted' AND t.project_task_id IN (SELECT value FROM json_each(?))`;
+  if (output) {
+    const first = db.prepare(`SELECT min(e.at) first ${scope} AND ${filter.sql} AND e.detail->>'$.via' IS NOT 'migration'
+      AND EXISTS (SELECT 1 FROM tasks a WHERE a.id=e.task_id AND a.lifecycle!='deleted'
+        AND a.project_task_id IN (SELECT value FROM json_each(?)))`).get(projects, ...filter.params, projects)?.first;
+    if (first) noteDay(String(first));
+  }
+  // A deliverable's first OK depends on its earlier subject links for the same item.
+  const history = output && !input.records ? `OR (e.task_id,e.item,d.id) IN (
+    SELECT recent.task_id,recent.item,version.deliverable_id
+    FROM verdict_versions link CROSS JOIN checklist_events recent ON recent.seq=link.event_seq
+    CROSS JOIN deliverable_versions version ON version.id=link.version_id
+    WHERE link.role='subject' AND unixepoch(recent.at) BETWEEN :start AND :end)` : '';
+  const query = db.prepare(`SELECT vv.event_seq,d.id,v.number,d.name,d.for_item,t.external_id,${filter.sql} selected
+    ${scope} AND unixepoch(e.at)<=:end AND (unixepoch(e.at)>=:start ${history})
+    ORDER BY vv.event_seq,vv.version_id`);
+  for (const row of query.iterate(bounds, ...filter.params, projects)) {
     const seq = Number(row.event_seq), key = 'D' + row.id;
     let list = byEvent.get(seq);
     if (!list) byEvent.set(seq, list = []);
-    list.push({ key, ref: key + '@' + row.number, task: String(row.external_id), name: String(row.name), evidence: row.for_item !== null });
+    list.push({ key, ref: key + '@' + row.number, task: String(row.external_id), name: String(row.name),
+      evidence: row.for_item !== null, selected: Boolean(row.selected) });
     yield;
   }
   return byEvent;
-}
-
-function outputSelected(input: AnalysisStatsInput, key: string, evidence: boolean) {
-  return (!input.key || input.key === key) && (input.kind === 'all' || (input.kind === 'evidence') === evidence);
 }
 
 function checkGroup(by: AnalysisStatsInput['by'], row: Record<string, unknown>) {
@@ -82,18 +110,18 @@ function checkGroup(by: AnalysisStatsInput['by'], row: Record<string, unknown>) 
 
 type Context = {
   input: AnalysisStatsInput; projects: string; groups: Map<string, Group>;
-  noteDay: (at: string) => string;
+  bounds: { start: number; end: number }; noteDay: (at: string) => string;
 };
 
 /** Only pin fields are needed to replay transitions. Do not read verdict bodies or review requests here. */
 function* readVerdicts(db: DatabaseSync, context: Context) {
   const { input, projects, groups, noteDay } = context;
-  const targets = yield* subjects(db, projects);
+  const targets = yield* subjects(db, context);
   // For deliverables replay only items that actually judged a selected version, including their unlinked transitions.
   const output = input.by === 'deliverable';
   const ids: number[] = [];
   if (output) {
-    for (const [id, links] of targets) if (links.some(l => outputSelected(input, l.key, l.evidence))) ids.push(id);
+    for (const [id, links] of targets) if (links.some(l => l.selected)) ids.push(id);
     if (!ids.length) return;
   }
   const catalog = input.by === 'check';
@@ -134,8 +162,8 @@ function* readVerdicts(db: DatabaseSync, context: Context) {
     const seq = Number(row.seq), at = String(row.at), links = targets.get(seq) ?? [];
     const destinations = new Set<Group>();
     if (entry.group) destinations.add(entry.group);
-    else for (const { key, task, name, evidence } of links) {
-      if (outputSelected(input, key, evidence))
+    else for (const { key, task, name, evidence, selected } of links) {
+      if (selected)
         destinations.add(groupOf(groups, { ...identity, key, deliverable: key, task, name, evidence }));
     }
     if (!destinations.size) continue;
@@ -176,21 +204,23 @@ function* compareVersions(db: DatabaseSync, pending: Comparisons) {
   }
 }
 
-function* readVersions(db: DatabaseSync, context: Context, period: { from: string; to: string }, pending: Comparisons) {
-  const { input, projects, groups, noteDay } = context;
+function* readVersions(db: DatabaseSync, context: Context, pending: Comparisons) {
+  const { input, projects, groups, noteDay, bounds } = context;
+  const filter = outputFilter(input);
   const field = input.records === 'versions' ? 'v.change' : 'NULL';
-  const sql = `SELECT t.external_id,d.id,d.name,d.for_item,v.id vid,v.created_at,v.run_id,v.number,
-      v.based_on,base.number previous,${field} description
-    FROM deliverable_versions v CROSS JOIN deliverables d ON d.id=v.deliverable_id
-    CROSS JOIN tasks t ON t.id=d.task_id LEFT JOIN deliverable_versions base ON base.id=v.based_on
+  const scope = `FROM deliverable_versions v CROSS JOIN deliverables d ON d.id=v.deliverable_id
+    CROSS JOIN tasks t ON t.id=d.task_id
     WHERE v.run_id IS NOT NULL AND t.lifecycle!='deleted' AND t.project_task_id IN (SELECT value FROM json_each(?))
-      ${input.key ? 'AND v.deliverable_id=?' : ''}`;
-  const params = input.key ? [projects, Number(input.key.slice(1))] : [projects];
-  for (const row of db.prepare(sql).iterate(...params)) {
+      AND ${filter.sql}`;
+  const params = [projects, ...filter.params];
+  const first = db.prepare(`SELECT min(v.created_at) first ${scope}`).get(...params)?.first;
+  if (first) noteDay(String(first));
+  const sql = `SELECT t.external_id,d.id,d.name,d.for_item,v.id vid,v.created_at,v.run_id,v.number,
+      v.based_on,(SELECT number FROM deliverable_versions WHERE id=v.based_on) previous,${field} description
+    ${scope} AND unixepoch(v.created_at) BETWEEN :start AND :end`;
+  for (const row of db.prepare(sql).iterate(bounds, ...params)) {
     const key = 'D' + row.id, evidence = row.for_item !== null;
-    if (!outputSelected(input, key, evidence)) continue;
     const at = String(row.created_at), day = noteDay(at);
-    if (!inDays(day, period)) continue;
     const task = String(row.external_id);
     const group = groupOf(groups, { ...identity, key, deliverable: key, task, name: String(row.name), evidence });
     const version: Created = { kind: 'version', task, at, day, runNo: Number(row.run_id), version: Number(row.number),
@@ -213,11 +243,16 @@ function* collect(db: DatabaseSync, input: AnalysisStatsInput, caller: Caller, d
     if (!firstDay || day < firstDay) firstDay = day;
     return day;
   }
-  const groups = new Map<string, Group>(), context = { input, projects, groups, noteDay };
+  // SQLite normalizes both recorded UTC formats. Use the same civil-day boundaries as the other analyses.
+  const bounds = {
+    start: (endOfDay(addAnalysisDays(head.period.from, -1), date) + 1) / 1000,
+    end: Math.floor(endOfDay(head.period.to, date) / 1000),
+  };
+  const groups = new Map<string, Group>(), context = { input, projects, groups, bounds, noteDay };
   if (input.records !== 'versions') yield* readVerdicts(db, context);
   const pending: Comparisons = new Map();
   if (input.by === 'deliverable' && (!input.records || input.records === 'versions'))
-    yield* readVersions(db, context, head.period, pending);
+    yield* readVersions(db, context, pending);
   const active: Selected[] = [], runs = new Set<number>();
   for (const raw of groups.values()) {
     const group = inPeriod(raw, head.period, input.records);
