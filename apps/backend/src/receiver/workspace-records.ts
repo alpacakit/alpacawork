@@ -609,6 +609,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   private readAtFrame<T>(read: (db: DatabaseSync) => T, task?: TaskId): T {
     const checked = (db: DatabaseSync) => readPoint(db, () => {
+      // Frozen reads may see a newer SQLite snapshot than assembly. The fence throws
+      // FrozenRecordsMoved if a change can affect the records being read.
       this.checkFrozenRead(db, task);
       return read(db);
     });
