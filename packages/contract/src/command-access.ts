@@ -18,6 +18,9 @@ export type Quote = NonNullable<Extract<TaskActor, { kind: 'main' }>['quote']>;
 export type Caller =
   | { kind: 'run'; runId: string; placementId: string; taskId: string; role: 'owner' | 'worker'; responsible: boolean }
   | { kind: 'automation_agent_run'; runId: string; projectId: string | null }
+  | { kind: 'automation_coordinator_run'; runId: string; automationUuid: string; automationId: string;
+      revision: number; runNumber: number; operationId: string; projectId: string; awaitReview: boolean;
+      triggerTaskId: string | null }
   | ({ kind: 'coordinator'; conversation: string } &
     ({ source: 'screen'; provider: Provider; runId: string } | { source: CoordinatorSource }))
   | { kind: 'program'; attemptId: string; automationUuid: string; automationId: string; revision: number; runNumber: number;
@@ -40,6 +43,8 @@ export type TaskFacts = {
   baseState: TaskBaseState; hold: boolean;
   /** Derived from the Task's own log; absence does not authorize question completion. */
   openUserQuestion?: boolean;
+  /** Automation that created this Task (from ordinal 0 log entry's origin.automationId), or null if none. */
+  originAutomationId?: string | null;
 };
 /** What a decision reads besides the caller and the action. */
 export type Facts = {
@@ -91,7 +96,9 @@ export type Action =
   /** The original destination of a question (null: the user). */
   | { name: 'task.decide' }
   | { name: 'task.answer'; askedTo: string | null; closed?: boolean }
-  | { name: 'agent.assign' | 'agent.release'; worker: boolean }
+  | { name: 'dependency.write' }
+  | { name: 'agent.assign'; worker: boolean; replace?: boolean }
+  | { name: 'agent.release'; worker: boolean }
   | { name: 'agent.handover' }
   /** run stop: the Task acted on is the Run's. */
   | { name: 'run.stop' }
@@ -139,18 +146,18 @@ export type Row = { readonly grants: readonly Grant[]; readonly whileHeld?: true
  */
 export const ACTIONS = {
   'automation.operate': { grants: [] },
-  'automation.types': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.pull': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.versions': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.destination.list': { grants: [['run','same_project'], ['user']], whileHeld: true },
+  'automation.types': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
+  'automation.pull': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
+  'automation.versions': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
+  'automation.destination.list': { grants: [['run','same_project'], ['automation_coordinator', 'same_project'], ['user']], whileHeld: true },
   'automation.save': { grants: [['user']] },
   'automation.review': { grants: [['user']] },
   'automation.rename': { grants: [['user']] },
-  'automation.get': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.list': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.calendar': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.run.list': { grants: [['run'], ['user']], whileHeld: true },
-  'automation.run.get': { grants: [['run'], ['user']], whileHeld: true },
+  'automation.get': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
+  'automation.list': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
+  'automation.calendar': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
+  'automation.run.list': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
+  'automation.run.get': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
   'automation.preview': { grants: [['run'], ['user']], whileHeld: true },
   'automation.try': { grants: [['human']] },
   'automation.new': { grants: [['user']] },
@@ -165,14 +172,14 @@ export const ACTIONS = {
   'automation.hook.delete': { grants: [['human']] },
   'automation.hook.get': { grants: [['human']] },
   'automation.signal': { grants: [['run', 'same_project'], ['user']] },
-  'automation.input': { grants: [['run', 'same_project'], ['user']], whileHeld: true },
+  'automation.input': { grants: [['run', 'same_project'], ['automation_coordinator', 'same_project'], ['user']], whileHeld: true },
   'automation.run.stop': { grants: [['user']] },
   'automation.run.now': { grants: [['human']] },
   /** A Run reads its own project, and the projects above it whose policies its launches carry. */
-  'task.read': { grants: [['run', 'same_project'], ['run', 'project_above'], ['user']], whileHeld: true },
-  'task.list': { grants: [['run'], ['user']], whileHeld: true },
+  'task.read': { grants: [['run', 'same_project'], ['run', 'project_above'], ['automation_coordinator', 'same_project'], ['automation_coordinator', 'project_above'], ['user']], whileHeld: true },
+  'task.list': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
   /** Directly below a project. Children have their own grant. */
-  'task.new': { grants: [['own'], ['user']] },
+  'task.new': { grants: [['own'], ['automation_coordinator', 'same_project'], ['user']] },
   'task.new.child': { grants: [['own']] },
   /** A task requested by the user, as the person or coordinator records it. */
   'task.new.from_user': { grants: [['user']] },
@@ -201,10 +208,10 @@ export const ACTIONS = {
   'task.report.restore': { grants: [['parent', 'held'], ['user', 'held']] },
   'task.report.held': { grants: [['user']] },
   'task.withdraw': { grants: [['own']], whileHeld: true },
-  'task.comment': { grants: [['run', 'same_project'], ['user']], whileHeld: true },
+  'task.comment': { grants: [['run', 'same_project'], ['automation_coordinator', 'automation_commentable'], ['user']], whileHeld: true },
   'task.comment.urgent': { grants: [['own']], whileHeld: true },
   /** A parent responsible, person or coordinator instructs the Task's responsible. */
-  'task.request': { grants: [['parent'], ['user']] },
+  'task.request': { grants: [['parent'], ['automation_coordinator', 'automation_direct'], ['user']] },
   'task.request.worker': { grants: [['own']] },
   /**
    * A failed request from the user is retried only by their proxy. Stopping a waiting review also remains their
@@ -214,7 +221,9 @@ export const ACTIONS = {
   'task.report.stopped.user': { grants: [['user']] },
   'task.decide': { grants: [['own'], ['parent'], ['user']] },
   'task.answer': { grants: [['asked']] },
-  'agent.assign': { grants: [['parent'], ['user']] },
+  'dependency.write': { grants: [['parent'], ['user']] },
+  'agent.assign': { grants: [['parent'], ['automation_coordinator', 'automation_direct'], ['user']] },
+  'agent.assign.replace': { grants: [['parent'], ['user']] },
   'agent.handover': { grants: [['parent'], ['user']] },
   'agent.release': { grants: [['parent'], ['user']] },
   'agent.assign.worker': { grants: [['own'], ['user']] },
@@ -222,7 +231,7 @@ export const ACTIONS = {
   'run.stop': { grants: [['parent'], ['user']] },
   'deliverable.write': { grants: [['placement'], ['user']], whileHeld: true },
   'file.write': { grants: [['placement'], ['human'], ['run', 'same_project', 'project_addon']], whileHeld: true },
-  'field.list': { grants: [['run'], ['user']], whileHeld: true },
+  'field.list': { grants: [['run'], ['automation_coordinator'], ['user']], whileHeld: true },
   /** Field definitions are shared by every project: only a person or the coordinator changes them. */
   'field.set': { grants: [['user']] },
   'field.delete': { grants: [['user']] },
@@ -248,7 +257,7 @@ export const ACTIONS = {
   'check.manage': { grants: [['user']] },
   'checklist.manage': { grants: [['own']] },
   'checklist.result': { grants: [['placement']] },
-  'snippet.list': { grants: [['user'], ['run']] },
+  'snippet.list': { grants: [['user'], ['run'], ['automation_coordinator']] },
   'snippet.add': { grants: [['user'], ['run']] },
   'snippet.read': { grants: [['user']] },
   'snippet.set': { grants: [['user']] },
@@ -296,7 +305,7 @@ export function actsOf(action: Action, task: TaskFacts | null, caller: Caller): 
     case 'task.comment': return [action.urgent ? 'task.comment.urgent' : 'task.comment'];
     case 'task.answer': return action.closed && userDecides ? ['task.answer', 'task.request.user'] : ['task.answer'];
     case 'task.request': return [action.worker ? 'task.request.worker' : userDecides ? 'task.request.user' : 'task.request'];
-    case 'agent.assign': return [action.worker ? 'agent.assign.worker' : 'agent.assign'];
+    case 'agent.assign': return [action.worker ? 'agent.assign.worker' : action.replace ? 'agent.assign.replace' : 'agent.assign'];
     case 'agent.release': return [action.worker ? 'agent.release.worker' : 'agent.release'];
     default: return [action.name];
   }
@@ -323,6 +332,8 @@ const AUTOMATION_AGENT_READ_ACTS: ReadonlySet<Act> = new Set([
 function recordedActor(caller: Exclude<Caller, { kind: 'automation_agent_run' }>, quote: Quote | null, message?: string): TaskActor {
   switch (caller.kind) {
     case 'run': return { kind: 'placement', placementId: caller.placementId };
+    case 'automation_coordinator_run': return { kind: 'automation', automationId: caller.automationId,
+      revision: caller.revision, runNumber: caller.runNumber, runId: caller.runId };
     case 'program': return 'previewActor' in caller ? caller.previewActor : { kind: 'automation', automationId: caller.automationId,
       revision: caller.revision, runNumber: caller.runNumber };
     case 'human': return { kind: 'human' };
@@ -346,6 +357,7 @@ function seated(seat: Seat, caller: Caller, actor: TaskActor, action: Action, ta
       (action.askedTo === null ? speaksForUser(actor) : responsibleRun(caller, action.askedTo));
     case 'responsible': return caller.kind === 'run' && caller.role === 'owner' && caller.responsible;
     case 'run': return caller.kind === 'run';
+    case 'automation_coordinator': return caller.kind === 'automation_coordinator_run';
     case 'user': return speaksForUser(actor);
     case 'human': return caller.kind === 'human';
     case 'screen_coordinator': return caller.kind === 'coordinator' && caller.source === 'screen';
@@ -364,6 +376,15 @@ function meets(condition: Condition, caller: Caller, action: Action, facts: Fact
       return directory === 'addons' && !!addon && !!file && facts.isInstalledAddon?.(addon) === true;
     }
     case 'within': return caller.kind === 'run' && action.name === 'task.move' && action.to.includes(caller.taskId);
+    case 'automation_direct':
+      return caller.kind === 'automation_coordinator_run' && task !== null && task.kind === 'task' &&
+        task.project === facts.runProject && task.parentId === facts.runProject &&
+        task.originAutomationId === caller.automationId;
+    case 'automation_commentable':
+      return caller.kind === 'automation_coordinator_run' && task !== null && task.kind === 'task' &&
+        task.project === facts.runProject &&
+        (task.originAutomationId === caller.automationId ||
+          (caller.triggerTaskId !== null && task.id === caller.triggerTaskId));
   }
 }
 
@@ -374,6 +395,7 @@ export const SEAT_TEXT: Record<Seat, string> = {
   asked: "whoever the question asked",
   responsible: 'a responsible Run',
   run: 'a Run',
+  automation_coordinator: 'an automation coordinator Run',
   user: 'a person or the coordinator',
   human: 'a person',
   screen_coordinator: 'the running screen coordinator',
@@ -384,6 +406,8 @@ export const CONDITION_TEXT: Record<Condition, string> = {
   project_above: 'reading a project above its own',
   project_addon: 'writing under addons/<installed add-on>/ in that project',
   within: "keeping the Task below the Run's own",
+  automation_direct: 'on a task directly created by this automation',
+  automation_commentable: 'on the trigger task or a task created by this automation',
 };
 const describeGrant = ([seat, ...conditions]: Grant) =>
   [SEAT_TEXT[seat], ...conditions.map(condition => CONDITION_TEXT[condition])].join(' ');
@@ -427,7 +451,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
     return { readOnly: true, readScope: facts.runProject };
   }
   // A Run read without its project would read every project.
-  if (caller.kind === 'run' && facts.runProject === null)
+  if ((caller.kind === 'run' || caller.kind === 'automation_coordinator_run') && facts.runProject === null)
     return new Problem(PROBLEM_CODE.forbidden, "A Run acts only in its own project, and the Run's project was not read", undefined,
       { reason: { kind: 'run_acts_only_own_project_and_run_s_project_was_not_read' } });
   // The coordinator always says whose Task it creates: it has no default mark.
@@ -446,7 +470,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
         { reason: act === 'task.new.child' ? { kind: 'child_by_its_responsible' }
           : { kind: 'authorization_required', action: act, grants: row.grants } });
   }
-  return { actor, readScope: caller.kind === 'run' ? facts.runProject : null };
+  return { actor, readScope: caller.kind === 'run' || caller.kind === 'automation_coordinator_run' ? facts.runProject : null };
 }
 
 /** Commands whose validated input determines an authorization action. */
@@ -482,7 +506,7 @@ export function commandAction(command: AccessCommand, input: Readonly<Record<str
       if (input.parent !== 'none' && facts.to === undefined) throw new Error('A move requires destination ancestors');
       return { name: command, to: facts.to ?? [] };
     }
-    case 'agent.assign': return { name: command, worker: input.role === 'member' };
+    case 'agent.assign': return { name: command, worker: input.role === 'member', replace: input.replace !== undefined };
     case 'agent.release': {
       if (facts.worker === undefined) throw new Error('A release requires placement facts');
       return { name: command, worker: facts.worker };

@@ -9,7 +9,7 @@ const buildAtomicReasonOptions = () => {
     column: z.number().optional(), diagnostic: z.string() }).strict();
   return [
     ...getBusinessReasonOptions(),
-    z.object({ kind: z.literal('authorization_required'), action: z.string(), grants: z.array(z.tuple([z.enum(['own', 'parent', 'placement', 'asked', 'responsible', 'run', 'user', 'human', 'screen_coordinator'])]).rest(z.enum(['held', 'same_project', 'project_above', 'project_addon', 'within'])).readonly()).readonly() }).strict(),
+    z.object({ kind: z.literal('authorization_required'), action: z.string(), grants: z.array(z.tuple([z.enum(['own', 'parent', 'placement', 'asked', 'responsible', 'run', 'automation_coordinator', 'user', 'human', 'screen_coordinator'])]).rest(z.enum(['held', 'same_project', 'project_above', 'project_addon', 'within', 'automation_direct', 'automation_commentable'])).readonly()).readonly() }).strict(),
     z.object({ kind: z.literal('file_missing'), path: z.string() }).strict(),
     z.object({ kind: z.literal('config_section_missing'), path: z.string(), section: z.string() }).strict(),
     z.object({ kind: z.literal('config_invalid'), path: z.string(), issues: z.array(diagnosticIssue) }).strict(),

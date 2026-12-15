@@ -11,8 +11,9 @@ import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
-import { launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
-import { defaultAiStack } from '../ai-stack.js';
+import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import { defaultAiStack, defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
+import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { restoreId } from '../release/journal.js';
 import { analyzeAutomationBundle, type RecordedAiUses } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
@@ -100,6 +101,68 @@ export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
   const settings = readAgentsSettings(root);
   if (!settings.ok) return null;
   return availableBundleAiCandidates(settings.config)[0] ?? null;
+}
+
+export type ResolvedBundleCoordinatorAi = {
+  agent: string;
+  model: string | null;
+  effort: string | null;
+  launch: ReturnType<typeof frozenBundleAi>;
+};
+
+/**
+ * Single owner resolving the ordered AI candidate stack for `coordinator.run`,
+ * using the screen coordinator's launch snapshot (`coordinatorLaunchSnapshot`).
+ * When `selections` is null, uses the workspace coordinator default stack ordered by `aiHolds`;
+ * when explicit selections are given, returns them in declared order without falling back to workspace defaults.
+ */
+export function resolveCoordinatorBundleAiStack(
+  root: string,
+  db: DatabaseSync,
+  selections: readonly AutomationAi[] | null,
+  now = Date.now(),
+): ResolvedBundleCoordinatorAi[] {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) return [];
+  const path = process.env.PATH ?? '';
+  const resolved: ResolvedBundleCoordinatorAi[] = [];
+  if (selections === null) {
+    const rows = distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config));
+    for (const row of rowsToTry(rows, aiHolds(db, now))) {
+      try {
+        const snap = coordinatorLaunchSnapshot(settings.config, row.agent, 'start', path, row.values);
+        if (!snap.ok || snap.launch.unavailableCommand) continue;
+        resolved.push({
+          agent: row.agent,
+          model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
+          effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
+          launch: snap.launch,
+        });
+      } catch { continue; }
+    }
+    return resolved;
+  }
+  for (const selection of selections) {
+    try {
+      const { agent, model, effort } = selection;
+      const snap = coordinatorLaunchSnapshot(settings.config, agent, 'start', path, {
+        ...(model === null ? {} : { model }),
+        ...(effort === null ? {} : { effort }),
+      });
+      if (!snap.ok || snap.launch.unavailableCommand) continue;
+      if ((model !== null && (snap.launch.values.model ?? null) !== model) ||
+          (effort !== null && (snap.launch.values.effort ?? null) !== effort)) {
+        continue;
+      }
+      resolved.push({
+        agent,
+        model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
+        effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
+        launch: snap.launch,
+      });
+    } catch { continue; }
+  }
+  return resolved;
 }
 
 function checkBuiltinAi(root: string, config: AutomationConfig): void {

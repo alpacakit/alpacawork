@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "きっかけのタスクか、この自動化が作ったタスクの場合",
+        "automation_direct": "この自動化が直接作ったタスクの場合",
         "held": "タスクが保留中の場合",
         "project": "プロジェクトの場合",
         "project_above": "自分のプロジェクトより上のプロジェクトの場合",
@@ -36,6 +38,7 @@
       "required": "{{action}}を実行できるのは{{grants}}です",
       "seat": {
         "asked": "問いの届け先",
+        "automation_coordinator": "自動化のコーディネーター役のRun",
         "human": "利用者",
         "own": "タスクの責任者のRun",
         "parent": "親タスクの責任者のRun",

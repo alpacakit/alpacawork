@@ -11,6 +11,7 @@ import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWr
 import { operationErrorCode } from './bundle-ipc.js';
 import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
 import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
+import { automationRunRequestedTaskIds } from './automation-task-records.js';
 
 const WEEK_MS = 7 * 86_400_000;
 const THIRTY_DAYS_MS = 30 * 86_400_000;
@@ -80,11 +81,13 @@ export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, conf
   if (now.getTime() - Date.parse(String(previous.run_started_at)) < (limits.cooldownMinutes ?? 0) * 60_000)
     return { kind: 'cooldown', reason: 'The minimum time between runs has not elapsed' };
   if (limits.waitForPrevious === false) return null;
-  const unfinished = db.prepare(`SELECT t.base_state AS state FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
-    WHERE o.automation_id=? AND o.run_number=? AND o.outcome='done'
-    AND o.name IN ('tasks.createAndRequest','tasks.request') AND o.request_id IS NOT NULL
-    AND t.lifecycle='active' AND (t.hold=1 OR t.base_state IN ('todo','doing','error'))
-    ORDER BY (t.base_state='error') DESC LIMIT 1`).get(automation.uuid, Number(previous.number));
+  const requested = [...automationRunRequestedTaskIds(db, automation.id, Number(previous.number))];
+  if (!requested.length) return null;
+  const placeholders = requested.map(() => '?').join(',');
+  const unfinished = db.prepare(`SELECT base_state AS state FROM tasks
+    WHERE external_id IN (${placeholders})
+      AND lifecycle='active' AND (hold=1 OR base_state IN ('todo','doing','error'))
+    ORDER BY (base_state='error') DESC LIMIT 1`).get(...requested);
   return unfinished ? unfinished.state === 'error' ? { kind: 'previous_task_failed', reason: 'A task from the previous run is still failed' }
     : { kind: 'previous_task_active', reason: 'A task from the previous run is still in progress' } : null;
 }

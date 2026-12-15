@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "on the trigger task or a task created by this automation",
+        "automation_direct": "on a task directly created by this automation",
         "held": "while the task is on hold",
         "project": "on a project",
         "project_above": "for a project above its own",
@@ -36,6 +38,7 @@
       "required": "Only {{grants}} can run {{action}}",
       "seat": {
         "asked": "the recipient of the question",
+        "automation_coordinator": "an automation coordinator run",
         "human": "the user",
         "own": "the task owner's run",
         "parent": "the parent task owner's run",

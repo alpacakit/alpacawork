@@ -1,0 +1,799 @@
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { stringify } from 'yaml';
+import { accessHelp } from '@alpacawork/contract/access-help';
+import {
+  automationProgramPreviewSchema, automationProgramRunReceiptSchema,
+  automationProgramRunViewSchema, automationProgramSaveResultSchema,
+  automationProgramViewResultSchema, type AutomationConfig,
+} from '@alpacawork/contract/automation-program';
+import { isAutomationRun } from '@alpacawork/contract/run';
+import { RunStore } from '@alpacawork/runs';
+import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { fixtureAgentSetting } from './helpers/agent-stub.ts';
+import { installAutomationAiStub, type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
+import { commandFetch } from './helpers/command-fetch.ts';
+import { taskFlow } from './task-flow.fixture.ts';
+
+const scheduled = { event: 'schedule', where: { cron: '0 3 1 1 *' } } as const;
+
+async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, description: string, timeoutMs = 15_000): Promise<T> {
+  const deadline = performance.now() + timeoutMs;
+  for (;;) {
+    const value = await read();
+    if (value !== undefined) return value;
+    if (performance.now() >= deadline) assert.fail(`Timed out waiting for ${description}`);
+    await delay(30);
+  }
+}
+
+async function coordinatorRunFixture(t: TestContext, stubOptions: AutomationAiStubOptions = {}) {
+  const savedEnv = new Map(['PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
+    .map(key => [key, process.env[key]]));
+  const cleanups: (() => void)[] = [];
+  let server: Awaited<ReturnType<typeof startServer>> | undefined;
+  const flow = await taskFlow({ after: fn => cleanups.push(fn) });
+  t.after(async () => {
+    try { await server?.close(); }
+    finally {
+      try {
+        const cache = join(flow.root, '.automations');
+        if (existsSync(cache)) {
+          for (const entry of readdirSync(cache, { recursive: true, withFileTypes: true })) {
+            if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
+          }
+        }
+        for (const clean of cleanups.reverse()) clean();
+      } finally {
+        for (const [key, value] of savedEnv) {
+          if (value === undefined) delete process.env[key]; else process.env[key] = value;
+        }
+      }
+    }
+  });
+  process.env.XDG_CONFIG_HOME = join(flow.root, 'config');
+  process.env.XDG_STATE_HOME = join(flow.root, 'state');
+  process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
+  delete process.env.ALPACAWORK_MANAGED_RELEASES;
+  const stub = installAutomationAiStub(flow.root, {
+    reply: 'Default coordinator reply', logPrompts: true, includeCodex: true, ...stubOptions,
+  });
+  process.env.PATH = stub.path;
+  writeFileSync(join(flow.root, 'config.yaml'), stringify({
+    agents: {
+      claude: fixtureAgentSetting('claude'),
+      codex: fixtureAgentSetting('codex'),
+    },
+    aiStack: [{ agent: 'claude', values: { model: 'haiku', effort: 'low' } }],
+  }));
+  server = await startServer(flow.root, 0, {
+    hostSource: { supported: false, platform: 'test' },
+  });
+
+  const apiUrl = (path: string, query: Record<string, string> = {}) => {
+    const target = new URL(`/api/commands/${path}`, server!.url);
+    target.search = new URLSearchParams(query).toString();
+    return target;
+  };
+  const post = async (path: string, body: Record<string, unknown>) => {
+    const res = await commandFetch(apiUrl(path), {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    assert.equal(res.status, 200, `${path} failed (${res.status}): ${text}`);
+    return JSON.parse(text);
+  };
+  const get = async (path: string, query: Record<string, string> = {}) => {
+    const res = await commandFetch(apiUrl(path, query));
+    const text = await res.text();
+    assert.equal(res.status, 200, `${path} failed (${res.status}): ${text}`);
+    return JSON.parse(text);
+  };
+  const enable = async (name: string, config: AutomationConfig, body: string, under: string | null = flow.project) => {
+    const created = automationProgramSaveResultSchema.parse(await post('automation/new', {
+      ...(under === null ? {} : { under }),
+      name,
+      files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify(config)};\n${body}` }],
+    }));
+    const enabled = automationProgramViewResultSchema.parse(await post('automation/enable', {
+      automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true,
+    }));
+    assert.equal(enabled.automation.enabled, true);
+    return created.automation.id;
+  };
+  const runNow = async (automation: string, syntheticEvent: Record<string, unknown>) => {
+    const receipt = automationProgramRunReceiptSchema.parse(await post('automation/run/now', {
+      automation, syntheticEvent,
+    }));
+    return receipt.run.number;
+  };
+  const scheduleEvent = (ref: string) => {
+    const at = new Date().toISOString();
+    return { kind: 'schedule', ref, at, manual: true, scheduledAt: at };
+  };
+  const finished = (automation: string, number: number) => waitFor(async () => {
+    const parsed = automationProgramRunViewSchema.parse(await get('automation/run/get', { automation, number: String(number) }));
+    return parsed.run.finishedAt ? parsed : undefined;
+  }, `automation ${automation} run ${number} to settle`);
+
+  return { ...flow, server, stub, apiUrl, get, post, enable, runNow, scheduleEvent, finished };
+}
+
+test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes & reads, tracks taskIds/origin/awaitReview, and runs.get reads automation Runs', { timeout: 30_000 }, async t => {
+  const f = await coordinatorRunFixture(t);
+  // Add project policy so we can verify it reaches the coordinator Run's system instructions.
+  const projectGet = await f.get('task/get', { task: f.project }) as { task: { hash: string } };
+  await f.post('task/update', {
+    task: f.project,
+    expectedTaskHash: projectGet.task.hash,
+    values: { project_policy: 'Always follow project policy Z99.' },
+  });
+  // Create a human-authored task to serve as the trigger event's task (commentable by coordinator.run).
+  const triggerTaskRes = await f.post('task/new', { parent: f.project, title: 'Trigger task from human' }) as { task: { id: string; hash: string } };
+  const triggerTaskId = triggerTaskRes.task.id;
+  const triggerTaskHash = triggerTaskRes.task.hash;
+
+  // Create a second project + automation Run for out-of-scope runs.get checks.
+  const otherProject = (await f.post('task/new', { parent: 'none', kind: 'project', color: '#39659b', title: 'Other project' }) as { task: { id: string } }).task.id;
+  const metaLogFile = join(f.root, 'coord-meta.jsonl');
+  const resultFile = join(f.root, 'coord-happy.json');
+
+  // Pre-create one automation-authored task via a helper automation run? Better: create it in the same automation's run()
+  // before calling coordinator.run, and also test an agent.run so runs.get reads both kinds!
+  const automationId = await f.enable('Coordinator flow', {
+    on: { event: 'task.state_changed', where: { to: ['done'] } },
+    limits: { perDay: 10, tasksPerRun: 5, aiCallsPerDay: 20 },
+    uses: { coordinator: true },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Exercise coordinator.run happy path, awaitReview, origin, taskIds, and runs.get. */
+    export async function run(event, context) {
+      const preExisting = await context.tasks.create({ title: 'Pre-existing automation task' });
+      const agentRes = await context.agent.run({
+        prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'agent-check-reply' }),
+      });
+      const existingTaskDetail = await context.tasks.get({ taskId: preExisting.taskId });
+      // Note: tasks.create does not return hash, so read hash via CLI inside coordinator.run!
+      const coord1 = await context.coordinator.run({
+        prompt: 'STUB_PLAN:' + JSON.stringify({
+          logMetaFile: ${JSON.stringify(metaLogFile)},
+          returnSteps: true,
+          steps: [
+            { name: 'readTrigger', method: 'GET', path: '/api/commands/task/get?task=' + ${JSON.stringify(triggerTaskId)} },
+            { name: 'listTasks', method: 'GET', path: '/api/commands/task/list' },
+            { name: 'readFields', method: 'GET', path: '/api/commands/field/get' },
+            { name: 'readConfig', method: 'GET', path: '/api/commands/config/get' },
+            { name: 'createTask', method: 'POST', path: '/api/commands/task/new', body: { title: 'Coordinator created task' } },
+            // Assign codex (an enabled workspace agent NOT listed in uses.ai).
+            { name: 'assignNew', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: '{{createTask.body.task.id}}', profile: 'codex', role: 'responsible',
+              expectedTaskHash: '{{createTask.body.task.hash}}',
+            } },
+            { name: 'requestNew', method: 'POST', path: '/api/commands/task/request', body: {
+              task: '{{createTask.body.task.id}}',
+              instruction: 'STUB_PLAN:' + JSON.stringify({ reply: 'worker-done' }),
+              expectedTaskHash: '{{assignNew.body.task.hash}}',
+              expectedPlacementRevision: '{{assignNew.body.agent.placement.revision}}',
+            } },
+            { name: 'commentNew', method: 'POST', path: '/api/commands/task/comment', body: {
+              task: '{{createTask.body.task.id}}',
+              expectedTaskHash: '{{requestNew.body.task.hash}}',
+              title: 'Coordinator note',
+              description: 'Logged on newly created task',
+            } },
+            { name: 'commentTrigger', method: 'POST', path: '/api/commands/task/comment', body: {
+              task: ${JSON.stringify(triggerTaskId)},
+              expectedTaskHash: ${JSON.stringify(triggerTaskHash)},
+              title: 'Trigger note',
+              description: 'Logged on trigger task',
+            } },
+            { name: 'readPreExisting', method: 'GET', path: '/api/commands/task/get?task=' + preExisting.taskId },
+            { name: 'assignPreExisting', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: preExisting.taskId, profile: 'codex', role: 'responsible',
+              expectedTaskHash: '{{readPreExisting.body.task.hash}}',
+            } },
+            { name: 'requestPreExisting', method: 'POST', path: '/api/commands/task/request', body: {
+              task: preExisting.taskId,
+              instruction: 'STUB_PLAN:' + JSON.stringify({ reply: 'existing-worker-done' }),
+              expectedTaskHash: '{{assignPreExisting.body.task.hash}}',
+              expectedPlacementRevision: '{{assignPreExisting.body.agent.placement.revision}}',
+            } },
+          ],
+        }),
+        data: { sourceEvent: event.kind, tag: 'happy-data-42' },
+      });
+
+      const coord2 = await context.coordinator.run({
+        awaitReview: true,
+        prompt: 'STUB_PLAN:' + JSON.stringify({
+          returnSteps: true,
+          steps: [
+            { name: 'createReviewed', method: 'POST', path: '/api/commands/task/new', body: { title: 'Await review task' } },
+          ],
+        }),
+      });
+
+      const createdByThis = await context.tasks.list({ createdByThis: true });
+      const agentRunRead = await context.runs.get({ runId: agentRes.runId });
+      const coordRunRead = await context.runs.get({ runId: coord1.runId });
+
+      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({
+        preExistingTaskId: preExisting.taskId,
+        existingTaskState: existingTaskDetail.task.state,
+        agentRes,
+        coord1,
+        coord2,
+        createdByThisIds: createdByThis.tasks.map(t => t.id),
+        agentRunRead: agentRunRead.run,
+        coordRunRead: coordRunRead.run,
+      }));
+      return { summary: 'Happy path done' };
+    }
+  `);
+
+  const at = new Date().toISOString();
+  const runNumber = await f.runNow(automationId, {
+    kind: 'task.state_changed',
+    ref: 'trigger-ref-1',
+    at,
+    manual: true,
+    from: 'doing',
+    to: 'done',
+    task: { id: triggerTaskId, title: 'Trigger task from human', state: 'done', userRequested: false, origin: null },
+    title: 'Done',
+    description: 'Completed',
+    descriptionTruncated: false,
+  });
+  const settled = await f.finished(automationId, runNumber);
+  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
+
+  const out = JSON.parse(readFileSync(resultFile, 'utf8'));
+  const steps1 = JSON.parse(out.coord1.reply).steps;
+  for (const stepName of ['readTrigger', 'listTasks', 'readFields', 'readConfig', 'createTask', 'assignNew', 'requestNew', 'commentNew', 'commentTrigger', 'readPreExisting', 'assignPreExisting', 'requestPreExisting']) {
+    assert.equal(steps1[stepName].status, 200, `step ${stepName} failed: ${JSON.stringify(steps1[stepName])}`);
+  }
+  const newTaskId = steps1.createTask.body.task.id as string;
+  assert.equal(out.coord1.preview, false);
+  assert.equal(out.coord1.refusedByLimit, 0);
+  assert.match(out.coord1.runId, /^R\d+$/);
+  assert.deepEqual([...out.coord1.taskIds].sort(), [newTaskId, out.preExistingTaskId].sort());
+
+  // Verify origin & awaitReview on both newly created tasks.
+  const newTaskGet = await f.get('task/get', { task: newTaskId }) as { task: { userRequested: boolean; origin: { automationId: string; runNumber: number } | null } };
+  assert.equal(newTaskGet.task.userRequested, false);
+  assert.equal(newTaskGet.task.origin?.automationId, automationId);
+  assert.equal(newTaskGet.task.origin?.runNumber, runNumber);
+
+  const steps2 = JSON.parse(out.coord2.reply).steps;
+  assert.equal(steps2.createReviewed.status, 200);
+  const reviewedTaskId = steps2.createReviewed.body.task.id as string;
+  const reviewedTaskGet = await f.get('task/get', { task: reviewedTaskId }) as { task: { userRequested: boolean; origin: { automationId: string; runNumber: number } | null } };
+  assert.equal(reviewedTaskGet.task.userRequested, true);
+  assert.equal(reviewedTaskGet.task.origin?.automationId, automationId);
+  assert.equal(reviewedTaskGet.task.origin?.runNumber, runNumber);
+
+  assert.ok(out.createdByThisIds.includes(newTaskId));
+  assert.ok(out.createdByThisIds.includes(reviewedTaskId));
+  assert.ok(out.createdByThisIds.includes(out.preExistingTaskId));
+
+  // Verify launch args carried project policy + automation coordinator constraints, and launch prompt carried data.
+  const metaRows = readFileSync(metaLogFile, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { args: string[]; prompt: string });
+  assert.equal(metaRows.length, 1);
+  const sysIdx = metaRows[0]!.args.indexOf('--append-system-prompt-file');
+  assert.ok(sysIdx >= 0, `Expected --append-system-prompt-file in ${JSON.stringify(metaRows[0]!.args)}`);
+  const sysPrompt = readFileSync(metaRows[0]!.args[sysIdx + 1]!, 'utf8');
+  assert.match(sysPrompt, /Always follow project policy Z99\./);
+  assert.match(sysPrompt, /--from-user/);
+  assert.match(sysPrompt, /--quote/);
+  assert.match(metaRows[0]!.prompt, /happy-data-42/);
+
+  // Verify runs.get returns automation metadata & taskId: null for both agent.run and coordinator.run Runs.
+  assert.equal(out.agentRunRead.id, out.agentRes.runId);
+  assert.equal(out.agentRunRead.taskId, null);
+  assert.equal(out.agentRunRead.state, 'succeeded');
+  assert.equal(out.agentRunRead.replyStatus, 'present');
+  assert.equal(out.agentRunRead.reply, 'agent-check-reply');
+  assert.deepEqual(out.agentRunRead.automation, { automationId, runNumber, kind: 'agent' });
+
+  assert.equal(out.coordRunRead.id, out.coord1.runId);
+  assert.equal(out.coordRunRead.taskId, null);
+  assert.equal(out.coordRunRead.state, 'succeeded');
+  assert.equal(out.coordRunRead.replyStatus, 'present');
+  assert.deepEqual(out.coordRunRead.automation, { automationId, runNumber, kind: 'coordinator' });
+
+  // Verify pre-enable review Run and other-project automation Run return not_found via runs.get.
+  const reviewRunId = f.store(runs => {
+    const row = runs.connection.prepare(
+      `SELECT id FROM runs WHERE json_extract(record,'$.role')='automation' AND json_extract(record,'$.automation.projectId') IS NULL ORDER BY id DESC LIMIT 1`,
+    ).get() as { id: number } | undefined;
+    return row ? `R${row.id}` : null;
+  });
+  assert.ok(reviewRunId, 'expected a pre-enable review automation Run');
+  const scopeErrorFile = join(f.root, 'runs-get-scope.json');
+  const otherAutoId = await f.enable('Other project reader', {
+    on: scheduled, limits: { perDay: 5 },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Verify runs.get refuses out-of-scope and review Runs. */
+    export async function run(_event, context) {
+      const errors = {};
+      for (const [label, id] of [['otherProjectCoord', ${JSON.stringify(out.coord1.runId)}], ['reviewRun', ${JSON.stringify(reviewRunId)}]]) {
+        try {
+          await context.runs.get({ runId: id });
+        } catch (err) {
+          errors[label] = err.code;
+        }
+      }
+      writeFileSync(${JSON.stringify(scopeErrorFile)}, JSON.stringify(errors));
+      return { summary: 'Checked runs.get scope' };
+    }
+  `, otherProject);
+  const otherSettled = await f.finished(otherAutoId, await f.runNow(otherAutoId, f.scheduleEvent('scope-check')));
+  assert.equal(otherSettled.run.state, 'done');
+  assert.deepEqual(JSON.parse(readFileSync(scopeErrorFile, 'utf8')), {
+    otherProjectCoord: 'not_found',
+    reviewRun: 'not_found',
+  });
+});
+
+test('coordinator.run refuses every forbidden CLI operation, --quote, and stripped credentials, and -h Access matches', { timeout: 30_000 }, async t => {
+  const f = await coordinatorRunFixture(t);
+  const otherProject = (await f.post('task/new', { parent: 'none', kind: 'project', color: '#39659b', title: 'Other project' }) as { task: { id: string } }).task.id;
+  const otherTask = (await f.post('task/new', { parent: otherProject, title: 'Other secret task' }) as { task: { id: string } }).task.id;
+  const humanTask = (await f.post('task/new', { parent: f.project, title: 'Human task not trigger' }) as { task: { id: string; hash: string } }).task;
+  // Create a task with a waiting question to test task/answer refusal, and a task with an owner to test handover/release/replace.
+  const depTarget = (await f.post('task/new', { parent: f.project, title: 'Dep target' }) as { task: { id: string } }).task.id;
+  const resultFile = join(f.root, 'access-boundary-probes.json');
+
+  const automationId = await f.enable('Access boundary check', {
+    on: scheduled,
+    limits: { perDay: 10, tasksPerRun: 5, aiCallsPerDay: 20 },
+    uses: { coordinator: true },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Probe every forbidden operation from inside coordinator.run. */
+    export async function run(_event, context) {
+      const coord = await context.coordinator.run({
+        prompt: 'STUB_PLAN:' + JSON.stringify({
+          returnSteps: true,
+          steps: [
+            // Setup one automation-created task with a responsible so we can probe replace/handover/release/dependency/update/etc.
+            { name: 'createOwn', method: 'POST', path: '/api/commands/task/new', body: { title: 'Own auto task' } },
+            { name: 'assignOwn', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: '{{createOwn.body.task.id}}', profile: 'claude', role: 'responsible',
+              expectedTaskHash: '{{createOwn.body.task.hash}}',
+            } },
+            // 1. --quote on task/new, task/request, task/comment
+            { name: 'quoteNew', method: 'POST', path: '/api/commands/task/new', body: { title: 'Quoted new', quote: 'user said' } },
+            { name: 'quoteRequest', method: 'POST', path: '/api/commands/task/request', body: {
+              task: '{{createOwn.body.task.id}}', instruction: 'Do it', quote: 'user said',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}', expectedPlacementRevision: '{{assignOwn.body.agent.placement.revision}}',
+            } },
+            { name: 'quoteComment', method: 'POST', path: '/api/commands/task/comment', body: {
+              task: '{{createOwn.body.task.id}}', title: 'Quoted note', description: 'desc', quote: 'user said',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            // 2. task/new variants: --from-user, --kind project, child under task, other project
+            { name: 'newFromUser', method: 'POST', path: '/api/commands/task/new', body: { title: 'From user', fromUser: true } },
+            { name: 'newProject', method: 'POST', path: '/api/commands/task/new', body: { parent: 'none', kind: 'project', color: '#39659b', title: 'Subproj' } },
+            { name: 'newChild', method: 'POST', path: '/api/commands/task/new', body: { parent: '{{createOwn.body.task.id}}', title: 'Child task' } },
+            { name: 'newOtherProject', method: 'POST', path: '/api/commands/task/new', body: { parent: ${JSON.stringify(otherProject)}, title: 'Foreign task' } },
+            // 3. agent/assign variants: --replace, --role member, non-automation task
+            { name: 'assignReplace', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: '{{createOwn.body.task.id}}', profile: 'codex', role: 'responsible',
+              replace: '{{assignOwn.body.agent.placement.id}}',
+              expectedPlacementRevision: '{{assignOwn.body.agent.placement.revision}}',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'assignMember', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: '{{createOwn.body.task.id}}', profile: 'codex', role: 'member',
+              expectedResponsibleRevision: '{{assignOwn.body.agent.placement.revision}}',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'assignHumanTask', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: ${JSON.stringify(humanTask.id)}, profile: 'claude', role: 'responsible',
+              expectedTaskHash: ${JSON.stringify(humanTask.hash)},
+            } },
+            // 4. task/request & task/comment on non-automation non-trigger task
+            { name: 'requestHumanTask', method: 'POST', path: '/api/commands/task/request', body: {
+              task: ${JSON.stringify(humanTask.id)}, instruction: 'Unauthorized request',
+              expectedTaskHash: ${JSON.stringify(humanTask.hash)},
+              expectedPlacementRevision: 1,
+            } },
+            { name: 'commentHumanTask', method: 'POST', path: '/api/commands/task/comment', body: {
+              task: ${JSON.stringify(humanTask.id)}, title: 'Unauthorized note', description: 'Nope',
+              expectedTaskHash: ${JSON.stringify(humanTask.hash)},
+            } },
+            // 5. dependency set/clear, agent handover/release
+            { name: 'depSet', method: 'POST', path: '/api/commands/dependency/set', body: {
+              task: '{{createOwn.body.task.id}}', after: [${JSON.stringify(depTarget)}],
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'depClear', method: 'POST', path: '/api/commands/dependency/clear', body: {
+              task: '{{createOwn.body.task.id}}', expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'handover', method: 'POST', path: '/api/commands/agent/handover', body: {
+              task: '{{createOwn.body.task.id}}', agent: '{{assignOwn.body.agent.placement.id}}',
+              expectedPlacementRevision: '{{assignOwn.body.agent.placement.revision}}',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'release', method: 'POST', path: '/api/commands/agent/release', body: {
+              task: '{{createOwn.body.task.id}}', agent: '{{assignOwn.body.agent.placement.id}}',
+              expectedPlacementRevision: '{{assignOwn.body.agent.placement.revision}}',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            // 6. task update/report/decide/move, snippet/set
+            { name: 'taskUpdate', method: 'POST', path: '/api/commands/task/update', body: {
+              task: '{{createOwn.body.task.id}}', title: 'Renamed',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'taskReport', method: 'POST', path: '/api/commands/task/report', body: {
+              task: '{{createOwn.body.task.id}}', state: 'stopped', title: 'Stop', description: 'Stop',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'taskDecide', method: 'POST', path: '/api/commands/task/decide', body: {
+              task: '{{createOwn.body.task.id}}', decision: 'adopted', title: 'Ok', description: 'Ok',
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'taskMove', method: 'POST', path: '/api/commands/task/move', body: {
+              task: '{{createOwn.body.task.id}}', parent: ${JSON.stringify(humanTask.id)},
+              expectedTaskHash: '{{assignOwn.body.task.hash}}',
+            } },
+            { name: 'snippetSet', method: 'POST', path: '/api/commands/snippet/set', body: {
+              key: 'bad', text: 'no', expectedRevision: '0',
+            } },
+            // 7. Cross-project read and stripped Run credential
+            { name: 'readOtherProject', method: 'GET', path: '/api/commands/task/get?task=' + ${JSON.stringify(otherTask)} },
+            { name: 'strippedRead', method: 'GET', path: '/api/commands/task/list', stripAuth: true },
+            { name: 'strippedWrite', method: 'POST', path: '/api/commands/task/new', body: { title: 'Stripped' }, stripAuth: true },
+          ],
+        }),
+      });
+      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify(JSON.parse(coord.reply).steps));
+      return { summary: 'Probed access boundaries' };
+    }
+  `);
+
+  const settled = await f.finished(automationId, await f.runNow(automationId, f.scheduleEvent('access-boundaries')));
+  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
+
+  const steps = JSON.parse(readFileSync(resultFile, 'utf8'));
+  assert.equal(steps.createOwn.status, 200);
+  assert.equal(steps.assignOwn.status, 200);
+
+  for (const quoteStep of ['quoteNew', 'quoteRequest', 'quoteComment'] as const) {
+    assert.equal(steps[quoteStep].status, 400, `${quoteStep} must be rejected: ${JSON.stringify(steps[quoteStep])}`);
+    assert.equal(steps[quoteStep].body?.error?.reason?.kind, 'only_coordinator_quotes_user');
+  }
+  const forbiddenSteps = [
+    'newFromUser', 'newProject', 'newChild', 'newOtherProject',
+    'assignReplace', 'assignMember', 'assignHumanTask',
+    'requestHumanTask', 'commentHumanTask',
+    'depSet', 'depClear', 'handover', 'release',
+    'taskUpdate', 'taskReport', 'taskDecide', 'taskMove', 'snippetSet',
+    'readOtherProject', 'strippedRead', 'strippedWrite',
+  ] as const;
+  for (const name of forbiddenSteps) {
+    assert.equal(steps[name].status, 403, `${name} must be 403 forbidden, got ${JSON.stringify(steps[name])}`);
+  }
+
+  // Verify -h Access mentions automation coordinator on allowed commands and excludes it on disallowed ones.
+  for (const cmd of ['task.new', 'agent.assign', 'task.request', 'task.comment', 'task.get'] as const) {
+    assert.match(accessHelp(cmd), /automation coordinator/i, `Expected automation coordinator in ${cmd} help`);
+  }
+  for (const cmd of ['dependency.set', 'dependency.clear', 'task.update', 'task.decide', 'agent.handover', 'agent.release'] as const) {
+    assert.doesNotMatch(accessHelp(cmd), /automation coordinator/i, `Unexpected automation coordinator in ${cmd} help`);
+  }
+  // Specifically check that agent.assign --replace does not grant automation coordinator.
+  const assignHelp = accessHelp('agent.assign');
+  const replaceLine = assignHelp.split('\n').find(line => line.includes('--replace'));
+  assert.ok(replaceLine, `Expected --replace line in agent.assign help:\n${assignHelp}`);
+  assert.doesNotMatch(replaceLine, /automation coordinator/i);
+});
+
+test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-checks limit before AI, and waitForPrevious waits on coordinator-requested tasks', { timeout: 30_000 }, async t => {
+  const f = await coordinatorRunFixture(t);
+  const resultFile = join(f.root, 'limits-result.json');
+  const workerGate = join(f.root, 'worker-hold-gate');
+
+  // Pre-create an automation-owned task in run #1 (with a separate run? Better: create 1 task in run #1 without requesting,
+  // wait: let's have 1 run with tasksPerRun: 2:
+  //   - code creates Task A (1/2)
+  //   - coordinator.run creates Task B (2/2), assigns & requests Task B (still 2/2!),
+  //     then tries to create Task C (refused #1 -> refusedByLimit=1),
+  //     then tries to create Task D (refused #2 -> refusedByLimit=2).
+  //   - second coordinator.run in same run sees remaining === 0 -> throws 'limit' BEFORE launching AI!
+  //   - while Task B's Run is still running (held on workerGate), trigger run #2 -> skipped for waitForPrevious!
+  const automationId = await f.enable('Limit & waitForPrevious', {
+    on: scheduled,
+    limits: { perDay: 10, tasksPerRun: 2, aiCallsPerDay: 20, waitForPrevious: true },
+    uses: { coordinator: true },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Verify shared tasksPerRun, refusedByLimit, pre-check limit, and waitForPrevious. */
+    export async function run(_event, context) {
+      const codeTask = await context.tasks.create({ title: 'Code created task 1' });
+      const coord = await context.coordinator.run({
+        prompt: 'STUB_PLAN:' + JSON.stringify({
+          returnSteps: true,
+          steps: [
+            { name: 'create2', method: 'POST', path: '/api/commands/task/new', body: { title: 'Coord task 2' } },
+            { name: 'assign2', method: 'POST', path: '/api/commands/agent/assign', body: {
+              task: '{{create2.body.task.id}}', profile: 'codex', role: 'responsible',
+              expectedTaskHash: '{{create2.body.task.hash}}',
+            } },
+            { name: 'request2', method: 'POST', path: '/api/commands/task/request', body: {
+              task: '{{create2.body.task.id}}',
+              instruction: 'STUB_PLAN:' + JSON.stringify({ gate: ${JSON.stringify(workerGate)}, reply: 'worker-released' }),
+              expectedTaskHash: '{{assign2.body.task.hash}}',
+              expectedPlacementRevision: '{{assign2.body.agent.placement.revision}}',
+            } },
+            // Over-limit creation #1
+            { name: 'over1', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 1' } },
+            // Over-limit creation #2
+            { name: 'over2', method: 'POST', path: '/api/commands/task/new', body: { title: 'Over limit 2' } },
+          ],
+        }),
+      });
+      let preCheckError = null;
+      try {
+        await context.coordinator.run({ prompt: 'Must not launch AI' });
+      } catch (err) {
+        preCheckError = { code: err.code, message: err.message };
+      }
+      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ codeTask, coord, preCheckError }));
+      return { summary: 'Checked limits' };
+    }
+  `);
+
+  try {
+    const run1 = await f.runNow(automationId, f.scheduleEvent('limit-1'));
+    const settled1 = await f.finished(automationId, run1);
+    assert.equal(settled1.run.state, 'done', JSON.stringify(settled1.run));
+
+    const out = JSON.parse(readFileSync(resultFile, 'utf8'));
+    const steps = JSON.parse(out.coord.reply).steps;
+    assert.equal(steps.create2.status, 200);
+    assert.equal(steps.assign2.status, 200);
+    assert.equal(steps.request2.status, 200);
+    assert.equal(steps.over1.status, 409, JSON.stringify(steps.over1));
+    assert.equal(steps.over2.status, 409, JSON.stringify(steps.over2));
+
+    assert.equal(out.coord.refusedByLimit, 2, `over1=${JSON.stringify(steps.over1)} over2=${JSON.stringify(steps.over2)}`);
+    assert.deepEqual(out.coord.taskIds, [steps.create2.body.task.id]);
+    assert.equal(out.preCheckError?.code, 'limit');
+
+    // Confirm the pre-check refused before launching AI: stub saw only coordinator prompt (never 'Must not launch AI').
+    const prompts = f.stub.readPrompts();
+    assert.ok(!prompts.some(p => p.includes('Must not launch AI')), 'pre-check limit must refuse before launching AI');
+
+    // Now run #2 while Task 2 is still unfinished -> skipped by waitForPrevious!
+    const run2 = await f.runNow(automationId, f.scheduleEvent('limit-2'));
+    const settled2 = await f.finished(automationId, run2);
+    assert.equal(settled2.run.state, 'skipped', JSON.stringify(settled2.run));
+    assert.equal(settled2.run.reasonKind, 'previous_task_active');
+  } finally {
+    // Release the held worker so server shutdown is fast and clean.
+    writeFileSync(workerGate, 'go');
+  }
+});
+
+test('coordinator.run falls back across ai array before writes, stops with temporary after writes, and serializes concurrent calls', { timeout: 30_000 }, async t => {
+  const f = await coordinatorRunFixture(t);
+  const resultFile = join(f.root, 'fallback-result.json');
+  const logDir = join(f.root, 'coord-serial-log');
+  const activeDir = join(f.root, 'coord-serial-active');
+
+  const automationId = await f.enable('Coordinator fallback & serial', {
+    on: scheduled,
+    limits: { perDay: 10, tasksPerRun: 5, aiCallsPerDay: 20 },
+    uses: {
+      coordinator: true,
+      ai: {
+        first: { agent: 'claude', model: 'haiku', effort: 'low' },
+        second: { agent: 'codex', model: null, effort: null },
+      },
+    },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Verify AI fallback, no fallback after writes, and serial concurrency. */
+    export async function run(_event, context) {
+      // 1. First AI hits usage limit BEFORE any write -> falls back to second AI (codex) in a new Run.
+      const fallbackOk = await context.coordinator.run({
+        ai: ['first', 'second'],
+        prompt: 'STUB_PLAN:' + JSON.stringify({
+          byMode: {
+            claude: { availabilityLimit: true },
+            codex: { reply: 'second-ai-succeeded' },
+          },
+        }),
+      });
+
+      // 2. First AI writes a task, THEN hits usage limit -> does NOT fall back to second AI; throws temporary.
+      let afterWriteError = null;
+      try {
+        await context.coordinator.run({
+          ai: ['first', 'second'],
+          prompt: 'STUB_PLAN:' + JSON.stringify({
+            byMode: {
+              claude: {
+                steps: [
+                  { name: 'createdBeforeLimit', method: 'POST', path: '/api/commands/task/new', body: { title: 'Created before limit' } },
+                ],
+                availabilityLimit: true,
+              },
+              codex: { reply: 'MUST_NOT_RUN_AFTER_WRITE' },
+            },
+          }),
+        });
+      } catch (err) {
+        afterWriteError = { code: err.code, message: err.message, detail: err.detail };
+      }
+
+      // 3. Two concurrent coordinator.run calls in the same run execute serially (maxActive === 1).
+      const serial = await Promise.all([1, 2].map(id => context.coordinator.run({
+        ai: 'second',
+        prompt: 'STUB_PLAN:' + JSON.stringify({
+          id, delayMs: 250,
+          activeDir: ${JSON.stringify(activeDir)},
+          logDir: ${JSON.stringify(logDir)},
+          reply: 'serial-' + id,
+        }),
+      })));
+
+      writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ fallbackOk, afterWriteError, serial }));
+      return { summary: 'Fallback & serial verified' };
+    }
+  `);
+
+  const settled = await f.finished(automationId, await f.runNow(automationId, f.scheduleEvent('fallback')));
+  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
+
+  const out = JSON.parse(readFileSync(resultFile, 'utf8'));
+  assert.equal(out.fallbackOk.reply, 'second-ai-succeeded');
+  assert.match(out.fallbackOk.runId, /^R\d+$/);
+
+  const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+  try {
+    const secondRun = store.runtimeGet(out.fallbackOk.runId);
+    assert.ok(secondRun && isAutomationRun(secondRun));
+    assert.equal(secondRun.agent, 'codex');
+    assert.equal(secondRun.automation.kind, 'coordinator');
+
+    // Verify after-write failure did NOT launch codex, returned temporary + runId + taskIds.
+    assert.equal(out.afterWriteError?.code, 'temporary');
+    assert.equal(out.afterWriteError?.detail?.reason, 'ai_limit_after_write');
+    assert.match(out.afterWriteError?.detail?.runId, /^R\d+$/);
+    assert.equal(out.afterWriteError?.detail?.taskIds?.length, 1);
+
+    const failedRun = store.runtimeGet(out.afterWriteError.detail.runId);
+    assert.ok(failedRun && isAutomationRun(failedRun));
+    assert.equal(failedRun.agent, 'claude');
+    assert.equal(failedRun.state, 'failed');
+    assert.ok(failedRun.availability !== undefined);
+  } finally { store.close(); }
+
+  // Count how many runs were created for the after-write operationId to prove no fallback Run launched.
+  const afterWriteRuns = f.store(runs => {
+    const failedRun = runs.connection.prepare(
+      `SELECT json_extract(record,'$.automation.operationId') AS op_id FROM runs WHERE id=?`,
+    ).get(Number(out.afterWriteError.detail.runId.slice(1))) as { op_id: string };
+    return Number(runs.connection.prepare(
+      `SELECT count(*) AS count FROM runs WHERE json_extract(record,'$.automation.operationId')=?`,
+    ).get(failedRun.op_id)!.count);
+  });
+  assert.equal(afterWriteRuns, 1, 'After-write availability limit must not launch a fallback Run');
+
+  // Verify serial execution (maxActive === 1).
+  assert.deepEqual(out.serial.map((r: { reply: string }) => r.reply), ['serial-1', 'serial-2']);
+  const events = readFileSync(join(logDir, 'events.jsonl'), 'utf8')
+    .trim().split('\n').map(line => JSON.parse(line) as { event: 'start' | 'end' });
+  let active = 0, maxActive = 0;
+  for (const ev of events) {
+    active += ev.event === 'start' ? 1 : -1;
+    if (active > maxActive) maxActive = active;
+  }
+  assert.equal(active, 0);
+  assert.equal(maxActive, 1, `Expected serial coordinator.run execution (maxActive === 1), saw ${maxActive}`);
+});
+
+test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectId/ai/tasksPerRun, and runs.get reads preview Run', { timeout: 30_000 }, async t => {
+  const f = await coordinatorRunFixture(t);
+  const otherProject = (await f.post('task/new', { parent: 'none', kind: 'project', color: '#39659b', title: 'Other project' }) as { task: { id: string } }).task.id;
+  const resultFile = join(f.root, 'preview-result.json');
+
+  // 1. Preview with uses.coordinator: true
+  const rawPreview = await f.post('automation/preview', {
+    under: f.project,
+    run: true,
+    syntheticEvent: f.scheduleEvent('preview-1'),
+    files: [{
+      path: 'main.ts',
+      source: `
+        import { writeFileSync } from 'node:fs';
+        export const config = ${JSON.stringify({
+          on: scheduled,
+          limits: { perDay: 5, tasksPerRun: 1, aiCallsPerDay: 5 },
+          uses: { coordinator: true, ai: { fast: { agent: 'claude', model: 'haiku', effort: 'low' } } },
+        })};
+        /** Exercise preview behavior of coordinator.run. */
+        export async function run(_event, context) {
+          const out = {};
+          out.previewCall = await context.coordinator.run({ prompt: 'Plan something', data: { k: 1 }, ai: 'fast' });
+          out.previewRunRead = (await context.runs.get({ runId: out.previewCall.runId })).run;
+          try { await context.coordinator.run({ prompt: 'Bad ai', ai: 'undeclared' }); }
+          catch (err) { out.badAi = err.code; }
+          try { await context.coordinator.run({ prompt: 'Bad proj', projectId: ${JSON.stringify(otherProject)} }); }
+          catch (err) { out.badProject = err.code; }
+          await context.tasks.create({ title: 'Consume single preview slot' });
+          try { await context.coordinator.run({ prompt: 'Over preview limit' }); }
+          catch (err) { out.overLimit = err.code; }
+          writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify(out));
+          return { summary: 'Preview done' };
+        }
+      `,
+    }],
+  });
+  const preview = automationProgramPreviewSchema.parse(rawPreview.preview);
+  assert.equal(preview.outcome.state, 'done', JSON.stringify(preview));
+  const out = JSON.parse(readFileSync(resultFile, 'utf8'));
+  assert.deepEqual(out.previewCall, {
+    reply: '(preview) The coordinator was not run.',
+    runId: 'preview-run-1',
+    taskIds: [],
+    refusedByLimit: 0,
+    preview: true,
+  });
+  assert.equal(out.previewRunRead.id, 'preview-run-1');
+  assert.equal(out.previewRunRead.taskId, null);
+  assert.equal(out.previewRunRead.state, 'queued');
+  assert.equal(out.previewRunRead.replyStatus, 'pending');
+  assert.equal(out.previewRunRead.reply, null);
+  assert.equal(out.previewRunRead.preview, true);
+  assert.deepEqual(out.previewRunRead.automation, { automationId: null, runNumber: null, kind: 'coordinator' });
+  assert.equal(out.badAi, 'forbidden');
+  assert.equal(out.badProject, 'forbidden');
+  assert.equal(out.overLimit, 'limit');
+
+  // 2. Without uses.coordinator -> forbidden; in trigger phase -> forbidden; global missing projectId -> invalid
+  const guardFile = join(f.root, 'guard-result.json');
+  const rawGuardPreview = await f.post('automation/preview', {
+    under: f.project,
+    run: true,
+    syntheticEvent: f.scheduleEvent('preview-guards'),
+    files: [{
+      path: 'main.ts',
+      source: `
+        import { writeFileSync } from 'node:fs';
+        export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5, tasksPerRun: 2 } })};
+        /** Check trigger lacks coordinator.run and run checks uses.coordinator. */
+        export async function trigger(_event, context) {
+          const triggerHasCoordinatorRun = typeof context.coordinator?.run;
+          writeFileSync(${JSON.stringify(guardFile)}, JSON.stringify({ triggerHasCoordinatorRun }));
+          return { run: true, reason: 'go' };
+        }
+        /** Check missing uses.coordinator in run. */
+        export async function run(_event, context) {
+          let runErr = null;
+          try { await context.coordinator.run({ prompt: 'No grant' }); }
+          catch (err) { runErr = err.code; }
+          const prev = JSON.parse(await (await import('node:fs')).readFileSync(${JSON.stringify(guardFile)}, 'utf8'));
+          writeFileSync(${JSON.stringify(guardFile)}, JSON.stringify({ ...prev, runErr }));
+          return { summary: 'Guards checked' };
+        }
+      `,
+    }],
+  });
+  const guardPreview = automationProgramPreviewSchema.parse(rawGuardPreview.preview);
+  assert.equal(guardPreview.outcome.state, 'done', JSON.stringify(guardPreview));
+  assert.deepEqual(JSON.parse(readFileSync(guardFile, 'utf8')), {
+    triggerHasCoordinatorRun: 'undefined',
+    runErr: 'forbidden',
+  });
+
+  // Confirm preview NEVER invoked the AI stub.
+  assert.equal(f.stub.readPrompts().length, 0, 'Preview must never launch AI for coordinator.run');
+});

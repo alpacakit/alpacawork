@@ -20,15 +20,20 @@ export const projectIdOf = (task: string) => `coalesce(${task}.project_task_id, 
 /** One Task's facts as the table reads them, on the entry's connection. */
 function taskFacts(db: DatabaseSync, id: string): TaskFacts {
   const row = db.prepare(`SELECT t.id, t.kind, t.state, t.base_state, t.hold, t.user_requested, parent.external_id AS parent_id,
-      project.external_id AS project FROM tasks t
-    LEFT JOIN tasks parent ON parent.id = t.parent_id JOIN tasks project ON project.id = ${projectIdOf('t')}
+      project.external_id AS project, json_extract(l.entry, '$.origin.automationId') AS origin_automation_id
+    FROM tasks t
+    LEFT JOIN tasks parent ON parent.id = t.parent_id
+    JOIN tasks project ON project.id = ${projectIdOf('t')}
+    LEFT JOIN task_log l ON l.task_id = t.id AND l.ordinal = 0
     WHERE t.external_id = ?`).get(id);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: id }, { reason: { kind: 'task_does_not_exist' } });
   const kind = String(row.kind) as TaskKind, state = String(row.state) as TaskState;
   const parentId = row.parent_id === null ? null : String(row.parent_id), project = String(row.project);
+  const originAutomationId = typeof row.origin_automation_id === 'string' ? row.origin_automation_id : null;
   // A task belongs to its parent when that is a project (TaskRepository.create).
   return { id, kind, parentId, project, state,
-    userRequested: Number(row.user_requested) === 1, baseState: String(row.base_state) as TaskBaseState, hold: Boolean(row.hold) };
+    userRequested: Number(row.user_requested) === 1, baseState: String(row.base_state) as TaskBaseState, hold: Boolean(row.hold),
+    originAutomationId };
 }
 
 /** A Task's facts as a state report reads them: with whether the user has an open question on it. */
@@ -50,7 +55,8 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
 export function authorize(db: DatabaseSync, caller: Caller, action: Action, target: Target): Decision | AuthorizedWriter {
   const task = target.task === null ? null : action.name === 'task.report' ? reportTaskFacts(db, target.task) : taskFacts(db, target.task);
   const own = caller.kind !== 'run' ? null : task !== null && caller.taskId === task.id ? task : taskFacts(db, caller.taskId);
-  const runProject = caller.kind === 'automation_agent_run' ? caller.projectId : own?.project ?? null;
+  const runProject = caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run'
+    ? caller.projectId : own?.project ?? null;
   const decision = decide(caller, action, { task, runProject,
     runProjectsAbove: runProject === null ? [] : projectsAbove(db, runProject), runState: own?.state ?? null,
     quote: target.quote, message: target.message, isInstalledAddon: target.isInstalledAddon });

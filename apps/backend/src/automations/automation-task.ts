@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
 import type { AiRow, AiStackPrefix } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationConfig } from '@alpacawork/contract/automation-program';
@@ -307,6 +308,3 @@ export function stopAutomationTask(
   });
   return tasksIn(tx).get(options.taskId);
 }
-
-export const taskOriginForRun = (automation: string, number: string) => `l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation'
-  AND json_extract(l.entry,'$.origin.automationId')=${automation} AND json_extract(l.entry,'$.origin.runNumber')=${number}`;

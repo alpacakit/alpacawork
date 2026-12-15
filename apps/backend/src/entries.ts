@@ -2,6 +2,7 @@ import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
+import { automationRunTouchedTaskIds, readCoordinatorRunContext } from './automations/automation-task-records.js';
 import { bundleCommands } from './automations/bundle-commands.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
@@ -294,6 +295,7 @@ function isWorker(root: string, db: DatabaseSync, task: string, placementId: str
 function creationParent(root: string, db: DatabaseSync, parent: string | undefined, caller: Caller,
   cwd: string | null): string | null {
   if (parent !== undefined) return parent === 'none' ? null : parent;
+  if (caller.kind === 'automation_coordinator_run') return caller.projectId;
   if (caller.kind === 'run')
     throw new Problem(PROBLEM_CODE.invalidInput, 'A Run creates below its own Task and names it with --parent', undefined,
       { reason: { kind: 'run_creates_below_own_task_and_names_it_with_parent' }, issues: [{ path: 'parent', code: 'required', message: '--parent is required' }] });
@@ -313,7 +315,7 @@ function responsibleRevision(value: number | undefined): number {
 function schemaTask(root: string, task: string | undefined, context: Context): string | null {
   const caller = requireCaller(context);
   const named = task ?? (caller.kind === 'run' ? caller.taskId
-    : caller.kind === 'automation_agent_run' ? caller.projectId
+    : caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run' ? caller.projectId
     : readControl(root, db => projectAtCwd(root, db, context.cwd ?? null, 'task')));
   if (named !== null) authorizeRead(root, context, { name: 'task.read' }, named);
   return named;
@@ -398,7 +400,7 @@ function authorizeAnalysisSubject(root: string, context: Context, subject: Analy
 
 function checkProject(root: string, db: DatabaseSync, project: string | undefined, caller: Caller, cwd: string | null): string {
   const selected = project ?? (caller.kind === 'run' ? new TaskRepository(root, db).projectFor(caller.taskId)
-    : caller.kind === 'automation_agent_run' ? caller.projectId
+    : caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run' ? caller.projectId
     : projectAtCwd(root, db, cwd, 'task'));
   if (!selected) throw new Problem(PROBLEM_CODE.invalidInput, 'Select a project with --project');
   return selected;
@@ -536,10 +538,31 @@ export const taskCommands = {
     action: commandAction('task.new', input),
     task: creationParent(root, db, input.parent, caller, cwd), quote: input.quote }),
     run: async (root, input, context) => {
+      const caller = requireCaller(context);
       const parentId = readControl(root, db =>
-        creationParent(root, db, input.parent, requireCaller(context), context.cwd ?? null));
+        creationParent(root, db, input.parent, caller, context.cwd ?? null));
       const drafts = input.plan ?? [{ title: input.title!, values: input.values, analysisSubject: input.analysisSubject }];
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
+      if (caller.kind === 'automation_coordinator_run') {
+        const created = withControlWrite(root, (tx, db) => {
+          const { origin, tasksPerRun } = readCoordinatorRunContext(db, caller);
+          const touched = automationRunTouchedTaskIds(db, caller.automationId, caller.runNumber);
+          if (touched.size + drafts.length > tasksPerRun) {
+            return { limitRefused: true as const, limit: tasksPerRun };
+          }
+          const result = new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
+            kind: input.kind, color: input.color, parentId,
+            userRequested: caller.awaitReview, tasks: drafts,
+            expectedParentHash: input.expectedParentHash,
+          }, origin);
+          return { limitRefused: false as const, tasks: result.tasks };
+        });
+        if (created.limitRefused) {
+          throw new Problem(PROBLEM_CODE.conflict, 'Automation run reached its task limit (tasksPerRun)',
+            { reason: 'tasks_per_run_limit', limit: created.limit });
+        }
+        return input.plan !== undefined ? { tasks: created.tasks } : { task: created.tasks[0]! };
+      }
       const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, parentId,
         userRequested: input.fromUser ?? null, tasks: drafts,
         expectedParentHash: input.expectedParentHash });
@@ -608,11 +631,11 @@ export const taskCommands = {
     },
   },
   'dependency/set': {
-    act: input => taskAct('task.request', input),
+    act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
     run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies(input),
   },
   'dependency/clear': {
-    act: input => taskAct('task.request', input),
+    act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
     run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies({ ...input, after: [] }),
   },
   'task/move': {

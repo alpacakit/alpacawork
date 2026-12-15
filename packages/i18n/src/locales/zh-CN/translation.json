@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "（对象为触发任务或此自动化创建的任务时）",
+        "automation_direct": "（对象为此自动化直接创建的任务时）",
         "held": "（任务搁置期间）",
         "project": "（对象为项目时）",
         "project_above": "（对象为自己所属项目的上级项目时）",
@@ -36,6 +38,7 @@
       "required": "可以执行 {{action}} 的只有{{grants}}",
       "seat": {
         "asked": "提问的接收方",
+        "automation_coordinator": "自动化协调员运行",
         "human": "用户",
         "own": "任务负责人的运行",
         "parent": "父任务负责人的运行",

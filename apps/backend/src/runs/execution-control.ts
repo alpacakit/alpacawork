@@ -9,7 +9,7 @@ import { controlSchemaState, inspectDatabaseHistory, inTransaction, touch } from
 import { startDecision } from '../control/task-start-facts.js';
 import { TaskRepository, TaskTree } from '../control/task-store.js';
 import { readTaskContexts } from '../control/task-context.js';
-import { launchInstructions } from '../control/launch-instructions.js';
+import { automationCoordinatorInstructions, launchInstructions } from '../control/launch-instructions.js';
 import { savedReplyLanguage } from '../receiver/person-state.js';
 /** Serve owns invocation reservations and command delivery. The DB outbox is authoritative until published. */
 import { randomUUID } from 'node:crypto';
@@ -51,12 +51,18 @@ function taskRunInstructions(store: RunStore, run: RunRecord, limit?: number): s
   const tree = new TaskTree(tasks.getMany(tasks.ancestry(task).map(each => each.id)));
   return launchInstructions({ tree, contexts: readTaskContexts(db, tree) }, task, run.role === 'owner', savedReplyLanguage(store.root), limit);
 }
+function automationCoordinatorRunInstructions(store: RunStore, projectId: string, limit?: number): string {
+  const db = store.connection;
+  const tasks = new TaskRepository(store.root, db);
+  const tree = new TaskTree(tasks.getMany(tasks.ancestry(projectId).map(each => each.id)));
+  return automationCoordinatorInstructions({ tree, contexts: readTaskContexts(db, tree) }, projectId, savedReplyLanguage(store.root), limit);
+}
 /**
  * The launch with its system instructions, in the first form that fits the launch's limits: with the full policy, with
  * the command that reads it, or none (the request alone, as a launch without system instructions).
  */
-function withInstructions(store: RunStore, run: RunRecord, launch: Omit<LaunchSnapshot, 'instructions'>): LaunchSnapshot {
-  const forms = [...[undefined, 0].map(limit => ({ ...launch, instructions: taskRunInstructions(store, run, limit) })), launch];
+function withInstructions(build: (limit?: number) => string, launch: Omit<LaunchSnapshot, 'instructions'>): LaunchSnapshot {
+  const forms = [...[undefined, 0].map(limit => ({ ...launch, instructions: build(limit) })), launch];
   return forms.find(form => Buffer.byteLength(JSON.stringify(form)) <= PROTOCOL_LIMITS.launch) ?? launch;
 }
 /**
@@ -100,7 +106,12 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
     cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
     credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) };
-  const launch = launchSchema.parse(taskRun ? withInstructions(store, run, bare) : bare);
+  const instructionBuilder = taskRun
+    ? (limit?: number) => taskRunInstructions(store, run, limit)
+    : isAutomationRun(run) && run.automation.kind === 'coordinator' && run.automation.projectId !== null
+      ? (limit?: number) => automationCoordinatorRunInstructions(store, run.automation.projectId!, limit)
+      : null;
+  const launch = launchSchema.parse(instructionBuilder ? withInstructions(instructionBuilder, bare) : bare);
   const { prompt: _prompt, ...storedLaunch } = launch;
   db.prepare('INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (?,?,?)')
     .run(runNumber(run.id), launch.attemptId, JSON.stringify(storedLaunch));

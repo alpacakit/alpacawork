@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "en la tarea desencadenante o en una tarea creada por esta automatización",
+        "automation_direct": "en una tarea creada directamente por esta automatización",
         "held": "mientras la tarea está en pausa",
         "project": "en un proyecto",
         "project_above": "para un proyecto superior al suyo",
@@ -36,6 +38,7 @@
       "required": "Solo {{grants}} puede ejecutar {{action}}",
       "seat": {
         "asked": "el destinatario de la pregunta",
+        "automation_coordinator": "una ejecución de coordinador de automatización",
         "human": "el usuario",
         "own": "la ejecución del responsable de la tarea",
         "parent": "la ejecución del responsable de la tarea superior",

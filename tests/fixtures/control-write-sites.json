@@ -98,6 +98,13 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/automations/automation-task-records.ts",
+    "sql": "UPDATE automation_operation_data SET data = json_set(data, '$.refusedByLimit', coalesce(json_extract(data, '$.refusedByLimit'), 0) + 1) WHERE operation_id = ?",
+    "table": "automation_operation_data",
+    "line": 75,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/automations/automation-task.ts",
     "sql": "INSERT INTO automation_task_inputs(request_id,task_id,data,saved_at) VALUES (?,?,?,?)",
     "table": "automation_task_inputs",
