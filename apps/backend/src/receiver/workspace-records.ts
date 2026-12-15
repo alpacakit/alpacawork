@@ -18,13 +18,13 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { deepFreeze } from '@alpacawork/core';
-import { DEFAULT_SCHEMA, fieldCatalog, fieldDefSchema, hasRequesterSeat, isSeatContinuation, RESULT_HEAD_LENGTH, resultHead,
+import { fieldCatalog, fieldDefSchema, hasRequesterSeat, isSeatContinuation, RESULT_HEAD_LENGTH, resultHead,
   type FieldCatalog, type FieldDef, type ReadRunRecord, type RunId, type RunResultState } from '@alpacawork/contract';
 import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ChangeLog, ChangeSeq, WriteMark } from '@alpacawork/db';
-import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
+import { RunStore, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
 import { controlSchemaFingerprint, readControlDatabase, recordSequence, shippedControlSchemaFingerprint } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
@@ -38,7 +38,8 @@ import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
 import { recordVersionOf } from './projection-contract.js';
-import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
+import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, ProofOwnerIndex, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
+import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf } from './task-tree.js';
 import { historyNames, historyReferrersOf } from './workspace-history-refs.js';
 import { heldResetPosition, runErrorCauseOfTask, summarizeTask, taskFactOf } from './task-summary.js';
 import { RecordsMap, RecordsIndex } from './records-map.js';
@@ -86,10 +87,10 @@ export function heldTaskFact<K extends keyof TaskSummaryFacts>(record: HeldTaskR
 }
 function holdTaskRecords(bundle: TaskBundle, previousSummary?: TaskSummary, previousReset?: ResetPosition | null): HeldTaskRecords {
   const reset = heldResetPosition(previousReset, taskFactOf(bundle, 'reset')!);
-  return Object.freeze({
+  return deepFreeze({
     bundle: deepFreeze(bundle),
     // Keep summary object identity across updates, freeze, and thaw; dropping it moves object-identity proof tags for unchanged fields.
-    summary: Object.freeze(held(previousSummary, summarizeTask(bundle))),
+    summary: deepFreeze(held(previousSummary, summarizeTask(bundle))),
     unfinished: taskFactOf(bundle, 'unfinished')!,
     reset,
   });
@@ -414,6 +415,16 @@ const requestParts = new Set<keyof TaskBundle>(['requests']);
 const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
+const closingReturnStatements = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
+function closingReturnStatement(db: DatabaseSync) {
+  let statement = closingReturnStatements.get(db);
+  if (!statement) {
+    // Uses the existing unique index `returns_close ON returns(request_id) WHERE request_id IS NOT NULL`.
+    statement = db.prepare('SELECT to_task_id FROM returns WHERE request_id=?');
+    closingReturnStatements.set(db, statement);
+  }
+  return statement;
+}
 
 export type DeltaFallbackReason =
   | 'outside-write'
@@ -494,7 +505,11 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   shelfTag(): object | undefined { return recordVersionOf(this.listedProjects); }
   runTag(id: RunId): object | undefined { return recordVersionOf(this.runs.get(id)); }
   heldRecordTag(id: TaskId): object | undefined { return recordVersionOf(this.frozen.get(id) ?? this.tasks.get(id)?.bundle); }
-  residentOwner(index: 'logOwner' | 'placementOwner' | 'requestOwner' | 'returnOwner', id: string): string | undefined {
+  residentOwner(index: ProofOwnerIndex, id: string): TaskId | undefined {
+    if (index === 'closingReturnOwner') {
+      const returnId = this.relations.closedRequests?.first(id);
+      return returnId ? this.relations.returnOwner?.first(returnId) : undefined;
+    }
     return this.relations[index]?.first(id);
   }
   residentRunByRequest(requestId: string): RunId | undefined {
@@ -506,17 +521,6 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return false;
     });
     return latest;
-  }
-  residentClosedRequest(requestId: string): boolean {
-    return this.relations.closedRequests?.hasKey(requestId) ?? false;
-  }
-  closingReturnOwners(requestId: string): readonly TaskId[] {
-    const owners: TaskId[] = [];
-    for (const retId of this.values('closedRequests', requestId)) {
-      const owner = this.returnOwner(retId);
-      if (owner) owners.push(owner);
-    }
-    return unique(owners);
   }
   observedTaskFileVersion(id: TaskId): string | null { return this.observedFileVersion(id); }
   runFilesStale(id: TaskId): boolean {
@@ -618,11 +622,6 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const resident = this.residentValues(index, key);
     const frozen = this.frozenReverseValues(index, key, successor);
     return frozen?.length ? unique([...resident, ...frozen]) : resident;
-  }
-  /** Allocation-free existence check sharing `reverseValues`'s resident and frozen-owner resolution. */
-  reverseSome(index: IndexName, key: string, successor: DatabaseWorkspaceRecords = this): boolean {
-    if (this.relations[index]?.hasKey(key)) return true;
-    return (this.frozenReverseValues(index, key, successor)?.length ?? 0) > 0;
   }
   private *ordinaryEdges(id: TaskId): Generator<Edge> {
     // Dependency and child edges are retained. The omitted fields never reconstruct an owned edge.
@@ -868,7 +867,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       for (const runId of runIds) runsByTask = runsByTask.change(id, runId, `run:${runId}`, true);
       scratch.relations = { ...scratch.relations, runsByTask };
       const bundle = deepFreeze(scratch.readBundle(db, store, freshBundle(task), new Set(parts)));
-      const summary = Object.freeze(summarizeTask(bundle));
+      const summary = deepFreeze(summarizeTask(bundle));
       if (this.frozen.has(id)) {
         const own = this.ownEdges(bundle, []);
         const frozen = this.frozenRecordFacts(bundle, summary, [...bundleContributions(bundle)].filter(([, edge]) => !own(edge)), this);
@@ -921,10 +920,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     this.readSource = { db };
   }
   seal(log: ChangeLog, applied: ChangeSeq, db: DatabaseSync): void { this.readSource = { db, fence: { log, applied } }; }
-  freezeTask(id: TaskId, reader?: RecordsReader): boolean {
+  freezeTask(id: TaskId, readerFor?: () => RecordsReader): boolean {
     const bundle = this.tasks.get(id)?.bundle;
     if (!bundle || freezeObstacle(bundle, target => this.summary(target))) return false;
-    this.readAtFrame(db => this.holdFrozen(bundle, db, reader), id);
+    this.readAtFrame(db => this.holdFrozen(bundle, db, readerFor ? readerFor() : this), id);
     return true;
   }
   private checkFrozenRead(db: DatabaseSync, task?: TaskId): void {
@@ -1526,31 +1525,16 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   runtimeRun(id: RunId): RuntimeRunRecord | undefined { return this.runs.get(id)?.record; }
   /** Only coordinator Runs whose activity or failed stdout needs observation; no Task Runs are traversed. */
   coordinatorFileRuns(): Iterable<WatchedRun> { return this.coordinatorFileIndex.values(); }
-  parent(task: TaskId): TaskId | null { return this.summary(task)?.parentId ?? null; }
+  parent(task: TaskId): TaskId | null { return parentOf(id => this.summary(id), task); }
   children(task: TaskId): readonly TaskId[] { return this.values('children', task); }
-  ancestors(task: TaskId): readonly TaskId[] {
-    const found: TaskId[] = [], seen = new Set([task]);
-    let parent = this.parent(task);
-    while (parent !== null) {
-      if (seen.has(parent) || found.length >= 31 || !this.summary(parent)) throw new Error(`Invalid Task ancestry: ${task}`);
-      seen.add(parent); found.push(parent); parent = this.parent(parent);
-    }
-    return found;
-  }
+  ancestors(task: TaskId): readonly TaskId[] { return ancestorsOf(id => this.summary(id), task); }
   *subtree(task: TaskId): Iterable<TaskId> {
     if (!this.summary(task)) return;
     const pending = [task], seen = new Set<string>();
     while (pending.length) { const id = pending.pop()!; if (seen.has(id)) continue; seen.add(id); yield id; pending.push(...this.children(id)); }
   }
-  projectOf(task: TaskId): TaskId {
-    for (const id of [task, ...this.ancestors(task)]) if (this.summary(id)?.kind === 'project') return id;
-    throw new Error(`Task has no project: ${task}`);
-  }
-  scopes(task: TaskId): readonly string[] {
-    const project = this.projectOf(task);
-    return !this.projectShelf.listed.has(project) ? ['root'] : ['root', ...[project, ...this.ancestors(project)].reverse()
-      .filter(id => this.summary(id)?.kind === 'project' && this.projectShelf.listed.has(id))];
-  }
+  projectOf(task: TaskId): TaskId { return projectOf(id => this.summary(id), task); }
+  scopes(task: TaskId): readonly string[] { return scopesOf(id => this.summary(id), this.projectShelf.listed, task); }
   logOwner(log: string): TaskId | undefined { return this.reverseOwner('logOwner', log); }
   runOwner(run: RunId): TaskId | null { return this.runs.get(run)?.record.task ?? null; }
   requestOwner(request: string): TaskId | null { return this.reverseOwner('requestOwner', request) ?? null; }
@@ -1569,14 +1553,32 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       last === undefined || runNumber(id) > runNumber(last) ? id : last, undefined);
   }
   runReferrers(run: RunId): readonly RunId[] { return this.values('runReferrers', run) as readonly RunId[]; }
+  private readClosingReturnOwner(request: string): TaskId | undefined {
+    return this.readAtFrame(db => {
+      const row = closingReturnStatement(db).get(request) as { to_task_id?: unknown } | undefined;
+      return row ? String(row.to_task_id) : undefined;
+    });
+  }
+  /** Owner Task of the unique closing return for `request`, resolving frozen owners with a single indexed row lookup. */
+  closingReturnOwner(request: string, successor: DatabaseWorkspaceRecords = this): TaskId | undefined {
+    if (this.unassembled.size) return this.readClosingReturnOwner(request);
+    const resident = this.residentOwner('closingReturnOwner', request);
+    if (resident !== undefined) return resident;
+    if (!this.frozen.size) return undefined;
+    // A request owned by a resident Task or coordinator cannot have its closing return hidden inside a frozen Task:
+    // cross-task `closedRequests` edges have `ownEdges === false` and stay resident in `relations.closedRequests`.
+    const held = this.identities.get(`request:${request}`)?.primary;
+    if (held && (!held.task || !this.isFrozen(held.task))) return undefined;
+    const owner = frozenReadMemo(successor, `closingReturnOwner:${request}`, () => successor.readClosingReturnOwner(request));
+    return owner && this.isFrozen(owner) && successor.isFrozen(owner) ? owner : undefined;
+  }
   closedRequest(request: string): boolean {
-    if (this.unassembled.size) return this.readAtFrame(db => closedRequestIds(db, [request]).has(request));
-    return this.reverseSome('closedRequests', request);
+    return this.closingReturnOwner(request) !== undefined;
   }
   /** The stored identities let a bounded audit remove a missing closing return without scanning other bundles. */
   closingReturnIds(request: string): readonly string[] { return this.values('closedRequests', request); }
-  private request(id: string) {
-    const owner = this.requestOwner(id), requests = owner ? this.recordParts(owner, requestParts)?.requests : undefined;
+  private request(id: string, reader: RecordsReader = this) {
+    const owner = reader.requestOwner(id), requests = owner ? reader.recordParts(owner, requestParts)?.requests : undefined;
     return requests ? requestIn(requests, id) : undefined;
   }
   private sender(request: StoredRequestFacts | undefined): TaskId | null {
@@ -1585,9 +1587,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const caller = run && this.runs.get(run)?.record.caller?.run;
     return caller ? this.runOwner(caller) : null;
   }
-  sendersTo(task: TaskId): readonly TaskId[] {
-    return unique(this.values('requestsByReceiver', task).flatMap(id => {
-      const sender = this.sender(this.request(id)); return sender && !this.closedRequest(id) ? [sender] : [];
+  sendersTo(task: TaskId, reader: RecordsReader = this, successor: DatabaseWorkspaceRecords = this): readonly TaskId[] {
+    return unique(this.reverseValues('requestsByReceiver', task, successor).flatMap(id => {
+      const sender = this.sender(this.request(id, reader));
+      return sender && this.closingReturnOwner(id, successor) === undefined ? [sender] : [];
     }));
   }
   targetsFromAll(task: TaskId): readonly TaskId[] {
@@ -1603,40 +1606,40 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (missing !== undefined) throw new Error(`Request ${missing} has no stored body`);
     return bodies;
   }
-  returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[] {
+  returnsByCauseTask(task: TaskId, otherTasksOnly?: true, successor: DatabaseWorkspaceRecords = this): readonly TaskId[] {
     // Edges across Tasks are resident. Only the returns to the cause Task itself may need reconstruction.
-    const ids = otherTasksOnly ? this.residentValues('returnsByCauseTask', task) : this.values('returnsByCauseTask', task);
+    const ids = otherTasksOnly ? this.residentValues('returnsByCauseTask', task) : this.reverseValues('returnsByCauseTask', task, successor);
     return unique(ids.flatMap(id => {
-      const owner = this.returnOwner(id);
+      const owner = this.reverseOwner('returnOwner', id, successor);
       return owner && (!otherTasksOnly || owner !== task) ? [owner] : [];
     }));
   }
   deliveriesByWakeRequest(request: string): readonly string[] { return this.values('deliveriesByWakeRequest', request); }
   questionsByDestination(task: TaskId): readonly TaskId[] { return this.values('questionsByDestination', task); }
   dialogueTasks(request: string): readonly TaskId[] { return this.values('dialogueTasks', request); }
-  joinedMessages(run: RunId): readonly string[] {
+  joinedMessages(run: RunId, successor: DatabaseWorkspaceRecords = this): readonly string[] {
     const trial = this.runs.get(run)?.record;
-    if (trial?.role !== 'coordinator' || trial.attempt === undefined) return this.values('joinedMessages', run);
+    if (trial?.role !== 'coordinator' || trial.attempt === undefined) return this.reverseValues('joinedMessages', run, successor);
     return unique(this.residentValues('runByRequest', trial.requestId).filter(id => runNumber(id as RunId) <= runNumber(run))
-      .flatMap(id => this.values('joinedMessages', id)));
+      .flatMap(id => this.reverseValues('joinedMessages', id, successor)));
   }
   messageTasks(message: string): readonly TaskId[] { return this.values('messageTasks', message); }
   placementWritesTo(placement: string): readonly TaskId[] {
     return this.values('placementWritesTo', placement).filter(task => task !== this.placementOwner(placement));
   }
-  historyReferrers(task: TaskId): readonly TaskId[] {
-    const own = this.values('historyReferrers', task);
+  historyReferrers(task: TaskId, reader: RecordsReader = this, successor: DatabaseWorkspaceRecords = this): readonly TaskId[] {
+    const own = this.reverseValues('historyReferrers', task, successor);
     const authors = this.residentValues('placementsByTask', task)
       .flatMap(placement => this.residentValues('placementWritesTo', placement));
-    const caused = this.values('returnsByCauseTask', task)
-      .flatMap(id => { const owner = this.returnOwner(id); return owner ? this.recordParts(owner, returnParts)?.returns.filter(value => value.id === id) ?? [] : []; });
-    return historyReferrersOf(this, task, [...own, ...authors], id => {
+    const caused = this.reverseValues('returnsByCauseTask', task, successor)
+      .flatMap(id => { const owner = this.reverseOwner('returnOwner', id, successor); return owner ? reader.recordParts(owner, returnParts)?.returns.filter(value => value.id === id) ?? [] : []; });
+    return historyReferrersOf(reader, task, [...own, ...authors], id => {
       const frozen = this.frozen.get(id);
       if (frozen) return frozen.historyNames;
-      const bundle = this.bundle(id);
-      return bundle && historyNames(this, bundle);
-    }, caused, run => this.values('runWritesTo', run),
-    id => this.recordParts(id, logParts)?.task.meta.log ?? []);
+      const bundle = reader.bundle(id);
+      return bundle && historyNames(reader, bundle);
+    }, caused, run => this.reverseValues('runWritesTo', run, successor),
+    id => reader.recordParts(id, logParts)?.task.meta.log ?? []);
   }
   returnCauseLog(id: string): string | undefined { return this.residentValues('returnCauseLog', id)[0]; }
   schemaUsers(project: TaskId): readonly TaskId[] { return this.values('schemaUsers', project); }
@@ -1678,10 +1681,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   catalog(): FieldCatalog { return this.fields; }
   schemaPart(project: TaskId): readonly string[] | undefined { return this.schemas.get(project); }
   schemaOf(project: TaskId): ControlTreeDTO['projectSchemas'][string] {
-    for (const id of [project, ...this.ancestors(project)]) {
-      const fields = this.schemaPart(id); if (fields) return { fields: [...fields], from: id };
-    }
-    return { fields: [...DEFAULT_SCHEMA], from: null };
+    return schemaOf(id => this.summary(id), id => this.schemaPart(id), project);
   }
   seatSettings(): Settings { return this.config.settings; }
   shelf(): ProjectShelf { return this.projectShelf; }

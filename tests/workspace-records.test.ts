@@ -102,6 +102,8 @@ test('record reads declare their SQLite column dependencies', t => {
         frozen.reverseValues('logOwner', log.id);
         frozen.reverseOwner('logOwner', log.id);
       }
+      // Query a request ID absent from resident identities so `closingReturnOwner` executes its SQLite lookup under the authorizer.
+      frozen.closingReturnOwner('fixture-frozen-closing-check');
     });
     const lookups: Record<string, (db: DatabaseSync, ids: readonly string[]) => unknown> = ownerLookup;
     for (const [kind, lookup] of Object.entries(lookups)) lookup(h.db, [kind === 'run' ? 'R1' : 'T14']);
@@ -1483,4 +1485,54 @@ test('visitor edge rules match bundleContributions, runEdges, and resident rever
   for (const id of loaded.taskIds()) {
     assert.equal(loaded.verifyReverseIndexes(id), true, `verifyReverseIndexes(${id}) on fresh load`);
   }
+});
+
+test('closingReturnOwner resolves resident, frozen, and unclosed requests without reading frozen bundles', t => {
+  const h = fixture(t);
+  // Make T14 freezable (finished) and add a self-owned closing return on frozen T14 so freezing drops the edge from
+  // resident `relations.closedRequests` and exercises the single-row SQLite lookup path.
+  h.db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T14'").run();
+  h.db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+    SELECT 'closing-pl-t14','T14',agent_id,profile_key,0,1,started_at,? FROM placements WHERE task_id='T5' LIMIT 1`).run(at);
+  const t5Placement = String(h.db.prepare("SELECT placement_id FROM requests WHERE id='fixture-request-4'").get()!.placement_id);
+  h.db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('closing-wc-t5','T5',?)").run(at);
+  h.db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('closing-wc-t14','T14',?)").run(at);
+  h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+    SELECT 'closing-req-resident',task_id,placement_id,placement_revision,task_hash,'closing-wc-t5',mode,'Resident close','instruction',?,submitted_at,'aborted'
+    FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: t5Placement }));
+  h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+    SELECT 'closing-req-frozen','T14','closing-pl-t14',1,task_hash,'closing-wc-t14',mode,'Frozen close','instruction',?,submitted_at,'aborted'
+    FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: 'closing-pl-t14' }));
+  h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+    SELECT 'closing-req-open','T14','closing-pl-t14',1,task_hash,'closing-wc-t14',mode,'Open req','instruction',?,submitted_at,'aborted'
+    FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: 'closing-pl-t14' }));
+  h.db.prepare(`INSERT INTO returns(id,to_task_id,outcome,request_id,created_at)
+    VALUES ('closing-ret-resident','T5','succeeded','closing-req-resident',?)`).run(at);
+  h.db.prepare(`INSERT INTO returns(id,to_task_id,outcome,request_id,created_at)
+    VALUES ('closing-ret-frozen','T14','succeeded','closing-req-frozen',?)`).run(at);
+  h.db.prepare(`INSERT INTO return_resolutions(return_id,reason,at) VALUES ('closing-ret-frozen','seat_finished',?)`).run(at);
+
+  const records = h.load();
+  const journal = new ChangeLog();
+  records.seal(journal, journal.latest, h.db);
+  assert.equal(withFrozenReads(() => records.freezeTask('T14')), true, 'T14 should freeze');
+  assert.equal(records.isFrozen('T5'), false);
+  assert.equal(records.isFrozen('T14'), true);
+  assert.equal(records.residentOwner('closingReturnOwner', 'closing-req-frozen'), undefined,
+    'frozen self-owned closing return must not stay in resident closedRequests');
+
+  t.mock.method(DatabaseWorkspaceRecords.prototype, 'historyRecords', () => {
+    throw new Error('closingReturnOwner must not thaw frozen bundles via historyRecords');
+  });
+
+  withFrozenReads(() => {
+    assert.equal(records.closingReturnOwner('closing-req-resident'), 'T5');
+    assert.equal(records.closedRequest('closing-req-resident'), true);
+
+    assert.equal(records.closingReturnOwner('closing-req-frozen'), 'T14');
+    assert.equal(records.closedRequest('closing-req-frozen'), true);
+
+    assert.equal(records.closingReturnOwner('closing-req-open'), undefined);
+    assert.equal(records.closedRequest('closing-req-open'), false);
+  });
 });

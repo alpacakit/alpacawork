@@ -19,18 +19,46 @@ import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
 
+export const PROOF_PART_NAMES = [
+  'task', 'placements', 'runs', 'runFiles', 'resultStates', 'headRunIds',
+  'requests', 'unclosedSent', 'returnCauseTasks', 'returns', 'waitCycles',
+  'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser',
+  'deliverableCount', 'fileVersion', 'checklist', 'checklistVerdictVersions',
+  'taskLog', 'reset', 'unfinished', 'schema', 'bundle',
+] as const;
 export type ProofPartName = TaskRecordPart | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
-export type ProofOwnerIndex = 'logOwner' | 'placementOwner' | 'requestOwner' | 'returnOwner';
-export type ProofInput =
-  | { readonly kind: 'part'; readonly task: TaskId; readonly part: ProofPartName; readonly tag: unknown }
-  | { readonly kind: 'summaryField'; readonly task: TaskId; readonly field: keyof TaskSummary; readonly tag: unknown }
-  | { readonly kind: 'run'; readonly run: RunId; readonly tag: object | undefined }
-  | { readonly kind: 'runByRequest'; readonly request: string; readonly run: RunId | undefined }
-  | { readonly kind: 'closedRequest'; readonly request: string; readonly closed: boolean; readonly frozenOwners: readonly (readonly [TaskId, object | undefined])[] }
-  | { readonly kind: 'owner'; readonly index: ProofOwnerIndex; readonly id: string; readonly owner: TaskId | undefined; readonly frozenTag: object | undefined }
-  | { readonly kind: 'settings'; readonly tag: object | undefined };
+export const TASK_SUMMARY_FIELDS = [
+  'id', 'parentId', 'kind', 'lifecycle', 'state', 'baseState', 'hold',
+  'title', 'userRequested', 'analysisSubject', 'path', 'fileVersion', 'color',
+] as const;
+export const PROOF_OWNER_INDEXES = [
+  'logOwner', 'placementOwner', 'requestOwner', 'returnOwner', 'closingReturnOwner',
+] as const;
+export type ProofOwnerIndex = (typeof PROOF_OWNER_INDEXES)[number];
+export interface ProofTaskInputs {
+  readonly task: TaskId;
+  readonly partMask: number;
+  /** Parallel to set bits of `partMask`, from lowest bit to highest bit. */
+  readonly partTags: readonly unknown[];
+  readonly fieldMask: number;
+  /** Parallel to set bits of `fieldMask`, from lowest bit to highest bit. */
+  readonly fieldTags: readonly unknown[];
+}
+export interface ProofOwnerInputs {
+  readonly index: ProofOwnerIndex;
+  readonly ids: readonly string[];
+  readonly owners: readonly (TaskId | undefined)[];
+  readonly frozenTags: readonly (object | undefined)[];
+}
 export interface TaskProof {
-  readonly inputs: readonly ProofInput[];
+  readonly tasks: readonly ProofTaskInputs[];
+  readonly runIds: readonly RunId[];
+  readonly runTags: readonly (object | undefined)[];
+  readonly requestIds: readonly string[];
+  readonly requestRuns: readonly (RunId | undefined)[];
+  readonly owners: readonly ProofOwnerInputs[];
+  readonly hasSettings: boolean;
+  readonly settingsTag: object | undefined;
   readonly runErrors: object | undefined;
   readonly shelf: object | undefined;
   readonly heldDerived: object | undefined;

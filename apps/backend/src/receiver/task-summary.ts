@@ -1,3 +1,4 @@
+import { deepFreeze } from '@alpacawork/core';
 import { isRunEnded, valuesText, type RunId } from '@alpacawork/contract';
 import { latestResetPosition, sameResetPosition, type ResetPosition } from '@alpacawork/runs';
 import { taskEnd } from '../analysis/rules.js';
@@ -10,7 +11,7 @@ export function resetPosition(bundle: TaskBundle | undefined): ResetPosition | n
 
 /** Preserve previous ResetPosition object identity across updates, freeze, and thaw when its value is unchanged. */
 export function heldResetPosition(previous: ResetPosition | null | undefined, next: ResetPosition | null): ResetPosition | null {
-  return sameResetPosition(previous, next) ? (previous ?? null) : (next && Object.freeze(next));
+  return sameResetPosition(previous, next) ? (previous ?? null) : (next && deepFreeze(next));
 }
 
 export function summarizeTask(bundle: Pick<TaskBundle, 'task' | 'fileVersion'>): TaskSummary {

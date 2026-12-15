@@ -136,6 +136,8 @@ for (const adapter of Object.values(AGENT_ADAPTERS)) {
   Object.freeze(adapter.defaultParams); Object.freeze(adapter.prefix); Object.freeze(adapter.options);
   for (const names of Object.values(adapter.system)) Object.freeze(names);
   Object.freeze(adapter.system);
+  for (const context of Object.values(adapter.contextDefaults)) Object.freeze(context);
+  Object.freeze(adapter.contextDefaults);
   Object.freeze(adapter.fixedEnv); Object.freeze(adapter.defaultEnv); Object.freeze(adapter);
 }
 Object.freeze(AGENT_ADAPTERS);

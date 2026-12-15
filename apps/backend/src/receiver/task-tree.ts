@@ -1,0 +1,47 @@
+/** Pure Task tree and schema lookups over caller-supplied summary and schema readers. */
+import { DEFAULT_SCHEMA } from '@alpacawork/contract';
+import type { ControlTreeDTO } from '@alpacawork/contract/control';
+import type { TaskId, TaskSummary } from './projection-contract.js';
+
+export type SummaryLookup = (task: TaskId) => TaskSummary | undefined;
+
+export function parentOf(summary: SummaryLookup, task: TaskId): TaskId | null {
+  return summary(task)?.parentId ?? null;
+}
+
+export function ancestorsOf(summary: SummaryLookup, task: TaskId): readonly TaskId[] {
+  const found: TaskId[] = [], seen = new Set([task]);
+  let parent = parentOf(summary, task);
+  while (parent !== null) {
+    if (seen.has(parent) || found.length >= 31 || !summary(parent)) throw new Error(`Invalid Task ancestry: ${task}`);
+    seen.add(parent);
+    found.push(parent);
+    parent = parentOf(summary, parent);
+  }
+  return found;
+}
+
+export function projectOf(summary: SummaryLookup, task: TaskId): TaskId {
+  for (const id of [task, ...ancestorsOf(summary, task)]) {
+    if (summary(id)?.kind === 'project') return id;
+  }
+  throw new Error(`Task has no project: ${task}`);
+}
+
+export function scopesOf(summary: SummaryLookup, listed: ReadonlySet<string>, task: TaskId): readonly string[] {
+  const project = projectOf(summary, task);
+  return !listed.has(project) ? ['root'] : ['root', ...[project, ...ancestorsOf(summary, project)].reverse()
+    .filter(id => summary(id)?.kind === 'project' && listed.has(id))];
+}
+
+export function schemaOf(
+  summary: SummaryLookup,
+  schemaPart: (project: TaskId) => readonly string[] | undefined,
+  project: TaskId,
+): ControlTreeDTO['projectSchemas'][string] {
+  for (const id of [project, ...ancestorsOf(summary, project)]) {
+    const fields = schemaPart(id);
+    if (fields) return { fields: [...fields], from: id };
+  }
+  return { fields: [...DEFAULT_SCHEMA], from: null };
+}

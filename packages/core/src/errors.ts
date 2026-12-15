@@ -98,28 +98,17 @@ export function errorBody(error: unknown) {
     ...(issues ? { issues: [...issues] } : {}), ...(e.detail ? { detail: e.detail } : {}) } };
 }
 
-// Keep each native weak hash table small: resizing one process-wide table can block the event loop.
-// Immutable record IDs distribute the long-lived records; other values use a bounded recent memo.
-const frozenBuckets = Array.from({ length: 256 }, () => ({ recent: new WeakSet<object>(), previous: new WeakSet<object>(), count: 0 }));
-function frozenBucket(value: object) {
-  const id: unknown = Object.getOwnPropertyDescriptor(value, 'id')?.value;
-  let hash = 0;
-  if (typeof id === 'string') for (let index = 0; index < id.length; index++) hash = Math.imul(hash, 31) + id.charCodeAt(index) | 0;
-  else if (typeof id === 'number') hash = id | 0;
-  return frozenBuckets[hash & 255]!;
-}
-/** Freezes a value and all it holds. A frozen parent does not prove its children are frozen. */
-export function deepFreeze<T>(value: T, seen?: WeakSet<object>): T {
-  if (value === null || typeof value !== 'object') return value;
-  const memo = frozenBucket(value);
-  if (memo.recent.has(value) || memo.previous.has(value) || seen?.has(value)) return value;
-  seen ??= new WeakSet<object>();
-  seen.add(value);
-  for (const child of Object.values(value)) deepFreeze(child, seen);
+/** Freezes a value and all it holds. Every frozen object is guaranteed to have all its children frozen too. */
+export function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
   Object.freeze(value);
-  if (memo.count >= 2048) { memo.previous = memo.recent; memo.recent = new WeakSet<object>(); memo.count = 0; }
-  memo.recent.add(value); memo.count++;
-  seen.delete(value);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) deepFreeze(value[i]);
+  } else {
+    for (const key in value) {
+      if (Object.hasOwn(value, key)) deepFreeze((value as Record<string, unknown>)[key]);
+    }
+  }
   return value;
 }
 

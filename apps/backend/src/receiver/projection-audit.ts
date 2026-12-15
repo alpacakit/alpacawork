@@ -8,7 +8,7 @@ import { recordVersionOf, type PublishedFrame, type RecordsReader, type TaskDeri
 import { DatabaseWorkspaceRecords } from './workspace-records.js';
 import { auditCandidate } from './projection-audit-reader.js';
 import { readPoint } from './workspace-records-sql.js';
-import { createProofCollector, verifyTaskProof, type TaskProof } from './projection-proof.js';
+import { DerivationReader, ProofRecorder, verifyTaskProof, type TaskProof } from './projection-proof.js';
 import { deriveTask, keptProjection } from './screen-derive.js';
 import { repairScreenAggregate, verifyScreenAggregate, type AggregateFacts, type AggregateSnapshot } from './screen-aggregate.js';
 import { withFrozenReads } from './frozen-records.js';
@@ -266,8 +266,8 @@ export class ProjectionAudit {
         if (recordVersionOf(frame.projectedSummary(id)) !== proof.heldDerived) add(id, 'derived');
       } else if (verdict === 'input-mismatch') {
         stats.rederivedTasks++;
-        const collector = createProofCollector(original);
-        const tracked = collector.wrap(original);
+        const recorder = new ProofRecorder();
+        const tracked = new DerivationReader(original, undefined, undefined, undefined, undefined, recorder);
         const recomputed = original.summary(id) ? deriveTask(tracked, id) : undefined;
         const frozen = original.frozenBefore(id);
         const projected = recomputed && frozen ? keptProjection(recomputed) : recomputed;
@@ -276,7 +276,7 @@ export class ProjectionAudit {
         if (!derivedOk) add(id, 'derived');
         if (!frozenOk) add(id, 'records');
         if (derivedOk && frozenOk) {
-          rebuiltProofs.set(id, collector.finalize(original, id, frame.projectedSummary(id)));
+          rebuiltProofs.set(id, recorder.finalize(original, id, frame.projectedSummary(id)));
           stats.rebuiltProofs++;
         }
         redDerived.set(id, recomputed);

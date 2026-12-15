@@ -15,7 +15,9 @@ import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-f
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { emptyWorkspaceRecords, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { ProjectionAudit, same } from '@alpacawork/backend/test-dist/receiver/projection-audit.js';
-import { verifyTaskProof } from '@alpacawork/backend/test-dist/receiver/projection-proof.js';
+import { DerivationReader, ProofRecorder, verifyTaskProof } from '@alpacawork/backend/test-dist/receiver/projection-proof.js';
+import { PROOF_PART_NAMES, TASK_SUMMARY_FIELDS } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { auditCandidate } from '@alpacawork/backend/test-dist/receiver/projection-audit-reader.js';
 import { deriveTask, keptProjection } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
@@ -636,13 +638,13 @@ test('proof tracks seatSettings only for derivations that read it, reuses unaffe
   const initialFrame = h.owner.current!;
   const initialRecords = initialFrame.records as DatabaseWorkspaceRecords;
   const residentWithPlacement = [...initialRecords.taskIds()].find(id =>
-    !initialRecords.isFrozen(id) && initialFrame.proof?.(id)?.inputs.some(input => input.kind === 'settings'));
+    !initialRecords.isFrozen(id) && initialFrame.proof?.(id)?.hasSettings);
   assert.ok(residentWithPlacement, 'expected a resident Task with placement to read seatSettings');
   assert.equal(initialRecords.isFrozen('T88'), false);
-  assert.equal(initialFrame.proof?.('T88')?.inputs.some(input => input.kind === 'settings'), false,
+  assert.equal(initialFrame.proof?.('T88')?.hasSettings, false,
     'resident Task without placement must not record a settings input');
   assert.equal(initialRecords.isFrozen('T89'), true);
-  assert.equal(initialFrame.proof?.('T89')?.inputs.some(input => input.kind === 'settings'), false,
+  assert.equal(initialFrame.proof?.('T89')?.hasSettings, false,
     'frozen Task without placement must not record a settings input');
   assert.equal(initialRecords.isFrozen('T14'), true);
 
@@ -681,9 +683,9 @@ test('proof tracks seatSettings only for derivations that read it, reuses unaffe
     'resident Task without settings input must reuse its prior derived object');
   assert.equal(settingsFrame.projectedSummary('T89'), beforeUnplacedFrozen,
     'frozen Task without settings input must reuse its prior derived object');
-  const updatedSettingsInput = settingsFrame.proof?.(residentWithPlacement)?.inputs.find(input => input.kind === 'settings');
-  assert.ok(updatedSettingsInput && updatedSettingsInput.kind === 'settings');
-  assert.equal(updatedSettingsInput.tag, settingsRecords.settingsTag(),
+  const updatedProof = settingsFrame.proof?.(residentWithPlacement);
+  assert.ok(updatedProof?.hasSettings);
+  assert.equal(updatedProof.settingsTag, settingsRecords.settingsTag(),
     'Task with placement must hold the new settings tag after catch-up');
 
   // Audit on the published frame needs 0 re-derivations; keeping the old proof on the placed Task catches the stale tag.
@@ -789,14 +791,17 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(residentFrame.records.isFrozen('T14'), false);
   const prior = residentFrame.proof?.('T14');
   assert.ok(prior, 'expected proof on resident T14');
-  const inputIndex = prior.inputs.findIndex(input => input.kind === 'part' || input.kind === 'summaryField');
-  assert.ok(inputIndex >= 0, 'expected T14 proof to include a part or summaryField input (e.g. parent task)');
+  const taskEntryIndex = prior.tasks.findIndex(entry => entry.partTags.length > 0 || entry.fieldTags.length > 0);
+  assert.ok(taskEntryIndex >= 0, 'expected T14 proof to include a part or summaryField input (e.g. parent task)');
 
   // Simulate a missed derivation: an upstream tag in T14's proof no longer matches current records.
   const staleTag = {};
-  const staleInputs = prior.inputs.map((input, index) =>
-    index === inputIndex && (input.kind === 'part' || input.kind === 'summaryField') ? { ...input, tag: staleTag } : input);
-  const staleProof = Object.freeze({ ...prior, inputs: Object.freeze(staleInputs) });
+  const staleTasks = prior.tasks.map((entry, index) => {
+    if (index !== taskEntryIndex) return entry;
+    if (entry.partTags.length > 0) return { ...entry, partTags: [staleTag, ...entry.partTags.slice(1)] };
+    return { ...entry, fieldTags: [staleTag, ...entry.fieldTags.slice(1)] };
+  });
+  const staleProof = Object.freeze({ ...prior, tasks: Object.freeze(staleTasks) });
   const internalFrame = (h.owner as unknown as { frame: { proofs: { set(id: string, value: typeof staleProof): unknown } } }).frame;
   internalFrame.proofs = internalFrame.proofs.set('T14', staleProof) as typeof internalFrame.proofs;
 
@@ -814,7 +819,10 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(frozenFrame.records.isFrozen('T14'), true);
   const frozenProof = frozenFrame.proof?.('T14');
   assert.ok(frozenProof, 'expected proof on frozen T14');
-  assert.equal(frozenProof.inputs.some(input => (input.kind === 'part' || input.kind === 'summaryField') && input.tag === staleTag), true);
+  assert.equal(
+    frozenProof.tasks.some(entry => entry.partTags.includes(staleTag) || entry.fieldTags.includes(staleTag)),
+    true,
+  );
   assert.equal(
     verifyTaskProof(frozenFrame.records as DatabaseWorkspaceRecords, 'T14', frozenFrame.projectedSummary('T14'), frozenProof),
     'input-mismatch',
@@ -840,12 +848,20 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
         const reasons: unknown[] = [];
         if (records.runErrorsTag() !== proof.runErrors) reasons.push('runErrors');
         if (records.shelfTag() !== proof.shelf) reasons.push('shelf');
-        for (const inp of proof.inputs) {
-          if (inp.kind === 'part' && records.partTag(inp.task, inp.part) !== inp.tag) reasons.push([inp.kind, inp.task, inp.part]);
-          else if (inp.kind === 'summaryField' && records.summary(inp.task)?.[inp.field] !== inp.tag) reasons.push([inp.kind, inp.task, inp.field]);
-          else if (inp.kind === 'run' && records.runTag(inp.run) !== inp.tag) reasons.push([inp.kind, inp.run]);
-          else if (inp.kind === 'settings' && records.settingsTag() !== inp.tag) reasons.push(['settings']);
+        for (const entry of proof.tasks) {
+          for (let bits = entry.partMask, idx = 0; bits !== 0; bits &= bits - 1, idx++) {
+            const part = PROOF_PART_NAMES[31 - Math.clz32(bits & -bits)]!;
+            if (records.partTag(entry.task, part) !== entry.partTags[idx]) reasons.push(['part', entry.task, part]);
+          }
+          for (let bits = entry.fieldMask, idx = 0; bits !== 0; bits &= bits - 1, idx++) {
+            const field = TASK_SUMMARY_FIELDS[31 - Math.clz32(bits & -bits)]!;
+            if (records.summary(entry.task)?.[field] !== entry.fieldTags[idx]) reasons.push(['summaryField', entry.task, field]);
+          }
         }
+        for (let i = 0; i < proof.runIds.length; i++) {
+          if (records.runTag(proof.runIds[i]!) !== proof.runTags[i]) reasons.push(['run', proof.runIds[i]]);
+        }
+        if (proof.hasSettings && records.settingsTag() !== proof.settingsTag) reasons.push(['settings']);
         assert.equal(verdict, 'ok', `${step}: Task ${id} proof verdict was ${verdict}; reasons=${JSON.stringify(reasons)}`);
       }
     }
@@ -993,4 +1009,144 @@ test('same compares Sets deeply for object members without false mismatches', ()
   assert.equal(same(new Set([shared, { id: 2 }]), new Set([shared, { id: 2 }])), true);
   assert.equal(same(new Set([{ id: 1 }, { id: 1 }]), new Set([{ id: 1 }, { id: 2 }])), false);
   assert.equal(same(new Set([{ id: 1 }]), new Set([{ id: 2 }])), false);
+});
+
+test('proof round-trip records summary spread and closingReturnOwner inputs and flags any single changed input', async t => {
+  const h = await ownerFixture(t, { finished: 'T14' });
+  h.productWrite([{ kind: 'task', id: 'T5' }, { kind: 'task', id: 'T14' }], db => {
+    db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
+      SELECT 'proof-pl-t14','T14',agent_id,profile_key,0,1,started_at,? FROM placements WHERE task_id='T5' LIMIT 1`).run(at);
+    const t5Placement = String(db.prepare("SELECT placement_id FROM requests WHERE id='fixture-request-4'").get()!.placement_id);
+    db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('proof-wc-t5','T5',?)").run(at);
+    db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('proof-wc-t14','T14',?)").run(at);
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT 'proof-close-res',task_id,placement_id,placement_revision,task_hash,'proof-wc-t5',mode,'Res close','instruction',?,submitted_at,'aborted'
+      FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: t5Placement }));
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT 'proof-close-frz','T14','proof-pl-t14',1,task_hash,'proof-wc-t14',mode,'Frz close','instruction',?,submitted_at,'aborted'
+      FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: 'proof-pl-t14' }));
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT 'proof-close-open',task_id,placement_id,placement_revision,task_hash,'proof-wc-t5',mode,'Open','instruction',?,submitted_at,'aborted'
+      FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({ kind: 'placement', placementId: t5Placement }));
+    db.prepare(`INSERT INTO returns(id,to_task_id,outcome,request_id,created_at)
+      VALUES ('proof-ret-res','T5','succeeded','proof-close-res',?)`).run(at);
+    db.prepare(`INSERT INTO returns(id,to_task_id,outcome,request_id,created_at)
+      VALUES ('proof-ret-frz','T14','succeeded','proof-close-frz',?)`).run(at);
+    db.prepare(`INSERT INTO return_resolutions(return_id,reason,at) VALUES ('proof-ret-frz','seat_finished',?)`).run(at);
+  });
+  await h.owner.catchUp();
+
+  const baseFrame = h.owner.current!;
+  const baseRecords = baseFrame.records as DatabaseWorkspaceRecords;
+  assert.equal(baseRecords.isFrozen('T14'), true);
+  assert.equal(baseRecords.isFrozen('T5'), false);
+  assert.equal(baseRecords.residentOwner('closingReturnOwner', 'proof-close-frz'), undefined,
+    'frozen self-owned closing return must rely on frozenTag verification');
+
+  // Record a synthetic derivation on T6 that spreads P1's summary and queries all three closingReturnOwner cases.
+  const recorder = new ProofRecorder();
+  const reader = new DerivationReader(baseRecords, undefined, undefined, undefined, undefined, recorder);
+  const spread = withFrozenReads(() => {
+    const copy = { ...reader.summary('P1')! };
+    assert.equal(reader.closedRequest('proof-close-res'), true);
+    assert.equal(reader.closedRequest('proof-close-frz'), true);
+    assert.equal(reader.closedRequest('proof-close-open'), false);
+    return copy;
+  });
+  assert.equal(spread.id, 'P1');
+  const heldDerived = baseFrame.projectedSummary('T6');
+  const proof = recorder.finalize(baseRecords, 'T6', heldDerived);
+  assert.equal(verifyTaskProof(baseRecords, 'T6', heldDerived, proof), 'ok');
+
+  // 1. Changing a field read through summary spread (P1 color) invalidates the proof.
+  {
+    const nextColor = baseRecords.summary('P1')?.color === '#f59e0b' ? '#3b82f6' : '#f59e0b';
+    h.productWrite([{ kind: 'task', id: 'P1' }], db => {
+      db.prepare('UPDATE tasks SET settings=json(?), revision=revision+1 WHERE external_id=?').run(JSON.stringify({ color: nextColor }), 'P1');
+    });
+    await h.owner.catchUp();
+    assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', heldDerived, proof), 'input-mismatch');
+  }
+
+  // Re-anchor proof on the updated frame and verify each closingReturnOwner mutation individually.
+  const anchorFrame = h.owner.current!;
+  const anchorRecords = anchorFrame.records as DatabaseWorkspaceRecords;
+  const anchorDerived = anchorFrame.projectedSummary('T6');
+  const recordClose = (request: string, expected: boolean) => {
+    const rec = new ProofRecorder();
+    const r = new DerivationReader(anchorRecords, undefined, undefined, undefined, undefined, rec);
+    assert.equal(withFrozenReads(() => r.closedRequest(request)), expected);
+    const p = rec.finalize(anchorRecords, 'T6', anchorDerived);
+    assert.equal(verifyTaskProof(anchorRecords, 'T6', anchorDerived, p), 'ok');
+    return p;
+  };
+  const openProof = recordClose('proof-close-open', false);
+  const residentProof = recordClose('proof-close-res', true);
+  const frozenProof = recordClose('proof-close-frz', true);
+
+  // 2. Closing an open request invalidates openProof while leaving the others intact.
+  h.productWrite([{ kind: 'return', id: 'proof-ret-open' }], db => {
+    db.prepare(`INSERT INTO returns(id,to_task_id,outcome,request_id,created_at)
+      VALUES ('proof-ret-open','T5','succeeded','proof-close-open',?)`).run(at);
+  });
+  await h.owner.catchUp();
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', anchorDerived, openProof), 'input-mismatch');
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', anchorDerived, frozenProof), 'ok');
+
+  // 3. Removing a resident closing return invalidates residentProof.
+  h.productWrite([{ kind: 'return', id: 'proof-ret-res' }], db => {
+    db.prepare("DELETE FROM returns WHERE id='proof-ret-res'").run();
+  });
+  await h.owner.catchUp();
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', anchorDerived, residentProof), 'input-mismatch');
+
+  // 4. Deleting the frozen closing return (and keeping T14 frozen) invalidates frozenProof via frozenTag/resident mismatch.
+  h.productWrite([{ kind: 'return', id: 'proof-ret-frz' }], db => {
+    db.prepare("DELETE FROM return_resolutions WHERE return_id='proof-ret-frz'").run();
+    db.prepare("DELETE FROM returns WHERE id='proof-ret-frz'").run();
+  });
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.records.isFrozen('T14'), true);
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', anchorDerived, frozenProof), 'input-mismatch');
+});
+
+test('keepSuccess does not invoke readerFor on Tasks that cannot be frozen', async t => {
+  const h = await ownerFixture(t, { finished: 'T14' });
+  const residentId = [...h.owner.current!.records.taskIds()].find(
+    id => !h.owner.current!.records.isFrozen(id) && h.owner.current!.records.summary(id)?.kind === 'task',
+  )!;
+  assert.ok(residentId, 'expected an active resident Task that cannot be frozen');
+
+  const readerCalls = new Map<string, number>();
+  const originalFreezeTask = DatabaseWorkspaceRecords.prototype.freezeTask;
+  t.mock.method(DatabaseWorkspaceRecords.prototype, 'freezeTask', function (
+    this: DatabaseWorkspaceRecords,
+    id: string,
+    readerFor?: () => unknown,
+  ) {
+    return originalFreezeTask.call(this, id, readerFor
+      ? (() => {
+        readerCalls.set(id, (readerCalls.get(id) ?? 0) + 1);
+        return readerFor();
+      }) as Parameters<typeof originalFreezeTask>[1]
+      : undefined);
+  });
+
+  // Updating an unfreezable resident Task runs keepSuccess, which must skip readerFor completely.
+  h.productWrite([{ kind: 'task', id: residentId }], db => {
+    db.prepare("UPDATE tasks SET title='Still active', revision=revision+1 WHERE external_id=?").run(residentId);
+  });
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.records.isFrozen(residentId), false);
+  assert.equal(readerCalls.get(residentId) ?? 0, 0, 'readerFor must not be called for an unfreezable Task');
+
+  // Once the same Task becomes freezable (finished and free of obstacles), keepSuccess calls readerFor exactly once.
+  const p1Uuid = String(h.db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id);
+  h.productWrite([{ kind: 'task', id: 'T87' }], db => {
+    db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',87,?,?,'Ready to freeze','active','done',0,0,NULL,NULL,1,?,?)`).run(randomUUID(), p1Uuid, p1Uuid, at, at);
+  });
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.records.isFrozen('T87'), true);
+  assert.equal(readerCalls.get('T87'), 1, 'readerFor must be called once when freezing a freezable Task');
 });
