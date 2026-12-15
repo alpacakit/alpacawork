@@ -9,18 +9,19 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
-import { useWorkspaceInfo } from "@/data/queries";
 import { ApiError } from "@/data/client";
+import { useWorkspaceInfo } from "@/data/queries";
 import { formatLogTime } from "@/domain/time";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
+import { openInboxAutomationRun } from "@/features/inbox/state";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { COLUMN } from "@/features/reader/reading-column";
-import { openTaskLink } from "@/state/bootstrap";
-import { openInboxAutomationRun } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
+import { openTaskLink } from "@/state/bootstrap";
 import { AutomationMark } from "./AutomationMark";
 import { useMadeTaskState, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
 import { openAutomationInFace } from "./open";
+import { presentRunDetail, type RunPresentation } from "./run-presentation";
 import { askText, fieldWords } from "./RunParts";
 import type { Automation, Facts, Operation, Run, RunDetail, Version } from "./shape";
 import { operationText, outcomeWord, reasonText, runLine, statsDurationText, taskStateText, usd } from "./words";
@@ -35,8 +36,6 @@ const STATUS_TONE: Record<Run["state"], string> = {
   stopped: "text-muted",
   skipped: "text-muted",
 };
-
-const isJudgeOperation = (operation: Operation) => operation.name === "ai.ask" || operation.name === "agent.run";
 
 function durationMsOf(run: Pick<Run, "at" | "lastAt" | "startedAt" | "endedAt" | "state">): number | null {
   const start = Date.parse(run.startedAt ?? run.at);
@@ -69,11 +68,12 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     [ownRuns],
   );
   const resolvedRun = runNumber !== undefined ? ownRuns.find((run) => run.number === runNumber) : latestRun;
-  // When an explicit runNumber is given (for example from madeBy, OriginLine, or an older run),
-  // fetch it directly even when it is not in this task's triggered-runs list.
+  const runsLoading = taskRuns.data === undefined && taskRuns.fetchStatus === "fetching";
+  // Wait for taskRuns when it is actively fetching so a run already in ownRuns uses its real version without
+  // double-fetching; once settled, fall back to the explicit runNumber (e.g. madeBy, OriginLine, or older runs).
   const detailTarget = useMemo(
-    () => resolvedRun ?? (runNumber !== undefined ? { number: runNumber, version: automationsVersion } : null),
-    [resolvedRun, runNumber, automationsVersion],
+    () => resolvedRun ?? (runNumber !== undefined && !runsLoading ? { number: runNumber, version: automationsVersion } : null),
+    [resolvedRun, runNumber, runsLoading, automationsVersion],
   );
   const detail = useRunDetail(automationId, detailTarget);
   const stop = useRunStop();
@@ -98,6 +98,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   }
 
   const full = detail.data;
+  const presentation = full ? presentRunDetail(full, reasonText(t, full)) : null;
   const headerRun = full ?? resolvedRun;
   const version = automation.live ?? automation.latest;
   const scope = automation.project === null
@@ -105,14 +106,15 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     : projects.find((project) => project.id === automation.project)?.title ?? automation.project;
   const durationMs = headerRun ? durationMsOf(headerRun) : null;
   const totalCost = full ? full.operations.reduce((sum, operation) => sum + (operation.usage?.costUsd ?? 0), 0) : 0;
+  // Name the task the run actually happened on (from event fields), falling back to taskId only when ownRuns matched.
+  const runTaskId = presentation ? presentation.eventTaskId : (resolvedRun ? taskId : null);
   const subItems = headerRun ? [
-    t("runTab.inTask", { task: taskId }),
+    runTaskId ? t("runTab.inTask", { task: runTaskId }) : null,
     formatLogTime(headerRun.at, i18n.language),
     durationMs !== null && durationMs > 0 ? t("runTab.totalTime", { time: statsDurationText(durationMs, t, treeT) }) : null,
     totalCost > 0 ? `$${usd(totalCost)}` : null,
   ].filter((item): item is string => !!item) : [];
   const openDetails = () => openAutomationInFace(automationId, headerRun ? "log" : "about", headerRun?.number);
-  const runsLoading = taskRuns.data === undefined && taskRuns.fetchStatus === "fetching";
 
   let body: ReactNode;
   if (!detailTarget) {
@@ -121,28 +123,30 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     } else if (runsLoading) {
       body = <RegionSkeleton shape="text" />;
     } else {
-      body = <RunOverview taskId={taskId} automation={automation} version={version} />;
+      body = <RunOverview taskId={taskId} automation={automation} version={version} showNoRun={ownRuns.length === 0} />;
     }
   } else if (detail.error && !full) {
     if (detail.error instanceof ApiError && detail.error.code === "not_found") {
       body = <>
         <Message data-run-missing tone="empty" size="line" title={t("runTab.runMissing")} />
-        <RunOverview taskId={taskId} automation={automation} version={version} />
+        {ownRuns.length > 0
+          ? <OtherRunsList taskId={taskId} automationId={automationId} runs={ownRuns} activeNumber={null} />
+          : <RunOverview taskId={taskId} automation={automation} version={version} showNoRun />}
       </>;
     } else {
       body = <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />;
     }
-  } else if (!full) {
+  } else if (!full || !presentation) {
     body = <RegionSkeleton shape="text" />;
   } else {
     body = <>
       <RunEventStep run={full} />
       <FlowArrow />
-      <RunTriggerStep run={full} />
+      <RunTriggerStep run={full} triggerAsks={presentation.triggerAsks} />
       <FlowArrow />
       <RunActionStep
         run={full}
-        automationId={automationId}
+        presentation={presentation}
         facts={version.facts}
         reportOpen={reportOpen}
         setReportOpen={setReportOpen}
@@ -152,36 +156,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
         onStop={() => stop.mutate({ automation: automationId, run: { number: full.number, version: full.version } })}
       />
       {ownRuns.length >= 2 && (
-        <section data-run-other-runs className="mt-(--inbox-sp-2) border-t border-line pt-(--inbox-sp-3)">
-          <h3 className="m-0 mb-(--inbox-sp-1) text-xs font-semibold text-muted">
-            {t("runTab.otherRuns", { task: taskId, count: ownRuns.length })}
-          </h3>
-          <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
-            {[...ownRuns].sort((a, b) => b.number - a.number).map((run) => {
-              const active = full.number === run.number;
-              const line = runLine(t, run);
-              return (
-                <li key={run.number}>
-                  <button
-                    type="button"
-                    data-run-other={run.number}
-                    data-active={active || undefined}
-                    aria-current={active ? "true" : undefined}
-                    onClick={() => { if (!active) openInboxAutomationRun(taskId, automationId, run.number); }}
-                    className={cn(
-                      "flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-x-(--inbox-sp-2) rounded-sm px-(--inbox-sp-2) py-1.5 text-left text-xs narrow:min-h-11",
-                      active ? "bg-tab-shown text-ink" : "text-muted hover:bg-hover",
-                    )}
-                  >
-                    <time className="flex-none tabular-nums" dateTime={run.at}>{formatLogTime(run.at, i18n.language)}</time>
-                    <span className={cn("flex-none", run.state === "failed" && "font-semibold text-error")}>{outcomeWord(t, run)}</span>
-                    <span className="min-w-0 flex-1 truncate">{line ?? t("runs.noLine")}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <OtherRunsList taskId={taskId} automationId={automationId} runs={ownRuns} activeNumber={full.number} />
       )}
     </>;
   }
@@ -189,25 +164,25 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   return (
     <div data-automation-run-stage={`${automationId}:${runNumber ?? "latest"}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
-        <div className="flex flex-wrap items-start justify-between gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-2)">
-          <div className="min-w-0 flex-1 basis-60">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span data-run-automation-id className="inline-flex flex-none items-center rounded-full border border-line px-1.5 text-xs font-medium tabular-nums text-ink">
-                <TaskId id={automationId} />
-              </span>
-              {headerRun && (
-                <Tag data-run-state={headerRun.state} className={STATUS_TONE[headerRun.state]}>
-                  {outcomeWord(t, headerRun)}
-                </Tag>
-              )}
-              <Tag>{scope}</Tag>
-              {automation.enabled && !automation.awaitingEnable
-                ? <Tag className="border-verdict-ok-line bg-verdict-ok-wash text-done">{t("group.on")}</Tag>
-                : <AutomationMark automation={automation} />}
-            </div>
-            <h2 className="m-0 mt-1 min-w-0 truncate text-base font-semibold text-ink narrow:text-sm">{automation.name}</h2>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span data-run-automation-id className="inline-flex flex-none items-center rounded-full border border-line px-1.5 text-xs font-medium tabular-nums text-ink">
+            <TaskId id={automationId} />
+          </span>
+          {headerRun && (
+            <Tag data-run-state={headerRun.state} className={STATUS_TONE[headerRun.state]}>
+              {outcomeWord(t, headerRun)}
+            </Tag>
+          )}
+          <Tag className="max-w-48 truncate">{scope}</Tag>
+          {automation.enabled && !automation.awaitingEnable
+            ? <Tag>{t("group.on")}</Tag>
+            : <AutomationMark automation={automation} />}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-2)">
+          <div className="min-w-0 flex-1 basis-52">
+            <h2 className="m-0 min-w-0 truncate text-base font-semibold text-ink narrow:text-sm">{automation.name}</h2>
             {subItems.length > 0 && (
-              <p data-run-sub className="m-0 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+              <p data-run-sub className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
                 {subItems.map((item, index) => (
                   <Fragment key={index}>
                     {index > 0 && <span aria-hidden="true">·</span>}
@@ -269,17 +244,18 @@ function StepCard({ step, title, meta, children }: {
   );
 }
 
-function RunOverview({ taskId, automation, version }: {
+function RunOverview({ taskId, automation, version, showNoRun }: {
   taskId: string;
   automation: Automation;
   version: Version;
+  showNoRun: boolean;
 }) {
   const { t } = useTranslation("automations");
   const summary = version.docs.run.summary || version.docs.trigger?.summary || automation.name;
   return (
     <section data-run-overview className="min-w-0 rounded-md border border-line bg-well/40 px-(--inbox-sp-3) py-(--inbox-sp-3)">
       <h3 className="m-0 mb-(--inbox-sp-1) text-xs font-semibold text-muted">{t("runTab.summary")}</h3>
-      <p className="m-0 mb-(--inbox-sp-2) text-sm text-muted">{t("runTab.noRun", { task: taskId })}</p>
+      {showNoRun && <p className="m-0 mb-(--inbox-sp-2) text-sm text-muted">{t("runTab.noRun", { task: taskId })}</p>}
       <div data-run-overview-summary className="min-w-0 text-sm">
         <MarkdownBody variant="note" text={summary} task={null} onFollow={noop} />
       </div>
@@ -287,13 +263,67 @@ function RunOverview({ taskId, automation, version }: {
   );
 }
 
-function RunEventStep({ run }: { run: RunDetail }) {
+function OtherRunsList({ taskId, automationId, runs, activeNumber }: {
+  taskId: string;
+  automationId: string;
+  runs: readonly Run[];
+  activeNumber: number | null;
+}) {
   const { t, i18n } = useTranslation("automations");
+  return (
+    <section data-run-other-runs className="mt-(--inbox-sp-2) border-t border-line pt-(--inbox-sp-3)">
+      <h3 className="m-0 mb-(--inbox-sp-1) text-xs font-semibold text-muted">
+        {t("runTab.otherRuns", { task: taskId, count: runs.length })}
+      </h3>
+      <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
+        {[...runs].sort((a, b) => b.number - a.number).map((run) => {
+          const active = activeNumber === run.number;
+          const line = runLine(t, run);
+          return (
+            <li key={run.number}>
+              <button
+                type="button"
+                data-run-other={run.number}
+                data-active={active || undefined}
+                aria-current={active ? "true" : undefined}
+                onClick={() => { if (!active) openInboxAutomationRun(taskId, automationId, run.number); }}
+                className={cn(
+                  "flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-x-(--inbox-sp-2) rounded-sm px-(--inbox-sp-2) py-1.5 text-left text-xs narrow:min-h-11",
+                  active ? "bg-tab-shown text-ink" : "text-muted hover:bg-hover",
+                )}
+              >
+                <time className="flex-none tabular-nums" dateTime={run.at}>{formatLogTime(run.at, i18n.language)}</time>
+                <span className={cn("flex-none", run.state === "failed" && "font-semibold text-error")}>{outcomeWord(t, run)}</span>
+                <span className="min-w-0 flex-1 truncate">{line ?? t("runs.noLine")}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function AskCard({ operation }: { operation: Operation }) {
+  const { t } = useTranslation("automations");
+  return (
+    <div data-run-judgment={operation.name}
+      className="min-w-0 rounded-md border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm">
+      <div className="mb-1 flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-1 text-xs">
+        <span className="font-mono font-medium text-ink">{operation.name}</span>
+        {operation.failed && <Tag className="border-verdict-ng-line bg-verdict-ng-wash text-error">{t("runs.error")}</Tag>}
+      </div>
+      <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{askText(t, operation)}</p>
+    </div>
+  );
+}
+
+function RunEventStep({ run }: { run: RunDetail }) {
+  const { t } = useTranslation("automations");
   const fields = run.event.fields ?? [];
   const description = run.event.description?.trim();
-  const meta = <time dateTime={run.at}>{formatLogTime(run.at, i18n.language)}</time>;
   return (
-    <StepCard step="event" title={t("runTab.stepEvent")} meta={meta}>
+    <StepCard step="event" title={t("runTab.stepEvent")}>
       {fields.length > 0 ? (
         <dl data-run-event-fields className="m-0 grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-(--inbox-sp-3) gap-y-1 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
           {fields.map((field, index) => {
@@ -318,9 +348,8 @@ function RunEventStep({ run }: { run: RunDetail }) {
   );
 }
 
-function RunTriggerStep({ run }: { run: RunDetail }) {
+function RunTriggerStep({ run, triggerAsks }: { run: RunDetail; triggerAsks: readonly Operation[] }) {
   const { t } = useTranslation("automations");
-  const judged = run.operations.filter(isJudgeOperation);
   const rejected = !!run.trigger && !run.trigger.run;
   return (
     <StepCard step="trigger" title={t("runTab.stepTrigger")}>
@@ -333,27 +362,18 @@ function RunTriggerStep({ run }: { run: RunDetail }) {
             : t("try.noCondition")}
         </span>
       </p>
-      {judged.length > 0 && (
+      {triggerAsks.length > 0 && (
         <div className="mt-(--inbox-sp-2) flex flex-col gap-(--inbox-sp-2)">
-          {judged.map((operation, index) => (
-            <div key={index} data-run-judgment={operation.name}
-              className="min-w-0 rounded-md border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm">
-              <div className="mb-1 flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-1 text-xs">
-                <span className="font-mono font-medium text-ink">{operation.name}</span>
-                {operation.failed && <Tag className="border-verdict-ng-line bg-verdict-ng-wash text-error">{t("runs.error")}</Tag>}
-              </div>
-              <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{askText(t, operation)}</p>
-            </div>
-          ))}
+          {triggerAsks.map((operation, index) => <AskCard key={index} operation={operation} />)}
         </div>
       )}
     </StepCard>
   );
 }
 
-function RunActionStep({ run, automationId, facts, reportOpen, setReportOpen, outputOpen, setOutputOpen, stopping, onStop }: {
+function RunActionStep({ run, presentation, facts, reportOpen, setReportOpen, outputOpen, setOutputOpen, stopping, onStop }: {
   run: RunDetail;
-  automationId: string;
+  presentation: RunPresentation;
   facts: Facts;
   reportOpen: boolean;
   setReportOpen: (open: boolean) => void;
@@ -363,9 +383,7 @@ function RunActionStep({ run, automationId, facts, reportOpen, setReportOpen, ou
   onStop: () => void;
 }) {
   const { t } = useTranslation("automations");
-  const operations = run.operations.filter((operation) => !isJudgeOperation(operation));
-  const reason = reasonText(t, run);
-  const errorText = run.error?.message ?? (run.state === "failed" ? reason : null);
+  const { runAsks, runOperations, errorBanner, showDidNothing } = presentation;
   const line = runLine(t, run);
   const running = run.state === "running" && !!run.phase && run.phase !== "stopping";
   return (
@@ -375,21 +393,26 @@ function RunActionStep({ run, automationId, facts, reportOpen, setReportOpen, ou
         {t("runs.stop")}
       </Button>
     ) : undefined}>
-      {errorText && (
+      {errorBanner && (
         <div data-run-error className="mb-(--inbox-sp-2) rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm">
           <p className="m-0 text-xs font-semibold text-(--sent-back)">{t("runs.error")}</p>
-          <p className="m-0 mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{errorText}</p>
-          {run.error?.file && (
+          <p className="m-0 mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{errorBanner.message}</p>
+          {errorBanner.file && (
             <p className="m-0 mt-0.5 font-mono text-xs text-muted">
-              {run.error.file}{run.error.line ? `:${run.error.line}` : ""}
+              {errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}
             </p>
           )}
         </div>
       )}
       {run.summary && <p data-run-summary className="m-0 mb-(--inbox-sp-2) text-sm text-ink">{run.summary}</p>}
-      {operations.length > 0 ? (
+      {runAsks.length > 0 && (
+        <div className="mb-(--inbox-sp-2) flex flex-col gap-(--inbox-sp-2)">
+          {runAsks.map((operation, index) => <AskCard key={index} operation={operation} />)}
+        </div>
+      )}
+      {runOperations.length > 0 ? (
         <ul data-run-operations className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-          {operations.map((operation, index) => (
+          {runOperations.map((operation, index) => (
             <li key={index} data-run-operation={operation.name}
               className={cn("flex min-w-0 items-start gap-1.5", operation.failed && "text-error")}>
               {operation.failed && <Icon name="failed" aria-hidden="true" className="mt-0.5 size-3.5 flex-none" />}
@@ -397,9 +420,9 @@ function RunActionStep({ run, automationId, facts, reportOpen, setReportOpen, ou
             </li>
           ))}
         </ul>
-      ) : (run.state === "done" || run.state === "stopped") && !run.summary && run.tasks.length === 0 && !run.report && !errorText ? (
+      ) : showDidNothing ? (
         <p className="m-0 text-sm text-muted">{t("runs.didNothing")}</p>
-      ) : !errorText && !run.summary && line ? (
+      ) : !errorBanner && !run.summary && runAsks.length === 0 && line ? (
         <p className="m-0 text-sm text-muted">{line}</p>
       ) : null}
       {run.tasks.length > 0 && (
@@ -422,8 +445,9 @@ function RunActionStep({ run, automationId, facts, reportOpen, setReportOpen, ou
       {run.output && (run.output.stdout || run.output.stderr) && (
         <div data-run-output-section className="mt-(--inbox-sp-2) border-t border-line pt-(--inbox-sp-2)">
           <Button type="button" variant="ref" data-run-output-toggle aria-expanded={outputOpen}
-            onClick={() => setOutputOpen(!outputOpen)} className="text-xs">
-            {t(outputOpen ? "runs.outputHide" : "runs.output")}
+            onClick={() => setOutputOpen(!outputOpen)} className="gap-1 text-xs">
+            <Caret open={outputOpen} />
+            <span>{t(outputOpen ? "runs.outputHide" : "runs.output")}</span>
           </Button>
           <DisclosureBody open={outputOpen} release>
             <pre className="m-0 mt-1 max-h-72 overflow-auto rounded-md bg-hover p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">

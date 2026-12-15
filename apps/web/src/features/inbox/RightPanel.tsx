@@ -622,19 +622,14 @@ function useActivePage(taskId: string, page: InboxPage): boolean {
   });
 }
 
-/** The open automation target (`automationId:runNumber`) for active-row marks. */
-function useActiveAutomationTarget(taskId: string): string | null {
-  return useViewStore((state) => {
-    const tab = tabFromView(taskId, state.reader.pane, state.view);
-    return tab?.kind === "automation" ? `${tab.automationId}:${tab.runNumber ?? ""}` : null;
-  });
-}
-
-function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checklist"): string | null {
+function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checklist" | "automation"): string | null {
   return useViewStore((state) => {
     const tab = tabFromView(taskId, state.reader.pane, state.view);
     if (!tab || tab.kind !== kind) return null;
-    return tab.kind === "file" ? tab.path : tab.kind === "deliverable" ? tab.deliverableId : tab.itemId;
+    if (tab.kind === "file") return tab.path;
+    if (tab.kind === "deliverable") return tab.deliverableId;
+    if (tab.kind === "automation") return `${tab.automationId}:${tab.runNumber ?? ""}`;
+    return tab.itemId;
   });
 }
 
@@ -1046,7 +1041,7 @@ function ArtifactsWidgetCard({
 function ListWidgetCard({ taskId, card, label, arrived }: { taskId: string; card: Widget; label: string; arrived: Arrived }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
-  const activeAutomation = useActiveAutomationTarget(taskId);
+  const activeAutomation = useActiveTabKey(taskId, "automation");
 
   const row = (_widget: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);

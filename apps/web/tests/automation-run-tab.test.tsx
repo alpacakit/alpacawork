@@ -6,7 +6,9 @@ import { automation, listOf, run, seedAutomations, version } from "./automation-
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
+import { openAutomations } from "../src/features/automations/open";
 import { AutomationRunStage } from "../src/features/automations/AutomationRunStage";
+import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation, RunDetail } from "../src/features/automations/shape";
 import { openInboxAutomationRun, tabFromView, useInboxStore } from "../src/features/inbox/state";
 import { showsInlineItemBody } from "../src/features/inbox/TaskTabs";
@@ -64,13 +66,13 @@ function seedRun(data: ReturnType<typeof screenData>) {
   const second = run(43, { automationId: "A1", at: "2026-12-13T01:10:00.000Z", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "boom" });
   queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion], [second, first]);
   const operations: Operation[] = [
-    { name: "ai.ask", target: null, input: { ai: "judge" }, replaced: false, result: { found: true }, code: null, failed: false,
-      usage: { model: "haiku(low)", costUsd: 0.0038 }, durationMs: 3200 },
+    { name: "ai.ask", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
+      usage: { model: "haiku(low)", costUsd: 0.0038 }, at: "2026-12-13T00:52:01.000Z" },
     { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { id: "T2" }, code: null, failed: false,
-      usage: null, durationMs: 120 },
+      usage: null, at: "2026-12-13T00:52:05.000Z" },
   ];
   const detail: RunDetail = {
-    ...first, operations, report: "Detailed report", output: { stdout: "done", stderr: "" },
+    ...first, runStartedAt: "2026-12-13T00:52:04.000Z", operations, report: "Detailed report", output: { stdout: "done", stderr: "" },
     event: { ...first.event, at: first.at, title: "T1 instruction", fields: [["task", "T1"], ["by", "human"], ["type", "instruction"]], description: "Please register the reusable check." },
   };
   queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, first.version], detail);
@@ -137,4 +139,40 @@ test("an explicit runNumber outside the task's triggered runs (such as madeBy) s
   );
   await waitFor(() => expect(view.container.querySelector('[data-run-step="event"]')).toBeTruthy());
   expect(view.container.querySelector('[data-run-task="T2"]')).toBeTruthy();
+  expect(view.container.querySelector("[data-run-sub]")?.textContent).toContain("T1");
+  expect(view.container.querySelector("[data-run-sub]")?.textContent).not.toContain("T2");
+});
+
+test("on wide screens in the automations or analysis face, openInboxAutomationRun opens the automation window", () => {
+  act(() => openAutomations());
+  act(() => openInboxAutomationRun("T2", "A7", 1));
+  expect(useViewStore.getState().automation).toEqual({ id: "A7", pane: "log" });
+  expect(useViewStore.getState().view).toBeNull();
+});
+
+test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoids duplicating failed operation errors", () => {
+  const base = run(5, {
+    automationId: "A1", at: "2026-12-13T00:52:00.000Z", state: "failed", summary: null,
+    reasonKind: "invalid", reasonText: null, error: { code: "invalid", message: null, file: null, line: null },
+  });
+  const detail: RunDetail = {
+    ...base,
+    runStartedAt: "2026-12-13T00:52:03.000Z",
+    operations: [
+      { name: "ai.ask", target: null, input: null, replaced: false, result: { ok: true }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:01.000Z" },
+      { name: "ai.ask", target: null, input: null, replaced: false, result: { note: "in run" }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.000Z" },
+      { name: "tasks.list", target: null, input: null, replaced: false, result: [], code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.500Z" },
+      { name: "tasks.create", target: null, input: null, replaced: false, result: null, code: "invalid", failed: true, usage: null, at: "2026-12-13T00:52:05.000Z" },
+    ],
+    report: null,
+    output: null,
+    event: { ...base.event, fields: [["task", "T1"]] },
+  };
+  const presented = presentRunDetail(detail, "Invalid operation");
+  expect(presented.eventTaskId).toBe("T1");
+  expect(presented.triggerAsks).toHaveLength(1);
+  expect(presented.runAsks).toHaveLength(1);
+  expect(presented.runOperations.map((op) => op.name)).toEqual(["tasks.create"]);
+  expect(presented.errorBanner).toBeNull();
+  expect(presented.showDidNothing).toBe(false);
 });

@@ -54,7 +54,7 @@ export const operationSchema = z.object({
   /** It was asked and did not go through (refused, or failed on the way). */
   failed: z.boolean().optional(),
   usage: z.object({ model: z.string(), costUsd: z.number().nullable() }).nullable(),
-  durationMs: z.number().nullable().optional(),
+  at: at.optional(),
 });
 export type Operation = z.infer<typeof operationSchema>;
 
@@ -96,6 +96,7 @@ export const runSchema = z.object({
   reasonKind: z.string().nullable(), reasonText: z.string().nullable(),
   error: automationProgramErrorSchema.nullable(),
   startedAt: at.nullable(), endedAt: at.nullable(),
+  runStartedAt: at.nullable().optional(),
   /** The tasks it made (from their origin), each with its state as the run last read it. */
   tasks: z.array(z.object({ id: z.string(), title: z.string(), state: z.string().nullable() })),
   /** The status a destination answered with when a send or a read did not go through. */

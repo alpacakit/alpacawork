@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import { automationRunAddress, checklistAddress, deliverableAddress, viewerAddress, viewerTarget, type DeliverableMode } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
-import { openAutomations } from "@/features/automations/open";
+import { openAutomation, openAutomations } from "@/features/automations/open";
 import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
 
+const isNarrowViewport = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
+
 export function expandMobileSheetIfNarrow() {
-  if (typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches && !useViewStore.getState().reader.whole) {
+  if (isNarrowViewport() && !useViewStore.getState().reader.whole) {
     useViewStore.getState().setReaderWhole(true);
   }
 }
@@ -208,6 +210,13 @@ export function openDeliverableFromCheck(
 }
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
+  const { automations, analysis } = useViewStore.getState();
+  // On wide screens when the automations or analysis face is active, CenterWorkspace (inline item tabs)
+  // is not mounted; open the automation window directly so TaskAutomationRuns and OriginLine remain functional.
+  if (!isNarrowViewport() && (automations !== null || analysis !== null)) {
+    openAutomation(automationId, "log", runNumber);
+    return;
+  }
   useInboxStore.getState().setSourceCheck(taskId, null);
   useInboxStore.getState().recordTab(taskId, {
     id: automationTabId(automationId),

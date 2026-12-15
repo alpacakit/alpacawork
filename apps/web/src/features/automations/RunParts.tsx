@@ -10,8 +10,9 @@ import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { HISTORY_INSET } from "@/features/reader/DayHead";
 import { useMadeTaskState, useRunDetail, useRunStop } from "./data";
+import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
-import { operationText, outcomeWord, runLine, taskStateText, usd } from "./words";
+import { operationText, outcomeWord, reasonText, runLine, taskStateText, usd } from "./words";
 
 /**
  * The tasks a run made, right after its line: each by its ID (pointed at, its card; pressed, opened over the screen)
@@ -105,16 +106,16 @@ function RunOpened({ automation, run, facts }: { automation: string; run: Run; f
 function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
   const { t } = useTranslation("automations");
   const [output, setOutput] = useState(false);
-  const asks = run.operations.filter(operation => operation.name === "ai.ask");
-  const done = run.operations.filter(operation => operation.name !== "ai.ask" && !operation.name.startsWith("tasks.list") && !operation.name.endsWith(".read"));
+  const { triggerAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run));
+  const asks = [...triggerAsks, ...runAsks];
   return <SummaryGrid className="my-0 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
     {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
-    {(done.length > 0 || run.state === "done") && <Fact name={t("runs.didFor")}>
-      {done.length ? done.map((operation, at) => <p key={at} className="m-0">{operationText(t, operation, facts)}</p>) : t("runs.didNothing")}</Fact>}
-    {run.error?.message && <Fact name={t("runs.error")}><span className="text-error">{run.error.message}</span>
-      {run.error.file && <span className="ms-1 font-mono text-xs text-muted">{run.error.file}{run.error.line ? `:${run.error.line}` : ""}</span>}</Fact>}
+    {(runOperations.length > 0 || showDidNothing) && <Fact name={t("runs.didFor")}>
+      {runOperations.length ? runOperations.map((operation, at) => <p key={at} className="m-0">{operationText(t, operation, facts)}</p>) : t("runs.didNothing")}</Fact>}
+    {errorBanner && <Fact name={t("runs.error")}><span className="text-error">{errorBanner.message}</span>
+      {errorBanner.file && <span className="ms-1 font-mono text-xs text-muted">{errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}</span>}</Fact>}
     {run.report && <Fact name={t("runs.report")}><p className="m-0 whitespace-pre-wrap">{run.report}</p></Fact>}
     {run.output && (run.output.stdout || run.output.stderr) && <Fact name="">
       <Button variant="ref" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>{t(output ? "runs.outputHide" : "runs.output")}</Button>
@@ -128,13 +129,13 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
  * What a short question to an AI answered, as it came (the program decides its shape: names and values, or a line),
  * with the model, how long it took and what it cost.
  */
-export function askText(t: ReturnType<typeof useTranslation<"automations">>["t"], { result, usage, durationMs }: {
-  result: unknown; usage: { model: string | null; costUsd: number | null } | null; durationMs?: number | null;
+export function askText(t: ReturnType<typeof useTranslation<"automations">>["t"], { result, usage }: {
+  result: unknown; usage: { model: string | null; costUsd: number | null } | null;
 }): string {
   const answer = result === null || result === undefined ? "" : typeof result === "object" && !Array.isArray(result)
     ? Object.entries(result as Record<string, unknown>).filter(([name]) => name !== "durationMs").map(([name, value]) => `${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`).join(t("join"))
     : typeof result === "string" ? result : JSON.stringify(result);
-  const took = durationMs ?? (result as { durationMs?: unknown } | null)?.durationMs;
+  const took = (result as { durationMs?: unknown } | null)?.durationMs;
   const seconds = typeof took === "number" ? t("runs.seconds", { seconds: (took / 1000).toFixed(1) }) : null;
   const cost = usage?.costUsd != null ? `$${usd(usage.costUsd)}` : null;
   return [answer, usage?.model, seconds, cost].filter(Boolean).join(t("join"));
