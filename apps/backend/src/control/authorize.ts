@@ -2,7 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { TaskActor, TaskKind, TaskState, TaskBaseState } from '@alpacawork/raw';
-import { decide, type Caller, type Action, type Decision, type Quote, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
+import { decide, isAutomationAiCaller, type Caller, type Action, type Decision, type Quote, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
 import { projectsAbove, readTask } from './task-store.js';
 export * from '@alpacawork/contract/command-access';
@@ -55,8 +55,7 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
 export function authorize(db: DatabaseSync, caller: Caller, action: Action, target: Target): Decision | AuthorizedWriter {
   const task = target.task === null ? null : action.name === 'task.report' ? reportTaskFacts(db, target.task) : taskFacts(db, target.task);
   const own = caller.kind !== 'run' ? null : task !== null && caller.taskId === task.id ? task : taskFacts(db, caller.taskId);
-  const runProject = caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run'
-    ? caller.projectId : own?.project ?? null;
+  const runProject = isAutomationAiCaller(caller) ? caller.projectId : own?.project ?? null;
   const decision = decide(caller, action, { task, runProject,
     runProjectsAbove: runProject === null ? [] : projectsAbove(db, runProject), runState: own?.state ?? null,
     quote: target.quote, message: target.message, isInstalledAddon: target.isInstalledAddon });

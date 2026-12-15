@@ -4,7 +4,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { z } from 'zod';
 import { platform, redactSecrets } from '@alpacawork/core';
 import {
-  automationOperations, automationRunResultSchema, automationTriggerResultSchema,
+  automationOperations, automationRunResultSchema, automationTriggerResultSchema, isNoInputAutomationOperation,
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
@@ -82,7 +82,7 @@ function buildContext(
   };
   for (const [operation, definition] of Object.entries(automationOperations) as [AutomationOperation, (typeof automationOperations)[AutomationOperation]][]) {
     if (definition.phase !== 'both' && definition.phase !== phase) continue;
-    const noInput = operation === 'automation.disable';
+    const noInput = isNoInputAutomationOperation(operation);
     const call = async (first?: unknown, second?: unknown) => {
       const input = noInput ? {} : (first ?? {});
       const options = parseCallOptions(operation, noInput ? first : second);
