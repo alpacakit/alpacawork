@@ -118,10 +118,10 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | --- | --- | --- |
 | `perDay` | 必須 | 1日の実行回数の上限（1〜200） |
 | `cooldownMinutes` | `0` | 次の実行まで空ける間隔（分） |
-| `waitForPrevious` | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、および `coordinator.run` の AI が作成・依頼したタスクを含む）が未着手・作業中・エラー・保留の間、次の回の実行を見合わせるか |
+| `waitForPrevious` | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、および `coordinator.run` の AI が依頼したタスクを含む）が未着手・作業中・エラー・保留の間、次の回の実行を見合わせるか |
 | `until` | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
 | `timeoutMinutes` | `10` | `run` の実行時間の上限（1〜60分） |
-| `aiCallsPerDay` | `20` | 1日に `agent.run` と `coordinator.run` を呼べる回数 |
+| `aiCallsPerDay` | `20` | 1日に `agent.run` と `coordinator.run` を呼べる回数（1〜200） |
 | `tasksPerRun` | `0` | 1回に作成・依頼できるタスク数（0〜5）。タスクごとに1件と数え、新規作成して依頼しても既存タスクへ依頼しても1件。`coordinator.run` で AI が作成・依頼した分も含む |
 
 `waitForPrevious` が `true` の場合、前の回が依頼したタスクが未着手・作業中・エラー・保留の間は、次の回は実行されません。前の仕事と関係なく毎回処理する自動化や、コード自身で既存タスクの状態を確認して分岐する自動化では `false` を指定します。この待機中および `cooldownMinutes` の間隔中に発生したイベントはスキップされます。ただし外部呼び出しは、待機中に受け付けた分を、実行可能になった時点で1回にまとめます。1日の上限に達している場合は、外部呼び出しもスキップされます。
@@ -168,14 +168,14 @@ uses: {
 | --- | --- | --- |
 | タスクの作成・依頼・コメント・停止、`destinations.send`、`automation.disable` | 行わない（仮の ID と `preview: true` を返す） | 行う |
 | 記憶フォルダへの書き込み（`folder.put`・`folder.edit`） | 実際の記憶は変えず、同じプレビュー内の `folder.get`・`folder.list` にだけ反映する | 実際に保存する |
-| `coordinator.run` | AI を動かさず仮の結果を返す（実行予定の処理に呼び出し内容が出る） | 実行する |
+| `coordinator.run` | AI を動かさず仮の結果を返す（実行予定の処理に `prompt`・`data` などの入力内容が出る） | 実行する |
 | `agent.run`・読み込み操作・`destinations.get` | 実行する | 実行する |
 | `aw.preview` | `true` | `false` |
 | 1日の上限（`perDay`） | 数えない | 数えない |
 
 - プレビューでは、タスクの作成・依頼は仮の ID（`preview-1`・`preview-run-1`）と `preview: true` を返します。仮の ID への `tasks.get`・`tasks.wait` はすぐ返り、`runs.get` は仮の Run を返します。待った結果を使う自動化は `if (aw.preview) return { summary: ... }` で待つ前に終えます。
 - プレビュー中の読み込み操作は、プレビューを実行した呼び手が直接読める範囲に制限されます（範囲外は `forbidden`）。
-- `coordinator.run` はプレビューでも、設定や引数の誤り（`forbidden`・`invalid`）はエラーになります。
+- `coordinator.run` はプレビューでも、設定や引数の誤り・上限不足（`forbidden`・`invalid`・`not_found`・`limit`）はエラーになります。
 - `agent.run` はプレビューでも費用が発生し、プレビュー用の1日上限があります。
 - プログラムが `fetch` などで直接行う通信や書き込みは、その処理まで進めばプレビューでも実際に実行されます。画面では、こうしたコードを検出するとプレビューを行わず、CLI でのプレビューを案内します。
 

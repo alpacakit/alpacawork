@@ -62,7 +62,7 @@
 | 軽さ | 軽い（定型の判定に向く） | 毎回新しい会話で `coordinator.md` と方針を読む |
 
 - 「コーディネーターのメモや最近の利用者の発言を踏まえて判断したいが、タスクの作成条件や担当 AI はコードで決めたい」場合は、`coordinator.getContext()` で読んだ内容を `agent.run` の `data` に渡し、返答を見てコードから `tasks.createAndRequest` を呼びます（[見本 2](#見本-2-知らせを仕分けして必要なときだけタスクにする)）。
-- どちらもタスクの Run とは別の、ワークスペース全体で同時 4 つの AI 実行枠を共有します（ほかの自動化の `agent.run`・`coordinator.run` とも分け合います）。空き枠を待つ時間（最大 60 秒）は `trigger` の 60 秒や `run` の `timeoutMinutes` に数えません。同じ回の中では、`agent.run` は同時 2 つずつ、`coordinator.run` は 1 つずつ順番に動きます。どちらの Run もタスクの Run 欄には出ず、実行中のみ Run 一覧に表示されます。返答は `runs.get` で読めます。
+- どちらもタスクの Run とは別の、ワークスペース全体で同時 4 つの AI 実行枠を共有します（ほかの自動化の `agent.run`・`coordinator.run` とも分け合います）。空き枠を待つ時間（1 回の呼び出し全体で合計最大 60 秒）は `trigger` の 60 秒や `run` の `timeoutMinutes` に数えません。同じ回の中では、`agent.run` は同時 2 つずつ、`coordinator.run` は 1 つずつ順番に動きます。どちらの Run もタスクの Run 欄には出ず、実行中のみ Run 一覧に表示されます。返答は `runs.get` で読めます。
 
 ## context のプロパティと第2引数
 
@@ -89,7 +89,7 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 | `abortSignal` | `AbortSignal` | 自動化が止められたときに自動中断 | 途中でやめると `aborted` |
 
 - `tasks.wait` で指定した `timeoutMs` がその場所の残り時間より長い場合、および `agent.run`・`coordinator.run` で `timeoutMs` を省略した場合は、残り時間の 5 秒前に `timeout` になります（catch して結果を返して終了できます）。
-- `agent.run`・`coordinator.run` で AI 実行枠の空きを待つ時間（最大 60 秒）は、`timeoutMs` を省略した場合はその場所の残り時間に数えず、AI が動き出してから残り時間の 5 秒前まで待ちます。`timeoutMs` を明示した場合は枠待ち時間も含めて `timeoutMs` で打ち切ります（枠待ちが 60 秒を超えた場合も `timeout` になります）。
+- `agent.run`・`coordinator.run` で AI 実行枠の空きを待つ時間（1 回の呼び出し全体で合計最大 60 秒。`coordinator.run` で次の AI へ移った場合も合算）は、`timeoutMs` を省略した場合はその場所の残り時間に数えず、AI が動き出してから残り時間の 5 秒前まで待ちます。`timeoutMs` を明示した場合は枠待ち時間も含めて `timeoutMs` で打ち切ります（枠待ちが合計 60 秒を超えた場合も `timeout` になります）。
 
 ## 権限と上限
 
@@ -395,7 +395,7 @@ const coordinator = await aw.coordinator.getContext();
   - `awaitReview?: boolean` — `true` にすると、この呼び出しで AI が作る全タスクが利用者の確認待ちになる（既定 `false`）
 - **戻り値**: `{ reply: string, runId: string, taskIds: string[], refusedByLimit: number, preview: boolean }`
   - `taskIds`: この呼び出しで AI が新規作成または既存タスクへ追加依頼したタスクの ID 一覧（なければ `[]`）
-  - `refusedByLimit`: `limits.tasksPerRun` の上限で断った回数（0 より大きいかどうかで判定する）
+  - `refusedByLimit`: 実行中に `limits.tasksPerRun` の上限でタスク作成・依頼を断った回数（断られても `coordinator.run` 自体はエラーにせず返し、0 より大きいかどうかで判定する）
 - **待つ範囲**: コーディネーター役の AI が頼み終えて最後の返答を書くまで（依頼した先タスクの完了までは待たない。待つ場合は `tasks.wait` を使う）。
 - **AI ができる操作とできない操作**:
   - できること: 対象プロジェクト直下へのタスク作成、設定画面で有効なエージェントからの責任者配置（プロジェクト方針に従って選ぶ。`uses.ai` では絞られない）、作ったタスクやこの自動化が直接作った既存タスクへの依頼（頼めない状態を除く）、それらのタスクやイベント元のタスクへのコメント記録、および対象プロジェクト内の参照（プロジェクト方針・`config get`・`field get`・`field list`・`snippet list`・`automation input` を含む）。
@@ -403,14 +403,14 @@ const coordinator = await aw.coordinator.getContext();
 - **上限・並び・再試行**:
   - AI が作成・依頼したタスクも、コードが呼んだ分と合わせて `limits.tasksPerRun` に数えます（作成して依頼で 1 件）。呼び出し時点で残り枠が 0 なら起動前に `limit` になります。呼び出し自体は `limits.aiCallsPerDay`（既定 `20`、`agent.run` と合算）に 1 回数えます。
   - 同じ回の中で複数並べた場合は 1 つずつ順番に動きます（全体の同時 4 枠・枠待ち時間・`timeoutMs` の扱いは [第2引数（オプション）](#第2引数オプション)）。
-  - `ai` に配列を渡して上限に当たった場合、まだ何も書いていなければ次の AI で新しい Run を起こします（返る `runId` は最後の Run）。タスクを作成・依頼した後に上限に当たった場合は次へ移らず、`temporary`（`detail.reason: 'ai_limit_after_write'`、`detail.runId`、`detail.taskIds`）で返ります。
-- **プレビュー**: AI は動かず `{ reply: '(preview) The coordinator was not run.', runId: 'preview-run-1', taskIds: [], refusedByLimit: 0, preview: true }` を返し、実行予定の処理に呼び出し内容が表示されます。設定や引数の誤り（`forbidden`・`invalid`）はプレビューでもエラーになります。
-- **実行ディレクトリと画面の見え方**: AI の実行ディレクトリ（カレントディレクトリ）は Run ごとの空ディレクトリです（`folder.*` の記憶フォルダとは別です）。画面のコーディネーター会話やタスクの Run 欄には出ません（作ったタスクはプロジェクト直下に出て、作り手はこの自動化になります）。
+  - `ai` に配列を渡した場合や省略して設定画面の並びを使う場合、AI の利用上限に当たったときだけ、まだ何も書き込んでいなければ次の AI で新しい Run を起こします（通常の失敗や時間切れでは移りません。返る `runId` は最後の Run、枠待ち時間は合計最大 60 秒）。すでに書き込み（タスク作成・責任者配置・依頼・コメント）を行っていた場合は次へ移らず、`temporary`（`detail.reason: 'ai_limit_after_write'`、`detail.runId`、`detail.taskIds`）で返ります。
+- **プレビュー**: AI は動かず `{ reply: '(preview) The coordinator was not run.', runId: 'preview-run-1', taskIds: [], refusedByLimit: 0, preview: true }` を返し、実行予定の処理に `prompt`・`data` などの入力内容が表示されます。設定や引数の誤り・上限不足（`forbidden`・`invalid`・`not_found`・`limit`）はプレビューでもエラーになります。
+- **実行ディレクトリと画面の見え方**: AI の実行ディレクトリ（カレントディレクトリ）は Run ごとの空ディレクトリです（`folder.*` の記憶フォルダとは別です）。画面のコーディネーター会話やタスクの Run 欄には出ません。AI が作成・依頼したタスクはプロジェクト直下に出て、自動化の実行履歴（その回のタスク一覧）にも入り、依頼したタスクは `limits.waitForPrevious` の対象になります。
 - **固有エラー**: `invalid`・`not_found`（存在しない `projectId`）・`forbidden`・`limit`・`temporary`・`timeout`・`aborted`
 
 ## folder.list
 
-この自動化専用の記憶フォルダ（プロジェクト内の `automations/<自動化ID>`）にあるテキストファイル一覧をパス順で取得します。`trigger`・`run` の両方で使えます。同じ自動化の回は同時に 1 つずつ動くため同じ自動化どうしでは競合しませんが、人・CLI・タスクの AI が同じ記憶フォルダを書き換えた場合は `expectedDigest` の照合で `conflict` になるため、必要に応じて読み直して書き直します。
+この自動化専用の記憶フォルダ（プロジェクト内の `automations/<自動化ID>`）にあるテキストファイル一覧をパス順で取得します。`trigger`・`run` の両方で使えます。人が画面で確認するときは、対象プロジェクトを開いて「ファイル」から `automations/<自動化ID>` を開きます。同じ自動化の回は同時に 1 つずつ動くため同じ自動化どうしでは競合しませんが、人・CLI・タスクの AI が同じ記憶フォルダを書き換えた場合は `expectedDigest` の照合で `conflict` になるため、必要に応じて読み直して書き直します。
 
 - **入力**: `{ projectId?: string }`（省略可）
 - **戻り値**: `{ location: { projectId: string, path: string } | null, files: { path: string, bytes: number, digest: string, updatedAt: string }[] }`（保存前のプレビューでは `location: null`）
