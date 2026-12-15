@@ -587,7 +587,7 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   opened("A1");
   windowOn(data, "A1");
 
-  expect(text("[data-automation-about]")).toContain("Scans your instructions for reusable checks or snippets");
+  expect(text("[data-automation-about]")).toContain("records their counts in rules.json");
   expect(text('[data-automation-stage="condition"]')).toContain("haiku(low)");
   expect(text('[data-automation-stage="condition"]')).not.toContain("opus(low)");
   expect(text('[data-automation-stage="run"]')).toContain("opus(low)");

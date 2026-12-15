@@ -584,11 +584,11 @@
     "savedBy": "Salva pelo alpacawork",
     "badge": "Inclusa",
     "about": "Esta automação vem com o alpacawork.",
-    "notice": "O alpacawork adicionou uma automação que identifica verificações e trechos reutilizáveis em instruções.",
+    "notice": "O alpacawork adicionou uma automação integrada que conta regras recorrentes nas instruções e propõe adicioná-las como regras do projeto quando chegam a 3 ocorrências.",
     "dismiss": "Entendi",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
     "installClaude": "Instale o Claude e depois ative esta automação.",
-    "instructionLessonsAbout": "Vem inclusa com o alpacawork. Analisa suas instruções em busca de verificações ou trechos reutilizáveis e cria uma tarefa para registrá-los."
+    "instructionLessonsAbout": "Vem inclusa com o alpacawork. Quando uma pessoa ou o coordenador envia uma instrução com 30 caracteres ou mais, a IA extrai regras reutilizáveis e soma a contagem em rules.json na pasta de memória da automação. Quando uma regra chega a 3 ocorrências, cria uma tarefa para propô-la como regra do projeto. Quando rules.json ultrapassa 60.000 bytes, as regras que estão há mais tempo sem ser contadas são removidas."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",

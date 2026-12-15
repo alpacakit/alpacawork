@@ -1,6 +1,6 @@
 # SDK（ベータ）
 
-Node.js の外部プログラムや CI のスクリプトから alpacawork サーバーへ接続し、外部呼び出し（`signal`）の自動化の実行、自動化の一覧と詳細の取得、実行履歴と結果の読み取り、実行中の回の中止、受信 URL への送信を行うための SDK（`@alpacakit/alpacawork-sdk`）の使い方と仕様です。
+Node.js の外部プログラムや CI のスクリプトから alpacawork サーバーへ接続するための SDK（`@alpacakit/alpacawork-sdk`）の使い方と仕様です。タスクの操作（作成・依頼・待機・回答・コメント・停止・参照）、Run とコーディネーターのコンテキストの参照、外部呼び出し（`signal`）の自動化の実行・履歴確認・中止、受信 URL への送信を行えます。
 
 このパッケージはベータ版です。公開する関数や型の形は今後変わりえます。
 
@@ -10,10 +10,31 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 
 | 入口 | 使う場所 | 必要な情報 | できること |
 | --- | --- | --- | --- |
-| `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | 自動化の呼び出し・一覧・詳細・履歴の読み取り・実行の中止 |
+| `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | タスク操作・Run 参照・コーディネーター参照・自動化の呼び出し・一覧・詳細・履歴の読み取り・実行の中止 |
 | `sendHook({ url, key, data })` | CI や外部スクリプト | 発行済みの受信 URL | 発行先の1つの自動化を呼び出すだけ |
 
 alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ HTTPS の入口で受けています。そのため、Tailscale のネットワーク（tailnet）に参加させた CI ランナーなど、サーバーの URL に届く環境からは、タスクや設定の変更を含めすべての API を呼び出せます（CLI に `--server` を付けて使う場合と同じです）。`sendHook` を使うことで CI 側へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーへ届く範囲（権限そのもの）を絞る手段は現時点ではありません。
+
+### 実行環境による権限の違い
+
+SDK がサーバーへ送る実行元の印は、alpacawork が Run へ渡す環境変数（`ALPACAWORK_RUN` と `ALPACAWORK_RUN_TOKEN` の組）などの専用トークンだけです。Claude Code や Codex の会話の印は拾いません（その端末から起動したアプリの権限が変わらないようにするため）。
+
+| 環境 | 誰として扱うか | できること |
+| --- | --- | --- |
+| 印なし（通常のスクリプト・アプリ） | 人 | このページの全操作をどのタスクにも呼べる。`tasks.request` は画面や CLI と同じく、開いている問いや確認待ちを閉じて仕事を再開させる |
+| タスクの Run 内（`ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN` あり） | その Run | 自分のプロジェクトを読む操作と `tasks.comment` のみ。ほかは `forbidden` |
+
+### 自動化の中（context）との違い
+
+自動化プログラム（`main.ts`）の中では `@alpacakit/alpacawork-sdk` を `import` せず、`trigger`・`run` の第2引数（[context の操作](context.md)）を使います。タスク・Run・コーディネーターの操作は基本の名前と戻り値が共通ですが、次の点が異なります。
+
+| 点 | 自動化の中（`context`） | 外部 SDK（`AlpacaworkClient`） |
+| --- | --- | --- |
+| 作成時の `projectId`（`tasks.create`・`tasks.createAndRequest`） | 省略可（自プロジェクトやイベント元のプロジェクトを使用） | 必須 |
+| `ai` の指定（`tasks.request`・`tasks.createAndRequest`） | `config.uses.ai` に定義した名前（`string \| string[]`） | `{ agent, model?, effort? }`（`Ai \| Ai[]`） |
+| 自動化が作ったタスクの絞り込み（`tasks.list`） | `createdByThis: true`（ほかに `createdToday` あり） | `automationId`（`createdByThis`・`createdToday` はなし） |
+| 書く操作の `urgent`・`opId` | `urgent` あり、`opId` なし | `urgent` なし、第2引数に `opId` あり |
+| 片方にしかない操作 | `agent.run`・`coordinator.run`・`folder.*`・`destinations.*`・`automation.*`・`z` | `tasks.answer`・`automations.*`・`sendHook` |
 
 `AlpacaworkClient` と `sendHook` はどちらも、alpacawork と同じ PC か、非公開の HTTPS 接続を用意した別の PC から使えます。別の PC から接続する準備は [ネットワーク要件とリモート接続手順](external-calls.md#ネットワーク要件とリモート接続手順) にあります。
 
@@ -25,23 +46,249 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 型定義を含んでおり、本体の `alpacawork` パッケージは不要です（対応する Node.js の版は [対応する環境](#対応する環境)）。
 
-## 最初の例: 呼び出して結果を読む
+## ID の渡し方
 
-事前に、トリガーが外部呼び出し（`signal`）の自動化を作成して有効にしておきます（[作成から有効化までの手順](README.md#作成から有効化までの手順)）。自動化の ID（例 `A1`）は画面または `client.automations.list()` で調べます。
+すべてのメソッドで、ID の扱い方は次の3つで統一されています。
 
-同じ PC で動いている alpacawork サーバー（既定は `http://127.0.0.1:5499`）へ自動化 `A1` の呼び出しを送り、対応する回の結果を読む例です。
+| 決まり | 例 |
+| --- | --- |
+| 引数の ID は `〜Id`（自動化の回番号は `runNumber`） | `taskId`・`runId`・`projectId`・`questionId`・`automationId`・`runNumber` |
+| 書く操作は ID を返す | `const { taskId, runId } = await aw.tasks.createAndRequest(...)` |
+| 読む操作はオブジェクトを返す | `const { task } = await aw.tasks.get({ taskId })`（ID は `task.id`） |
+
+`automations.runs.*` は自動化の実行回（`automationId` と `runNumber` で指定。`task.origin` の値をそのまま渡せます）、`runs.get` は AI の Run（`runId`、例 `R41`）です。別の対象です。
+
+## サーバーを指定する
+
+`new AlpacaworkClient(options)` でクライアントを作ります。
+
+| 項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `server` | `string \| URL` | 必須 | サーバーのオリジン（スキーム・ホスト・必要ならポート） |
+| `timeoutMs` | `number` | `65000` | 1回のメソッド呼び出しの制限時間（正の整数、ミリ秒） |
+| `fetch` | `typeof globalThis.fetch` | グローバルの `fetch` | 通信に使う `fetch` 実装 |
+
+- サーバーの URL（ポートを含む）は `alpacawork status`、プロジェクト ID（例 `P1`）は `alpacawork task list --kind project` で調べられます。
+- 同じ PC では `http://127.0.0.1:5499`（ポートを変更していればそのポート）を指定します。ループバック（`localhost`・`127.0.0.0/8`・`[::1]`）のみ `http:` を許可します。
+- 別の PC から接続する場合は、`https://work.example.ts.net` のように `https:` のオリジンを指定します。ループバック以外の `http:` や、パス・クエリ・フラグメント・認証情報を含む URL は受け付けません。
+- 環境変数 `ALPACAWORK_SERVER` は自動では読みません。環境変数から渡す場合は `server` に明示して渡します。
+- リダイレクト（HTTP 3xx）は追いかけず、`AlpacaworkError`（`code: 'invalid'`）になります。
+
+### 第2引数（`RequestOptions`・`WriteOptions`・`WaitOptions`）
+
+`AlpacaworkClient` の各メソッドと `sendHook` の第2引数には、その呼び出しだけに効くオプションを渡せます。読む操作は `RequestOptions`、書く操作は `WriteOptions`（`opId` を含む）、`tasks.wait` は `WaitOptions`（`timeoutMs` 必須）です。
+
+```ts
+await aw.tasks.wait({ taskId }, { timeoutMs: 30 * 60_000, abortSignal });
+await aw.tasks.createAndRequest(input, { opId });
+```
+
+| 項目 | 型 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `timeoutMs` | `number` | クライアントの `timeoutMs`（`sendHook` は `65000`）。**`tasks.wait` のみ必須** | 呼び出しの制限時間（正の整数、ミリ秒）。過ぎると `timeout` |
+| `abortSignal` | `AbortSignal` | なし | 呼び出しを中断するシグナル。中断すると `aborted`（書く操作を送った後の場合は `unknown_result`） |
+| `opId` | `string` | SDK が1回ごとに UUID を生成 | 書く操作の送り直しに使う識別子（1〜256文字の可視 ASCII 文字列、ヘッダー `X-Alpacawork-Op-Id` で送信）。同じ `opId` と同じ引数で送り直すと前の結果が返る（書く操作のみ、`sendHook` にはなし） |
+
+## タスクの操作と Run・コーディネーターの参照
+
+### 操作一覧
+
+| メソッド | 引数 | 戻り値 | 待つ範囲 |
+| --- | --- | --- | --- |
+| `tasks.create` | `projectId`・`title`・`awaitReview?` | `{ taskId, preview }` | 待たない |
+| `tasks.request` | `taskId`・`instruction`・`data?`・`ai?` | `{ taskId, runId, preview }` | 受付まで |
+| `tasks.createAndRequest` | `projectId`・`title`・`awaitReview?`・`instruction`・`data?`・`ai?` | `{ taskId, runId, preview }` | 受付まで |
+| `tasks.wait` | `taskId`（第2引数の `timeoutMs` 必須） | `{ task }`（`TaskDetail`） | `waitingFor !== 'ai'` まで |
+| `tasks.answer` | `questionId`・`answer` | `{ taskId }` | 受付まで |
+| `tasks.comment` | `taskId`・`title`・`description` | `{ taskId, at, preview }` | 待たない |
+| `tasks.stop` | `taskId` | `{ taskId, preview }` | 待たない |
+| `tasks.get` | `taskId` | `{ task }`（`TaskDetail`） | 待たない |
+| `tasks.list` | `projectId?`・`state?`・`title?`・`since?`・`limit?`・`cursor?`・`automationId?` | `{ tasks, nextCursor }`（`Task[]`） | 待たない |
+| `runs.get` | `runId` | `{ run }`（`RunDetail`） | 待たない |
+| `coordinator.getContext` | なし | `{ memo, messages, truncated }` | 待たない |
+
+- 外部 SDK では `preview` は常に `false` です。
+- `tasks.create`・`tasks.createAndRequest` では `projectId` が必須です。`tasks.list` で `projectId` を省略すると全プロジェクトが対象です。存在しない `projectId` を指定すると `not_found` になります。
+- `tasks.createAndRequest` は1回の保存です。拒否された場合はタスクも責任者も依頼も残りません。
+- `ai` の型は `Ai | Ai[]`（`type Ai = { agent: string; model?: string; effort?: string }`）です。配列にすると、上限に当たったとき次へ移り、配列の末尾で止まります（設定画面の並びへは移りません）。責任者がいないタスクで `ai` を省略すると、設定画面のタスク用「AI の並び」が使われます。すでに責任者がいるタスクへの `tasks.request` では `ai` を指定しません（指定すると `invalid`）。
+- `awaitReview` を省略すると `false`（完了するとそのまま `done`）です。`true` にすると完了後に利用者の確認待ち（`waitingFor: 'review'`）になります。確認待ちの結果の受け入れ・差し戻しは画面か CLI で行います（SDK にはありません）。確認待ちのタスクへ外部から `tasks.request` で追加依頼すると、確認待ちは閉じて仕事が再開します。
+- `tasks.answer` は利用者あての問いに利用者として答えます。答えた時点では Run はまだ作られていないため、回答後に起きる Run は `task.lastRun` で読みます。
+- `tasks.stop` はタスクと、配下の子タスク・実行中 Run を止めます。
+- `tasks.list` の `title` は完全一致、`since` はその時刻（ISO 8601、UTC）より後に作成されたタスク、`state` は1つか配列、`limit` は既定 20（最大 100、新しい順）、`automationId` はその自動化が直接作ったタスクのみ（子タスクは含まない）です。次ページは `nextCursor` を `cursor` に渡します。
+- `coordinator.getContext` は開いている画面のコーディネーター会話のメモと、その後の利用者の発言を返します（会話がない場合は `{ memo: null, messages: [], truncated: false }`）。
+- サイズ上限と `data`: `title` は 200 字、`instruction`・`answer` は 160 KiB（`data` を付けたときの案内1行を含む）、`data` は 64 KiB、`tasks.comment` の `description` は 16 KiB までです。`tasks.request`・`tasks.createAndRequest` の `data` は依頼ごとに保存され、責任者は `alpacawork automation input --task <taskId> --request <requestId>` で読みます（依頼文の末尾に読み方の 1 行が自動で付きます）。
+
+### 戻り値の形と `waitingFor` の読み方
+
+`Task`・`TaskDetail`・`Run`・`RunDetail`・`CoordinatorContext` の各項目は自動化の中と共通です（[戻り値の共通型](context.md#戻り値の共通型)）。
+
+- **`task.waitingFor`**: `'ai'`（AI の番: 実行中・順番待ち・担当 AI や子タスクの返り待ち）、`'answer'`（利用者あての問いが開いている → `task.question` と `tasks.answer`）、`'review'`（利用者の確認待ち → `task.report`）、`null`（完了・中止・失敗・保留・未着手・人の対応待ち・Run の確認待ち → `task.state`・`task.held`・`task.lastRun` で判別）。
+- **`tasks.wait`**: `task.waitingFor` が `'ai'` でなくなったら返ります（すでに `'ai'` でなければすぐ返ります）。`timeout` や `aborted` になっても AI の仕事は継続します。
+- **`task.lastRun` と `runs.get`**: `task.lastRun` は責任者の最新 Run（回答や担当・子タスクからの返りで起きた Run も含み、担当の Run は含まない）です。タスクの最終的な返答は `runs.get({ runId: task.lastRun.id })` で読み、`run.replyStatus === 'present'` なら `run.reply` に返答が入ります。合流・引き継ぎが起きた場合も、`runs.get` は行き着いた先の Run の状態と返答を返します（`run.id` は渡した ID、`run.actualRunId` が実際に動いた ID）。
+
+### 例 1: 作って依頼し、待ち、質問に答えて結果を読む
+
+タスクを作成して依頼し、AI の番が終わるまで待ち、質問があれば回答して結果（`report` と `lastRun` の返答）を読み、さらに追加で依頼する例です。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
 
-const client = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
+const aw = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
+
+// AI の番でなくなるまで待つ。問いなら答えて、また待つ
+async function settle(taskId: string) {
+  for (;;) {
+    const { task } = await aw.tasks.wait({ taskId }, { timeoutMs: 30 * 60_000 });
+    if (task.waitingFor !== 'answer' || task.question === null) return task;
+    console.log('Question:', task.question.title);
+    await aw.tasks.answer({
+      questionId: task.question.id,
+      answer: 'Decide yourself and go on. Do not ask again.',
+    });
+  }
+}
+
+// 先に状態で分けてから結果を読む（前の報告を今回の結果と取り違えないため）
+async function show(taskId: string) {
+  const task = await settle(taskId);
+  if (task.state !== 'done' && task.waitingFor !== 'review') {
+    throw new Error(`${task.id} did not finish: ${task.state}, held=${task.held}, ` +
+      `run=${task.lastRun?.state} ${task.lastRun?.reason ?? ''}`);
+  }
+  console.log(task.report?.title, task.report?.description);
+  if (task.lastRun === null) return;
+  const { run } = await aw.runs.get({ runId: task.lastRun.id });
+  if (run.replyStatus === 'present') console.log(run.reply);
+}
+
+// 1. 作って依頼する
+const { taskId, runId } = await aw.tasks.createAndRequest({
+  projectId: 'P1',
+  title: 'Explain the failing tests on main',
+  instruction: 'Run the quick tests on main and report which fail and why.',
+  ai: { agent: 'claude', model: 'sonnet', effort: 'high' },
+});
+console.log(`Asked in ${taskId} (${runId})`);
+await show(taskId);
+
+// 2. 同じタスクへ追加で依頼する（責任者がいるので ai は書かない）
+await aw.tasks.request({
+  taskId,
+  instruction: 'Also fix the flaky one named in the reference data.',
+  data: { test: 'retry.spec.ts' },
+});
+await show(taskId);
+```
+
+`tasks.wait` の代わりに基本 API（`tasks.get`）で待つ場合は、`settle` の待ち部分を次のように書けます。
+
+```ts
+const deadline = Date.now() + 30 * 60_000;
+let { task } = await aw.tasks.get({ taskId });
+while (task.waitingFor === 'ai') {
+  if (Date.now() > deadline) throw new Error('Timed out');
+  await new Promise(resolve => setTimeout(resolve, 5000));
+  ({ task } = await aw.tasks.get({ taskId }));
+}
+```
+
+### 例 2: 長く動くアプリ（中断と `opId` による送り直し）
+
+送信前に `opId` を自前の保存先へ記録しておき、`unknown_result` や `temporary` では同じ `opId` と同じ引数で送り直します。終了シグナル時は `abortSignal` で待ちだけをやめ（AI の仕事は続きます）、次回の起動時に再開します。
+
+```ts
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { AlpacaworkClient, AlpacaworkError } from '@alpacakit/alpacawork-sdk';
+
+const aw = new AlpacaworkClient({ server: 'https://work.example.ts.net' });
+const stopping = new AbortController();
+process.on('SIGTERM', () => stopping.abort());
+
+// db はアプリの保存先。Job = { id, opId, input, taskId, runId, result, error }
+// askAppUser は、アプリの利用者に問いを見せて答えを待つ関数
+
+// 1. 送る前に opId を保存する
+async function start(input: Job['input']) {
+  const job = await db.jobs.insert({ opId: randomUUID(), input, taskId: null, runId: null, result: null, error: null });
+  void resume(job);
+}
+
+// 2. 結果が分からないとき・届かないときは、同じ opId と同じ引数で送り直す（二重作成しない）
+async function send(job: Job): Promise<Job> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { taskId, runId } = await aw.tasks.createAndRequest(job.input, { opId: job.opId });
+      return await db.jobs.update(job.id, { taskId, runId });
+    } catch (error) {
+      const again = error instanceof AlpacaworkError &&
+        (error.code === 'unknown_result' || error.code === 'temporary');
+      if (!again || attempt === 5) throw error;
+      await sleep(attempt * 2000);
+    }
+  }
+}
+
+// 3. 待つ。時間切れならもう一度待つ。アプリ停止時は待ちだけをやめる
+async function watch(job: Job) {
+  if (job.taskId === null) return;
+  for (;;) {
+    try {
+      const { task } = await aw.tasks.wait(
+        { taskId: job.taskId }, { timeoutMs: 60 * 60_000, abortSignal: stopping.signal });
+      if (task.waitingFor === 'answer' && task.question !== null) {
+        const answer = await askAppUser(job, task.question, stopping.signal);
+        await aw.tasks.answer({ questionId: task.question.id, answer });
+        continue;
+      }
+      await db.jobs.update(job.id, {
+        result: {
+          state: task.state,
+          waitingFor: task.waitingFor,
+          held: task.held,
+          report: task.report?.description ?? null,
+          failure: task.lastRun?.reason ?? null,
+        },
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof AlpacaworkError)) throw error;
+      if (error.code === 'aborted') return;        // 記録が残っているので次回起動で再開できる
+      if (error.code === 'conflict') continue;     // 問いが画面などで既に閉じていた
+      if (error.code !== 'timeout') throw error;   // 時間切れ: 仕事は続いているので待ち直す
+    }
+  }
+}
+
+// 4. 1件ずつ再開する
+async function resume(job: Job) {
+  try {
+    await watch(job.taskId === null ? await send(job) : job);
+  } catch (error) {
+    if (stopping.signal.aborted) return;
+    await db.jobs.update(job.id, { error: String(error) });
+  }
+}
+
+// 5. 起動時に終わっていない仕事をすべて再開する
+for (const job of await db.jobs.unfinished()) void resume(job);
+```
+
+## 自動化を呼び出す
+
+`aw.automations.signal(input, options?)` で、有効な外部呼び出し（`signal`）の自動化へ呼び出しを送信します。`alpacawork automation signal` と同じ操作です。事前に自動化を作成して有効にし（[作成から有効化までの手順](README.md#作成から有効化までの手順)）、ID は画面または `aw.automations.list()` で確認します。
+
+```ts
+import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
+
+const aw = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
 
 // 1. 自動化を呼び出す（同じ出来事を送り直すときも同じ key を使う）
 const key = 'build-42';
-const sent = await client.automations.signal({
-  automation: 'A1',
+const sent = await aw.automations.signal({
+  automationId: 'A1',
   key,
-  data: { status: 'failed' }, // 呼ぶ自動化が受け取る任意の JSON
+  data: { status: 'failed' },
 });
 
 if (sent.receipt.status === 'skipped') {
@@ -50,16 +297,15 @@ if (sent.receipt.status === 'skipped') {
 }
 
 // 2. 対応する回を探す
-const { runs } = await client.automations.runs.list({ automation: 'A1', limit: 20 });
+const { runs } = await aw.automations.runs.list({ automationId: 'A1', limit: 20 });
 let runNumber: number | null = null;
 
 if (sent.receipt.status === 'accepted') {
   runNumber = runs.find(row => row.event.ref === sent.receipt.id)?.number ?? null;
 } else {
-  // coalesced のときは、送った key と各回の event.items[].key を照合する
   for (const row of runs) {
     if (row.event.kind !== 'signal') continue;
-    const detail = await client.automations.runs.get({ automation: 'A1', number: row.number });
+    const detail = await aw.automations.runs.get({ automationId: 'A1', runNumber: row.number });
     if (detail.event?.kind === 'signal' && detail.event.items.some(item => item.key === key)) {
       runNumber = row.number;
       break;
@@ -72,9 +318,9 @@ if (runNumber === null) {
   process.exit(1);
 }
 
-// 3. 終了するまで待ち（終了すると finishedAt に時刻が入る）、結果を読む
+// 3. 終了するまで待ち、結果を読む
 for (;;) {
-  const { run } = await client.automations.runs.get({ automation: 'A1', number: runNumber });
+  const { run } = await aw.automations.runs.get({ automationId: 'A1', runNumber });
   if (run.finishedAt !== null) {
     console.log({
       state: run.state, summary: run.summary, report: run.report,
@@ -86,53 +332,11 @@ for (;;) {
 }
 ```
 
-`sent.receipt.status` に応じた回の見方です。
-
-- `accepted`: 受付と同時に回が作られるため、直後の `runs.list` で `event.ref === sent.receipt.id` の回を探せます。
-- `coalesced`: 待機中の回にまとめられており、その回の結果はまとめられた呼び出しすべてに共通です。送った `key` と `runs.get` の `event.items[].key` を照合します。
-- `skipped`: 受付時にスキップされて回は始まらないため、`sent.receipt.reasonKind` で理由を確認します。
-
-受付結果の仕様は [受付結果](incoming-webhook.md#受付結果)、回の探し方の詳細は [呼び出しに対応する回の検索](external-calls.md#呼び出しに対応する回の検索) にあります。対応する回が見つからない場合（スキップで同じ理由の回にまとめられた、または `items` の20件から外れた場合）は、受付時刻（`sent.receipt.at`）の前後の回を `runs.list` や画面の「履歴」タブで確認します。
-
-## サーバーを指定する
-
-`new AlpacaworkClient(options)` でクライアントを作ります。
-
-| 項目 | 型 | 既定値 | 説明 |
-| --- | --- | --- | --- |
-| `server` | `string \| URL` | 必須 | サーバーのオリジン（スキーム・ホスト・必要ならポート） |
-| `timeoutMs` | `number` | `65000` | 1回のメソッド呼び出しの制限時間（正の整数、ミリ秒。再送と待ち時間を含む） |
-| `fetch` | `typeof globalThis.fetch` | グローバルの `fetch` | 通信に使う `fetch` 実装 |
-
-- 同じ PC では `http://127.0.0.1:5499`（ポートを変更していればそのポート）を指定します。ループバック（`localhost`・`127.0.0.0/8`・`[::1]`）のみ `http:` を許可します。
-- 別の PC から接続する場合は、`https://work.example.ts.net` のように `https:` のオリジンを指定します。ループバック以外の `http:` や、パス・クエリ・フラグメント・認証情報を含む URL は、送信前に `TypeError` になります。
-- 環境変数 `ALPACAWORK_SERVER` は自動では読みません。環境変数から渡す場合は `server` に明示して渡します。
-- リダイレクト（HTTP 3xx）は追いかけず、`AlpacaworkConnectionError`（`kind: 'redirected'`）になります。
-
-`AlpacaworkClient` の各メソッドと `sendHook` の第2引数には、その呼び出しだけに効くオプション（`RequestOptions`）を渡せます。
-
-| 項目 | 型 | 既定値 | 説明 |
-| --- | --- | --- | --- |
-| `abortSignal` | `AbortSignal` | なし | 呼び出しを中断するシグナル |
-| `timeoutMs` | `number` | クライアントの `timeoutMs`（`sendHook` は `65000`） | 1回の呼び出しの制限時間（正の整数、ミリ秒） |
-
-## 自動化を呼び出す
-
-`client.automations.signal(input, options?)` で、有効な外部呼び出し（`signal`）の自動化へ呼び出しを送信します。`alpacawork automation signal` と同じ操作です。
-
-```ts
-const sent = await client.automations.signal({
-  automation: 'A1',
-  key: 'build-42',
-  data: { status: 'failed' }, // 呼ぶ自動化が受け取る任意の JSON
-});
-```
-
 ### 入力（`AutomationSignalInput`）
 
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| `automation` | `string` | 必須 | 自動化の ID（例 `A1`） |
+| `automationId` | `string` | 必須 | 自動化の ID（例 `A1`） |
 | `key` | `string` | 任意 | 重複防止キー（1〜512文字）。自動化側では `event.items[].key` に渡る |
 | `data` | [`Json`](README.md#json) | 任意 | 自動化へ渡す JSON（64 KiB まで、入れ子8段まで）。省略時は `null`。自動化側では `event.items[].data` に渡る |
 
@@ -147,7 +351,7 @@ const sent = await client.automations.signal({
 | `receipt.reasonKind` | `string \| null` | `skipped` のときの理由。それ以外は `null` |
 | `duplicate` | `boolean` | 同じキーの受付記録と一致して前の結果を返したとき `true` |
 
-新しく実行したいときは別の `key` を使います。`key` を省略すると呼び出しをまたぐ再送で重複を防げないため、再送の可能性がある場合は出来事ごとに一意な `key` を付けます。重複防止と上限の規則は [送り直しと重複](#送り直しと重複) および [重複防止と上限](incoming-webhook.md#重複防止と上限) にあります。
+`receipt.status` ごとの見方と対応する回の探し方の詳細は [受付結果](incoming-webhook.md#受付結果) および [呼び出しに対応する回の検索](external-calls.md#呼び出しに対応する回の検索) にあります。新しく実行したいときは別の `key` を使います。
 
 ## 受信 URL へ送る
 
@@ -161,7 +365,7 @@ import { sendHook } from '@alpacakit/alpacawork-sdk';
 const delivered = await sendHook({
   url: process.env.ALPACAWORK_HOOK_URL!,
   key: `deploy-${process.env.GITHUB_SHA!}`,
-  data: { status: 'failed' }, // 呼ぶ自動化が受け取る任意の JSON
+  data: { status: 'failed' },
 });
 
 if (!delivered.automationEnabled) {
@@ -171,36 +375,34 @@ if (!delivered.automationEnabled) {
 }
 ```
 
-例では同じコミットの再実行で二重にならないようコミット SHA をキーにしています。ジョブの再実行を新しい呼び出しとして動かしたい場合は、試行番号（`GITHUB_RUN_ATTEMPT` など）をキーに含めます。
-
 ### 入力（`SendHookInput`）
 
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| `url` | `string \| URL` | 必須 | 発行済みの受信 URL（`<オリジン>/hooks/<トークン>`）。他のパス、クエリ、フラグメント、認証情報、ループバック以外の `http:` は送信前に `TypeError` |
-| `key` | `string` | 必須 | 重複防止キー（印刷可能な ASCII 1〜512文字、前後の空白なし）。`Idempotency-Key` ヘッダーで送信する。新しく実行したいときは別の値にする。規則外は送信前に `TypeError` |
+| `url` | `string \| URL` | 必須 | 発行済みの受信 URL（`<オリジン>/hooks/<トークン>`） |
+| `key` | `string` | 必須 | 重複防止キー（印刷可能な ASCII 1〜512文字、前後の空白なし）。`Idempotency-Key` ヘッダーで送信する |
 | `data` | [`Json`](README.md#json) | 必須 | 自動化へ渡す JSON（64 KiB まで、入れ子8段まで）。自動化側では `event.items[].data` に渡る |
 
 第2引数 `options`（`SendHookOptions`）には、`abortSignal`・`timeoutMs` に加えて `fetch` を指定できます。
 
 ### 戻り値（`SendHookResult`）
 
-- 自動化が有効で受け付けた場合（HTTP `202`、再送の重複は `200`）: `{ automationEnabled: true, result: AutomationSignalResult }`。再送で前の受付結果が返った場合は `result.duplicate` が `true` です。
-- 自動化が無効な場合（HTTP `204`）: `{ automationEnabled: false, result: null }`。何も受け付けていません。
+- 自動化が有効で受け付けた場合（HTTP `202`、再送の重複は `200`）: `{ automationEnabled: true, result: AutomationSignalResult }`
+- 自動化が無効な場合（HTTP `204`）: `{ automationEnabled: false, result: null }`
 
 サーバーのリストア（バックアップからの復元）後は受信 URL のトークンが変わり、古い URL は `404` になります。HTTP ステータスの詳細は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
 
 ## 自動化の一覧と詳細を読む
 
-`client.automations.list(input?, options?)` で一覧、`client.automations.get(input, options?)` で1件の詳細を取得します。
+`aw.automations.list(input?, options?)` で一覧、`aw.automations.get(input, options?)` で1件の詳細を取得します。
 
 ```ts
-const { automations } = await client.automations.list({ under: 'P1' });
-const { automation } = await client.automations.get({ automation: 'A1' });
+const { automations } = await aw.automations.list({ projectId: 'P1' });
+const { automation } = await aw.automations.get({ automationId: 'A1' });
 ```
 
-- `automations.list`: `under?: string` にプロジェクト ID を渡すとそのプロジェクトに絞ります。省略すると全自動化を `{ automations: AutomationListEntry[] }` で返します。
-- `automations.get`: `automation: string`（必須）を指定し、`{ automation: Automation }` を返します。
+- `automations.list`: `projectId?: string` を渡すとそのプロジェクトに絞ります。省略すると全自動化を `{ automations: AutomationListEntry[] }` で返します。
+- `automations.get`: `automationId: string`（必須）を指定し、`{ automation: Automation }` を返します。
 
 `AutomationListEntry` と `Automation` の主な項目です。
 
@@ -213,57 +415,54 @@ const { automation } = await client.automations.get({ automation: 'A1' });
 | `hook` | `{ exists: boolean }` | 受信 URL が作成済みか |
 | `pendingSignal` | `{ count: number; firstAt: string; lastAt: string } \| null` | 待機中の外部呼び出しのまとめ情報 |
 | `lastRun` | `AutomationLastRun \| null` | 最後の実行の要約（`number`・`state`・`at`・`lastAt`・`httpStatus`・`tasks`。`get` では `event` も含む） |
-| `latest`・`live`（`list`） | `{ when: AutomationTriggerSummary; timezone: string }`（`live` は `null` 可） | 保存した最新の版と有効な版のトリガー・タイムゾーン（未有効なら `live` は `null`） |
-| `latest`・`live`（`get`） | `AutomationVersionSummary`（`live` は `null` 可） | 保存した最新の版と有効な版（`digest`・`savedAt`・`facts.when`・`facts.limits` を持つ） |
+| `latest`・`live` | `list` はトリガーとタイムゾーン、`get` は `digest`・`savedAt`・`facts` も含む | 保存した最新の版と有効な版（未有効なら `live` は `null`） |
 
 ## 実行の履歴と結果を読む
 
-`client.automations.runs.list(input?, options?)` で新しい順に履歴一覧を取得し、`client.automations.runs.get(input, options?)` で1回分の詳細とイベントを取得します。
+`aw.automations.runs.list(input?, options?)` で新しい順に履歴一覧を取得し、`aw.automations.runs.get(input, options?)` で1回分の詳細とイベントを取得します。
 
 ```ts
-const page = await client.automations.runs.list({ automation: 'A1', limit: 20 });
+const page = await aw.automations.runs.list({ automationId: 'A1', limit: 20 });
 if (page.nextCursor !== null) {
-  const nextPage = await client.automations.runs.list({
-    automation: 'A1',
+  const nextPage = await aw.automations.runs.list({
+    automationId: 'A1',
     limit: 20,
     cursor: page.nextCursor,
   });
 }
 
-const { run, event } = await client.automations.runs.get({ automation: 'A1', number: 1 });
+const { run, event } = await aw.automations.runs.get({ automationId: 'A1', runNumber: 1 });
 ```
 
-### `runs.list` の入力（`AutomationRunListInput`）
+### `automations.runs.list` の入力（`AutomationRunListInput`）
 
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| `automation` | `string` | 任意 | 自動化 ID で絞り込む |
-| `task` | `string` | 任意 | 作成したタスク ID で絞り込む |
-| `under` | `string` | 任意 | プロジェクト ID で絞り込む |
+| `automationId` | `string` | 任意 | 自動化 ID で絞り込む |
+| `taskId` | `string` | 任意 | 作成したタスク ID で絞り込む |
+| `projectId` | `string` | 任意 | プロジェクト ID で絞り込む |
 | `limit` | `number` | 任意 | 取得件数（1〜200、既定 `50`） |
 | `cursor` | `string` | 任意 | 前ページの `nextCursor` |
 
-戻り値（`AutomationRunListResult`）は `{ runs: AutomationRunSummary[], nextCursor: string | null }` です。次ページがないとき `nextCursor` は `null` になります。
+戻り値（`AutomationRunListResult`）は `{ runs: AutomationRunSummary[], nextCursor: string | null }` です。
 
-### `runs.get` の入力と戻り値
+### `automations.runs.get` の入力と戻り値
 
-入力（`AutomationRunGetInput`）は `{ automation: string, number: number }`（どちらも必須）です。戻り値（`AutomationRunGetResult`）は `{ run: AutomationRun, event: AutomationEvent | null }` で、保持されているイベントがない場合 `event` は `null` になります。`event` のトリガーごとの項目は [トリガーと event](triggers.md) にあります。
+入力（`AutomationRunGetInput`）は `{ automationId: string, runNumber: number }`（どちらも必須）です。戻り値（`AutomationRunGetResult`）は `{ run: AutomationRun, event: AutomationEvent | null }` で、保持されているイベントがない場合 `event` は `null` になります。`event` のトリガーごとの項目は [トリガーと event](triggers.md) にあります。
 
-`AutomationRun` で結果を読む主な項目です。
+`AutomationRun` の主な項目です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `number`・`version` | `number` | 実行番号と、実行の状態・段階・まとめ件数が変わるたびに増える版番号（`runs.stop` の `expectedRunVersion` に渡す） |
+| `number`・`version` | `number` | 実行番号と版番号（`automations.runs.stop` の `expectedRunVersion` に渡す） |
 | `state`・`phase` | `AutomationRunState` / `'trigger' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
 | `finishedAt` | `string \| null` | 終了時刻。終了していなければ `null` |
 | `summary`・`report` | `string \| null` | `done` のときに `run` が返した要約と詳細な報告 |
-| `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped` の理由の種類と説明（`failed` のときもエラーの種類とメッセージが入る） |
-| `trigger` | `{ run: boolean; reason: string } \| null` | `trigger` 関数の判定結果（`run: false` でスキップした理由を確認できる） |
-| `error` | `AutomationRunError \| null` | `failed` のときの詳細（`code`・`message`・`file`・`line`）。失敗以外は `null` |
-| `operations` | `AutomationRunOperation[]` | `context` の各操作の記録（`name`・`outcome`・`result`・`code`・`taskState` など） |
+| `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped` の理由の種類と説明（`failed` 時も入る） |
+| `trigger` | `{ run: boolean; reason: string } \| null` | `trigger` 関数の判定結果 |
+| `error` | `AutomationRunError \| null` | `failed` のときの詳細（`code`・`message`・`file`・`line`） |
+| `operations` | `AutomationRunOperation[]` | 各操作の記録 |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
-
-`runs.list` の各行（`AutomationRunSummary`）には `report`・`operations`・`output` は含まれず、`automationId`・`tasks`・`httpStatus` が含まれます。`operations[].taskState` と `tasks[].state` は保留（`held`）を含む `TaskState | null` で、イベント内のタスク状態は `held` を含まない `TaskBaseState` です。
 
 ### 実行の状態
 
@@ -280,102 +479,74 @@ const { run, event } = await client.automations.runs.get({ automation: 'A1', num
 
 ## 実行を止める
 
-`client.automations.runs.stop(input, options?)` で、待機中（`waiting`）または実行中（`running`）の回を中止します。
+`aw.automations.runs.stop(input, options?)` で、待機中（`waiting`）または実行中（`running`）の自動化の回を中止します。
 
 ```ts
-const { run } = await client.automations.runs.get({ automation: 'A1', number: 1 });
+const { run } = await aw.automations.runs.get({ automationId: 'A1', runNumber: 1 });
 if (run.state === 'waiting' || run.state === 'running') {
-  const stopped = await client.automations.runs.stop({
-    automation: 'A1',
-    number: run.number,
+  const stopped = await aw.automations.runs.stop({
+    automationId: 'A1',
+    runNumber: run.number,
     expectedRunVersion: run.version,
   });
   console.log(stopped.run.state, stopped.run.phase);
 }
 ```
 
-入力（`AutomationRunStopInput`）は `automation: string`、`number: number`、`expectedRunVersion: number` の3つで、すべて必須です。戻り値（`AutomationRunStopResult`）は `{ automation: { id: string; project: string | null }, run: AutomationRun }` です。
-
-実行が実際に動き出す前（`phase` が `run` になる前）に止めた場合、状態は `stopped` ではなく `skipped`（`reasonKind: 'cancelled'`）になります。`run` の実行中に止めた場合は `phase` が `stopping` に変わり、処理が終わると `state` が `stopped` になります。
-
-`expectedRunVersion` には事前に読んだ `run.version` を渡します。サーバー側の `version` が変わっていた場合は `AlpacaworkApiError`（`code: 'conflict'`、`retry: 'reread'`）で拒否されます。最新の `run` を読み直してから判断します。
+入力（`AutomationRunStopInput`）は `automationId`・`runNumber`・`expectedRunVersion` の3つ（すべて必須）です。`expectedRunVersion` には事前に読んだ `run.version` を渡します。サーバー側の `version` が変わっていた場合は `AlpacaworkError`（`code: 'conflict'`）で拒否されます。
 
 ## 失敗したとき
 
-送信前の入力検証で断る場合（`server` や `url` の形式違反、ループバック以外の `http:`、正の整数でない `timeoutMs`、`sendHook` の `key` の形式違反や JSON にできない `data` など）は、項目名を示した標準の `TypeError` を投げます。
-
-呼び出し中の失敗はすべて `AlpacaworkRequestError` のサブクラスとして投げられます。すべての失敗に、次の行動を示す `retry` と、書き込みコマンドの操作 ID である `operationId`（読み取りと `sendHook` では `null`）が付きます。
-
-| クラス | 起きるとき | 主なプロパティ |
-| --- | --- | --- |
-| `AlpacaworkApiError` | サーバーが応答して拒否した（`sendHook` の `408`・`429` を含む） | `status`、`code`、`reason`、`issues`、`detail` |
-| `AlpacaworkConnectionError` | 読み取り、または書き込みを送る前の通信失敗（接続不能・リダイレクトなど） | `kind`（`AlpacaworkConnectionErrorKind`） |
-| `AlpacaworkUnconfirmedWriteError` | 書き込み（`signal`・`runs.stop`・`sendHook`）を送った後に結果が分からなくなった | `retry`（常に `'check'`）、`cause`（最後の試行のエラー） |
-
-`retry` が `check` 以外の失敗では、その呼び出しによる保存は行われていません。
-
-| `retry` | 対処 |
-| --- | --- |
-| `fix` | 入力や設定の誤り、リダイレクト（`redirected`）、リストア後の不整合（`restore_changed`）などで拒否された。原因を直してから呼び直す |
-| `reread` | 対象の状態が変わった（`conflict`）か、同じキーに別の本文が登録済み（`idempotency_conflict`）。最新の状態を読み直して判断する |
-| `later` | 一時的な混雑（`busy`、`sendHook` の `408`・`429`）、接続不能（`unreachable`）や時間切れなどの通信失敗（`redirected` を除く）。時間をおいて同じ内容で呼び直せる |
-| `check` | `AlpacaworkUnconfirmedWriteError` のみで返る。保存されたか未確認のため、`AlpacaworkUnconfirmedWriteError` の対処に従う |
+呼び出し中の失敗は、単一のクラス `AlpacaworkError` として投げられます（`error instanceof AlpacaworkError` で判別します）。`new AlpacaworkClient` の引数（`options`・`server`・`timeoutMs`）や `sendHook` の `input`・`url` の形式不正は `TypeError` になり、各メソッド呼び出し時の引数・`options`・`opId`・`ai` 形式・`sendHook` の `key`・`data` 不正やリダイレクト（HTTP 3xx）は `AlpacaworkError`（`code: 'invalid'`）になります。
 
 ```ts
-import {
-  AlpacaworkApiError,
-  AlpacaworkConnectionError,
-  AlpacaworkUnconfirmedWriteError,
-} from '@alpacakit/alpacawork-sdk';
+class AlpacaworkError extends Error {
+  code: 'invalid' | 'not_found' | 'forbidden' | 'conflict' | 'limit'
+      | 'temporary' | 'unknown_result' | 'timeout' | 'aborted';
+  operation: string;       // 例 'tasks.request'
+  opId: string | null;     // 書く操作の送り直し用 ID（X-Alpacawork-Op-Id）
+  detail: Json | null;     // サーバーの補足情報
+}
+```
+
+| `code` | 意味 | 次にする事 |
+| --- | --- | --- |
+| `invalid` | 引数・形式・URL が合わない | 引数や設定を直す |
+| `not_found` | その ID の対象がない、または見えない | ID を確かめる |
+| `forbidden` | 見えるが、その操作は許されていない | 実行環境や権限を見直す |
+| `conflict` | 今の状態ではできない（問いが既に閉じた、`expectedRunVersion` 不一致、重複キーに別本文など） | 読み直して決め直す |
+| `limit` | 上限に達した | 上限を確認し、時間をおく |
+| `temporary` | 今は使えない（`detail.reason`: `'unreachable'`・`'no_ai'` など） | 時間をおいてやり直す |
+| `unknown_result` | 書く操作を送ったが結果が分からない（送信後の時間切れ・中断・切断を含む） | 同じ `opId` と同じ引数で送り直す（下を参照） |
+| `timeout` | `timeoutMs` が過ぎた | `tasks.wait` なら仕事は継続中。待ち直すか `tasks.stop` |
+| `aborted` | `abortSignal` で中断した | 何もしない（`tasks.wait` なら仕事は継続中） |
+
+```ts
+import { AlpacaworkError } from '@alpacakit/alpacawork-sdk';
 
 try {
-  await client.automations.signal({ automation: 'A1', key: 'build-42', data: { status: 'failed' } });
+  await aw.tasks.request({ taskId, instruction: 'Continue with step 2.' }, { opId });
 } catch (error) {
-  if (error instanceof AlpacaworkUnconfirmedWriteError) {
-    console.error('保存結果が未確認:', error.operationId, error.cause);
-  } else if (error instanceof AlpacaworkApiError) {
-    console.error('サーバー拒否:', error.status, error.code, error.retry, error.issues);
-  } else if (error instanceof AlpacaworkConnectionError) {
-    console.error('通信エラー:', error.kind, error.retry);
+  if (error instanceof AlpacaworkError) {
+    console.error(error.operation, error.code, error.opId, error.detail);
   } else {
     throw error;
   }
 }
 ```
 
-`AlpacaworkUnconfirmedWriteError` が出たときの対処は操作ごとに決まっています。
-
-- `automations.signal`: [送り直しと重複](#送り直しと重複) の条件を満たす間は、同じ `key` と同じ `data` で呼び直せます。それ以外は、先に実行履歴または CLI の `operation get` で結果を確認します。
-  ```sh
-  alpacawork --server https://work.example.ts.net operation get --op-id <operationId>
-  ```
-- `automations.runs.stop`: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。`operation get` でも確認できます。
-- `sendHook`: `operationId` は付かないため `operation get` は使えません。[送り直しと重複](#送り直しと重複) の条件を満たす間は同じ `url`・`key`・`data` で送り直し、それ以外は先に実行履歴（`runs.list` や画面の「履歴」タブ）で結果を確認します。
-
 ### 送り直しと重複
 
-- 1回の呼び出しの中で、送った後に結果が分からなくなった場合のみ、初回を含め最大3回、全体の制限時間（既定 65 秒）の範囲で自動再送します。`retry` が `fix`・`reread`・`later` のエラーは自動再送しません。
-- `automations.signal` と `automations.runs.stop` の自動再送では、呼び出しごとに発行した同じ操作 ID と同じ本文を使うため二重になりません。`sendHook` は渡された `key` と同じ本文で再送します。
-- 呼び出しをまたいで送り直す場合、`automations.signal`（最初の呼び出しで `key` を明示したとき）と `sendHook` は、受付記録が残っている間（対応する回の終了から7日以内、かつリストア前）に同じ `key` と同じ `data` を渡せば二重になりません。受付記録は実行履歴より先に消えることがあるため、リストア後や保持期間を過ぎた後は先に実行履歴を確認します。`automations.runs.stop` は `expectedRunVersion` の照合により二重に中止しません。
-- リストアからの保護は1回の書き込みの中だけで、呼び出しをまたいでは保証しません。
+- **SDK の自動再送**: 書く操作（`tasks.*` の書込み・`automations.signal`・`automations.runs.stop`・`sendHook`）で送信後に応答が途切れるなど結果が確定しなかった場合、SDK は同じ `opId`（`sendHook` は同じ `Idempotency-Key`）のまま `timeoutMs` の範囲内で初回を含め最大 3 回（250 ms・1,000 ms 待機）自動で再送します。それでも確定しない場合に `unknown_result` を投げます。読む操作は自動再送しません。
+- **タスクの書く操作（`tasks.create`・`tasks.request`・`tasks.createAndRequest`・`tasks.answer`・`tasks.comment`・`tasks.stop`）**: 呼び出し前に識別子（1〜256文字の可視 ASCII 文字列。例: UUID）を作って保存し、第2引数の `{ opId }` に渡します。`unknown_result` や `temporary` が出たら、同じ `opId` と同じ引数で送り直せば前の結果が返り、二重に作成・依頼されません。`error.opId` からも送信に使った ID を確認できます（CLI の `alpacawork --server <server> operation get --op-id <opId>` でも確認可能です）。
+- **`automations.signal`・`sendHook`**: 受付記録が残っている間（対応する回の終了から7日以内、かつリストア前）に同じ `key` と同じ `data` で送り直せば前の受付結果が返り（`duplicate: true`）、二重に実行されません。`key` を省略した場合やリストア後・保持期間経過後は、先に `automations.runs.list` で実行履歴を確認します。
+- **`automations.runs.stop`**: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。
 
-## 関数と型の一覧
+## 公開する値と型定義
 
-公開する値（クラスと関数）は `AlpacaworkClient`、`sendHook`、`AlpacaworkRequestError`、`AlpacaworkApiError`、`AlpacaworkConnectionError`、`AlpacaworkUnconfirmedWriteError` です。
-
-| 関数 | 用途 | 入力の型 | 戻り値の型（`Promise` の中身） |
-| --- | --- | --- | --- |
-| `client.automations.list` | 自動化の一覧を取得する | `AutomationListInput`（省略可） | `AutomationListResult` |
-| `client.automations.get` | 自動化の詳細を取得する | `AutomationGetInput` | `AutomationGetResult` |
-| `client.automations.signal` | 外部呼び出しの自動化を呼ぶ | `AutomationSignalInput` | `AutomationSignalResult` |
-| `client.automations.runs.list` | 実行履歴の一覧を取得する | `AutomationRunListInput`（省略可） | `AutomationRunListResult` |
-| `client.automations.runs.get` | 実行の詳細とイベントを取得する | `AutomationRunGetInput` | `AutomationRunGetResult` |
-| `client.automations.runs.stop` | 待機中・実行中の回を止める | `AutomationRunStopInput` | `AutomationRunStopResult` |
-| `sendHook` | 発行済みの受信 URL へ送信する | `SendHookInput` | `SendHookResult` |
-
-すべての入力・出力・イベント・エラーの型定義は、パッケージに含まれる型宣言ファイル（`dist/index.d.ts`）を参照してください。自動化の作成・有効化やタスクの操作はこの SDK には含まれていないため、CLI または MCP を使います。
+公開する値（クラスと関数）は `AlpacaworkClient`、`sendHook`、`AlpacaworkError` の3つです。すべての入力・出力・イベント・エラーの型定義はパッケージの型宣言ファイル（`dist/index.d.ts`）に含まれます。自動化の作成・有効化や、確認待ちタスクの受け入れ・差し戻しは画面または CLI を使います。
 
 ## 対応する環境
 
-- SDK を動かす環境は Node.js 22 以上（`>=22`）、ESM（`import`）専用です（alpacawork 本体のサーバーや CLI が求める Node.js の版とは別です）。CommonJS の `require` は対応の範囲外です。
+- Node.js 22 以上（`>=22`）、ESM（`import`）専用です。CommonJS の `require` は対応の範囲外です。
 - ブラウザからは使えません。alpacawork サーバーは異なる `Origin` からのリクエストを拒否します。

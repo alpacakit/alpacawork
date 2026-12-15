@@ -65,6 +65,7 @@ export function automationCoordinatorInstructions(source: InstructionSource, pro
     '- The prompt comes from an automation, not from the user. Never quote it as the user\'s words, never pass `--quote` or `--from-user`, never write it into "User instructions", and never start a request with user quotes.\n' +
     '- No user is present to answer questions. Write anything you want to ask, clarify, or report (including any refused action or task limit refusal) in your final reply and finish.\n' +
     '- Do not write coordinator memos or snippets.\n' +
+    '- Skip `alpacawork settings get` and `settings set` (both are refused); use the reply language already given in your instructions, or reply in the language of the prompt if none is given.\n' +
     `- The target project is fixed to ${projectId}. Create tasks directly under ${projectId} with \`--parent ${projectId} --no-from-user\`. Your allowed write operations are: creating top-level tasks under ${projectId}, assigning a responsible agent (choose from enabled workspace agents following the project policy), requesting work on tasks directly created by this automation, and commenting on those tasks or the trigger task. All other writes are refused.\n` +
     '- Reference `data` is for you only and is not attached to tasks you create; put any details an owner needs into the request text.\n\n';
   return head + policySection(source, projectId, limit - Buffer.byteLength(head));

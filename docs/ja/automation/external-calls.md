@@ -1,6 +1,6 @@
 # 外部からの実行
 
-CI やスクリプト、ほかのサービスから自動化を実行し、実行履歴を取得する方法です。コマンド例の `A1`・`P1` は、自分の alpacawork にある自動化とプロジェクトの ID に置き換えて使います。プロジェクト ID は `alpacawork task list --kind project` で調べます（[CLI での作成と有効化](README.md#cli-での作成と有効化)）。
+CI やスクリプト、ほかのサービスから自動化を実行し、実行履歴の取得やタスクの操作を行う方法です。コマンド例の `A1`・`P1` は、自分の alpacawork にある自動化とプロジェクトの ID に置き換えて使います。プロジェクト ID は `alpacawork task list --kind project` で調べます（[CLI での作成と有効化](README.md#cli-での作成と有効化)）。
 
 ## 連携方法の一覧
 
@@ -10,14 +10,15 @@ CI やスクリプト、ほかのサービスから自動化を実行し、実�
 | CLI で自動化を実行する | [CLI からの実行](#cli-からの実行)（`automation signal`） |
 | AI ツール（MCP）から呼び出す | [MCP からの実行](#mcp-からの実行) |
 | 外部プロジェクトから SDK を `import` して呼び出す | [SDK（ベータ）](sdk.md)（`@alpacakit/alpacawork-sdk`） |
+| タスクの作成・依頼・待機・回答・状態確認を行う | [SDK（ベータ）](sdk.md)、CLI、または [MCP](#mcp-からの実行) |
 | REST API で呼び出す | HTTP API を直接呼ぶ形の互換性は約束しない。Node.js からは [SDK（ベータ）](sdk.md)、HTTP からの呼び出しには [受信 URL](incoming-webhook.md) を使う |
 | 自分のリポジトリで自動化を作成・登録する | [CLI での作成と有効化](README.md#cli-での作成と有効化) |
 | 自動化から外部へ送信する（送信 Webhook） | [送信 Webhook（外部への送信）](outgoing-webhook.md) |
 | 実行履歴を外部から取得する | [SDK（ベータ）](sdk.md#実行の履歴と結果を読む) または [実行履歴の取得](#実行履歴の取得)（CLI） |
 
-- 外部からの実行と実行履歴の取得は、alpacawork と同じ PC か、[ネットワーク要件とリモート接続手順](#ネットワーク要件とリモート接続手順) を満たす別の PC から利用できます。
-- 自動化の `main.ts` に書く `import type … from 'alpacawork'` は、`automation types` が書き出す型定義を参照するための書き方です。外部プログラムから呼び出す [SDK（`@alpacakit/alpacawork-sdk`）](sdk.md) とは別です。
-- タスクの取得・依頼には、CLI または [MCP](#mcp-からの実行) を使います。
+- 外部からの実行、タスク操作、実行履歴の取得は、alpacawork と同じ PC か、[ネットワーク要件とリモート接続手順](#ネットワーク要件とリモート接続手順) を満たす別の PC から利用できます。
+- 自動化の `main.ts` に書く `import type … from 'alpacawork'` は、`automation types` が書き出す型定義を参照するための書き方です。外部プログラムから呼び出す [SDK（`@alpacakit/alpacawork-sdk`）](sdk.md) とは別ですが、タスク・Run・コーディネーターの共通操作は同じ名前・引数・戻り値です。
+- 自動化の作成・有効化や、確認待ちタスクの受け入れ・差し戻しには、画面または CLI を使います。
 
 ## CI からの実行手順
 

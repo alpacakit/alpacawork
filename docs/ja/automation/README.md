@@ -7,9 +7,9 @@
 詳しい仕様と外部連携の方法は、次の各ページにあります。
 
 - [トリガーと event](triggers.md) — `where` 条件と `event` の仕様
-- [context の操作](context.md) — `context` で利用できる操作、入力・戻り値・エラー仕様
+- [context の操作](context.md) — タスク操作、`agent.run`・`coordinator.run`、記憶フォルダ、送信先、エラー仕様と見本
 - [外部からの実行](external-calls.md) — 連携方法の一覧、CLI・MCP からの実行、リモート接続手順、実行履歴の取得
-- [SDK（ベータ）](sdk.md) — Node.js からの呼び出し、自動化・実行履歴の取得、実行の中止、受信 URL への送信
+- [SDK（ベータ）](sdk.md) — Node.js からのタスク作成・依頼・待機・回答、Run・コーディネーター参照、自動化の実行と履歴確認、受信 URL への送信
 - [受信 Webhook（HTTP 受信 URL）](incoming-webhook.md) — 受信 URL の作成・送信、受付結果、重複防止と HTTP ステータス
 - [送信 Webhook（外部への送信）](outgoing-webhook.md) — 送信先の条件、署名鍵の登録、送信例と署名検証
 
@@ -38,8 +38,8 @@ export const config = {
 } satisfies Config;
 
 /** Record a comment on the task when the owner AI run fails. */
-export const run: RunHandler<typeof config> = async (event, context) => {
-  await context.tasks.comment({
+export const run: RunHandler<typeof config> = async (event, aw) => {
+  await aw.tasks.comment({
     taskId: event.task.id,
     title: 'AI run failed',
     description: `Run ${event.run.id} failed.`,
@@ -58,16 +58,16 @@ export const run: RunHandler<typeof config> = async (event, context) => {
 
 `config.on.event` で選ぶきっかけの種類が「トリガー」、追加の条件で絞り込む関数が `trigger` です。`trigger` と `run` の直前には JSDoc の要約（1〜80字、日本語も可）が必要です。この要約は「概要」タブに表示されます。
 
-`trigger` と `run` は、いずれも `(event, context)` を受け取ります。
+`trigger` と `run` は、いずれも `(event, aw)` を受け取ります。
 
 - `event` は発生したイベントの内容です。項目はトリガーごとに決まっています。
-- `context` はタスクの参照・作成や、登録済みの外部 HTTPS URL（送信先）への送信などを行う操作オブジェクトです。
+- `aw`（第2引数のコンテキスト。型は `TriggerContext`・`RunContext`）は、タスクの作成・依頼・参照、AI の実行（`agent.run`・`coordinator.run`）、記憶フォルダの読み書き、登録済みの外部 HTTPS URL（送信先）への送信などを行う操作オブジェクトです（[context の操作](context.md)）。タスクや Run の操作は外部 SDK（`AlpacaworkClient`）と基本の形が共通です（[違いの一覧](sdk.md#自動化の中contextとの違い)）。
 
 `run` に `RunHandler<typeof config>` を指定すると、`event` がそのトリガーの型に絞り込まれます。`trigger` には `TriggerHandler<typeof config>` を指定します。
 
 ### trigger による絞り込み
 
-`config.on.where` で表現できない条件は `trigger` で判定します。`trigger` 内では読み込み操作と `agent.run` のみ使え、60秒で打ち切られます。
+`config.on.where` で表現できない条件は `trigger` で判定します。`trigger` 内では読み込み操作（`tasks.get`・`tasks.list`・`tasks.wait`・`runs.get`・`coordinator.getContext`・`automation.get`・`destinations.get`）、`agent.run`、記憶フォルダ（`folder.*`）の読み書きが使え、60秒で打ち切られます（`agent.run` の AI 実行枠の空き待ち時間は数えません）。タスクへの書き込み操作・`coordinator.run`・`destinations.send`・`automation.disable` は `run` のみで使えます。
 
 [プログラムの構造](#プログラムの構造) の例に追加し、時間切れ（`timeout`）の場合のみ `run` へ進む例です。`event.run` の項目は [AI の実行](triggers.md#ai-の実行runstate_changed) にあります。
 
@@ -87,7 +87,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | `reason` | `string` | 必須 | 履歴に表示する1行の理由（300字まで） |
 | `data` | [`Json`](#json) | `null` | `run` へ渡す JSON 値 |
 
-`data` は `run` 内で `context.triggerData` として参照できます。
+`data` は `run` 内で `aw.triggerData` として参照できます。
 
 #### Json
 
@@ -107,7 +107,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | --- | --- | --- |
 | `on` | 必須 | トリガーと絞り込み条件 |
 | `limits` | 必須 | 回数・間隔・時間の上限 |
-| `uses` | 任意 | 使う AI と送信先の名前 |
+| `uses` | 任意 | 使う AI・コーディネーター・送信先の宣言 |
 | `timezone` | 任意 | 時刻と「1日」の区切りに使うタイムゾーン |
 
 `on` の仕様は [トリガーと event](triggers.md) にあります。`timezone` を省略すると、alpacawork を動かしている PC のタイムゾーンが使われます。
@@ -118,25 +118,29 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | --- | --- | --- |
 | `perDay` | 必須 | 1日の実行回数の上限（1〜200） |
 | `cooldownMinutes` | `0` | 次の実行まで空ける間隔（分） |
-| `waitForPrevious` | `true` | 前の回が依頼したタスクが未着手・作業中・エラー・保留の間、次の回の実行を見合わせるか |
+| `waitForPrevious` | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、および `coordinator.run` の AI が依頼したタスクを含む）が未着手・作業中・エラー・保留の間、次の回の実行を見合わせるか |
 | `until` | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
 | `timeoutMinutes` | `10` | `run` の実行時間の上限（1〜60分） |
-| `aiCallsPerDay` | `20` | 1日に `agent.run` を呼べる回数 |
-| `tasksPerRun` | `0` | 1回に作成できるタスク数（0〜5） |
+| `aiCallsPerDay` | `20` | 1日に `agent.run` と `coordinator.run` を呼べる回数（1〜200） |
+| `tasksPerRun` | `0` | 1回に作成・依頼できるタスク数（0〜5）。タスクごとに1件と数え、新規作成して依頼しても既存タスクへ依頼しても1件。`coordinator.run` で AI が作成・依頼した分も含む |
 
-`waitForPrevious` が `true` の場合、前の回が依頼したタスクが未着手・作業中・エラーなどの間は、次の回は実行されません。この待機中および `cooldownMinutes` の間隔中に発生したイベントはスキップされます。ただし外部呼び出しは、待機中に受け付けた分を、実行可能になった時点で1回にまとめます。1日の上限に達している場合は、外部呼び出しもスキップされます。
+前の仕事と関係なく毎回処理する自動化や、コード自身で既存タスクの状態を確認して分岐する自動化では `waitForPrevious: false` を指定します。待機中および `cooldownMinutes` の間隔中に発生したイベントはスキップされます。ただし外部呼び出しは、待機中に受け付けた分を、実行可能になった時点で1回にまとめます。1日の上限に達している場合は、外部呼び出しもスキップされます。
+
+既存タスクへ `tasks.request` で依頼するだけの自動化や、`coordinator.run` でタスクを作らせる自動化でも、`limits.tasksPerRun` に 1 以上を指定します（既定が `0` のため）。
 
 `uses` の項目です。
 
 | 項目 | 説明 |
 | --- | --- |
-| `ai` | 名前と、その名前で使う AI の設定 |
+| `ai` | 名前と、その名前で使う AI の設定 `{ agent, model, effort }`（設定画面で有効なエージェントを指定。エージェント既定を使う `model`・`effort` は省略せず `null` を指定） |
+| `coordinator` | `true` を指定すると `coordinator.getContext` と `coordinator.run` を使える（有効化前の確認画面に表示される） |
 | `destinations` | 使う送信先の名前の一覧 |
 
-`agent.run` と `tasks.create` では、`uses.ai` に定義した名前で AI を指定します（`agent.run` では省略すると既定の AI を使います）。
+`agent.run`・`coordinator.run`・`tasks.request`・`tasks.createAndRequest` の `ai` には、`uses.ai` に定義した名前を指定します（`ai` を省略すると設定画面の並びが使われます）。
 
 ```ts
 uses: {
+  coordinator: true,
   ai: { investigator: { agent: 'claude', model: 'sonnet', effort: 'high' } },
   destinations: ['slack'],
 },
@@ -148,7 +152,7 @@ uses: {
 2. 自動化を開き、「コード」タブでプログラムを確認します。「概要」タブには、保存時にコードの危険性や説明とのずれを自動で検査する「AI レビュー」が表示されます。
 3. 送信先を使う自動化では、「概要」タブの「設定する」から URL と認証ヘッダーを登録します。送信先はプロジェクトごとに共有されます。Slack は Incoming Webhook の URL を登録し、本文は `{ text: ... }` で送信します。
 4. 「テスト実行」ボタンを押します。すぐには実行されず、定期実行はプレビューが表示され、定期実行以外は対象イベントを選ぶとプレビューが表示されます。
-5. 「条件」と「実行予定の処理」を確認します。プレビューで `context` の操作を呼び出しても、実際のタスク作成・コメント記録・送信は行われません。
+5. 「条件」と「実行予定の処理」を確認します。プレビューでタスクの作成・依頼・コメント・停止、`coordinator.run`、`destinations.send`、`automation.disable` を呼び出しても、実際の変更や送信は行われません。記憶フォルダへの書き込み（`folder.put`・`folder.edit`）も、そのプレビューの中だけに見え、実際のファイルは変わりません。
 6. 「実行する」を押すと、テストとして1回だけ実際に実行されます。送信処理まで進むと、送信先へ実際に送信を試みます。結果は「履歴」タブに「テスト」として記録されます。
 7. 結果に問題がなければ「有効にする」を押します。
 
@@ -162,12 +166,16 @@ uses: {
 
 | | プレビュー | テスト（「実行する」の後） |
 | --- | --- | --- |
-| `context` による実際のタスク作成・コメント記録・送信 | 行わない | 行う |
-| `agent.run`・`destinations.get` | 実行する | 実行する |
-| `context.preview` | `true` | `false` |
+| タスクの作成・依頼・コメント・停止、`destinations.send`、`automation.disable` | 行わない（仮の ID と `preview: true` を返す） | 行う |
+| 記憶フォルダへの書き込み（`folder.put`・`folder.edit`） | 実際の記憶は変えず、同じプレビュー内の `folder.get`・`folder.list` にだけ反映する | 実際に保存する |
+| `coordinator.run` | AI を動かさず仮の結果を返す（実行予定の処理に `prompt`・`data` などの入力内容が出る） | 実行する |
+| `agent.run`・読み込み操作・`destinations.get` | 実行する | 実行する |
+| `aw.preview` | `true` | `false` |
 | 1日の上限（`perDay`） | 数えない | 数えない |
 
-- プレビューでは、`context` の作成・コメント・送信は副作用を起こさず、戻り値の `preview` が `true` になります。
+- プレビューでは、タスクの作成・依頼は仮の ID（`preview-1`・`preview-run-1`）と `preview: true` を返します。仮の ID への `tasks.get`・`tasks.wait` はすぐ返り、`runs.get` は仮の Run を返します。待った結果を使う自動化は `if (aw.preview) return { summary: ... }` で待つ前に終えます。
+- プレビュー中の読み込み操作は、プレビューを実行した呼び手が直接読める範囲に制限されます（範囲外は `forbidden`）。
+- `coordinator.run` はプレビューでも、設定や引数の誤り・上限不足（`forbidden`・`invalid`・`not_found`・`limit`）はエラーになります。
 - `agent.run` はプレビューでも費用が発生し、プレビュー用の1日上限があります。
 - プログラムが `fetch` などで直接行う通信や書き込みは、その処理まで進めばプレビューでも実際に実行されます。画面では、こうしたコードを検出するとプレビューを行わず、CLI でのプレビューを案内します。
 
