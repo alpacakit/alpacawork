@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { get as getHttp } from 'node:http';
 import { get as getHttps } from 'node:https';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
-import { installationPath } from '../../backend/src/installation/store.ts';
+import { installationPath } from '@alpacawork/core/installation-path';
 
 export { installationPath };
 

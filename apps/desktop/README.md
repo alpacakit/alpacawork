@@ -11,6 +11,8 @@ pnpm --filter @alpacawork/desktop start
 pnpm --filter @alpacawork/desktop test
 ```
 
+If Linux development startup reports a `chrome-sandbox` ownership error, use `pnpm --filter @alpacawork/desktop start --no-sandbox` with an isolated profile and a synthetic server for local testing.
+
 Run `pnpm --filter @alpacawork/desktop package` to build for the current OS. Packages go to `apps/desktop/dist-packages/`. Use the Linux x64 `.deb` to install the Chromium sandbox support and desktop launcher. On Apple silicon the ZIP contains `alpacawork.app` with a local ad-hoc signature.
 
 The **Build desktop packages** workflow builds both as downloadable artifacts. Add the `build-desktop` label to a pull request from this repository to build its head commit. Once the workflow is on the default branch, you can also run it from the Actions tab.

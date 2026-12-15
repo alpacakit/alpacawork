@@ -46,6 +46,26 @@ data=${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node
 node=$data/$archive
 package=${ALPACAWORK_DESKTOP_PACKAGE:-alpacawork}
 
+# Setup can publish the record before it finishes. Its approved Node identifies
+# whose setup can be resumed, even before our completion checkpoint is written.
+leave_existing_installation() {
+    if [ ! -e "$config" ] && [ ! -L "$config" ]; then
+        return 0
+    fi
+    if [ -f "$config" ] && [ -f "$node/.package" ] && [ -x "$node/bin/node" ] &&
+        "$node/bin/node" -e '
+            const { readFileSync, realpathSync } = require("node:fs");
+            const [record, executable] = process.argv.slice(1);
+            const { nodeExecutable } = JSON.parse(readFileSync(record, "utf8"));
+            process.exitCode = nodeExecutable === realpathSync(executable) ? 0 : 1;
+        ' "$config" "$node/bin/node" 3>&-; then
+        return 0
+    fi
+    printf '%s\n' 'Waiting for an existing alpacawork installation.'
+    exit 0
+}
+
+leave_existing_installation
 printf '\nInstaller started: %s\nNode %s (%s) in %s\n' "$(date)" "$version" "$platform" "$node"
 mkdir -p "$data"
 # A cancelled download can leave staging behind. Publish only a verified extraction.
@@ -84,6 +104,7 @@ if [ ! -x "$node/bin/node" ]; then
 fi
 
 if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :)" != "$package" ]; then
+    leave_existing_installation
     step install
     check_space "$node"
     rm -f -- "$node/.setup-complete"
@@ -93,6 +114,7 @@ if [ ! -x "$node/bin/alpacawork" ] || [ "$(cat "$node/.package" 2>/dev/null || :
 fi
 
 # Setup can publish installation.json before it finishes. Keep its success checkpoint separately.
+leave_existing_installation
 if [ ! -s "$config" ] || [ "$(cat "$node/.setup-complete" 2>/dev/null || :)" != "$config" ]; then
     step setup
     # Keep any output from shell startup files in the log. Only the final PATH is captured.

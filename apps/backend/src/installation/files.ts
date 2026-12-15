@@ -1,12 +1,8 @@
 /** Product path validation, independent of filesystem traversal. */
 import { Problem, PROBLEM_CODE, platform } from '@alpacawork/core';
+import { absolutePath } from '@alpacawork/core/installation-path';
 
-export function absolutePath(value: string): string {
-  if (!platform.paths.isValidAbsolute(value))
-    throw new Problem(PROBLEM_CODE.invalidInput, `Expected an absolute non-root path: ${value}`, undefined,
-      { reason: { kind: 'installation_path_invalid', path: value } });
-  return value;
-}
+export { absolutePath };
 
 /** A product directory may not take over HOME or an ancestor merely because its path was supplied. */
 export function assertProductDirectory(path: string, home: string): void {

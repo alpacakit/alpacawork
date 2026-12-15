@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { PUBLIC_HOST_PATTERN } from '@alpacawork/contract/inputs';
-import { userConfigDirectory } from '@alpacawork/cli-kit';
 import { faultReason, hasCode, platform, Problem, PROBLEM_CODE, tryLock } from '@alpacawork/core';
 import { readControlWorkspaceIdentity } from '@alpacawork/db';
 import { absolutePath, assertProductDirectory } from './files.js';
@@ -45,9 +44,7 @@ const installationSchema = z.object({
 export type Installation = z.infer<typeof installationSchema>;
 export type InstallationFacts = Pick<Installation, 'home' | 'owner' | 'nodeExecutable' | 'releases'>;
 
-export function installationPath(env: Readonly<Record<string, string | undefined>>): string {
-  return absolutePath(join(userConfigDirectory(env), 'installation.json'));
-}
+export { installationPath } from '@alpacawork/core/installation-path';
 const RECORD_REPAIR = 'Stop serve before changing it; see skills/alpacawork/references/troubleshoot.md#installation-record';
 function parse(data: Buffer): Installation {
   try {
