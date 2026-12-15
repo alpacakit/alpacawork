@@ -8,13 +8,16 @@ import { accessHelp } from '@alpacawork/contract/access-help';
 import {
   automationProgramPreviewSchema, automationProgramRunReceiptSchema,
   automationProgramRunViewSchema, automationProgramSaveResultSchema,
-  automationProgramViewResultSchema, type AutomationConfig,
+  automationProgramViewResultSchema, automationTrialPreviewSchema, type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
 import { decide, type Caller, type TaskFacts } from '@alpacawork/contract/command-access';
-import { isAutomationRun } from '@alpacawork/contract/run';
+import { isAutomationRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
-import { RunStore } from '@alpacawork/runs';
+import { AUTOMATION_QUEUE_WAIT_MAX_MS, RunStore } from '@alpacawork/runs';
+import {
+  AiWaitTracker, executeAutomationAiCandidates, RunSlotGate,
+} from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
@@ -220,12 +223,14 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
         }),
       });
 
+      const afterCoord = await context.tasks.create({ title: 'After coordinator code task' });
       const createdByThis = await context.tasks.list({ createdByThis: true });
       const agentRunRead = await context.runs.get({ runId: agentRes.runId });
       const coordRunRead = await context.runs.get({ runId: coord1.runId });
 
       writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({
         preExistingTaskId: preExisting.taskId,
+        afterCoordTaskId: afterCoord.taskId,
         existingTaskState: existingTaskDetail.task.state,
         agentRes,
         coord1,
@@ -332,16 +337,18 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
     assert.equal('data' in opInput, false, `coordinator.run must not persist data in operation data: ${JSON.stringify(opInput)}`);
   }
 
-  // Verify run list details include tasks created/requested by coordinator.run AI Runs.
+  // Verify run list details include both code-created and AI-created tasks in chronological order.
   const listedRuns = await f.get('automation/run/list', { automation: automationId }) as {
     runs: Array<{ number: number; tasks: Array<{ id: string; title: string }> }>;
   };
   const listedRun = listedRuns.runs.find(r => r.number === runNumber);
   assert.ok(listedRun, `Expected run #${runNumber} in automation/run/list`);
   const listedTaskIds = listedRun.tasks.map(task => task.id);
-  assert.ok(listedTaskIds.includes(newTaskId), `Expected AI-created ${newTaskId} in run list tasks: ${JSON.stringify(listedRun.tasks)}`);
-  assert.ok(listedTaskIds.includes(reviewedTaskId), `Expected AI-created ${reviewedTaskId} in run list tasks: ${JSON.stringify(listedRun.tasks)}`);
-  assert.ok(listedTaskIds.includes(out.preExistingTaskId), `Expected AI-requested ${out.preExistingTaskId} in run list tasks: ${JSON.stringify(listedRun.tasks)}`);
+  assert.deepEqual(
+    listedTaskIds,
+    [out.preExistingTaskId, newTaskId, reviewedTaskId, out.afterCoordTaskId],
+    `Expected chronological order across code and coordinator tasks: ${JSON.stringify(listedRun.tasks)}`,
+  );
 
   // Verify pre-enable review Run and other-project automation Run return not_found via runs.get.
   const reviewRunId = f.store(runs => {
@@ -607,8 +614,12 @@ test('tasksPerRun is shared with code SDK writes, counts refusedByLimit, pre-che
     assert.equal(steps.assign2.status, 200);
     assert.equal(steps.request2.status, 200);
     assert.equal(steps.over1.status, 409, JSON.stringify(steps.over1));
+    assert.deepEqual(steps.over1.body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
+    assert.deepEqual(steps.over1.body.error.detail, { limit: 2 });
     assert.equal(steps.over1Replay.status, 409, JSON.stringify(steps.over1Replay));
+    assert.deepEqual(steps.over1Replay.body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
     assert.equal(steps.over2.status, 409, JSON.stringify(steps.over2));
+    assert.deepEqual(steps.over2.body.error.reason, { kind: 'automation_tasks_per_run_limit', limit: 2 });
 
     assert.equal(out.coord.refusedByLimit, 2, `over1=${JSON.stringify(steps.over1)} over1Replay=${JSON.stringify(steps.over1Replay)} over2=${JSON.stringify(steps.over2)}`);
     assert.deepEqual(out.coord.taskIds, [steps.create2.body.task.id]);
@@ -809,6 +820,8 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   });
   const preview = automationProgramPreviewSchema.parse(rawPreview.preview);
   assert.equal(preview.outcome.state, 'done', JSON.stringify(preview));
+  assert.equal(preview.operations[0]?.name, 'coordinator.run');
+  assert.deepEqual(preview.operations[0]?.input, { ai: 'fast', prompt: 'Plan something', data: { k: 1 } });
   const out = JSON.parse(readFileSync(resultFile, 'utf8'));
   assert.deepEqual(out.previewCall, {
     reply: '(preview) The coordinator was not run.',
@@ -827,6 +840,37 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   assert.equal(out.badAi, 'forbidden');
   assert.equal(out.badProject, 'forbidden');
   assert.equal(out.overLimit, 'limit');
+
+  // 1b. Trial preview populates intents[].input.instruction from coordinator.run prompt.
+  const trialCreated = automationProgramSaveResultSchema.parse(await f.post('automation/new', {
+    under: f.project,
+    name: 'Coordinator trial preview',
+    files: [{
+      path: 'main.ts',
+      source: `
+        export const config = ${JSON.stringify({
+          on: scheduled,
+          limits: { perDay: 5, tasksPerRun: 1, aiCallsPerDay: 5 },
+          uses: { coordinator: true, ai: { fast: { agent: 'claude', model: 'haiku', effort: 'low' } } },
+        })};
+        /** Trigger coordinator.run during trial preview. */
+        export async function run(_event, context) {
+          await context.coordinator.run({ prompt: 'Trial coordinator plan', data: { k: 2 }, ai: 'fast' });
+          return { summary: 'Trial preview done' };
+        }
+      `,
+    }],
+  }));
+  const rawTrialPreview = await f.post('automation/preview', {
+    trial: true,
+    automation: trialCreated.automation.id,
+    version: trialCreated.automation.latest.digest,
+    syntheticEvent: f.scheduleEvent('trial-preview-1'),
+  });
+  const trialPreview = automationTrialPreviewSchema.parse(rawTrialPreview.preview);
+  assert.equal(trialPreview.outcome.state, 'done', JSON.stringify(trialPreview));
+  assert.equal(trialPreview.intents[0]?.name, 'coordinator.run');
+  assert.equal(trialPreview.intents[0]?.input.instruction, 'Trial coordinator plan');
 
   // 2. Without uses.coordinator -> forbidden; in trigger phase -> forbidden; global missing projectId -> invalid
   const guardFile = join(f.root, 'guard-result.json');
@@ -932,4 +976,74 @@ test('dependency.write on a failed user-requested task stays restricted to user,
   });
   assert.ok(writeDecision instanceof Problem);
   assert.equal(writeDecision.code, 'forbidden');
+});
+
+test('executeAutomationAiCandidates caps cumulative queue wait across fallback candidates at 60 s without sleeping', async () => {
+  const seenMaxQueueWaitMs: Array<number | undefined> = [];
+  const fakeLaunch = { kind: 'agent' as const, command: 'claude', args: [], values: { model: 'haiku', effort: 'low' } };
+  const candidates = [
+    { agent: 'claude', model: 'haiku', launch: fakeLaunch },
+    { agent: 'codex', model: 'gpt-6.1', launch: fakeLaunch },
+    { agent: 'claude', model: 'sonnet', launch: fakeLaunch },
+  ];
+  const waits = [35_000, AUTOMATION_QUEUE_WAIT_MAX_MS - 35_000, 1_000];
+  let attempt = 0;
+
+  const { resolved, refusal } = await executeAutomationAiCandidates<string>({
+    root: '/unused-for-unit-test',
+    operation: 'coordinator.run',
+    label: 'coordinator AI run',
+    candidates,
+    promptText: 'Plan work',
+    buildMeta: deadlineAt => ({
+      automationId: 'A1',
+      runNumber: 1,
+      previewId: null,
+      operationId: 'op-queue-cap',
+      kind: 'coordinator',
+      projectId: 'P1',
+      deadlineAt,
+      awaitReview: false,
+      triggerTaskId: null,
+    }),
+    gate: new RunSlotGate(1),
+    waitTracker: new AiWaitTracker(),
+    clock: undefined,
+    signal: new AbortController().signal,
+    startedAt: Date.now(),
+    phaseMarginMs: 5_000,
+    detailFor: (runId, attemptedRunIds) => ({ runId, attempted: [...attemptedRunIds] }),
+    onSucceeded: () => ({ resolved: 'unexpected' }),
+    onCandidateFailed: (_outcome, hasNext) => (hasNext ? 'fallback' : null),
+    runAttempt: async (_root, req) => {
+      const idx = attempt++;
+      seenMaxQueueWaitMs.push(req.maxQueueWaitMs);
+      const runId = `R${idx + 1}`;
+      req.onStarted?.(runId, true);
+      const ended = {
+        id: runId,
+        role: 'automation',
+        agent: req.agent,
+        launch: req.launch,
+        state: 'failed',
+        reason: 'limit',
+        availability: { kind: 'limit', until: new Date(Date.now() + 60_000).toISOString() },
+      } as unknown as RuntimeRunRecord;
+      return {
+        runId,
+        status: 'failed',
+        startedRunning: true,
+        queueWaitMs: waits[idx]!,
+        ended,
+        text: null,
+      };
+    },
+  });
+
+  assert.equal(resolved, null);
+  assert.deepEqual(seenMaxQueueWaitMs, [AUTOMATION_QUEUE_WAIT_MAX_MS, AUTOMATION_QUEUE_WAIT_MAX_MS - 35_000]);
+  assert.ok(refusal, 'Expected timeout refusal once cumulative queue wait hits 60 s');
+  assert.equal(refusal.code, 'timeout');
+  assert.equal(refusal.message, 'Timed out waiting for an automation AI slot');
+  assert.deepEqual(refusal.detail, { runId: 'R2', attempted: ['R1', 'R2'] });
 });

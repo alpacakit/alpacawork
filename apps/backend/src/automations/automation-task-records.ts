@@ -1,14 +1,9 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { Problem } from '@alpacawork/core';
+import { PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
+import { CommittedRefusal, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { bundleVersion } from './bundle-store.js';
-
-/**
- * Problem whose database side-effect (such as recording a `tasksPerRun` refusal) has already been written inside the
- * active HTTP write transaction and must be committed alongside the refusal receipt rather than rolled back.
- */
-export class CommittedRefusal extends Problem {}
 
 /**
  * Predicate matching ordinal-0 creation log entries written by an automation run, aligned with the baseline partial
@@ -66,26 +61,26 @@ export function automationRunRequestedTaskIds(db: DatabaseSync, automationId: st
   return new Set(rows.map(row => String(row.task_id)));
 }
 
-/** Distinct task IDs created or requested by one `coordinator.run` call across its Run attempt(s). */
+/** Distinct task IDs created or requested by one `coordinator.run` call across its Run attempt(s), in chronological order. */
 export function coordinatorCallTaskIds(db: DatabaseSync, runIds: readonly string[]): string[] {
   if (!runIds.length) return [];
   const placeholders = runIds.map(() => '?').join(',');
   const rows = db.prepare(`SELECT task_id FROM (
-    SELECT t.external_id AS task_id, min(l.rowid) AS ord
+    SELECT t.external_id AS task_id, min(l.at) AS first_at
     FROM task_log l JOIN tasks t ON t.id = l.task_id
     WHERE l.ordinal = 0 AND json_extract(l.entry, '$.actor.kind') = 'automation'
       AND json_extract(l.entry, '$.actor.runId') IS NOT NULL
       AND json_extract(l.entry, '$.actor.runId') IN (${placeholders})
     GROUP BY t.external_id
     UNION ALL
-    SELECT q.task_id, min(q.rowid) AS ord
+    SELECT q.task_id, min(q.submitted_at) AS first_at
     FROM requests q
     WHERE q.task_id IS NOT NULL
       AND json_extract(q.author, '$.kind') = 'automation'
       AND json_extract(q.author, '$.runId') IS NOT NULL
       AND json_extract(q.author, '$.runId') IN (${placeholders})
     GROUP BY q.task_id
-  ) GROUP BY task_id ORDER BY min(ord), task_id`).all(...runIds, ...runIds);
+  ) GROUP BY task_id ORDER BY min(first_at), task_id`).all(...runIds, ...runIds);
   return rows.map(row => String(row.task_id));
 }
 
@@ -115,7 +110,7 @@ export type AutomationRunListTaskRow = {
 
 /**
  * Single authoritative task list for a page of automation runs, covering tasks created or requested by both
- * code SDK calls and `coordinator.run` AI Runs via the partial covering indexes.
+ * code SDK calls and `coordinator.run` AI Runs in chronological order via the partial indexes.
  */
 export function automationRunListTasks(
   db: DatabaseSync,
@@ -126,14 +121,14 @@ export function automationRunListTasks(
   return db.prepare(`WITH page(automation_uuid, number) AS (
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)
     ),
-    refs(automation_uuid, run_number, task_id, ord) AS (
-      SELECT p.automation_uuid, p.number, t.external_id, l.rowid
+    refs(automation_uuid, run_number, task_id, at) AS (
+      SELECT p.automation_uuid, p.number, t.external_id, l.at
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN task_log l ON ${taskOriginForRun('+a.external_id', '+p.number')}
       JOIN tasks t ON t.id = l.task_id
       UNION ALL
-      SELECT p.automation_uuid, p.number, q.task_id, q.rowid
+      SELECT p.automation_uuid, p.number, q.task_id, q.submitted_at
       FROM page p
       CROSS JOIN automations a ON a.id = p.automation_uuid
       CROSS JOIN requests q ON ${taskRequestForRun('q', '+a.external_id', '+p.number')}
@@ -141,12 +136,12 @@ export function automationRunListTasks(
     SELECT r.automation_uuid AS automation_id, r.run_number, r.task_id,
       t.title, ${withState ? 't.base_state, t.hold' : 'NULL AS base_state, NULL AS hold'}
     FROM (
-      SELECT automation_uuid, run_number, task_id, min(ord) AS ord
+      SELECT automation_uuid, run_number, task_id, min(at) AS first_at
       FROM refs
       GROUP BY automation_uuid, run_number, task_id
     ) r
     LEFT JOIN tasks t ON t.external_id = r.task_id AND t.lifecycle <> 'deleted'
-    ORDER BY r.automation_uuid, r.run_number, r.ord, r.task_id`).all(JSON.stringify(page)) as AutomationRunListTaskRow[];
+    ORDER BY r.automation_uuid, r.run_number, r.first_at, r.task_id`).all(JSON.stringify(page)) as AutomationRunListTaskRow[];
 }
 
 /**
@@ -190,7 +185,7 @@ export function readCoordinatorLimitRefusals(db: DatabaseSync, operationId: stri
 }
 
 /** Reads the canonical automation origin and `tasksPerRun` limit for a running `automation_coordinator_run`. */
-export function readCoordinatorRunContext(
+function readCoordinatorRunContext(
   db: DatabaseSync,
   caller: { automationUuid: string; automationId: string; revision: number; runNumber: number },
 ): { origin: AutomationOrigin; tasksPerRun: number } {
@@ -209,4 +204,41 @@ export function readCoordinatorRunContext(
     ...(String(row.mode) === 'trial' ? { trial: true as const } : {}),
   };
   return { origin, tasksPerRun: version.config.limits.tasksPerRun ?? 0 };
+}
+
+/**
+ * Single authoritative write wrapper for `coordinator.run` CLI operations subject to `limits.tasksPerRun`.
+ * Runs optional pre-budget validation inside the control transaction, checks remaining budget, and when exceeded
+ * commits the refusal counter increment and throws `CommittedRefusal` with the typed `automation_tasks_per_run_limit` reason.
+ */
+export function withCoordinatorTaskBudget<T>(
+  root: string,
+  caller: { automationUuid: string; automationId: string; revision: number; runNumber: number; operationId: string },
+  options: {
+    existingTaskId?: string;
+    additionalCount?: number;
+    task?: string;
+    beforeBudget?: (tx: ControlTx, db: DatabaseSync) => void;
+  },
+  work: (tx: ControlTx, db: DatabaseSync, context: { origin: AutomationOrigin; tasksPerRun: number }) => T,
+): T {
+  const outcome = withControlWrite(root, (tx, db) => {
+    options.beforeBudget?.(tx, db);
+    const context = readCoordinatorRunContext(db, caller);
+    const touched = automationRunTouchedTaskIds(db, caller.automationId, caller.runNumber);
+    if (!hasAutomationTaskBudget(touched, context.tasksPerRun, options)) {
+      recordCoordinatorLimitRefusal(db, caller);
+      return { refused: true as const, limit: context.tasksPerRun };
+    }
+    return { refused: false as const, value: work(tx, db, context) };
+  });
+  if (outcome.refused) {
+    throw new CommittedRefusal(
+      PROBLEM_CODE.conflict,
+      'Automation run reached its task limit (tasksPerRun)',
+      { limit: outcome.limit, ...(options.task !== undefined ? { task: options.task } : {}) },
+      { reason: { kind: 'automation_tasks_per_run_limit', limit: outcome.limit } },
+    );
+  }
+  return outcome.value;
 }

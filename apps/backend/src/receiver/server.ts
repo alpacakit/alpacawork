@@ -5,7 +5,7 @@ import { commandUpload, deliverableFileResponse } from './deliverable-transport.
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
-import { CommittedRefusal } from '../automations/automation-task-records.js';
+import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
 import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
 import { BundleReviews } from '../automations/bundle-review.js';

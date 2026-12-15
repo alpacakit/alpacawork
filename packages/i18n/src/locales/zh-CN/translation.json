@@ -574,6 +574,7 @@
       "workspace_selection_changed": "所选的工作区在初始化前发生了变化",
       "write_requires_operation_id": "此写入需要操作 ID",
       "automation_builtin_delete": "内置自动化无法删除，可以关闭。",
+      "automation_tasks_per_run_limit": "此次自动化运行已达到任务数量上限（{{limit}}）。",
       "automation_builtin_ai_unavailable": "评估指示需要 Claude，并且需要配置处理任务的 AI。"
     },
     "retry": {

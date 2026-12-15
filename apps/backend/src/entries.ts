@@ -2,13 +2,7 @@ import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
-import {
-  automationRunTouchedTaskIds,
-  CommittedRefusal,
-  hasAutomationTaskBudget,
-  readCoordinatorRunContext,
-  recordCoordinatorLimitRefusal,
-} from './automations/automation-task-records.js';
+import { withCoordinatorTaskBudget } from './automations/automation-task-records.js';
 import { bundleCommands, operateProblem } from './automations/bundle-commands.js';
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
 import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
@@ -746,25 +740,13 @@ export const taskCommands = {
       const drafts = input.plan ?? [{ title: input.title!, values: input.values, analysisSubject: input.analysisSubject }];
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
       if (caller.kind === 'automation_coordinator_run') {
-        const created = withControlWrite(root, (tx, db) => {
-          const { origin, tasksPerRun } = readCoordinatorRunContext(db, caller);
-          const touched = automationRunTouchedTaskIds(db, caller.automationId, caller.runNumber);
-          if (!hasAutomationTaskBudget(touched, tasksPerRun, { additionalCount: drafts.length })) {
-            recordCoordinatorLimitRefusal(db, caller);
-            return { limitRefused: true as const, limit: tasksPerRun };
-          }
-          const result = new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
+        const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
+          new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
             kind: input.kind, color: input.color, parentId,
             userRequested: caller.awaitReview, tasks: drafts,
             expectedParentHash: input.expectedParentHash,
-          }, origin);
-          return { limitRefused: false as const, tasks: result.tasks };
-        });
-        if (created.limitRefused) {
-          throw new CommittedRefusal(PROBLEM_CODE.conflict, 'Automation run reached its task limit (tasksPerRun)',
-            { reason: 'tasks_per_run_limit', limit: created.limit });
-        }
-        return input.plan !== undefined ? { tasks: created.tasks } : { task: created.tasks[0]! };
+          }, origin).tasks);
+        return input.plan !== undefined ? { tasks } : { task: tasks[0]! };
       }
       const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, parentId,
         userRequested: input.fromUser ?? null, tasks: drafts,

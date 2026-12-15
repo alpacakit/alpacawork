@@ -417,14 +417,12 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
     )
     SELECT o.automation_id,o.run_number,o.name,o.code,o.requested_task_id AS task_id,
-      coalesce(CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN json_extract(d.data,'$.input.title') END, t.title) AS title,
-      CASE WHEN o.name IN ('destinations.send','destinations.get') THEN json_extract(d.data,'$.result.status') END AS status,
-      ${forView === 'overview' ? "CASE WHEN o.code='ai_unavailable' THEN d.data -> '$.input.ai' END AS ai_alias," : ''}
-      ${forView === 'history' ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
+      CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN json_extract(d.data,'$.input.title') END AS fallback_title,
+      CASE WHEN o.name IN ('destinations.send','destinations.get') THEN json_extract(d.data,'$.result.status') END AS status
+      ${forView === 'overview' ? ",CASE WHEN o.code='ai_unavailable' THEN d.data -> '$.input.ai' END AS ai_alias" : ''}
     FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
     LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    LEFT JOIN tasks t ON o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'
-    WHERE (o.name IN ('tasks.create','tasks.createAndRequest','tasks.request') AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
+    WHERE (o.name IN ('tasks.create','tasks.createAndRequest') AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
       (o.outcome='failed' AND (o.name IN ('destinations.send','destinations.get')
         ${forView === 'overview' ? "OR (o.name IN ('agent.run','coordinator.run','tasks.create','tasks.createAndRequest','tasks.request') AND o.code='ai_unavailable')" : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
@@ -432,14 +430,9 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
-    if ((row.name === 'tasks.create' || row.name === 'tasks.createAndRequest' || row.name === 'tasks.request') && row.task_id !== null) {
-      const id = String(row.task_id);
-      const title = text(row.title);
-      if (title) fallbackTitles.set(`${key}\0${id}`, title);
-      if (!item.tasks.some(existing => existing.id === id)) {
-        item.tasks.push({ id, title: title ?? '', state: row.base_state === null ? null
-          : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
-      }
+    if ((row.name === 'tasks.create' || row.name === 'tasks.createAndRequest') && row.task_id !== null) {
+      const title = text(row.fallback_title);
+      if (title) fallbackTitles.set(`${key}\0${String(row.task_id)}`, title);
     } else if (row.name === 'destinations.send' || row.name === 'destinations.get') {
       item.destinationFailed = true;
       item.httpStatus = typeof row.status === 'number' ? row.status : null;
@@ -453,14 +446,12 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
   for (const row of automationRunListTasks(db, page, forView === 'history')) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
-    if (!item.tasks.some(existing => existing.id === row.task_id)) {
-      item.tasks.push({
-        id: row.task_id,
-        title: text(row.title) ?? fallbackTitles.get(`${key}\0${row.task_id}`) ?? '',
-        state: row.base_state === null ? null
-          : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }),
-      });
-    }
+    item.tasks.push({
+      id: row.task_id,
+      title: text(row.title) ?? fallbackTitles.get(`${key}\0${row.task_id}`) ?? '',
+      state: row.base_state === null ? null
+        : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }),
+    });
     details.set(key, item);
   }
   return details;

@@ -574,6 +574,7 @@
       "workspace_selection_changed": "The selected workspace changed before initialization",
       "write_requires_operation_id": "This write requires an operation ID",
       "automation_builtin_delete": "A built-in automation cannot be deleted. Turn it off instead.",
+      "automation_tasks_per_run_limit": "This automation run reached its task limit ({{limit}}).",
       "automation_builtin_ai_unavailable": "A configured task AI and Claude are required to judge instructions."
     },
     "retry": {

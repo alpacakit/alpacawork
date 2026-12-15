@@ -142,3 +142,13 @@ test("a Task's agent refused for a removed row is told it needs a new conversati
     expect(said).not.toContain(i18n.t('ui:coordinatorCard.clear'));
   }
 });
+
+test('automation_tasks_per_run_limit refusal translates with its limit fact in both languages', async () => {
+  const reason = businessReasonSchema.parse({ kind: 'automation_tasks_per_run_limit', limit: 3 });
+  for (const locale of ['en', 'ja']) {
+    await i18n.changeLanguage(locale);
+    const text = problemReasonText(reason);
+    expect(text).toContain('3');
+    expect(text).not.toMatch(/^problem\./);
+  }
+});

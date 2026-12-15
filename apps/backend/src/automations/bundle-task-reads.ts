@@ -339,7 +339,7 @@ function latestCompletionReport(log: readonly TaskLog[]): SdkTaskDetail['report'
   return null;
 }
 
-const taskRowColumns = `t.id, t.external_id, t.number, t.title, t.base_state, t.hold, t.lifecycle,
+const taskRowColumns = `t.id, t.external_id, t.kind, t.number, t.title, t.base_state, t.hold, t.lifecycle,
   t.user_requested, t.parent_id, t.project_task_id, t.created_at, t.updated_at,
   proj.external_id AS project_external_id, parent.external_id AS parent_external_id,
   json_extract(l.entry,'$.origin') AS origin`;

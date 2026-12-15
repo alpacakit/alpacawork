@@ -10,6 +10,7 @@ import {
 import { isTaskCommentableByAutomation } from '@alpacawork/contract/command-access';
 import { isAutomationRun, type AutomationRunMeta, type RunRecord } from '@alpacawork/contract/run';
 import { redactSecrets } from '@alpacawork/core';
+import type { TaskKind } from '@alpacawork/raw';
 import { AUTOMATION_QUEUE_WAIT_MAX_MS, computeAutomationDeadline, RunStore } from '@alpacawork/runs';
 import { comment } from '../control/task-questions.js';
 import { readControl, readTask } from '../control/task-store.js';
@@ -270,7 +271,7 @@ function visibleTaskRow(
   taskId: string,
 ) {
   const scope = ctx.scopeProject;
-  const row = db.prepare(`SELECT ${taskHeadColumns},t.hold,t.lifecycle,t.parent_id,t.project_task_id
+  const row = db.prepare(`SELECT ${taskHeadColumns},t.kind,t.hold,t.lifecycle,t.parent_id,t.project_task_id
     FROM tasks t ${taskJoin} WHERE (? IS NULL OR t.project_task_id=?) AND
     t.external_id=? AND t.kind='task' AND t.lifecycle<>'deleted'`).get(scope?.uuid ?? null, scope?.uuid ?? null, taskId);
   if (!row) throw new AlpacaworkError('not_found', name, 'Task does not exist');
@@ -293,9 +294,10 @@ function allowedComment(root: string, db: DatabaseSync, ctx: BundleOperationCont
   const allowed = ctx.automation
     ? isTaskCommentableByAutomation(ctx.automation.id, triggerTaskId, {
         id: task,
+        kind: String(row.kind) as TaskKind,
         project: String(row.project_task_id),
         originAutomationId: publicOrigin(row.origin)?.automationId ?? null,
-      })
+      }, ctx.scopeProject?.uuid ?? null)
     : triggerTaskId !== null && task === triggerTaskId;
   if (!allowed)
     throw new AlpacaworkError('forbidden', 'tasks.comment', 'Only the trigger task or a task created by this automation can be commented on');
@@ -655,7 +657,7 @@ function runUsageOf(run: Pick<RunRecord, 'usage'>): AiUsage | undefined {
  * Bounds concurrent `agent.run` calls inside one automation run to FIFO slots (2 at a time).
  * Per-run waiting has no 60 s slot cap: only the caller's remaining budget (`operationRemainingMs`) or abort signal cuts it short.
  */
-class RunSlotGate {
+export class RunSlotGate {
   private active = 0;
   private readonly queue: Array<{ wake: () => void }> = [];
 
@@ -721,7 +723,7 @@ class RunSlotGate {
  * Coordinates phase clock pauses for one automation run: pauses Trigger/Run time only while this run has calls
  * waiting for an AI slot and zero calls actively executing, so concurrent calls within the same run never freeze time.
  */
-class AiWaitTracker {
+export class AiWaitTracker {
   private waiting = 0;
   private running = 0;
   private releaseClock: (() => void) | null = null;
@@ -798,7 +800,7 @@ type AiCandidateLaunch = { agent: string; model: string | null; launch: RunRecor
  * handles per-run gate acquisition, remaining call/phase budgets, call-wide queue-wait ceiling (60 s),
  * Run metadata and clock pausing, usage aggregation, post-start fault attribution, and cleanup.
  */
-async function executeAutomationAiCandidates<T>(params: {
+export async function executeAutomationAiCandidates<T>(params: {
   root: string;
   operation: 'agent.run' | 'coordinator.run';
   label: string;
@@ -812,18 +814,18 @@ async function executeAutomationAiCandidates<T>(params: {
   startedAt: number;
   options?: OperationCallOptions;
   phaseMarginMs: number;
-  maxTotalQueueWaitMs?: number;
   detailFor: (runId: string, attemptedRunIds: readonly string[]) => DetailObject;
   onSucceeded: (outcome: AutomationAiRunOutcome, attemptedRunIds: readonly string[]) => { resolved?: T; refusal?: AlpacaworkError };
   onCandidateFailed?: (outcome: AutomationAiRunOutcome, hasNext: boolean, attemptedRunIds: readonly string[]) => 'fallback' | AlpacaworkError | null;
+  runAttempt?: typeof executeAutomationAiRun;
 }): Promise<{ resolved: T | null; refusal: AlpacaworkError | null; usage: AiUsage | undefined; reportedModel: string | undefined }> {
   const {
     root, operation, label, candidates, promptText, buildMeta, gate, waitTracker, clock,
     signal, startedAt, options, phaseMarginMs, detailFor, onSucceeded, onCandidateFailed,
+    runAttempt = executeAutomationAiRun,
   } = params;
   const remainingBudget = (now = Date.now()) => operationRemainingMs(operation, startedAt, options, clock, now, phaseMarginMs);
   const timeoutMessage = (now = Date.now()) => preStartTimeoutMessage(label, startedAt, options, now);
-  const queueWaitBudgetMs = params.maxTotalQueueWaitMs ?? AUTOMATION_QUEUE_WAIT_MAX_MS;
 
   const gateWaitLease = waitTracker.enterWait(clock);
   let gateAcquired = false;
@@ -861,7 +863,7 @@ async function executeAutomationAiCandidates<T>(params: {
             refusal = new AlpacaworkError('timeout', operation, timeoutMessage(nowMs), 'timeout', startedDetailBefore());
             break;
           }
-          const remainingQueueWaitMs = queueWaitBudgetMs - queueWaitUsedMs;
+          const remainingQueueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS - queueWaitUsedMs;
           if (remainingQueueWaitMs <= 0) {
             refusal = new AlpacaworkError('timeout', operation, 'Timed out waiting for an automation AI slot', 'timeout', startedDetailBefore());
             break;
@@ -874,7 +876,7 @@ async function executeAutomationAiCandidates<T>(params: {
           const attemptWaitLease = waitTracker.enterWait(clock);
           let outcome: AutomationAiRunOutcome;
           try {
-            outcome = await executeAutomationAiRun(root, {
+            outcome = await runAttempt(root, {
               agent: candidate.agent,
               launch: candidate.launch,
               automation: buildMeta(deadlineAt),
@@ -1072,7 +1074,19 @@ async function runCoordinator(
       permit(ctx, db, phase, name, signal);
       resolveAutomationProject(db, { defaultProject: ctx.project, scopeProject: ctx.scopeProject }, name, input.projectId);
       checkTaskLimit(db, ctx, name);
-      const record: OperationRecord = { ...evidence, name, id: randomUUID(), ordinal: nextOrdinal(db, ctx), at: new Date() };
+      const previewInput = {
+        ...(evidence.input && typeof evidence.input === 'object' ? evidence.input as Record<string, unknown> : {}),
+        prompt: input.prompt,
+        ...(input.data !== undefined ? { data: input.data } : {}),
+      };
+      const record: OperationRecord = {
+        ...evidence,
+        input: previewInput,
+        name,
+        id: randomUUID(),
+        ordinal: nextOrdinal(db, ctx),
+        at: new Date(),
+      };
       reserveOperation(db, ctx, record);
       const value = {
         reply: '(preview) The coordinator was not run.',

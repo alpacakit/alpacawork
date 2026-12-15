@@ -574,6 +574,7 @@
       "workspace_selection_changed": "O workspace selecionado mudou antes da inicialização",
       "write_requires_operation_id": "Esta gravação exige um ID de operação",
       "automation_builtin_delete": "Uma automação inclusa não pode ser excluída. Desative-a.",
+      "automation_tasks_per_run_limit": "Esta execução da automação atingiu o limite de tarefas ({{limit}}).",
       "automation_builtin_ai_unavailable": "É preciso ter Claude e uma IA configurada para tarefas para avaliar as instruções."
     },
     "retry": {

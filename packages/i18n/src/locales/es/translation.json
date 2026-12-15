@@ -574,6 +574,7 @@
       "workspace_selection_changed": "El espacio de trabajo seleccionado cambió antes de la inicialización",
       "write_requires_operation_id": "Esta escritura requiere un ID de operación",
       "automation_builtin_delete": "Las automatizaciones incluidas no se pueden eliminar. Puedes desactivarlas.",
+      "automation_tasks_per_run_limit": "Esta ejecución de automatización alcanzó su límite de tareas ({{limit}}).",
       "automation_builtin_ai_unavailable": "Para evaluar instrucciones se necesita Claude y una IA configurada para las tareas."
     },
     "retry": {

@@ -8,7 +8,7 @@ import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { Problem } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
-import { hasOpenUserQuestion, type TaskActor, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
+import { hasOpenUserQuestion, type TaskActor, type TaskBaseState, type TaskKind, type TaskLog } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
@@ -42,6 +42,7 @@ export type AutomationTaskEligibilityFacts = {
 };
 
 export type AutomationTaskRow = {
+  kind: unknown;
   lifecycle: unknown;
   base_state: unknown;
   hold: unknown;
@@ -100,16 +101,17 @@ export function externalTaskCanRequest(facts: {
 export function evaluateAutomationTaskWrite(
   row: AutomationTaskRow,
   logOrRead: readonly TaskLog[] | (() => readonly TaskLog[]),
-  automation: Pick<BundleAutomation, 'id'> | null,
+  automation: Pick<BundleAutomation, 'id' | 'projectUuid'> | null,
   purpose: AutomationTaskWritePurpose,
   stoppedOverride = false,
   head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined = null,
 ): AutomationTaskWriteEligibility {
   if (!automation || !isTaskDirectlyCreatedByAutomation(automation.id, {
+    kind: String(row.kind) as TaskKind,
     parentId: row.parent_id === null || row.parent_id === undefined ? null : String(row.parent_id),
     project: String(row.project_task_id),
     originAutomationId: publicOrigin(row.origin)?.automationId ?? null,
-  })) {
+  }, automation.projectUuid)) {
     return { ok: false, code: 'forbidden' };
   }
   const log = typeof logOrRead === 'function' ? logOrRead() : logOrRead;

@@ -17,13 +17,7 @@ import { answer } from './task-questions.js';
 import { ControlTaskStore, readTask, TaskRepository } from './task-store.js';
 import { withControlWrite } from './task-transition.js';
 import { automationTaskWriteConflict } from '../automations/automation-task.js';
-import {
-  automationRunTouchedTaskIds,
-  CommittedRefusal,
-  hasAutomationTaskBudget,
-  readCoordinatorRunContext,
-  recordCoordinatorLimitRefusal,
-} from '../automations/automation-task-records.js';
+import { withCoordinatorTaskBudget } from '../automations/automation-task-records.js';
 
 /** A request as its entry parsed it (the contract's taskRequestInput). */
 type TaskRequestInput = Omit<z.output<typeof taskRequestInput>, 'instruction'> & { body: string; opId: string };
@@ -74,31 +68,30 @@ export class TaskRequestService {
   async request(input: TaskRequestInput, actor: TaskActor, caller: Caller): Promise<TaskRequestResult> {
     const { expectedTaskHash, expectedPlacementRevision } = input;
     if (caller.kind === 'automation_coordinator_run') {
-      const outcome = withControlWrite(this.root, (_tx, db) => {
-        // Direct-creation ownership is already enforced by `authorize` (`automation_direct`); check state conflicts here.
-        const row = db.prepare(`SELECT lifecycle, base_state, hold, user_requested
-          FROM tasks WHERE external_id = ?`).get(input.task);
-        if (!row) {
-          throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: input.task },
-            { reason: { kind: 'task_does_not_exist' } });
-        }
-        const conflict = automationTaskWriteConflict({
-          lifecycle: String(row.lifecycle),
-          baseState: String(row.base_state) as TaskBaseState,
-          hold: Boolean(row.hold),
-          userRequested: Boolean(row.user_requested),
-          openUserQuestion: hasOpenUserQuestion(readTask(db, input.task, 'none').meta.log),
-        }, 'instruction');
-        if (conflict !== null) {
-          throw new Problem(PROBLEM_CODE.conflict, 'This task cannot accept an automation request in its current state',
-            { task: input.task, reason: conflict });
-        }
-        const { tasksPerRun } = readCoordinatorRunContext(db, caller);
-        const touched = automationRunTouchedTaskIds(db, caller.automationId, caller.runNumber);
-        if (!hasAutomationTaskBudget(touched, tasksPerRun, { existingTaskId: input.task })) {
-          recordCoordinatorLimitRefusal(db, caller);
-          return { limitRefused: true as const, limit: tasksPerRun };
-        }
+      const outcome = withCoordinatorTaskBudget(this.root, caller, {
+        existingTaskId: input.task,
+        task: input.task,
+        beforeBudget: (_tx, db) => {
+          // Direct-creation ownership is already enforced by `authorize` (`automation_direct`); check state conflicts here.
+          const row = db.prepare(`SELECT lifecycle, base_state, hold, user_requested
+            FROM tasks WHERE external_id = ?`).get(input.task);
+          if (!row) {
+            throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: input.task },
+              { reason: { kind: 'task_does_not_exist' } });
+          }
+          const conflict = automationTaskWriteConflict({
+            lifecycle: String(row.lifecycle),
+            baseState: String(row.base_state) as TaskBaseState,
+            hold: Boolean(row.hold),
+            userRequested: Boolean(row.user_requested),
+            openUserQuestion: hasOpenUserQuestion(readTask(db, input.task, 'none').meta.log),
+          }, 'instruction');
+          if (conflict !== null) {
+            throw new Problem(PROBLEM_CODE.conflict, 'This task cannot accept an automation request in its current state',
+              { task: input.task, reason: conflict });
+          }
+        },
+      }, (_tx, db) => {
         const { ignoredDecision, ...request } = new RequestService(this.root).requestIn({
           taskId: input.task, body: input.body, requestId: input.opId,
           expectedTaskHash, expectedPlacementRevision, expectedHeadRunId: input.expectedHeadRun,
@@ -110,12 +103,8 @@ export class TaskRequestService {
           reasons: { decision: input.decision, result: input.result, cause: input.cause, aspects: input.aspects, note: input.note,
             placedAs: input.placedAs, placedNote: input.placedNote },
         }, db);
-        return { limitRefused: false as const, ignoredDecision, request, task: controlTaskHead(new TaskRepository(this.root, db).get(input.task)) };
+        return { ignoredDecision, request, task: controlTaskHead(new TaskRepository(this.root, db).get(input.task)) };
       });
-      if (outcome.limitRefused) {
-        throw new CommittedRefusal(PROBLEM_CODE.conflict, 'Automation run reached its task limit (tasksPerRun)',
-          { reason: 'tasks_per_run_limit', limit: outcome.limit, task: input.task });
-      }
       return { task: outcome.task, ...(outcome.ignoredDecision && { ignoredDecision: true }),
         outcome: { kind: 'request_accepted', opId: input.opId, request: outcome.request } };
     }

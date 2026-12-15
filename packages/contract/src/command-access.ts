@@ -314,26 +314,26 @@ export function actsOf(action: Action, task: TaskFacts | null, caller: Caller): 
   }
 }
 
-/** Single predicate: whether `task` is a top-level task directly created by `automationId` (optionally bound to `projectId`). */
+/** Single predicate: whether `task` is a top-level task directly created by `automationId` within `projectId` (or any project when `null`). */
 export function isTaskDirectlyCreatedByAutomation(
   automationId: string,
-  task: { kind?: TaskKind; parentId: string | null; project: string; originAutomationId?: string | null },
-  projectId?: string | null,
+  task: { kind: TaskKind; parentId: string | null; project: string; originAutomationId?: string | null },
+  projectId: string | null,
 ): boolean {
-  if (task.kind !== undefined && task.kind !== 'task') return false;
-  if (projectId !== undefined && task.project !== projectId) return false;
+  if (task.kind !== 'task') return false;
+  if (projectId !== null && task.project !== projectId) return false;
   return task.parentId === task.project && task.originAutomationId === automationId;
 }
 
-/** Single predicate: whether `automationId` (with optional `triggerTaskId`) may comment on `task`. */
+/** Single predicate: whether `automationId` (with optional `triggerTaskId`) may comment on `task` within `projectId` (or any project when `null`). */
 export function isTaskCommentableByAutomation(
   automationId: string,
   triggerTaskId: string | null,
-  task: { id: string; kind?: TaskKind; project: string; originAutomationId?: string | null },
-  projectId?: string | null,
+  task: { id: string; kind: TaskKind; project: string; originAutomationId?: string | null },
+  projectId: string | null,
 ): boolean {
-  if (task.kind !== undefined && task.kind !== 'task') return false;
-  if (projectId !== undefined && task.project !== projectId) return false;
+  if (task.kind !== 'task') return false;
+  if (projectId !== null && task.project !== projectId) return false;
   return task.originAutomationId === automationId || (triggerTaskId !== null && task.id === triggerTaskId);
 }
 
