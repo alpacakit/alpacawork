@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { useTaskExists } from "@/data/queries";
 import type { Task } from "@/data/types";
+import type { TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
@@ -211,7 +212,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
               </span>
             )
           ) : (
-            <RunningMarks count={doingCount} onOpen={() => toggleSection("doing")} />
+            <RunningMarks tops={workingTops} index={index} count={doingCount} onOpen={() => toggleSection("doing")} />
           )}
         </InboxSectionHeading>
         {doingShown && rowsOf(bySection.doing, true)}
@@ -300,12 +301,13 @@ function PullableList({ scroll, children }: { scroll: RefObject<HTMLDivElement |
 }
 
 /**
- * The folded In progress heading's figure: one blue square per working agent, at the end of the line where the opened
- * heading has its totals. Pressing them opens the section, as its heading does; a square names its task in the tip.
+ * The folded In progress heading's figure: one blue square per agent working on the section's rows, at the end of the
+ * line where the opened heading has its totals. Pressing them opens the section, as its heading does; a square names
+ * its task in the tip.
  */
-function RunningMarks({ count, onOpen }: { count: number; onOpen: () => void }) {
+function RunningMarks({ tops, index, count, onOpen }: { tops: readonly Task[]; index: TaskIndex; count: number; onOpen: () => void }) {
   const { t } = useTranslation("ui");
-  const running = useRunning();
+  const running = useRunning(tops, index);
   if (running.length === 0) return null;
   // Centred on the heading's capitals, as its own square is; not read out (the heading's count says how many).
   return (

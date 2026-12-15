@@ -80,6 +80,28 @@ test("the In progress heading counts agents by logo when open and by marks when 
   expect(container.querySelectorAll("[data-inbox-running-mark]")).toHaveLength(5);
 });
 
+test("the folded In progress heading marks only the agents working on the shown project's rows", () => {
+  const data = screenData(tree({ tasks: [project({ id: "P300", title: "Other" }),
+    dto({ id: "T1", state: "doing", userRequested: true }),
+    taskFixture({ id: "T7", parentId: "P300", projectId: "P300", state: "doing", userRequested: true }),
+    taskFixture({ id: "T8", parentId: "T7", projectId: "P300", state: "doing" })],
+  home: homeFixture(["T1", "T7"].map((taskId) => ({ taskId, section: "doing" as const }))),
+  runningRuns: { T7: 2 },
+  runs: [run("R1", { taskId: "T7", state: "running", endedAt: null }), run("R2", { taskId: "T8", state: "running", endedAt: null })] }));
+  const foldedMarks = (projectId: string) => {
+    useViewStore.setState({ project: projectId });
+    const { container, unmount } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+    // Folded once, the section stays folded for the next project's list.
+    const fold = container.querySelector('[data-section="doing"] button[aria-expanded="true"]');
+    if (fold) fireEvent.click(fold);
+    const marks = container.querySelectorAll("[data-inbox-running-mark]").length;
+    unmount();
+    return marks;
+  };
+  expect(foldedMarks("P100")).toBe(0);
+  expect(foldedMarks("P300")).toBe(2);
+});
+
 test("home rows omit the request caption on phone and computer", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Parent request", state: "doing", userRequested: true }),
     taskFixture({ id: "T11", parentId: "T1", title: "Failed step", state: "error", ball: userBall("failed", "F1", at) })],
