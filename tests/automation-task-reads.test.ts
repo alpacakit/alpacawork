@@ -515,7 +515,7 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   const t2 = new Date(now.getTime() + 2_000).toISOString();
   const t3 = new Date(now.getTime() + 3_000).toISOString();
 
-  const { runJoinId, runMidId, runFinalId, runCancelledId, runNeedsReviewId, runTooLargeId, coordRunId } = flow.store(s => s.write(tx => {
+  const { runJoinId, runMidId, runFinalId, runCancelledId, runNeedsReviewId, runTooLargeId, coordRunId, autoRunId } = flow.store(s => s.write(tx => {
     const baseSpec = {
       task: created.taskId,
       placementId: run1.placementId,
@@ -575,6 +575,21 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
       message: { context: projectA.id, attachments: [], intent: {} },
     }, 'prompt');
 
+    const rAuto = tx.createAutomationRun({
+      agent: run1.agent,
+      session: null,
+      launch: run1.launch,
+      automation: {
+        automationId: auto.id,
+        runNumber: 1,
+        previewId: null,
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: projectA.id,
+        deadlineAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    }, 'automation prompt');
+
     return {
       runJoinId: rJoin.id,
       runMidId: rMid.id,
@@ -583,6 +598,7 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
       runNeedsReviewId: rNeedsReview.id,
       runTooLargeId: rTooLarge.id,
       coordRunId: rCoord.id,
+      autoRunId: rAuto.id,
     };
   }));
 
@@ -625,11 +641,21 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   assert.equal(tooLargeView.replyStatus, 'too_large');
   assert.equal(tooLargeView.reply, null);
 
-  // Coordinator run, nonexistent run, and other-project run -> not_found
+  // Coordinator run, automation run (role: 'automation'), nonexistent run, and other-project run -> not_found
   await expectError(() => operate('runs.get', { runId: coordRunId }, signal), 'not_found');
+  await expectError(() => operate('runs.get', { runId: autoRunId }, signal), 'not_found');
   await expectError(() => operate('runs.get', { runId: 'R999999' }, signal), 'not_found');
   const bSeat = await flow.request(await flow.task('B task', { parentId: projectB.id }));
   await expectError(() => operate('runs.get', { runId: bSeat.runId }, signal), 'not_found');
+
+  // Automation runs never leak into a same-project task's lastRun or waitingFor
+  const taskAfterAutoRun = (await operate('tasks.get', { taskId: created.taskId }, signal) as { task: SdkTaskDetail }).task;
+  assert.notEqual(taskAfterAutoRun.lastRun?.id, autoRunId);
+  assert.notEqual(taskAfterAutoRun.lastRun?.actualRunId, autoRunId);
+  const unrequestedInA = (await operate('tasks.create', { title: 'No run task in A' }, signal) as { taskId: string }).taskId;
+  const unrequestedDetail = (await operate('tasks.get', { taskId: unrequestedInA }, signal) as { task: SdkTaskDetail }).task;
+  assert.equal(unrequestedDetail.lastRun, null);
+  assert.equal(unrequestedDetail.waitingFor, null);
 
   // Preview run
   const preview = openPreview(auto, config);
