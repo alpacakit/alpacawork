@@ -36,27 +36,19 @@ export const PROOF_OWNER_INDEXES = [
   'logOwner', 'placementOwner', 'requestOwner', 'returnOwner', 'closingReturnOwner',
 ] as const;
 export type ProofOwnerIndex = (typeof PROOF_OWNER_INDEXES)[number];
-export interface KeyedValues<K, V> {
-  readonly keys: readonly K[];
-  readonly values: readonly V[];
-}
-export interface ProofTaskEntry {
-  readonly partMask: number;
-  /** Parallel to set bits of `partMask`, from lowest bit to highest bit. */
-  readonly partTags: readonly unknown[];
-  readonly fieldMask: number;
-  /** Parallel to set bits of `fieldMask`, from lowest bit to highest bit. */
-  readonly fieldTags: readonly unknown[];
-}
-export interface ProofOwnerEntry {
-  readonly owner: TaskId | undefined;
-  readonly frozenTag: object | undefined;
-}
+/**
+ * Flat exact-length derivation proof arrays. Layout is owned solely by `ProofRecorder.finalize` / `mergeFlat`
+ * (writer) and `forEachProofInput` (reader):
+ * - `tasks`: `[taskId, partMask, fieldMask, ...partTags (popcount(partMask)), ...fieldTags (popcount(fieldMask)), ...]`
+ * - `runs`: `[runId, runTag, ...]`
+ * - `runByRequest`: `[requestId, runId | undefined, ...]`
+ * - `owners`: per `PROOF_OWNER_INDEXES` in fixed order, `[count, key, owner, frozenTag, ...]` (or `[]` when all groups are empty)
+ */
 export interface TaskProof {
-  readonly tasks: KeyedValues<TaskId, ProofTaskEntry>;
-  readonly runs: KeyedValues<RunId, object | undefined>;
-  readonly runByRequest: KeyedValues<string, RunId | undefined>;
-  readonly owners: KeyedValues<ProofOwnerIndex, KeyedValues<string, ProofOwnerEntry>>;
+  readonly tasks: readonly unknown[];
+  readonly runs: readonly unknown[];
+  readonly runByRequest: readonly unknown[];
+  readonly owners: readonly unknown[];
   readonly hasSettings: boolean;
   readonly settingsTag: object | undefined;
   readonly runErrors: object | undefined;

@@ -13,9 +13,9 @@ import type { StoredRequestFacts } from '@alpacawork/runs';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { seatSettings } from '../control/wake.js';
 import {
-  PROOF_PART_NAMES, TASK_SUMMARY_FIELDS, recordVersionOf,
-  type CoordinatorRunFact, type KeyedValues, type ProjectedTaskSummary, type ProofOwnerEntry, type ProofOwnerIndex,
-  type ProofPartName, type ProofTaskEntry, type RecordsReader, type TaskBundle, type TaskDerived, type TaskId,
+  PROOF_OWNER_INDEXES, PROOF_PART_NAMES, TASK_SUMMARY_FIELDS, recordVersionOf,
+  type CoordinatorRunFact, type ProjectedTaskSummary, type ProofOwnerIndex,
+  type ProofPartName, type RecordsReader, type TaskBundle, type TaskDerived, type TaskId,
   type TaskProof, type TaskRecordPart, type TaskRecordParts, type TaskSummary, type TaskSummaryFacts,
 } from './projection-contract.js';
 import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf, subtreeOf } from './task-tree.js';
@@ -46,7 +46,26 @@ export type _CheckProofPartBitCount = AssertFitsBitmask<(typeof PROOF_PART_NAMES
 export type _CheckSummaryFieldBitCount = AssertFitsBitmask<(typeof TASK_SUMMARY_FIELDS)['length']>;
 
 const EMPTY: readonly never[] = deepFreeze([]);
-const EMPTY_KEYED: KeyedValues<never, never> = deepFreeze({ keys: [], values: [] });
+
+function popcount32(n: number): number {
+  let x = n | 0;
+  x = x - ((x >>> 1) & 0x55555555);
+  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+/** Copy a scratch array into a packed exact-length backing store (no `push` growth slack), or share `EMPTY`. */
+function exactArray(items: readonly unknown[]): readonly unknown[] {
+  return items.length ? items.slice() : EMPTY;
+}
+
+/** Reuse the published Run record's `requestId` string when available so proofs do not retain duplicate SQLite strings. */
+function canonicalRequestKey(records: DatabaseWorkspaceRecords, key: string): string {
+  const run = records.residentRunByRequest(key);
+  if (!run) return key;
+  const canonical = records.run(run)?.requestId;
+  return canonical === key ? canonical : key;
+}
 
 const PART_BIT: Record<ProofPartName, number> = Object.assign(
   Object.create(null) as Record<ProofPartName, number>,
@@ -92,91 +111,189 @@ const valueTag = (value: unknown): unknown =>
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
 const sentParts = new Set(['unclosedSent'] as const);
 
-function buildPartTags(
+function pushPartTags(
+  out: unknown[],
   records: DatabaseWorkspaceRecords,
   task: TaskId,
   mask: number,
   priorMask: number,
-  priorTags: readonly unknown[],
-): readonly unknown[] {
-  if (mask === 0) return EMPTY;
-  if (mask === priorMask) return priorTags;
-  const tags: unknown[] = [];
-  let priorIndex = 0;
+  priorSource: readonly unknown[],
+  priorStart: number,
+): void {
+  if (mask === 0) return;
+  if (mask === priorMask) {
+    const count = popcount32(mask);
+    for (let i = 0; i < count; i++) out.push(priorSource[priorStart + i]);
+    return;
+  }
+  let priorIndex = priorStart;
   for (let bits = mask; bits !== 0; bits &= bits - 1) {
     const low = bits & -bits;
     if (priorMask & low) {
-      tags.push(priorTags[priorIndex++]);
+      out.push(priorSource[priorIndex++]);
     } else {
       const bit = 31 - Math.clz32(low);
-      tags.push(records.partTag(task, PROOF_PART_NAMES[bit]!));
+      out.push(records.partTag(task, PROOF_PART_NAMES[bit]!));
     }
   }
-  return tags;
 }
 
-function buildFieldTags(
+function pushFieldTags(
+  out: unknown[],
   records: DatabaseWorkspaceRecords,
   task: TaskId,
   mask: number,
   priorMask: number,
-  priorTags: readonly unknown[],
-): readonly unknown[] {
-  if (mask === 0) return EMPTY;
-  if (mask === priorMask) return priorTags;
+  priorSource: readonly unknown[],
+  priorStart: number,
+): void {
+  if (mask === 0) return;
+  if (mask === priorMask) {
+    const count = popcount32(mask);
+    for (let i = 0; i < count; i++) out.push(priorSource[priorStart + i]);
+    return;
+  }
   const summary = (mask & ~priorMask) !== 0 ? records.summary(task) : undefined;
-  const tags: unknown[] = [];
-  let priorIndex = 0;
+  let priorIndex = priorStart;
   for (let bits = mask; bits !== 0; bits &= bits - 1) {
     const low = bits & -bits;
     if (priorMask & low) {
-      tags.push(priorTags[priorIndex++]);
+      out.push(priorSource[priorIndex++]);
     } else {
       const bit = 31 - Math.clz32(low);
-      tags.push(valueTag(summary?.[TASK_SUMMARY_FIELDS[bit]!]));
+      out.push(valueTag(summary?.[TASK_SUMMARY_FIELDS[bit]!]));
     }
   }
-  return tags;
 }
 
 /**
- * Single Owner of proof input merging: preserves every prior key's tag verbatim, combines overlapping keys only when
- * `combine` adds newly observed sub-inputs, appends newly observed keys, and returns `prior` by reference when unchanged.
- * An absent prior is merged against `EMPTY_KEYED` through the same path.
+ * Single Owner of merging prior flat proof arrays with newly recorded inputs: preserves every prior entry verbatim,
+ * combines overlapping task bitmasks in place, appends newly observed entries, and returns `prior` by reference when
+ * nothing changed.
  */
-function mergeKeyed<K, R, V>(
-  prior: KeyedValues<K, V> | undefined,
-  recorded: ReadonlyMap<K, R> | undefined,
-  resolve: (key: K, value: R) => V,
-  combine?: (priorValue: V, key: K, value: R) => V,
-): KeyedValues<K, V> {
-  if (!recorded?.size) return prior ?? EMPTY_KEYED;
-  const base = prior ?? (EMPTY_KEYED as KeyedValues<K, V>);
+function mergeFlat(
+  kind: 'pairs',
+  prior: readonly unknown[] | undefined,
+  recorded: ReadonlyMap<string, unknown> | undefined,
+  resolve: (key: string, value: unknown) => readonly [string, unknown],
+): readonly unknown[];
+function mergeFlat(
+  kind: 'tasks',
+  prior: readonly unknown[] | undefined,
+  recorded: ReadonlyMap<TaskId, { partMask: number; fieldMask: number }> | undefined,
+  records: DatabaseWorkspaceRecords,
+): readonly unknown[];
+function mergeFlat(
+  kind: 'owners',
+  prior: readonly unknown[] | undefined,
+  recorded: ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>> | undefined,
+  records: DatabaseWorkspaceRecords,
+): readonly unknown[];
+function mergeFlat(
+  kind: 'pairs' | 'tasks' | 'owners',
+  prior: readonly unknown[] | undefined,
+  recorded:
+    | ReadonlyMap<string, unknown>
+    | ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>>
+    | undefined,
+  extra: unknown,
+): readonly unknown[] {
+  if (!recorded?.size) return prior ?? EMPTY;
+  const base = prior ?? EMPTY;
   let changed = false;
-  const keys: K[] = [];
-  const values: V[] = [];
-  const seen = new Set<K>();
-  for (let i = 0; i < base.keys.length; i++) {
-    const key = base.keys[i]!;
-    const priorValue = base.values[i]!;
-    seen.add(key);
-    keys.push(key);
-    if (combine && recorded.has(key)) {
-      const nextValue = combine(priorValue, key, recorded.get(key)!);
-      if (nextValue !== priorValue) changed = true;
-      values.push(nextValue);
-    } else {
-      values.push(priorValue);
+  const out: unknown[] = [];
+
+  if (kind === 'pairs') {
+    const map = recorded as ReadonlyMap<string, unknown>;
+    const resolve = extra as (key: string, value: unknown) => readonly [string, unknown];
+    const seen = new Set<string>();
+    for (let i = 0; i < base.length; i += 2) {
+      const key = base[i] as string;
+      seen.add(key);
+      out.push(key, base[i + 1]);
     }
+    for (const [key, value] of map) {
+      if (seen.has(key)) continue;
+      changed = true;
+      const [storedKey, storedValue] = resolve(key, value);
+      out.push(storedKey, storedValue);
+    }
+    if (!changed && prior) return prior;
+    return exactArray(out);
   }
-  for (const [key, rec] of recorded) {
-    if (seen.has(key)) continue;
-    changed = true;
-    keys.push(key);
-    values.push(resolve(key, rec));
+
+  if (kind === 'tasks') {
+    const map = recorded as ReadonlyMap<TaskId, { partMask: number; fieldMask: number }>;
+    const records = extra as DatabaseWorkspaceRecords;
+    const seen = new Set<TaskId>();
+    for (let i = 0; i < base.length;) {
+      const task = base[i] as TaskId;
+      const priorPartMask = base[i + 1] as number;
+      const priorFieldMask = base[i + 2] as number;
+      const priorPartStart = i + 3;
+      const priorFieldStart = priorPartStart + popcount32(priorPartMask);
+      const next = priorFieldStart + popcount32(priorFieldMask);
+      seen.add(task);
+      const rec = map.get(task);
+      const partMask = rec ? (priorPartMask | rec.partMask) : priorPartMask;
+      const fieldMask = rec ? (priorFieldMask | rec.fieldMask) : priorFieldMask;
+      if (partMask === priorPartMask && fieldMask === priorFieldMask) {
+        for (let j = i; j < next; j++) out.push(base[j]);
+      } else {
+        changed = true;
+        out.push(task, partMask, fieldMask);
+        pushPartTags(out, records, task, partMask, priorPartMask, base, priorPartStart);
+        pushFieldTags(out, records, task, fieldMask, priorFieldMask, base, priorFieldStart);
+      }
+      i = next;
+    }
+    for (const [task, rec] of map) {
+      if (seen.has(task)) continue;
+      changed = true;
+      out.push(task, rec.partMask, rec.fieldMask);
+      pushPartTags(out, records, task, rec.partMask, 0, EMPTY, 0);
+      pushFieldTags(out, records, task, rec.fieldMask, 0, EMPTY, 0);
+    }
+    if (!changed && prior) return prior;
+    return exactArray(out);
+  }
+
+  const groups = recorded as ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>>;
+  const records = extra as DatabaseWorkspaceRecords;
+  let priorOffset = 0;
+  let totalEntries = 0;
+  for (let g = 0; g < PROOF_OWNER_INDEXES.length; g++) {
+    const index = PROOF_OWNER_INDEXES[g]!;
+    const priorCount = base.length ? (base[priorOffset++] as number) : 0;
+    const priorEnd = priorOffset + priorCount * 3;
+    const recGroup = groups.get(index);
+    const countSlot = out.length;
+    out.push(0);
+    let count = priorCount;
+    if (recGroup?.size) {
+      const seen = new Set<string>();
+      for (let i = priorOffset; i < priorEnd; i += 3) {
+        const key = base[i] as string;
+        seen.add(key);
+        out.push(key, base[i + 1], base[i + 2]);
+      }
+      for (const [id, owner] of recGroup) {
+        if (seen.has(id)) continue;
+        changed = true;
+        const key = index === 'closingReturnOwner' ? canonicalRequestKey(records, id) : id;
+        const frozenTag = owner && records.isFrozen(owner) ? records.heldRecordTag(owner) : undefined;
+        out.push(key, owner, frozenTag);
+        count++;
+      }
+    } else {
+      for (let i = priorOffset; i < priorEnd; i++) out.push(base[i]);
+    }
+    out[countSlot] = count;
+    totalEntries += count;
+    priorOffset = priorEnd;
   }
   if (!changed && prior) return prior;
-  return keys.length ? { keys, values } : EMPTY_KEYED;
+  return totalEntries ? exactArray(out) : EMPTY;
 }
 
 /** Compact recorder of `DerivationReader` inputs; `seedFrom` holds a reference to the prior proof and merges in `finalize`. */
@@ -281,43 +398,15 @@ export class ProofRecorder {
   }
 
   finalize(records: DatabaseWorkspaceRecords, heldDerived: TaskDerived | ProjectedTaskSummary | undefined): TaskProof {
-    const tasks = mergeKeyed<TaskId, { partMask: number; fieldMask: number }, ProofTaskEntry>(
-      this.prior?.tasks,
-      this.tasks,
-      (task, entry) => ({
-        partMask: entry.partMask,
-        partTags: buildPartTags(records, task, entry.partMask, 0, EMPTY),
-        fieldMask: entry.fieldMask,
-        fieldTags: buildFieldTags(records, task, entry.fieldMask, 0, EMPTY),
-      }),
-      (priorEntry, task, rec) => {
-        const partMask = priorEntry.partMask | rec.partMask;
-        const fieldMask = priorEntry.fieldMask | rec.fieldMask;
-        if (partMask === priorEntry.partMask && fieldMask === priorEntry.fieldMask) return priorEntry;
-        return {
-          partMask,
-          partTags: buildPartTags(records, task, partMask, priorEntry.partMask, priorEntry.partTags),
-          fieldMask,
-          fieldTags: buildFieldTags(records, task, fieldMask, priorEntry.fieldMask, priorEntry.fieldTags),
-        };
-      },
-    );
-    const runs = mergeKeyed(this.prior?.runs, this.runs, run => records.runTag(run));
-    const runByRequest = mergeKeyed(
+    const tasks = mergeFlat('tasks', this.prior?.tasks, this.tasks, records);
+    const runs = mergeFlat('pairs', this.prior?.runs, this.runs, run => [run, records.runTag(run as RunId)]);
+    const runByRequest = mergeFlat(
+      'pairs',
       this.prior?.runByRequest,
       this.runByRequest,
-      (request, run) => records.residentRunByRequest(request) ?? run,
+      (request, run) => [canonicalRequestKey(records, request), records.residentRunByRequest(request) ?? run],
     );
-    const ownerEntry = (_id: string, owner: TaskId | undefined): ProofOwnerEntry => ({
-      owner,
-      frozenTag: owner && records.isFrozen(owner) ? records.heldRecordTag(owner) : undefined,
-    });
-    const owners = mergeKeyed(
-      this.prior?.owners,
-      this.owners,
-      (_index, group) => mergeKeyed(undefined, group, ownerEntry),
-      (priorGroup, _index, group) => mergeKeyed(priorGroup, group, ownerEntry),
-    );
+    const owners = mergeFlat('owners', this.prior?.owners, this.owners, records);
     const hasSettings = (this.prior?.hasSettings ?? false) || this.settings;
     const settingsTag = this.prior?.hasSettings
       ? this.prior.settingsTag
@@ -637,6 +726,82 @@ export class DerivationReader implements RecordsReader {
   }
 }
 
+export interface ProofInputVisitor {
+  readonly runErrors?: (tag: object | undefined) => boolean | void;
+  readonly shelf?: (tag: object | undefined) => boolean | void;
+  readonly taskPart?: (task: TaskId, part: ProofPartName, tag: unknown) => boolean | void;
+  readonly taskSummaryField?: (task: TaskId, field: keyof TaskSummary, tag: unknown) => boolean | void;
+  readonly run?: (run: RunId, tag: unknown) => boolean | void;
+  readonly runByRequest?: (request: string, run: RunId | undefined) => boolean | void;
+  readonly owner?: (index: ProofOwnerIndex, id: string, owner: TaskId | undefined, frozenTag: object | undefined) => boolean | void;
+  readonly settings?: (tag: object | undefined) => boolean | void;
+}
+
+/**
+ * Single Owner for reading flat `TaskProof` inputs. Visits recorded inputs in verification order and stops early
+ * whenever any visitor returns `false`.
+ */
+export function forEachProofInput(proof: TaskProof, visit: ProofInputVisitor): boolean {
+  if (visit.runErrors && visit.runErrors(proof.runErrors) === false) return false;
+  if (visit.shelf && visit.shelf(proof.shelf) === false) return false;
+  if (visit.taskPart || visit.taskSummaryField) {
+    const tasks = proof.tasks;
+    for (let i = 0; i < tasks.length;) {
+      const task = tasks[i++] as TaskId;
+      const partMask = tasks[i++] as number;
+      const fieldMask = tasks[i++] as number;
+      if (partMask !== 0) {
+        if (visit.taskPart) {
+          for (let bits = partMask; bits !== 0; bits &= bits - 1) {
+            const bit = 31 - Math.clz32(bits & -bits);
+            if (visit.taskPart(task, PROOF_PART_NAMES[bit]!, tasks[i++]) === false) return false;
+          }
+        } else {
+          i += popcount32(partMask);
+        }
+      }
+      if (fieldMask !== 0) {
+        if (visit.taskSummaryField) {
+          for (let bits = fieldMask; bits !== 0; bits &= bits - 1) {
+            const bit = 31 - Math.clz32(bits & -bits);
+            if (visit.taskSummaryField(task, TASK_SUMMARY_FIELDS[bit]!, tasks[i++]) === false) return false;
+          }
+        } else {
+          i += popcount32(fieldMask);
+        }
+      }
+    }
+  }
+  if (visit.run) {
+    const runs = proof.runs;
+    for (let i = 0; i < runs.length; i += 2) {
+      if (visit.run(runs[i] as RunId, runs[i + 1]) === false) return false;
+    }
+  }
+  if (visit.runByRequest) {
+    const byRequest = proof.runByRequest;
+    for (let i = 0; i < byRequest.length; i += 2) {
+      if (visit.runByRequest(byRequest[i] as string, byRequest[i + 1] as RunId | undefined) === false) return false;
+    }
+  }
+  if (visit.owner && proof.owners.length) {
+    const owners = proof.owners;
+    let i = 0;
+    for (let g = 0; g < PROOF_OWNER_INDEXES.length; g++) {
+      const index = PROOF_OWNER_INDEXES[g]!;
+      const count = owners[i++] as number;
+      const end = i + count * 3;
+      for (; i < end; i += 3) {
+        if (visit.owner(index, owners[i] as string, owners[i + 1] as TaskId | undefined, owners[i + 2] as object | undefined) === false) {
+          return false;
+        }
+      }
+    }
+  }
+  if (proof.hasSettings && visit.settings && visit.settings(proof.settingsTag) === false) return false;
+  return true;
+}
+
 /** Verify a Task's proof strictly against the published records without DB reads or thawing. */
 export function verifyTaskProof(
   records: DatabaseWorkspaceRecords,
@@ -647,58 +812,27 @@ export function verifyTaskProof(
   if (recordVersionOf(heldDerived) !== proof.heldDerived || records.heldRecordTag(id) !== proof.heldRecords) {
     return 'held-mismatch';
   }
-  if (records.runErrorsTag() !== proof.runErrors || records.shelfTag() !== proof.shelf) {
-    return 'input-mismatch';
-  }
-  const { keys: taskIds, values: taskEntries } = proof.tasks;
-  for (let i = 0; i < taskIds.length; i++) {
-    const taskId = taskIds[i]!;
-    const entry = taskEntries[i]!;
-    let bits = entry.partMask;
-    if (bits !== 0) {
-      const tags = entry.partTags;
-      let index = 0;
-      for (; bits !== 0; bits &= bits - 1, index++) {
-        const bit = 31 - Math.clz32(bits & -bits);
-        if (records.partTag(taskId, PROOF_PART_NAMES[bit]!) !== tags[index]) return 'input-mismatch';
+  let summaryTask: TaskId | undefined;
+  let summary: TaskSummary | undefined;
+  const ok = forEachProofInput(proof, {
+    runErrors: tag => records.runErrorsTag() === tag,
+    shelf: tag => records.shelfTag() === tag,
+    taskPart: (taskId, part, tag) => records.partTag(taskId, part) === tag,
+    taskSummaryField: (taskId, field, tag) => {
+      if (taskId !== summaryTask) {
+        summaryTask = taskId;
+        summary = records.summary(taskId);
       }
-    }
-    bits = entry.fieldMask;
-    if (bits !== 0) {
-      const summary = records.summary(taskId);
-      const tags = entry.fieldTags;
-      let index = 0;
-      for (; bits !== 0; bits &= bits - 1, index++) {
-        const bit = 31 - Math.clz32(bits & -bits);
-        if (valueTag(summary?.[TASK_SUMMARY_FIELDS[bit]!]) !== tags[index]) return 'input-mismatch';
-      }
-    }
-  }
-  const { keys: runIds, values: runTags } = proof.runs;
-  for (let i = 0; i < runIds.length; i++) {
-    if (records.runTag(runIds[i]!) !== runTags[i]) return 'input-mismatch';
-  }
-  const { keys: requestIds, values: requestRuns } = proof.runByRequest;
-  for (let i = 0; i < requestIds.length; i++) {
-    if (records.residentRunByRequest(requestIds[i]!) !== requestRuns[i]) return 'input-mismatch';
-  }
-  const { keys: ownerIndexes, values: ownerGroups } = proof.owners;
-  for (let i = 0; i < ownerIndexes.length; i++) {
-    const ownerIndex = ownerIndexes[i]!;
-    const { keys: ids, values: entries } = ownerGroups[i]!;
-    for (let j = 0; j < ids.length; j++) {
-      const resident = records.residentOwner(ownerIndex, ids[j]!);
-      const expected = entries[j]!;
-      if (resident !== expected.owner) {
-        const tag = expected.frozenTag;
-        if (!expected.owner || !tag || !records.isFrozen(expected.owner) || records.heldRecordTag(expected.owner) !== tag) {
-          return 'input-mismatch';
-        }
-      }
-    }
-  }
-  if (proof.hasSettings && records.settingsTag() !== proof.settingsTag) {
-    return 'input-mismatch';
-  }
-  return 'ok';
+      return valueTag(summary?.[field]) === tag;
+    },
+    run: (runId, tag) => records.runTag(runId) === tag,
+    runByRequest: (requestId, expected) => records.residentRunByRequest(requestId) === expected,
+    owner: (ownerIndex, key, expectedOwner, frozenTag) => {
+      const resident = records.residentOwner(ownerIndex, key);
+      if (resident === expectedOwner) return true;
+      return Boolean(expectedOwner && frozenTag && records.isFrozen(expectedOwner) && records.heldRecordTag(expectedOwner) === frozenTag);
+    },
+    settings: tag => records.settingsTag() === tag,
+  });
+  return ok ? 'ok' : 'input-mismatch';
 }

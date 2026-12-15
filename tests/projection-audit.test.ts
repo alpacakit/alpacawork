@@ -16,8 +16,8 @@ import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-f
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { emptyWorkspaceRecords, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { ProjectionAudit, same } from '@alpacawork/backend/test-dist/receiver/projection-audit.js';
-import { DerivationReader, ProofRecorder, verifyTaskProof } from '@alpacawork/backend/test-dist/receiver/projection-proof.js';
-import { PROOF_PART_NAMES, TASK_SUMMARY_FIELDS } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { DerivationReader, forEachProofInput, ProofRecorder, verifyTaskProof } from '@alpacawork/backend/test-dist/receiver/projection-proof.js';
+import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { auditCandidate } from '@alpacawork/backend/test-dist/receiver/projection-audit-reader.js';
@@ -795,17 +795,39 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(residentFrame.records.isFrozen('T14'), false);
   const prior = residentFrame.proof?.('T14');
   assert.ok(prior, 'expected proof on resident T14');
-  const taskEntryIndex = prior.tasks.values.findIndex(entry => entry.partTags.length > 0 || entry.fieldTags.length > 0);
-  assert.ok(taskEntryIndex >= 0, 'expected T14 proof to include a part or summaryField input (e.g. parent task)');
-
-  // Simulate a missed derivation: an upstream tag in T14's proof no longer matches current records.
-  const staleTag = {};
-  const staleTaskValues = prior.tasks.values.map((entry, index) => {
-    if (index !== taskEntryIndex) return entry;
-    if (entry.partTags.length > 0) return { ...entry, partTags: [staleTag, ...entry.partTags.slice(1)] };
-    return { ...entry, fieldTags: [staleTag, ...entry.fieldTags.slice(1)] };
+  let staleTarget: { kind: 'part'; task: string; part: string } | { kind: 'field'; task: string; field: string } | undefined;
+  forEachProofInput(prior, {
+    taskPart: (task, part) => { if (!staleTarget) staleTarget = { kind: 'part', task, part }; },
+    taskSummaryField: (task, field) => { if (!staleTarget) staleTarget = { kind: 'field', task, field }; },
   });
-  const staleProof = deepFreeze({ ...prior, tasks: { keys: prior.tasks.keys, values: staleTaskValues } });
+  assert.ok(staleTarget, 'expected T14 proof to include a part or summaryField input (e.g. parent task)');
+  const targetInput: { kind: 'part'; task: string; part: string } | { kind: 'field'; task: string; field: string } = staleTarget;
+
+  // Simulate a missed derivation via ProofRecorder itself so no test relies on the flat proof layout.
+  const staleTag = {};
+  const expectedStaleTag = targetInput.kind === 'part' ? staleTag : recordVersionOf(staleTag);
+  const recorder = new ProofRecorder('T14');
+  const realRecords = residentFrame.records as DatabaseWorkspaceRecords;
+  deriveTask(new DerivationReader(realRecords).recordingInto(recorder), 'T14');
+  const staleRecords = new Proxy(realRecords, {
+    get(target, prop, receiver) {
+      if (prop === 'partTag' && targetInput.kind === 'part') {
+        const expectedPart = targetInput.part;
+        return (task: string, part: string) =>
+          task === targetInput.task && part === expectedPart ? staleTag : target.partTag(task, part as never);
+      }
+      if (prop === 'summary' && targetInput.kind === 'field') {
+        const expectedField = targetInput.field;
+        return (task: string) => {
+          const summary = target.summary(task);
+          return summary && task === targetInput.task ? { ...summary, [expectedField]: staleTag } : summary;
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const staleProof = recorder.finalize(staleRecords, residentFrame.projectedSummary('T14'));
   const internalFrame = (h.owner as unknown as { frame: { proofs: { set(id: string, value: typeof staleProof): unknown } } }).frame;
   internalFrame.proofs = internalFrame.proofs.set('T14', staleProof) as typeof internalFrame.proofs;
 
@@ -823,10 +845,12 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(frozenFrame.records.isFrozen('T14'), true);
   const frozenProof = frozenFrame.proof?.('T14');
   assert.ok(frozenProof, 'expected proof on frozen T14');
-  assert.equal(
-    frozenProof.tasks.values.some(entry => entry.partTags.includes(staleTag) || entry.fieldTags.includes(staleTag)),
-    true,
-  );
+  let preserved = false;
+  forEachProofInput(frozenProof, {
+    taskPart: (_task, _part, tag) => { if (tag === expectedStaleTag) preserved = true; },
+    taskSummaryField: (_task, _field, tag) => { if (tag === expectedStaleTag) preserved = true; },
+  });
+  assert.equal(preserved, true);
   assert.equal(
     verifyTaskProof(frozenFrame.records as DatabaseWorkspaceRecords, 'T14', frozenFrame.projectedSummary('T14'), frozenProof),
     'input-mismatch',
@@ -850,24 +874,28 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
       const verdict = verifyTaskProof(records, id, frame.projectedSummary(id), proof);
       if (verdict !== 'ok') {
         const reasons: unknown[] = [];
-        if (records.runErrorsTag() !== proof.runErrors) reasons.push('runErrors');
-        if (records.shelfTag() !== proof.shelf) reasons.push('shelf');
-        for (let i = 0; i < proof.tasks.keys.length; i++) {
-          const task = proof.tasks.keys[i]!;
-          const entry = proof.tasks.values[i]!;
-          for (let bits = entry.partMask, idx = 0; bits !== 0; bits &= bits - 1, idx++) {
-            const part = PROOF_PART_NAMES[31 - Math.clz32(bits & -bits)]!;
-            if (records.partTag(task, part) !== entry.partTags[idx]) reasons.push(['part', task, part]);
-          }
-          for (let bits = entry.fieldMask, idx = 0; bits !== 0; bits &= bits - 1, idx++) {
-            const field = TASK_SUMMARY_FIELDS[31 - Math.clz32(bits & -bits)]!;
-            if (records.summary(task)?.[field] !== entry.fieldTags[idx]) reasons.push(['summaryField', task, field]);
-          }
-        }
-        for (let i = 0; i < proof.runs.keys.length; i++) {
-          if (records.runTag(proof.runs.keys[i]!) !== proof.runs.values[i]) reasons.push(['run', proof.runs.keys[i]]);
-        }
-        if (proof.hasSettings && records.settingsTag() !== proof.settingsTag) reasons.push(['settings']);
+        forEachProofInput(proof, {
+          runErrors: tag => { if (records.runErrorsTag() !== tag) reasons.push('runErrors'); },
+          shelf: tag => { if (records.shelfTag() !== tag) reasons.push('shelf'); },
+          taskPart: (task, part, tag) => { if (records.partTag(task, part) !== tag) reasons.push(['part', task, part]); },
+          taskSummaryField: (task, field, tag) => {
+            const raw = records.summary(task)?.[field];
+            const actual = typeof raw === 'object' && raw !== null ? recordVersionOf(raw) : raw;
+            if (actual !== tag) reasons.push(['summaryField', task, field]);
+          },
+          run: (run, tag) => { if (records.runTag(run) !== tag) reasons.push(['run', run]); },
+          runByRequest: (request, expected) => {
+            if (records.residentRunByRequest(request) !== expected) reasons.push(['runByRequest', request]);
+          },
+          owner: (index, key, expectedOwner, frozenTag) => {
+            const resident = records.residentOwner(index, key);
+            if (resident !== expectedOwner
+              && !(expectedOwner && frozenTag && records.isFrozen(expectedOwner) && records.heldRecordTag(expectedOwner) === frozenTag)) {
+              reasons.push(['owner', index, key]);
+            }
+          },
+          settings: tag => { if (records.settingsTag() !== tag) reasons.push(['settings']); },
+        });
         assert.equal(verdict, 'ok', `${step}: Task ${id} proof verdict was ${verdict}; reasons=${JSON.stringify(reasons)}`);
       }
     }
