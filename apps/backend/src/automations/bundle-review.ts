@@ -3,11 +3,11 @@ import { z } from 'zod';
 import { redactSecrets } from '@alpacawork/core';
 import { agentLaunchSchema } from '@alpacawork/contract/agent-launch';
 import { automationReviewResultSchema, type AutomationVersion } from '@alpacawork/contract/automation-program';
+import { computeAutomationDeadline } from '@alpacawork/runs';
 import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
 import { defaultAiStack } from '../ai-stack.js';
 import { createPersonSettings, savedReplyLanguage } from '../receiver/person-state.js';
 import { executeAutomationAiRun } from './automation-ai-run.js';
-import { AGENT_RUN_QUEUE_WAIT_MS } from './bundle-ipc.js';
 import { bundleNowRead, bundleNowWrite } from './bundle-runtime.js';
 import { parseAnswerJson } from './answer-json.js';
 import { bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
@@ -82,22 +82,24 @@ export class BundleReviews {
           const launch = agentLaunchSchema.parse(snap.launch);
           // Pre-enable review runs through the standard automation Run path with projectId: null so the server
           // refuses all alpacawork reads and writes while keeping it on the workspace AI slot pool and Run history.
+          const operationId = `review-${randomUUID()}`;
+          const reviewSignal = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
           const outcome = await executeAutomationAiRun(this.root, {
             agent: candidate.agent,
             launch,
             automation: {
               automationId: automation.id,
-              runNumber: 1,
-              operationId: `review-${randomUUID()}`,
+              runNumber: null,
+              previewId: operationId,
+              operationId,
               kind: 'agent',
               projectId: null,
+              deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs }),
             },
             prompt: fullPrompt,
-            signal,
-            waitDeadlineMs: Date.now() + Math.min(AGENT_RUN_QUEUE_WAIT_MS, timeoutMs),
-            computeRunDeadlineMs: () => Date.now() + timeoutMs,
+            signal: reviewSignal,
           });
-          if (signal.aborted || outcome.timedOut) break;
+          if (signal.aborted || outcome.aborted || outcome.timedOut) break;
           const answerText = outcome.ended?.state === 'succeeded' && outcome.text?.resultState === 'present'
             ? outcome.text.result : null;
           if (answerText === null) continue;

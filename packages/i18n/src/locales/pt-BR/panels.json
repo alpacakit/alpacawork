@@ -284,6 +284,7 @@
     "system": "Todo projeto precisa deste campo, então ele não pode ser removido"
   },
   "host": {
+    "automationPreview": "Prévia da automação",
     "calm": "Com bastante folga",
     "cpu": "CPU",
     "disk": "Livre em disco",

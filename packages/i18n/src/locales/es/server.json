@@ -33,6 +33,7 @@
     "preview": "Destino: {{workspace}}\n{{current}} → {{target}}\nConfirmación: {{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "Vista previa de automatización",
     "body": "{{parts}}. {{heaviest}}",
     "coordinator": "Coordinador",
     "cpu": "CPU al {{percent}}% durante {{minutes}} min",

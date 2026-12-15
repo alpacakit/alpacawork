@@ -5,7 +5,8 @@ import { commandUpload, deliverableFileResponse } from './deliverable-transport.
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
-import { BundleRuntime } from '../automations/bundle-runtime.js';
+import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
+import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
 import { BundleReviews } from '../automations/bundle-review.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
@@ -75,6 +76,7 @@ import { ExplicitMigrationRequired } from '@alpacawork/db';
 import { refuseSandboxedCaller } from '../runs/entry.js';
 import { RunReviewState } from '../runs/reviews.js';
 import { publishWorkspaceIdentity, importLocalStops } from '../runs/local-stops.js';
+import { abortOrphanedAutomationRuns, hasDueAutomationRun } from '../runs/automation-lifetime.js';
 import { StopDeliveryOwner, inspectExecution } from '../runs/execution-control.js';
 import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
@@ -115,7 +117,7 @@ import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 import { authorize, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
 import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
-import { isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
+import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
 import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 
@@ -620,7 +622,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const records = projection.current?.records;
     return readUnfinishedRunRecords(root).flatMap(run => run.state === 'running' && run.pids.agent !== null ? [{
       runId: run.id, taskId: run.task,
-      title: isAutomationRun(run) ? `${run.automation.automationId} #${run.automation.runNumber}`
+      title: isAutomationRun(run) ? automationRunTitle(run.automation)
         : run.task === null ? '' : records?.summary(run.task)?.title ?? '',
       role: run.role,
       model: launchModelAndEffort(run.launch).modelId, pid: run.pids.agent }] : []);
@@ -1292,9 +1294,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     publishWorkspaceIdentity(runStore());
     if (startupRunsReadable) {
       importLocalStops(runStore());
+      abortOrphanedAutomationRuns(runStore());
       stopDelivery.gate();
       new RunEventImporter(runStore()).pass();
     }
+    bundleNowWrite(root, settleRecoveredFolderWrites);
     context.installBuiltins?.();
   }
   function activateWritableServices() {
@@ -1306,6 +1310,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
       prepareHttp: options.prepareAutomationHttp,
       timing: options.automationTiming,
+      changed: attachmentChanged,
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {
@@ -1403,7 +1408,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       projection.checkCalendar(now);
       if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
-      const executionDue = executionPrompt || !settling && new RunEventImporter(runStore()).hasPublishedTail();
+      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() || hasDueAutomationRun(runStore(), now));
       if (!settling && (settleDue || executionDue)) {
         executionPrompt = false;
         settling = lifecycle.run(async () => {

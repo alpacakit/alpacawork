@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import {
-  automationJson, automationOperationErrorCodes, automationRunResultSchema, automationTriggerResultSchema,
+  automationJson, automationOperationErrorCodes, automationOperations, automationRunResultSchema, automationTriggerResultSchema,
   type AutomationOperation, type AutomationOperationRecordCode, type AutomationProgramError, type AutomationProgramErrorCode,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
@@ -8,12 +9,10 @@ import {
 export const BUNDLE_TRIGGER_MS = 60_000;
 export const BUNDLE_STOP_GRACE_MS = 5_000;
 export const AGENT_RUN_PER_RUN_PARALLEL = 2;
-export const AGENT_RUN_QUEUE_WAIT_MS = 60_000;
 export const AGENT_RUN_REMAINING_GRACE_MS = 5_000;
 
 export type AutomationTimingOptions = {
   triggerMs?: number;
-  queueWaitMs?: number;
   remainingGraceMs?: number;
 };
 
@@ -156,7 +155,7 @@ export type BundleError = AutomationProgramError;
 export type BundleOutput = { stream: 'stdout' | 'stderr'; text: string };
 
 export type BundleJson = z.infer<typeof automationJson>;
-export type OperationCallOptions = { timeoutMs?: number };
+export type OperationCallOptions = { timeoutMs?: number; id?: string };
 
 export class AlpacaworkError extends Error {
   readonly name = 'AlpacaworkError';
@@ -171,7 +170,41 @@ export class AlpacaworkError extends Error {
     super(message);
   }
 }
-export type OperationFailure = Pick<AlpacaworkError, 'code' | 'operation' | 'message' | 'recordCode' | 'detail' | 'opId'>;
+export class FolderSnapshotConflict extends Problem {
+  constructor(options?: ErrorOptions) {
+    super(PROBLEM_CODE.conflict, 'The automation folder changed; run the preview again', undefined, options);
+  }
+}
+
+export function operationErrorCode(name: AutomationOperation, code: string): BundleOperationErrorCode {
+  const operation = automationOperations[name], folder = operation.grant === 'folder';
+  if (folder && code === PROBLEM_CODE.tooLarge) return 'limit';
+  if (code === PROBLEM_CODE.notFound) return 'not_found';
+  if (code === PROBLEM_CODE.forbidden || folder && code === PROBLEM_CODE.unsafePath) return 'forbidden';
+  if (code === PROBLEM_CODE.conflict || code === PROBLEM_CODE.handoffPending ||
+      code === PROBLEM_CODE.conversationBusy || code === PROBLEM_CODE.notResumable ||
+      folder && operation.write && code === PROBLEM_CODE.idempotencyConflict) return 'conflict';
+  if (code === PROBLEM_CODE.invalidInput || code === PROBLEM_CODE.tooLarge || code === PROBLEM_CODE.tooDeep) return 'invalid';
+  return 'temporary';
+}
+
+export function operationError(name: AutomationOperation, error: unknown): AlpacaworkError {
+  if (error instanceof AlpacaworkError) return error;
+  if (error instanceof FolderSnapshotConflict) return new AlpacaworkError('conflict', name, error.message);
+  if (error instanceof Problem) {
+    if (error.code === PROBLEM_CODE.unavailable && typeof error.detail === 'object' && error.detail !== null &&
+        'state' in error.detail && error.detail.state === 'committed_pending_delivery') {
+      return new AlpacaworkError('unknown_result', name, redactSecrets(error.message));
+    }
+    if (error.code === PROBLEM_CODE.responsibleMissing) {
+      return new AlpacaworkError('temporary', name, redactSecrets(error.message), 'ai_unavailable', { reason: 'no_ai' });
+    }
+    return new AlpacaworkError(operationErrorCode(name, error.code), name, redactSecrets(error.message));
+  }
+  return new AlpacaworkError('temporary', name, 'The operation could not finish');
+}
+
+export type OperationFailure = Pick<AlpacaworkError, 'code' | 'operation' | 'message' | 'recordCode' | 'opId' | 'detail'>;
 
 export function bundleError(code: AutomationProgramErrorCode): BundleError {
   return { code, message: null, file: null, line: null };

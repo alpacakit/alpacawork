@@ -27,7 +27,7 @@ type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expressio
 type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
-type AiUse = 'trigger.agent.run' | 'run.agent.run' | 'tasks.create';
+type AiUse = 'trigger.agent.run' | 'run.agent.run' | 'tasks.request' | 'tasks.createAndRequest';
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
@@ -417,13 +417,25 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
   let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
-  function operationName(method: SourceNode | undefined): 'agent.run' | 'tasks.create' | null {
+  function operationName(method: SourceNode | undefined): 'agent.run' | 'tasks.request' | 'tasks.createAndRequest' | null {
     if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
     const target = method.object;
     if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
         target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
     const op = `${target.property.name}.${method.property.name}`;
-    return op === 'agent.run' || op === 'tasks.create' ? op : null;
+    return op === 'agent.run' || op === 'tasks.request' || op === 'tasks.createAndRequest' ? op : null;
+  }
+
+  function aiNames(node: SourceNode | undefined, allowArray: boolean): string[] {
+    if (node?.type === 'StringLiteral' && typeof node.value === 'string') return [node.value];
+    if (allowArray && node?.type === 'ArrayExpression' && node.elements) {
+      const names: string[] = [];
+      for (const item of node.elements) {
+        if (item?.type === 'StringLiteral' && typeof item.value === 'string') names.push(item.value);
+      }
+      return names;
+    }
+    return [];
   }
 
   function visit(value: unknown) {
@@ -434,16 +446,18 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): [string, Ai
     if (node.type === 'CallExpression') {
       const operation = operationName(node.callee);
       const input = node.arguments?.[0];
-      if ((operation === 'agent.run' || phase === 'run' && operation === 'tasks.create') && input?.type === 'ObjectExpression' &&
+      if ((operation === 'agent.run' || phase === 'run' && (operation === 'tasks.request' || operation === 'tasks.createAndRequest')) &&
+          input?.type === 'ObjectExpression' &&
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
         const keys = [...input.properties].reverse();
-        const requested = keys.find(item => propertyName(item) === 'request')?.value as SourceNode | undefined;
         const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
-        if (ai?.type === 'StringLiteral' && typeof ai.value === 'string' &&
-            (operation === 'agent.run' || requested === undefined || requested.type === 'BooleanLiteral' && requested.value === true))
-          uses.push([ai.value, operation === 'agent.run' ? `${phase}.agent.run` : operation]);
-        else if (operation === 'agent.run' && (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined'))
-          uses.push([DEFAULT_AI_USE_KEY, `${phase}.agent.run`]);
+        const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
+        const names = aiNames(ai, operation !== 'agent.run');
+        if (names.length) {
+          for (const name of names) uses.push([name, use]);
+        } else if (operation === 'agent.run' && (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined')) {
+          uses.push([DEFAULT_AI_USE_KEY, use]);
+        }
       }
     }
     for (const child of Object.values(node)) visit(child);

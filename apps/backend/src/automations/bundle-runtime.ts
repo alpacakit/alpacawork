@@ -9,13 +9,15 @@ import { automationOperations, automationProgramPreviewSchema, automationTrialPr
 import { hasCode, Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { ControlStore, touch } from '@alpacawork/db';
 import { restoreId } from '../release/journal.js';
+import type { Caller } from '../control/authorize.js';
 import type { TaskActor } from '@alpacawork/raw';
+import { BundleFolder, type FolderSnapshot } from './bundle-folder.js';
 import {
   bundleLifecycle, bundleProject, bundleVersion, CONTRACT_CHANGED_MESSAGE, isCurrentAutomationContract, readBundleAutomation,
   type BundleAutomation, type RunnableAutomationVersion,
 } from './bundle-store.js';
 import {
-  bundleLimit, bundleRunRow, operationViews, readBundleEvent, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
+  bundleLimit, bundleRunRow, operationViews, readBundleEvent, readTrialFolderSnapshot, requestBundleStop, safeBundleSettlement, settleBundleRun, touchBundleRun,
   type BundleSettlement, type RunKey,
   failRunningOperations,
 } from './bundle-runs.js';
@@ -29,7 +31,7 @@ const SERVER_SHUTDOWN = Symbol('server shutdown');
 type RunIdentity = { id: string; tokenDigest: string; generation: string; identity?: BundleIdentity; settlement?: BundleSettlement; cancelledAt?: number };
 type ClaimedRun = { key: RunKey; automation: BundleAutomation; version: ReturnType<typeof bundleVersion>;
   event: ProgramAutomationEvent; identity: RunIdentity; token: string; revision: number; trial: boolean;
-  project: BundleOperationContext['project'] };
+  project: BundleOperationContext['project']; folderSnapshot: FolderSnapshot | null };
 
 type Grant = { operate: BundleCallbacks['operate']; control: AbortController; stop: AbortSignal;
   receipts: Map<string, { fingerprint: string; result: Promise<unknown> }> };
@@ -45,6 +47,7 @@ export function bundleNowRead<T>(root: string, work: (db: DatabaseSync) => T): T
 }
 const parseAttempt = (value: unknown): RunIdentity | null => typeof value === 'string' ? JSON.parse(value) : null;
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+const projectScope = (id: string | null, uuid: string | null) => id !== null && uuid !== null ? { id, uuid } : null;
 
 function writeRunAttempt(db: DatabaseSync, key: RunKey, attempt: RunIdentity) {
   db.prepare('UPDATE automation_runs SET attempt=? WHERE automation_id=? AND number=?')
@@ -70,8 +73,8 @@ function previewSummary(summary: string | undefined, operations: readonly Previe
   if (summary === undefined) return null;
   const titles = new Map<string, string>();
   for (const { name, replaced, outcome, result, input } of operations) {
-    if (name !== 'tasks.create' || !replaced || outcome !== 'done') continue;
-    const id = result && typeof result === 'object' && 'id' in result ? result.id : null;
+    if ((name !== 'tasks.create' && name !== 'tasks.createAndRequest') || !replaced || outcome !== 'done') continue;
+    const id = result && typeof result === 'object' && 'taskId' in result ? result.taskId : null;
     const title = input && typeof input === 'object' && 'title' in input ? input.title : null;
     if (typeof id === 'string' && typeof title === 'string') titles.set(id, title);
   }
@@ -87,9 +90,9 @@ function trialOperations(db: DatabaseSync, previewId: string) {
       CASE WHEN o.name IN ('agent.run','coordinator.run') THEN o.cost_usd END AS cost,
       o.target ->> '$.task' AS task, o.target ->> '$.name' AS destination, o.target ->> '$.host' AS host,
       d.data ->> '$.input.title' AS title, d.data ->> '$.input.instruction' AS instruction,
-      d.data ->> '$.input.ai' AS ai, d.data ->> '$.input.request' AS request,
+      d.data -> '$.input.ai' AS ai,
       d.data ->> '$.result.status' AS http_status,
-      CASE WHEN o.name='tasks.create' THEN d.data ->> '$.result.id' END AS preview_task
+      CASE WHEN o.name IN ('tasks.create','tasks.createAndRequest') THEN d.data ->> '$.result.taskId' END AS preview_task
     FROM automation_operations o LEFT JOIN automation_operation_data d
       ON d.operation_id=CASE WHEN o.name IN (SELECT value FROM json_each($writes)) THEN o.id END
     WHERE o.preview_id=$preview AND (o.name IN ('agent.run','coordinator.run') OR json_extract(d.data,'$.replaced')=1)
@@ -313,7 +316,9 @@ export class BundleRuntime {
       const owner = candidate.project_task_id === null ? undefined
         : db.prepare('SELECT id, external_id FROM tasks WHERE id=?').get(candidate.project_task_id!);
       const project = owner ? { id: String(owner.external_id), uuid: String(owner.id) } : null;
-      return { key, automation, event, identity, token, version, revision, trial: candidate.mode === 'trial', project };
+      const trial = candidate.mode === 'trial';
+      const folderSnapshot = trial ? readTrialFolderSnapshot(db, key) : null;
+      return { key, automation, event, identity, token, version, revision, trial, project, folderSnapshot };
     }
     return null;
   }
@@ -322,11 +327,18 @@ export class BundleRuntime {
     let result: BundleCompletion;
     let cwd: string | undefined;
     let refusal: { kind: string; reason: string } | null = null;
-    const scopeProject = run.automation.project !== null && run.automation.projectUuid !== null
-      ? { id: run.automation.project, uuid: run.automation.projectUuid } : null;
+    const scopeProject = projectScope(run.automation.project, run.automation.projectUuid);
+    const folder = new BundleFolder(this.root, run.project, scopeProject, run.automation, false, run.folderSnapshot);
+    const checkTrial = (db: DatabaseSync) => {
+      try { folder.checkTrial(db); return true; }
+      catch (error) {
+        if (error !== folder.trialConflict) throw error;
+        return false;
+      }
+    };
     const clock = new PhaseClock();
     const operate = createBundleOperator(this.root, {
-      project: run.project, scopeProject, automation: run.automation, config: run.version.config,
+      folder, project: run.project, scopeProject, automation: run.automation, config: run.version.config,
       event: run.event, target: { runNumber: run.key.number, revision: run.revision, digest: run.version.digest, trial: run.trial },
       permit: (db, phase) => this.isCurrent(db, run, phase),
     }, { ...this.operations, clock: clock.handle() });
@@ -349,6 +361,7 @@ export class BundleRuntime {
         if (observed.timedOut) return finish(failedRun(bundleError('timeout'), started));
         if (observed.abortedBySignal)
           return finish(stop.reason === SERVER_SHUTDOWN ? interruptedRun(started) : cancelledRun(started));
+        if (folder.trialConflict) return finish({ state: 'skipped', kind: 'conflict', reason: folder.trialConflict.message });
         if (refusal) return finish({ state: 'skipped', ...refusal, resolveTrigger: true });
         if (outcome?.limit) return finish({ state: started ? 'stopped' : 'skipped', kind: 'limit:' + outcome.limit, reason: outcome.reason ?? 'Operation limit reached' });
         if (outcome?.state === 'skipped') return finish({ state: 'skipped', kind: 'trigger_rejected', reason: outcome.reason ?? trigger?.reason ?? 'Trigger did not match', resolveTrigger: true });
@@ -370,9 +383,11 @@ export class BundleRuntime {
           // A stop can precede identification. Recovery still needs the identity of that process.
           writeRunAttempt(db, run.key, { ...attempt, identity });
         }),
-        beforeImport: () => !stop.aborted && bundleNowRead(this.root, db => this.isCurrent(db, run, 'trigger')),
+        beforeImport: () => !stop.aborted && bundleNowRead(this.root, db =>
+          this.isCurrent(db, run, 'trigger') && checkTrial(db)),
         beforeRun: trigger => this.write(db => {
           if (stop.aborted || !this.isCurrent(db, run, 'trigger')) return { allowed: false, reason: 'The automation was stopped' };
+          if (!checkTrial(db)) return { allowed: false, reason: folder.trialConflict!.message };
           const current = readBundleAutomation(db, run.automation.id), now = new Date();
           refusal = run.trial ? null : bundleLimit(db, current, run.version.config, now);
           if (refusal) return { allowed: false, reason: refusal.reason };
@@ -421,17 +436,17 @@ export class BundleRuntime {
     }
     if (grant.receipts.size >= 1000) throw new Problem(PROBLEM_CODE.conflict, 'The run reached its CLI operation limit');
     const result = Promise.resolve().then(() => grant.operate(
-      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, 0, options));
+      caller.stage === 'condition' ? 'trigger' : 'run', operation, input, grant.stop, 0, { id: operationId, ...options }));
     grant.receipts.set(operationId, { fingerprint, result });
     return result;
   }
 
   preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, mode: 'trial'): Promise<AutomationTrialPreview>;
+    by: TaskActor, mode: 'trial', caller: Caller): Promise<AutomationTrialPreview>;
   preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, mode: 'trigger' | 'run'): Promise<AutomationProgramPreview>;
+    by: TaskActor, mode: 'trigger' | 'run', caller: Caller): Promise<AutomationProgramPreview>;
   async preview(project: string | null, automation: BundleAutomation | null, version: RunnableAutomationVersion, event: ProgramAutomationEvent,
-    by: TaskActor, mode: 'trial' | 'trigger' | 'run') {
+    by: TaskActor, mode: 'trial' | 'trigger' | 'run', caller: Caller) {
     const trial = mode === 'trial', executeRun = mode !== 'trigger';
     const deadline = Date.now() + START_MS;
     const hasSlot = () => bundleNowRead(this.root, db => {
@@ -473,10 +488,11 @@ export class BundleRuntime {
       const permit: BundleOperationContext['permit'] = (db, phase) => !stop.signal.aborted && generation === restoreId(this.root) &&
         !!db.prepare("SELECT 1 FROM automation_previews WHERE id=? AND result IS NULL AND json_extract(attempt,'$.phase')=?").get(uuid, phase)
         && (!automation || !readBundleAutomation(db, automation.id).deleted);
-      const scopeProject = project !== null && projectUuid !== null ? { id: project, uuid: projectUuid } : null;
+      const scopeProject = projectScope(project, projectUuid);
+      const folder = new BundleFolder(this.root, operationProject, scopeProject, automation, true);
       const clock = new PhaseClock();
       const operate = createBundleOperator(this.root, {
-        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid }, permit,
+        project: operationProject, scopeProject, automation, config: version.config, event, target: { previewId: uuid, caller }, permit, folder,
       }, { ...this.operations, clock: clock.handle() });
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
@@ -511,15 +527,16 @@ export class BundleRuntime {
           const rows = trialOperations(db, uuid);
           const replaced = rows.filter(row => row.name !== 'agent.run' && row.name !== 'coordinator.run');
           const summaryOperations = replaced.map(row => ({
-            name: String(row.name), replaced: true, outcome: row.outcome, input: { title: row.title }, result: { id: row.preview_task },
+            name: String(row.name), replaced: true, outcome: row.outcome, input: { title: row.title }, result: { taskId: row.preview_task },
           }));
           const view = automationTrialPreviewSchema.parse({
             ...common,
             intents: replaced.map(row => ({
               name: row.name, code: row.code, outcome: row.outcome,
               target: row.task === null && row.destination === null ? null : { task: row.task, name: row.destination, host: row.host },
-              input: { title: row.title, instruction: row.instruction, ai: row.ai },
-              httpStatus: row.http_status, request: row.request === null ? null : row.request === 1,
+              input: { title: row.title, instruction: row.instruction, ai: typeof row.ai === 'string' ? JSON.parse(row.ai) : null },
+              httpStatus: row.http_status,
+              request: row.name === 'tasks.create' ? false : (row.name === 'tasks.createAndRequest' || row.name === 'tasks.request') ? true : null,
             })),
             judgments: rows.filter(row => row.name === 'agent.run' || row.name === 'coordinator.run').map(row => ({
               result: null,
@@ -530,7 +547,7 @@ export class BundleRuntime {
           });
           // A trial is used for execution confirmation and is never published as the overview's saved preview.
           save.run(JSON.stringify({ trial: true, hash: view.hash,
-            trigger: view.trigger && { run: view.trigger.run }, outcome: { state } }), uuid);
+            trigger: view.trigger && { run: view.trigger.run }, outcome: { state }, folderSnapshot: folder.snapshot() }), uuid);
           return view;
         }
         const records = operationViews(db, { previewId: uuid });
@@ -541,7 +558,7 @@ export class BundleRuntime {
           outcome: { state, summary: previewSummary(outcome?.result?.summary, records),
             report: outcome?.result?.report ?? null, notify: !!outcome?.result?.notify, error },
         });
-        save.run(JSON.stringify(full), uuid);
+        save.run(JSON.stringify({ ...full, folderSnapshot: folder.snapshot() }), uuid);
         if (automation) touch(db, { kind: 'automation', id: automation.id });
         return full;
       });

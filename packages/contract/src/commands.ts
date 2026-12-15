@@ -27,7 +27,7 @@ import { personalSettingsResponseSchema } from './personal-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
-import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
+import { agentNameSchema, automationRunKindSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
@@ -41,7 +41,7 @@ import {
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
-  AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
+  AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
 } from './automation-program.js';
 import { z } from 'zod';
 import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorMessageSetResultSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
@@ -111,6 +111,7 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator reply': 'Answers referenced by the current Run’s messages',
   'coordinator message': 'The Tasks a message to the coordinator is shown under',
   'coordinator memo': 'Memo carried into the next coordinator session',
+  'coordinator context': 'Coordinator memo and subsequent user messages',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
@@ -361,6 +362,14 @@ const runListResultSchema = z.object({
     role: runRoleSchema, agent: agentNameSchema, state: runStateSchema, reason: runReasonSchema.nullable(),
     stopRequested: z.boolean(), createdAt: z.iso.datetime({ offset: true }), startedAt: z.iso.datetime({ offset: true }).nullable(),
     parentRun: runIdSchema.nullable(),
+    automation: z.union([
+      z.object({
+        automationId: automationIdSchema, runNumber: z.number().int().positive().safe(), previewId: z.null(), kind: automationRunKindSchema,
+      }).strict(),
+      z.object({
+        automationId: automationIdSchema.nullable(), runNumber: z.null(), previewId: z.string().min(1), kind: automationRunKindSchema,
+      }).strict(),
+    ]).nullable(),
   }).strict()),
   errors: z.array(errorEntrySchema), omitted: z.number().int().positive().optional(), cursor: z.string().optional(),
 }).strict();
@@ -555,8 +564,9 @@ const definitions = {
     [automationId, text('key', 'Retry key for this occurrence (up to 128 characters)'),
       json('data', 'JSON reference data (up to 64 KiB, depth 8)')],
     { output: automationSignalResultSchema }),
-  'automation/input': command('read', 'Read reference data for the automation run that created this task', automationInputInput,
-    [taskId], { output: automationInputResultSchema }),
+  'automation/input': command('read', 'Read reference data for an automation request on this task', automationInputInput,
+    [taskId, text('request', 'Request ID whose reference data to read (defaults to the latest saved request on the task)')],
+    { output: automationInputResultSchema }),
   'automation/run/stop': command('write', 'Stop an automation while its condition is pending or running', automationRunStopInput,
     [automationId, number('number', 'Run number within the automation'), number('expectedRunVersion', 'Current run version')],
     { output: automationProgramRunReceiptSchema }),
@@ -920,6 +930,8 @@ const definitions = {
   ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),
+  'coordinator/context/get': command('read', 'Read the coordinator memo and subsequent user messages', emptyInput, [],
+    { cli: false, output: coordinatorContextSchema }),
   'coordinator/memo/set': command('write', 'Save the memo carried into the next coordinator session', coordinatorMemoSetInputSchema,
     [file('text', COORDINATOR_MEMO_LIMIT * 4, 'Memo (up to 2,000 characters)')], { output: coordinatorMemoSchema }),
   'coordinator/message/set': command('write', 'Set the Tasks whose History shows a message to the coordinator and its reply', coordinatorMessageSetInput, [

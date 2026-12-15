@@ -7,7 +7,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { fileKind } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { acceptsDiffInput, DIFF_LIMITS, REPORT_DIFF_COMMANDS, REPORT_DIFF_SECONDS } from '@alpacawork/contract/report-diff';
-import { isTaskRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isTaskRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { reconcileRunUsage, runUsageEvidenceSchema } from '@alpacawork/contract/usage-observations';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { ControlStore } from '@alpacawork/db';
@@ -80,7 +80,8 @@ export function deliverableRunMetadata(root: string, db: DatabaseSync, runId: nu
   return { id: run.id, agent: run.agent, launch: launchModelAndEffort(run.launch), observedModel: tally?.model ?? null,
     skills: tally ? Object.keys(tally.skills).sort() : null, started_at: run.started_at, ended_at: run.ended_at,
     usage: reconcileRunUsage(evidence, run.usage), usageIssues: evidence.issues, versionCount: Number(row.versions),
-    compactions: run.compactions ?? [], compactionState: row.compaction, newConversation: run.newConversation ?? null };
+    compactions: isAutomationRun(run) ? [] : run.compactions ?? [], compactionState: row.compaction,
+    newConversation: isAutomationRun(run) ? null : run.newConversation ?? null };
 }
 
 export function readDeliverable(store: ControlStore, caller: Caller, id: number, number?: number) {

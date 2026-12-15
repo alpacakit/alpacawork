@@ -27,7 +27,7 @@ export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
   beforeImport(): Awaitable<boolean>;
   beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
-  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, number: number,
+  operate(phase: BundlePhase, name: AutomationOperation, input: unknown, signal: AbortSignal, number?: number,
     options?: OperationCallOptions): Awaitable<unknown>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
@@ -96,11 +96,8 @@ function send(child: ChildProcess, message: BundleControl): void {
 
 function failure(name: AutomationOperation, error: unknown): OperationFailure {
   return error instanceof AlpacaworkError
-    ? {
-        code: error.code, recordCode: error.recordCode, operation: name, message: redactSecrets(error.message),
-        detail: error.detail ?? null, opId: error.opId ?? null,
-      }
-    : { code: 'temporary', recordCode: 'temporary', operation: name, message: 'The operation could not finish', detail: null, opId: null };
+    ? { code: error.code, recordCode: error.recordCode, operation: name, message: redactSecrets(error.message), opId: error.opId ?? null, detail: error.detail ?? null }
+    : { code: 'temporary', recordCode: 'temporary', operation: name, message: 'The operation could not finish', opId: null, detail: null };
 }
 
 const failedToStart: BundleOutcome =

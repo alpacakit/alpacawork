@@ -77,13 +77,14 @@ export function stopAutomationRun(store: RunStore, runId: RunId, operationId?: s
   });
 }
 
-/** run stop: the Run and every Run below it. A Task's unfinished work stops by its stopped report instead. */
+/** run stop: the Run and every Run below it. Accepts Task Runs and automation Runs; coordinator Runs are excluded. */
 export function requestStop(root: string, input: z.infer<typeof runStopInput>, operationId?: string): StopResult {
   refuseSandboxedCaller();
   const store = new RunStore(root, options);
   try {
     return store.write(tx => {
-      if (!tx.get(input.run)) refuse('not_found', 'Run does not exist', { kind: 'run_does_not_exist' });
+      const run = tx.runtimeGet(input.run);
+      if (!run || isCoordinatorRun(run)) refuse('not_found', 'Run does not exist', { kind: 'run_does_not_exist' });
       const stopped = stopRunsIn(store, tx, [input.run], operationId);
       if (!Object.values(stopped.result).some(ids => ids.length) && !stopped.lost.length) refuse('not_found', 'No runs to stop', { kind: 'no_runs_stop' });
       return stopped;

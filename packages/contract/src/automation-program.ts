@@ -6,13 +6,21 @@ import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.j
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { RUN_STATE_REASONS } from './run-contract.js';
-import { digestSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 
 export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: 65_536, totalBytes: 262_144, entry: 'main.ts' } as const;
 export const AUTOMATION_BUNDLE_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs', '.json'] as const;
 export const AUTOMATION_DECLARATION_PATHS = ['alpacawork.d.ts', 'alpacawork-zod.d.ts'] as const;
 
-export const AUTOMATION_SDK_CONTRACT_VERSION = 2;
+export const AUTOMATION_FOLDER_LIMITS = { fileBytes: 65_536, files: 50, totalBytes: 1_048_576, edits: 20 } as const;
+export const automationFolderPath = (id: string) => 'automations/' + automationIdSchema.parse(id);
+export const isAutomationFolderPath = (path: string) => path.split('/')[0]?.toLowerCase() === 'automations';
+export const automationFolderFilePathSchema = z.string().min(1).max(1024).regex(
+  /^(?:(?!\.{1,2}\/)[a-zA-Z0-9._-]+\/){0,2}[a-zA-Z0-9._-]+\.(?:md|txt|json|jsonl|csv)(?![\s\S])/,
+  'Use a relative text file path up to three segments deep',
+);
+
+export const AUTOMATION_SDK_CONTRACT_VERSION = 3;
 export const AUTOMATION_DESTINATION_MAX_CHARS = 8192;
 
 const declarationTypeRegistry = z.registry<{ typeName: string }>();
@@ -383,20 +391,22 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   aiCallsPerDay: z.number().int().min(1).max(200).optional()
     .describe('Maximum live agent.run calls per day for this automation (1 to 200; defaults to 20).'),
   tasksPerRun: z.number().int().min(0).max(5).optional()
-    .describe('Maximum tasks created per run (0 to 5; defaults to 0; must be 0 when includeAutomated is true).'),
+    .describe('Maximum distinct tasks created or requested per run (0 to 5; defaults to 0; must be 0 when includeAutomated is true).'),
 }).describe('Execution limits and safety guards for an automation.'), 'input');
 const automationUsesSchema = namedSchema('AutomationUses', z.strictObject({
-  ai: z.record(name, ai).optional().describe('Named AI configurations available to agent.run and tasks.create (defaults to none).'),
+  ai: z.record(name, ai).optional().describe('Named AI configurations available to agent.run, tasks.request, and tasks.createAndRequest (defaults to none).'),
   destinations: z.array(declaredName).refine(names => new Set(names).size === names.length, 'Use each destination once')
     .optional().describe('Unique names of project HTTP destinations available to destinations.get and destinations.send (defaults to none; can be saved in drafts before configuring destinations, required before enabling).'),
-}).describe('External AI models and HTTP destinations declared for the automation.'), 'input');
+  coordinator: z.boolean().optional()
+    .describe('Allow reading coordinator context (memo and subsequent user messages) and running as the coordinator (defaults to false).'),
+}).describe('External AI models, HTTP destinations, and coordinator access declared for the automation.'), 'input');
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema.describe('Trigger event and filter conditions.'),
   timezone: text(128).optional()
     .describe('IANA timezone for cron, limits.until, and daily counts (defaults to the host timezone).'),
   limits: automationLimitsSchema.describe('Daily run cap, cooldown, timeout, and creation limits.'),
   uses: automationUsesSchema.optional()
-    .describe('AI models and HTTP destinations declared for this automation (defaults to none).'),
+    .describe('AI models, HTTP destinations, and coordinator access declared for this automation (defaults to none).'),
 }).describe('Top-level configuration exported as config from main.ts.')
   .refine(({ on, limits }) => !(on.where && 'includeAutomated' in on.where && on.where.includeAutomated && (limits.tasksPerRun ?? 0) > 0),
     { path: ['limits', 'tasksPerRun'], message: 'Automations triggered by automated tasks cannot create tasks' });
@@ -425,6 +435,18 @@ const sdkTask = z.strictObject({
   skills: taskSkillsSchema.nullable().describe('Observed skills on runs of the task, or null if no runs have been tallied yet.'),
   preview: z.boolean().describe('True if this is a simulated task created in the current preview; false for a real task.'),
 }).describe('Task details and recent history returned by tasks.get.');
+export const coordinatorContextSchema = namedSchema('CoordinatorContext', z.strictObject({
+  memo: z.strictObject({
+    text: z.string().describe('Current coordinator memo text.'),
+    updatedAt: date.describe('ISO 8601 UTC timestamp when the memo was last updated.'),
+  }).nullable().describe('Current coordinator memo, or null if none is set or no conversation is open.'),
+  messages: z.array(z.strictObject({
+    at: date.describe('ISO 8601 UTC timestamp when the user sent this message.'),
+    text: z.string().describe('User message text.'),
+  })).describe('User messages sent after the memo, ordered oldest first (up to 8 messages and 8 KiB total).'),
+  truncated: z.boolean().describe('True if older user messages were omitted to stay within the 8-message or 8 KiB limit.'),
+}).describe('Coordinator memo and subsequent user messages.'), 'output');
+export type CoordinatorContext = z.infer<typeof coordinatorContextSchema>;
 const destination = {
   to: name.describe('Name of an HTTP destination declared in config.uses.destinations.'),
   path: z.string().max(8192).optional()
@@ -449,37 +471,88 @@ const destinationSendResponse = z.discriminatedUnion('preview', [
     body: z.null().describe('Always null during preview.'),
   }),
 ]).describe('HTTP response returned by destinations.send, or a preview placeholder when simulated.');
+const project = taskIdSchema.regex(/^P/, 'Use a project ID');
 const instruction = bytes(MAX_INSTRUCTION_BYTES);
+const nonblankInstruction = instruction.refine(value => !!value.trim(), 'Provide an instruction');
 const taskTitle = text(MAX_TITLE_LENGTH);
-const taskCreateCommon = {
+const aiChoice = z.union([
+  name,
+  z.array(name).min(1).max(20).refine(values => new Set(values).size === values.length, 'Choose each AI once'),
+]);
+const taskCreateFields = {
   title: taskTitle.describe('Title for the new task.'),
+  projectId: project.optional()
+    .describe('Target project ID (defaults to the automation project, or the event task project for global task-event automations; required for global schedule or signal automations).'),
   awaitReview: z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).'),
-  urgent: z.boolean().optional()
-    .describe('Whether to mark the request urgent in live runs (defaults to false; ignored in trials or when request is false).'),
-  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with the task (up to 64 KiB; defaults to none).'),
 };
-const taskCreateInput = z.union([
-  z.strictObject({
-    ...taskCreateCommon,
-    instruction: instruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when requesting work with data; must not be blank when requesting work).'),
-    ai: name.describe('Name of an AI declared in config.uses.ai.'),
-    request: z.boolean().optional().describe('Whether to assign the AI and request work immediately (defaults to true).'),
-  }).refine(input => input.request === false || !!input.instruction.trim(),
-    { path: ['instruction'], message: 'Provide a declared AI and an instruction when making a request' }),
-  z.strictObject({
-    ...taskCreateCommon,
-    request: z.literal(false).describe('Create the task without assigning an AI or requesting work.'),
-    instruction: instruction.optional().describe('Optional work instruction (up to 160 KiB UTF-8; unused when request is false).'),
-    ai: name.optional().describe('Optional declared AI name (unused when request is false).'),
-  }),
-], { error: 'Provide a declared AI and an instruction when making a request' }).describe('Input for tasks.create.');
+const taskRequestFields = {
+  instruction: nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).'),
+  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
+  ai: aiChoice.optional().describe('Name or ordered fallback list of AIs declared in config.uses.ai when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
+  urgent: z.boolean().optional()
+    .describe('Whether to mark the request urgent in live runs (defaults to false; ignored in trials).'),
+};
 
 type RecordedInput = Record<string, unknown>;
 const recordInput = (input: RecordedInput) => ({ target: null, input });
 const recordTaskInput = (input: RecordedInput) => ({ target: { task: input.taskId }, input });
 const recordNamedInput = (name: unknown, input: RecordedInput) => ({ target: { name }, input });
 
+const folderPath = automationFolderFilePathSchema.describe('Relative UTF-8 text file path within this automation’s folder.');
+const folderProjectId = projectIdSchema.optional()
+  .describe('Project ID whose automation folder to access (defaults to the automation’s project, or the event task’s project for a global automation; required for global schedule and signal automations).');
+const folderLocation = namedSchema('FolderLocation', z.strictObject({
+  projectId: projectIdSchema, path: z.string(),
+}).describe('Location of this automation’s folder within the project’s files.'), 'output');
+const folderFile = namedSchema('FolderFile', z.strictObject({
+  path: folderPath, bytes: count, digest: digestSchema, updatedAt: date,
+}).describe('Metadata of a file within the automation’s folder.'), 'output');
+const folderWrite = namedSchema('FolderWrite', z.strictObject({
+  path: folderPath, bytes: count, digest: digestSchema, preview: z.boolean(),
+}).describe('Saved text metadata. During preview the change is visible only to that preview.'), 'output');
+const folderEdit = namedSchema('FolderEdit', z.strictObject({
+  oldText: z.string().describe('Text that occurs exactly once, or an empty string to append.'),
+  newText: z.string().describe('Replacement text, or text to append.'),
+}).describe('A text replacement applied to the result of the preceding edit.'), 'input');
+const folderOperation = { phase: 'both', grant: 'folder' } as const;
+const recordFolderInput = ({ path, projectId }: RecordedInput) =>
+  recordInput(projectId === undefined ? { path } : { path, projectId });
+
 export const automationOperations = {
+  'folder.list': {
+    ...folderOperation, write: false, input: z.strictObject({ projectId: folderProjectId }),
+    output: z.strictObject({ location: folderLocation.nullable(), files: z.array(folderFile) }),
+    record: recordInput,
+    description: 'List text files in path order. Unsaved automations have no folder location.',
+  },
+  'folder.get': {
+    ...folderOperation, write: false, input: z.strictObject({ path: folderPath, projectId: folderProjectId }),
+    output: z.strictObject({ path: folderPath, content: z.string().nullable(), digest: digestSchema.nullable() }),
+    record: recordFolderInput,
+    description: 'Read a text file. Content and digest are null when the file is missing.',
+  },
+  'folder.put': {
+    ...folderOperation, write: true,
+    input: z.strictObject({ path: folderPath, content: z.string(),
+      expectedDigest: digestSchema.nullable().describe('Digest of the version read, or null to create a file.'),
+      projectId: folderProjectId }),
+    output: folderWrite, record: recordFolderInput,
+    description: 'Save up to 64 KiB of UTF-8 text. Throws "conflict" if the file has changed.',
+  },
+  'folder.edit': {
+    ...folderOperation, write: true,
+    input: z.strictObject({ path: folderPath, expectedDigest: digestSchema,
+      edits: z.array(folderEdit).min(1).describe('Up to 20 ordered edits, totaling at most 64 KiB.'),
+      projectId: folderProjectId }),
+    output: folderWrite, record: recordFolderInput,
+    description: 'Apply edits in order and save once. Throws "invalid" if an edit has no unique match, or "conflict" if the file has changed.',
+  },
+  'automation.get': {
+    input: z.strictObject({}),
+    output: z.strictObject({ today: z.strictObject({ runs: count, tasksCreated: count, aiCalls: count }) }),
+    phase: 'both', write: false, grant: 'self', record: recordInput,
+    description: 'Read today’s live run, task creation, and AI counts in the automation timezone. Task creation is counted within the execution project.',
+  },
   'tasks.get': {
     input: z.strictObject({
       taskId: name.describe('ID of the task to read (within the scoped project or workspace for global non-task automations, or a preview task ID during preview).'),
@@ -534,18 +607,73 @@ export const automationOperations = {
     description: 'Read from a declared destination with an optional relative path. ' +
       'Throws "invalid" if path violates relative path rules, and "temporary" if the destination is unconfigured, being updated, or fails after retries (60s total).',
   },
+  'coordinator.getContext': {
+    input: z.strictObject({}),
+    output: coordinatorContextSchema, phase: 'both', write: false, grant: 'coordinator',
+    record: recordInput,
+    description: 'Read the coordinator memo and subsequent user messages (up to 8 messages and 8 KiB). ' +
+      'Requires config.uses.coordinator: true; throws "forbidden" otherwise.',
+  },
   'tasks.create': {
-    input: taskCreateInput,
+    input: z.strictObject(taskCreateFields).describe('Input for tasks.create.'),
     output: z.strictObject({
-      id: z.string().describe('Created task ID, or preview-1 through preview-5 during preview.'),
+      taskId: z.string().describe('Created task ID, or preview-1 through preview-5 during preview.'),
       preview: z.boolean().describe('True when simulated during preview; false when a real task was created.'),
     }).describe('Created task reference returned by tasks.create.'),
     phase: 'run', write: true, grant: 'create',
+    record: recordInput,
+    description: 'Create a task without assigning an AI or requesting work. ' +
+      'Throws "invalid" in global schedule/signal automations when projectId is omitted, "forbidden" when a project-scoped automation names another project, ' +
+      '"not_found" when the target project does not exist, and "limit" when tasksPerRun is reached.',
+  },
+  'tasks.request': {
+    input: z.strictObject({
+      taskId: name.describe('ID of a task directly created by this automation, or a preview task ID during preview.'),
+      ...taskRequestFields,
+    }).describe('Input for tasks.request.'),
+    output: z.strictObject({
+      taskId: z.string().describe('Target task ID, or preview-1 through preview-5 during preview.'),
+      runId: z.string().describe('Run ID created for the request, or preview-run-1 through preview-run-N during preview.'),
+      preview: z.boolean().describe('True when simulated during preview; false when a real request was submitted.'),
+    }).describe('Submitted request reference returned by tasks.request.'),
+    phase: 'run', write: true, grant: 'request',
+    record: ({ data: _data, ...input }: RecordedInput) => recordTaskInput(input),
+    description: 'Request work on a task directly created by this automation, placing an owner first if none is assigned. ' +
+      'Omit ai when the task already has an owner (passing ai throws "invalid") or to use the workspace default AI stack. ' +
+      'Throws "not_found" for missing or out-of-scope tasks, "forbidden" for tasks not directly created by this automation or undeclared AI names, ' +
+      '"conflict" when the task is held, stopped, awaiting review, has an open user question, or failed with awaitReview: true, ' +
+      '"limit" when tasksPerRun is reached, and "temporary" if no usable AI is available.',
+  },
+  'tasks.createAndRequest': {
+    input: z.strictObject({
+      ...taskCreateFields,
+      ...taskRequestFields,
+    }).describe('Input for tasks.createAndRequest.'),
+    output: z.strictObject({
+      taskId: z.string().describe('Created task ID, or preview-1 through preview-5 during preview.'),
+      runId: z.string().describe('Run ID created for the request, or preview-run-1 through preview-run-N during preview.'),
+      preview: z.boolean().describe('True when simulated during preview; false when a real task and request were created.'),
+    }).describe('Created task and request reference returned by tasks.createAndRequest.'),
+    phase: 'run', write: true, grant: 'create',
     record: ({ data: _data, ...input }: RecordedInput) => recordInput(input),
-    description: 'Create a task in the scoped project. Set request: false to make a task without starting an AI. ' +
-      'Throws "invalid" in global automations without a task event or when a requested task instruction exceeds 160 KiB. ' +
-      'The reference-data note added for data counts toward that limit only when the task is really created, so preview does not check it. Throws ' +
-      '"limit" when tasksPerRun is reached, and "temporary" if the declared AI is unavailable.',
+    description: 'Atomically create a task and request work on it in one save; if refused, no task, owner, or request remains. ' +
+      'Throws "invalid" in global schedule/signal automations when projectId is omitted or when instruction plus reference-data note exceeds 160 KiB, ' +
+      '"forbidden" for another project in a project-scoped automation or an undeclared AI name, "not_found" when the target project does not exist, ' +
+      '"limit" when tasksPerRun is reached, and "temporary" if no usable AI is available.',
+  },
+  'tasks.stop': {
+    input: z.strictObject({
+      taskId: name.describe('ID of a task directly created by this automation, or a preview task ID during preview.'),
+    }).describe('Input for tasks.stop.'),
+    output: z.strictObject({
+      taskId: z.string().describe('Stopped task ID, or preview-1 through preview-5 during preview.'),
+      preview: z.boolean().describe('True when simulated during preview; false when the task was stopped.'),
+    }).describe('Stopped task reference returned by tasks.stop.'),
+    phase: 'run', write: true, grant: 'stop',
+    record: recordTaskInput,
+    description: 'Stop a task directly created by this automation, along with its descendant tasks and active runs. ' +
+      'Throws "not_found" for missing or out-of-scope tasks, "forbidden" for tasks not directly created by this automation, ' +
+      'and "conflict" when the task is awaiting review or failed with awaitReview: true.',
   },
   'tasks.comment': {
     input: z.strictObject({
@@ -554,12 +682,13 @@ export const automationOperations = {
       description: bytes(16_384).describe('Comment body text (up to 16,384 UTF-8 bytes).'),
     }).describe('Input for tasks.comment.'),
     output: z.strictObject({
+      taskId: z.string().describe('ID of the task where the comment was recorded.'),
       at: date.describe('ISO 8601 UTC timestamp when the comment was recorded.'),
       preview: z.boolean().describe('True when simulated during preview; false when written to the task.'),
     }).describe('Recorded comment metadata returned by tasks.comment.'),
     phase: 'run', write: true, grant: 'comment',
     record: recordTaskInput,
-    description: 'Record a comment on the trigger task or a task created by this automation. Throws "forbidden" for missing, out-of-scope, or unrelated tasks.',
+    description: 'Record a comment on the trigger task or a task created by this automation. Throws "not_found" for missing or out-of-scope tasks and "forbidden" for unrelated tasks.',
   },
   'destinations.send': {
     input: z.strictObject({
@@ -586,7 +715,9 @@ export const automationOperations = {
 
 export type AutomationOperation = keyof typeof automationOperations;
 export type AutomationOperationInput<N extends AutomationOperation> = z.infer<typeof automationOperations[N]['input']>;
-export const automationOperationErrorCodes = ['limit', 'forbidden', 'invalid', 'temporary', 'unknown_result', 'timeout', 'aborted'] as const;
+export const automationOperationErrorCodes = [
+  'limit', 'forbidden', 'invalid', 'not_found', 'conflict', 'temporary', 'unknown_result', 'timeout', 'aborted',
+] as const;
 const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable', 'destination_missing']);
 export type AutomationOperationRecordCode = z.infer<typeof operationRecordCode>;
 export const automationTriggerResultSchema = z.strictObject({
@@ -610,8 +741,8 @@ export const automationDeclarationDocs = {
     fields: {
       code: 'Machine-readable category of the failure.',
       operation: 'Operation that failed.',
-      opId: 'Idempotency key for write operations when applicable, or null.',
-      detail: 'Structured failure detail from the server (for example, { phase: "input" } or { phase: "output", runId }), or null.',
+      opId: 'Write operation deduplication key (always null inside automations).',
+      detail: 'Structured failure detail from the server (for example, { phase: "input" } or { phase: "output", runId }), or null if none.',
     },
   },
   CallOptions: {
@@ -628,12 +759,17 @@ export const automationDeclarationDocs = {
       trigger: {
         tasks: 'Read-only task operations.',
         agent: 'Answer-only AI run operations.',
+        folder: 'Read and write this automation’s project folder.',
         destinations: 'Read-only HTTP destination operations.',
+        coordinator: 'Read-only coordinator context operations.',
+        automation: 'Read this automation’s usage.',
       },
       run: {
         tasks: 'Task read and write operations.',
         agent: 'Answer-only AI run operations.',
+        folder: 'Read and write this automation’s project folder.',
         destinations: 'HTTP destination read and write operations.',
+        coordinator: 'Coordinator operations.',
         automation: 'Operations on this automation itself.',
       },
     },
@@ -647,7 +783,7 @@ export const automationDeclarationDocs = {
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
   },
-  TriggerContext: 'Read-only operations and execution metadata passed as the second argument to trigger().',
+  TriggerContext: 'Read and folder operations and execution metadata passed as the second argument to trigger().',
   RunContext: 'Read/write operations and execution metadata passed as the second argument to run().',
   TriggerHandler: 'Function signature for the optional trigger export.',
   RunHandler: 'Function signature for the required run export.',
@@ -663,7 +799,7 @@ export const automationProgramDocSchema = z.strictObject({
 });
 export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, trigger: automationProgramDocSchema.nullable() });
 export const automationOutsideEffectKindSchema = z.enum(['file', 'network', 'process', 'other']);
-export const automationAiUseSchema = z.enum(['agent.run', 'trigger.agent.run', 'run.agent.run', 'tasks.create']);
+export const automationAiUseSchema = z.enum(['agent.run', 'trigger.agent.run', 'run.agent.run', 'tasks.request', 'tasks.createAndRequest']);
 export const automationReviewResultSchema = z.strictObject({
   state: z.enum(['ok', 'fix', 'unavailable', 'running']),
   findings: z.array(z.strictObject({ level: z.enum(['must', 'note']), file: z.string(), line: positive, title: line, text: z.string(),
@@ -686,6 +822,7 @@ export const automationProgramFactsSchema = z.strictObject({
   })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),
   directNetwork: z.boolean(),
+  coordinator: z.boolean(),
 });
 const operationUsage = z.strictObject({ model: z.string().nullable(), costUsd: z.number().nonnegative().nullable() });
 export const automationPreviewOperationSchema = z.strictObject({
@@ -711,7 +848,11 @@ export const automationProgramPreviewSchema = z.strictObject({
 });
 const automationPreviewIntentSchema = automationPreviewOperationSchema.pick({ name: true, code: true, outcome: true }).extend({
   target: z.strictObject({ task: z.string().nullable(), name: z.string().nullable(), host: z.string().nullable() }).nullable(),
-  input: z.strictObject({ title: z.string().nullable(), instruction: z.string().nullable(), ai: z.string().nullable() }),
+  input: z.strictObject({
+    title: z.string().nullable(),
+    instruction: z.string().nullable(),
+    ai: z.union([z.string(), z.array(z.string())]).nullable(),
+  }),
   httpStatus: z.number().nullable(),
 });
 export const automationSavedPreviewSchema = z.strictObject({ intents: z.array(automationPreviewIntentSchema) });
@@ -837,7 +978,6 @@ export const automationProgramListResultSchema = z.strictObject({
 export const automationProgramEventInput = z.strictObject({ event: text(256).optional(), syntheticEvent: automationJson.optional() })
   .refine(input => input.event === undefined || input.syntheticEvent === undefined, 'Select an event or supply an event file');
 
-const project = taskIdSchema.regex(/^P/, 'Use a project ID');
 const selection = z.strictObject({ automation: automationIdSchema });
 const expected = selection.extend({ expectedHash: digestSchema });
 const versionReference = selection.extend({ version: digestSchema });

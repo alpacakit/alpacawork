@@ -6,7 +6,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import type { AiRow } from '@alpacawork/contract';
-import type { RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isCoordinatorRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
 import { assignedSession, coordinatorLaunchSnapshot, launchSnapshot, type AgentsSettings } from '../agents-settings.js';
 import { runAvailabilitySchema, type RunAvailability } from '@alpacawork/contract/run-failure';
@@ -85,7 +85,7 @@ export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord
   for (const { attempt, row } of candidates) {
     let prepared;
     try {
-      prepared = run.role === 'coordinator' ? coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values)
+      prepared = isCoordinatorRun(run) ? coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values)
         : launchSnapshot(config, row.agent, 'start', run.launch.path, row.values);
     } catch (error) {
       if (error instanceof Problem) continue;

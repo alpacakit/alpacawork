@@ -1,7 +1,7 @@
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, linkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, realpathSync, readFileSync, rmSync, existsSync, readdirSync, symlinkSync, linkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -396,4 +396,21 @@ for (const kind of ['put', 'delete'] as const) test(`a ${kind} interrupted betwe
   const replay = kind === 'put' ? journal.putTaskFile({ ...request, bytes })
     : journal.deleteTaskFile({ ...request, expectedDigest: fileDigest(bytes) });
   assert.equal(receipt(replay).replayed, true);
+}));
+
+test('project task file writes share the automation folder format and storage limits', () => fixture(root => {
+  const journal = new FileJournal(root), task = 'P1';
+  const save = (path: string, bytes: Buffer) => receipt(journal.putTaskFile({
+    task, name: 'automations/A1/' + path, opId: randomUUID(), bytes, result: {}, grant: grant(task),
+  }));
+  assert.throws(() => save('payload.bin', Buffer.alloc(10)), { code: 'invalid_input' });
+  assert.throws(() => save('binary.md', Buffer.from([255])), { code: 'invalid_input' });
+  assert.throws(() => save('too-large.md', Buffer.alloc(65_537)), { code: 'too_large' });
+  for (let file = 0; file < 16; file++) save(`large/${file}.txt`, Buffer.alloc(65_536, 'x'));
+  assert.throws(() => save('over-total.txt', Buffer.from('x')), { code: 'too_large' });
+  journal.deleteTaskFile({ task, name: 'automations/A1/large/0.txt', opId: randomUUID(),
+    expectedDigest: fileDigest(Buffer.alloc(65_536, 'x')), result: {}, grant: grant(task) });
+  for (let file = 0; file < 35; file++) save(`small/${file}.txt`, Buffer.from('x'));
+  assert.throws(() => save('over-count.txt', Buffer.from('x')), { code: 'too_large' });
+  assert.equal(String(journal.readTaskFile(task, 'automations/A1/small/34.txt')), 'x');
 }));

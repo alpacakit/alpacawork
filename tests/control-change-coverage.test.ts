@@ -2,7 +2,7 @@ import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVers
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
-import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -17,7 +17,7 @@ import { stringify } from 'yaml';
 import { ChangeLog, ControlStore, keepControlChanges, touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE, digestBytes } from '@alpacawork/core';
 import { DEFAULT_SCHEMA, DEFAULT_LIMITS } from '@alpacawork/contract';
-import { RunStore } from '@alpacawork/runs';
+import { RunStore, computeAutomationDeadline } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -41,6 +41,7 @@ import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-setting
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { EventJournal, executionFolder, identityOf, messageName } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import { claimCompaction, latestCompactions, requestCompaction, settleCompaction } from '@alpacawork/backend/test-dist/runs/compactions.js';
+import { closeUnrecoverableAutomationRun } from '@alpacawork/backend/test-dist/runs/automation-lifetime.js';
 import { changeFixture } from './helpers/change-fixture.ts';
 import { changeAudit } from './helpers/control-change-audit.ts';
 import { assignResponsible, grantFixtureRequest } from './helpers/control-fixture.ts';
@@ -70,7 +71,7 @@ test('seeded real operations cover writers and every committed row change has it
   after(() => { if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath; });
   const setting = fixtureAgentSetting('claude');
   setting.params = Object.fromEntries(Object.keys(setting.params).map(key => [key, []]));
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} }, aiStack: [{ agent: 'fake', values: {} }] }));
   const journal = keepControlChanges(root, new ChangeLog(1024)); after(journal.close);
   const audit = changeAudit(root, journal.log); after(audit.close);
   const observed = observeWriteSites(inventory); after(observed.close);
@@ -93,7 +94,7 @@ test('seeded real operations cover writers and every committed row change has it
     }
   });
   const files = [{ path: 'main.ts', source: `
-export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1 }, uses: { destinations: ['synthetic'] } };
+export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1, waitForPrevious: false }, uses: { destinations: ['synthetic'] } };
 /** Proceed with a synthetic delivery. */
 export function trigger() { return { run: true, reason: 'Accepted' }; }
 /** Record a synthetic delivery. */
@@ -102,7 +103,8 @@ export async function run(event, context) {
     if (!context.abortSignal.aborted) await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
     return { summary: 'Released' };
   }
-  await context.tasks.create({ title: 'Delivery task', request: false, data: { example: true } });
+  await context.folder.put({ path: 'notes.md', content: 'Synthetic note', expectedDigest: null });
+  await context.tasks.createAndRequest({ title: 'Delivery task', instruction: 'Handle delivery.', data: { example: true } });
   return { summary: 'Delivery recorded', report: 'Synthetic evidence' };
 }
 ` }];
@@ -128,7 +130,7 @@ export async function run(event, context) {
   };
   try {
     const prepared = prepareAutomationVersion(root, files);
-    await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, true));
+    await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, 'run', human));
     const { automation: draft } = await step('save and review an automation bundle', () =>
       bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files }, context()));
     const id = draft.id;
@@ -147,7 +149,7 @@ export async function run(event, context) {
         const automation = readBundleAutomation(db, id);
         return { automation, version: bundleVersion(db, automation.uuid, automation.latest) };
       });
-      return runtime.preview('P1', automation, version, syntheticEvent(), human, true);
+      return runtime.preview('P1', automation, version, syntheticEvent(), human, 'run', human);
     });
     const signal = (data: { n: number } | { hold: true }) =>
       write(db => acceptSignal(db, readBundleAutomation(db, id), data, human, randomUUID(), date(), null));
@@ -200,6 +202,18 @@ export async function run(event, context) {
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);
       const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      const nowIso = date().toISOString();
+      const pendingFolderOp = randomUUID();
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,1,'destinations.send',?,'2026-12-15','2026-12-15','running')`)
+        .run(randomUUID(), automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,2,'folder.put',?,'2026-12-15','2026-12-15','running')`)
+        .run(pendingFolderOp, automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO file_operations(id,op_id,kind,task_uuid,destination_path,fingerprint,state)
+        VALUES (?,?,'put',?,'automations/A1/pending.md','fp','prepared')`)
+        .run(randomUUID(), pendingFolderOp, automation.projectUuid);
+      settleFolderWrite(db, pendingFolderOp, 'folder.put', 'conflict');
       closeRehearsalBundleRuns(db, date());
       const run = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0];
       assert.equal(run?.state, 'skipped');
@@ -502,6 +516,32 @@ export async function run(event, context) {
   });
   assert.equal(latest(), 'dropped', 'Copilot cannot compact on its automatic choice of model');
 
+  // Unrecoverable automation Run closure clears attempt diagnostic and releases reserved inputs with journal touches.
+  const brokenAuto = await step('queue automation Run for unrecoverable close', () => runs.write(tx =>
+    tx.createAutomationRun({
+      agent: 'fake',
+      session: null,
+      launch: { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} },
+      automation: {
+        automationId: 'A1',
+        runNumber: 1,
+        previewId: null,
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: 'P1',
+        deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs: 60_000 }),
+      },
+    }, 'Automation audit'),
+  ));
+  const brokenAutoAttempt = await step('reserve and enter needs_review for automation Run', () => runs.write(tx => {
+    const reserved = reserveAttempt(runs, tx, brokenAuto, managerScript, DEFAULT_LIMITS);
+    tx.update({ ...brokenAuto, state: 'running', started_at: at() });
+    tx.update({ ...tx.runtimeGet(brokenAuto.id)!, state: 'needs_review', reason: null });
+    return reserved;
+  }));
+  await step('close unrecoverable automation Run', () =>
+    assert.equal(closeUnrecoverableAutomationRun(runs, brokenAuto.id, brokenAutoAttempt.attemptId, 'output', 'audit_fault'), true),
+  ['input']);
 
   const missing = inventory.filter(site => trackedSite(site) && !observed.seen.has(siteId(site)));
   assert.deepEqual(missing.map(site => `${site.file}:${site.line} ${site.sql}`), [], 'every write site classified for exercise executes at least once');

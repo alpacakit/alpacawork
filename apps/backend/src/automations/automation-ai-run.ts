@@ -14,10 +14,8 @@ export type AutomationAiRunRequest = {
   automation: AutomationRunMeta;
   prompt: string;
   signal: AbortSignal;
-  /** Latest timestamp allowed while the Run is still queued waiting for a workspace slot. */
-  waitDeadlineMs: number;
-  /** Called once the Run leaves `queued` to obtain the execution deadline. */
-  computeRunDeadlineMs: () => number;
+  /** Optional phase-remaining deadline (e.g. `PhaseClock` remaining - 5s) evaluated once the Run leaves `queued`. */
+  computePhaseDeadlineMs?: () => number;
   /** Called once when the Run leaves `queued` (or ends before starting) so callers can resume clocks. */
   onStarted?: () => void;
   pollIntervalMs?: number;
@@ -82,6 +80,8 @@ export async function executeAutomationAiRun(
 
     let endedBeforeRunStage = false;
     // Stage A: wait for a workspace automation AI slot while queued.
+    // The Run layer owns both the 60 s queue-wait ceiling and explicit `timeoutMs` (`automationRunDeadline`),
+    // so this loop only observes Run termination, start, or caller abort.
     for (;;) {
       const current = store.runtimeGet(created.id);
       if (!current || isRunEnded(current.state)) {
@@ -95,33 +95,37 @@ export async function executeAutomationAiRun(
         request.onStarted?.();
         break;
       }
-      const now = Date.now();
-      if (request.signal.aborted || now >= request.waitDeadlineMs) {
-        if (request.signal.aborted) aborted = true;
-        else timedOut = true;
+      if (request.signal.aborted) {
+        aborted = true;
         await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
         const afterStop = store.runtimeGet(created.id);
         startedRunning = Boolean(afterStop?.started_at);
         endedBeforeRunStage = true;
         break;
       }
-      await waitWithSignal(Math.min(pollMs, Math.max(1, request.waitDeadlineMs - now)), request.signal);
+      await waitWithSignal(pollMs, request.signal);
     }
 
-    // Stage B: AI is executing; enforce call or remaining-time deadline.
+    // Stage B: AI is executing; the Run layer enforces `deadlineAt`, while `computePhaseDeadlineMs` enforces
+    // the caller's remaining phase budget (remaining - 5 s).
     if (!endedBeforeRunStage) {
-      const runDeadlineMs = request.computeRunDeadlineMs();
+      const phaseDeadlineMs = request.computePhaseDeadlineMs ? request.computePhaseDeadlineMs() : null;
       for (;;) {
         const current = store.runtimeGet(created.id);
         if (!current || isRunEnded(current.state)) break;
         const now = Date.now();
-        if (request.signal.aborted || now >= runDeadlineMs) {
-          if (request.signal.aborted) aborted = true;
-          else timedOut = true;
+        if (request.signal.aborted) {
+          aborted = true;
           await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
           break;
         }
-        await waitWithSignal(Math.min(pollMs, Math.max(1, runDeadlineMs - now)), request.signal);
+        if (phaseDeadlineMs !== null && now >= phaseDeadlineMs) {
+          timedOut = true;
+          await stopAndSettleRun(store, created.id, request.automation.operationId, pollMs);
+          break;
+        }
+        const waitMs = phaseDeadlineMs === null ? pollMs : Math.min(pollMs, Math.max(1, phaseDeadlineMs - now));
+        await waitWithSignal(waitMs, request.signal);
       }
     }
 

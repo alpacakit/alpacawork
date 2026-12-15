@@ -14,7 +14,7 @@ import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contr
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { isAutomationRun, isRunEnded } from '@alpacawork/contract/run';
 import { migrateExistingDatabase, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
-import { RunStore } from '@alpacawork/runs';
+import { RunStore, computeAutomationDeadline } from '@alpacawork/runs';
 import { executeAutomationAiRun } from '@alpacawork/backend/test-dist/automations/automation-ai-run.js';
 import { PhaseClock, type AutomationTimingOptions } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -131,7 +131,7 @@ async function agentRunFixture(
   return { ...flow, server, stub, url, get, post, enable, runNow, finished };
 }
 
-test('agent.run returns reply and runId, reports detail.phase on schema errors, queues in the 2-slot pool, and stops on timeout/abort', { timeout: 30_000 }, async t => {
+test('agent.run returns reply and runId, reports detail.phase on schema errors, queues in the 2-slot per-run gate, and stops on timeout/abort', { timeout: 30_000 }, async t => {
   const f = await agentRunFixture(t);
   const logDir = join(f.root, 'concurrency-log');
   const activeDir = join(f.root, 'concurrency-active');
@@ -175,7 +175,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
         out.outputError = { code: error.code, detail: error.detail };
       }
 
-      // 5. Three concurrent agent.run calls share the 2-slot automation AI pool and all succeed.
+      // 5. Three concurrent agent.run calls share the 2-slot per-run gate and all succeed.
       out.concurrent = await Promise.all([1, 2, 3].map(id => context.agent.run({
         prompt: 'STUB_PLAN:' + JSON.stringify({
           id,
@@ -229,7 +229,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
   assert.deepEqual(out.concurrent.map((item: { reply: string }) => item.reply), ['slot-1', 'slot-2', 'slot-3']);
   assert.equal(new Set(out.concurrent.map((item: { runId: string }) => item.runId)).size, 3);
 
-  // Verify the 2-slot pool bound from the real process timeline.
+  // Verify the 2-slot per-run concurrency bound from the real process timeline.
   const events = readFileSync(join(logDir, 'events.jsonl'), 'utf8')
     .trim().split('\n').map(line => JSON.parse(line) as { event: 'start' | 'end'; id: number });
   let active = 0, maxActive = 0;
@@ -401,7 +401,9 @@ test('agent.run AI can read within its project, is refused outside its project a
     const matched = reviewRuns
       .map(row => reviewStore.runtimeGet(`R${row.id}`))
       .find(run => run && isAutomationRun(run) && run.automation.automationId === saved.automation.id && run.automation.projectId === null);
-    assert.ok(matched, 'pre-enable review must be recorded as an automation Run with projectId: null');
+    assert.ok(matched && isAutomationRun(matched), 'pre-enable review must be recorded as an automation Run with projectId: null');
+    assert.equal(matched.automation.runNumber, null);
+    assert.ok(typeof matched.automation.previewId === 'string' && matched.automation.previewId.length > 0);
     assert.equal(matched.state, 'succeeded');
   } finally { reviewStore.close(); }
 });
@@ -508,7 +510,7 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
   const triggerMs = 1_200;
   const holdFullMs = 1_800; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs, queueWaitMs: 8_000, remainingGraceMs: 250 },
+    automationTiming: { triggerMs, remainingGraceMs: 250 },
   });
   const gateFile = join(f.root, 'pool-release-gate');
   // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
@@ -555,38 +557,32 @@ test('Trigger calling agent.run pauses its deadline while waiting for a full aut
   }
 });
 
-test('agent.run enforces queue-wait limit, explicit timeoutMs including wait, and pre-deadline timeout when timeoutMs is omitted', { timeout: 30_000 }, async t => {
+test('agent.run enforces explicit timeoutMs including wait via Run-layer deadline, and pre-deadline timeout when timeoutMs is omitted', { timeout: 30_000 }, async t => {
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs: 3_000, queueWaitMs: 500, remainingGraceMs: 1_500 },
+    automationTiming: { triggerMs: 3_000, remainingGraceMs: 1_500 },
   });
   const poolGate = join(f.root, 'saturated-pool-gate');
   const hangGate = join(f.root, 'hang-after-start-gate');
   const waitResultsFile = join(f.root, 'wait-timeout-results.json');
   const graceResultFile = join(f.root, 'grace-timeout-result.json');
 
-  // 1. While pool is saturated, queueWaitMs (500ms) and shorter timeoutMs (200ms) both fail with timeout and no runId.
+  // 1. While the workspace pool (4 slots) is saturated, explicit timeoutMs counts queue wait and fails with timeout and no runId.
   const queueTimeoutId = await f.enable('Queue wait timeouts', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10 },
   }, `
     import { writeFileSync } from 'node:fs';
-    /** Verify queue-wait timeout and shorter explicit timeoutMs. */
+    /** Verify explicit timeoutMs counts queue wait and settles via Run-layer deadline. */
     export async function run(_event, context) {
       const results = {};
       const t0 = Date.now();
       try {
-        await context.agent.run({ prompt: 'Wait hits queueWaitMs' });
+        await context.agent.run({ prompt: 'Wait hits explicit timeoutMs' }, { timeoutMs: 250 });
       } catch (error) {
-        results.queueLimit = { code: error.code, detail: error.detail, elapsedMs: Date.now() - t0 };
-      }
-      const t1 = Date.now();
-      try {
-        await context.agent.run({ prompt: 'Wait hits explicit timeoutMs' }, { timeoutMs: 180 });
-      } catch (error) {
-        results.explicitShort = { code: error.code, detail: error.detail, elapsedMs: Date.now() - t1 };
+        results.explicitShort = { code: error.code, detail: error.detail, elapsedMs: Date.now() - t0 };
       }
       writeFileSync(${JSON.stringify(waitResultsFile)}, JSON.stringify(results));
-      return { summary: 'Checked queue wait timeouts' };
+      return { summary: 'Checked queue wait timeout' };
     }
   `);
   const { blockerRuns } = await fillAutomationAiPool(f, poolGate);
@@ -594,13 +590,9 @@ test('agent.run enforces queue-wait limit, explicit timeoutMs including wait, an
   const queueRun = await f.finished(queueTimeoutId, await f.runNow(queueTimeoutId, 'queue-timeout-check'));
   assert.equal(queueRun.run.state, 'done', JSON.stringify(queueRun.run));
   const waitResults = JSON.parse(readFileSync(waitResultsFile, 'utf8'));
-  assert.equal(waitResults.queueLimit.code, 'timeout');
-  assert.equal(waitResults.queueLimit.detail, null);
-  assert.ok(waitResults.queueLimit.elapsedMs >= 400, `expected >= 400ms, got ${waitResults.queueLimit.elapsedMs}`);
   assert.equal(waitResults.explicitShort.code, 'timeout');
   assert.equal(waitResults.explicitShort.detail, null);
-  assert.ok(waitResults.explicitShort.elapsedMs < waitResults.queueLimit.elapsedMs,
-    `expected explicit timeoutMs (${waitResults.explicitShort.elapsedMs}ms) to fire sooner than queueWaitMs (${waitResults.queueLimit.elapsedMs}ms)`);
+  assert.ok(waitResults.explicitShort.elapsedMs >= 200, `expected >= 200ms, got ${waitResults.explicitShort.elapsedMs}`);
 
   // Release pool blockers before testing post-start remaining-time grace timeout.
   writeFileSync(poolGate, 'release');
@@ -609,7 +601,7 @@ test('agent.run enforces queue-wait limit, explicit timeoutMs including wait, an
     assert.equal(done.run.state, 'done');
   }
 
-  // 2. With timeoutMs omitted, a hanging AI times out remainingGraceMs (450ms) before Trigger's 1600ms limit so trigger can catch and settle.
+  // 2. With timeoutMs omitted, a hanging AI times out remainingGraceMs before Trigger's limit so trigger can catch and settle.
   const graceId = await f.enable('Omitted timeoutMs grace', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10 },
@@ -643,7 +635,7 @@ test('agent.run through HTTP automation/operate shares the same PhaseClock and e
   const triggerMs = 1_200;
   const holdFullMs = 1_800; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
   const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs, queueWaitMs: 8_000, remainingGraceMs: 250 },
+    automationTiming: { triggerMs, remainingGraceMs: 250 },
   });
   const gateFile = join(f.root, 'http-operate-pool-gate');
   const resultFile = join(f.root, 'http-operate-result.json');
@@ -710,32 +702,54 @@ test('agent.run through HTTP automation/operate shares the same PhaseClock and e
   }
 });
 
-test('per-run 2-slot gate does not impose the 60s workspace queue-wait cap on the 3rd parallel call', { timeout: 25_000 }, async t => {
-  // queueWaitMs is deliberately much shorter than the first two calls' execution duration, yet > scheduler tick.
+test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoiding the 60s workspace queue-wait cap', { timeout: 25_000 }, async t => {
   const f = await agentRunFixture(t, {
-    automationTiming: { queueWaitMs: 900, remainingGraceMs: 250 },
+    automationTiming: { remainingGraceMs: 250 },
   });
+  const gateFile = join(f.root, 'per-run-gate-release');
   const resultFile = join(f.root, 'per-run-gate-result.json');
 
   const id = await f.enable('Per-run gate queue', { on: scheduled, limits: { perDay: 5, aiCallsPerDay: 10 } }, `
     import { writeFileSync } from 'node:fs';
-    /** Launch 3 parallel calls exceeding queueWaitMs; all 3 must succeed. */
+    /** Launch 3 parallel calls; the 3rd waits at the per-run gate. */
     export async function run(_event, context) {
       const replies = await Promise.all([1, 2, 3].map(n => context.agent.run({
-        prompt: 'STUB_PLAN:' + JSON.stringify({ delayMs: n <= 2 ? 1_400 : 50, reply: 'item-' + n }),
+        prompt: 'STUB_PLAN:' + JSON.stringify({
+          ...(n <= 2 ? { gate: ${JSON.stringify(gateFile)} } : { delayMs: 50 }),
+          reply: 'item-' + n,
+        }),
       })));
       writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify(replies));
       return { summary: 'All 3 succeeded' };
     }
   `);
 
-  const settled = await f.finished(id, await f.runNow(id, 'per-run-gate'));
+  const runNumber = await f.runNow(id, 'per-run-gate');
+  await waitFor(() => {
+    const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+    try {
+      const active = store.readUnfinished().filter(run =>
+        isAutomationRun(run) && run.automation.automationId === id && run.automation.projectId !== null);
+      return active.filter(run => run.state === 'running').length === 2 ? active : undefined;
+    } finally { store.close(); }
+  }, 'first two per-run agent.run calls to become running');
+
+  // While the first two calls are running, the 3rd call must NOT have created a queued Run yet (so no 60s queue-wait clock starts).
+  const midStore = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+  try {
+    const midRuns = midStore.readUnfinished().filter(run =>
+      isAutomationRun(run) && run.automation.automationId === id && run.automation.projectId !== null);
+    assert.equal(midRuns.length, 2, `Expected only 2 Runs while 3rd waits at per-run gate, saw ${midRuns.length}`);
+  } finally { midStore.close(); }
+
+  writeFileSync(gateFile, 'release');
+  const settled = await f.finished(id, runNumber);
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
   const replies = JSON.parse(readFileSync(resultFile, 'utf8')) as Array<{ reply: string; runId: string }>;
   assert.deepEqual(replies.map(r => r.reply), ['item-1', 'item-2', 'item-3']);
 });
 
-test('unsaved preview refuses agent.run targeting another project', { timeout: 25_000 }, async t => {
+test('unsaved preview refuses agent.run targeting another project and records own-project Runs with previewId only', { timeout: 25_000 }, async t => {
   const f = await agentRunFixture(t);
   const otherProjectRes = await commandFetch(new URL('/api/commands/task/new', f.server.url), {
     method: 'POST',
@@ -744,7 +758,7 @@ test('unsaved preview refuses agent.run targeting another project', { timeout: 2
   });
   assert.equal(otherProjectRes.status, 200, await otherProjectRes.clone().text());
   const otherProject = ((await otherProjectRes.json()) as { task: { id: string } }).task.id;
-  const errorFile = join(f.root, 'preview-cross-project.json');
+  const resultFile = join(f.root, 'preview-cross-project.json');
   const at = new Date().toISOString();
 
   const rawPreview = await f.post('preview', {
@@ -755,14 +769,16 @@ test('unsaved preview refuses agent.run targeting another project', { timeout: 2
       source: `
         import { writeFileSync } from 'node:fs';
         export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};
-        /** Attempt cross-project agent.run in an unsaved preview. */
+        /** Attempt cross-project and own-project agent.run in an unsaved preview. */
         export async function run(_event, context) {
+          let crossCode = null;
           try {
             await context.agent.run({ projectId: ${JSON.stringify(otherProject)}, prompt: 'Cross-project' });
-            writeFileSync(${JSON.stringify(errorFile)}, JSON.stringify({ ok: true }));
           } catch (error) {
-            writeFileSync(${JSON.stringify(errorFile)}, JSON.stringify({ code: error.code }));
+            crossCode = error.code;
           }
+          const own = await context.agent.run({ prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'preview-ok' }) });
+          writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ crossCode, own }));
           return { summary: 'Checked preview scope' };
         }
       `,
@@ -772,7 +788,19 @@ test('unsaved preview refuses agent.run targeting another project', { timeout: 2
   const preview = automationProgramPreviewSchema.parse(rawPreview.preview);
 
   assert.equal(preview.outcome.state, 'done', JSON.stringify(preview));
-  assert.deepEqual(JSON.parse(readFileSync(errorFile, 'utf8')), { code: 'forbidden' });
+  const previewOut = JSON.parse(readFileSync(resultFile, 'utf8')) as { crossCode: string; own: { reply: string; runId: string } };
+  assert.equal(previewOut.crossCode, 'forbidden');
+  assert.equal(previewOut.own.reply, 'preview-ok');
+
+  const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+  try {
+    const previewRun = store.runtimeGet(previewOut.own.runId);
+    assert.ok(previewRun && isAutomationRun(previewRun));
+    assert.equal(previewRun.automation.automationId, null);
+    assert.equal(previewRun.automation.runNumber, null);
+    assert.ok(typeof previewRun.automation.previewId === 'string' && previewRun.automation.previewId.length > 0);
+    assert.equal(previewRun.automation.projectId, f.project);
+  } finally { store.close(); }
 });
 
 test('agent.run reports detail.reason on failed Run, exposes default AI in facts.ai, stops Run on post-create throw, and preserves paused PhaseClock on reset', { timeout: 25_000 }, async t => {
@@ -828,12 +856,19 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
     executeAutomationAiRun(f.root, {
       agent: 'claude',
       launch: { adapter: 'claude', argv: ['claude'], path: process.env.PATH ?? '', values: { model: 'haiku', effort: 'low' }, env: [] },
-      automation: { automationId: created.automation.id, runNumber: 1, operationId: 'post-create-throw', kind: 'agent', projectId: f.project },
+      automation: {
+        automationId: created.automation.id,
+        runNumber: 1,
+        previewId: null,
+        operationId: 'post-create-throw',
+        kind: 'agent',
+        projectId: f.project,
+        deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs: 5_000 }),
+      },
       prompt: 'STUB_PLAN:' + JSON.stringify({ delayMs: 200, reply: 'never' }),
       signal: new AbortController().signal,
-      waitDeadlineMs: Date.now() + 5_000,
       onStarted: () => { throw new Error('boom-after-create'); },
-      computeRunDeadlineMs: () => Date.now() + 5_000,
+      computePhaseDeadlineMs: () => Date.now() + 5_000,
     }),
     /boom-after-create/,
   );

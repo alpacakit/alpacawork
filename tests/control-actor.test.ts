@@ -366,6 +366,7 @@ export function run() { return { summary: 'Reviewed' }; }
       note: 'voice input, with no voice settings here' },
     { act: 'screen', call: get('/api/environment-file'), allow: ['human'], note: 'what the server read of its environment file is the settings screen\'s' },
     { act: 'coordinator.screen', call: get('/api/coordinator'), allow: ['human'] },
+    { act: 'coordinator.screen', call: get('/api/commands/coordinator/context/get'), allow: ['human'] },
     { act: 'config.inspect', call: { ...post('/api/commands/config/inspect', { adapter: 'codex', command: `${f.root}/missing-probe` }),
       execution: true, allowed: [200] }, allow: proxies },
     { act: 'config.set', call: post('/api/commands/config/set', { config: stringify({ limits: settings.limits }),

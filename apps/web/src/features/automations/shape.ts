@@ -35,6 +35,8 @@ export const factsSchema = z.object({
   outside: z.array(z.object({ name: z.string(), host: z.string().nullable(), ready: z.boolean() })),
   /** The program reaches the network itself (not through a destination). */
   directNetwork: z.boolean().optional(),
+  /** The program declares `uses.coordinator` to read coordinator context or run as the coordinator. */
+  coordinator: z.boolean().optional(),
 });
 export type Facts = z.infer<typeof factsSchema>;
 

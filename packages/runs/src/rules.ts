@@ -22,10 +22,61 @@ export const conversationInUse = (runs: readonly Pick<RunRecord, 'session' | 'st
   runs.some(run => run.session?.id === sessionId && usesSlot(run));
 
 type Lane = Pick<RunRecord, 'role' | 'placementId'> | Pick<CoordinatorRunRecord, 'role' | 'conversationId'> | Pick<AutomationRunRecord, 'role' | 'id'>;
-type LanePosition = Lane & Partial<Pick<RuntimeRunRecord, 'id' | 'session' | 'firstRunId'>>;
-type OrderedRun = Pick<RuntimeRunRecord, 'id' | 'firstRunId'>;
+type LanePosition = Lane & Partial<Pick<RuntimeRunRecord, 'id' | 'session'>> & { firstRunId?: RunId };
+type OrderedRun = Pick<RuntimeRunRecord, 'id'> & { firstRunId?: RunId };
 export const compareRequestOrder = (a: OrderedRun, b: OrderedRun) =>
   runNumber(a.firstRunId ?? a.id) - runNumber(b.firstRunId ?? b.id);
+/** Maximum time an automation AI Run may sit `queued` waiting for a workspace concurrency slot (ms). */
+export const AUTOMATION_QUEUE_WAIT_MAX_MS = 60_000;
+/** Longest allowed automation phase duration (`limits.timeoutMinutes` max = 60 min), used for the omitted-`timeoutMs` cleanup ceiling. */
+export const AUTOMATION_MAX_PHASE_MS = 60 * 60_000;
+/**
+ * Computes an automation Run's immutable overall ceiling (`deadlineAt`):
+ * - Explicit `timeoutMs`: counts from creation (including queue wait): `now + timeoutMs`.
+ * - Omitted `timeoutMs`: cleanup ceiling when no caller stops it (`now + maxWaitMs + maxPhaseMs`, default 61 min).
+ * Remaining phase time (e.g. phase remaining minus 5 s) is owned by the caller's PhaseClock, not by the Run record.
+ */
+export function computeAutomationDeadline(nowMs: number, options: {
+  timeoutMs?: number; maxWaitMs?: number; maxPhaseMs?: number;
+} = {}): string {
+  if (options.timeoutMs !== undefined) {
+    if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)
+      throw new Error('Automation Run timeoutMs must be a finite positive number');
+    return new Date(nowMs + Math.max(1, Math.floor(options.timeoutMs))).toISOString();
+  }
+  const maxWaitMs = options.maxWaitMs ?? AUTOMATION_QUEUE_WAIT_MAX_MS;
+  const maxPhaseMs = options.maxPhaseMs ?? AUTOMATION_MAX_PHASE_MS;
+  if (!Number.isFinite(maxWaitMs) || maxWaitMs < 0)
+    throw new Error('Automation maxWaitMs must be a finite non-negative number');
+  if (!Number.isFinite(maxPhaseMs) || maxPhaseMs <= 0)
+    throw new Error('Automation maxPhaseMs must be a finite positive number');
+  return new Date(nowMs + Math.floor(maxWaitMs) + Math.floor(maxPhaseMs)).toISOString();
+}
+/**
+ * Single effective deadline Owner for an automation Run (UTC epoch ms):
+ * - While `queued`: the earlier of `deadlineAt` and `created_at + queueWaitMs` (default 60 s), so callers never need a queue-wait timer.
+ * - While running (or ending/recovering): `deadlineAt` (the overall call ceiling).
+ */
+export function automationRunDeadline(
+  run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
+  queueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS,
+): number {
+  const overall = Date.parse(run.automation.deadlineAt);
+  return run.state === 'queued' ? Math.min(overall, Date.parse(run.created_at) + queueWaitMs) : overall;
+}
+export const automationRemainingMs = (
+  run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
+  nowMs = Date.now(),
+  queueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS,
+): number => Math.max(0, automationRunDeadline(run, queueWaitMs) - nowMs);
+export const automationDeadlineExceeded = (
+  run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
+  nowMs = Date.now(),
+  queueWaitMs = AUTOMATION_QUEUE_WAIT_MAX_MS,
+): boolean => nowMs >= automationRunDeadline(run, queueWaitMs);
+/** Positive launch `runMinutes` derived from the automation Run's running deadline (`deadlineAt`), independent of `limits.run_minutes`. */
+export const automationRunMinutes = (run: Pick<AutomationRunRecord, 'created_at' | 'automation'>, nowMs = Date.now()): number =>
+  Math.max(1, automationRemainingMs({ ...run, state: 'running' }, nowMs)) / 60_000;
 const sameLane = (a: Lane, b: Lane): boolean => isCoordinatorRun(a)
   ? isCoordinatorRun(b) && a.conversationId === b.conversationId
   : isAutomationRun(a)
@@ -40,7 +91,7 @@ export function laneAhead(runs: readonly RuntimeRunRecord[], position: LanePosit
   blocked: ReadonlySet<number>, reservations: ReadonlySet<number>): { kind: 'delivery' | 'turn'; run: RunId } | null {
   if (position.id && reservations.has(runNumber(position.id))) return { kind: 'delivery', run: position.id };
   const held = runs.find(run => blocked.has(runNumber(run.id)) &&
-    !(run.role === 'coordinator' && run.state !== 'succeeded' && run.state !== 'queued' && !usesSlot(run)) &&
+    !(isCoordinatorRun(run) && run.state !== 'succeeded' && run.state !== 'queued' && !usesSlot(run)) &&
     (sameLane(run, position) || run.session && run.session.id === position.session?.id));
   if (held) return { kind: 'delivery', run: held.id };
   const ahead = runs.find(run => sameLane(run, position) &&
@@ -169,7 +220,7 @@ export const stopEffect = (runs: Runs, run: RunRecord): StopEffect | null => rel
 /** A Run still working cannot be found busy by failing; only a Run already waiting for review can (`needs_review`). */
 const WORK_FAILURES = RUN_STATE_REASONS.failed.filter(reason => reason !== 'conversation_busy');
 const RUN_TRANSITIONS = {
-  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, joined: [null] },
+  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, failed: ['launch', 'timeout'], joined: [null] },
   running: { succeeded: [null], failed: WORK_FAILURES, cancelled: ['stopped'], needs_review: RUN_STATE_REASONS.needs_review },
   needs_review: { cancelled: ['stopped'], failed: RUN_STATE_REASONS.failed, succeeded: [null], needs_review: RUN_STATE_REASONS.needs_review },
   succeeded: {}, failed: {}, cancelled: {}, joined: {},

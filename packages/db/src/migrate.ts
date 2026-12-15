@@ -97,7 +97,11 @@ export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync
     const foreignKeys = Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys ?? 0) === 1;
     // SQLite ignores PRAGMA foreign_keys inside a transaction (which Drizzle's migrator wraps around SQL),
     // so table rebuilds require toggling it outside the migration transaction and verifying constraints after.
-    if (foreignKeys) raw.exec('PRAGMA foreign_keys = OFF');
+    if (foreignKeys) {
+      raw.exec('PRAGMA foreign_keys = OFF');
+      if (Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys ?? 0) !== 0)
+        unavailable('Could not disable foreign keys before migration', { kind: 'database_migration_failed_existing_database_preserved' });
+    }
     try {
       migrate(db, { migrationsFolder: migrationsFolder(kind) });
     } finally {
@@ -105,8 +109,11 @@ export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync
     }
     if (foreignKeys) {
       const violations = raw.prepare('PRAGMA foreign_key_check').all();
-      if (violations.length)
-        throw new Error(`Foreign key check failed after migration (${violations.length} violation(s))`);
+      if (violations.length) {
+        const message = `Database migration committed but foreign key check failed (${violations.length} violation(s)); database was modified`;
+        throw new Problem(PROBLEM_CODE.databaseUnavailable, message, undefined,
+          { reason: { kind: 'unexpected_error', name: 'ForeignKeyCheckError', diagnostic: message } });
+      }
     }
     assertCurrentMigrations(raw, kind);
   } catch (error) {

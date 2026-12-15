@@ -5,9 +5,9 @@ import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { useRunInput } from "./home-data";
 
 /** What was handed over, as it came: the sender's material for the task's AI to read, not an instruction. */
-export function RunInput({ task }: { task: string }) {
+export function RunInput({ task, request }: { task: string; request?: string | null }) {
   const { t } = useTranslation("automations");
-  const input = useRunInput(task);
+  const input = useRunInput(task, request);
   return <div data-automation-input className="basis-full">
     {input.error ? <ReadFailure what={t("runs.input.failed")} error={input.error} retry={() => input.refetch()} />
       : input.isPending ? <PendingRegion pending shape="rows" />
@@ -23,12 +23,12 @@ export function RunInput({ task }: { task: string }) {
  * Where a task's instruction says what a signal handed over (`splitAutomationInputNote`): in the
  * person's words, with what came opened on a press. The AI reads the same through a command.
  */
-export function HandedInput({ task }: { task: string }) {
+export function HandedInput({ task, request }: { task: string; request?: string | null }) {
   const { t } = useTranslation("automations");
   const [reading, setReading] = useState(false);
   return <div data-handed-input className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
     <span>{t("runs.input.handed")}</span>
     <Button variant="ref" aria-expanded={reading} onClick={() => setReading(!reading)}>{t(reading ? "runs.input.hide" : "runs.input.show")}</Button>
-    {reading && <RunInput task={task} />}
+    {reading && <RunInput task={task} request={request} />}
   </div>;
 }

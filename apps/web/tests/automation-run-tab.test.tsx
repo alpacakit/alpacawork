@@ -68,7 +68,7 @@ function seedRun(data: ReturnType<typeof screenData>) {
   const operations: Operation[] = [
     { name: "agent.run", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
       usage: { model: "haiku(low)", costUsd: 0.0038 }, at: "2026-12-13T00:52:01.000Z" },
-    { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { id: "T2" }, code: null, failed: false,
+    { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { taskId: "T2" }, code: null, failed: false,
       usage: null, at: "2026-12-13T00:52:05.000Z" },
   ];
   const detail: RunDetail = {
@@ -162,6 +162,8 @@ test("presentRunDetail separates trigger vs run agent.run by runStartedAt and av
       { name: "agent.run", target: null, input: null, replaced: false, result: { ok: true }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:01.000Z" },
       { name: "agent.run", target: null, input: null, replaced: false, result: { note: "in run" }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.000Z" },
       { name: "tasks.list", target: null, input: null, replaced: false, result: [], code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.500Z" },
+      { name: "coordinator.getContext", target: null, input: null, replaced: false, result: { hasMemo: true, messageCount: 1, truncated: false }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.700Z" },
+      { name: "destinations.get", target: "status (status.example.com)", input: null, replaced: false, result: { status: 200 }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.800Z" },
       { name: "tasks.create", target: null, input: null, replaced: false, result: null, code: "invalid", failed: true, usage: null, at: "2026-12-13T00:52:05.000Z" },
     ],
     report: null,
@@ -172,7 +174,7 @@ test("presentRunDetail separates trigger vs run agent.run by runStartedAt and av
   expect(presented.eventTaskId).toBe("T1");
   expect(presented.triggerAsks).toHaveLength(1);
   expect(presented.runAsks).toHaveLength(1);
-  expect(presented.runOperations.map((op) => op.name)).toEqual(["tasks.create"]);
+  expect(presented.runOperations.map((op) => op.name)).toEqual(["destinations.get", "tasks.create"]);
   expect(presented.errorBanner).toBeNull();
   expect(presented.showDidNothing).toBe(false);
 });

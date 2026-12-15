@@ -21,29 +21,48 @@ CREATE TABLE "runs_new" (
   attempt INTEGER GENERATED ALWAYS AS (coalesce(json_extract(record,'$.attempt'),0)) VIRTUAL,
   automation_id TEXT GENERATED ALWAYS AS (json_extract(record,'$.automation.automationId')) VIRTUAL,
   automation_run_number INTEGER GENERATED ALWAYS AS (json_extract(record,'$.automation.runNumber')) VIRTUAL,
+  automation_preview_id TEXT GENERATED ALWAYS AS (json_extract(record,'$.automation.previewId')) VIRTUAL,
   automation_operation_id TEXT GENERATED ALWAYS AS (json_extract(record,'$.automation.operationId')) VIRTUAL,
   UNIQUE(task_id,id),
   UNIQUE(request_id,attempt),
   CHECK(attempt >= 0),
   CHECK(json_extract(record,'$.id') = 'R' || id),
   CHECK(
-    (json_extract(record,'$.role') IN ('owner','worker')
-      AND task_id IS NOT NULL AND placement_id IS NOT NULL AND request_id IS NOT NULL
-      AND conversation_id IS NULL
-      AND automation_id IS NULL AND automation_run_number IS NULL AND automation_operation_id IS NULL)
-    OR
-    (json_extract(record,'$.role') = 'coordinator'
-      AND task_id IS NULL AND placement_id IS NULL AND caller_run IS NULL AND request_id IS NOT NULL
-      AND conversation_id IS NOT NULL
-      AND automation_id IS NULL AND automation_run_number IS NULL AND automation_operation_id IS NULL)
-    OR
-    (json_extract(record,'$.role') = 'automation'
-      AND task_id IS NULL AND placement_id IS NULL AND caller_run IS NULL AND request_id IS NULL
-      AND conversation_id IS NULL AND resumes_id IS NULL AND into_id IS NULL AND attempt = 0
-      AND automation_id IS NOT NULL AND length(automation_id) > 0
-      AND automation_run_number IS NOT NULL AND automation_run_number > 0
-      AND automation_operation_id IS NOT NULL AND length(automation_operation_id) > 0
-      AND json_extract(record,'$.automation.kind') IN ('agent','coordinator'))
+    json_extract(record,'$.role') IS NOT NULL AND (
+      (json_extract(record,'$.role') IN ('owner','worker')
+        AND task_id IS NOT NULL AND placement_id IS NOT NULL AND request_id IS NOT NULL
+        AND conversation_id IS NULL
+        AND json_extract(record,'$.automation') IS NULL
+        AND automation_id IS NULL AND automation_run_number IS NULL AND automation_preview_id IS NULL AND automation_operation_id IS NULL)
+      OR
+      (json_extract(record,'$.role') = 'coordinator'
+        AND task_id IS NULL AND placement_id IS NULL AND caller_run IS NULL AND request_id IS NOT NULL
+        AND conversation_id IS NOT NULL
+        AND json_extract(record,'$.automation') IS NULL
+        AND automation_id IS NULL AND automation_run_number IS NULL AND automation_preview_id IS NULL AND automation_operation_id IS NULL)
+      OR
+      (json_extract(record,'$.role') = 'automation'
+        AND task_id IS NULL AND placement_id IS NULL AND caller_run IS NULL AND request_id IS NULL
+        AND conversation_id IS NULL AND resumes_id IS NULL AND into_id IS NULL AND attempt = 0
+        AND json_type(record,'$.automation') IS 'object'
+        AND (
+          (automation_preview_id IS NULL
+            AND json_type(record,'$.automation.automationId') IS 'text'
+            AND automation_id IS NOT NULL AND length(automation_id) > 0
+            AND json_type(record,'$.automation.runNumber') IS 'integer'
+            AND automation_run_number IS NOT NULL AND automation_run_number > 0)
+          OR
+          (automation_run_number IS NULL
+            AND json_type(record,'$.automation.previewId') IS 'text'
+            AND automation_preview_id IS NOT NULL AND length(automation_preview_id) > 0
+            AND (automation_id IS NULL OR (json_type(record,'$.automation.automationId') IS 'text' AND length(automation_id) > 0)))
+        )
+        AND automation_operation_id IS NOT NULL AND length(automation_operation_id) > 0
+        AND json_extract(record,'$.automation.kind') IS NOT NULL
+        AND json_extract(record,'$.automation.kind') IN ('agent','coordinator')
+        AND json_extract(record,'$.automation.deadlineAt') IS NOT NULL
+        AND length(json_extract(record,'$.automation.deadlineAt')) > 0)
+    )
   )
 ) STRICT;
 --> statement-breakpoint
@@ -117,10 +136,12 @@ CREATE TRIGGER runs_witness_update BEFORE UPDATE OF id,record ON runs BEGIN
     OR NEW.conversation_id IS NOT OLD.conversation_id
     OR NEW.automation_id IS NOT OLD.automation_id
     OR NEW.automation_run_number IS NOT OLD.automation_run_number
+    OR NEW.automation_preview_id IS NOT OLD.automation_preview_id
     OR NEW.automation_operation_id IS NOT OLD.automation_operation_id
     OR json_extract(NEW.record,'$.role') IS NOT json_extract(OLD.record,'$.role')
     OR json_extract(NEW.record,'$.automation.kind') IS NOT json_extract(OLD.record,'$.automation.kind')
     OR json_extract(NEW.record,'$.automation.projectId') IS NOT json_extract(OLD.record,'$.automation.projectId')
+    OR json_extract(NEW.record,'$.automation.deadlineAt') IS NOT json_extract(OLD.record,'$.automation.deadlineAt')
     THEN RAISE(ABORT,'run ownership is immutable') END;
   SELECT CASE WHEN NEW.placement_id IS NOT NULL AND
     (SELECT task_id FROM placements WHERE id = NEW.placement_id) IS NOT NEW.task_id
