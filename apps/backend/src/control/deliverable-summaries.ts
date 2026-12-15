@@ -1,5 +1,6 @@
 import { fileKind } from '@alpacawork/contract';
 import type { DatabaseSync } from 'node:sqlite';
+import { checklistVersionResultsForTask } from './checklist-events.js';
 
 export type DeliverableFilter = { checks?: boolean; active?: boolean };
 
@@ -51,19 +52,21 @@ export function taskDeliverableSummaries(db: DatabaseSync, task: string, filter:
       summary.parts.push({ label, description });
     }
   }
-  const versionIds = [...versionToDeliverable.keys()];
-  if (versionIds.length) {
-    const verdictRows = db.prepare(`SELECT vv.version_id, e.kind, count(*) AS n
+  const deliverableIds = [...summaries.keys()];
+  if (deliverableIds.length) {
+    const tasks = db.prepare(`SELECT DISTINCT e.task_id AS id
       FROM verdict_versions vv
+      JOIN deliverable_versions dv ON dv.id=vv.version_id
       JOIN checklist_events e ON e.seq=vv.event_seq
-      WHERE vv.version_id IN (${versionIds.map(() => '?').join(',')}) AND vv.role='subject' AND e.kind IN ('ok', 'ng')
-      GROUP BY vv.version_id, e.kind`).all(...versionIds);
-    for (const row of verdictRows) {
-      const deliverableId = versionToDeliverable.get(Number(row.version_id));
-      const summary = deliverableId !== undefined ? summaries.get(deliverableId) : undefined;
-      if (!summary) continue;
-      if (row.kind === 'ok') summary.verdict_summary.ok = Number(row.n);
-      else if (row.kind === 'ng') summary.verdict_summary.ng = Number(row.n);
+      WHERE dv.deliverable_id IN (${deliverableIds.map(() => '?').join(',')})`).all(...deliverableIds);
+    for (const row of tasks) {
+      for (const [key, result] of checklistVersionResultsForTask(db, String(row.id))) {
+        if (!result.inEffect) continue;
+        const versionId = Number(key.slice(key.indexOf(':') + 1));
+        const deliverableId = versionToDeliverable.get(versionId);
+        const summary = deliverableId === undefined ? undefined : summaries.get(deliverableId);
+        if (summary) summary.verdict_summary[result.kind] += 1;
+      }
     }
   }
   return [...summaries.values()];

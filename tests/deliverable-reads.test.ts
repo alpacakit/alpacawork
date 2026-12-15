@@ -90,8 +90,11 @@ test('history pages retain marked and selected versions and resolve actual neigh
       counters: { input: null, cacheRead: null, cacheWrite: null, output: 12 }, reason: null, final: true };
     db.prepare('INSERT INTO run_usage_observations(run_no,evidence) VALUES(?,?)').run(run,
       JSON.stringify({ issues: [], observations: [observation, { ...observation, id: 'unfinished', final: false }] }));
+    db.prepare(`INSERT INTO checklist_events(task_id,item,kind,at,because,detail)
+      VALUES(?,1,'added',?,'Missing',?)`).run(internal, at, JSON.stringify({ text: 'Check', pass: 'It holds', how: 'self', path: null, source: { kind: 'none' } }));
     const event = db.prepare(`INSERT INTO checklist_events(task_id,item,kind,at,because,detail)
-      VALUES(?,1,'ng',?,'Needs revision','{}')`).run(internal, at).lastInsertRowid;
+      VALUES(?,1,'ng',?,'Needs revision',?)`).run(internal, at, JSON.stringify({ version: 1, generation: 0,
+        receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng' })).lastInsertRowid;
     db.prepare("INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,'subject')").run(event, versions[2]!);
     db.prepare('INSERT INTO version_addresses(version_id,event_seq) VALUES(?,?)').run(versions[3]!, event);
   });
