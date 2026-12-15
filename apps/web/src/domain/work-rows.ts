@@ -72,7 +72,6 @@ export const judgeSeat = (job: TurnJob, verdict: TurnVerdict, work: TurnWork): s
 
 /** Work with no request, result or end: its Runs only used something. */
 const onlyUsed = (job: TurnJob) => !job.report && !job.ending && !job.requests.length;
-const jobTime = (job: TurnJob) => job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at ?? "";
 const byTime = (a: WorkRow, b: WorkRow) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0;
 
 /** The rows of what is listed (workItems, oldest first), oldest first. Rows of the same moment keep the order they came about in. */
@@ -121,7 +120,7 @@ export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] 
     }
     const { job } = item, { report, ending, requests } = job, note = (of: "ending" | "used" | "placed", at: string) =>
       rows.push({ key: `${of}:${job.id}`, at, seat: job.seat, to: null, kind: "note", note: { of, job } });
-    if (job.placed && (job.placed.code === "lighter" || job.placed.code === "exception")) note("placed", requests[0]?.at ?? job.at ?? jobTime(job));
+    if (job.placed && (job.placed.code === "lighter" || job.placed.code === "exception")) note("placed", requests[0]?.at ?? job.at ?? item.at);
     for (const [index, request] of requests.entries()) {
       const live = liveRequests.get(request.id);
       rows.push({
@@ -134,9 +133,9 @@ export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] 
     if (report) rows.push({ key: `report:${job.id}`, at: report.at, seat: job.seat, to: job.asker, kind: "report", job, result: results.get(job.id) ?? null });
     if (ending) note("ending", ending.at);
     // Work with none of these: its Runs used something, and said nothing of it here.
-    if (onlyUsed(job) && !housed.has(job)) note("used", job.at ?? "");
+    if (onlyUsed(job) && !housed.has(job)) note("used", item.at);
     if (!report) verdictsOf(job).forEach((verdict, at) => {
-      if (!told.has(verdict)) rows.push({ key: `verdict:${job.id}:${verdict.source ?? at}`, at: verdict.at ?? jobTime(job),
+      if (!told.has(verdict)) rows.push({ key: `verdict:${job.id}:${verdict.source ?? at}`, at: verdict.at ?? item.at,
         seat: judgeSeat(job, verdict, work), to: null, kind: "verdict", job, verdict });
     });
   }
