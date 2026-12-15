@@ -73,11 +73,11 @@ function useMeasuredRows(listRef: RefObject<HTMLOListElement | null>, rows: read
   return measured;
 }
 
-export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus, narrow, width, pitch, nowLabel, all = false, requiredCount = 0, resetKey = "", renderRow, onAttention }: {
+export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus, narrow, width, pitch, nowLabel, seatMarks, all = false, requiredCount = 0, resetKey = "", renderRow, onAttention }: {
   rows: readonly WorkRow[]; columns: readonly FlowColumn[];
   spans: TurnWork["working"]; marks: ReadonlyMap<string, ConversationMark[]>; size: FlowSize; later: 1 | -1;
   focus: GraphFocus | null; narrow: boolean; width: number; pitch: number;
-  nowLabel: string | null; all?: boolean; requiredCount?: number; resetKey?: string;
+  nowLabel: string | null; seatMarks: boolean; all?: boolean; requiredCount?: number; resetKey?: string;
   renderRow: (row: WorkRow, index: number) => ReactNode; onAttention: (row: string | null) => void;
 }) {
   const list = useRef<HTMLOListElement>(null);
@@ -158,14 +158,17 @@ export function TurnFlowTrack({ rows, columns, spans, marks, size, later, focus,
       {later === 1 && nowRow}
       {marksBefore("")}
     </ol>
-    {!!width && !!height && <TurnFlowGraph {...{ columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} rows={measuredRows} />}
+    {!!width && !!height && <TurnFlowGraph {...{ columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }} rows={measuredRows}
+      fromHead={seatMarks && later === -1} />}
   </div>;
 }
 
-const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coords, positions, size, later, focus, width, pitch, height, now }: {
+const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coords, positions, size, later, focus, width, pitch, height, now, fromHead }: {
   rows: readonly WorkRow[]; columns: readonly FlowColumn[]; geometry: ReturnType<typeof layoutTurnFlow>;
   coords: ReadonlyMap<string, number>; positions: ReadonlyMap<string, RowPosition>; size: FlowSize; later: 1 | -1;
   focus: GraphFocus | null; width: number; pitch: number; height: number; now: number | null;
+  /** The heading's working marks sit right above the track's top edge, with Now as the first line. */
+  fromHead: boolean;
 }) {
   const clip = useId();
   const waits = new Map(columns.map(({ seat }) => [seat.key, seat.role === "user" ? [] : geometry.get(seat.key)!.waits]));
@@ -209,6 +212,8 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
           })}
           {lane.caps.map(({ y, row, events }) => <line key={events[0]?.id} data-flow-cap x1={x - (size.cap - 2) / 2} x2={x + (size.cap - 2) / 2}
             y1={y} y2={y} stroke="var(--flow-working)" strokeWidth={2} strokeLinecap="round" className={focus && seat.role !== "owner" && (row ? !focus.rows.has(row) : y < from || y > to) ? "flow-dim" : undefined} />)}
+          {/* A live lane continues from its working mark in the heading down to its dot on the Now line. */}
+          {fromHead && lane.live && now !== null && <line data-flow-head-link x1={x} x2={x} y1={0} y2={now} stroke="var(--flow-working)" strokeWidth={size.bar} />}
           {lane.live && now !== null && <circle data-flow-live cx={x} cy={now} r={LIVE_DOT_RADIUS} fill="var(--lit)" stroke="var(--flow-working)"
             strokeWidth={LIVE_DOT_STROKE} className="motion-safe:animate-pulse" />}
         </g>;
