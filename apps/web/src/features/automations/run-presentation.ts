@@ -27,7 +27,7 @@ export type RunPresentation = {
   /** Visible non-`ai.ask` operations (silent read-only reads are omitted unless they failed). */
   runOperations: Operation[];
   /** Explicit program error banner, or fallback failure reason when no failed operation already explains it. */
-  errorBanner: { message: string; file?: string | null; line?: number | null } | null;
+  errorBanner: { message: string | null; file?: string | null; line?: number | null } | null;
   /** True when the run finished without operations, summary, tasks, report, or error. */
   showDidNothing: boolean;
 };
@@ -35,8 +35,14 @@ export type RunPresentation = {
 /**
  * Single owner for how one automation run is partitioned and summarized across both the AutomationWindow
  * history drawer (`RunFacts`) and the task center tab (`AutomationRunStage`).
+ * Pass `options.headline` when the caller already renders a summary line above the detail so duplicate
+ * failure text is not repeated inside the error row.
  */
-export function presentRunDetail(run: RunDetail, fallbackReason: string | null): RunPresentation {
+export function presentRunDetail(
+  run: RunDetail,
+  fallbackReason: string | null,
+  options?: { headline?: string | null },
+): RunPresentation {
   const triggerAsks: Operation[] = [];
   const runAsks: Operation[] = [];
   const runOperations: Operation[] = [];
@@ -52,11 +58,20 @@ export function presentRunDetail(run: RunDetail, fallbackReason: string | null):
     }
   }
 
-  const errorBanner = run.error?.message
-    ? { message: run.error.message, file: run.error.file, line: run.error.line }
-    : run.state === "failed" && !hasFailedOperation && fallbackReason
-      ? { message: fallbackReason }
-      : null;
+  const headline = options?.headline ?? null;
+  let errorBanner: RunPresentation["errorBanner"] = null;
+  if (run.error?.message) {
+    const repeated = headline === run.error.message;
+    if (!repeated || run.error.file) {
+      errorBanner = {
+        message: repeated ? null : run.error.message,
+        file: run.error.file,
+        line: run.error.line,
+      };
+    }
+  } else if (run.state === "failed" && !hasFailedOperation && fallbackReason && headline !== fallbackReason) {
+    errorBanner = { message: fallbackReason };
+  }
 
   const showDidNothing =
     (run.state === "done" || run.state === "stopped")
@@ -65,6 +80,7 @@ export function presentRunDetail(run: RunDetail, fallbackReason: string | null):
     && !run.summary
     && run.tasks.length === 0
     && !run.report
+    && !run.error?.message
     && !errorBanner;
 
   const eventTaskId = run.event.fields?.find(([name]) => name === "task")?.[1] ?? null;

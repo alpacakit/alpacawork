@@ -176,3 +176,56 @@ test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoid
   expect(presented.errorBanner).toBeNull();
   expect(presented.showDidNothing).toBe(false);
 });
+
+test("presentRunDetail avoids repeating headline failure text in window drawer while preserving source location", () => {
+  const errMsg = "Cannot read properties of undefined";
+  const base = run(2, {
+    automationId: "A8",
+    at: "2026-12-15T01:00:00Z",
+    state: "failed",
+    summary: null,
+    reasonKind: "program_failed",
+    reasonText: errMsg,
+    error: { code: null, message: errMsg, file: "main.ts", line: 11 },
+  });
+  const exceptionRun: RunDetail = {
+    ...base,
+    operations: [],
+    report: null,
+    output: null,
+    event: { ...base.event, fields: [["task", "T15"]] },
+  };
+  expect(presentRunDetail(exceptionRun, errMsg, { headline: errMsg }).errorBanner).toEqual({
+    message: null,
+    file: "main.ts",
+    line: 11,
+  });
+  expect(presentRunDetail(exceptionRun, errMsg).errorBanner).toEqual({
+    message: errMsg,
+    file: "main.ts",
+    line: 11,
+  });
+
+  const timeoutBase = run(3, {
+    automationId: "A8",
+    at: "2026-12-15T01:00:00Z",
+    state: "failed",
+    summary: null,
+    reasonKind: "timed_out",
+    reasonText: null,
+    error: null,
+  });
+  const timeoutRun: RunDetail = {
+    ...timeoutBase,
+    operations: [],
+    report: null,
+    output: null,
+    event: { ...timeoutBase.event, fields: [["task", "T15"]] },
+  };
+  expect(presentRunDetail(timeoutRun, "Stopped because the time limit was reached", {
+    headline: "Stopped because the time limit was reached",
+  }).errorBanner).toBeNull();
+  expect(presentRunDetail(timeoutRun, "Stopped because the time limit was reached").errorBanner).toEqual({
+    message: "Stopped because the time limit was reached",
+  });
+});

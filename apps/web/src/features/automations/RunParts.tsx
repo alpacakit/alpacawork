@@ -106,7 +106,9 @@ function RunOpened({ automation, run, facts }: { automation: string; run: Run; f
 function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
   const { t } = useTranslation("automations");
   const [output, setOutput] = useState(false);
-  const { triggerAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run));
+  const { triggerAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run), {
+    headline: runLine(t, run),
+  });
   const asks = [...triggerAsks, ...runAsks];
   return <SummaryGrid className="my-0 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
@@ -114,8 +116,10 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
     {(runOperations.length > 0 || showDidNothing) && <Fact name={t("runs.didFor")}>
       {runOperations.length ? runOperations.map((operation, at) => <p key={at} className="m-0">{operationText(t, operation, facts)}</p>) : t("runs.didNothing")}</Fact>}
-    {errorBanner && <Fact name={t("runs.error")}><span className="text-error">{errorBanner.message}</span>
-      {errorBanner.file && <span className="ms-1 font-mono text-xs text-muted">{errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}</span>}</Fact>}
+    {errorBanner && <Fact name={t("runs.error")}>
+      {errorBanner.message && <span className="text-error">{errorBanner.message}</span>}
+      {errorBanner.file && <span className={cn("font-mono text-xs text-muted", errorBanner.message && "ms-1")}>{errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}</span>}
+    </Fact>}
     {run.report && <Fact name={t("runs.report")}><p className="m-0 whitespace-pre-wrap">{run.report}</p></Fact>}
     {run.output && (run.output.stdout || run.output.stderr) && <Fact name="">
       <Button variant="ref" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>{t(output ? "runs.outputHide" : "runs.output")}</Button>
