@@ -4,7 +4,7 @@ import { HOME_SECTIONS, homeRowAt, placeHome, type UsageTotal } from '@alpacawor
 import { isFinished } from '@alpacawork/contract/branch';
 import { closedPageScope } from '@alpacawork/contract/control';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { aggregate, createScreenAggregate, repairScreenAggregate, updateScreenAggregate,
+import { aggregate, createScreenAggregate, repairScreenAggregate, updateScreenAggregate, verifyScreenAggregate,
   type AggregateFacts, type AggregateSnapshot } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
 import type { AggregateContribution as Contribution } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { IndexPatcher, patchCandidates } from '@alpacawork/backend/test-dist/receiver/index-rows.js';
@@ -313,4 +313,153 @@ test('moving an open Run between a Task and its child marks the changed runsBelo
   const result = updateScreenAggregate(frame, new Map([[a.id, { before: a, after: afterA }], [b.id, { before: b, after: afterB }]]));
   check(result.next, new Map([[a.id, afterA], [b.id, afterB]]));
   assert.ok(result.changed.tasks.has(a.id)); assert.deepEqual(result.next.runsBelow(a.id), [['R1', 1]]);
+});
+
+test('verifyScreenAggregate rejects every single-point fault that repairScreenAggregate detects', () => {
+  const mkBase = () => {
+    const values = [
+      task('P1', null, { kind: 'project' }),
+      task('T1', 'P1', { state: 'done', baseState: 'done', movedAt: 8 }),
+      task('T2', 'T1', {
+        movedAt: 30, running: true, working: true, homeWorking: true,
+        openRuns: [['R1', 10]],
+        usage: { runs: 2, runMs: 100, tokensUnknown: 0, tokens: { input: 5, cacheRead: 1, cacheWrite: 2, output: 3 } },
+      }),
+      task('T3', 'P1', { state: 'doing', baseState: 'doing', movedAt: 20 }),
+      task('T4', 'P1', { lifecycle: 'archived', movedAt: 15 }),
+    ];
+    const contributions = new Map(values.map(v => [v.id, v]));
+    const facts = new Map<string, AggregateFacts>(values.map(v => [v.id, { scopes: ['root', 'P1'], listed: true, menuRunning: v.openRuns.length > 0 }]));
+    const frame = createScreenAggregate(values, facts);
+    return { frame, contributions, facts };
+  };
+  type Internals = {
+    nodes: { get(id: string): Record<string, unknown>; set(id: string, value: Record<string, unknown>): Internals['nodes'] };
+    members: { get(id: string): Record<string, unknown> };
+    homeOrder: { delete(key: unknown): Internals['homeOrder']; set(key: unknown, value: string): Internals['homeOrder'] };
+    pages: { get(scope: string): { set(key: unknown, value: string): unknown }; set(scope: string, page: unknown): Internals['pages'] };
+    scopes: { get(scope: string): { root: { total: number[]; zero?: { own?: number[]; total: number[] }; one?: { own?: number[]; total: number[] } } } };
+  };
+  const faults: readonly [string, (ctx: ReturnType<typeof mkBase>) => void, readonly string[]][] = [
+    ['node belowActive', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T1')).belowActive = 99; }, ['T2']],
+    ['node belowRunning', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T1')).belowRunning = 99; }, ['T2']],
+    ['node belowWorking', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T1')).belowWorking = 99; }, ['T2']],
+    ['node childLive', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T1')).childLive = 99; }, ['T2']],
+    ['node childHome', ({ frame }) => { ((frame as unknown as Internals).nodes.get('P1')).childHome = 99; }, ['T2']],
+    ['node direct.states', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T1').direct as { states: Record<string, number> }).states.doing = 99; }, ['T2']],
+    ['node active', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T2')).active = 0; }, ['T2']],
+    ['node running', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T2')).running = 0; }, ['T2']],
+    ['node working', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T2')).working = 0; }, ['T2']],
+    ['node live', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T2')).live = 0; }, ['T2']],
+    ['node homeWork', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T2')).homeWork = false; }, ['T2']],
+    ['node moved', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T1')).moved = 999; }, ['T2']],
+    ['node belowUsage', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T1')).belowUsage = { runs: 99, runMs: 0, tokens: null, tokensUnknown: 0, knownGroups: 0 }; }, ['T2']],
+    ['node usage', ({ frame }) => { ((frame as unknown as Internals).nodes.get('T2')).usage = { runs: 99, runMs: 0, tokens: null, tokensUnknown: 0, knownGroups: 0 }; }, ['T2']],
+    ['node runs missing entry', ({ frame }) => {
+      const n = (frame as unknown as Internals).nodes.get('T1');
+      n.runs = (n.runs as { delete(k: { id: string; at: number }): unknown }).delete({ id: 'R1', at: 10 });
+    }, ['T2']],
+    ['node runs extra entry', ({ frame }) => {
+      const n = (frame as unknown as Internals).nodes.get('T1');
+      n.runs = (n.runs as { set(k: { id: string; at: number }, v: number): unknown }).set({ id: 'R999', at: 1 }, 1);
+    }, ['T2']],
+    ['member home section', ({ frame }) => {
+      ((frame as unknown as Internals).members.get('T3').home as { section: string }).section = 'todo';
+    }, ['T3']],
+    ['member pages', ({ frame }) => {
+      ((frame as unknown as Internals).members.get('T1')).pages = [];
+    }, ['T1']],
+    ['homeOrder wrong target', ({ frame }) => {
+      const f = frame as unknown as Internals;
+      const order = f.members.get('T3').order;
+      f.homeOrder = f.homeOrder.set(order, 'T999');
+    }, ['T3']],
+    ['page order wrong target', ({ frame }) => {
+      const f = frame as unknown as Internals;
+      const pageOrder = f.members.get('T1').pageOrder;
+      f.pages = f.pages.set('finished:root', f.pages.get('finished:root').set(pageOrder, 'T999'));
+    }, ['T1']],
+    ['scope trie intermediate total', ({ frame }) => {
+      (frame as unknown as Internals).scopes.get('root').root.total[6] = 777;
+    }, ['T3']],
+    ['scope trie leaf own', ({ frame }) => {
+      // Walk to T3's leaf in root trie and corrupt `own[6]` (while leaving intermediate totals intact to test leaf check).
+      type Entry = { own?: number[]; zero?: Entry; one?: Entry; total: number[] };
+      let entry: Entry | undefined = (frame as unknown as Internals).scopes.get('root').root as Entry;
+      const key = 'T3';
+      for (let bit = 0; bit < key.length * 16; bit++) {
+        entry = ((key.charCodeAt(bit >>> 4) >>> (15 - (bit & 15))) & 1) ? entry?.one : entry?.zero;
+      }
+      entry!.own = [...entry!.own!];
+      entry!.own[6] = 0;
+    }, ['T3']],
+    ['facts mismatch', ({ facts }) => {
+      facts.set('T3', { scopes: ['root', 'P1'], listed: false, menuRunning: false });
+    }, ['T3']],
+    ['own contribution mismatch', ({ contributions }) => {
+      contributions.set('T3', { ...contributions.get('T3')!, movedAt: 999 });
+    }, ['T3']],
+  ];
+
+  // Baseline healthy aggregate passes for every target.
+  const healthy = mkBase();
+  assert.equal(verifyScreenAggregate(healthy.frame, [...healthy.contributions.keys()], healthy.contributions, healthy.facts), true);
+
+  for (const [name, corrupt, targets] of faults) {
+    const ctx = mkBase();
+    corrupt(ctx);
+    const verified = verifyScreenAggregate(ctx.frame, targets, ctx.contributions, ctx.facts);
+    assert.equal(verified, false, `verifyScreenAggregate must reject fault: ${name}`);
+  }
+});
+
+test('verifyScreenAggregate accepts every target across additions, reparenting, state changes, Run transitions, and deletions', () => {
+  const input = new Map<string, Contribution>([
+    ['P1', task('P1', null, { kind: 'project' })],
+    ['P2', task('P2', null, { kind: 'project', projectId: 'P2' })],
+    ['T1', task('T1', 'P1', { movedAt: 1 })],
+    ['T2', task('T2', 'T1', { movedAt: 2 })],
+  ]);
+  const facts = new Map<string, AggregateFacts>([
+    ['P1', { scopes: ['root', 'P1'], listed: true, menuRunning: false }],
+    ['P2', { scopes: ['root', 'P2'], listed: true, menuRunning: false }],
+    ['T1', { scopes: ['root', 'P1'], listed: true, menuRunning: false }],
+    ['T2', { scopes: ['root', 'P1'], listed: true, menuRunning: false }],
+  ]);
+  let frame = createScreenAggregate(input.values(), facts);
+  const assertClean = (step: string) => {
+    assert.equal(verifyScreenAggregate(frame, [...input.keys()], input, facts), true, `batch verify at ${step}`);
+    for (const id of input.keys()) {
+      assert.equal(verifyScreenAggregate(frame, [id], new Map([[id, input.get(id)]]), new Map([[id, facts.get(id)]])), true,
+        `single-target verify (${id}) at ${step}`);
+    }
+  };
+  assertClean('initial');
+  // Add a child + start an open Run
+  const t3 = task('T3', 'T2', { movedAt: 3, running: true, working: true, homeWorking: true, openRuns: [['R1', 100]] });
+  input.set('T3', t3); facts.set('T3', { scopes: ['root', 'P1'], listed: true, menuRunning: true });
+  frame = updateScreenAggregate(frame, new Map([['T3', { before: undefined, after: t3 }]]), new Map([['T3', facts.get('T3')]])).next;
+  assertClean('add T3 with open Run');
+  // Reparent T2 (and subtree T3) to P2
+  const t2Moved = { ...input.get('T2')!, parentId: 'P2', projectId: 'P2', movedAt: 4 };
+  const t3Moved = { ...input.get('T3')!, projectId: 'P2' };
+  const f2 = { scopes: ['root', 'P2'], listed: true, menuRunning: false };
+  const f3 = { scopes: ['root', 'P2'], listed: true, menuRunning: true };
+  frame = updateScreenAggregate(frame,
+    new Map([['T2', { before: input.get('T2'), after: t2Moved }], ['T3', { before: input.get('T3'), after: t3Moved }]]),
+    new Map([['T2', f2], ['T3', f3]])).next;
+  input.set('T2', t2Moved); input.set('T3', t3Moved); facts.set('T2', f2); facts.set('T3', f3);
+  assertClean('reparent subtree to P2');
+  // Stop Run and finish T3
+  const t3Done = { ...t3Moved, state: 'done' as const, baseState: 'done' as const, running: false, working: false, homeWorking: false, openRuns: [] as readonly (readonly [string, number])[], movedAt: 5 };
+  const f3Done = { scopes: ['root', 'P2'], listed: true, menuRunning: false };
+  frame = updateScreenAggregate(frame, new Map([['T3', { before: t3Moved, after: t3Done }]]), new Map([['T3', f3Done]])).next;
+  input.set('T3', t3Done); facts.set('T3', f3Done);
+  assertClean('finish T3 and stop Run');
+  // Delete T3
+  frame = updateScreenAggregate(frame, new Map([['T3', { before: t3Done, after: undefined }]]), new Map([['T3', undefined]])).next;
+  input.delete('T3'); facts.delete('T3');
+  assertClean('delete T3');
+  // Verify deleted target with undefined contribution also passes
+  assert.equal(verifyScreenAggregate(frame, ['T3'], new Map([['T3', undefined]]), new Map([['T3', undefined]])), true);
 });

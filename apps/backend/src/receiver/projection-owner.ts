@@ -4,10 +4,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
 import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
-import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { recordVersionOf, runPresentationParts } from './projection-contract.js';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
+import { createProofCollector, type ProofCollector, type TaskProof } from './projection-proof.js';
 import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
 import { affectedSteps, keptProjection, deriveTask, rescopeSteps, searchScopes, taskRunPresentation } from './screen-derive.js';
@@ -48,7 +49,8 @@ const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, rem
   page: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldTurnStart = { readonly pv: number; readonly value: LiveTurnStartDTO | undefined };
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
-  readonly values: RecordsMap<TaskDerived>; readonly liveTurns: RecordsMap<HeldTurnStart>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
+  readonly values: RecordsMap<TaskDerived>; readonly proofs: RecordsMap<TaskProof>; readonly rebuiltProofs: Map<string, TaskProof>; readonly clearedC9Marks: Set<string>;
+  readonly liveTurns: RecordsMap<HeldTurnStart>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
   readonly lastFrozen: RecordsMap<FrozenTaskRecords>; readonly failedTasks: ReadonlyMap<string, TaskFailure>; readonly notices: RecordsMap<Map<string, HeldNotice>>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 /** A Task can still have a listed row when its last successful records cannot be read. */
 export function hasPublishedTaskRecords(frame: PublishedFrame, id: string): boolean {
@@ -65,6 +67,15 @@ const derivedOf = (values: RecordsMap<TaskDerived>, records: DatabaseWorkspaceRe
   if (!value || !records.isFrozen(id)) return value;
   return { ...value, ...taskRunPresentation(records, records.recordParts(id, runPresentationParts)!) };
 };
+const proofOf = (proofs: RecordsMap<TaskProof>, rebuilt: ReadonlyMap<string, TaskProof>) => (id: string) =>
+  rebuilt.get(id) ?? proofs.get(id);
+const c9MarkOf = (records: DatabaseWorkspaceRecords, cleared: ReadonlySet<string>) => (id: string) =>
+  records.hasC9Mark(id) && !cleared.has(id);
+function applyRebuiltProofs(base: RecordsMap<TaskProof>, rebuilt: ReadonlyMap<string, TaskProof>): RecordsMap<TaskProof> {
+  let next = base;
+  for (const [id, proof] of rebuilt) next = next.set(id, proof);
+  return next;
+}
 const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
 
 /** The ledger and presentation reuse the last successful Task facts when its fresh derivation is unavailable. */
@@ -165,6 +176,7 @@ export class ProjectionOwner {
     return records?.summary(id) !== undefined && !records.isFrozen(id);
   }
   get rev(): number { return this.frame?.rev ?? 0; }
+  get resolvedRecordChangeSeq(): number { return this.frame?.records.resolvedSeq() ?? 0; }
   get generation(): string { return this.options.generation; }
   notices(id: string): Map<string, HeldNotice> { return this.frame?.notices.get(id) ?? new Map(); }
   private forRead(frame: HeldFrame): PublishedFrame {
@@ -304,12 +316,13 @@ export class ProjectionOwner {
     const db = this.assemblyReader.connection;
     db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
     const change = full ? undefined : await finishRecordsAsync(reloadTasks.size || reloadKeys.size
-      ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys)
-      : before!.records.advanceSteps(db, changeKeys, pv));
+      ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys, { clearC9Marks: before!.clearedC9Marks })
+      : before!.records.advanceSteps(db, changeKeys, pv, [], { clearC9Marks: before!.clearedC9Marks }));
     const reused = !full && changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size
       ? new Set<string>() : undefined;
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>(), recovered = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
+    const collectors = new Map<string, ProofCollector>();
     const freshNotices = new Map<string, Map<string, HeldNotice>>();
     let good = before?.good ?? new RecordsMap<HeldTaskRecords>();
     let lastFrozen = before?.lastFrozen ?? new RecordsMap<FrozenTaskRecords>();
@@ -325,6 +338,7 @@ export class ProjectionOwner {
       good = resident ? good.set(id, resident) : good.delete(id);
       if (frozen && !lastFrozen.has(id)) lastFrozen = lastFrozen.set(id, frozen);
       freshNotices.delete(id);
+      collectors.delete(id);
       derived.set(id, before?.values.get(id));
     };
     let notices = before?.notices ?? new RecordsMap<Map<string, HeldNotice>>();
@@ -360,18 +374,21 @@ export class ProjectionOwner {
       }
       evaluating.add(id);
       try {
+        const collector = createProofCollector(records);
         const evaluate = () => {
           if (!records.summary(id)) return undefined;
-          const inputs = deriveFrom(records);
+          const inputs = collector.wrap(deriveFrom(records));
           const value = (this.options.derive ?? deriveTask)(inputs, id);
           if (records.shelf().listed.has(value.row.projectId)) {
-            const bundle = records.bundle(id)!;
+            const bundle = inputs.bundle(id)!;
             freshNotices.set(id, holdingKeys([controlTaskView(bundle.task)], value.ball ? { [id]: value.ball } : {},
               parent => inputs.summary(parent)));
           }
           return value;
         };
         value = evaluate();
+        if (value) collectors.set(id, collector);
+        else collectors.delete(id);
         const resident = value && records.residentTaskRecords(id);
         good = resident ? good.set(id, resident) : good.delete(id);
         if (taskFailures.delete(id)) recovered.add(id);
@@ -383,11 +400,21 @@ export class ProjectionOwner {
       derived.set(id, value);
       return value;
     };
-    const keepSuccess = (records: DatabaseWorkspaceRecords, id: string, value: TaskDerived | undefined) => {
+    const keepSuccess = (records: DatabaseWorkspaceRecords, id: string, value: TaskDerived | undefined, reader?: RecordsReader) => {
       if (!value || retain?.has(id)) return value;
-      if (!records.isFrozen(id) && !records.freezeTask(id)) return value;
+      if (!records.isFrozen(id)) {
+        let collector = collectors.get(id);
+        if (!collector) {
+          collector = createProofCollector(records);
+          const prior = before?.rebuiltProofs.get(id) ?? before?.proofs.get(id);
+          if (prior) collector.seedFrom(prior);
+        }
+        const tracked = collector.wrap(reader ?? deriveFrom(records));
+        if (!records.freezeTask(id, tracked)) return value;
+        collectors.set(id, collector);
+      }
       good = good.delete(id);
-      return keptProjection(value);
+      return deepFreeze(keptProjection(value));
     };
     let slice = performance.now();
     let records: DatabaseWorkspaceRecords;
@@ -475,8 +502,8 @@ export class ProjectionOwner {
         notices = holding?.size ? notices.set(id, holding) : notices.delete(id);
       }
       structural = structural.delete(id);
-      if (!full || before && !runRecordsAvailable(records)) value = keepSuccess(records, id, value);
-      values = value ? values.set(id, value) : values.delete(id);
+      if (!full || before && !runRecordsAvailable(records)) value = keepSuccess(records, id, value, readable);
+      values = value ? values.set(id, deepFreeze(value)) : values.delete(id);
       changes.set(id, { before: before?.projectedSummary(id)?.contribution ?? before?.structural.get(id), after: value?.contribution });
       if (value) facts.set(id, aggregateFactsOf(readable, id));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
@@ -485,8 +512,8 @@ export class ProjectionOwner {
       // A retry may need a resident copy for one read. The next publication applies the ordinary freeze
       // decision even if that Task had no writes of its own. Residency alone does not change any resource.
       if (effects.tasks.has(id) || taskFailures.has(id)) continue;
-      const value = values.get(id), kept = keepSuccess(records, id, value);
-      if (kept && kept !== value) values = values.set(id, kept);
+      const value = values.get(id), kept = keepSuccess(records, id, value, readable);
+      if (kept && kept !== value) values = values.set(id, deepFreeze(kept));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
     if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
@@ -529,10 +556,23 @@ export class ProjectionOwner {
       finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
+    let proofs = full ? new RecordsMap<TaskProof>() : applyRebuiltProofs(before!.proofs, before!.rebuiltProofs);
+    for (const [id, collector] of collectors) {
+      if (failed.has(id) || taskFailures.has(id) || !values.has(id)) continue;
+      proofs = proofs.set(id, collector.finalize(records, id, values.get(id)));
+    }
+    for (const id of [...effects.tasks.keys(), ...failed, ...taskFailures.keys()]) {
+      if (failed.has(id) || taskFailures.has(id) || !values.has(id)) proofs = proofs.delete(id);
+    }
+    const rebuiltProofs = new Map<string, TaskProof>();
+    const clearedC9Marks = new Set<string>();
     for (const id of notices.keys()) if (!records.summary(id)) notices = notices.delete(id);
-    let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, lastFrozen, failedTasks: taskFailures, notices, aggregate,
+    let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, proofs, rebuiltProofs, clearedC9Marks,
+      structural, good, lastFrozen, failedTasks: taskFailures, notices, aggregate,
       liveTurns: full ? new RecordsMap<HeldTurnStart>() : before!.liveTurns,
-      derived: derivedOf(values, records), projectedSummary: projectedSummaryOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
+      derived: derivedOf(values, records), projectedSummary: projectedSummaryOf(values),
+      proof: proofOf(proofs, rebuiltProofs), hasC9Mark: c9MarkOf(records, clearedC9Marks),
+      requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     const candidates = patchCandidates(effects, changed);
     const readFrame = this.forRead(next);
     next = { ...next, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates)) };
@@ -571,6 +611,8 @@ export class ProjectionOwner {
     try { result = await auditing; }
     finally { this.auditing = undefined; this.auditAbort = undefined; }
     if (result.skipped || this.closed || this.paused || this.running || frame !== this.frame || frame.applied !== this.options.log.latest) return;
+    if (result.rebuiltProofs) for (const [id, proof] of result.rebuiltProofs) frame.rebuiltProofs.set(id, proof);
+    if (result.clearedC9Marks) for (const id of result.clearedC9Marks) frame.clearedC9Marks.add(id);
     for (const { task, kinds } of result.repairs) this.repairs.set(task, new Set([...this.repairs.get(task) ?? [], ...kinds]));
     for (const key of result.reloadKeys) this.repairKeys.set(JSON.stringify(key), key);
     if (this.repairs.size || this.repairKeys.size) this.schedule();

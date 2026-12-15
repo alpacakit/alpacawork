@@ -2,14 +2,16 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { openControlDatabase, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { fieldCatalog, fieldDefSchema } from '@alpacawork/contract';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { finishRecords, type RecordWork } from './record-work.js';
-import type { PublishedFrame, RecordsReader, TaskDerived } from './projection-contract.js';
-import { DatabaseWorkspaceRecords } from './workspace-records.js';
+import { recordVersionOf, type PublishedFrame, type RecordsReader, type TaskDerived } from './projection-contract.js';
+import { DatabaseWorkspaceRecords, ownerLookup } from './workspace-records.js';
 import { auditCandidate } from './projection-audit-reader.js';
-import { readPoint } from './workspace-records-sql.js';
+import { bundleReadsForKey, joinedMessagesAt, readPoint, recordKeys } from './workspace-records-sql.js';
+import { createProofCollector, verifyTaskProof, type TaskProof } from './projection-proof.js';
 import { deriveTask, keptProjection } from './screen-derive.js';
-import { repairScreenAggregate, type AggregateSnapshot } from './screen-aggregate.js';
+import { repairScreenAggregate, verifyScreenAggregate, type AggregateFacts, type AggregateSnapshot } from './screen-aggregate.js';
 import { withFrozenReads } from './frozen-records.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
 
@@ -22,6 +24,10 @@ export interface ProjectionAuditResult {
   /** Re-discover and reload these bundles at the latest catch-up read point, never reuse the audit candidate. */
   readonly reloadTasks: readonly string[];
   readonly reloadKeys: readonly ChangeKey[];
+  /** Proofs rebuilt after an input-tag mismatch passed re-derivation against the published records. */
+  readonly rebuiltProofs?: ReadonlyMap<string, TaskProof>;
+  /** Tasks whose C9 full-bundle check passed and whose mark can be cleared. */
+  readonly clearedC9Marks?: ReadonlySet<string>;
 }
 export interface ProjectionAuditOptions {
   /** The caller chooses its tick interval and limit so a complete sweep takes about ten minutes. */
@@ -33,6 +39,15 @@ export interface AsyncProjectionAuditOptions extends ProjectionAuditOptions {
   readonly sliceMs?: number;
   readonly signal?: AbortSignal;
 }
+type AuditStats = {
+  recordChanges: number;
+  fallbackTasks: number;
+  rederivedTasks: number;
+  c9Checks: number;
+  rebuiltProofs: number;
+  clearedC9Marks: number;
+  aggregateFallbacks: number;
+};
 const skipped = (): ProjectionAuditResult => ({ skipped: true, tasks: [], repairs: [], reloadTasks: [], reloadKeys: [] });
 const canonical = (keys: readonly ChangeKey[]) => [...new Map(keys.map(key => [JSON.stringify(key), key])).values()];
 
@@ -89,8 +104,8 @@ export class ProjectionAudit {
   tick(db: DatabaseSync, frame: PublishedFrame, latest: () => ChangeSeq, options: ProjectionAuditOptions = {}): ProjectionAuditResult {
     if (this.active || frame.applied !== latest()) return skipped();
     const started = performance.now();
-    const result = withFrozenReads(() => readPoint(db, () => finishRecords(this.steps(db, frame, options))));
-    return this.complete(frame, latest, result, started, options);
+    const { result, stats } = withFrozenReads(() => readPoint(db, () => finishRecords(this.steps(db, frame, options))));
+    return this.complete(frame, latest, result, started, options, stats);
   }
   /** A dedicated connection keeps one coherent read snapshot without holding the writer's connection across yields. */
   tickAsync(root: string, frame: PublishedFrame, latest: () => ChangeSeq,
@@ -102,7 +117,7 @@ export class ProjectionAudit {
     if (this.active || options.signal?.aborted || frame.applied !== latest()) return skipped();
     this.active = true;
     const started = performance.now(), budget = Math.max(0, options.sliceMs ?? 4);
-    let db: DatabaseSync | undefined, work: RecordWork<ProjectionAuditResult> | undefined;
+    let db: DatabaseSync | undefined, work: RecordWork<{ result: ProjectionAuditResult; stats: AuditStats }> | undefined;
     let yields = 0, maxSliceMs = 0, sliceStarted = started;
     try {
       db = openControlDatabase(root, { busyTimeoutMs: 0 }, true);
@@ -115,7 +130,7 @@ export class ProjectionAudit {
         maxSliceMs = Math.max(maxSliceMs, elapsed);
         if (step.done) {
           db.exec('COMMIT');
-          return this.complete(frame, latest, step.value, started, options, { yields, maxSliceMs });
+          return this.complete(frame, latest, step.value.result, started, options, { yields, maxSliceMs, ...step.value.stats });
         }
         if (elapsed >= budget) {
           yields++;
@@ -131,7 +146,7 @@ export class ProjectionAudit {
       }
     }
   }
-  private *steps(db: DatabaseSync, frame: PublishedFrame, options: ProjectionAuditOptions): RecordWork<ProjectionAuditResult> {
+  private *steps(db: DatabaseSync, frame: PublishedFrame, options: ProjectionAuditOptions): RecordWork<{ result: ProjectionAuditResult; stats: AuditStats }> {
     if (!(frame.records instanceof DatabaseWorkspaceRecords)) throw new Error('Projection audit requires database-backed records');
     const original = frame.records, aggregate = frame.aggregate as AggregateSnapshot;
     const limit = Math.max(1, Math.floor(options.limit ?? 10));
@@ -146,64 +161,226 @@ export class ProjectionAudit {
     const conversationRows = db.prepare('SELECT id FROM coordinator_conversations WHERE id>? ORDER BY id LIMIT 1').all(this.conversationCursor);
     this.conversationCursor = conversationRows.length ? String(conversationRows[0]!.id) : '';
     const conversations = [...new Set([...conversationRows.map(row => String(row.id)), ...this.takePublished('conversation', original, 1)])];
-    const fieldKeys = fields.map(id => ({ kind: 'field_def' as const, id }));
-    yield;
-    const conversationFacts = yield* original.readConversationFactsSteps(db, conversations);
-    const fresh = auditCandidate(db, original, tasks, fieldKeys);
-    const observed = yield* fresh.readSteps(function* (id) {
-      const value = fresh.reader.summary(id) ? deriveTask(fresh.reader, id) : undefined;
-      yield;
-      const links = original.isFrozen(id) ? undefined : yield* relationSteps(fresh.reader, id);
-      const facts = value ? aggregateFactsOf(fresh.reader, id) : undefined;
-      const scopes = new Map([id, ...(original.summary(id) ? original.ancestors(id) : [])].map(target =>
-        [target, fresh.reader.summary(target) ? fresh.reader.scopes(target) : []]));
-      return { value, links, facts, scopes };
-    });
     const repairs = new Map<string, Set<ProjectionRepairKind>>();
     const add = (id: string, kind: ProjectionRepairKind) => { const kinds = repairs.get(id) ?? new Set(); kinds.add(kind); repairs.set(id, kinds); };
-    const derived = new Map<string, TaskDerived | undefined>();
-    let relationMismatch = false;
+    const repairKeys: ChangeKey[] = [];
+    const rebuiltProofs = new Map<string, TaskProof>();
+    const clearedC9Marks = new Set<string>();
+    const stats: AuditStats = { recordChanges: 0, fallbackTasks: 0, rederivedTasks: 0, c9Checks: 0, rebuiltProofs: 0, clearedC9Marks: 0, aggregateFallbacks: 0 };
+    yield;
+
+    // Stage 1: unresolved `record_changes` rows indicate writes committed without catch-up.
+    const unseen = original.readUnseenRecordChanges(db);
+    stats.recordChanges = unseen.length;
+    if (unseen.length) {
+      const joined = joinedMessagesAt(db);
+      for (const row of unseen) {
+        yield;
+        const decoded = original.decodeRecordChange(db, row);
+        const normalized = recordKeys(db, decoded.keys);
+        for (const owner of decoded.extraOwners) add(owner, 'records');
+        for (const reqId of decoded.closedRequests) {
+          const sender = db.prepare(`SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
+            WHERE r.request_id=? AND r.attempt=0`).get(reqId);
+          if (sender?.task_id != null) add(String(sender.task_id), 'records');
+        }
+        for (const key of normalized) {
+          repairKeys.push(key);
+          if (key.kind === 'project_field') { add(key.id, 'records'); continue; }
+          if (key.kind === 'conversation' || key.kind === 'field_def' || key.kind === 'automation' || key.kind === 'automation_run'
+            || key.kind === 'automation_signal' || key.kind === 'person' || key.kind === 'tally' || key.kind === 'config'
+            || key.kind === 'files' || key.kind === 'activity') continue;
+          const resolved = ownerLookup[key.kind](db, [key.id]).get(key.id);
+          if (resolved?.task) add(resolved.task, 'records');
+          const keyOwners = resolved?.task ? [resolved.task, ...decoded.extraOwners] : decoded.extraOwners;
+          const messages = resolved?.coordinator ? [resolved.coordinator] : [];
+          if (key.kind === 'deliverable' || key.kind === 'request' || key.kind === 'run' || messages.length) {
+            for (const [task] of bundleReadsForKey(db, key, keyOwners, {
+              messages,
+              messageTasks: id => original.messageTasks(id),
+              joinedToRequest: id => joined({ request: id }),
+            })) add(task, 'records');
+          }
+        }
+        for (const convId of decoded.conversations) {
+          repairKeys.push({ kind: 'conversation', id: convId }, { kind: 'person', id: 'coordinator' });
+          for (const [task] of bundleReadsForKey(db, { kind: 'conversation', id: convId }, [], {
+            messageTasks: id => original.messageTasks(id),
+          })) add(task, 'records');
+        }
+      }
+    }
+
+    // Stage 2: per-Task proof check, re-derivation on input mismatch, C9 full-bundle check, or fallback.
+    const fallbackTasks: string[] = [];
+    const redDerived = new Map<string, TaskDerived | undefined>();
     for (const id of tasks) {
       yield;
-      const { value, links } = observed.get(id)!;
-      derived.set(id, value);
-      const frozen = original.frozenBefore(id);
-      const projected = value && frozen ? keptProjection(value) : value;
-      if (!same(frame.projectedSummary(id), projected)) add(id, 'derived');
-      if (!frozen && !same(yield* relationSteps(original, id), links)) { add(id, 'records'); relationMismatch = true; }
+      const proof = frame.proof?.(id);
+      if (!proof) {
+        fallbackTasks.push(id);
+        continue;
+      }
+      const verdict = verifyTaskProof(original, id, frame.projectedSummary(id), proof);
+      if (verdict === 'held-mismatch') {
+        if (original.heldRecordTag(id) !== proof.heldRecords) add(id, 'records');
+        if (recordVersionOf(frame.projectedSummary(id)) !== proof.heldDerived) add(id, 'derived');
+      } else if (verdict === 'input-mismatch') {
+        stats.rederivedTasks++;
+        const collector = createProofCollector(original);
+        const tracked = collector.wrap(original);
+        const recomputed = original.summary(id) ? deriveTask(tracked, id) : undefined;
+        const frozen = original.frozenBefore(id);
+        const projected = recomputed && frozen ? keptProjection(recomputed) : recomputed;
+        const derivedOk = same(frame.projectedSummary(id), projected);
+        const frozenOk = !frozen || same(frozen, original.recomputeFrozenFacts(id, tracked));
+        if (!derivedOk) add(id, 'derived');
+        if (!frozenOk) add(id, 'records');
+        if (derivedOk && frozenOk) {
+          rebuiltProofs.set(id, collector.finalize(original, id, frame.projectedSummary(id)));
+          stats.rebuiltProofs++;
+        }
+        redDerived.set(id, recomputed);
+      }
+      // External folder observations sit outside SQLite triggers.
+      if (original.summary(id)) {
+        if (original.observedTaskFileVersion(id) !== (original.summary(id)?.fileVersion ?? null)) add(id, 'records');
+        if (original.runFilesStale(id)) {
+          add(id, 'records');
+          for (const run of original.taskFact(id, 'watchedRuns') ?? []) repairKeys.push({ kind: 'activity', id: run.id });
+        }
+      }
+      // C9 mark: re-read only this Task's full bundle at the audit read point (no discovery, no derivation).
+      if (frame.hasC9Mark?.(id) ?? original.hasC9Mark(id)) {
+        stats.c9Checks++;
+        const full = original.readFullBundleForC9(db, id);
+        const frozen = original.frozenBefore(id);
+        const bundleOk = frozen
+          ? same(frozen, full?.frozen)
+          : same(original.residentTaskRecords(id)?.bundle, full?.bundle);
+        if (bundleOk) {
+          clearedC9Marks.add(id);
+          stats.clearedC9Marks++;
+        } else {
+          add(id, 'records');
+        }
+      }
     }
-    const repairKeys: ChangeKey[] = [];
-    if (relationMismatch) repairKeys.push(...fresh.keys());
-    for (const field of fields) if (!same(original.catalog().get(field), fresh.records().catalog().get(field))) {
-      repairKeys.push({ kind: 'field_def', id: field });
-      for (const project of new Set([...original.fieldUsers(field), ...fresh.records().fieldUsers(field)])) add(project, 'records');
+
+    // Fallback (only for Tasks without a proof, e.g. missing/deleted Tasks or synthetic frames).
+    stats.fallbackTasks = fallbackTasks.length;
+    const fallbackObserved = new Map<string, {
+      value: TaskDerived | undefined;
+      links: unknown;
+      facts: AggregateFacts | undefined;
+      scopes: ReadonlyMap<string, readonly string[]>;
+    }>();
+    if (fallbackTasks.length) {
+      const fresh = auditCandidate(db, original, fallbackTasks, []);
+      const observed = yield* fresh.readSteps(function* (id) {
+        const value = fresh.reader.summary(id) ? deriveTask(fresh.reader, id) : undefined;
+        yield;
+        const links = original.isFrozen(id) ? undefined : yield* relationSteps(fresh.reader, id);
+        const facts = value ? aggregateFactsOf(fresh.reader, id) : undefined;
+        const scopes = new Map([id, ...(original.summary(id) ? original.ancestors(id) : [])].map(target =>
+          [target, fresh.reader.summary(target) ? fresh.reader.scopes(target) : []]));
+        return { value, links, facts, scopes };
+      });
+      let relationMismatch = false;
+      for (const id of fallbackTasks) {
+        yield;
+        const item = observed.get(id)!;
+        fallbackObserved.set(id, item);
+        const frozen = original.frozenBefore(id);
+        const projected = item.value && frozen ? keptProjection(item.value) : item.value;
+        if (!same(frame.projectedSummary(id), projected)) add(id, 'derived');
+        if (!frozen && !same(yield* relationSteps(original, id), item.links)) { add(id, 'records'); relationMismatch = true; }
+      }
+      if (relationMismatch) repairKeys.push(...fresh.keys());
+      for (const id of fresh.loaded) {
+        const frozen = original.frozenBefore(id);
+        if (frozen
+          ? !same(frozen, fresh.records().frozenAuditFacts(id))
+          : !same(original.residentTaskRecords(id)?.bundle, fresh.records().residentTaskRecords(id)?.bundle)) add(id, 'records');
+        yield;
+      }
     }
-    for (const conversation of conversations) if (!same(original.conversationFacts(conversation), conversationFacts.get(conversation))) {
-      repairKeys.push({ kind: 'conversation', id: conversation }, { kind: 'person', id: 'coordinator' });
-    }
-    for (const id of fresh.loaded) {
-      const frozen = original.frozenBefore(id);
-      if (frozen
-        ? !same(frozen, fresh.records().frozenAuditFacts(id))
-        : !same(original.residentTaskRecords(id)?.bundle, fresh.records().residentTaskRecords(id)?.bundle)) add(id, 'records');
+
+    // Every-tick stage (forward-only reverse index check, DB-free, no thaw).
+    for (const id of tasks) {
       yield;
+      if (!original.verifyReverseIndexes(id)) add(id, 'records');
     }
-    const changes = new Map([...derived].map(([id, value]) => [id, { before: frame.projectedSummary(id)?.contribution, after: value?.contribution }]));
-    const facts = new Map([...observed].map(([id, value]) => [id, value.facts]));
+
+    // Every-tick stage (aggregate, membership, order check on all selected Tasks, DB-free, no thaw).
+    // Verify the published aggregate is already a fixed point without allocating rebuilt trees; only fall back
+    // to `repairScreenAggregate` when the fixed-point check rejects.
+    const contributions = new Map<string, TaskDerived['contribution'] | undefined>();
+    const facts = new Map<string, AggregateFacts | undefined>();
+    for (let i = 0; i < tasks.length; i++) {
+      const id = tasks[i]!;
+      const fallback = fallbackObserved.get(id);
+      if (fallback) {
+        contributions.set(id, fallback.value?.contribution);
+        facts.set(id, fallback.facts);
+      } else {
+        const published = frame.projectedSummary(id);
+        contributions.set(id, redDerived.has(id) ? redDerived.get(id)?.contribution : published?.contribution);
+        facts.set(id, published && original.summary(id) ? aggregateFactsOf(original, id) : undefined);
+      }
+    }
     yield;
-    const rebuilt = repairScreenAggregate(aggregate, tasks.map(task => ({ task, kind: 'aggregate' })), changes, facts).next;
-    for (const id of tasks) for (const target of [id, ...(original.summary(id) ? original.ancestors(id) : [])]) {
-      yield;
-      if (!same(totals(aggregate, target), totals(rebuilt, target))) add(id, 'aggregate');
-      const beforePages = aggregate.pageScopes(target), afterPages = rebuilt.pageScopes(target);
-      if (!same([aggregate.live(target), aggregate.home(target), beforePages], [rebuilt.live(target), rebuilt.home(target), afterPages])) add(id, 'membership');
-      if (aggregate.homeAfter(target) !== rebuilt.homeAfter(target)
-        || [...new Set([...beforePages, ...afterPages])].some(scope => aggregate.pageAfter(scope, target) !== rebuilt.pageAfter(scope, target))) add(id, 'order');
-      const scopes = new Set([...(original.summary(target) ? original.scopes(target) : []), ...(observed.get(id)!.scopes.get(target) ?? [])]);
-      for (const scope of scopes) if (!same(aggregate.scopeCounts(scope), rebuilt.scopeCounts(scope))) add(id, 'aggregate');
+    if (!verifyScreenAggregate(aggregate, tasks, contributions, facts)) {
+      stats.aggregateFallbacks++;
+      const changes = new Map<string, { before: TaskDerived['contribution'] | undefined; after: TaskDerived['contribution'] | undefined }>();
+      for (const id of tasks) changes.set(id, { before: frame.projectedSummary(id)?.contribution, after: contributions.get(id) });
+      const rebuilt = repairScreenAggregate(aggregate, tasks.map(task => ({ task, kind: 'aggregate' })), changes, facts).next;
+      for (const id of tasks) for (const target of [id, ...(original.summary(id) ? original.ancestors(id) : [])]) {
+        yield;
+        if (!same(totals(aggregate, target), totals(rebuilt, target))) add(id, 'aggregate');
+        const beforePages = aggregate.pageScopes(target), afterPages = rebuilt.pageScopes(target);
+        if (!same([aggregate.live(target), aggregate.home(target), beforePages], [rebuilt.live(target), rebuilt.home(target), afterPages])) add(id, 'membership');
+        if (aggregate.homeAfter(target) !== rebuilt.homeAfter(target)
+          || [...new Set([...beforePages, ...afterPages])].some(scope => aggregate.pageAfter(scope, target) !== rebuilt.pageAfter(scope, target))) add(id, 'order');
+        const fallbackScopes = fallbackObserved.get(id)?.scopes.get(target);
+        const scopes = new Set([...(original.summary(target) ? original.scopes(target) : []), ...(fallbackScopes ?? [])]);
+        for (const scope of scopes) if (!same(aggregate.scopeCounts(scope), rebuilt.scopeCounts(scope))) add(id, 'aggregate');
+      }
     }
-    return { skipped: false, tasks, repairs: [...repairs].map(([task, kinds]) => ({ task, kinds })),
-      reloadTasks: [...repairs].filter(([, kinds]) => kinds.has('records')).map(([id]) => id), reloadKeys: canonical(repairKeys) };
+
+    // Every-tick stage: field_defs (1/tick) and conversations (1/tick).
+    for (const field of fields) {
+      yield;
+      const row = db.prepare('SELECT definition FROM field_defs WHERE id=?').get(field);
+      const parsed = row ? [fieldDefSchema.parse(JSON.parse(String(row.definition)))] : [];
+      const freshDef = fieldCatalog(parsed).get(field);
+      if (!same(original.catalog().get(field), freshDef)) {
+        repairKeys.push({ kind: 'field_def', id: field });
+        for (const project of original.fieldUsers(field)) add(project, 'records');
+        for (const proj of db.prepare('SELECT DISTINCT t.external_id FROM project_fields pf JOIN tasks t ON t.id=pf.project_task_id WHERE pf.field_id=?').all(field)) {
+          add(String(proj.external_id), 'records');
+        }
+      }
+    }
+    if (conversations.length) {
+      const conversationFacts = yield* original.readConversationFactsSteps(db, conversations);
+      for (const conversation of conversations) if (!same(original.conversationFacts(conversation), conversationFacts.get(conversation))) {
+        repairKeys.push({ kind: 'conversation', id: conversation }, { kind: 'person', id: 'coordinator' });
+      }
+    }
+
+    return {
+      result: {
+        skipped: false,
+        tasks,
+        repairs: [...repairs].map(([task, kinds]) => ({ task, kinds })),
+        reloadTasks: [...repairs].filter(([, kinds]) => kinds.has('records')).map(([id]) => id),
+        reloadKeys: canonical(repairKeys),
+        rebuiltProofs,
+        clearedC9Marks,
+      },
+      stats,
+    };
   }
   private complete(frame: PublishedFrame, latest: () => ChangeSeq, result: ProjectionAuditResult, started: number,
     options: ProjectionAuditOptions, scheduling: Record<string, number> = {}): ProjectionAuditResult {

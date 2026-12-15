@@ -77,6 +77,12 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
 export class RecordsIndex {
   constructor(private readonly rows = new RecordsMap<RecordsMap<readonly string[]>>()) {}
   values(key: string): readonly string[] { return [...(this.rows.get(key)?.keys() ?? [])]; }
+  hasKey(key: string): boolean { return (this.rows.get(key)?.size ?? 0) > 0; }
+  sources(key: string, value: string): readonly string[] | undefined { return this.rows.get(key)?.get(value); }
+  hasSource(key: string, value: string, source: string): boolean {
+    const sources = this.rows.get(key)?.get(value);
+    return sources !== undefined && sources.includes(source);
+  }
   change(key: string, value: string, source: string, add: boolean): RecordsIndex {
     const group = this.rows.get(key) ?? new RecordsMap<readonly string[]>();
     const sources = group.get(value) ?? [];

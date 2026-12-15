@@ -1141,6 +1141,13 @@
     "status": "maintenance"
   },
   {
+    "file": "apps/backend/src/receiver/server.ts",
+    "sql": "DELETE FROM record_changes WHERE seq <= ?",
+    "table": "record_changes",
+    "line": 1415,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/runs/compactions.ts",
     "sql": "INSERT INTO compactions(id,run_no,focus,state,message,ended_at) VALUES (?,?,?,?,?,?)",
     "table": "compactions",

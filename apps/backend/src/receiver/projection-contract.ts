@@ -19,6 +19,23 @@ import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
 
+export type ProofPartName = TaskRecordPart | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
+export type ProofOwnerIndex = 'logOwner' | 'placementOwner' | 'requestOwner' | 'returnOwner';
+export type ProofInput =
+  | { readonly kind: 'part'; readonly task: TaskId; readonly part: ProofPartName; readonly tag: unknown }
+  | { readonly kind: 'run'; readonly run: RunId; readonly tag: object | undefined }
+  | { readonly kind: 'runByRequest'; readonly request: string; readonly run: RunId | undefined }
+  | { readonly kind: 'closedRequest'; readonly request: string; readonly closed: boolean; readonly frozenOwners: readonly (readonly [TaskId, object | undefined])[] }
+  | { readonly kind: 'owner'; readonly index: ProofOwnerIndex; readonly id: string; readonly owner: TaskId | undefined; readonly frozenTag: object | undefined };
+export interface TaskProof {
+  readonly inputs: readonly ProofInput[];
+  readonly config: object | undefined;
+  readonly runErrors: object | undefined;
+  readonly shelf: object | undefined;
+  readonly heldDerived: object | undefined;
+  readonly heldRecords: object | undefined;
+}
+
 /** A Task's public ID (T42, P3). */
 export type TaskId = string;
 /** The kinds of key a committed database write names (the rest are serve's own observations). */
@@ -348,6 +365,10 @@ export interface PublishedFrame extends ProjectedSummaryReader {
   readonly records: RecordsReader;
   /** Read inside an operation. Full placement and Run presentation can require stored rows. */
   derived(task: TaskId): TaskDerived | undefined;
+  /** Optional derivation proof for lightweight audit; absent on synthetic test frames. */
+  proof?(task: TaskId): TaskProof | undefined;
+  /** Whether this Task received a partial or delta read since its last full bundle check (C9). */
+  hasC9Mark?(task: TaskId): boolean;
   readonly aggregate: ScreenAggregate;
   readonly requiredPv: RequiredPvDTO;
   /** What this frame changed from the previous one; null for the first frame of a generation or a resynchronization. */

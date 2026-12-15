@@ -1388,7 +1388,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const publicUrl = publicHost === undefined ? null : `https://${publicHost}/`;
     const connection = connectionFile(root, base, publicUrl, generation);
     if (!migrationVerifying) activateWritableServices();
-    let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now();
+    let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now(), lastPrunedRecordChangeSeq = 0;
     let auditing: Promise<void> | undefined;
     loopDelay?.enable();
     timer = setInterval(() => {
@@ -1409,6 +1409,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
             if (settleDue) {
               lastPeriodicSettle = Date.now();
               coordinator.sweepAttachments(lastPeriodicSettle);
+              const prunedThrough = !auditing ? projection.resolvedRecordChangeSeq : 0;
+              if (prunedThrough > lastPrunedRecordChangeSeq) {
+                const control = new ControlStore(root);
+                try { control.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(prunedThrough); }); }
+                finally { control.close(); }
+                lastPrunedRecordChangeSeq = prunedThrough;
+              }
             }
             timing?.({ step: 'settle', settleMs: performance.now() - started });
           });

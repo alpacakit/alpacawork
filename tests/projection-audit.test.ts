@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { openControlDatabase, type ChangeSeq } from '@alpacawork/db';
+import { ChangeLog, openControlDatabase, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { emptyWorkspaceRecords, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { ProjectionAudit } from '@alpacawork/backend/test-dist/receiver/projection-audit.js';
+import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { auditCandidate } from '@alpacawork/backend/test-dist/receiver/projection-audit-reader.js';
 import { deriveTask, keptProjection } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { createScreenAggregate, repairScreenAggregate, type AggregateSnapshot } from '@alpacawork/backend/test-dist/receiver/screen-aggregate.js';
@@ -273,4 +274,309 @@ test('asynchronous audit yields while retaining one snapshot and discards eviden
   assert.equal(discarded.skipped, true);
   assert.deepEqual(discarded.repairs, []);
   assert.deepEqual(discarded.reloadKeys, []);
+});
+
+const emptyPersonal: PersonalProjection = {
+  person: { language: 'en', unread: {}, readAt: {}, coordinator: { readAt: null, unread: 0 } },
+  presence: { running: 0, waiting: 0, error: 0 },
+  host: { version: '0.0.0-test', update: null },
+  coordinatorWork: { state: 'idle', unread: 0, running: false },
+};
+async function ownerFixture(t: TestContext, options: { finished?: string; suppressConsole?: boolean } = {}) {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-audit-owner-')));
+  const original = createOriginal({ tasks: 14, logs: 28, runs: 7, seed: 'projection-audit-owner' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
+  if (options.finished) db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id=?").run(options.finished);
+  if (options.suppressConsole !== false) t.mock.method(console, 'error', () => {});
+  const log = new ChangeLog(100);
+  const timings: Record<string, unknown>[] = [];
+  let configVersion = 0;
+  const baseConfig = emptyWorkspaceRecords(root).load(db, pv);
+  const environment = baseConfig.environment();
+  const settings = baseConfig.seatSettings();
+  const owner = new ProjectionOwner({
+    root, generation: 'synthetic-owner', log,
+    observations: {
+      configuration: () => ({
+        environment: { ...environment },
+        settings: { ...settings, contextWindows: { ...settings.contextWindows, [`probe-${configVersion}`]: 1000 + configVersion } },
+      }),
+    },
+    personal: async () => emptyPersonal,
+    locations: () => ({}),
+    published: () => {},
+    timing: facts => { timings.push(facts); },
+  });
+  t.after(() => { owner.close(); db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
+  await owner.start();
+  const tickWith = (frame = owner.current!, limit = 30) => {
+    const stats: Record<string, unknown>[] = [];
+    const result = new ProjectionAudit().tick(db, frame, () => log.latest, { limit, timing: facts => stats.push(facts) });
+    return { result, timing: stats.at(-1) ?? {} };
+  };
+  return { root, db, log, owner, timings, tickWith, bumpConfig: () => { configVersion++; } };
+}
+
+test('proof-backed audit sweeps cleanly with zero fallbacks and freezes published derived and frozen records', async t => {
+  const h = await ownerFixture(t, { finished: 'T14' });
+  const frame = h.owner.current!;
+  assert.equal(frame.records.isFrozen('T14'), true);
+  assert.ok(frame.proof?.('T5'));
+  assert.ok(frame.proof?.('T14'));
+  // Published derived values and frozen records are deeply frozen.
+  const derivedT5 = frame.projectedSummary('T5')!;
+  const frozenT14 = frame.records.frozenBefore('T14')!;
+  assert.equal(Object.isFrozen(derivedT5), true);
+  assert.equal(Object.isFrozen(derivedT5.row), true);
+  assert.throws(() => { (derivedT5.row as unknown as { title: string }).title = 'mutated'; }, TypeError);
+  assert.equal(Object.isFrozen(frozenT14), true);
+  assert.equal(Object.isFrozen(frozenT14.facts), true);
+  assert.throws(() => { (frozenT14.summary as unknown as { title: string }).title = 'mutated'; }, TypeError);
+
+  const { result, timing } = h.tickWith(frame, 30);
+  assert.equal(result.skipped, false);
+  assert.deepEqual(result.repairs, []);
+  assert.deepEqual(result.reloadKeys, []);
+  assert.equal(timing.fallbackTasks, 0);
+  assert.equal(timing.aggregateFallbacks, 0);
+  assert.equal(timing.rederivedTasks, 0);
+  assert.equal(timing.c9Checks, 0);
+});
+
+test('proof-backed audit detects all 12 mismatch classes without falling back on proof-covered tasks', async t => {
+  // 1. Resident DB record change (detected via record_changes, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const records = h.owner.current!.records;
+    const residentId = [...records.taskIds()].find(id => !records.isFrozen(id) && records.summary(id)?.kind === 'task')!;
+    h.db.prepare("UPDATE tasks SET title='Silent resident edit',revision=revision+1 WHERE external_id=?").run(residentId);
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === residentId && r.kinds.has('records')));
+    assert.ok(result.reloadKeys.some(k => k.kind === 'task' && k.id === residentId));
+    assert.equal(timing.fallbackTasks, 0);
+    assert.ok(Number(timing.recordChanges) > 0);
+  }
+  // 2. Frozen DB record change (detected via record_changes, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    h.db.prepare("UPDATE tasks SET title='Silent frozen edit',revision=revision+1 WHERE external_id='T14'").run();
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === 'T14' && r.kinds.has('records')));
+    assert.equal(timing.fallbackTasks, 0);
+  }
+  // 3. Replaced published derived value (held-mismatch -> derived, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const base = h.owner.current!;
+    const bad = { ...base.projectedSummary('T5')!, row: { ...base.projectedSummary('T5')!.row, title: 'Swapped derived' } };
+    const damaged: PublishedFrame = { ...base, projectedSummary: id => id === 'T5' ? bad : base.projectedSummary(id) };
+    const { result, timing } = h.tickWith(damaged);
+    assert.ok(result.repairs.some(r => r.task === 'T5' && r.kinds.has('derived')));
+    assert.equal(timing.fallbackTasks, 0);
+  }
+  // 4. Replaced frozen record (held-mismatch -> records, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const records = h.owner.current!.records as DatabaseWorkspaceRecords;
+    const frozen = records.frozenBefore('T14')!;
+    records['frozen'] = records['frozen'].set('T14', { ...frozen, summary: { ...frozen.summary, title: 'Swapped frozen' } });
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === 'T14' && r.kinds.has('records')));
+    assert.equal(timing.fallbackTasks, 0);
+  }
+  // 5. Missing DB task (newly inserted without proof -> record_changes + missing-proof fallback)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const project = h.db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get() as { id: string };
+    h.db.prepare(`INSERT INTO tasks(id,number,kind,parent_id,project_task_id,title,base_state,hold,lifecycle,revision,created_at,updated_at)
+      VALUES (?,99,'task',?,?,'Unannounced task','todo',0,'active',1,?,?)`).run(randomUUID(), project.id, project.id, at, at);
+    const { result } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === 'T99' && r.kinds.has('records')));
+  }
+  // 6. Damaged ancestor aggregate totals (verifyScreenAggregate rejects -> aggregate, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const agg = h.owner.current!.aggregate as unknown as { nodes: { get(id: string): { belowActive: number } } };
+    agg.nodes.get('P1').belowActive = 999;
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.kinds.has('aggregate')));
+    assert.equal(timing.fallbackTasks, 0);
+    assert.equal(timing.aggregateFallbacks, 1);
+  }
+  // 7. Damaged aggregate scope counts (verifyScreenAggregate rejects -> aggregate, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const agg = h.owner.current!.aggregate as unknown as { scopes: { get(id: string): { root: { total: number[] } } } };
+    agg.scopes.get('root').root.total[6] = 999;
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.kinds.has('aggregate')));
+    assert.equal(timing.fallbackTasks, 0);
+    assert.equal(timing.aggregateFallbacks, 1);
+  }
+  // 8. Damaged membership (verifyScreenAggregate rejects -> membership, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const agg = h.owner.current!.aggregate as unknown as { members: { get(id: string): { home?: { section: string } } } };
+    const target = [...h.owner.current!.records.taskIds()].find(id => agg.members.get(id)?.home?.section && agg.members.get(id)!.home!.section !== 'done')!;
+    agg.members.get(target).home!.section = agg.members.get(target).home!.section === 'todo' ? 'doing' : 'todo';
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === target && r.kinds.has('membership')));
+    assert.equal(timing.fallbackTasks, 0);
+    assert.equal(timing.aggregateFallbacks, 1);
+  }
+  // 9. Damaged order (verifyScreenAggregate rejects -> order, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    type OrderIdx = { delete(key: unknown): OrderIdx };
+    const agg = h.owner.current!.aggregate as unknown as { members: { get(id: string): { order?: unknown } }; homeOrder: OrderIdx };
+    const target = [...h.owner.current!.records.taskIds()].find(id => agg.members.get(id)?.order)!;
+    agg.homeOrder = agg.homeOrder.delete(agg.members.get(target).order);
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === target && r.kinds.has('order')));
+    assert.equal(timing.fallbackTasks, 0);
+    assert.equal(timing.aggregateFallbacks, 1);
+  }
+  // 10. Plan B #1: Corrupted historyNames on a frozen Task (records, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const records = h.owner.current!.records as DatabaseWorkspaceRecords;
+    const frozen = records.frozenBefore('T14')!;
+    records['frozen'] = records['frozen'].set('T14', {
+      ...frozen,
+      facts: { ...frozen.facts, historyNames: { ...frozen.facts.historyNames, T14: 'Corrupted history name' } },
+    });
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === 'T14' && r.kinds.has('records')));
+    assert.equal(timing.fallbackTasks, 0);
+  }
+  // 11. Plan B #2: Missing edge in a resident reverse index (every-tick verifyReverseIndexes -> records, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const records = h.owner.current!.records as DatabaseWorkspaceRecords;
+    const residentId = [...records.taskIds()].find(id => !records.isFrozen(id) && records.summary(id)?.parentId)!;
+    const parentId = records.summary(residentId)!.parentId!;
+    type Rel = { change(k: string, v: string, s: string, add: boolean): Rel };
+    const relations = records['relations'] as unknown as Record<string, Rel>;
+    relations.children = relations.children.change(parentId, residentId, `${residentId}:task`, false);
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === residentId && r.kinds.has('records')));
+    assert.equal(timing.fallbackTasks, 0);
+  }
+  // 12. Plan B #3: Published value corruption (held-mismatch for replaced resident bundle, 0 fallbackTasks)
+  {
+    const h = await ownerFixture(t, { finished: 'T14' });
+    const records = h.owner.current!.records as DatabaseWorkspaceRecords;
+    const residentId = [...records.taskIds()].find(id => !records.isFrozen(id) && records.summary(id)?.kind === 'task')!;
+    const resident = records.residentTaskRecords(residentId)!;
+    records['tasks'] = records['tasks'].set(residentId, {
+      ...resident,
+      bundle: { ...resident.bundle, task: { ...resident.bundle.task, meta: { ...resident.bundle.task.meta, title: 'Corrupted bundle' } } },
+    });
+    const { result, timing } = h.tickWith();
+    assert.ok(result.repairs.some(r => r.task === residentId && r.kinds.has('records')));
+    assert.equal(timing.fallbackTasks, 0);
+  }
+});
+
+test('proof rebuild refreshes stale input tags without auditCandidate fallback and avoids re-derivation on the next sweep', async t => {
+  const h = await ownerFixture(t, { finished: 'T14' });
+  // Trigger a config tag change without changing any derived output for frozen T14.
+  h.bumpConfig();
+  h.log.append([{ kind: 'config', id: 'agents' }]);
+  await h.owner.catchUp();
+  const frame = h.owner.current!;
+  // Manually give T5 a stale proof.config so it must hit input-mismatch -> re-derive -> rebuild proof.
+  const stale = frame.proof!('T5')!;
+  const rebuiltMap = (frame as unknown as { rebuiltProofs: Map<string, typeof stale> }).rebuiltProofs;
+  rebuiltMap.set('T5', { ...stale, config: {} });
+
+  h.timings.length = 0;
+  await h.owner.audit(30);
+  const firstAudit = h.timings.find(entry => entry.step === 'projection-audit')!;
+  assert.ok(firstAudit);
+  assert.equal(firstAudit.repairs, 0);
+  assert.equal(firstAudit.fallbackTasks, 0);
+  assert.ok(Number(firstAudit.rederivedTasks) >= 1);
+  assert.ok(Number(firstAudit.rebuiltProofs) >= 1);
+
+  // Next full sweep uses the rebuilt proof: 0 re-derivations, 0 fallbacks, 0 repairs.
+  h.timings.length = 0;
+  await h.owner.audit(30);
+  const secondAudit = h.timings.find(entry => entry.step === 'projection-audit')!;
+  assert.ok(secondAudit);
+  assert.equal(secondAudit.repairs, 0);
+  assert.equal(secondAudit.fallbackTasks, 0);
+  assert.equal(secondAudit.rederivedTasks, 0);
+  assert.equal(secondAudit.rebuiltProofs, 0);
+  assert.equal(secondAudit.aggregateFallbacks, 0);
+});
+
+test('missed change keys are detected by record_changes in audit and recovered with console.error on catch-up', async t => {
+  const h = await ownerFixture(t, { suppressConsole: false });
+  const logged: unknown[][] = [];
+  t.mock.method(console, 'error', (...args: unknown[]) => { logged.push(args); });
+  // Direct SQLite write without appending any ChangeKey to the journal.
+  h.db.prepare("UPDATE tasks SET title='Undeclared write',revision=revision+1 WHERE external_id='T5'").run();
+  const { result, timing } = h.tickWith();
+  assert.ok(Number(timing.recordChanges) > 0);
+  assert.equal(timing.fallbackTasks, 0);
+  assert.ok(result.repairs.some(r => r.task === 'T5' && r.kinds.has('records')));
+  assert.ok(result.reloadKeys.some(k => k.kind === 'task' && k.id === 'T5'));
+
+  // An unrelated catch-up decodes the unseen record_changes row, heals T5, and logs the undeclared change.
+  h.db.prepare("UPDATE tasks SET title='Declared T6',revision=revision+1 WHERE external_id='T6'").run();
+  h.log.append([{ kind: 'task', id: 'T6' }]);
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.records.summary('T5')?.title, 'Undeclared write');
+  assert.ok(logged.some(args => args[0] === 'Projection recovered undeclared database change'
+    && (args[1] as { table?: string; pk?: string })?.table === 'tasks'));
+});
+
+test('C9 mark verifies full bundle on partial update, clears when clean, and catches a partial-read discrepancy', async t => {
+  const h = await ownerFixture(t);
+  const target = [...h.owner.current!.records.taskIds()].find(id => !h.owner.current!.records.isFrozen(id) && h.owner.current!.records.summary(id)?.kind === 'task')!;
+  // Partial update on a resident Task sets its C9 mark.
+  h.db.prepare("UPDATE tasks SET title='Partial edit',revision=revision+1 WHERE external_id=?").run(target);
+  h.log.append([{ kind: 'task', id: target }]);
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.hasC9Mark?.(target), true);
+
+  // Clean audit runs C9 full-bundle check with 0 fallbackTasks and clears the mark.
+  h.timings.length = 0;
+  await h.owner.audit(30);
+  const firstAudit = h.timings.find(entry => entry.step === 'projection-audit')!;
+  assert.equal(firstAudit.repairs, 0);
+  assert.equal(firstAudit.fallbackTasks, 0);
+  assert.ok(Number(firstAudit.c9Checks) >= 1);
+  assert.ok(Number(firstAudit.clearedC9Marks) >= 1);
+  assert.equal(h.owner.current!.hasC9Mark?.(target), false);
+
+  // Subsequent sweep runs 0 C9 checks.
+  h.timings.length = 0;
+  await h.owner.audit(30);
+  const secondAudit = h.timings.find(entry => entry.step === 'projection-audit')!;
+  assert.equal(secondAudit.c9Checks, 0);
+  assert.equal(secondAudit.fallbackTasks, 0);
+
+  // Inject a partial-read discrepancy while C9 mark is set and proof tags still match the mutated bundle,
+  // proving that the C9 full-bundle check itself (not proof or record_changes) catches it.
+  h.db.prepare("UPDATE tasks SET title='Partial edit 2',revision=revision+1 WHERE external_id=?").run(target);
+  h.log.append([{ kind: 'task', id: target }]);
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.hasC9Mark?.(target), true);
+  const frame = h.owner.current!;
+  const records = frame.records as DatabaseWorkspaceRecords;
+  const resident = records.residentTaskRecords(target)!;
+  const skewedBundle = { ...resident.bundle, deliverableCount: resident.bundle.deliverableCount + 7 };
+  records['tasks'] = records['tasks'].set(target, { ...resident, bundle: skewedBundle });
+  // Sync proof.heldRecords to the skewed bundle so proof verification returns 'ok' and ONLY C9 catches it.
+  const proof = frame.proof!(target)!;
+  const syncedProof = { ...proof, heldRecords: records.heldRecordTag(target)! };
+  const fakeFrame: PublishedFrame = { ...frame, proof: id => id === target ? syncedProof : frame.proof?.(id) };
+  const { result, timing } = h.tickWith(fakeFrame, 30);
+  assert.ok(Number(timing.c9Checks) >= 1);
+  assert.equal(timing.fallbackTasks, 0);
+  assert.ok(result.repairs.some(r => r.task === target && r.kinds.has('records')));
+  assert.equal(result.clearedC9Marks?.has(target) ?? false, false);
 });
