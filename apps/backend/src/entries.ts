@@ -27,7 +27,7 @@ import { removeTaskAttachment, moveTaskAttachments } from './control/task-files.
 import type { CommandInput, CommandName } from '@alpacawork/contract/commands';
 import { setMessageTasks } from './coordinator/message-tasks.js';
 import { readCoordinatorMemo, setCoordinatorMemo } from './coordinator/memo.js';
-import { readCoordinatorContext } from './coordinator/continuation.js';
+import { readCoordinatorContextForCaller } from './coordinator/continuation.js';
 import { replySource, replyPage } from './coordinator/reply.js';
 import { mayReadReply } from './coordinator/messages.js';
 import { initializeInstallation } from './installation/setup.js';
@@ -761,10 +761,7 @@ export const taskCommands = {
     run: (root, _input, context) => readControl(root, db => readCoordinatorMemo(db, requireCaller(context))),
   },
   'coordinator/context/get': {
-    run: (root, _input, context) => {
-      authorizeRead(root, context, { name: 'coordinator.screen' }, null);
-      return readControl(root, db => readCoordinatorContext(db));
-    },
+    run: (root, _input, context) => readControl(root, db => readCoordinatorContextForCaller(db, requireCaller(context))),
   },
   'coordinator/memo/set': {
     act: () => ({ action: { name: 'coordinator.memo' }, task: null }),

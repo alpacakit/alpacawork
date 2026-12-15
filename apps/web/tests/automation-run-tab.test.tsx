@@ -162,6 +162,7 @@ test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoid
       { name: "ai.ask", target: null, input: null, replaced: false, result: { ok: true }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:01.000Z" },
       { name: "ai.ask", target: null, input: null, replaced: false, result: { note: "in run" }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.000Z" },
       { name: "tasks.list", target: null, input: null, replaced: false, result: [], code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.500Z" },
+      { name: "coordinator.getContext", target: null, input: null, replaced: false, result: { hasMemo: true, messageCount: 1, truncated: false }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.700Z" },
       { name: "tasks.create", target: null, input: null, replaced: false, result: null, code: "invalid", failed: true, usage: null, at: "2026-12-13T00:52:05.000Z" },
     ],
     report: null,

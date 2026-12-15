@@ -21,7 +21,8 @@ import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/ta
 import { ControlTaskCommands } from '../control/task-commands.js';
 import { comment } from '../control/task-questions.js';
 import { readTask } from '../control/task-store.js';
-import { readCoordinatorContext } from '../coordinator/continuation.js';
+import { readCoordinatorContext, readCoordinatorContextForCaller } from '../coordinator/continuation.js';
+import type { Caller } from '../control/authorize.js';
 import { withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { restoreId } from '../release/journal.js';
 import { createAutomationTaskAndRequest } from './automation-task.js';
@@ -33,7 +34,7 @@ import { automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomati
 import { HTTP_BODY_BYTES, HTTP_RESPONSE_BYTES, parseDestination, scrubHttpEvidence } from './http-config.js';
 import { prepareHttp, type PrepareHttp } from './http-transport.js';
 
-type OperationTarget = { runNumber: number; revision: number; digest?: string; trial: boolean } | { previewId: string };
+type OperationTarget = { runNumber: number; revision: number; digest?: string; trial: boolean } | { previewId: string; caller: Caller };
 export type BundleOperationContext = {
   project: { id: string; uuid: string } | null;
   automation: BundleAutomation | null;
@@ -304,7 +305,9 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
     case 'coordinator.getContext': {
       if (ctx.config.uses?.coordinator !== true)
         throw new AlpacaworkError('forbidden', 'coordinator.getContext', 'Declare uses.coordinator to read coordinator context');
-      const value = readCoordinatorContext(db);
+      const value = 'previewId' in ctx.target
+        ? readCoordinatorContextForCaller(db, ctx.target.caller)
+        : readCoordinatorContext(db);
       return { value, evidence: { hasMemo: value.memo !== null, messageCount: value.messages.length, truncated: value.truncated } };
     }
     case 'tasks.create':

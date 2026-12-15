@@ -12,7 +12,7 @@ import { optionsBase } from '@alpacawork/contract/agent-adapters';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { stringify } from 'yaml';
 import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
+import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber, prepareCoordinatorStart, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
 import { aiHolds } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
 
@@ -298,7 +298,7 @@ test('readCoordinatorContext reads only the open conversation after the memo and
   });
 });
 
-test('readCoordinatorContext truncates older messages beyond 8 items or 8 KiB without skipping gaps', t => {
+test('readCoordinatorContext skips oversized messages while keeping older ones that fit and marks truncated', t => {
   const countFixture = historyFixture(t);
   const countId = randomUUID();
   countFixture.write(tx => {
@@ -329,6 +329,35 @@ test('readCoordinatorContext truncates older messages beyond 8 items or 8 KiB wi
   });
   const byBytes = readCoordinatorContext(byteFixture.db);
   assert.equal(byBytes.truncated, true);
-  // Stops at the message that exceeds 8 KiB rather than skipping over it to include the tiny older message.
-  assert.deepEqual(byBytes.messages, [{ at: iso(1300), text: newest }]);
+  // Skips the message that exceeds the remaining 8 KiB budget while keeping older messages that still fit.
+  assert.deepEqual(byBytes.messages, [
+    { at: iso(1100), text: 'tiny older message' },
+    { at: iso(1300), text: newest },
+  ]);
+});
+
+test('prepareCoordinatorStart skips oversized earlier messages without dropping older history', t => {
+  const fixture = historyFixture(t);
+  const id = randomUUID();
+  const oversized = 'z'.repeat(9000);
+  fixture.write(tx => {
+    fixture.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(id, iso(1000));
+    const add = (body: string, at: string) =>
+      tx.insertConversationRequest({ id: randomUUID(), conversationId: id, headRunId: null, mode: 'new',
+        body, deliveryState: 'queued', submittedAt: at });
+    add('old-1', iso(1100));
+    add('old-2', iso(1200));
+    add(oversized, iso(1300));
+    add('new-1', iso(1400));
+  });
+
+  // Oversized message in the middle: both older messages and the newer one stay in <earlier-user-messages>.
+  const withMiddleGap = prepareCoordinatorStart(fixture.db, id, 5, [{ language: '', text: 'Current turn' }]);
+  assert.ok(withMiddleGap);
+  assert.match(withMiddleGap, /<earlier-user-messages>\n"old-1"\n"old-2"\n"new-1"\n<\/earlier-user-messages>/);
+
+  // Oversized message as the latest prior turn (before turn 4): older messages before it still appear.
+  const withLatestOversized = prepareCoordinatorStart(fixture.db, id, 4, [{ language: '', text: 'Current turn' }]);
+  assert.ok(withLatestOversized);
+  assert.match(withLatestOversized, /<earlier-user-messages>\n"old-1"\n"old-2"\n<\/earlier-user-messages>/);
 });

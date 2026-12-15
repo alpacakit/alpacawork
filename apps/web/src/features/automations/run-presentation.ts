@@ -1,7 +1,8 @@
+import { automationOperations, type AutomationOperation } from "@alpacawork/contract/automation-program";
 import type { Operation, RunDetail } from "./shape";
 
 const isReadOnlyOperation = (op: Operation) =>
-  op.name.startsWith("tasks.list") || op.name.endsWith(".read") || op.name === "coordinator.getContext";
+  op.name in automationOperations && !automationOperations[op.name as AutomationOperation].write;
 
 /**
  * Whether an `ai.ask` operation ran during `trigger` (before `runStartedAt`).

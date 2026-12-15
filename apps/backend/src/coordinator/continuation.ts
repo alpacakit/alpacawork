@@ -14,10 +14,14 @@ import { languageLine, savedReplyLanguage } from '../receiver/person-state.js';
 import { coordinatorBoundary, pendingCoordinatorReset, reserveCoordinatorReset, startCoordinatorReset } from './resets.js';
 import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
 import { assertSkillInvocations } from './skill-invocations.js';
+import { authorize, type Caller } from '../control/authorize.js';
+import { coordinatorMemoFromRow } from './memo.js';
 import { visible } from './requests.js';
 import { aiHolds, rowsToTry, type AiHold } from '../runs/ai-holds.js';
 
 const HANDOVER_BYTES = 8 * 1024;
+const HANDOVER_MESSAGES = 8;
+const COORDINATOR_CONTEXT_BYTES = 8 * 1024;
 const COORDINATOR_CONTEXT_MESSAGES = 8;
 
 type CoordinatorAi = { agent: string; launch: Pick<CoordinatorRunRecord['launch'], 'adapter' | 'values'> };
@@ -134,45 +138,58 @@ export function coordinatorReplyLanguage(root: string): string {
 }
 
 /**
- * Single owner for reading the coordinator memo and subsequent visible user messages within
- * the 8-message and byte bounds. Both `coordinator.getContext` and `prepareCoordinatorStart`
- * read through this boundary so visibility, ordering, and truncation never drift.
+ * Read a coordinator conversation's saved memo and memo boundary turn number.
+ * When `conversationId` is omitted, reads the sole open conversation (`cleared_at IS NULL`).
  */
-function readBoundedCoordinatorContext(
+export function readCoordinatorConversationMemo(
   db: DatabaseSync,
+  conversationId?: string,
+): { id: string; memo: CoordinatorContext['memo']; memoThroughTurnNo: number } | null {
+  const row = conversationId !== undefined
+    ? db.prepare('SELECT id,memo_text,memo_updated_at,memo_through_turn_no FROM coordinator_conversations WHERE id=?').get(conversationId)
+    : db.prepare('SELECT id,memo_text,memo_updated_at,memo_through_turn_no FROM coordinator_conversations WHERE cleared_at IS NULL').get();
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    memo: coordinatorMemoFromRow(row),
+    memoThroughTurnNo: Number(row.memo_through_turn_no ?? 0),
+  };
+}
+
+/**
+ * Read visible user messages sent after `memoThroughTurnNo` within message-count and byte budgets.
+ * Oversized individual messages are skipped while continuing to older messages; `truncated` is true
+ * whenever at least one visible post-memo message was omitted.
+ */
+export function readCoordinatorMessagesAfterMemo(
+  db: DatabaseSync,
+  conversationId: string,
+  memoThroughTurnNo: number,
   options: {
-    conversationId?: string;
+    maxMessages: number;
+    maxBytes: number;
     beforeTurnNo?: number;
-    maxBytes: number | ((memo: CoordinatorContext['memo']) => number);
     format?: (text: string) => string;
     separatorBytes?: number;
   },
-): CoordinatorContext {
-  const conversation = options.conversationId !== undefined
-    ? db.prepare('SELECT id,memo_text,memo_updated_at,memo_through_turn_no FROM coordinator_conversations WHERE id=?').get(options.conversationId)
-    : db.prepare('SELECT id,memo_text,memo_updated_at,memo_through_turn_no FROM coordinator_conversations WHERE cleared_at IS NULL').get();
-  if (!conversation) return { memo: null, messages: [], truncated: false };
-  const memo = conversation.memo_text === null || conversation.memo_updated_at === null
-    ? null
-    : { text: String(conversation.memo_text), updatedAt: String(conversation.memo_updated_at) };
-  let budget = typeof options.maxBytes === 'function' ? options.maxBytes(memo) : options.maxBytes;
-  const memoThrough = Number(conversation.memo_through_turn_no ?? 0);
+): { messages: CoordinatorContext['messages']; truncated: boolean } {
   const rows = options.beforeTurnNo !== undefined
     ? db.prepare(`SELECT q.body,q.submitted_at FROM requests q WHERE q.conversation_id=?
         AND ${visible}
         AND q.coordinator_turn_no>? AND q.coordinator_turn_no<?
         ORDER BY q.coordinator_turn_no DESC LIMIT ?`)
-        .all(String(conversation.id), memoThrough, options.beforeTurnNo, COORDINATOR_CONTEXT_MESSAGES + 1)
+        .all(conversationId, memoThroughTurnNo, options.beforeTurnNo, options.maxMessages + 1)
     : db.prepare(`SELECT q.body,q.submitted_at FROM requests q WHERE q.conversation_id=?
         AND ${visible}
         AND q.coordinator_turn_no>?
         ORDER BY q.coordinator_turn_no DESC LIMIT ?`)
-        .all(String(conversation.id), memoThrough, COORDINATOR_CONTEXT_MESSAGES + 1);
-  if (budget <= 0) return { memo, messages: [], truncated: rows.length > 0 };
-  let truncated = rows.length > COORDINATOR_CONTEXT_MESSAGES;
+        .all(conversationId, memoThroughTurnNo, options.maxMessages + 1);
+  let budget = options.maxBytes;
+  if (budget <= 0) return { messages: [], truncated: rows.length > 0 };
+  let truncated = rows.length > options.maxMessages;
   const messages: CoordinatorContext['messages'] = [];
   const separatorBytes = options.separatorBytes ?? 0;
-  for (const row of rows.slice(0, COORDINATOR_CONTEXT_MESSAGES)) {
+  for (const row of rows.slice(0, options.maxMessages)) {
     const text = options.format ? options.format(String(row.body)) : String(row.body);
     const bytes = Buffer.byteLength(text, 'utf8') + separatorBytes;
     if (bytes <= budget) {
@@ -180,49 +197,54 @@ function readBoundedCoordinatorContext(
       budget -= bytes;
     } else {
       truncated = true;
-      break;
     }
   }
-  return { memo, messages, truncated };
+  return { messages, truncated };
 }
 
 /** Read the open coordinator conversation's memo and up to 8 subsequent user messages (within 8 KiB). */
 export function readCoordinatorContext(db: DatabaseSync): CoordinatorContext {
-  return readBoundedCoordinatorContext(db, { maxBytes: HANDOVER_BYTES });
+  const conversation = readCoordinatorConversationMemo(db);
+  if (!conversation) return { memo: null, messages: [], truncated: false };
+  const { messages, truncated } = readCoordinatorMessagesAfterMemo(db, conversation.id, conversation.memoThroughTurnNo, {
+    maxMessages: COORDINATOR_CONTEXT_MESSAGES,
+    maxBytes: COORDINATOR_CONTEXT_BYTES,
+  });
+  return { memo: conversation.memo, messages, truncated };
+}
+
+/** Single owner for authorizing direct and preview reads of coordinator context. */
+export function readCoordinatorContextForCaller(db: DatabaseSync, caller: Caller): CoordinatorContext {
+  authorize(db, caller, { name: 'coordinator.screen' }, { task: null, quote: null });
+  return readCoordinatorContext(db);
 }
 
 export function prepareCoordinatorStart(db: DatabaseSync, conversation: string, before: number,
   inputs: readonly [CapturedInput, ...CapturedInput[]], recovery?: { run: string; cause: string }): string | undefined {
   const quote = (text: string) => JSON.stringify(text).replaceAll('<', '\\u003c');
   const current = inputs.map(input => input.text).join('\n\n');
-  const opening = 'Earlier user messages are quoted for background.\n<earlier-user-messages>';
-  const closing = '</earlier-user-messages>\n\n';
-  const buildIntro = (memo: CoordinatorContext['memo']) => [inputs[0].language, 'You are the workspace coordinator.',
+  const saved = readCoordinatorConversationMemo(db, conversation);
+  const intro = [inputs[0].language, 'You are the workspace coordinator.',
     'Read the alpacawork skill and its coordinator reference before handling the current input.',
-    ...(memo?.text ? ['The coordinator memo gives background.', '<coordinator-memo>', quote(memo.text), '</coordinator-memo>'] : []),
+    ...(saved?.memo?.text ? ['The coordinator memo gives background.', '<coordinator-memo>', quote(saved.memo.text), '</coordinator-memo>'] : []),
     ...(recovery ? [`The previous Run ${recovery.run} stopped because of ${recovery.cause}.`,
       'Check recorded progress before continuing. Do not repeat completed operations or retry operations whose results are unknown.'] : []),
   ].filter(Boolean).join('\n');
-  let intro: string | undefined;
-  let overflowed = false;
-  const context = readBoundedCoordinatorContext(db, {
-    conversationId: conversation,
-    beforeTurnNo: before,
-    format: quote,
-    separatorBytes: 1,
-    maxBytes: memo => {
-      intro = buildIntro(memo);
-      const remaining = PROTOCOL_LIMITS.prompt - Buffer.byteLength(intro + '\n\n' + current);
-      if (remaining < 0) { overflowed = true; return 0; }
-      return Math.min(remaining, HANDOVER_BYTES) - Buffer.byteLength(opening + closing) - 2;
-    },
-  });
-  if (overflowed) return undefined;
-  if (intro === undefined) {
-    intro = buildIntro(null);
-    if (PROTOCOL_LIMITS.prompt - Buffer.byteLength(intro + '\n\n' + current) < 0) return undefined;
-  }
-  const history = context.messages.length ? [opening, ...context.messages.map(message => message.text), closing.trimEnd()].join('\n') : '';
+  const remaining = PROTOCOL_LIMITS.prompt - Buffer.byteLength(intro + '\n\n' + current);
+  if (remaining < 0) return undefined;
+  const opening = 'Earlier user messages are quoted for background.\n<earlier-user-messages>';
+  const closing = '</earlier-user-messages>\n\n';
+  const budget = Math.min(remaining, HANDOVER_BYTES) - Buffer.byteLength(opening + closing) - 2;
+  const tail = saved && budget > 0
+    ? readCoordinatorMessagesAfterMemo(db, saved.id, saved.memoThroughTurnNo, {
+        maxMessages: HANDOVER_MESSAGES,
+        maxBytes: budget,
+        beforeTurnNo: before,
+        format: quote,
+        separatorBytes: 1,
+      }).messages.map(message => message.text)
+    : [];
+  const history = tail.length ? [opening, ...tail, closing.trimEnd()].join('\n') : '';
   return [intro, history, current].filter(Boolean).join('\n\n');
 }
 

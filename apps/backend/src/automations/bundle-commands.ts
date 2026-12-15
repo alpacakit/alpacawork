@@ -315,7 +315,7 @@ export const bundleCommands = {
           return { automation, project, trial, choice: { event, version } };
         });
         if (!choice) return { trial, preview: null };
-        const preview = await runtime(context).preview(project, automation, choice.version, choice.event, actor(context), 'trial');
+        const preview = await runtime(context).preview(project, automation, choice.version, choice.event, actor(context), 'trial', caller(context));
         bundleNowRead(root, db => {
           if (!db.prepare('SELECT 1 FROM automations WHERE id=? AND latest_digest=? AND deleted=0').get(automation.uuid, choice.version.digest))
             throw new Problem(PROBLEM_CODE.conflict, 'Automation version changed');
@@ -337,7 +337,7 @@ export const bundleCommands = {
           ? events[0]! : bundleEventChoice(db, root, version.config, project, automation, input, now);
         return { automation, project, version, event, events };
       });
-      const preview = event ? await runtime(context).preview(project, automation, version, event, actor(context), input.run ? 'run' : 'trigger') : null;
+      const preview = event ? await runtime(context).preview(project, automation, version, event, actor(context), input.run ? 'run' : 'trigger', caller(context)) : null;
       return { events, preview };
     },
   },
