@@ -180,7 +180,9 @@ Run conversation unread-link checks explicitly through the E2E queue with `node 
 
 ## Check and deliverable statistics
 
-After building packages and apps, create a new copy with a moving end date. The generator removes its private original. The copy contains eight tasks with inert Runs, two catalog checks, local items, a stale result, a reopened item, a missing usage count and linked file versions. Compare seven days with 28 days for the first failure and the evidence file. The form has a rename followed by a content edit. Its passing result refers to both versions and to the release notes.
+After building packages and apps, create a new copy with a moving end date. The generator removes its private original. The copy contains eight tasks with inert Runs, two catalog checks, local items, a stale result, a reopened item, missing usage counts and linked file versions. Compare seven days with 28 days for the first failure and the evidence file. The form has a rename followed by a content edit. Its passing result refers to both versions and to the release notes.
+
+In Asia/Tokyo, the rename and a failed label check occur at 23:59:59.999, then the edit and a passing check at 00:00:00.000. These fall on the same UTC day (five days before generation). Select each Tokyo day to see the split. The seven-day label total includes 11,100 known tokens and one missing count. The navigation check has a known first attempt and an unmeasured retry, so its token total is 1,200 but its first-success token mean is unknown.
 
 ```sh
 node scripts/dev-fixtures/stats-scene.ts --dest /tmp/my-stats-scene

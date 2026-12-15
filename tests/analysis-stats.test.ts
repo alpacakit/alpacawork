@@ -35,6 +35,8 @@ test('first OK keeps earlier NGs, skips stale pins and later reopenings and aver
 test('rank reusable checks separately from folder totals and put small retry samples last', async () => {
   const list = await read({ by: 'check', sort: 'retries', ...week });
   assert.deepEqual(list.rows.map(r => [r.check, r.firstOk.retries, r.small]), [['K1', 3 / 7, false], ['K2', 1, true]]);
+  const partial = list.rows[1]!;
+  assert.deepEqual([partial.tokens, partial.missingTokens, partial.firstOk.tokens, partial.firstOk.missingTokens], [1200, 1, null, 1]);
   const folders = await read({ by: 'category', ...week });
   assert.deepEqual(folders.rows.map(r => [r.path, r.items, r.tasks]), [['Interface', 11, 8], ['Navigation', 1, 1], [null, 1, 1]]);
   assert.equal(folders.trend.at(-1)!.ngShare, 1 / 3);
@@ -66,4 +68,21 @@ test('the Run divisor includes hidden versions and verdicts, and the source page
     v.kind === 'version' && [v.version, v.basedOn, v.changes, v.pathOnly, v.run, v.tokens]),
     [[3, 2, 1, 0, ok.run, 300], [2, 1, 0, 1, ok.run, 300]]);
   assert.equal(next.cursor, null);
+});
+
+test('source order and local day boundaries agree for verdicts, creation dates and earlier attempts', async () => {
+  const { records } = await read({ ...check, records: 'verdicts' });
+  const times = records.map(r => r.at);
+  assert.deepEqual(times, [...times].sort().reverse());
+  const before = '2026-10-07T14:59:59.999Z', after = '2026-10-07T15:00:00.000Z';
+  const local = { period: 'today', timeZone: 'Asia/Tokyo', end: '2026-10-07' } as const;
+  const next = { ...local, end: '2026-10-08' };
+  const verdicts = async (end: string) => (await read({ ...check, ...local, end, records: 'verdicts' })).records.map(r => r.at);
+  assert.equal((await verdicts(local.end))[0], before);
+  assert.deepEqual(await verdicts(next.end), [after]);
+  const form = { by: 'deliverable', key: 'D1' } as const;
+  const old = await read({ ...form, ...local }), today = await read({ ...form, ...next });
+  assert.deepEqual([old.detail!.row.versions, old.detail!.row.pathOnly, old.trend.length], [1, 1, 0]);
+  assert.deepEqual([today.detail!.row.versions, today.detail!.row.ok, today.detail!.row.firstOk.retries], [1, 1, 1]);
+  assert.equal(today.firstDay, '2026-10-05');
 });
