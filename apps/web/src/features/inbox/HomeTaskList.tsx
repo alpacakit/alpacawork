@@ -314,9 +314,9 @@ function RunningMarks({ tops, index, count, onOpen }: { tops: readonly Task[]; i
     <CapCentred
       aria-hidden="true"
       data-inbox-running-marks
-      onClick={count > 0 ? onOpen : undefined}
-      {...inboxTip(count > 0 ? t("inbox.runningFolded", { count }) : null)}
-      className={cn("ml-auto", count > 0 && "cursor-pointer")}
+      onClick={onOpen}
+      {...inboxTip(t("inbox.runningFolded", { count }))}
+      className="ml-auto cursor-pointer"
     >
       {running.slice(0, 12).map(({ run, task }) => (
         <span

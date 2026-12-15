@@ -1,6 +1,6 @@
 import { Profiler } from "react";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
-import { cleanup,fireEvent,render } from "@testing-library/react";
+import { act,cleanup,fireEvent,render } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
@@ -88,18 +88,13 @@ test("the folded In progress heading marks only the agents working on the shown 
   home: homeFixture(["T1", "T7"].map((taskId) => ({ taskId, section: "doing" as const }))),
   runningRuns: { T7: 2 },
   runs: [run("R1", { taskId: "T7", state: "running", endedAt: null }), run("R2", { taskId: "T8", state: "running", endedAt: null })] }));
-  const foldedMarks = (projectId: string) => {
-    useViewStore.setState({ project: projectId });
-    const { container, unmount } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-    // Folded once, the section stays folded for the next project's list.
-    const fold = container.querySelector('[data-section="doing"] button[aria-expanded="true"]');
-    if (fold) fireEvent.click(fold);
-    const marks = container.querySelectorAll("[data-inbox-running-mark]").length;
-    unmount();
-    return marks;
-  };
-  expect(foldedMarks("P100")).toBe(0);
-  expect(foldedMarks("P300")).toBe(2);
+  useViewStore.setState({ project: "P300" });
+  const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+  fireEvent.click(container.querySelector('[data-section="doing"] button')!);
+  const marks = () => container.querySelectorAll("[data-inbox-running-mark]").length;
+  expect(marks()).toBe(2);
+  act(() => useViewStore.setState({ project: "P100" }));
+  expect(marks()).toBe(0);
 });
 
 test("home rows omit the request caption on phone and computer", () => {
