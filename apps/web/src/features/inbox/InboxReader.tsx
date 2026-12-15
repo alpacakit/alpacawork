@@ -17,12 +17,12 @@ export const InboxReader = memo(function InboxReader({ keepTabs = false, showUrl
     <Reader mode="embedded" chrome={chrome}>
       {!hasContent && (
         <Column label={t("inbox.history")} className="flex-1 items-center justify-center p-8 text-center">
-          <div className="flex max-w-sm flex-col items-center gap-2">
+          <div className="flex max-w-md flex-col items-center gap-2">
             <span className="flex size-10 items-center justify-center rounded-full bg-side text-soft">
               <Icon name="history" className="size-5" />
             </span>
-            <p className="m-0 text-base font-medium text-ink">{t("inbox.emptyTitle")}</p>
-            <p className="m-0 text-sm text-soft">{t("inbox.emptyHint")}</p>
+            <p className="m-0 text-base font-medium text-ink [text-wrap:balance]">{t("inbox.emptyTitle")}</p>
+            <p className="m-0 text-sm text-soft [word-break:auto-phrase]">{t("inbox.emptyHint")}</p>
           </div>
         </Column>
       )}

@@ -203,7 +203,7 @@ export function DeliverableStage({
         className={cn(
           "min-h-0 flex-1",
           useDesktopSplit
-            ? cn("grid overflow-hidden", journal ? "grid-cols-[minmax(12.5rem,14.5rem)_minmax(0,1fr)]" : "grid-cols-1")
+            ? cn("grid overflow-hidden", journal ? "grid-cols-[minmax(10.5rem,12.5rem)_minmax(0,1fr)]" : "grid-cols-1")
             : "overflow-y-auto",
         )}
       >

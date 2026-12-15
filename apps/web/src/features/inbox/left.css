@@ -96,8 +96,8 @@
 }
 [data-inbox] [data-inbox-rail] [data-inbox-rail-dot] {
   position: absolute;
-  inset-block-start: calc(var(--inbox-sp-0) * -1);
-  inset-inline-end: calc(var(--inbox-sp-0) * -1);
+  inset-block-start: 0;
+  inset-inline-end: 0;
   width: var(--inbox-sp-2);
   height: var(--inbox-sp-2);
   outline: var(--inbox-ring) solid var(--inbox-ground);

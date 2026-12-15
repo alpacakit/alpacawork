@@ -42,8 +42,8 @@ html[data-inbox-page] {
 
   /* Lines. */
   --inbox-hair: 1px;
-  --inbox-line: oklch(22% 0.012 262 / 0.10);          /* hairlines inside the sheet */
-  --inbox-line-strong: oklch(22% 0.012 262 / 0.20);   /* fields, outline buttons, edge of raised things */
+  --inbox-line: oklch(22% 0.012 262 / 0.13);          /* hairlines inside the sheet */
+  --inbox-line-strong: oklch(22% 0.012 262 / 0.22);   /* fields, outline buttons, edge of raised things */
 
   /* The one accent: primary action fill, new-arrival marks and the focus ring. */
   --inbox-accent: oklch(50% 0.16 262);

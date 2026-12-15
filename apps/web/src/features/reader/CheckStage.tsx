@@ -220,7 +220,7 @@ export function CheckStage({
         className={cn(
           "min-h-0 flex-1",
           useDesktopSplit
-            ? cn("grid overflow-hidden", showHistoryStrip ? "grid-cols-[minmax(12rem,13.5rem)_minmax(0,1fr)]" : "grid-cols-1")
+            ? cn("grid overflow-hidden", showHistoryStrip ? "grid-cols-[minmax(10.5rem,12.5rem)_minmax(0,1fr)]" : "grid-cols-1")
             : "overflow-y-auto",
         )}
       >
@@ -463,8 +463,8 @@ export function CheckStage({
 
           {/* Compact collapsible pass criteria & method */}
           {checklistItem && (
-            <details className="group border-t border-line pt-(--inbox-sp-2) text-xs text-soft">
-              <DisclosureSummary className="min-h-9 gap-1.5 font-medium text-muted hover:text-ink narrow:min-h-11">
+            <details className="group border-t border-line pt-(--inbox-sp-2) text-sm text-muted">
+              <DisclosureSummary className="min-h-9 gap-1.5 font-medium hover:text-ink narrow:min-h-11">
                 <Caret className="transition-transform duration-(--inbox-dur) ease-(--inbox-ease-out) group-open:rotate-90" />
                 <span>{t("turns.checklist.pass")}</span>
               </DisclosureSummary>
