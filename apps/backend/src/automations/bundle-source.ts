@@ -453,7 +453,8 @@ function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): Array<{ nam
         const names = aiNames(ai, operation !== 'agent.run');
         if (names.length) {
           for (const name of names) uses.push({ name, use });
-        } else if (operation === 'agent.run' && (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined')) {
+        } else if ((operation === 'agent.run' || operation === 'coordinator.run') &&
+            (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined')) {
           uses.push({ name: null, use });
         }
       }

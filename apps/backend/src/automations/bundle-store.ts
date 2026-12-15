@@ -78,12 +78,14 @@ export type ResolvedBundleAi = {
 export function availableBundleAiCandidates(
   config: AgentsSettings,
   stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
+  snapshot: (config: AgentsSettings, agentName: string, mode: 'start', path: string,
+    selected?: Readonly<Record<string, string | null>>) => ReturnType<typeof launchSnapshot> = launchSnapshot,
 ): ResolvedBundleAi[] {
   const pathEnv = process.env.PATH ?? '';
   const resolved: ResolvedBundleAi[] = [];
   for (const row of stack) {
     try {
-      const snap = launchSnapshot(config, row.agent, 'start', pathEnv, row.values);
+      const snap = snapshot(config, row.agent, 'start', pathEnv, row.values);
       if (!snap.ok || snap.launch.unavailableCommand) continue;
       resolved.push({
         agent: row.agent,
@@ -103,16 +105,9 @@ export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
   return availableBundleAiCandidates(settings.config)[0] ?? null;
 }
 
-export type ResolvedBundleCoordinatorAi = {
-  agent: string;
-  model: string | null;
-  effort: string | null;
-  launch: ReturnType<typeof frozenBundleAi>;
-};
-
 /**
  * Single owner resolving the ordered AI candidate stack for `coordinator.run`,
- * using the screen coordinator's launch snapshot (`coordinatorLaunchSnapshot`).
+ * using `availableBundleAiCandidates` with the screen coordinator's launch snapshot (`coordinatorLaunchSnapshot`).
  * When `selections` is null, uses the workspace coordinator default stack ordered by `aiHolds`;
  * when explicit selections are given, returns them in declared order without falling back to workspace defaults.
  */
@@ -121,46 +116,24 @@ export function resolveCoordinatorBundleAiStack(
   db: DatabaseSync,
   selections: readonly AutomationAi[] | null,
   now = Date.now(),
-): ResolvedBundleCoordinatorAi[] {
+): ResolvedBundleAi[] {
   const settings = readAgentsSettings(root);
   if (!settings.ok) return [];
-  const path = process.env.PATH ?? '';
-  const resolved: ResolvedBundleCoordinatorAi[] = [];
   if (selections === null) {
-    const rows = distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config));
-    for (const row of rowsToTry(rows, aiHolds(db, now))) {
-      try {
-        const snap = coordinatorLaunchSnapshot(settings.config, row.agent, 'start', path, row.values);
-        if (!snap.ok || snap.launch.unavailableCommand) continue;
-        resolved.push({
-          agent: row.agent,
-          model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
-          effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
-          launch: snap.launch,
-        });
-      } catch { continue; }
-    }
-    return resolved;
+    const rows = rowsToTry(distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config)), aiHolds(db, now));
+    return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot);
   }
+  const resolved: ResolvedBundleAi[] = [];
   for (const selection of selections) {
-    try {
-      const { agent, model, effort } = selection;
-      const snap = coordinatorLaunchSnapshot(settings.config, agent, 'start', path, {
-        ...(model === null ? {} : { model }),
-        ...(effort === null ? {} : { effort }),
-      });
-      if (!snap.ok || snap.launch.unavailableCommand) continue;
-      if ((model !== null && (snap.launch.values.model ?? null) !== model) ||
-          (effort !== null && (snap.launch.values.effort ?? null) !== effort)) {
-        continue;
-      }
-      resolved.push({
-        agent,
-        model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
-        effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
-        launch: snap.launch,
-      });
-    } catch { continue; }
+    const { agent, model, effort } = selection;
+    const candidate = availableBundleAiCandidates(
+      settings.config,
+      [{ agent, values: { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) } }],
+      coordinatorLaunchSnapshot,
+    )[0];
+    if (!candidate) continue;
+    if ((model !== null && candidate.model !== model) || (effort !== null && candidate.effort !== effort)) continue;
+    resolved.push(candidate);
   }
   return resolved;
 }
@@ -508,7 +481,9 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
   });
   if (defaultUses.length) {
-    const resolved = resolveDefaultBundleAi(root);
+    const resolved = defaultUses.every(use => use === 'coordinator.run')
+      ? resolveCoordinatorBundleAiStack(root, db, null, now.getTime())[0] ?? null
+      : resolveDefaultBundleAi(root);
     aiFacts.push({
       name: null,
       agent: resolved?.agent ?? 'default',

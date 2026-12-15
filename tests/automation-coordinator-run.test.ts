@@ -460,6 +460,12 @@ test('coordinator.run refuses every forbidden CLI operation, --quote, and stripp
   const settled = await f.finished(automationId, await f.runNow(automationId, f.scheduleEvent('access-boundaries')));
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
 
+  const viewed = automationProgramViewResultSchema.parse(await f.get('automation/get', { automation: automationId }));
+  const defaultAi = viewed.automation.latest.facts.ai.find(row => row.name === null);
+  assert.ok(defaultAi, `Expected default AI entry in facts.ai: ${JSON.stringify(viewed.automation.latest.facts.ai)}`);
+  assert.equal(defaultAi.default, true);
+  assert.deepEqual(defaultAi.uses, ['coordinator.run']);
+
   const steps = JSON.parse(readFileSync(resultFile, 'utf8'));
   assert.equal(steps.createOwn.status, 200);
   assert.equal(steps.assignOwn.status, 200);

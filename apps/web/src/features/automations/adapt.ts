@@ -37,7 +37,7 @@ function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stag
   const hasAsk = uses.some(u => u === "agent.run" || u === "trigger.agent.run" || u === "run.agent.run");
   const hasTask = uses.some(u => u === "tasks.request" || u === "tasks.createAndRequest");
   const hasTrigger = uses.includes("trigger.agent.run");
-  const hasRun = uses.includes("run.agent.run") || hasTask;
+  const hasRun = uses.includes("run.agent.run") || uses.includes("coordinator.run") || hasTask;
   const use = hasAsk && !hasTask ? "ask" as const : hasTask && !hasAsk ? "task" as const : undefined;
   const stage = hasTrigger && hasRun ? "both" as const : hasTrigger ? "condition" as const : hasRun ? "run" as const : undefined;
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
