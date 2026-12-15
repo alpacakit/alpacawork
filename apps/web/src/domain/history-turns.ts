@@ -81,6 +81,23 @@ export const adopted = (verdict: Pick<TurnVerdict, "code"> | null | undefined) =
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
+/** Where one person's work stands now: a report's end, or `back` for a report sent back and not put right since. */
+export type Standing = Ends["end"] | "back";
+/**
+ * Where one person's work stands now, in one word: a Run of theirs that failed after their last report, else where that
+ * report stands — taken, set aside, failed, sent back (`back`), or sent back and where its fix got to; null while nobody
+ * has judged it. How it got there (each time it was sent back, and why) is said only where it is asked for.
+ */
+export function standing(report: TurnJob, outcome: Pick<SeatOutcome, "failed" | "afterFailure"> | null): Standing | null {
+  if (report.report?.failure || outcome?.failed && !outcome.afterFailure) return "failed";
+  const verdict = verdictOf(report);
+  if (adopted(verdict)) return "adopted";
+  if (setAside(verdict)) return "dropped";
+  if (!sentBack(verdict)) return null;
+  // A fix someone else reported, not judged yet, leaves this report where the verdict put it.
+  const fix = verdict!.next?.last.end;
+  return !fix || fix === "reported" ? "back" : fix;
+}
 export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "user" || seat.role === "coordinator" || seat.role === "parent";
 
 type Ends = { end: NonNullable<TurnVerdict["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };

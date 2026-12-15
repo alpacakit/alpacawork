@@ -708,6 +708,7 @@
     },
     "live": {
       "asked": "Asked",
+      "askedAgain": "Asked to fix",
       "exchanges": "Exchanges in this work so far",
       "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"

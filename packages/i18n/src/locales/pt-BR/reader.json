@@ -743,6 +743,7 @@
     },
     "live": {
       "asked": "Pedido",
+      "askedAgain": "Correção pedida",
       "exchanges": "Trocas deste trabalho até agora",
       "flow": "Todo o trabalho desde a solicitação das {{at}}",
       "reported": "Relatou às {{at}}"

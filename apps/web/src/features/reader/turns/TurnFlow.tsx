@@ -132,6 +132,9 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     }));
   }, [onFilterChange]);
 
+  // Nothing went between anyone and nobody is at work: the list of who worked above it says all there is, so no empty
+  // lanes and no word of their absence stand under it. Narrowed to nothing, it keeps its head, the way back to all.
+  if (!allRows.length && !active) return null;
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
