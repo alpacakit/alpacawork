@@ -50,6 +50,8 @@ function pageUrl(path, options = {}) {
     lang: locale,
     firstRun: options.firstRun === true ? '1' : '',
   });
+  // A new onboarding renderer can keep the system color scheme on Linux.
+  if (path === settingsPage) query.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
   return onboardingOrigin + path + '?' + query;
 }
 

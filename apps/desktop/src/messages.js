@@ -176,11 +176,13 @@ const zh = {
 const messages = { en, ja, es, pt, zh };
 const locales = { en: 'en', ja: 'ja', es: 'es', pt: 'pt-BR', zh: 'zh-CN' };
 
-/** Apply the language chosen by the desktop app. */
+/** Apply the language and any explicit color scheme chosen by the desktop app. */
 export function pageSettings(params) {
   const requested = (params.get('lang') || navigator.language).split('-')[0].toLowerCase();
   const language = Object.prototype.hasOwnProperty.call(messages, requested) ? requested : 'en';
   document.documentElement.lang = locales[language];
+  const theme = params.get('theme');
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
   const text = messages[language];
   for (const node of document.querySelectorAll('[data-text]')) node.textContent = text[node.dataset.text];
   return { text, locale: locales[language] };
