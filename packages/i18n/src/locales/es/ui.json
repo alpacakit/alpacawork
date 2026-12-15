@@ -547,7 +547,6 @@
     },
     "widgets": {
       "card": {
-        "running": "En curso",
         "checklist": "Comprobaciones",
         "artifacts": "Entregables",
         "automations": "Automatizaciones",
@@ -571,7 +570,6 @@
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
     "emptyTitle": "Selecciona una tarea para ver su historial",
-    "runningNoActivity": "Trabajando en la tarea",
     "others_many": "Otros {{count}}",
     "others_one": "Otro {{count}}",
     "others_other": "Otros {{count}}",

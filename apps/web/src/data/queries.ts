@@ -426,20 +426,10 @@ export function usePeopleFor(id: string, includeDescendants = false): PeopleInde
   return useScopedPeople(id, includeDescendants, readerPeople, Object.is, Object.is);
 }
 
-/** Estimates, elapsed time and running-card membership depend on changes to Tasks, placements and Run lifetimes, not activity ticks. */
-export function usePeopleStatusFor(id: string, includeDescendants = true) {
+/** Estimates and elapsed time depend on changes to Tasks, placements and Run lifetimes, not activity ticks. */
+export function usePeopleStatusFor(id: string) {
   const readerPeople = useContext(ReaderStatusPeopleContext);
-  return useScopedPeople(id, includeDescendants, readerPeople, sameCrewApartFromWork, sameRunsApartFromWork);
-}
-
-/** Subscribes to one Run's live record (including activity ticks) so only the row showing that Run redraws. */
-export function useLiveRun(runId: string): LiveRunDTO | undefined {
-  const readerPeople = useContext(LiveReaderPeopleContext);
-  const select = useCallback(
-    (data: WorkspaceData) => (readerPeople ?? data.people).runs.get(runId),
-    [readerPeople, runId],
-  );
-  return useWorkspaceSelector(select);
+  return useScopedPeople(id, true, readerPeople, sameCrewApartFromWork, sameRunsApartFromWork);
 }
 
 function useScopedPeople(id: string, includeDescendants: boolean,

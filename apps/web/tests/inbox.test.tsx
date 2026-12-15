@@ -73,7 +73,6 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
     lists: null,
     checklist: undefined,
     deliverables: [],
-    agentRuns: [],
     automationRuns: undefined,
     automationNames: new Map(),
     hasStats: false,
@@ -97,15 +96,10 @@ test("widgetsOf derives checklist strip brief for all OK, some NG, none checked,
   }));
   const over = widgetsOf(
     baseFacts({
-      agentRuns: [
-        { ...run("R1", { state: "running" }), activity: null },
-        { ...run("R2", { state: "queued" }), activity: null },
-      ],
       deliverables: manyDeliverables,
       hasStats: true,
     }),
   );
-  expect(over.find((w) => w.key === "running")?.brief).toEqual({ value: "2", tone: "working" });
   expect(over.find((w) => w.key === "artifacts")?.brief).toEqual({ value: "99+" });
   expect(over.find((w) => w.key === "stats")?.brief).toBeUndefined();
 });
@@ -140,7 +134,6 @@ test("the task tree's children figure is the server's count, and absent for a ta
 
 test("stripButtonLabel reads figures from brief and words from i18n", () => {
   const dict: Record<string, string> = {
-    "inbox.widgets.card.running": "Running",
     "inbox.widgets.card.checklist": "Checks",
     "inbox.widgets.card.artifacts": "Deliverables",
     "inbox.widgets.card.stats": "Stats",
@@ -164,12 +157,10 @@ test("stripButtonLabel reads figures from brief and words from i18n", () => {
   }));
   const over = widgetsOf(
     baseFacts({
-      agentRuns: [{ ...run("R1", { state: "running" }), activity: null }],
       deliverables: manyDeliverables,
       hasStats: true,
     }),
   );
-  expect(stripButtonLabel(over.find((w) => w.key === "running")!, t)).toBe("Running 1");
   expect(stripButtonLabel(over.find((w) => w.key === "artifacts")!, t)).toBe("Deliverables 99+");
   expect(stripButtonLabel(over.find((w) => w.key === "stats")!, t)).toBe("Stats");
 });
