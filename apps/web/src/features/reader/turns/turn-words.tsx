@@ -143,6 +143,6 @@ export function ResultTag({ kind, judge }: { kind: ResultKind; judge?: string })
 export function WorkingTag({ since }: { since: string }) {
   const { t, length } = useTurnWords();
   const minutes = useClockValue(now => Math.max(0, Math.floor((now - Date.parse(since)) / 60000)));
-  return <span data-flow-working-tag className="flow-working-label text-xs"><span className="flow-working-bar" aria-hidden />
+  return <span className="flow-working-label text-xs"><span className="flow-working-bar" aria-hidden />
     {t("turns.head.working")} <span>{length(minutes * 60000)}</span></span>;
 }

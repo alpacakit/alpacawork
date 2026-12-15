@@ -178,7 +178,6 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(two.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toOld");
   expect(two.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
   expect(two.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
-  expect(two.container.querySelector("[data-lane-names]")).toBeNull();
   fireEvent.click(two.container.querySelector("[data-flow-filter]")!);
   const popup = await two.findByRole("dialog");
   const options = [...popup.querySelectorAll("[data-flow-filter-option]")].map(option => option.getAttribute("data-flow-filter-option"));

@@ -139,7 +139,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       ? <div data-lane-head className="lane-head flow-head text-xs -mx-4 border-y border-line px-4 narrow:-mx-3 narrow:px-3">
         {seatMarks && <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention} />}
         {/* Offset the button's horizontal padding so the trailing icon aligns with the row chevrons. */}
-        {(orders || canFilter) && <span data-lane-controls className="col-start-2 -mr-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-1">
+        {(orders || canFilter) && <span className="col-start-2 -mr-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-1">
           {orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAll(false); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
             className="flow-head-button flex-none text-soft">
             {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
