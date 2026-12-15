@@ -256,36 +256,66 @@ function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
   return !!bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
 }
 
+/** The part of the screen where `element` scrolls into sight: its scroll container's box, within the window. */
+export function flowView(element: HTMLElement, scope?: HTMLElement | null): { top: number; bottom: number } {
+  const height = element.ownerDocument.defaultView?.innerHeight ?? 900;
+  const root = findScrollContainer(element, scope);
+  const rect = root && root !== element.ownerDocument.body ? root.getBoundingClientRect() : null;
+  if (!rect || rect.height <= 0) return { top: 0, bottom: height };
+  return { top: Math.max(0, rect.top), bottom: Math.min(height, rect.bottom) };
+}
+
+/** The first box of the flow after `element` (its following siblings, then its ancestors', up to the scroller) that shows in `view`, if any. */
+export function firstFlowInView(element: HTMLElement, view: { top: number; bottom: number }, scope?: HTMLElement | null): HTMLElement | null {
+  const scrollRoot = findScrollContainer(element, scope);
+  for (let current: HTMLElement | null = element; current && current !== scrollRoot && current !== element.ownerDocument.body; current = current.parentElement) {
+    for (let next = current.nextElementSibling; next; next = next.nextElementSibling) {
+      if (!(next instanceof HTMLElement) || !isFlowSibling(next)) continue;
+      const rect = next.getBoundingClientRect();
+      if (rect.height <= 0 || rect.bottom <= view.top) continue;
+      return rect.top < view.bottom ? next : null;
+    }
+  }
+  return null;
+}
+
 /**
- * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout:
- * - Visible following siblings glide via additive `flipTranslateY`, omitted symmetrically on both open and close when
- *   `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below `element`.
+ * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
+ * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
+ * - Following siblings near the screen glide via additive `flipTranslateY`, omitted symmetrically on both open and
+ *   close when `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below `element`.
+ *   Near the screen is where they are laid out, or, with `drawnInSight`, anywhere they are drawn during the glide.
  * - Ancestor surfaces explicitly marked with `data-fold-surface` animate their bottom edge without per-frame layout:
  *   growing surfaces paint through `clipFramedBox` so a compositor `clip-path` on the surface itself never clips
- *   pointer/hit-test queries against its 0% keyframe, while shrinking surfaces use `clipBottom` (0% inset is 0px).
+ *   pointer/hit-test queries against its 0% keyframe, while shrinking surfaces use `clipBottom`.
  */
 export function glideFlowAround(
   element: HTMLElement,
-  delta: number,
+  shift: { from: number; to: number },
   options: {
-    opening: boolean;
     duration: number;
     easing: string;
     fill?: FillMode;
     pinned?: HTMLElement | null;
     pinnedBelow?: boolean;
     scope?: HTMLElement | null;
+    drawnInSight?: boolean;
     siblingId?: string;
     surfaceId?: string;
     startTime?: CSSNumberish | null;
   },
 ): { animations: Animation[]; siblingGlides: FlowSiblingGlide[]; cleanup: () => void } {
-  if (delta < 0.5) return { animations: [], siblingGlides: [], cleanup: () => {} };
-  const { opening, pinned = null, pinnedBelow = false, scope = null } = options;
+  const { from: fromY, to: toY } = shift;
+  if (Math.abs(toY - fromY) < 0.5) return { animations: [], siblingGlides: [], cleanup: () => {} };
+  const opening = toY > fromY;
+  const { pinned = null, pinnedBelow = false, scope = null, drawnInSight = false } = options;
   const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -FLOW_VIEW_MARGIN;
   const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
   const scrollRoot = findScrollContainer(element, scope);
+  // How far above and below where it is laid out a sibling is judged to be near the screen.
+  const highest = drawnInSight ? Math.min(fromY, toY) : 0;
+  const lowest = drawnInSight ? Math.max(fromY, toY) : 0;
 
   const siblings: HTMLElement[] = [];
   const surfaces: { element: HTMLElement; radius: string; borderRadius: string }[] = [];
@@ -309,9 +339,9 @@ export function glideFlowAround(
       while (next) {
         if (next instanceof HTMLElement && isFlowSibling(next)) {
           const rect = next.getBoundingClientRect();
-          if ((rect.height > 0 || next.hasAttribute("data-disclosure-body")) && rect.bottom >= minTop && rect.top <= maxBottom) {
+          if ((rect.height > 0 || next.hasAttribute("data-disclosure-body")) && rect.bottom + lowest >= minTop && rect.top + highest <= maxBottom) {
             siblings.push(next);
-          } else if (rect.top > maxBottom) {
+          } else if (rect.top + highest > maxBottom) {
             break;
           }
         }
@@ -326,8 +356,6 @@ export function glideFlowAround(
   const animations: Animation[] = [];
   const siblingGlides: FlowSiblingGlide[] = [];
   const surfaceCleanups: (() => void)[] = [];
-  const fromY = opening ? -delta : 0;
-  const toY = opening ? 0 : -delta;
   const siblingTiming: KeyframeAnimationOptions = {
     ...baseTiming,
     ...(options.siblingId ? { id: options.siblingId } : {}),
@@ -348,13 +376,8 @@ export function glideFlowAround(
     if (typeof surface.animate !== "function") continue;
     if (opening) {
       const rect = surface.getBoundingClientRect();
-      const toRect: BoxRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-      const fromRect: BoxRect = {
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: Math.max(1, rect.height - delta),
-      };
+      const toRect: BoxRect = { left: rect.left, top: rect.top, width: rect.width, height: Math.max(1, rect.height + toY) };
+      const fromRect: BoxRect = { ...toRect, height: Math.max(1, rect.height + fromY) };
       const frameAnim = clipFramedBox(surface, fromRect, toRect, {
         fromRadius: borderRadius,
         toRadius: borderRadius,
@@ -372,7 +395,7 @@ export function glideFlowAround(
       }
     } else {
       stopClipBox(surface);
-      animations.push(clipBottom(surface, 0, delta, surfaceTiming, { radius }));
+      animations.push(clipBottom(surface, -fromY, -toY, surfaceTiming, { radius }));
     }
   }
 
@@ -863,8 +886,7 @@ export function glideFramedBox(
       ));
     }
   }
-  const flow = glideFlowAround(shell, delta, {
-    opening,
+  const flow = glideFlowAround(shell, opening ? { from: -delta, to: 0 } : { from: 0, to: -delta }, {
     duration: dur,
     easing: ease,
     fill,
@@ -1290,7 +1312,7 @@ export function glideReading(element: HTMLElement, by: number, curve: Curve = "m
   moving.forEach((each) => each.cancel());
   const from = by + drawn;
   if (reducedMotion() || Math.abs(from) < 1) return;
-  element.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { id: "reading-glide", duration: duration("base"), easing: easing(curve) });
+  return element.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { id: "reading-glide", duration: duration("base"), easing: easing(curve) });
 }
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
@@ -1739,8 +1761,7 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[])
     if (parent.hasAttribute("data-fold-surface") && canAnimate(parent)) {
       animations.push(clipBottom(parent, 0, shrink, timing, { radius: clipRadiusOf(getComputedStyle(parent)) }));
     }
-    animations.push(...glideFlowAround(parent, shrink, {
-      opening: false,
+    animations.push(...glideFlowAround(parent, { from: 0, to: -shrink }, {
       duration: dur,
       easing: ease,
       fill,

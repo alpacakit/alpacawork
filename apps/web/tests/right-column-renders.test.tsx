@@ -1,6 +1,6 @@
-import { Profiler } from "react";
+import { createRef, Profiler } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { LiveRunDTO, ProjectedIndexDTO } from "@alpacawork/contract/control";
@@ -184,7 +184,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   expect(familyTreeRenders).toBe(1);
 });
 
-test("phone details keeps Widgets memoized across Details and History tab switches", () => {
+test("phone details builds a folded section's rows only once it is unfolded, and keeps them across Details and History tab switches", () => {
   const initialTree = tree({
     tasks: [
       dto({ id: "T1", title: "Parent task", state: "doing", body: "Important context" }),
@@ -202,25 +202,35 @@ test("phone details keeps Widgets memoized across Details and History tab switch
 
   const store = createWorkspaceStore(toWorkspaceData(initialIndex));
   const task = store.getState().tasks.find((item) => item.id === "T1")!;
+  const foldFlow = createRef<HTMLDivElement>();
 
   const ui = (open: boolean) => (
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={task} pane="task" open={open} activeTab={null} onChange={() => {}} />
+          <PhoneDetails task={task} pane="task" open={open} activeTab={null} onChange={() => {}} foldFlow={foldFlow} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>
   );
 
-  const { rerender } = render(ui(true));
+  const { container, rerender } = render(ui(true));
+  const head = () => container.querySelector<HTMLButtonElement>('[data-inbox-widget="family"] [data-widget-fold-head]')!;
+
+  // Folded, the section is its heading and gist: the tree under it is not built yet.
+  expect(head().getAttribute("aria-expanded")).toBe("false");
+  expect(familyTreeRenders).toBe(0);
+
+  fireEvent.click(head());
+  expect(head().getAttribute("aria-expanded")).toBe("true");
   expect(familyTreeRenders).toBe(1);
 
   // Switching back to History hides the details region without redrawing Widgets or FamilyTree.
   rerender(ui(false));
   expect(familyTreeRenders).toBe(1);
 
-  // Returning to Details still reuses the memoized Widgets tree.
+  // Returning to Details still reuses the memoized Widgets tree, unfolded as it was left.
   rerender(ui(true));
+  expect(head().getAttribute("aria-expanded")).toBe("true");
   expect(familyTreeRenders).toBe(1);
 });

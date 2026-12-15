@@ -85,6 +85,8 @@ export type ReaderInline = {
   place: string | null;
   /** True while the active inline item renders the URL's view target in place of UrlViewer. */
   handlesUrlView: boolean;
+  /** Inline content whose folds keep their place within the visible scroll range. */
+  foldFlow?: RefObject<HTMLElement | null>;
   /** Renders the inline tab row and body under the task title. */
   render: (task: Task, pane: ReaderPane) => ReactNode;
 };
@@ -369,9 +371,27 @@ function ReaderSurface({
         </PreservedSurface>
         <SheetScrollRoom />
       </div>
+      {/* After the column, so it finds the column on the first layout pass. */}
+      {inlinePlace && inline?.foldFlow && <InlineReadingPosition content={content} place={`${task.id}/inline/${inlinePlace}`} placing={placing} rebaseHeader={rebaseHeader} foldFlow={inline.foldFlow} />}
       {showUrlViewer && !handlesUrlView && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
     </div>
   </div>;
+}
+
+/**
+ * What a phone shows in place of History holds its place through the same owner as History, which rests meanwhile:
+ * a row pressed or kept stays where it stands, and a disclosure folding there moves only what is seen. History,
+ * hidden meanwhile, lays out no row in view, so it holds none of its own.
+ */
+function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow }: {
+  content: RefObject<HTMLDivElement | null>;
+  place: string;
+  placing: RefObject<string | null>;
+  rebaseHeader: () => void;
+  foldFlow: RefObject<HTMLElement | null>;
+}) {
+  useReaderReportPosition(content, place, placing, rebaseHeader, foldFlow);
+  return null;
 }
 
 /**

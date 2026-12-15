@@ -36,6 +36,12 @@ const mount = (workspace = data()) => {
   return rendered;
 };
 const reader = () => screen.getByRole("complementary", { name: "Full text of the task" });
+/** The phone's details stand folded: a section's rows show once it is unfolded. */
+async function unfold(section: string) {
+  const head = () => reader().querySelector<HTMLElement>(`[data-inbox-widget="${section}"] [data-widget-fold-head]`);
+  await waitFor(() => expect(head()).toBeTruthy());
+  fireEvent.click(head()!);
+}
 
 test("the C title key on a list row opens nothing: the screen makes no Task, even under a task with a responsible", () => {
   const responsible = { id: "P1", taskId: "T1", agentId: "A1", profileKey: "codex", responsible: true,
@@ -141,6 +147,7 @@ test("the phone opens details over the list, lets the reader reach files and res
     expect(reader().dataset.readerMode).toBe("sheet");
     // The sheet's tab row leads to the task's details, whose rows open its files beside History.
     fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    await unfold("artifacts");
     fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
     expect(within(reader()).getByRole("tab", { name: "notes.md" }).getAttribute("aria-selected")).toBe("true");
@@ -197,6 +204,7 @@ test("phone Escape yields to an open coordinator over a file and returns Context
       home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
     // Open a file tab on phone, then open the coordinator sheet over it.
     fireEvent.click(within(reader()).getByRole("button", { name: "Task details" }));
+    await unfold("artifacts");
     fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
     act(() => { useConversation.setState({ open: true, expanded: true }); });
