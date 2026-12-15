@@ -2,7 +2,9 @@ import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
-import { bundleCommands } from './automations/bundle-commands.js';
+import { bundleCommands, operateProblem } from './automations/bundle-commands.js';
+import { requestAutomationTask, resolveExternalTaskAi, stopAutomationTask } from './automations/automation-task.js';
+import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
@@ -51,13 +53,13 @@ import { readValuesAt, readValuesChange } from './control/task-values-store.js';
 import { now } from '@alpacawork/raw';
 import { ReturnRouter } from './control/return-router.js';
 import { readTaskReturns } from './control/return-views.js';
-import { ControlTaskStore, TaskRepository, TaskTree } from './control/task-store.js';
-import { withControlWrite } from './control/task-transition.js';
+import { assertActive, ControlTaskStore, TaskRepository, TaskTree } from './control/task-store.js';
+import { tasksIn, withControlWrite } from './control/task-transition.js';
 import { ControlTaskCommands } from './control/task-commands.js';
 import { reportedTask, TaskReportService } from './control/report.js';
 import { decideTask } from './control/task-decide.js';
 import { TaskRequestService } from './control/task-request.js';
-import { comment } from './control/task-questions.js';
+import { answer, comment } from './control/task-questions.js';
 import { replyQuestion } from './control/question-rules.js';
 import { readTaskListView, readTaskView } from './control/task-views.js';
 import { readRunList } from './control/run-list.js';
@@ -501,6 +503,175 @@ export const checklistCommands = {
 
 export const taskCommands = {
   ...bundleCommands,
+  'sdk/task/create': {
+    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    run: (root, input, context) => {
+      const actor = requireActor(context);
+      try {
+        return withControlWrite(root, tx => {
+          const created = ControlTaskCommands.createTaskInTx(tx, actor, {
+            project: input.projectId,
+            title: input.title,
+            awaitReview: input.awaitReview ?? false,
+          });
+          return { taskId: created.id, preview: false };
+        });
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
+  'sdk/task/request': {
+    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    run: (root, input, context) => {
+      const actor = requireActor(context);
+      try {
+        return withControlWrite(root, tx => {
+          const task = tasksIn(tx).get(input.taskId);
+          if (task.meta.kind === 'project') {
+            throw new Problem(PROBLEM_CODE.invalidInput, 'Cannot request work on a project');
+          }
+          assertActive(task);
+          const hasOwner = tx.runs.responsiblePlacement(task.id) !== null;
+          const ai = resolveExternalTaskAi(root, 'tasks.request', input.ai, hasOwner);
+          const result = requestAutomationTask(tx, actor, {
+            operation: 'tasks.request',
+            taskId: task.id,
+            instruction: input.instruction,
+            data: input.data,
+            ai,
+            at: new Date(),
+          });
+          return { taskId: result.task.id, runId: result.runId, preview: false };
+        });
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+    limit: LARGE_REQUEST_LIMIT,
+  },
+  'sdk/task/create-and-request': {
+    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    run: (root, input, context) => {
+      const actor = requireActor(context);
+      try {
+        return withControlWrite(root, tx => {
+          const ai = resolveExternalTaskAi(root, 'tasks.createAndRequest', input.ai, false);
+          const created = ControlTaskCommands.createTaskInTx(tx, actor, {
+            project: input.projectId,
+            title: input.title,
+            awaitReview: input.awaitReview ?? false,
+          });
+          const result = requestAutomationTask(tx, actor, {
+            operation: 'tasks.createAndRequest',
+            taskId: created.id,
+            instruction: input.instruction,
+            data: input.data,
+            ai,
+            at: new Date(),
+          });
+          return { taskId: result.task.id, runId: result.runId, preview: false };
+        });
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+    limit: LARGE_REQUEST_LIMIT,
+  },
+  'sdk/task/stop': {
+    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    run: (root, input, context) => {
+      const actor = requireActor(context), id = operationId(context);
+      try {
+        return withControlWrite(root, tx => {
+          const stopped = stopAutomationTask(tx, actor, { taskId: input.taskId, opId: id });
+          return { taskId: stopped.id, preview: false };
+        });
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
+  'sdk/task/comment': {
+    act: input => ({ action: { name: 'task.comment', urgent: false }, task: input.taskId }),
+    run: (root, input, context) => {
+      const caller = requireCaller(context), actor = requireActor(context), id = operationId(context);
+      return withControlWrite(root, tx => {
+        const task = tasksIn(tx).get(input.taskId);
+        if (task.meta.kind === 'project') {
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Cannot comment on a project');
+        }
+        comment(tx, {
+          actor,
+          runId: caller.kind === 'run' ? caller.runId : null,
+          taskId: task.id,
+          opId: id,
+          expectedTaskHash: task.hash,
+          title: input.title,
+          description: input.description,
+        });
+        const updated = tasksIn(tx).get(task.id);
+        const entry = updated.meta.log.find(item => item.id === id);
+        return { taskId: updated.id, at: new Date(entry ? entry.at : now()).toISOString(), preview: false };
+      });
+    },
+  },
+  'sdk/task/answer': {
+    act: () => ({ action: { name: 'sdk.write' }, task: null }),
+    run: (root, input, context) => {
+      const actor = requireActor(context), id = operationId(context);
+      return withControlWrite(root, (tx, db) => {
+        const taskId = answerTask(db, input.questionId);
+        const task = tasksIn(tx).get(taskId);
+        const question = replyQuestion(task.id, task.meta.log, input.questionId);
+        if (question.asked.askedTo !== null) {
+          throw new Problem(PROBLEM_CODE.forbidden, 'Only questions addressed to the user can be answered with tasks.answer');
+        }
+        answer(tx, {
+          actor,
+          taskId,
+          questionId: input.questionId,
+          body: input.answer,
+          opId: id,
+          decision: {},
+          actorRun: null,
+        }, input.answer);
+        return { taskId };
+      });
+    },
+    limit: LARGE_REQUEST_LIMIT,
+  },
+  'sdk/task/get': {
+    run: (root, input, context) => {
+      const caller = requireCaller(context);
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      try {
+        return readControl(root, db => ({ task: readExternalSdkTask(root, db, caller, readScope, input.taskId) }));
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
+  'sdk/task/list': {
+    run: (root, input, context) => {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      try {
+        return readControl(root, db => listExternalSdkTasks(root, db, readScope, input));
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
+  'sdk/run/get': {
+    run: (root, input, context) => {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      try {
+        return readControl(root, db => ({ run: readExternalSdkRun(root, db, readScope, input.runId) }));
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
   'task/get': {
     run: async (root, input, context) => {
       const { readScope } = authorizeRead(root, context, { name: 'task.read' }, input.task);

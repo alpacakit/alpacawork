@@ -582,6 +582,118 @@ const listCursor = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/);
 export const automationTaskListCursorSchema = z.tuple([date, positive.max(Number.MAX_SAFE_INTEGER)]);
 const recordRunInput = (input: RecordedInput) => ({ target: { run: input.runId }, input });
 
+export const sdkAiSchema = namedSchema('Ai', z.strictObject({
+  agent: name.describe('Configured agent name from server settings.'),
+  model: name.optional().describe('Optional model name for the agent (defaults to the agent setting).'),
+  effort: name.optional().describe('Optional effort level for the agent (defaults to the agent setting).'),
+}).describe('AI selection for placing a task owner via the external SDK.'), 'input');
+export type SdkAi = z.infer<typeof sdkAiSchema>;
+const sdkAiChoice = z.union([
+  sdkAiSchema,
+  z.array(sdkAiSchema).min(1).max(20),
+]);
+const sdkTaskId = taskIdSchema.describe('Task ID (for example, T12).');
+const sdkProjectId = project.describe('Target project ID (for example, P1).');
+const sdkRunId = runIdSchema.describe('Run ID (for example, R35192).');
+const sdkQuestionId = z.string().min(1).max(256).describe('Question ID returned in TaskDetail.question.id.');
+const sdkTaskCreateInput = z.strictObject({
+  projectId: sdkProjectId,
+  title: taskTitle.describe('Title for the new task.'),
+  awaitReview: z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).'),
+}).describe('Input for tasks.create.');
+const sdkTaskRequestInput = z.strictObject({
+  taskId: sdkTaskId,
+  instruction: nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).'),
+  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
+  ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
+}).describe('Input for tasks.request.');
+const sdkTaskCreateAndRequestInput = z.strictObject({
+  projectId: sdkProjectId,
+  title: taskTitle.describe('Title for the new task.'),
+  awaitReview: z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).'),
+  instruction: nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).'),
+  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).'),
+  ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing the owner (omit to use the workspace default AI stack).'),
+}).describe('Input for tasks.createAndRequest.');
+const sdkTaskStopInput = z.strictObject({
+  taskId: sdkTaskId,
+}).describe('Input for tasks.stop.');
+const sdkTaskCommentInput = z.strictObject({
+  taskId: sdkTaskId,
+  title: taskTitle.describe('Comment title.'),
+  description: bytes(16_384).describe('Comment body text (up to 16,384 UTF-8 bytes).'),
+}).describe('Input for tasks.comment.');
+const sdkTaskAnswerInput = z.strictObject({
+  questionId: sdkQuestionId,
+  answer: nonblankInstruction.describe('Answer text for the open user-addressed question (up to 160 KiB UTF-8; must not be blank).'),
+}).describe('Input for tasks.answer.');
+const sdkTaskGetInput = z.strictObject({
+  taskId: sdkTaskId,
+}).describe('Input for tasks.get.');
+const sdkTaskListInput = z.strictObject({
+  projectId: project.optional().describe('Target project ID (omit to list across all accessible projects).'),
+  automationId: automationIdSchema.optional().describe('Return only tasks directly created by this automation under a project, excluding child tasks.'),
+  title: taskTitle.optional().describe('Exact task title to match (defaults to any title).'),
+  state: z.union([state, z.array(state).min(1)]).optional().describe('Base state(s) to match (defaults to any base state).'),
+  since: date.optional().describe('ISO 8601 UTC timestamp; return only tasks created strictly after this time (defaults to no lower bound).'),
+  limit: z.coerce.number().int().min(1).max(100).optional().describe('Maximum number of active tasks to return (1 to 100; defaults to 20).'),
+  cursor: listCursor.optional().describe('Pagination cursor returned as nextCursor by a previous tasks.list call.'),
+}).describe('Filter options for tasks.list.');
+const sdkRunGetInput = z.strictObject({
+  runId: sdkRunId,
+}).describe('Input for runs.get.');
+
+export const sdkCommandInputs = {
+  taskCreate: sdkTaskCreateInput,
+  taskRequest: sdkTaskRequestInput,
+  taskCreateAndRequest: sdkTaskCreateAndRequestInput,
+  taskStop: sdkTaskStopInput,
+  taskComment: sdkTaskCommentInput,
+  taskAnswer: sdkTaskAnswerInput,
+  taskGet: sdkTaskGetInput,
+  taskList: sdkTaskListInput,
+  runGet: sdkRunGetInput,
+} as const;
+
+export const sdkCommandOutputs = {
+  taskCreate: z.strictObject({
+    taskId: taskIdSchema.describe('Created task ID.'),
+    preview: z.boolean().describe('Always false outside automation previews.'),
+  }).describe('Result returned by tasks.create.'),
+  taskRequest: z.strictObject({
+    taskId: taskIdSchema.describe('Task ID.'),
+    runId: runIdSchema.describe('Created AI run ID.'),
+    preview: z.boolean().describe('Always false outside automation previews.'),
+  }).describe('Result returned by tasks.request.'),
+  taskCreateAndRequest: z.strictObject({
+    taskId: taskIdSchema.describe('Created task ID.'),
+    runId: runIdSchema.describe('Created AI run ID.'),
+    preview: z.boolean().describe('Always false outside automation previews.'),
+  }).describe('Result returned by tasks.createAndRequest.'),
+  taskStop: z.strictObject({
+    taskId: taskIdSchema.describe('Stopped task ID.'),
+    preview: z.boolean().describe('Always false outside automation previews.'),
+  }).describe('Result returned by tasks.stop.'),
+  taskComment: z.strictObject({
+    taskId: taskIdSchema.describe('Task ID where the comment was recorded.'),
+    at: date.describe('ISO 8601 UTC timestamp when the comment was recorded.'),
+    preview: z.boolean().describe('Always false outside automation previews.'),
+  }).describe('Result returned by tasks.comment.'),
+  taskAnswer: z.strictObject({
+    taskId: taskIdSchema.describe('ID of the task whose question was answered.'),
+  }).describe('Result returned by tasks.answer.'),
+  taskGet: z.strictObject({
+    task: sdkTaskDetail.describe('Task details.'),
+  }).describe('Result returned by tasks.get.'),
+  taskList: z.strictObject({
+    tasks: z.array(sdkTaskSummary).describe('Matching active tasks, ordered newest first.'),
+    nextCursor: listCursor.nullable().describe('Cursor for the next page, or null when no further pages exist.'),
+  }).describe('Paginated list of matching active tasks returned by tasks.list.'),
+  runGet: z.strictObject({
+    run: sdkRunDetail.describe('AI run details and final reply.'),
+  }).describe('Result returned by runs.get.'),
+} as const;
+
 export const automationOperations = {
   'folder.list': {
     ...folderOperation, write: false, input: z.strictObject({ projectId: folderProjectId }),

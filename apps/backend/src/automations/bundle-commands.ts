@@ -195,13 +195,15 @@ function listCheckpoint(log: ChangeLog, cursor: string | undefined, now: Date) {
   return { ids, cursor: `${generation}:${log.latest}:${ids === undefined ? at : timestamp}` };
 }
 
-function operateProblem(error: unknown): never {
+export function operateProblem(error: unknown): never {
   if (!(error instanceof AlpacaworkError)) throw error;
   const code = error.code === 'invalid' ? PROBLEM_CODE.invalidInput
     : error.code === 'not_found' ? PROBLEM_CODE.notFound
     : error.code === 'forbidden' ? PROBLEM_CODE.forbidden
-    : error.code === 'conflict' || error.code === 'limit' ? PROBLEM_CODE.conflict
-    : PROBLEM_CODE.unavailable;
+    : error.code === 'conflict' ? PROBLEM_CODE.conflict
+    : error.code === 'limit' ? PROBLEM_CODE.automaticLimit
+    : error.code === 'unknown_result' ? PROBLEM_CODE.unavailable
+    : PROBLEM_CODE.runsUnavailable;
   throw new Problem(code, error.message, {
     code: error.code,
     operation: error.operation,
@@ -497,17 +499,27 @@ export const bundleCommands = {
     run: (root, input, context) => bundleNowRead(root, db => {
       const { readScope } = authorize(db, caller(context), { name: 'automation.input' }, { task: input.task, quote: null });
       const origin = taskOrigin(readTask(db, input.task, 'none').meta.log);
-      if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
-      const a = readBundleAutomation(db, origin.automationId, readScope);
       const row = input.request !== undefined
-        ? db.prepare(`SELECT i.data, json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
+        ? db.prepare(`SELECT i.data, json_extract(r.author, '$.automationId') AS automation_id,
+            json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
             JOIN requests r ON r.id=i.request_id
             WHERE i.task_id=? AND i.request_id=?`).get(input.task, input.request)
-        : db.prepare(`SELECT i.data, json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
+        : db.prepare(`SELECT i.data, json_extract(r.author, '$.automationId') AS automation_id,
+            json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
             JOIN requests r ON r.id=i.request_id
             WHERE i.task_id=? ORDER BY i.saved_at DESC, i.rowid DESC LIMIT 1`).get(input.task);
-      const runNumber = row?.run_number !== null && row?.run_number !== undefined ? Number(row.run_number) : origin.runNumber;
-      return { automation: a.id, run: runNumber, data: row ? JSON.parse(String(row.data)) : null };
+      if (!origin && !row) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
+      if (row) {
+        const data = JSON.parse(String(row.data));
+        if (typeof row.automation_id === 'string') {
+          const a = readBundleAutomation(db, row.automation_id, readScope);
+          const runNumber = row.run_number !== null && row.run_number !== undefined ? Number(row.run_number) : origin?.runNumber ?? null;
+          return { automation: a.id, run: runNumber, data };
+        }
+        return { automation: null, run: null, data };
+      }
+      const a = readBundleAutomation(db, origin!.automationId, readScope);
+      return { automation: a.id, run: origin!.runNumber, data: null };
     }),
   },
 } satisfies { [N in AutomationCommands]: ServerCommand<CommandInput<N>> };

@@ -70,6 +70,7 @@ export type Action =
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
+  | { name: 'sdk.write' }
   | { name: 'automation.disable'; automation?: string }
   /** One Task: task get, task returns, a question's text, a file read; run get reads its Run's Task. */
   | { name: 'task.read' }
@@ -138,6 +139,7 @@ export type Row = { readonly grants: readonly Grant[]; readonly whileHeld?: true
  */
 export const ACTIONS = {
   'automation.operate': { grants: [] },
+  'sdk.write': { grants: [['human']] },
   'automation.types': { grants: [['run'], ['user']], whileHeld: true },
   'automation.pull': { grants: [['run'], ['user']], whileHeld: true },
   'automation.versions': { grants: [['run'], ['user']], whileHeld: true },

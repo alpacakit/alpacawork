@@ -146,6 +146,17 @@ export class ControlTaskCommands {
       tasks: [{ title: input.title }] }, input.origin);
     return create(writer, tx).tasks[0]!;
   }
+  /** Opens no transaction: external SDK callers commit creation directly or atomically with placement and request. */
+  static createTaskInTx(tx: ControlTx, actor: TaskActor, input: { project: string; title: string; awaitReview: boolean }) {
+    const writer = new TaskRepository(tx.store.root, tx.store.connection);
+    const parent = writer.get(input.project);
+    if (parent.meta.kind !== 'project')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Tasks must be created directly below a project');
+    const commands = new ControlTaskCommands(tx.store.root, actor);
+    const create = commands.creation({ parentId: input.project, userRequested: input.awaitReview,
+      tasks: [{ title: input.title }] });
+    return create(writer, tx).tasks[0]!;
+  }
   /** A task moves within its project, below a parent that keeps its responsible; a project does not move. */
   move(input: { id: string; parentId: string | null; expectedTaskHash: string }) {
     return this.change(input.id, (writer, tx, snapshot) => {
