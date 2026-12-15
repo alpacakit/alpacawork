@@ -290,19 +290,21 @@ test('an answer offers its steps when its Run began one, even when an unreadable
 });
 
 test('an outside conversation relaying one thing said with several quoted writes shows it once', () => {
-  const said = (conversationId: string, quote?: string) => ({ actor: { kind: 'main' as const, provider: 'claude' as const, conversationId,
-    ...(quote === undefined ? {} : { quote }) } });
+  const said = (conversationId: string, quote?: string, provider: 'claude' | 'codex' = 'claude') => ({ actor: { kind: 'main' as const,
+    provider, conversationId, ...(quote === undefined ? {} : { quote }) } });
   const relayed = task('T1', { log: [
     entry('L1', 1, { kind: 'created', ...said('C1', 'Fix it') }),
     entry('L2', 2, { kind: 'responsible_changed', ...said('C1', 'Fix it') }),
     entry('L3', 3, { kind: 'body_updated', ...said('C1') }),
     entry('L4', 4, { kind: 'request_accepted', ...said('C1', 'Fix it') }),
-    entry('L5', 5, { kind: 'reported' }),
+    entry('L5', 5, { kind: 'linked' }),
     entry('L6', 6, { kind: 'body_updated', ...said('C1', 'Fix it') }),
-    entry('L7', 7, { kind: 'body_updated', ...said('C1', 'And the title') }),
-    entry('L8', 8, { kind: 'body_updated', ...said('C2', 'And the title') }),
-    entry('L9', 9, { kind: 'request_accepted', ...said('C1', 'Only a request') }),
+    entry('L7', 7, { kind: 'reported', title: 'Fixed' }),
+    entry('L8', 8, { kind: 'body_updated', ...said('C1', 'Fix it') }),
+    entry('L9', 9, { kind: 'body_updated', ...said('C1', 'And the title') }),
+    entry('L10', 10, { kind: 'body_updated', ...said('C1', 'And the title', 'codex') }),
+    entry('L11', 11, { kind: 'request_accepted', ...said('C1', 'Only a request') }),
   ] });
   assert.deepEqual(outsideDialogues(relayed).map(({ messageId, words }) => [messageId, words]),
-    [['L1', 'Fix it'], ['L6', 'Fix it'], ['L7', 'And the title'], ['L8', 'And the title']]);
+    [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title']]);
 });
