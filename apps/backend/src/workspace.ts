@@ -2,10 +2,10 @@
 import { closeSync, readSync, readdirSync, existsSync, openSync, constants } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { absolutePath } from '@alpacawork/core/installation-path';
 import { isHomeRelativePath } from '@alpacawork/contract/paths';
 import { META_DIRECTORY, WORKSPACE_MARKER } from '@alpacawork/raw';
 import { controlDatabasePath } from '@alpacawork/db';
-import { absolutePath } from './installation/files.js';
 import { assertInstallationIdentity, type Installation } from './installation/store.js';
 
 type WorkspaceState = { root: string; state: 'missing' | 'empty' | 'occupied' | 'legacy' | 'initialized' };

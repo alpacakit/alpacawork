@@ -1,3 +1,4 @@
+import { installationPath } from '@alpacawork/core/installation-path';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { runServiceCommand } from '../apps/backend/test-dist/installation/service-commands.js';
 import { serviceDefinition } from '../apps/backend/test-dist/installation/setup.js';
-import { installationPath, installationVersion, type Installation } from '../apps/backend/test-dist/installation/store.js';
+import { installationVersion, type Installation } from '../apps/backend/test-dist/installation/store.js';
 import { createLaunchdService, launchdDefinition } from '../packages/core/dist/platform/launchd-service.js';
 import { createSystemdService, systemdDefinition } from '../packages/core/dist/platform/systemd-service.js';
 import type { ServiceCommand } from '../packages/core/dist/platform/service-definition.js';

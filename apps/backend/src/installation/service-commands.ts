@@ -2,12 +2,13 @@ import { defineEntry, defineEntryEndpoint, defineEntryNode } from '@alpacakit/ch
 import { bindCliOptions, CLI_EXIT_CODE, defaultPolicy, withCliOutput, type CliPolicy } from '@alpacawork/cli-kit';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { platform } from '@alpacawork/core';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText } from '@alpacawork/i18n/server';
 import type { Context } from '../entries.js';
 import { holdReleases } from '../release/layout.js';
 import { serviceDefinition } from './setup.js';
-import { InstallationStore, installationPath, type Installation } from './store.js';
+import { InstallationStore, type Installation } from './store.js';
 
 const descriptions = {
   start: 'Start this server if it is stopped',

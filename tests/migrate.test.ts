@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpacawork/core';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import { initialAgentsTemplate } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -14,7 +15,7 @@ import { restoreId, workspaceJournal } from '@alpacawork/backend/test-dist/relea
 import { readManagedSwitch } from '@alpacawork/backend/test-dist/release/update-record.js';
 import { linkTarget, point } from '@alpacawork/backend/test-dist/release/layout.js';
 import { applyDeployArtifact } from '@alpacawork/backend/test-dist/installation/deploy.js';
-import { InstallationStore, installationPath, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
+import { InstallationStore, installationVersion, workspaceIdentity as readWorkspaceIdentity, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
 import { formatMigratePlan, runMigratePlan } from '@alpacawork/backend/test-dist/migration/plan.js';
 import { runMigrateCopy } from '@alpacawork/backend/test-dist/migration/copy.js';
 import { runMigrateVerify } from '@alpacawork/backend/test-dist/migration/verify.js';

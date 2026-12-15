@@ -1,6 +1,7 @@
 /** Application adapter. Installation/service registration remains entirely owned by installation. */
 import { environmentWithPath, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { InstallationStore, installationPath } from '../installation/store.js';
+import { installationPath } from '@alpacawork/core/installation-path';
+import { InstallationStore } from '../installation/store.js';
 import { readInstallationService, installationSkillsRoot } from '../installation/setup.js';
 import { dirname } from 'node:path';
 import { accessSync, constants, statSync } from 'node:fs';

@@ -5,8 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { PUBLIC_HOST_PATTERN } from '@alpacawork/contract/inputs';
 import { faultReason, hasCode, platform, Problem, PROBLEM_CODE, tryLock } from '@alpacawork/core';
+import { absolutePath } from '@alpacawork/core/installation-path';
 import { readControlWorkspaceIdentity } from '@alpacawork/db';
-import { absolutePath, assertProductDirectory } from './files.js';
+import { assertProductDirectory } from './files.js';
 const absolute = z.string().refine(value => {
   try { absolutePath(value); return true; } catch { return false; }
 }, 'Expected an absolute path');
@@ -44,7 +45,6 @@ const installationSchema = z.object({
 export type Installation = z.infer<typeof installationSchema>;
 export type InstallationFacts = Pick<Installation, 'home' | 'owner' | 'nodeExecutable' | 'releases'>;
 
-export { installationPath } from '@alpacawork/core/installation-path';
 const RECORD_REPAIR = 'Stop serve before changing it; see skills/alpacawork/references/troubleshoot.md#installation-record';
 function parse(data: Buffer): Installation {
   try {
