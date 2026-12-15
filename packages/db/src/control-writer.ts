@@ -70,8 +70,8 @@ export function registerServerWriter(root: string, db: DatabaseSync): () => void
 /** Single Owner of in-process write exclusivity on the shared server writer connection S. */
 export function acquireServerWriter(db: DatabaseSync): () => void {
   if (activeServerWriters.has(db)) {
-    throw new Problem(PROBLEM_CODE.conflict, 'Control store is busy or closed', undefined,
-      { reason: { kind: 'control_store_busy_or_closed' } });
+    throw new Problem(PROBLEM_CODE.busy, 'Database is busy; retry later', undefined,
+      { reason: { kind: 'database_busy' } });
   }
   activeServerWriters.add(db);
   let held = true;
@@ -86,19 +86,29 @@ export function isServerWriterActive(db: DatabaseSync): boolean {
   return activeServerWriters.has(db);
 }
 
-/** Single Owner of reading SQLite's per-connection `PRAGMA data_version` change mark. */
-export function writeMark(db: DatabaseSync): number {
+/** `PRAGMA data_version` value paired with the opaque identity of the connection that produced it. */
+export interface WriteMark {
+  readonly value: number;
+  readonly source: symbol;
+}
+
+function writeMark(db: DatabaseSync): number {
   return Number(db.prepare('PRAGMA data_version').get()?.data_version ?? 0);
 }
 
-/** Opaque identity token for the connection that produced a `writeMark`, without pinning the connection. */
-export function writeMarkSource(db: DatabaseSync): symbol {
+function writeMarkSource(db: DatabaseSync): symbol {
   let token = markSources.get(db);
   if (!token) {
     token = Symbol('write-mark-source');
     markSources.set(db, token);
   }
   return token;
+}
+
+/** Single Owner of choosing the connection (S when open, otherwise `reader`) and reading its `WriteMark`. */
+export function controlWriteMark(root: string, reader: DatabaseSync): WriteMark {
+  const conn = serverWriter(root) ?? reader;
+  return { value: writeMark(conn), source: writeMarkSource(conn) };
 }
 
 /** Single Owner of reading the monotonic `record_changes` sequence from `sqlite_sequence` without throwing. */

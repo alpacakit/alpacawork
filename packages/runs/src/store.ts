@@ -5,8 +5,8 @@ import { lstatSync, mkdirSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync } from 'node:sqlite';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { acquireServerWriter, addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, openControlDatabase,
-  serverWriter, touch, withControlConnection, type DatabaseOptions, type TransactionBegin } from '@alpacawork/db';
+import { addAutomationStats, controlDatabasePath, currentControlConnection, inTransaction, openControlDatabase,
+  touch, type DatabaseOptions, type TransactionBegin } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, coordinatorRunRecordSchema, runFolder, runNumber, runRecordSchema,
   runtimeRunRecordSchema, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
@@ -92,7 +92,6 @@ export class RunStore {
   }
   readonly root: string;
   private db!: DatabaseSync;
-  private activeDb?: DatabaseSync;
   private active = false;
   private closed = false;
   private readonly readOnly: boolean;
@@ -107,14 +106,16 @@ export class RunStore {
     });
   }
   /** Borrow for another view of the same operation; the RunStore owns closing it. */
-  get connection(): DatabaseSync { return this.activeDb ?? this.db; }
+  get connection(): DatabaseSync {
+    return this.active && !this.borrowed ? (currentControlConnection(this.root) ?? this.db) : this.db;
+  }
   constructor(root: string, options: DatabaseOptions, readOnly = false, connection?: DatabaseSync) {
     this.root = root;
     this.readOnly = readOnly;
     const shared = connection ?? currentControlConnection(root);
     this.borrowed = shared !== undefined;
     this.db = shared ?? storageOperation(() => openControlDatabase(root, options, readOnly));
-    this.reads = transactionReads(this.db, root);
+    this.reads = transactionReads(() => this.connection, root);
     this.storeReads = storeReads(this.db, root);
   }
   close(): void {
@@ -208,9 +209,7 @@ export class RunStore {
   /** Callbacks are synchronous and transaction handles expire when they return. */
   write<T>(callback: (transaction: RunTransaction) => T): T {
     if (this.readOnly) throw new Problem(PROBLEM_CODE.forbidden, 'Run database is read-only', undefined, { reason: { kind: 'run_database_read_only' } });
-    return this.transaction('BEGIN IMMEDIATE', () => {
-      const db = this.connection;
-      const reads = this.activeDb ? transactionReads(db, this.root) : this.reads;
+    return this.transaction('BEGIN IMMEDIATE', db => {
       const life = handleLife(), check = life.check;
       let largest: number | undefined;
       /** Numbers and queues a new Run: a Task's, or the coordinator's with no Task. */
@@ -242,7 +241,7 @@ export class RunStore {
           return record;
         });
       const transaction: RunTransaction = {
-        ...whileLive(reads, check),
+        ...whileLive(this.reads, check),
         insertRequest: request => {
           check();
           // Invalid input is the caller's error; CHECK constraints also refuse the enumerated columns.
@@ -295,7 +294,7 @@ export class RunStore {
         },
         setJoinRequested: runId => {
           check();
-          const run = reads.runtimeGet(runId);
+          const run = this.reads.runtimeGet(runId);
           if (run?.role !== RUN_ROLE.coordinator) throw new Problem(PROBLEM_CODE.notFound, 'Coordinator Run does not exist', undefined, { reason: { kind: 'coordinator_run_does_not_exist' } });
           transaction.update({ ...run, joinRequested: true });
         },
@@ -396,24 +395,18 @@ export class RunStore {
     if (!canTransition(before, record)) throw new Problem(PROBLEM_CODE.conflict, 'Illegal run state transition', undefined, { reason: { kind: 'illegal_run_state_transition' } });
     return { before, resultState: row.result_state };
   }
-  private transaction<T>(begin: TransactionBegin, callback: () => T): T {
+  private transaction<T>(begin: TransactionBegin, callback: (db: DatabaseSync) => T): T {
     if (this.closed || this.active) throw new Problem(PROBLEM_CODE.conflict, 'Run store is closed or already in a transaction', undefined,
       { reason: { kind: 'run_store_closed_or_already_transaction' } });
-    const writer = begin === 'BEGIN IMMEDIATE' && !this.borrowed ? serverWriter(this.root) : undefined;
-    const releaseWriter = writer ? acquireServerWriter(writer) : undefined;
-    const db = writer ?? this.db;
     this.active = true;
-    this.activeDb = writer;
     try {
-      return inTransaction({ root: this.root, db, borrowed: this.borrowed, savepoint: 'run',
-        exec: sql => storageOperation(() => db.exec(sql)),
+      return inTransaction({ root: this.root, db: this.db, borrowed: this.borrowed, savepoint: 'run',
+        exec: (db, sql) => storageOperation(() => db.exec(sql)),
         notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Run transaction callback must be synchronous', undefined,
           { reason: { kind: 'run_transaction_callback_must_synchronous' } }),
-      }, begin, () => writer ? withControlConnection(this.root, writer, callback) : callback());
+      }, begin, callback);
     } finally {
-      this.activeDb = undefined;
       this.active = false;
-      releaseWriter?.();
     }
   }
 }

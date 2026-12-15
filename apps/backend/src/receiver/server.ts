@@ -531,7 +531,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const newTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
     observations: { fileVersion, tallies: () => newTallies },
-    run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', readOnly: () => migrationVerifying, personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
+    run: work => lifecycle.run(work), write: work => ordered(work), accepting: () => lifecycle.state === 'accepting', readOnly: () => migrationVerifying, personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
       pruneKeptTasks(root);
@@ -1397,19 +1397,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const publicUrl = publicHost === undefined ? null : `https://${publicHost}/`;
     const connection = connectionFile(root, base, publicUrl, generation);
     if (!migrationVerifying) activateWritableServices();
-    let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now(), lastPrunedRecordChangeSeq = 0;
+    let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now();
     let auditing: Promise<void> | undefined;
-    const pruneRecordChanges = () => {
-      if (auditing) return;
-      const prunedThrough = projection.resolvedRecordChangeSeq;
-      if (prunedThrough === lastPrunedRecordChangeSeq) return;
-      if (prunedThrough > 0) {
-        const control = new ControlStore(root);
-        try { control.write(db => { db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(prunedThrough); }); }
-        finally { control.close(); }
-      }
-      lastPrunedRecordChangeSeq = prunedThrough;
-    };
     loopDelay?.enable();
     timer = setInterval(() => {
       const now = Date.now();
@@ -1429,7 +1418,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
             if (settleDue) {
               lastPeriodicSettle = Date.now();
               coordinator.sweepAttachments(lastPeriodicSettle);
-              pruneRecordChanges();
+              projection.pruneRecordChanges();
             }
             timing?.({ step: 'settle', settleMs: performance.now() - started });
           });
@@ -1445,7 +1434,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           .finally(() => {
             auditing = undefined;
             if (lifecycle.state === 'accepting') {
-              void lifecycle.run(() => ordered(async () => { pruneRecordChanges(); }))
+              void lifecycle.run(() => ordered(async () => { projection.pruneRecordChanges(); }))
                 .catch(error => console.error('Record changes prune failed', error));
             }
           });

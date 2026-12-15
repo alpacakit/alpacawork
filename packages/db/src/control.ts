@@ -30,10 +30,6 @@ export function withControlConnection<T>(root: string, db: DatabaseSync, work: (
 /** Open and register the server's one process-lifetime control DB writer connection (S). */
 export function openServerWriter(root: string, options: DatabaseOptions = { busyTimeoutMs: 1_000 }): () => void {
   const key = resolve(root);
-  if (serverWriter(key)) {
-    throw new Problem(PROBLEM_CODE.conflict, 'Server control writer is already open for this workspace', undefined,
-      { reason: { kind: 'control_store_busy_or_closed' } });
-  }
   const db = openControlDatabase(key, options, false, false);
   let unregister: () => void;
   try {
@@ -278,48 +274,68 @@ function openControl(root: string, options: DatabaseOptions, readOnly: boolean, 
 
 export type TransactionBegin = 'BEGIN' | 'BEGIN IMMEDIATE';
 type TransactionBoundary = { root: string; db: DatabaseSync; borrowed: boolean; savepoint: string;
-  exec: (sql: string) => void };
+  exec: (db: DatabaseSync, sql: string) => void };
 type TransactionStore = TransactionBoundary & { notSynchronous: () => Problem };
-/** Sync and async stores share exactly this begin/commit/rollback procedure. */
+/** Sync and async stores share exactly this writer selection, begin/commit/rollback, and connection-borrowing procedure. */
 function controlTransaction(store: TransactionBoundary, begin: TransactionBegin) {
-  const { root, db, exec } = store, write = begin === 'BEGIN IMMEDIATE';
+  const { root, exec } = store, write = begin === 'BEGIN IMMEDIATE';
+  const writer = write && !store.borrowed ? serverWriter(root) : undefined;
+  const releaseWriter = writer ? acquireServerWriter(writer) : undefined;
+  const db = writer ?? store.db;
   const own = !store.borrowed || !db.isTransaction;
   const parent = currentChangeScope(db);
-  if (write && !own && !parent) throw new Error('Nested business write requires a managed ChangeScope');
+  if (write && !own && !parent) {
+    releaseWriter?.();
+    throw new Error('Nested business write requires a managed ChangeScope');
+  }
   const savepoint = !own && write ? `${store.savepoint}_${randomUUID().replaceAll('-', '')}` : null;
-  if (own) exec(begin);
-  else if (savepoint) exec(`SAVEPOINT ${savepoint}`);
+  try {
+    if (own) exec(db, begin);
+    else if (savepoint) exec(db, `SAVEPOINT ${savepoint}`);
+  } catch (error) {
+    releaseWriter?.();
+    throw error;
+  }
   let after: number | null = null;
   if (own && write) after = recordSequence(db);
   const scope = write ? new ChangeScope(root, db, parent) : undefined;
   let ended = false;
   return {
-    run<T>(work: () => T): T { return scope ? scope.run(work) : work(); },
+    run<T>(work: (db: DatabaseSync) => T): T {
+      // Nested Task, Run, and Placement services borrow this transaction's connection so they join its lock/snapshot.
+      const bound = () => (own ? withControlConnection(root, db, () => work(db)) : work(db));
+      return scope ? scope.run(bound) : bound();
+    },
     commit() {
       const through = after !== null ? recordSequence(db) : null;
-      if (own) exec('COMMIT');
-      else if (savepoint) exec(`RELEASE ${savepoint}`);
-      // The committed journal is published synchronously, before a callback/response can observe success.
+      if (own) exec(db, 'COMMIT');
+      else if (savepoint) exec(db, `RELEASE ${savepoint}`);
+      // Release S and publish the committed journal synchronously, before a callback/response can observe success.
       ended = true;
+      releaseWriter?.();
       const wroteRecords = after !== null && through !== null && through > after;
       scope?.finish(true, wroteRecords);
     },
     rollback() {
       if (ended) return;
       try {
-        if (own) exec('ROLLBACK');
-        else if (savepoint) { exec(`ROLLBACK TO ${savepoint}`); exec(`RELEASE ${savepoint}`); }
+        if (own) exec(db, 'ROLLBACK');
+        else if (savepoint) { exec(db, `ROLLBACK TO ${savepoint}`); exec(db, `RELEASE ${savepoint}`); }
       } catch { /* Preserve the original failure. */ }
-      finally { scope?.finish(false); ended = true; }
+      finally {
+        ended = true;
+        releaseWriter?.();
+        scope?.finish(false);
+      }
     },
   };
 }
 /**
- * The one transaction procedure of the control database's stores: who owns the transaction, the savepoint of a write
- * nested in a borrowed one, its committed change keys, and the rollback that never hides the failure behind it.
- * `exec` is how the store runs its own statements (and classifies their failures), never the callback.
+ * The one transaction procedure of the control database's stores: shared server-writer selection, who owns the
+ * transaction, the savepoint of a write nested in a borrowed one, its committed change keys, and the rollback that
+ * never hides the failure behind it. `exec` is how the store runs its own statements (and classifies their failures).
  */
-export function inTransaction<T>(store: TransactionStore, begin: TransactionBegin, callback: () => T): T {
+export function inTransaction<T>(store: TransactionStore, begin: TransactionBegin, callback: (db: DatabaseSync) => T): T {
   const transaction = controlTransaction(store, begin);
   try {
     const result = transaction.run(callback);
@@ -335,7 +351,6 @@ export function inTransaction<T>(store: TransactionStore, begin: TransactionBegi
 /** Owns the only write boundary for Task, placement, request, Run, return and receipt facts. */
 export class ControlStore {
   private readonly ownConnection: DatabaseSync;
-  private activeConnection?: DatabaseSync;
   private closed = false;
   private active = false;
   private readonly borrowed: boolean;
@@ -345,7 +360,9 @@ export class ControlStore {
     this.borrowed = shared !== undefined;
     this.ownConnection = shared ?? openControlDatabase(root, options, readOnly, create);
   }
-  get connection(): DatabaseSync { return this.activeConnection ?? this.ownConnection; }
+  get connection(): DatabaseSync {
+    return this.active && !this.borrowed ? (currentControlConnection(this.root) ?? this.ownConnection) : this.ownConnection;
+  }
   close(): void {
     if (this.active) throw new Problem(PROBLEM_CODE.conflict, 'Control transaction is active', undefined, { reason: { kind: 'control_transaction_active' } });
     if (!this.closed && !this.borrowed) this.ownConnection.close();
@@ -412,54 +429,33 @@ export class ControlStore {
   }
   private transaction<T>(begin: TransactionBegin, callback: (db: DatabaseSync) => T): T {
     if (this.active || this.closed) throw new Problem(PROBLEM_CODE.conflict, 'Control store is busy or closed', undefined, { reason: { kind: 'control_store_busy_or_closed' } });
-    const writer = begin === 'BEGIN IMMEDIATE' && !this.borrowed ? serverWriter(this.root) : undefined;
-    const releaseWriter = writer ? acquireServerWriter(writer) : undefined;
-    const db = writer ?? this.ownConnection;
     this.active = true;
-    this.activeConnection = db;
     try {
-      return inTransaction({ root: this.root, db, borrowed: this.borrowed, savepoint: 'control',
-        exec: sql => db.exec(sql),
+      return inTransaction({ root: this.root, db: this.ownConnection, borrowed: this.borrowed, savepoint: 'control',
+        exec: (db, sql) => db.exec(sql),
         notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Control transaction callback must be synchronous', undefined,
           { reason: { kind: 'control_transaction_callback_must_synchronous' } }),
-      }, begin,
-      // Nested Task and Run services must use this transaction's connection.
-      // Otherwise a Run read/write opened during a Task write waits on its own lock.
-      () => withControlConnection(this.root, db, () => callback(db)));
+      }, begin, callback);
     } finally {
-      this.activeConnection = undefined;
       this.active = false;
-      releaseWriter?.();
     }
   }
   /** An async transaction holds this store's connection across its awaits, so a borrowed store cannot take one. */
   private async asyncTransaction<T>(begin: TransactionBegin, work: (db: DatabaseSync) => Promise<T>): Promise<T> {
     if (this.closed || this.active || this.borrowed)
       throw new Problem(PROBLEM_CODE.conflict, 'Control store is busy or closed', undefined, { reason: { kind: 'control_store_busy_or_closed' } });
-    const writer = begin === 'BEGIN IMMEDIATE' ? serverWriter(this.root) : undefined;
-    const releaseWriter = writer ? acquireServerWriter(writer) : undefined;
-    const db = writer ?? this.ownConnection;
-    let transaction: ReturnType<typeof controlTransaction>;
-    try {
-      transaction = controlTransaction({ root: this.root, db, borrowed: false, savepoint: 'control',
-        exec: sql => db.exec(sql) }, begin);
-    } catch (error) {
-      releaseWriter?.();
-      throw error;
-    }
+    const transaction = controlTransaction({ root: this.root, db: this.ownConnection, borrowed: false, savepoint: 'control',
+      exec: (db, sql) => db.exec(sql) }, begin);
     this.active = true;
-    this.activeConnection = db;
     try {
-      const result = await transaction.run(() => withControlConnection(this.root, db, () => work(db)));
+      const result = await transaction.run(work);
       transaction.commit();
       return result;
     } catch (error) {
       transaction.rollback();
       throw error;
     } finally {
-      this.activeConnection = undefined;
       this.active = false;
-      releaseWriter?.();
     }
   }
 }

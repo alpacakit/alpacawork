@@ -11,7 +11,7 @@ import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { recordChangeTriggerSpecs, resetRecordWatch } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import {
-  CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, openControlDatabase,
+  CONTROL_VERSION, packagedMigrations, ControlStore, controlDatabasePath, controlWriteMark, openControlDatabase,
   controlSchemaDifference, controlSchemaFingerprint, shippedControlSchemaFingerprint,
 } from '@alpacawork/db';
 
@@ -130,7 +130,7 @@ test('migrating a pre-record_changes baseline database preserves all existing ro
       'migrated pre-record_changes DB must match shippedControlSchemaFingerprint()');
     assert.deepEqual(controlSchemaDifference(migrated), []);
 
-    const loaded = emptyWorkspaceRecords(root).load(migrated, 1 as ProjectionVersion);
+    const loaded = emptyWorkspaceRecords(root).load(migrated, 1 as ProjectionVersion, controlWriteMark(root, migrated));
     assert.equal(loaded.bundle('P1')!.task.meta.title, 'Existing project');
     const t2 = loaded.bundle('T2')!;
     assert.equal(t2.task.meta.title, 'Existing task');
@@ -184,6 +184,26 @@ test('resetRecordWatch recreates record_changes and ledger triggers only, preser
     db.exec('DROP TRIGGER record_changes_custom');
     assert.equal(controlSchemaFingerprint(db), shippedControlSchemaFingerprint());
     assert.deepEqual(controlSchemaDifference(db), []);
+
+    // A user trigger named `sqliteX...` (matching LIKE 'sqlite_%' if `_` is unescaped) must still be detected.
+    db.exec('CREATE TRIGGER sqliteXcleanup AFTER UPDATE ON tasks BEGIN SELECT 1; END');
+    assert.notEqual(controlSchemaFingerprint(db), shippedControlSchemaFingerprint(),
+      'user trigger sqliteXcleanup must change schema fingerprint');
+    assert.deepEqual(controlSchemaDifference(db), ['sqliteXcleanup']);
+    db.exec('DROP TRIGGER sqliteXcleanup');
+    assert.equal(controlSchemaFingerprint(db), shippedControlSchemaFingerprint());
+
+    // Whitespace or punctuation changes inside SQL string literals must change the fingerprint.
+    const originalTrigger = String(db.prepare("SELECT sql FROM sqlite_schema WHERE type='trigger' AND name='record_changes_tasks_d'").get()!.sql);
+    const alteredTrigger = originalTrigger.replace("'tasks'", "'tasks  '");
+    assert.notEqual(alteredTrigger, originalTrigger);
+    db.exec('DROP TRIGGER record_changes_tasks_d');
+    db.exec(alteredTrigger);
+    assert.notEqual(controlSchemaFingerprint(db), shippedControlSchemaFingerprint(),
+      'whitespace inside SQL string literal must not be normalized away');
+    assert.deepEqual(controlSchemaDifference(db), ['record_changes_tasks_d']);
+    resetRecordWatch(db);
+    assert.equal(controlSchemaFingerprint(db), shippedControlSchemaFingerprint());
   } finally { db.close(); }
 });
 

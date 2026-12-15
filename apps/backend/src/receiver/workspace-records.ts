@@ -2,7 +2,7 @@ import { visibleTaskDeliverable } from '../control/deliverable-summaries.js';
 /**
  * Immutable control facts and their reverse relations, advanced from the records a committed write named.
  *
- * `emptyWorkspaceRecords(root, observations).load(db, pv)` reads everything in one read transaction; `advance(db,
+ * `emptyWorkspaceRecords(root, observations).load(db, pv, mark)` reads everything in one read transaction; `advance(db,
  * keys, pv)` reads only what the keys name and returns the next records beside these, which their readers keep reading
  * (publish `next` only once the rest of the frame succeeded). Bundles and reverse relations are persistent ordered
  * maps: an advance copies the edited paths, keeps a moved or deleted row's old owner, and the unchanged parts of every
@@ -23,9 +23,9 @@ import { DEFAULT_SCHEMA, fieldCatalog, fieldDefSchema, hasRequesterSeat, isSeatC
 import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
-import type { ChangeKey, ChangeLog, ChangeSeq } from '@alpacawork/db';
+import type { ChangeKey, ChangeLog, ChangeSeq, WriteMark } from '@alpacawork/db';
 import { RunStore, closedRequestIds, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
-import { controlSchemaFingerprint, readControlDatabase, recordSequence, serverWriter, shippedControlSchemaFingerprint, writeMark, writeMarkSource } from '@alpacawork/db';
+import { controlSchemaFingerprint, readControlDatabase, recordSequence, shippedControlSchemaFingerprint } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
@@ -424,6 +424,8 @@ export type DeltaDecision =
   | { readonly delta: true }
   | { readonly delta: false; readonly reason: DeltaFallbackReason };
 
+const EMPTY_MARK_SOURCE = Symbol('empty-write-mark');
+
 export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private tallies = new RecordsMap<true>();
   private tasks = new RecordsMap<HeldTaskRecords>();
@@ -447,8 +449,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private listedProjects: ReadonlySet<string> = new Set();
   private config!: { environment: Environment; settings: Settings };
   private resolvedChangeSeq = 0;
-  private readPointFacts: { readonly mark: number; readonly source: symbol | undefined; readonly shipped: boolean } =
-    { mark: 0, source: undefined, shipped: false };
+  private readPointFacts: { readonly mark: WriteMark; readonly shipped: boolean } =
+    { mark: { value: 0, source: EMPTY_MARK_SOURCE }, shipped: false };
   private c9Marks = new RecordsMap<true>();
   constructor(readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
   private fork(pv: ProjectionVersion): DatabaseWorkspaceRecords {
@@ -768,19 +770,16 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private readonly unassembled = new Set<TaskId>();
   // A related task may be read before its assembly. Consume that read when its turn comes.
   private readonly awaitingAssembly = new Map<TaskId, TaskBundle>();
-  load(db: DatabaseSync, pv: ProjectionVersion, mark?: number, source?: symbol): DatabaseWorkspaceRecords {
-    return readPoint(db, () => finishRecords(this.loadSteps(db, pv, undefined, mark, source)));
+  load(db: DatabaseSync, pv: ProjectionVersion, mark: WriteMark): DatabaseWorkspaceRecords {
+    return readPoint(db, () => finishRecords(this.loadSteps(db, pv, mark)));
   }
-  *loadSteps(db: DatabaseSync, pv: ProjectionVersion,
-    assemble?: (records: DatabaseWorkspaceRecords, id: TaskId) => void,
-    mark?: number, source?: symbol): RecordWork<DatabaseWorkspaceRecords> {
+  *loadSteps(db: DatabaseSync, pv: ProjectionVersion, mark: WriteMark,
+    assemble?: (records: DatabaseWorkspaceRecords, id: TaskId) => void): RecordWork<DatabaseWorkspaceRecords> {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
     next.useAssemblySnapshot(db);
     next.resolvedChangeSeq = recordSequence(db);
-    const markConn = serverWriter(this.root) ?? db;
     next.readPointFacts = {
-      mark: mark ?? writeMark(markConn),
-      source: source ?? writeMarkSource(markConn),
+      mark,
       shipped: controlSchemaFingerprint(db) === shippedControlSchemaFingerprint(),
     };
     next.config = next.configuration();
@@ -1281,8 +1280,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       fence: before || after || extraOwners.length ? 'targets' as const : 'all' as const };
   }
   /** Condition (a): true when a connection other than the snapshot's mark source committed to SQLite. */
-  hasOutsideWrite(mark: number, source?: symbol): boolean {
-    return mark !== this.readPointFacts.mark || (source !== undefined && source !== this.readPointFacts.source);
+  hasOutsideWrite(mark: WriteMark): boolean {
+    return mark.value !== this.readPointFacts.mark.value || mark.source !== this.readPointFacts.mark.source;
   }
   /**
    * Single Owner of the delta-vs-full decision at a SQLite read point.
@@ -1290,8 +1289,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
    * (b) the schema at the previous read point matched the shipped migrations, and
    * (c) no unseen `record_changes` row carries `op = 'X'` (fixed column changed).
    */
-  readsAsDelta(db: DatabaseSync, mark: number, source?: symbol): DeltaDecision {
-    if (this.hasOutsideWrite(mark, source)) return { delta: false, reason: 'outside-write' };
+  readsAsDelta(db: DatabaseSync, mark: WriteMark): DeltaDecision {
+    if (this.hasOutsideWrite(mark)) return { delta: false, reason: 'outside-write' };
     if (!this.readPointFacts.shipped) return { delta: false, reason: 'schema-not-shipped' };
     const fixed = db.prepare(
       "SELECT 1 FROM record_changes WHERE seq > ? AND op = 'X' LIMIT 1",

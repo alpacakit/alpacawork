@@ -1,6 +1,6 @@
 /** The real server publication owner, compared with independent full database reads after the shared replay writes. */
 import assert from 'node:assert/strict';
-import { ChangeLog, openServerWriter, type ChangeKey, type ControlStore } from '@alpacawork/db';
+import { ChangeLog, controlWriteMark, openServerWriter, type ChangeKey, type ControlStore } from '@alpacawork/db';
 import type { PublishedFrame } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { emptyWorkspaceRecords, type WorkspaceObservations } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -32,7 +32,7 @@ export async function publicationDriver(root: string, store: ControlStore, obser
   try { await owner.start(); } catch (error) { await owner.close(); closeWriter(); throw error; }
 
   function full(frame: PublishedFrame): PublishedFrame {
-    const records = store.read(db => emptyWorkspaceRecords(root, observations).load(db, frame.pv));
+    const records = store.read(db => emptyWorkspaceRecords(root, observations).load(db, frame.pv, controlWriteMark(root, db)));
     const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
     const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, personal().notices)]));
     return { ...frame, records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values),

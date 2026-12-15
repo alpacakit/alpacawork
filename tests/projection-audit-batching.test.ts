@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openControlDatabase, type ChangeSeq } from '@alpacawork/db';
+import { controlWriteMark, openControlDatabase, type ChangeSeq } from '@alpacawork/db';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -23,7 +23,7 @@ test('many closure references to one destination retain detection of both new an
   t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   t.mock.method(console, 'error', () => {});
   const pv = 1 as ProjectionVersion, seq = 0 as ChangeSeq;
-  const records = emptyWorkspaceRecords(root).load(db, pv), held = records.bundle('T2');
+  const records = emptyWorkspaceRecords(root).load(db, pv, controlWriteMark(root, db)), held = records.bundle('T2');
   const values = new Map([...records.taskIds()].map(id => [id, deriveTask(records, id)]));
   const facts = new Map([...values].map(([id, value]) => [id, aggregateFactsOf(records, id, value.row, null)]));
   const frame: PublishedFrame = { generation: 'synthetic-audit-batch', pv, applied: seq, records, derived: id => values.get(id), projectedSummary: projectedSummaryOf(values),
@@ -33,7 +33,7 @@ test('many closure references to one destination retain detection of both new an
   db.prepare("DELETE FROM returns WHERE id='fixture-return-2'").run();
   db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
     VALUES ('fixture-return-4','fixture-request-4','T2','succeeded',4,'2026-11-16T00:00:00.000Z')`).run();
-  const result = new ProjectionAudit().tick(db, frame, () => seq, { limit: 8 });
+  const result = new ProjectionAudit().tick(db, frame, () => seq, { limit: 8, mark: controlWriteMark(root, db) });
   assert.equal(result.skipped, false);
   assert.deepEqual(new Set(result.tasks), new Set(records.taskIds()));
   assert.ok(result.repairs.some(repair => repair.task === 'T3' && repair.kinds.has('records')), 'the deleted closure is detected at its Request');

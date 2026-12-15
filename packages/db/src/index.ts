@@ -13,7 +13,7 @@ export * from './change-scope.js';
 export * from './control-image.js';
 export {
   holdControlWriter, assertControlWriterAvailable, controlConnectionLease, assertControlQuiescent,
-  prepareControlConnection, recordSequence, serverWriter, acquireServerWriter, writeMark, writeMarkSource,
+  prepareControlConnection, recordSequence, serverWriter, controlWriteMark, type WriteMark,
 } from './control-writer.js';
 export * from './control-migrations.js';
 export * from './control-maintenance-schema.js';

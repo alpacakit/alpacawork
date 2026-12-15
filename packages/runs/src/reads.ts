@@ -457,17 +457,17 @@ function decisionRecords(db: DatabaseSync): RuntimeRunRecord[] {
 }
 
 /** The reads a write transaction may make; the store offers those it needs outside one at a read point of their own. */
-export function transactionReads(db: DatabaseSync, root: string) {
+export function transactionReads(connection: () => DatabaseSync, root: string) {
   return {
     get(id: RunId): RunRecord | null {
-      const row = runRow(db, id, TASK_RUN_SQL);
+      const row = runRow(connection(), id, TASK_RUN_SQL);
       return row ? parseRow(row) : null;
     },
     /** Only the named Task Runs; batch callers never decode unrelated records. */
     getMany(ids: readonly RunId[]): Map<RunId, RunRecord> {
       if (!ids.length) return new Map();
       const numbers = [...new Set(ids.map(id => runNumber(runIdSchema.parse(id))))];
-      const rows = storageOperation(() => db.prepare(`SELECT id, record FROM runs
+      const rows = storageOperation(() => connection().prepare(`SELECT id, record FROM runs
         WHERE id IN (SELECT value FROM json_each(?)) AND ${TASK_RUN_SQL}`).all(JSON.stringify(numbers)));
       return new Map(rows.map(row => { const run = parseRow(row); return [run.id, run]; }));
     },
@@ -475,27 +475,28 @@ export function transactionReads(db: DatabaseSync, root: string) {
     decidingMany(ids: readonly RunId[]): Map<RunId, RunRecord> {
       if (!ids.length) return new Map();
       const numbers = [...new Set(ids.map(id => runNumber(runIdSchema.parse(id))))];
-      const rows = storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs
+      const rows = storageOperation(() => connection().prepare(`SELECT id, task_id, record FROM runs
         WHERE id IN (SELECT value FROM json_each(?)) AND ${TASK_RUN_SQL}`).all(JSON.stringify(numbers)));
       return new Map(rows.map(decidingRecord(root)).map(run => [run.id, run]));
     },
     /** Any Run, the coordinator's too: for the execution layer only. */
     runtimeGet(id: RunId): RuntimeRunRecord | null {
-      const row = runRow(db, id);
+      const row = runRow(connection(), id);
       return row ? parseRuntimeRow(row) : null;
     },
     /** Read-only consumers share decoding with task decisions; execution reads still receive detached values. */
     runtimeDecidingGet(id: RunId): RuntimeRunRecord | null {
-      const row = runRow(db, id);
+      const row = runRow(connection(), id);
       return row ? decidingRuntimeRecord(root)(row) : null;
     },
     /** One project's Task Runs, or the whole workspace's. */
-    all(project?: string, taskIds?: readonly string[]): RunRecord[] { return taskRunRows(db, project, taskIds).map(parseRow); },
+    all(project?: string, taskIds?: readonly string[]): RunRecord[] { return taskRunRows(connection(), project, taskIds).map(parseRow); },
     /**
      * Return facts additionally need the referenced caller, resumed and joined-into Runs, even on another Task.
      * Historical references are facts of the selected Runs; project scope limits the seeds, never their references.
      */
     returnRuns(project?: string, taskIds?: readonly string[]): RunRecord[] {
+      const db = connection();
       const records = new Map<number, RunRecord>();
       // The references are in the records the read decodes anyway; the Runs they leave out are few, usually none.
       let rows = taskRunRows(db, project, taskIds);
@@ -517,30 +518,30 @@ export function transactionReads(db: DatabaseSync, root: string) {
     ownerRunsWithoutLogs(project: string, prefixes: readonly string[]): RunRecord[] {
       const [condition, parameters] = scoped(PROJECT_RUNS_SQL, project);
       const missing = prefixes.map(() => `NOT EXISTS (SELECT 1 FROM task_log l WHERE l.id = ? || 'R' || runs.id)`).join(' OR ');
-      return storageOperation(() => db.prepare(`SELECT id, task_id, record FROM runs
+      return storageOperation(() => connection().prepare(`SELECT id, task_id, record FROM runs
         WHERE ${TASK_RUN_SQL} AND ${condition} AND (${missing}) AND json_extract(record,'$.role') = 'owner'`)
         .all(...parameters, ...prefixes).sort((a, b) => Number(a.id) - Number(b.id)).map(decidingRecord(root)));
     },
     runsOfTask(taskId: string): RunRecord[] {
-      return storageOperation(() => db.prepare('SELECT id, record FROM runs WHERE task_id = ? ORDER BY id').all(taskId).map(parseRow));
+      return storageOperation(() => connection().prepare('SELECT id, record FROM runs WHERE task_id = ? ORDER BY id').all(taskId).map(parseRow));
     },
     /**
      * The unfinished Runs (`isUnfinished`) on these Tasks but `exceptRunId`, in Run-number order: the one read of a
      * subtree's unfinished Runs, which the finish conditions, archiving and the review's check read.
      */
     unfinishedIn(taskIds: readonly string[], exceptRunId?: RunId): RunId[] {
-      return storageOperation(() => db.prepare(`SELECT id FROM runs
+      return storageOperation(() => connection().prepare(`SELECT id FROM runs
         WHERE task_id IN (SELECT value FROM json_each(?)) AND state IN (${UNFINISHED_SQL}) AND id IS NOT ? ORDER BY id`)
         .all(JSON.stringify(taskIds), exceptRunId === undefined ? null : runNumber(runIdSchema.parse(exceptRunId)))
         .map(row => runIdOf(Number(row.id))));
     },
     /** A placement's conversation: its Runs except those whose Request was aborted. */
     conversationRuns(placementId: string): RunRecord[] {
-      return placementConversationRows(db, placementId).map(parseRow);
+      return placementConversationRows(connection(), placementId).map(parseRow);
     },
     /** Latest Run in a placement's conversation, optionally excluding one pending Request. */
     conversationHead(placementId: string, exceptRequestId?: string): RunRecord | null {
-      const row = conversationHeadRow(db, 'placement_id', placementId, exceptRequestId);
+      const row = conversationHeadRow(connection(), 'placement_id', placementId, exceptRequestId);
       return row ? parseRow(row) : null;
     },
     /**
@@ -548,21 +549,21 @@ export function transactionReads(db: DatabaseSync, root: string) {
      * as a snapshot's `uncertainInputs`, for one placement at the write's read point.
      */
     uncertain(placementId: string): ReadonlySet<RunId> {
-      return uncertainInputs(db, 'r.placement_id = ?', [placementId]).get(placementId) ?? new Set();
+      return uncertainInputs(connection(), 'r.placement_id = ?', [placementId]).get(placementId) ?? new Set();
     },
     /** Whether a Run's input is closed: the same read as a snapshot's `inputClosed`, for one Run at the write's read point. */
-    inputClosed(id: RunId): boolean { return inputClosedRuns(db, 'r.id = ?', [runNumber(id)]).has(id); },
+    inputClosed(id: RunId): boolean { return inputClosedRuns(connection(), 'r.id = ?', [runNumber(id)]).has(id); },
     /** Latest non-joined Run for admission into this coordinator conversation. */
     coordinatorHead(conversationId: string): CoordinatorRunRecord | null {
-      const row = conversationHeadRow(db, 'conversation_id', conversationId);
+      const row = conversationHeadRow(connection(), 'conversation_id', conversationId);
       return row ? parseCoordinatorRow(row) : null;
     },
     /** Complete relationship closure for slot and parent decisions. */
-    forSettle(): RuntimeRunRecord[] { return decisionRecords(db); },
+    forSettle(): RuntimeRunRecord[] { return decisionRecords(connection()); },
     /** Admission needs the caller ancestry and the caller's direct children, including completed children. */
     forAdmission(caller?: RunId): RunRecord[] {
       if (caller === undefined) return [];
-      return storageOperation(() => db.prepare(`WITH RECURSIVE ancestors(id) AS (
+      return storageOperation(() => connection().prepare(`WITH RECURSIVE ancestors(id) AS (
         SELECT id FROM runs WHERE id=?
         UNION SELECT p.id FROM ancestors a JOIN runs c ON c.id=a.id
           JOIN runs p ON p.id=${runNumberSql('c.caller_run')}
@@ -572,39 +573,39 @@ export function transactionReads(db: DatabaseSync, root: string) {
         WHERE ${TASK_RUN_SQL} ORDER BY r.id`).all(runNumber(caller), caller).map(parseRow));
     },
     getRequest(id: string): StoredRequest | null {
-      const read = requestReader(db, root);
+      const db = connection(), read = requestReader(db, root);
       const row = storageOperation(() => db.prepare(`${REQUEST_SELECT} WHERE q.id = ? AND ${TASK_REQUEST_SQL}`).get(id));
       return row ? read(row) : null;
     },
     /** Only the named Task Requests, carrying the same Run identity and decoding as getRequest. */
     getRequests(ids: readonly string[]): Map<string, StoredRequest> {
       if (!ids.length) return new Map();
-      const read = requestReader(db, root);
+      const db = connection(), read = requestReader(db, root);
       const rows = storageOperation(() => db.prepare(`${REQUEST_SELECT}
         WHERE q.id IN (SELECT value FROM json_each(?)) AND ${TASK_REQUEST_SQL}`).all(JSON.stringify([...new Set(ids)])));
       return new Map(rows.map(row => { const request = read(row); return [request.id, request]; }));
     },
-    requests(project?: string, taskIds?: readonly string[]): StoredRequest[] { return allRequests(db, root, project, taskIds); },
+    requests(project?: string, taskIds?: readonly string[]): StoredRequest[] { return allRequests(connection(), root, project, taskIds); },
     getPlacement(id: string): StoredPlacement | null {
-      const row = storageOperation(() => db.prepare('SELECT * FROM placements WHERE id = ?').get(id));
+      const row = storageOperation(() => connection().prepare('SELECT * FROM placements WHERE id = ?').get(id));
       return row ? parseStoredPlacement(row) : null;
     },
     responsiblePlacement(taskId: string): StoredPlacement | null {
-      const row = storageOperation(() => db.prepare(
+      const row = storageOperation(() => connection().prepare(
         'SELECT * FROM placements WHERE task_id = ? AND ended_at IS NULL AND responsible = 1').get(taskId));
       return row ? parseStoredPlacement(row) : null;
     },
     /** Fresh active responsible placements at the current transaction read point; never memoized. */
     responsiblePlacements(project?: string, taskIds?: readonly string[]): StoredPlacement[] {
       const [condition, parameters] = scoped(PROJECT_REQUESTS_SQL, project, taskIds);
-      return storageOperation(() => db.prepare(
+      return storageOperation(() => connection().prepare(
         `SELECT * FROM placements WHERE ended_at IS NULL AND responsible = 1 AND ${condition}`)
         .all(...parameters).map(parseStoredPlacement));
     },
     /** The returns to these Tasks and the ones closing a Request to them (allReturns). */
-    returns(project?: string, taskIds?: readonly string[]): StoredReturn[] { return allReturns(db, project, undefined, undefined, taskIds); },
-    getReturns(ids: readonly string[]): StoredReturn[] { return ids.length ? allReturns(db, undefined, ids) : []; },
-    getReturn(id: string): StoredReturn | null { return allReturns(db, undefined, id)[0] ?? null; },
+    returns(project?: string, taskIds?: readonly string[]): StoredReturn[] { return allReturns(connection(), project, undefined, undefined, taskIds); },
+    getReturns(ids: readonly string[]): StoredReturn[] { return ids.length ? allReturns(connection(), undefined, ids) : []; },
+    getReturn(id: string): StoredReturn | null { return allReturns(connection(), undefined, id)[0] ?? null; },
   };
 }
 export type TransactionReads = ReturnType<typeof transactionReads>;

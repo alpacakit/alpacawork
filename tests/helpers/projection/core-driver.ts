@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { ControlStore, holdControlWriter, type ChangeSeq } from '@alpacawork/db';
+import { ControlStore, controlWriteMark, holdControlWriter, type ChangeSeq } from '@alpacawork/db';
 import type { ProjectionVersion, RequiredPvDTO } from '@alpacawork/contract/control';
 import { affected, deriveTask, searchScopes } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { raiseRequiredPv, aggregateResources, type AggregateResources } from '@alpacawork/backend/test-dist/receiver/index-rows.js';
@@ -36,7 +36,7 @@ export async function coreDriver() {
     nestProject(store);
     publication = await publicationDriver(root, store, observations, state);
     let pv = 0;
-    const load = () => store.read(db => emptyWorkspaceRecords(root, observations).load(db, pv as ProjectionVersion));
+    const load = () => store.read(db => emptyWorkspaceRecords(root, observations).load(db, pv as ProjectionVersion, controlWriteMark(root, db)));
     let reader: DatabaseWorkspaceRecords = load();
     let cache = new Map([...reader.taskIds()].map(id => [id, deriveTask(reader, id)]));
     const facts = (source: RecordsReader, derived: ReadonlyMap<string, TaskDerived>) => new Map([...source.taskIds()].map(id => [id, {

@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import { changeFixture } from './helpers/change-fixture.ts';
 import assert from 'node:assert/strict';
 import {
-  ChangeLog, ControlStore, keepControlChanges, openServerWriter, recordSequence, serverWriter, touch, writeMark, type ChangeSeq,
+  ChangeLog, ControlStore, controlWriteMark, keepControlChanges, openServerWriter, recordSequence, serverWriter, touch, type ChangeSeq,
 } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { DatabaseSync } from 'node:sqlite';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
+import { retryBusy } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 
 test('prepared reads keep caller configuration and active iterators private', t => {
   const { root, after } = changeFixture(t), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
@@ -178,7 +179,7 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
   after(closeWriter);
   const writer = serverWriter(root);
   assert.ok(writer, 'server writer must be registered for the workspace root');
-  const markStart = writeMark(writer);
+  const markStart = controlWriteMark(root, writer);
 
   const stop = log.register('projection', 0 as ChangeSeq); after(stop);
   const store = new ControlStore(root); after(() => store.close());
@@ -204,7 +205,7 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
   runs.write(() => {
     assert.equal(runs.connection, writer);
   });
-  assert.equal(writeMark(writer), markStart, 'writes through S must not advance S data_version');
+  assert.deepEqual(controlWriteMark(root, writer), markStart, 'writes through S must not advance S data_version');
 
   const initial = log.read('projection');
   assert.equal(initial.kind, 'changes');
@@ -226,9 +227,10 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
     db.prepare("INSERT INTO agents(id,created_at) VALUES ('non-ledger-agent','2026-11-16T00:00:00.000Z')").run();
   });
   assert.equal(log.latest, seqBeforeNonLedger);
-  assert.equal(writeMark(writer), markStart);
+  assert.deepEqual(controlWriteMark(root, writer), markStart);
 
-  // 3. Overlapping write outside operationConnection while an async transaction holds S fails with control_store_busy_or_closed.
+  // 3. Overlapping write while an async transaction holds S fails as `busy` (`database_busy`) across all stores,
+  //    and `retryBusy` succeeds once the async transaction releases S.
   const other = new ControlStore(root); after(() => other.close());
   let entered!: () => void;
   let release!: () => void;
@@ -241,12 +243,29 @@ test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes 
     return { status: 200, body: 'ok' };
   });
   await enteredPromise;
+  const isDatabaseBusy = (error: unknown) =>
+    (error as { code?: string; reason?: { kind?: string } })?.code === 'busy'
+    && (error as { reason?: { kind?: string } })?.reason?.kind === 'database_busy';
   assert.throws(() => other.write(db => {
     db.prepare("UPDATE tasks SET title='Overlap' WHERE external_id='P1'").run();
-  }), (error: unknown) => (error as { reason?: { kind?: string } })?.reason?.kind === 'control_store_busy_or_closed');
-  release();
+  }), isDatabaseBusy);
+  assert.throws(() => runs.write(() => {}), isDatabaseBusy);
+  assert.throws(() => placements.createAgent(), isDatabaseBusy);
+
+  // retryBusy retries after the initial `busy` error and succeeds as soon as S is released.
+  let attempts = 0;
+  const retried = retryBusy(() => {
+    attempts++;
+    if (attempts === 1) setTimeout(() => release(), 10);
+    return runs.write(() => {
+      assert.equal(runs.connection, writer);
+      return 'recovered';
+    });
+  });
+  assert.equal(await retried, 'recovered');
+  assert.ok(attempts >= 2, `expected retryBusy to retry after busy conflict, got ${attempts} attempt(s)`);
   await pending;
-  assert.equal(writeMark(writer), markStart);
+  assert.deepEqual(controlWriteMark(root, writer), markStart);
 });
 
 test('recordSequence returns 0 without throwing when sqlite_sequence is missing, non-numeric, negative, or unsafe', () => {

@@ -320,7 +320,7 @@ export class StopDeliveryOwner {
 /** Select and decode this workspace's durable execution-contract users at one SQLite read point. */
 export function executionReferences(store: Pick<RunStore, 'connection' | 'root'>) {
   return inTransaction({ root: store.root, db: store.connection, borrowed: true, savepoint: 'execution',
-    exec: sql => store.connection.exec(sql),
+    exec: (db, sql) => db.exec(sql),
     notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Execution reference reads must be synchronous', undefined,
       { reason: { kind: 'control_transaction_callback_must_synchronous' } }),
   }, 'BEGIN', () => {

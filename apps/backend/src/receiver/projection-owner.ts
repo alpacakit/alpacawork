@@ -3,7 +3,7 @@ import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
-import { controlSchemaDifference, ControlStore, serverWriter, writeMark, writeMarkSource, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
+import { controlSchemaDifference, ControlStore, controlWriteMark, serverWriter, type ChangeKey, type ChangeLog, type ChangeSeq, type WriteMark } from '@alpacawork/db';
 import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { recordVersionOf, runPresentationParts } from './projection-contract.js';
@@ -41,6 +41,8 @@ export interface ProjectionOptions {
   timing?(facts: Record<string, unknown>): void;
   fault?(error: unknown): void;
   run?(work: () => Promise<void>): Promise<void>;
+  /** Serialize watch-table resets on the server's control write lane so they wait behind in-flight writes. */
+  write?<T>(work: () => Promise<T> | T): Promise<T>;
   derive?: typeof deriveTask;
   history?: ProjectedHistory;
   accepting?(): boolean;
@@ -167,6 +169,12 @@ export class ProjectionOwner {
   private auditAbort?: AbortController;
   private auditing?: Promise<unknown>;
   private readonly assemblyReader: ControlStore;
+  // Single Owner of the record_changes watch table's generation and prune cursor:
+  // a reset invalidates pruning until a frame assembled from that generation publishes.
+  private watchGeneration = 0;
+  private publishedWatchGeneration = 0;
+  private lastPrunedGeneration = 0;
+  private lastPrunedSeq = 0;
   constructor(private readonly options: ProjectionOptions) {
     this.history = options.history ?? new ProjectedHistory();
     this.reader = new ControlStore(options.root, { busyTimeoutMs: 0 }, true);
@@ -180,6 +188,24 @@ export class ProjectionOwner {
   }
   get rev(): number { return this.frame?.rev ?? 0; }
   get resolvedRecordChangeSeq(): number { return this.frame?.records.resolvedSeq() ?? 0; }
+  /** Delete `record_changes` rows already resolved by the published frame of the current watch generation. */
+  pruneRecordChanges(): number {
+    if (this.closed || this.auditing || this.options.readOnly?.() || !serverWriter(this.options.root)) return 0;
+    const generation = this.watchGeneration;
+    if (generation === 0 || this.publishedWatchGeneration !== generation) return 0;
+    const through = this.resolvedRecordChangeSeq;
+    if (through <= 0 || (this.lastPrunedGeneration === generation && through === this.lastPrunedSeq)) return 0;
+    const control = new ControlStore(this.options.root);
+    try {
+      const deleted = control.write(db =>
+        Number(db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(through).changes));
+      this.lastPrunedGeneration = generation;
+      this.lastPrunedSeq = through;
+      return deleted;
+    } finally {
+      control.close();
+    }
+  }
   get generation(): string { return this.options.generation; }
   notices(id: string): Map<string, HeldNotice> { return this.frame?.notices.get(id) ?? new Map(); }
   private forRead(frame: HeldFrame): PublishedFrame {
@@ -316,41 +342,95 @@ export class ProjectionOwner {
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
       { upsert: [], remove: [] }); } catch (error) { this.options.fault?.(error); }
   }
-  private readMark(): { readonly value: number; readonly source: symbol } {
-    const conn = serverWriter(this.options.root) ?? this.assemblyReader.connection;
-    return { value: writeMark(conn), source: writeMarkSource(conn) };
-  }
-  private resetWatch(): void {
-    const store = new ControlStore(this.options.root);
-    try { store.write(db => resetRecordWatch(db)); }
-    finally { store.close(); }
+  private async resetWatch(): Promise<{ readonly mark: WriteMark; readonly generation: number }> {
+    const run = () => {
+      const store = new ControlStore(this.options.root);
+      try {
+        const mark = store.write(db => {
+          resetRecordWatch(db);
+          // Read the write mark while still holding S's write lock so any external commit right after
+          // COMMIT advances S's data_version and is caught on the next catch-up or audit.
+          return controlWriteMark(this.options.root, db);
+        });
+        // Invalidate prior prune state synchronously on commit, before any queued write or prune runs.
+        this.watchGeneration += 1;
+        this.lastPrunedGeneration = 0;
+        this.lastPrunedSeq = 0;
+        return { mark, generation: this.watchGeneration };
+      } finally {
+        store.close();
+      }
+    };
+    return this.options.write ? this.options.write(run) : run();
   }
   private async build(force: boolean, retain?: ReadonlySet<string>): Promise<void> {
     const started = performance.now(), before = this.frame;
-    let personal: PersonalProjection, boundary: ChangeSeq;
-    do { boundary = this.options.log.latest; personal = await this.options.personal(); }
-    while (!this.closed && boundary !== this.options.log.latest);
-    if (this.closed) return;
-    // Read `data_version` before establishing the SQLite read point, and reset the watch on S before a full rebuild.
-    const now = Date.now();
-    let mark = this.readMark();
-    const range = this.options.log.read('projection');
-    const outsideWrite = Boolean(before && before.records.hasOutsideWrite(mark.value, mark.source));
-    const hasRetry = [...this.taskFailures.values()].some(failure => failure.at <= now);
-    if (!force && before && range.kind !== 'overflow' && !outsideWrite && !this.pendingWork(now) && !this.needsResident(retain) && !hasRetry) {
-      return;
+    const readOnly = this.options.readOnly?.() === true;
+    const readPersonal = async () => {
+      let personal: PersonalProjection, boundary: ChangeSeq;
+      do { boundary = this.options.log.latest; personal = await this.options.personal(); }
+      while (!this.closed && boundary !== this.options.log.latest);
+      return personal;
+    };
+    const evaluatePlan = () => {
+      const now = Date.now();
+      const mark = controlWriteMark(this.options.root, this.assemblyReader.connection);
+      const range = this.options.log.read('projection');
+      const outsideWrite = Boolean(before && before.records.hasOutsideWrite(mark));
+      const watchUnpublished = this.watchGeneration !== this.publishedWatchGeneration;
+      const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= now).map(([id]) => id));
+      if (!force && before && range.kind !== 'overflow' && !outsideWrite && !watchUnpublished && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) {
+        return { kind: 'noop' as const };
+      }
+      const readOnlyUnchanged = readOnly && !serverWriter(this.options.root)
+        && !force && Boolean(before) && range.kind !== 'overflow' && !outsideWrite && !watchUnpublished;
+      const deltaCheck: DeltaDecision | undefined = !force && before && range.kind !== 'overflow' && !readOnlyUnchanged && !watchUnpublished
+        ? before.records.readsAsDelta(this.assemblyReader.connection, mark)
+        : undefined;
+      const full = force || !before || range.kind === 'overflow' || watchUnpublished || Boolean(deltaCheck && !deltaCheck.delta);
+      return { kind: 'run' as const, mark, range, retrying, readOnlyUnchanged, deltaCheck, full };
+    };
+
+    let plan = evaluatePlan();
+    if (plan.kind === 'noop') return;
+
+    let personal: PersonalProjection;
+    let mark = plan.mark;
+    let range = plan.range;
+    let assemblyGeneration = this.publishedWatchGeneration;
+    if (plan.full) {
+      if (!readOnly && serverWriter(this.options.root)) {
+        const reset = await this.resetWatch();
+        if (this.closed) return;
+        mark = reset.mark;
+        assemblyGeneration = reset.generation;
+      }
+      personal = await readPersonal();
+      if (this.closed) return;
+      range = this.options.log.read('projection');
+    } else {
+      personal = await readPersonal();
+      if (this.closed) return;
+      // Re-check delta preconditions synchronously after awaiting personal() so no await sits before SQLite BEGIN.
+      plan = evaluatePlan();
+      if (plan.kind === 'noop') return;
+      mark = plan.mark;
+      range = plan.range;
+      if (plan.full && !readOnly && serverWriter(this.options.root)) {
+        const reset = await this.resetWatch();
+        if (this.closed) return;
+        mark = reset.mark;
+        assemblyGeneration = reset.generation;
+        if (this.options.log.latest !== range.through) {
+          personal = await readPersonal();
+          if (this.closed) return;
+        }
+        range = this.options.log.read('projection');
+      }
     }
-    const deltaCheck = !force && before && range.kind !== 'overflow'
-      ? before.records.readsAsDelta(this.assemblyReader.connection, mark.value, mark.source)
-      : undefined;
-    const full = force || !before || range.kind === 'overflow' || !deltaCheck!.delta;
-    if (full && !this.options.readOnly?.() && serverWriter(this.options.root)) {
-      this.resetWatch();
-      mark = this.readMark();
-    }
-    // No yield between capturing the journal range / mark and establishing the SQLite snapshot.
+    // No yield between capturing the journal range and establishing the SQLite snapshot.
     const outcome = await this.assemblyReader.readAsync(() =>
-      this.assemble(full, before, personal, started, retain, range, mark, deltaCheck));
+      this.assemble(plan.full, before, personal, started, retain, range, mark, plan.deltaCheck, plan.retrying, plan.readOnlyUnchanged, assemblyGeneration));
     if (outcome.kind === 'publish') outcome.publish();
   }
   private async assemble(
@@ -360,18 +440,19 @@ export class ProjectionOwner {
     started: number,
     retain: ReadonlySet<string> | undefined,
     range: ReturnType<ChangeLog['read']>,
-    markSnapshot: { readonly value: number; readonly source: symbol },
+    markSnapshot: WriteMark,
     deltaCheck: DeltaDecision | undefined,
+    retrying: ReadonlySet<string>,
+    readOnlyUnchanged: boolean,
+    assemblyGeneration: number,
   ): Promise<{ readonly kind: 'noop' } | { readonly kind: 'publish'; readonly publish: () => void }> {
     const now = Date.now();
     const through = range.through, marksDay = this.marksCalendar(now);
     const marksDayChanged = before?.marksDay !== marksDay;
     const keys = range.kind === 'changes' ? [...new Map(range.batches.flatMap(batch => batch.keys).map(key => [JSON.stringify(key), key])).values()] : [];
     const repairing = new Map(this.repairs);
-    const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= now).map(([id]) => id));
     const db = this.assemblyReader.connection;
     db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
-    if (!full && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) return { kind: 'noop' };
     if (deltaCheck && !deltaCheck.delta) {
       console.error('Projection rebuilt because delta preconditions were not met', {
         reason: deltaCheck.reason,
@@ -383,9 +464,10 @@ export class ProjectionOwner {
     const changeKeys = [...keys, ...reloadKeys.values()];
     const reloadTasks = new Set([...repairing].filter(([, kinds]) => kinds.has('records')).map(([id]) => id));
     for (const id of retain ?? []) if (before?.records.isFrozen(id)) reloadTasks.add(id);
+    const recordOptions = { includeRecordChanges: !readOnlyUnchanged, clearC9Marks: before?.clearedC9Marks };
     const change = full ? undefined : await finishRecordsAsync(reloadTasks.size || reloadKeys.size
-      ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys, { clearC9Marks: before!.clearedC9Marks })
-      : before!.records.advanceSteps(db, changeKeys, pv, [], { clearC9Marks: before!.clearedC9Marks }));
+      ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys, recordOptions)
+      : before!.records.advanceSteps(db, changeKeys, pv, [], recordOptions));
     const reused = !full && change!.keys.length > 0 && change!.keys.every(key => key.kind === 'config')
       && !repairing.size && !retrying.size && !reloadTasks.size
       ? new Set<string>() : undefined;
@@ -486,12 +568,12 @@ export class ProjectionOwner {
     let slice = performance.now();
     let records: DatabaseWorkspaceRecords;
     if (full) {
-      const work = emptyWorkspaceRecords(this.options.root, this.options.observations).loadSteps(db, pv,
+      const work = emptyWorkspaceRecords(this.options.root, this.options.observations).loadSteps(db, pv, markSnapshot,
         (records, id) => {
           if (before && !runRecordsAvailable(records)) return;
           const value = deriveAt(records, id);
           if (!failed.has(id)) derived.set(id, keepSuccess(records, id, value));
-        }, markSnapshot.value, markSnapshot.source);
+        });
       records = await finishRecordsAsync(work);
     } else {
       records = change!.next;
@@ -659,6 +741,7 @@ export class ProjectionOwner {
       const patch = this.patcher.patch(source);
       next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
       this.frame = next;
+      this.publishedWatchGeneration = assemblyGeneration;
       this.history.published(readFrame);
       this.globalFailure = undefined;
       this.outsideChanges = false;
@@ -680,7 +763,7 @@ export class ProjectionOwner {
     if (this.closed || this.paused || this.running || this.auditing || this.taskFailures.size || this.globalFailure || !frame || !runRecordsAvailable(frame.records) || frame.applied !== this.options.log.latest) return;
     const abort = new AbortController(); this.auditAbort = abort;
     const auditing = this.auditor.tickAsync(this.options.root, frame, () => this.options.log.latest,
-      { limit, timing: this.options.timing, signal: abort.signal, mark: this.readMark() });
+      { limit, timing: this.options.timing, signal: abort.signal, mark: controlWriteMark(this.options.root, this.assemblyReader.connection) });
     this.auditing = auditing;
     let result;
     try { result = await auditing; }

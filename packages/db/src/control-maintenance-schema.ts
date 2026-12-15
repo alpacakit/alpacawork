@@ -7,23 +7,73 @@ import { databaseMigrationHistory, migrateDatabase } from './migrate.js';
 
 type NormalizedSchemaRow = readonly [type: string, name: string, table: string, sql: string];
 
-function controlSchemaRows(db: DatabaseSync): NormalizedSchemaRow[] {
-  return db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name, type").all()
+/** Normalize SQL whitespace and delimiter spacing outside string literals, quoted identifiers, and comments. */
+function normalizeSchemaSql(sql: string): string {
+  const out: string[] = [];
+  let i = 0, plainStart = 0;
+  const flushPlain = (end: number) => {
+    if (end <= plainStart) return;
+    out.push(sql.slice(plainStart, end).replace(/\s+/g, ' ').replace(/\s*([(),])\s*/g, '$1'));
+  };
+  while (i < sql.length) {
+    const ch = sql[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      flushPlain(i);
+      const start = i++;
+      while (i < sql.length) {
+        if (sql[i] === ch) {
+          if (sql[i + 1] === ch) { i += 2; continue; }
+          i++;
+          break;
+        }
+        i++;
+      }
+      out.push(sql.slice(start, i));
+      plainStart = i;
+      continue;
+    }
+    if (ch === '[') {
+      flushPlain(i);
+      const start = i++;
+      while (i < sql.length && sql[i] !== ']') i++;
+      if (i < sql.length) i++;
+      out.push(sql.slice(start, i));
+      plainStart = i;
+      continue;
+    }
+    if (ch === '-' && sql[i + 1] === '-') {
+      flushPlain(i);
+      const start = i;
+      i += 2;
+      while (i < sql.length && sql[i] !== '\n') i++;
+      out.push(sql.slice(start, i));
+      plainStart = i;
+      continue;
+    }
+    if (ch === '/' && sql[i + 1] === '*') {
+      flushPlain(i);
+      const start = i;
+      i += 2;
+      while (i < sql.length && !(sql[i] === '*' && sql[i + 1] === '/')) i++;
+      if (i < sql.length) i += 2;
+      out.push(sql.slice(start, i));
+      plainStart = i;
+      continue;
+    }
+    i++;
+  }
+  flushPlain(sql.length);
+  return out.join('').trim();
+}
+
+function normalizedControlSchemaRows(db: DatabaseSync): NormalizedSchemaRow[] {
+  return db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name, type").all()
     .map(row => [
       String(row.type),
       String(row.name),
       String(row.tbl_name),
-      String(row.sql).replace(/\s+/g, ' ').trim(),
+      normalizeSchemaSql(String(row.sql ?? '')),
     ] as const);
-}
-
-function normalizedControlSchemaRows(db: DatabaseSync): NormalizedSchemaRow[] {
-  return controlSchemaRows(db).map(([type, name, table, sql]) => [
-    type,
-    name,
-    table,
-    sql.replace(/\s*([(),])\s*/g, '$1'),
-  ] as const);
 }
 
 const fingerprintOfRows = (rows: readonly NormalizedSchemaRow[]): string =>

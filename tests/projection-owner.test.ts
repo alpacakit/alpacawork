@@ -8,7 +8,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { Session } from 'node:inspector/promises';
 import { constants, DatabaseSync } from 'node:sqlite';
 import {
-  ChangeLog, ControlStore, controlDatabasePath, controlSchemaFingerprint, keepControlChanges, openControlDatabase,
+  ChangeLog, ControlStore, controlDatabasePath, controlSchemaFingerprint, controlWriteMark, keepControlChanges, openControlDatabase,
   openServerWriter, prepareControlConnection, serverWriter, shippedControlSchemaFingerprint, touch, type ChangeKey, type ChangeSeq,
 } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
@@ -236,14 +236,14 @@ test('a renamed deliverable changes every checklist that inspected its version i
       assert.throws(() => checklist(old.records), FrozenRecordsMoved);
       assert.equal(frame.requiredPv.view[reviewer.id], frame.pv);
       assert.ok(frame.requiredPv.view[reviewer.id]! > old.requiredPv.view[reviewer.id]!);
-      const full = emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv);
+      const full = emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv, controlWriteMark(flow.root, reader.connection));
       assert.deepEqual(checklist(frame.records), checklist(full));
     }
 
     await write({ kind: 'drop', id: versions[1]!, reason: 'Withdrawn' });
     frame = await owner.read(journal.log.latest);
     assert.deepEqual(names(checklist(frame.records)), expected, 'a dropped deliverable keeps its reviewed version and name');
-    assert.deepEqual(checklist(frame.records), checklist(emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv)));
+    assert.deepEqual(checklist(frame.records), checklist(emptyWorkspaceRecords(flow.root).load(reader.connection, frame.pv, controlWriteMark(flow.root, reader.connection))));
   } finally {
     await owner.close();
     reader.close();
@@ -1804,5 +1804,314 @@ test('ordinary product write flows (task, state, placement, request, run, delive
     store.close();
     journal.close();
     closeWriter();
+  }
+});
+
+test('watch reset invalidates pruning across assembly and assembly failure so undeclared S writes survive into the next delta', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-reset-prune-')));
+  const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'reset-prune' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
+  const closeWriter = openServerWriter(root);
+  const store = new ControlStore(root);
+  const origError = console.error;
+  console.error = () => {};
+  const t1 = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
+  let failPostResetPersonal = false;
+  let injectDuringAssembly = false;
+  let prunedDuringAssembly: number | undefined;
+  let rowsAfterPruneDuringAssembly: number | undefined;
+  const timings: Record<string, unknown>[] = [];
+  const owner = new ProjectionOwner({
+    root, generation: 'reset-prune', log,
+    personal: async () => {
+      // Runs right after resetWatch() committed and before assemblyReader opens its snapshot.
+      if (failPostResetPersonal) {
+        failPostResetPersonal = false;
+        throw new Error('Synthetic post-reset assembly failure');
+      }
+      return { person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } };
+    },
+    derive: (records, id) => {
+      if (injectDuringAssembly && id === t1.external_id) {
+        injectDuringAssembly = false;
+        // S writes an undeclared change (no touch) to the freshly reset watch table (seq = 1) while the old frame
+        // still has resolvedRecordChangeSeq >= 1. Pruning must refuse until the new generation publishes.
+        store.write(db => {
+          db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Undeclared during rebuild', t1.id);
+        });
+        prunedDuringAssembly = owner.pruneRecordChanges();
+        rowsAfterPruneDuringAssembly = Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n);
+      }
+      return deriveTask(records, id);
+    },
+    locations: () => ({}), published: () => {},
+    timing: facts => { timings.push(facts); },
+  });
+  try {
+    await owner.start();
+    // Advance resolvedRecordChangeSeq to 1 on the published frame.
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Initial S write', t1.id);
+    });
+    await owner.read(log.latest);
+    assert.equal(owner.resolvedRecordChangeSeq, 1);
+
+    // 1. Trigger a full rebuild via external write and fail assembly right after resetWatch().
+    rawControlWrite(root, db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside before fail', t1.id);
+    }, { foreignKeys: true, trustedSchema: false });
+    failPostResetPersonal = true;
+    await assert.rejects(() => owner.catchUp(), /Synthetic post-reset assembly failure/);
+    // Assembly failed after resetWatch(): an S write produces seq = 1, and pruneRecordChanges() must NOT delete it.
+    store.write(db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Undeclared after failed rebuild', t1.id);
+    });
+    assert.equal(owner.resolvedRecordChangeSeq, 1, 'old published frame still holds seq=1');
+    assert.equal(owner.pruneRecordChanges(), 0, 'pruning must remain blocked after a failed rebuild');
+    assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 1,
+      'record_changes row must survive pruning while rebuild is unpublished');
+
+    // 2. Next rebuild succeeds, while an undeclared S write + pruneRecordChanges() interleave inside assemble().
+    timings.length = 0;
+    injectDuringAssembly = true;
+    await owner.catchUp(true);
+    assert.equal(prunedDuringAssembly, 0, 'pruning during active rebuild must be blocked');
+    assert.equal(rowsAfterPruneDuringAssembly, 1, 'record_changes row written during rebuild must not be pruned');
+    assert.equal(owner.current!.records.summary(t1.external_id)?.title, 'Undeclared after failed rebuild',
+      'rebuild snapshot predates the S write injected during assembly');
+
+    // 3. The following delta catch-up picks up the preserved undeclared S write from record_changes.
+    timings.length = 0;
+    await owner.catchUp();
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false],
+      'recovery of the preserved undeclared S write must run in delta mode');
+    assert.equal(owner.current!.records.summary(t1.external_id)?.title, 'Undeclared during rebuild');
+    assert.equal(owner.pruneRecordChanges(), 1, 'pruning succeeds once the new generation frame is published');
+    assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 0);
+  } finally {
+    console.error = origError;
+    await owner.close();
+    journal.close();
+    store.close();
+    closeWriter();
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
+
+test('an external write committed right after resetWatch() is detected on the next turn instead of marked clean', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-reset-mark-')));
+  const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'reset-mark' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
+  const closeWriter = openServerWriter(root);
+  const store = new ControlStore(root);
+  const origError = console.error;
+  console.error = () => {};
+  const t1 = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
+  let injectAfterReset = false;
+  const timings: Record<string, unknown>[] = [];
+  const owner = new ProjectionOwner({
+    root, generation: 'reset-mark', log,
+    personal: async () => {
+      // Runs right after resetWatch() releases S's write lock and before assemblyReader opens its read snapshot.
+      if (injectAfterReset) {
+        injectAfterReset = false;
+        rawControlWrite(root, db => {
+          db.exec("INSERT INTO record_changes(tbl, op, old_pk, new_pk) VALUES ('tasks','U','T2','T2')");
+          db.exec("UPDATE sqlite_sequence SET seq = 9223372036854775807 WHERE name = 'record_changes'");
+        }, { foreignKeys: true, trustedSchema: false });
+      }
+      return { person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } };
+    },
+    locations: () => ({}), published: () => {},
+    timing: facts => { timings.push(facts); },
+  });
+  try {
+    await owner.start();
+    // Trigger a rebuild via an outside edit; inject sqlite_sequence saturation right after resetWatch() commits.
+    rawControlWrite(root, db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Trigger reset', t1.id);
+    }, { foreignKeys: true, trustedSchema: false });
+    injectAfterReset = true;
+    await owner.catchUp();
+
+    // Because resetWatch() captured the write mark inside S's write lock before the external commit,
+    // the next audit/catch-up detects the outside write and repairs sqlite_sequence with another full rebuild.
+    timings.length = 0;
+    await owner.catchUp();
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true],
+      'external write right after resetWatch() must trigger a full rebuild on the next turn');
+
+    // Ordinary S writes now succeed (not SQLITE_FULL) and stay in delta mode.
+    timings.length = 0;
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Healthy after repair', t1.id);
+    });
+    await owner.read(log.latest);
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false]);
+    assert.equal(owner.current!.records.summary(t1.external_id)?.title, 'Healthy after repair');
+  } finally {
+    console.error = origError;
+    await owner.close();
+    journal.close();
+    store.close();
+    closeWriter();
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
+
+test('full rebuild triggered during an in-flight async write waits on the write lane instead of failing', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-ordered-reset-')));
+  const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'ordered-reset' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
+  const closeWriter = openServerWriter(root);
+  const store = new ControlStore(root);
+  const origError = console.error;
+  console.error = () => {};
+  const t1 = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
+  let tail: Promise<void> = Promise.resolve();
+  const ordered = <T>(work: () => Promise<T> | T): Promise<T> => {
+    const previous = tail;
+    let release!: () => void;
+    tail = new Promise<void>(resolve => { release = resolve; });
+    return previous.then(() => work()).finally(release);
+  };
+  const faults: unknown[] = [];
+  const timings: Record<string, unknown>[] = [];
+  const owner = new ProjectionOwner({
+    root, generation: 'ordered-reset', log,
+    write: work => ordered(work),
+    personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
+    locations: () => ({}), published: () => {},
+    fault: error => { faults.push(error); },
+    timing: facts => { timings.push(facts); },
+  });
+  try {
+    await owner.start();
+    // Perform an external edit first so the next catch-up must reset the watch on S.
+    rawControlWrite(root, db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside before async write', t1.id);
+    }, { foreignKeys: true, trustedSchema: false });
+
+    let entered!: () => void;
+    let releaseWrite!: () => void;
+    const enteredPromise = new Promise<void>(resolve => { entered = resolve; });
+    const releasePromise = new Promise<void>(resolve => { releaseWrite = resolve; });
+    const inFlight = ordered(() => store.writeOperationAsync(
+      { opId: 'ordered-reset-inflight', operation: 'test', fingerprint: 'ordered' },
+      async () => {
+        entered();
+        await releasePromise;
+        return { status: 200, body: 'ok' };
+      },
+    ));
+    await enteredPromise;
+
+    timings.length = 0;
+    let rebuildDone = false;
+    const rebuild = owner.catchUp().finally(() => { rebuildDone = true; });
+    await turn();
+    await turn();
+    assert.equal(rebuildDone, false, 'watch reset must wait behind the in-flight async write in the ordered lane');
+    assert.deepEqual(faults, [], 'waiting in the write lane must not emit a busy fault');
+
+    releaseWrite();
+    await Promise.all([inFlight, rebuild]);
+    assert.deepEqual(faults, [], 'rebuild must succeed without publishing a failure');
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true]);
+    assert.equal(owner.current!.meta.errors.length, 0);
+    assert.equal(owner.current!.meta.staleIds.length, 0);
+    assert.equal(owner.current!.records.summary(t1.external_id)?.title, 'Outside before async write');
+
+    timings.length = 0;
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Delta after ordered reset', t1.id);
+    });
+    await owner.read(log.latest);
+    assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [false]);
+  } finally {
+    console.error = origError;
+    await owner.close();
+    journal.close();
+    store.close();
+    closeWriter();
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
+
+test('readOnly mode with broken watch reuses loaded business records on screen metadata updates without extra full rebuilds', async t => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-readonly-meta-')));
+  const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'readonly-meta' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const origError = console.error;
+  console.error = () => {};
+  let closeWriter: (() => void) | undefined;
+  try {
+    // Break the watch before starting read-only ProjectionOwner.
+    rawControlWrite(root, db => {
+      db.exec('DROP TRIGGER record_changes_tasks_u');
+      db.exec('DROP TABLE record_changes');
+    }, { foreignKeys: true, trustedSchema: false });
+
+    const log = new ChangeLog(100);
+    const journal = keepControlChanges(root, log);
+    let readOnlyMode = true;
+    let presenceState: 'active' | 'away' = 'active';
+    const timings: Record<string, unknown>[] = [];
+    const owner = new ProjectionOwner({
+      root, generation: 'readonly-meta', log,
+      personal: async () => ({ person: null, presence: { state: presenceState, until: null }, host: null, coordinatorWork: null }),
+      locations: () => ({}), published: () => {},
+      timing: facts => { timings.push(facts); },
+      readOnly: () => readOnlyMode,
+    });
+    try {
+      await owner.start();
+      assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true]);
+
+      // Send 2 screen metadata/presence updates while readOnly with unchanged DB: 0 extra full rebuilds.
+      presenceState = 'away';
+      log.append([{ kind: 'person', id: 'presence' }]);
+      await owner.read(log.latest);
+      assert.deepEqual(owner.current!.meta.presence, { state: 'away', until: null });
+
+      presenceState = 'active';
+      log.append([{ kind: 'person', id: 'presence' }]);
+      await owner.read(log.latest);
+      assert.deepEqual(owner.current!.meta.presence, { state: 'active', until: null });
+
+      const catchUps = timings.filter(e => e.step === 'catchUp');
+      assert.deepEqual(catchUps.map(e => e.full), [true, false, false],
+        'metadata updates in unchanged readOnly mode must not trigger additional full rebuilds');
+
+      // Switching the same owner to writable with S triggers 1 full rebuild via mark source change and restores delta mode.
+      closeWriter = openServerWriter(root);
+      readOnlyMode = false;
+      timings.length = 0;
+      log.append([{ kind: 'person', id: 'migration-verify' }]);
+      await owner.read(log.latest);
+      assert.deepEqual(timings.filter(e => e.step === 'catchUp').map(e => e.full), [true]);
+      assert.equal(controlSchemaFingerprint(serverWriter(root)!), shippedControlSchemaFingerprint());
+    } finally {
+      await owner.close();
+      journal.close();
+      closeWriter?.();
+    }
+  } finally {
+    console.error = origError;
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
   }
 });

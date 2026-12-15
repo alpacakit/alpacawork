@@ -7,7 +7,7 @@ import { runFolder } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, openServerWriter, type ChangeKey } from '@alpacawork/db';
+import { ChangeLog, ControlStore, controlDatabasePath, controlWriteMark, keepControlChanges, openControlDatabase, openServerWriter, type ChangeKey } from '@alpacawork/db';
 import { productWrite } from './helpers/product-write.ts';
 import { constants, DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
@@ -43,7 +43,7 @@ function fixture(t: TestContext) {
   const root = copyWorkspace(original.root, join(area, 'working')).root;
   const db = openControlDatabase(root, { busyTimeoutMs: 1000 });
   t.after(() => { db.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
-  const load = () => emptyWorkspaceRecords(root).load(db, pv(1));
+  const load = () => emptyWorkspaceRecords(root).load(db, pv(1), controlWriteMark(root, db));
   const loadFrozen = () => {
     const records = load();
     for (const id of records.taskIds()) withFrozenReads(() => records.freezeTask(id));
@@ -430,7 +430,7 @@ test('key advances preserve old publications and agree with full reads across Ta
     h.db.exec('BEGIN'); try { write(); h.db.exec('COMMIT'); } catch (error) { h.db.exec('ROLLBACK'); throw error; }
     const change = records.advance(h.db, keys, pv(++version)); records = change.next;
     assert.deepEqual(snapshot(before), held, 'the previous publication remains readable');
-    assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(version))), JSON.stringify(keys));
+    assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(version), controlWriteMark(h.root, h.db))), JSON.stringify(keys));
     return change;
   };
   const untouched = records.bundle('T14'), taskLog = records.bundle('T5')!.task.meta.log;
@@ -538,7 +538,7 @@ test('joined coordinator messages and every key owner retain their Task links ac
   records = records.advance(h.db, [{ kind: 'run', id: 'R8' }], pv(3)).next;
   assert.equal(before.bundle('T3')!.dialogues[0]!.answer, null);
   assert.equal(records.bundle('T3')!.dialogues[0]!.answer, 'Synthetic answer');
-  assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(3))));
+  assert.deepEqual(snapshot(records), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(3), controlWriteMark(h.root, h.db))));
   const { execution, ...shown } = records.coordinatorRun(joined)!;
   assert.deepEqual(shown, { agent: proxy.agent, modelId: null, effort: null });
   assert.equal(execution?.id, 'R8');
@@ -549,7 +549,7 @@ test('joined coordinator messages and every key owner retain their Task links ac
   const afterExpiry = records.advance(h.db, [{ kind: 'request', id: message }], pv(4)).next;
   assert.equal(links(afterExpiry), undefined);
   assert.deepEqual(links(records), { requestId: message, files: answerFiles });
-  assert.deepEqual(snapshot(afterExpiry), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(4))));
+  assert.deepEqual(snapshot(afterExpiry), snapshot(emptyWorkspaceRecords(h.root).load(h.db, pv(4), controlWriteMark(h.root, h.db))));
 
   const checks: [keyof typeof ownerLookup, string, string | null][] = [
     ['task', 'T3', 'T3'], ['task_value', 'T3', 'T3'], ['dependency', 'T3', 'T3'], ['stop_epoch', 'T3', 'T3'],
@@ -581,7 +581,7 @@ test('folder observations, Request ordering and personal count facts all read th
     settings: { profiles: new Set(['synthetic']), automaticLimit: 3 } };
   const observations = { runFiles: (run: { id: string }) => files.get(run.id) ?? { activity: null, errorCause: undefined },
     fileVersion: (task: string) => fileVersions.get(task) ?? '', configuration: () => config };
-  const before = emptyWorkspaceRecords(h.root, observations).load(h.db, pv(1));
+  const before = emptyWorkspaceRecords(h.root, observations).load(h.db, pv(1), controlWriteMark(h.root, h.db));
   const activity = { at, kind: 'output' as const, toolName: null, doing: null, note: { at, text: 'Synthetic output' }, context: null, steps: [] };
   files.set('R4', { activity, errorCause: 'weekly_limit' });
   const after = before.advance(h.db, [{ kind: 'activity', id: 'R4' }], pv(2)).next;
@@ -592,7 +592,7 @@ test('folder observations, Request ordering and personal count facts all read th
   activity.note.text = 'Later synthetic output';
   assert.equal(after.bundle('T5')!.runFiles!.get('R4')!.activity!.note!.text, 'Synthetic output');
   activity.note.text = 'Synthetic output';
-  assert.deepEqual(snapshot(after), snapshot(emptyWorkspaceRecords(h.root, observations).load(h.db, pv(2))));
+  assert.deepEqual(snapshot(after), snapshot(emptyWorkspaceRecords(h.root, observations).load(h.db, pv(2), controlWriteMark(h.root, h.db))));
   for (const id of ['z-earlier', 'a-later']) h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
     VALUES (?,'T5','fixture-placement-5',1,?,'new','Synthetic request','instruction','{"kind":"human"}',?,'queued')`).run(id, '0'.repeat(64), at);
   const withRequests = after.advance(h.db, [{ kind: 'request', id: 'z-earlier' }, { kind: 'request', id: 'a-later' }], pv(3)).next;
@@ -787,7 +787,7 @@ test('a context window written in the settings reaches every working Run\'s ring
   mkdirSync(runFolder(h.root, 'R4'), { recursive: true });
   writeFileSync(join(runFolder(h.root, 'R4'), 'activity.json'), JSON.stringify({ at, kind: 'output', toolName: null, doing: null, note: null,
     context: { usedTokens: 150_000, compacted: false, observedAt: at }, steps: [] }));
-  const before = emptyWorkspaceRecords(h.root).load(h.db, pv(1));
+  const before = emptyWorkspaceRecords(h.root).load(h.db, pv(1), controlWriteMark(h.root, h.db));
   const window = (records: DatabaseWorkspaceRecords) => records.bundle('T5')!.runFiles!.get('R4')!.activity!.context;
   assert.deepEqual([window(before)!.windowTokens, window(before)!.windowFrom], [475_000, 'default']);
   const file = join(h.root, 'config.yaml'), config = parse(readFileSync(file, 'utf8')) ?? {};

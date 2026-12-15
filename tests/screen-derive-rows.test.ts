@@ -9,7 +9,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { openControlDatabase, type ChangeKey } from '@alpacawork/db';
+import { controlWriteMark, openControlDatabase, type ChangeKey } from '@alpacawork/db';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { affected } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -33,7 +33,7 @@ test('an advance keeps the objects of what did not change and gives a return who
   const { root, db } = workspace(t);
   const wake = String(db.prepare("SELECT q.id FROM requests q JOIN returns r ON r.to_task_id=q.task_id WHERE r.id='fixture-return-2' LIMIT 1").get()!.id);
   db.prepare("INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at) VALUES ('fixture-return-2',?,?)").run(wake, at);
-  const before = emptyWorkspaceRecords(root).load(db, pv(1));
+  const before = emptyWorkspaceRecords(root).load(db, pv(1), controlWriteMark(root, db));
   const owner = before.returnOwner('fixture-return-2')!;
   const delivery = before.bundle(owner)!.returns.find(row => row.id === 'fixture-return-2')!.deliveries[0]!;
   db.prepare('UPDATE return_deliveries SET received_at=?,consumed_at=? WHERE return_id=? AND wake_request_id=?').run(at, at, 'fixture-return-2', delivery.wakeRequestId);
@@ -54,7 +54,7 @@ test('an advance keeps the objects of what did not change and gives a return who
 
 test('keys named as JSON pairs by their writers reach their Tasks', t => {
   const { root, db } = workspace(t);
-  const before = emptyWorkspaceRecords(root).load(db, pv(1));
+  const before = emptyWorkspaceRecords(root).load(db, pv(1), controlWriteMark(root, db));
   db.prepare("INSERT INTO task_dependencies(task_id,after_task_id) VALUES ('T5','T4')").run();
   const after = before.advance(db, [{ kind: 'dependency', id: JSON.stringify(['T5', 'T4']) }], pv(2)).next;
   assert.deepEqual(after.bundle('T5')!.after, ['T4'], 'a dependency by its Task and the Task after');
@@ -69,7 +69,7 @@ test("a coordinator's Run changes reach the Tasks its message is linked to, thou
   const { root, db } = workspace(t);
   const conversation = randomUUID(), message = randomUUID();
   const uuid = (task: string) => String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task)!.id);
-  const before = emptyWorkspaceRecords(root).load(db, pv(1));
+  const before = emptyWorkspaceRecords(root).load(db, pv(1), controlWriteMark(root, db));
   db.exec('BEGIN');
   db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(conversation, at);
   db.prepare("INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state) VALUES (?,?,'new','Synthetic message','instruction','{\"kind\":\"human\"}',?,'queued')").run(message, conversation, at);

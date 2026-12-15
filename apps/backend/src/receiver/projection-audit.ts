@@ -1,6 +1,6 @@
 /** A bounded audit between catch-ups. Its read candidate is evidence; only a later catch-up may publish a repair. */
 import type { DatabaseSync } from 'node:sqlite';
-import { openControlDatabase, serverWriter, writeMark, writeMarkSource, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
+import { openControlDatabase, type ChangeKey, type ChangeSeq, type WriteMark } from '@alpacawork/db';
 import { fieldCatalog, fieldDefSchema } from '@alpacawork/contract';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { finishRecords, type RecordWork } from './record-work.js';
@@ -31,11 +31,11 @@ export interface ProjectionAuditResult {
   readonly clearedC9Marks?: ReadonlySet<string>;
 }
 export interface ProjectionAuditOptions {
+  /** Pre-read `data_version` mark from the owner's mark connection (`controlWriteMark`). */
+  readonly mark: WriteMark;
   /** The caller chooses its tick interval and limit so a complete sweep takes about ten minutes. */
   readonly limit?: number;
   readonly timing?: (facts: Record<string, unknown>) => void;
-  /** Pre-read `data_version` mark from the owner's mark connection (S, or assembly reader in read-only mode). */
-  readonly mark?: { readonly value: number; readonly source?: symbol };
 }
 export interface AsyncProjectionAuditOptions extends ProjectionAuditOptions {
   /** Yield after this much work, at the next record assembly checkpoint. */
@@ -173,15 +173,15 @@ export class ProjectionAudit {
   }
   private active = false;
   /** The synchronous entry point drains exactly the same checkpoints as the asynchronous audit. */
-  tick(db: DatabaseSync, frame: PublishedFrame, latest: () => ChangeSeq, options: ProjectionAuditOptions = {}): ProjectionAuditResult {
+  tick(db: DatabaseSync, frame: PublishedFrame, latest: () => ChangeSeq, options: ProjectionAuditOptions): ProjectionAuditResult {
     if (this.active || frame.applied !== latest()) return skipped();
     const started = performance.now();
-    const { result, stats } = withFrozenReads(() => readPoint(db, () => finishRecords(this.steps(db, frame, options, true))));
+    const { result, stats } = withFrozenReads(() => readPoint(db, () => finishRecords(this.steps(db, frame, options))));
     return this.complete(frame, latest, result, started, options, stats);
   }
   /** A dedicated connection keeps one coherent read snapshot without holding the writer's connection across yields. */
   tickAsync(root: string, frame: PublishedFrame, latest: () => ChangeSeq,
-    options: AsyncProjectionAuditOptions = {}): Promise<ProjectionAuditResult> {
+    options: AsyncProjectionAuditOptions): Promise<ProjectionAuditResult> {
     return withFrozenReads(() => this.readTick(root, frame, latest, options));
   }
   private async readTick(root: string, frame: PublishedFrame, latest: () => ChangeSeq,
@@ -194,7 +194,7 @@ export class ProjectionAudit {
     try {
       db = openControlDatabase(root, { busyTimeoutMs: 0 }, true);
       db.exec('BEGIN');
-      work = this.steps(db, frame, options, false);
+      work = this.steps(db, frame, options);
       while (true) {
         if (options.signal?.aborted || frame.applied !== latest()) return skipped();
         const step = work.next();
@@ -218,17 +218,13 @@ export class ProjectionAudit {
       }
     }
   }
-  private *steps(db: DatabaseSync, frame: PublishedFrame, options: ProjectionAuditOptions, markFromDb: boolean): RecordWork<{ result: ProjectionAuditResult; stats: AuditStats }> {
+  private *steps(db: DatabaseSync, frame: PublishedFrame, options: ProjectionAuditOptions): RecordWork<{ result: ProjectionAuditResult; stats: AuditStats }> {
     if (!(frame.records instanceof DatabaseWorkspaceRecords)) throw new Error('Projection audit requires database-backed records');
     const original = frame.records, aggregate = frame.aggregate as AggregateSnapshot;
     const stats: AuditStats = { fallbackTasks: 0, rederivedTasks: 0, c9Checks: 0, rebuiltProofs: 0, clearedC9Marks: 0, aggregateFallbacks: 0 };
 
     // Stage 1: check condition (a) only — if a writer outside the mark connection committed, request a full rebuild without touching `record_changes`.
-    const mark = options.mark ?? (() => {
-      const conn = serverWriter(original.root) ?? (markFromDb ? db : undefined);
-      return conn ? { value: writeMark(conn), source: writeMarkSource(conn) } : undefined;
-    })();
-    if (mark && original.hasOutsideWrite(mark.value, mark.source)) {
+    if (original.hasOutsideWrite(options.mark)) {
       return {
         result: { skipped: false, tasks: [], repairs: [], reloadTasks: [], reloadKeys: [], rebuild: true },
         stats,

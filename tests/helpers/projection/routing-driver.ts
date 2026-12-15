@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { ControlStore, holdControlWriter, keepControlChanges, type ChangeSeq } from '@alpacawork/db';
+import { ControlStore, controlWriteMark, holdControlWriter, keepControlChanges, type ChangeSeq } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
@@ -35,7 +35,7 @@ export async function routingDriver() {
       cleanups.push(() => { journal.close(); store.close(); release(); removeWorkspace(root); });
       const state = mutationState();
       const load = () => store.read(db => emptyWorkspaceRecords(root, { files: id => state.externalFiles.get(id) ?? [],
-        runFiles: run => ({ activity: null, errorCause: state.causes.get(run.id) }) }).load(db, journal.log.latest as unknown as ProjectionVersion));
+        runFiles: run => ({ activity: null, errorCause: state.causes.get(run.id) }) }).load(db, journal.log.latest as unknown as ProjectionVersion, controlWriteMark(root, db)));
       let reader = load();
       const router = new ReturnRouter(root, miss => { misses.push(miss.writes); });
       const misses: number[] = [];
