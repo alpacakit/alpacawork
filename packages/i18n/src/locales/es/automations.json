@@ -42,6 +42,8 @@
     "checkDestination": "Comprueba la configuración del destino y si está respondiendo antes de volver a intentarlo.",
     "checkProgram": "Revisa el paso que falló en el Historial y pide al coordinador que lo corrija si hace falta.",
     "checkTimeout": "Pide al coordinador que acorte el proceso o amplíe el límite de tiempo.",
+    "coordinator": "Coordinador",
+    "coordinatorNote": "Lee las notas y mensajes del coordinador, y crea y solicita tareas como coordinador (eligiendo entre los agentes de IA habilitados).",
     "destinationsMissing": "Configura el destino para poder activarla.",
     "diff": "Ver cambios",
     "direct": "Directo",

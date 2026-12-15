@@ -711,3 +711,32 @@ test("home attention row surfaces deferred automation chunk failures with Retry 
   });
   expect(attempts).toBe(2);
 });
+
+test("BeforeOnBand shows coordinator access when uses.coordinator is declared and gates switching to a version that adds it", () => {
+  const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
+  const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });
+
+  const draftWithCoord = automation({ id: "A20", enabled: false, everEnabled: false, live: null, latest: withCoord });
+  const draftWithoutCoord = automation({ id: "A21", enabled: false, everEnabled: false, live: null, latest: withoutCoord });
+  const upgrading = automation({ id: "A22", enabled: true, everEnabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true });
+
+  const data = screenData();
+  seedAutomations(data, listOf([draftWithCoord, draftWithoutCoord, upgrading]));
+
+  opened("A20");
+  const { unmount } = windowOn(data, "A20");
+  expect(text('[data-automation-band="before-on"] [data-automation-coordinator-access]'))
+    .toBe("Reads the coordinator’s memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).");
+  unmount();
+
+  opened("A21");
+  const second = windowOn(data, "A21");
+  expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).toBeNull();
+  second.unmount();
+
+  opened("A22");
+  windowOn(data, "A22");
+  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
+  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
+  expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).not.toBeNull();
+});

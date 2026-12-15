@@ -21,6 +21,7 @@ import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/ta
 import { ControlTaskCommands } from '../control/task-commands.js';
 import { comment } from '../control/task-questions.js';
 import { readTask } from '../control/task-store.js';
+import { readCoordinatorContext } from '../coordinator/continuation.js';
 import { withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { restoreId } from '../release/journal.js';
 import { createAutomationTaskAndRequest } from './automation-task.js';
@@ -300,6 +301,12 @@ function localOperation(root: string, tx: ControlTx, db: DatabaseSync, ctx: Bund
     }
     case 'tasks.list':
       return { value: findTasks(db, ctx, values as Input<'tasks.list'>, record.at) };
+    case 'coordinator.getContext': {
+      if (ctx.config.uses?.coordinator !== true)
+        throw new AlpacaworkError('forbidden', 'coordinator.getContext', 'Declare uses.coordinator to read coordinator context');
+      const value = readCoordinatorContext(db);
+      return { value, evidence: { hasMemo: value.memo !== null, messageCount: value.messages.length, truncated: value.truncated } };
+    }
     case 'tasks.create':
       return createTask(root, tx, db, ctx, values as Input<'tasks.create'>, record.at);
     case 'tasks.comment': {

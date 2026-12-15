@@ -26,7 +26,7 @@ const version = {
     when: { event: 'signal', where: null, textKey: 'trigger.signal', filter: null },
     limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10,
       aiCallsPerDay: 20, tasksPerRun: 0, timezone: 'UTC' },
-    ai: [], outside: [], directNetwork: false,
+    ai: [], outside: [], directNetwork: false, coordinator: false,
   },
   docs: { run: { summary: 'Run', body: '', params: [], returns: null, throws: [] }, trigger: null },
   parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
@@ -87,6 +87,11 @@ const responses = {
   runList: command('runList').output.parse({ runs: [summary], nextCursor: null }),
   runGet: command('runGet').output.parse({ run, event: null }),
   runStop: command('runStop').output.parse({ automation: { id: 'A1', project }, run }),
+  coordinatorGetContext: command('coordinatorGetContext').output.parse({
+    memo: { text: 'Focus on T1', updatedAt: at },
+    messages: [{ at, text: 'Next step' }],
+    truncated: false,
+  }),
 } as const;
 
 function responseFor(path: string): unknown {
@@ -164,6 +169,7 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('runList', body => { body.nextCursor = 5; });
   rejected('runGet', body => { body.event = {}; });
   rejected('runStop', body => { body.run.state = null; });
+  rejected('coordinatorGetContext', body => { body.truncated = null; });
 });
 
 test('the direct requests parse against the registered contract routes', async () => {
@@ -193,9 +199,12 @@ test('the direct requests parse against the registered contract routes', async (
   await client.automations.runs.list({ automation: 'A1', task: 'T1', under: project, limit: 20, cursor: 'abc' });
   await client.automations.runs.get({ automation: 'A1', number: 1 });
   await client.automations.runs.stop({ automation: 'A1', number: 1, expectedRunVersion: 2 });
+  const coordinatorContext = await client.coordinator.getContext();
+  assert.equal(coordinatorContext.memo?.text, 'Focus on T1');
+  assert.equal(coordinatorContext.truncated, false);
 
   const writes = requests.filter(request => request.url.pathname !== '/api/runtime/recovery');
-  assert.equal(writes.length, 9);
+  assert.equal(writes.length, 10);
   checkRequest(writes[0]!, 'list', {});
   checkRequest(writes[1]!, 'list', { under: project });
   checkRequest(writes[2]!, 'get', { automation: 'A1' });
@@ -205,6 +214,7 @@ test('the direct requests parse against the registered contract routes', async (
   checkRequest(writes[6]!, 'runList', { automation: 'A1', task: 'T1', under: project, limit: 20, cursor: 'abc' });
   checkRequest(writes[7]!, 'runGet', { automation: 'A1', number: 1 });
   checkRequest(writes[8]!, 'runStop', { automation: 'A1', number: 1, expectedRunVersion: 2 });
+  checkRequest(writes[9]!, 'coordinatorGetContext', {});
   for (const request of writes.filter(request => request.method === 'POST')) writeHeaders(request);
 });
 

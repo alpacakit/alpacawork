@@ -269,3 +269,76 @@ export async function run(event, context) {
     assert.equal(next.runStartedAt, null);
   } finally { await f.close(); }
 });
+
+test('coordinator.getContext requires uses.coordinator and reads memo and messages in trigger and run', async t => {
+  const f = await operationFixture(t);
+  try {
+    const memoAt = '2026-12-15T01:00:00.000Z';
+    const messageAt = '2026-12-15T01:05:00.000Z';
+    const store = new ControlStore(f.root);
+    try {
+      store.write(db => {
+        const existing = db.prepare('SELECT id FROM coordinator_conversations WHERE cleared_at IS NULL').get();
+        const conversationId = existing ? String(existing.id) : randomUUID();
+        if (existing) {
+          db.prepare('UPDATE coordinator_conversations SET memo_text=?,memo_updated_at=?,memo_through_turn_no=? WHERE id=?')
+            .run('Secret coordinator memo', memoAt, 1, conversationId);
+        } else {
+          db.prepare('INSERT INTO coordinator_conversations(id,started_at,memo_text,memo_updated_at,memo_through_turn_no) VALUES (?,?,?,?,?)')
+            .run(conversationId, memoAt, 'Secret coordinator memo', memoAt, 1);
+        }
+        db.prepare(`INSERT INTO requests(id,task_id,placement_id,conversation_id,head_run_id,mode,purpose,author,body,delivery_state,submitted_at,coordinator_turn_no)
+          VALUES (?,NULL,NULL,?,NULL,'new','instruction',?,'First turn covered by memo','queued',?,1)`)
+          .run(randomUUID(), conversationId, JSON.stringify({ kind: 'human' }), memoAt);
+        db.prepare(`INSERT INTO requests(id,task_id,placement_id,conversation_id,head_run_id,mode,purpose,author,body,delivery_state,submitted_at,coordinator_turn_no)
+          VALUES (?,NULL,NULL,?,NULL,'new','instruction',?,'Follow-up from user','queued',?,2)`)
+          .run(randomUUID(), conversationId, JSON.stringify({ kind: 'human' }), messageAt);
+      });
+    } finally { store.close(); }
+
+    const allowed = await f.enable('Read coordinator context', {
+      on: scheduled, limits: { perDay: 10 }, uses: { coordinator: true },
+    }, `
+/** Inspect coordinator context before running. */
+export async function trigger(_event, context) {
+  const ctx = await context.coordinator.getContext();
+  return { run: ctx.memo?.text === 'Secret coordinator memo', reason: 'Read context', data: ctx };
+}
+/** Return the context read in run. */
+export async function run(_event, context) {
+  const ctx = await context.coordinator.getContext();
+  return { summary: 'Read coordinator context', report: JSON.stringify({ trigger: context.triggerData, run: ctx }) };
+}
+`);
+    assert.equal((await f.getAutomation(allowed)).automation.latest.facts.coordinator, true);
+    const { run: succeeded } = await f.finished(allowed, await f.runNow(allowed, 'coord-ok'));
+    assert.equal(succeeded.state, 'done', succeeded.reason ?? undefined);
+    const expected = {
+      memo: { text: 'Secret coordinator memo', updatedAt: memoAt },
+      messages: [{ at: messageAt, text: 'Follow-up from user' }],
+      truncated: false,
+    };
+    assert.deepEqual(JSON.parse(succeeded.report!), { trigger: expected, run: expected });
+    const recorded = succeeded.operations.filter(op => op.name === 'coordinator.getContext');
+    assert.equal(recorded.length, 2);
+    assert.deepEqual(recorded[0]!.result, { hasMemo: true, messageCount: 1, truncated: false });
+
+    const denied = await f.enable('Missing coordinator declaration', {
+      on: scheduled, limits: { perDay: 10 },
+    }, `
+/** Try to read coordinator context without declaring uses.coordinator. */
+export async function run(_event, context) {
+  try {
+    await context.coordinator.getContext();
+    return { summary: 'Unexpectedly allowed' };
+  } catch (error) {
+    return { summary: \`\${error.code}:\${error.operation}\` };
+  }
+}
+`);
+    assert.equal((await f.getAutomation(denied)).automation.latest.facts.coordinator, false);
+    const { run: refused } = await f.finished(denied, await f.runNow(denied, 'coord-denied'));
+    assert.equal(refused.state, 'done', refused.reason ?? undefined);
+    assert.equal(refused.summary, 'forbidden:coordinator.getContext');
+  } finally { await f.close(); }
+});

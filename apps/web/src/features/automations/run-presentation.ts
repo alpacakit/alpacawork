@@ -1,7 +1,7 @@
 import type { Operation, RunDetail } from "./shape";
 
 const isReadOnlyOperation = (op: Operation) =>
-  op.name.startsWith("tasks.list") || op.name.endsWith(".read");
+  op.name.startsWith("tasks.list") || op.name.endsWith(".read") || op.name === "coordinator.getContext";
 
 /**
  * Whether an `ai.ask` operation ran during `trigger` (before `runStartedAt`).
