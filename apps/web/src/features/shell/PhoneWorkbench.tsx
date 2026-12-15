@@ -12,8 +12,8 @@ import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
-import { coveredCounts } from "@/features/inbox/CoveredCounts";
 import { useInboxPage } from "@/features/inbox/inbox-page";
+import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { Reader, readerBox } from "@/features/reader/Reader";
 import { ListHeader } from "@/features/inbox/ListHeader";
@@ -60,7 +60,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </> : null}
     </main>
     {dialogs}
-    {ready && <CoordinatorCard coverNote={coveredCounts} />}
+    {ready && <CoordinatorCard />}
     {guide}
   </div>;
 }
@@ -74,8 +74,11 @@ const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolea
   const [menu, setMenu] = useState(false);
   const present = usePresenceActivity();
   return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu(true)}
-    lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} />} />;
+    lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} />}
+    trailing={ready ? PHONE_INBOX_WAITING : null} />;
 });
+
+const PHONE_INBOX_WAITING = <InboxWaitingButton />;
 
 const PhoneFace = memo(function PhoneFace({ widthTier }: { widthTier: ListWidthTier }) {
   const automations = useViewStore(state => state.automations);

@@ -27,7 +27,6 @@ import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
 import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
-import { COUNT_HEADING, useCountHeadingsWatch } from "./list-counts";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
@@ -78,7 +77,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useInboxStore((state) => state.setListMode);
-  useCountHeadingsWatch();
 
   const stacked = widthTier === "stacked";
   const compactSpeed = widthTier !== "wide";
@@ -188,7 +186,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       {/* In progress: one heading whether folded or opened, so the list keeps its place when it opens. */}
       <section data-inbox-section="doing">
         <InboxSectionHeading
-          ref={COUNT_HEADING.working}
           id="doing"
           name={sectionName(tt, "doing")}
           count={doingCount}
@@ -221,7 +218,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       {/* What waits for the person, in one group: stopped runs, failed automations and results to judge, by day. */}
       <section data-inbox-section="review">
         <InboxSectionHeading
-          ref={COUNT_HEADING.waiting}
           id="review"
           name={sectionName(tt, "review")}
           count={waitingCount}
