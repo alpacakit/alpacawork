@@ -352,8 +352,11 @@ export class BundleRuntime {
     try {
       cwd = await mkdtemp(join(this.root, '.automation-run-'));
       const entry = await materializeBundle(this.root, run.version);
+      const triggerMs = this.operations?.timing?.triggerMs;
       result = await runAutomationBundle({ entry, cwd, event: run.event, preview: false,
-        timeoutMinutes: run.version.config.limits.timeoutMinutes ?? 10, token: run.token, server: this.server, restoreId: run.identity.generation }, {
+        timeoutMinutes: run.version.config.limits.timeoutMinutes ?? 10,
+        ...(triggerMs !== undefined ? { triggerMs } : {}),
+        token: run.token, server: this.server, restoreId: run.identity.generation }, {
         recordIdentity: identity => this.write(db => {
           const current = bundleRunRow(db, run.key);
           const attempt = parseAttempt(current?.attempt);
@@ -467,8 +470,11 @@ export class BundleRuntime {
         project: operationProject, automation, config: version.config, event, target: { previewId: uuid }, permit,
       }, this.operations);
       this.openGrant(uuid, operate, stop.signal);
+      const triggerMs = this.operations?.timing?.triggerMs;
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
-        timeoutMinutes: version.config.limits.timeoutMinutes ?? 10, token, server: this.server, restoreId: generation }, {
+        timeoutMinutes: version.config.limits.timeoutMinutes ?? 10,
+        ...(triggerMs !== undefined ? { triggerMs } : {}),
+        token, server: this.server, restoreId: generation }, {
         recordIdentity: identity => this.write(db => {
           db.prepare("UPDATE automation_previews SET attempt=json_set(attempt,'$.identity',json(?)) WHERE id=?").run(JSON.stringify(identity), uuid);
         }),

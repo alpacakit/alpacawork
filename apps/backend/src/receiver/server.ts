@@ -121,7 +121,8 @@ import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean };
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean;
+  automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
   if (request.headers.get('content-type') !== 'application/json')
@@ -1303,6 +1304,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     stopTelemetry = monitorTelemetry(telemetry);
     context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
       prepareHttp: options.prepareAutomationHttp,
+      timing: options.automationTiming,
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {

@@ -30,7 +30,10 @@ import { stopAutomationRun } from '../runs/entry.js';
 import { publishCommands } from '../runs/execution-control.js';
 import { createAutomationTaskAndRequest } from './automation-task.js';
 import { parseAnswerJson } from './answer-json.js';
-import { AlpacaworkError, type BundlePhase, type OperationCallOptions } from './bundle-ipc.js';
+import {
+  AGENT_RUN_PER_RUN_PARALLEL, AGENT_RUN_QUEUE_WAIT_MS, AGENT_RUN_REMAINING_GRACE_MS, AlpacaworkError,
+  BUNDLE_TRIGGER_MS, type AutomationTimingOptions, type BundlePhase, type OperationCallOptions, type PhaseClockHandle,
+} from './bundle-ipc.js';
 import type { BundleCallbacks } from './bundle-process.js';
 import { touchBundleRun } from './bundle-runs.js';
 import { automationLocalDay, bundleLifecycle, frozenBundleAi, readBundleAutomation, type BundleAutomation } from './bundle-store.js';
@@ -46,7 +49,7 @@ export type BundleOperationContext = {
   target: OperationTarget;
   permit(db: DatabaseSync, phase: BundlePhase): boolean;
 };
-type OperatorDependencies = { prepareHttp?: PrepareHttp };
+export type OperatorDependencies = { prepareHttp?: PrepareHttp; timing?: AutomationTimingOptions };
 type AiUsage = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
 type Input<Name extends AutomationOperation> = AutomationOperationInput<Name>;
 type TaskView = z.infer<typeof automationOperations['tasks.get']['output']>;
@@ -487,15 +490,122 @@ async function waitWithSignal(ms: number, signal: AbortSignal): Promise<void> {
   catch { /* Aborted wait returns immediately so the caller checks stop/timeout state. */ }
 }
 
+/** Bounds concurrent `agent.run` calls inside one automation run to FIFO slots (spec §2.2: 2 at a time). */
+class RunSlotGate {
+  private active = 0;
+  private readonly queue: Array<{ wake: () => void }> = [];
+
+  constructor(private readonly limit: number) {}
+
+  async acquire(waitDeadlineMs: number, signal: AbortSignal): Promise<'acquired' | 'timeout' | 'aborted'> {
+    if (signal.aborted) return 'aborted';
+    if (this.active < this.limit) {
+      this.active++;
+      return 'acquired';
+    }
+    const remaining = waitDeadlineMs - Date.now();
+    if (remaining <= 0) return 'timeout';
+    return new Promise<'acquired' | 'timeout' | 'aborted'>(resolve => {
+      let settled = false;
+      const finish = (outcome: 'acquired' | 'timeout' | 'aborted') => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+        const index = this.queue.indexOf(entry);
+        if (index >= 0) this.queue.splice(index, 1);
+        resolve(outcome);
+      };
+      const entry = {
+        wake: () => {
+          if (settled) return;
+          this.active++;
+          finish('acquired');
+        },
+      };
+      const onAbort = () => finish('aborted');
+      const timer = setTimeout(() => finish('timeout'), remaining);
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.queue.push(entry);
+      if (signal.aborted) finish('aborted');
+    });
+  }
+
+  release(): void {
+    if (this.active === 0) return;
+    this.active--;
+    const next = this.queue.shift();
+    if (next) next.wake();
+  }
+}
+
+/**
+ * Coordinates phase clock pauses for one automation run: pauses Trigger/Run time only while this run has calls
+ * waiting for an AI slot and zero calls actively executing, so concurrent calls within the same run never freeze time.
+ */
+class AiWaitTracker {
+  private waiting = 0;
+  private running = 0;
+  private releaseClock: (() => void) | null = null;
+
+  private sync(clock: PhaseClockHandle | undefined): void {
+    const shouldPause = this.waiting > 0 && this.running === 0;
+    if (shouldPause && !this.releaseClock && clock) {
+      this.releaseClock = clock.hold();
+    } else if (!shouldPause && this.releaseClock) {
+      const release = this.releaseClock;
+      this.releaseClock = null;
+      release();
+    }
+  }
+
+  enterWait(clock: PhaseClockHandle | undefined): { markRunning(): void; exit(): void } {
+    let state: 'waiting' | 'running' | 'done' = 'waiting';
+    this.waiting++;
+    this.sync(clock);
+    return {
+      markRunning: () => {
+        if (state !== 'waiting') return;
+        state = 'running';
+        this.waiting--;
+        this.running++;
+        this.sync(clock);
+      },
+      exit: () => {
+        if (state === 'done') return;
+        if (state === 'waiting') this.waiting--;
+        else this.running--;
+        state = 'done';
+        this.sync(clock);
+      },
+    };
+  }
+}
+
+async function stopAndSettleRun(store: RunStore, runId: RunRecord['id'], operationId: string): Promise<void> {
+  try { stopAutomationRun(store, runId, operationId); } catch { /* Already ended. */ }
+  try { publishCommands(store); } catch { /* Best-effort immediate spool delivery. */ }
+  const settleUntil = Date.now() + stopSettleWaitMs;
+  while (Date.now() < settleUntil) {
+    const latest = store.runtimeGet(runId);
+    if (!latest || isRunEnded(latest.state)) break;
+    await sleep(runPollIntervalMs);
+  }
+}
+
 async function runAgent(
   root: string,
   ctx: BundleOperationContext,
   phase: BundlePhase,
   input: Input<'agent.run'>,
   evidence: Evidence,
+  deps: OperatorDependencies,
   signal: AbortSignal,
   failedBeforeReserve: { value: boolean },
+  perRunGate: RunSlotGate,
+  waitTracker: AiWaitTracker,
   options?: OperationCallOptions,
+  clock?: PhaseClockHandle,
 ): Promise<{ reply: unknown; runId: string }> {
   const name = 'agent.run';
   if (options?.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0))
@@ -520,8 +630,17 @@ async function runAgent(
   });
   failedBeforeReserve.value = false;
 
+  const callStartedAt = Date.now();
+  const queueWaitLimitMs = deps.timing?.queueWaitMs ?? AGENT_RUN_QUEUE_WAIT_MS;
+  const remainingGraceMs = deps.timing?.remainingGraceMs ?? AGENT_RUN_REMAINING_GRACE_MS;
+  const triggerMs = deps.timing?.triggerMs ?? BUNDLE_TRIGGER_MS;
+  const waitBudgetMs = options?.timeoutMs !== undefined ? Math.min(queueWaitLimitMs, options.timeoutMs) : queueWaitLimitMs;
+  const waitDeadline = callStartedAt + waitBudgetMs;
+
   const store = new RunStore(root, { busyTimeoutMs: 10_000 });
-  let runId: string | null = null;
+  const waitLease = waitTracker.enterWait(clock);
+  let gateAcquired = false;
+  let startedRunning = false;
   let resolved: { reply: unknown; runId: string } | null = null;
   let refusal: AlpacaworkError | null = null;
   let usage: AiUsage | undefined;
@@ -530,81 +649,114 @@ async function runAgent(
     if (signal.aborted) {
       refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted');
     } else {
-      const created = store.write(tx => tx.createAutomationRun({
-        agent: resolvedAi.agent,
-        session: assignedSession(resolvedAi.launch, resolvedAi.agent),
-        launch: resolvedAi.launch,
-        automation: {
-          automationId: ctx.automation?.id ?? 'preview',
-          runNumber: 'runNumber' in ctx.target ? ctx.target.runNumber : 1,
-          operationId: record.id,
-          kind: 'agent',
-          projectId,
-        },
-      }, promptText));
-      store.prepareFolder(created.id);
-      runId = created.id;
+      const acquired = await perRunGate.acquire(waitDeadline, signal);
+      if (acquired === 'aborted') {
+        refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted');
+      } else if (acquired === 'timeout') {
+        refusal = new AlpacaworkError('timeout', name, 'Timed out waiting for an automation AI slot', 'timeout', null);
+      } else {
+        gateAcquired = true;
+        const created = store.write(tx => tx.createAutomationRun({
+          agent: resolvedAi.agent,
+          session: assignedSession(resolvedAi.launch, resolvedAi.agent),
+          launch: resolvedAi.launch,
+          automation: {
+            automationId: ctx.automation?.id ?? 'preview',
+            runNumber: 'runNumber' in ctx.target ? ctx.target.runNumber : 1,
+            operationId: record.id,
+            kind: 'agent',
+            projectId,
+          },
+        }, promptText));
+        store.prepareFolder(created.id);
 
-      const timeoutControl = new AbortController();
-      let timedOut = false;
-      const timer = options?.timeoutMs === undefined ? undefined : setTimeout(() => {
-        timedOut = true;
-        timeoutControl.abort();
-      }, options.timeoutMs);
-      const waitSignal = AbortSignal.any([signal, timeoutControl.signal]);
-      try {
+        let timedOut = false;
+        let endedBeforeRunStage = false;
+        // Stage A: wait for a workspace automation AI slot while phase clock is paused.
         for (;;) {
           const current = store.runtimeGet(created.id);
-          if (!current || isRunEnded(current.state)) break;
-          if (waitSignal.aborted) {
-            try { stopAutomationRun(store, created.id, record.id); } catch { /* Already ended. */ }
-            try { publishCommands(store); } catch { /* Best-effort immediate spool delivery. */ }
-            const settleUntil = Date.now() + stopSettleWaitMs;
-            while (Date.now() < settleUntil) {
-              const latest = store.runtimeGet(created.id);
-              if (!latest || isRunEnded(latest.state)) break;
-              await sleep(runPollIntervalMs);
-            }
+          if (!current || isRunEnded(current.state)) {
+            startedRunning = Boolean(current?.started_at);
+            waitLease.markRunning();
+            endedBeforeRunStage = true;
             break;
           }
-          await waitWithSignal(runPollIntervalMs, waitSignal);
+          if (current.state !== 'queued') {
+            startedRunning = true;
+            waitLease.markRunning();
+            break;
+          }
+          const now = Date.now();
+          if (signal.aborted || now >= waitDeadline) {
+            if (!signal.aborted) timedOut = true;
+            await stopAndSettleRun(store, created.id, record.id);
+            const afterStop = store.runtimeGet(created.id);
+            startedRunning = Boolean(afterStop?.started_at);
+            endedBeforeRunStage = true;
+            break;
+          }
+          await waitWithSignal(Math.min(runPollIntervalMs, Math.max(1, waitDeadline - now)), signal);
         }
-      } finally {
-        clearTimeout(timer);
-      }
 
-      const ended = store.runtimeGet(created.id);
-      const text = store.getText(created.id);
-      if (ended && isAutomationRun(ended)) {
-        usage = runUsageOf(ended);
-        reportedModel = typeof ended.launch.values.model === 'string' ? ended.launch.values.model : ended.agent;
-      }
-      if (timedOut) {
-        refusal = new AlpacaworkError('timeout', name, 'The AI run timed out', 'timeout', { runId: created.id });
-      } else if (signal.aborted) {
-        refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted', 'aborted', { runId: created.id });
-      } else if (ended?.state === 'succeeded' && text?.resultState === 'present' && text.result !== null) {
-        if (!answerSchema) {
-          resolved = { reply: text.result, runId: created.id };
-        } else {
-          const checked = schemaAnswer(text.result, answerSchema);
-          if (checked.valid) resolved = { reply: checked.value, runId: created.id };
-          else refusal = new AlpacaworkError('invalid', name, 'The AI answer did not match the supplied schema', 'invalid',
-            { phase: 'output', runId: created.id });
+        // Stage B: AI is executing and phase clock has resumed; enforce call or remaining-time deadline.
+        if (!endedBeforeRunStage) {
+          const phaseRemainingMs = clock
+            ? clock.remainingMs()
+            : (phase === 'trigger' ? triggerMs : (ctx.config.limits.timeoutMinutes ?? 10) * 60_000);
+          const runDeadline = options?.timeoutMs !== undefined
+            ? callStartedAt + options.timeoutMs
+            : Date.now() + Math.max(1, phaseRemainingMs - remainingGraceMs);
+          for (;;) {
+            const current = store.runtimeGet(created.id);
+            if (!current || isRunEnded(current.state)) break;
+            const now = Date.now();
+            if (signal.aborted || now >= runDeadline) {
+              if (!signal.aborted) timedOut = true;
+              await stopAndSettleRun(store, created.id, record.id);
+              break;
+            }
+            await waitWithSignal(Math.min(runPollIntervalMs, Math.max(1, runDeadline - now)), signal);
+          }
         }
-      } else if (ended?.state === 'cancelled') {
-        refusal = new AlpacaworkError('aborted', name, 'The AI run was stopped', 'aborted', { runId: created.id });
-      } else if (ended?.state === 'failed' && ended.reason === 'timeout') {
-        refusal = new AlpacaworkError('timeout', name, 'The AI run timed out', 'timeout', { runId: created.id });
-      } else {
-        const recordCode = ended?.reason === 'launch' ? 'ai_unavailable' : 'temporary';
-        refusal = new AlpacaworkError('temporary', name, 'The AI run did not finish with a reply', recordCode,
-          runId ? { runId } : null);
+
+        const ended = store.runtimeGet(created.id);
+        const text = store.getText(created.id);
+        if (ended && isAutomationRun(ended)) {
+          usage = runUsageOf(ended);
+          reportedModel = typeof ended.launch.values.model === 'string' ? ended.launch.values.model : ended.agent;
+          if (ended.started_at !== null) startedRunning = true;
+        }
+        const detailWithRun = startedRunning ? { runId: created.id } : null;
+        if (timedOut) {
+          refusal = new AlpacaworkError('timeout', name,
+            startedRunning ? 'The AI run timed out' : 'Timed out waiting for an automation AI slot',
+            'timeout', detailWithRun);
+        } else if (signal.aborted) {
+          refusal = new AlpacaworkError('aborted', name, 'The AI run was aborted', 'aborted', detailWithRun);
+        } else if (ended?.state === 'succeeded' && text?.resultState === 'present' && text.result !== null) {
+          if (!answerSchema) {
+            resolved = { reply: text.result, runId: created.id };
+          } else {
+            const checked = schemaAnswer(text.result, answerSchema);
+            if (checked.valid) resolved = { reply: checked.value, runId: created.id };
+            else refusal = new AlpacaworkError('invalid', name, 'The AI answer did not match the supplied schema', 'invalid',
+              { phase: 'output', runId: created.id });
+          }
+        } else if (ended?.state === 'cancelled') {
+          refusal = new AlpacaworkError('aborted', name, 'The AI run was stopped', 'aborted', detailWithRun);
+        } else if (ended?.state === 'failed' && ended.reason === 'timeout') {
+          refusal = new AlpacaworkError('timeout', name, 'The AI run timed out', 'timeout', detailWithRun);
+        } else {
+          const recordCode = ended?.reason === 'launch' ? 'ai_unavailable' : 'temporary';
+          refusal = new AlpacaworkError('temporary', name, 'The AI run did not finish with a reply', recordCode, detailWithRun);
+        }
       }
     }
   } catch (error) {
     refusal = operationError(name, error);
   } finally {
+    waitLease.exit();
+    if (gateAcquired) perRunGate.release();
     store.close();
   }
 
@@ -721,7 +873,9 @@ async function askDestination(root: string, ctx: BundleOperationContext, phase: 
 
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies = {}): BundleCallbacks['operate'] {
-  return async (phase, name, raw, signal, _number, options) => {
+  const perRunGate = new RunSlotGate(AGENT_RUN_PER_RUN_PARALLEL);
+  const waitTracker = new AiWaitTracker();
+  return async (phase, name, raw, signal, _number, options, clock) => {
     const contract = automationOperations[name];
     const failedBeforeReserve = { value: true };
     let evidence: Evidence | null = null;
@@ -735,7 +889,8 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       evidence = { ...contract.record(parsed), replaced: contract.write && hasPreview(ctx) };
       let result: unknown;
       if (contract.grant === 'ai') {
-        result = await runAgent(root, ctx, phase, parsed as Input<'agent.run'>, evidence, signal, failedBeforeReserve, options);
+        result = await runAgent(root, ctx, phase, parsed as Input<'agent.run'>, evidence, deps, signal, failedBeforeReserve,
+          perRunGate, waitTracker, options, clock);
       } else if (contract.grant === 'destinations') {
         result = await askDestination(root, ctx, phase, name as 'destinations.get' | 'destinations.send',
           parsed as Input<'destinations.get'> | Input<'destinations.send'>,

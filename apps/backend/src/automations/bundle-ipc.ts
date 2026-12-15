@@ -7,6 +7,113 @@ import {
 
 export const BUNDLE_TRIGGER_MS = 60_000;
 export const BUNDLE_STOP_GRACE_MS = 5_000;
+export const AGENT_RUN_PER_RUN_PARALLEL = 2;
+export const AGENT_RUN_QUEUE_WAIT_MS = 60_000;
+export const AGENT_RUN_REMAINING_GRACE_MS = 5_000;
+
+export type AutomationTimingOptions = {
+  triggerMs?: number;
+  queueWaitMs?: number;
+  remainingGraceMs?: number;
+};
+
+export type ClockState = 'paused' | 'running';
+export type ClockSnapshot = { state: ClockState; remainingMs: number };
+export type PhaseClockHandle = {
+  hold(): () => void;
+  remainingMs(): number;
+};
+
+/**
+ * Single authoritative pausable phase clock shared by parent (`bundle-process.ts`) and child (`bundle-entry.ts`).
+ * The parent owns transitions via `hold()`/`release()` and mirrors snapshots to the child via `sync()`.
+ */
+export class PhaseClock {
+  private timer: NodeJS.Timeout | undefined;
+  private state: ClockState = 'running';
+  private remaining = 0;
+  private startedAt: number | null = null;
+  private active = false;
+  private holds = 0;
+
+  constructor(private readonly onExpire: () => void, private readonly now: () => number = Date.now) {}
+
+  private clearTimer(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+  }
+
+  private arm(ms: number): void {
+    this.clearTimer();
+    this.remaining = Math.max(0, ms);
+    this.startedAt = this.now();
+    this.timer = setTimeout(() => {
+      this.clearTimer();
+      this.remaining = 0;
+      this.startedAt = null;
+      this.active = false;
+      this.onExpire();
+    }, this.remaining);
+  }
+
+  reset(durationMs: number): ClockSnapshot {
+    this.clearTimer();
+    this.active = true;
+    this.remaining = Math.max(0, durationMs);
+    if (this.holds > 0) {
+      this.state = 'paused';
+      this.startedAt = null;
+    } else {
+      this.state = 'running';
+      this.arm(this.remaining);
+    }
+    return { state: this.state, remainingMs: this.remaining };
+  }
+
+  remainingMs(): number {
+    if (!this.active) return 0;
+    if (this.state === 'running' && this.startedAt !== null) {
+      return Math.max(0, this.remaining - (this.now() - this.startedAt));
+    }
+    return this.remaining;
+  }
+
+  hold(): ClockSnapshot | null {
+    this.holds++;
+    if (!this.active || this.state === 'paused') return null;
+    this.remaining = this.remainingMs();
+    this.clearTimer();
+    this.startedAt = null;
+    this.state = 'paused';
+    return { state: 'paused', remainingMs: this.remaining };
+  }
+
+  release(): ClockSnapshot | null {
+    if (this.holds === 0) return null;
+    this.holds--;
+    if (this.holds > 0 || !this.active || this.state === 'running') return null;
+    this.state = 'running';
+    this.arm(this.remaining);
+    return { state: 'running', remainingMs: this.remaining };
+  }
+
+  sync(state: ClockState, remainingMs: number): void {
+    if (!this.active) return;
+    this.clearTimer();
+    this.remaining = Math.max(0, remainingMs);
+    this.state = state;
+    if (state === 'running') this.arm(this.remaining);
+    else this.startedAt = null;
+  }
+
+  stop(): void {
+    this.clearTimer();
+    this.active = false;
+    this.startedAt = null;
+  }
+}
 
 export type BundlePhase = 'trigger' | 'run';
 export type TriggerResult = z.infer<typeof automationTriggerResultSchema>;
@@ -52,6 +159,7 @@ export type BundleLaunch = {
   preview: boolean;
   previewRun?: boolean;
   timeoutMinutes: number;
+  triggerMs?: number;
   token?: string;
   server?: string;
   restoreId?: string;
@@ -63,6 +171,7 @@ export type BundleControl =
   | { type: 'operate-result'; id: number; value: unknown }
   | { type: 'operate-error'; id: number; error: OperationFailure }
   | { type: 'run-permission'; permission: RunPermission }
+  | { type: 'clock'; state: ClockState; remainingMs: number }
   | { type: 'abort' };
 
 export type BundleMessage =

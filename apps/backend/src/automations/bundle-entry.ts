@@ -8,7 +8,7 @@ import {
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
-  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, bundleError, bundleReply,
+  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, PhaseClock, bundleError, bundleReply,
   type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
 } from './bundle-ipc.js';
 
@@ -197,14 +197,15 @@ function supervise(): void {
   let timeoutMinutes = 10;
   let finished = false;
   let stopping = false;
-  let deadline: NodeJS.Timeout | undefined;
   const send = (message: BundleMessage) => {
     if (process.connected) process.send!(message, undefined, {}, (error: Error | null) => { if (error) stop(true); });
   };
+  const expire = () => { send({ type: 'timeout', phase }); stop(true); };
+  const clock = new PhaseClock(expire);
   function stop(requestGroup: boolean): void {
     if (stopping) return;
     stopping = true;
-    clearTimeout(deadline);
+    clock.stop();
     worker?.postMessage({ type: 'abort' } satisfies BundleControl);
     if (finished) void worker?.terminate();
     const kill = setTimeout(() => platform.run.forceStop(group), BUNDLE_STOP_GRACE_MS);
@@ -223,7 +224,6 @@ function supervise(): void {
     const polling = setInterval(poll, 100);
     poll();
   }
-  const expire = () => { send({ type: 'timeout', phase }); stop(true); };
   process.on('SIGTERM', () => stop(false));
   process.on('SIGINT', () => stop(true));
   process.on('disconnect', () => stop(true));
@@ -231,28 +231,29 @@ function supervise(): void {
   process.on('message', (message: BundleControl) => {
     if (stopping) return;
     if (message.type === 'abort') { worker?.postMessage(message); return; }
+    if (message.type === 'clock') { clock.sync(message.state, message.remainingMs); return; }
     if (message.type === 'launch') {
       if (worker) return;
       timeoutMinutes = message.launch.timeoutMinutes;
-      deadline = setTimeout(expire, BUNDLE_TRIGGER_MS);
+      clock.reset(message.launch.triggerMs ?? BUNDLE_TRIGGER_MS);
       const programStarted = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
       const input: BundleWorkerInput = { launch: message.launch, programStarted };
       worker = new Worker(fileURLToPath(import.meta.url), { workerData: input });
       worker.on('message', (reply: BundleMessage) => {
-        if (reply.type === 'outcome') { finished = true; clearTimeout(deadline); }
+        if (reply.type === 'outcome') { finished = true; clock.stop(); }
         if (!stopping) send(reply);
       });
       worker.once('error', error => {
         if (finished || stopping) return;
         finished = true;
-        clearTimeout(deadline);
+        clock.stop();
         send({ type: 'outcome', outcome: { state: 'failed', trigger: null, result: null,
           error: Atomics.load(programStarted, 0) === 1 ? describe(error, message.launch.entry) : bundleError('program_start_failed') } });
       });
       worker.once('exit', () => {
         if (finished) return;
         finished = true;
-        clearTimeout(deadline);
+        clock.stop();
         if (!stopping)
           send({ type: 'outcome', outcome: { state: 'failed', trigger: null, result: null,
             error: bundleError('program_no_result') } });
@@ -261,8 +262,7 @@ function supervise(): void {
     }
     if (message.type === 'run-permission' && message.permission.allowed) {
       phase = 'run';
-      clearTimeout(deadline);
-      deadline = setTimeout(expire, timeoutMinutes * 60_000);
+      clock.reset(timeoutMinutes * 60_000);
     }
     worker?.postMessage(message);
   });

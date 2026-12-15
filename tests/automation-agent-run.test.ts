@@ -13,6 +13,8 @@ import { isAutomationRun, isRunEnded } from '@alpacawork/contract/run';
 import { migrateExistingDatabase, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { AUTOMATION_AI_PARALLEL } from '@alpacawork/backend/test-dist/runs/scheduler.js';
+import type { AutomationTimingOptions } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
@@ -30,7 +32,7 @@ async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, de
   }
 }
 
-async function agentRunFixture(t: TestContext) {
+async function agentRunFixture(t: TestContext, options: { automationTiming?: AutomationTimingOptions } = {}) {
   const savedEnv = new Map(['PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
     .map(key => [key, process.env[key]]));
   const cleanups: (() => void)[] = [];
@@ -67,7 +69,10 @@ async function agentRunFixture(t: TestContext) {
     },
     aiStack: [{ agent: 'claude', values: { model: 'haiku', effort: 'low' } }],
   }));
-  server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' } });
+  server = await startServer(flow.root, 0, {
+    hostSource: { supported: false, platform: 'test' },
+    ...(options.automationTiming ? { automationTiming: options.automationTiming } : {}),
+  });
 
   const url = (command: string, query: Record<string, string> = {}) => {
     const target = new URL(`/api/commands/automation/${command}`, server!.url);
@@ -166,18 +171,18 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
         }),
       })));
 
-      // 6. timeoutMs stops the AI Run and throws code === 'timeout'.
+      // 6. timeoutMs stops a running AI Run and throws code === 'timeout' with detail.runId.
       try {
         await context.agent.run({
           prompt: 'STUB_PLAN:' + JSON.stringify({ gate: ${JSON.stringify(hangGate)} }),
-        }, { timeoutMs: 250 });
+        }, { timeoutMs: 800 });
       } catch (error) {
         out.timeoutError = { code: error.code, detail: error.detail };
       }
 
-      // 7. abortSignal stops the AI Run and throws code === 'aborted'.
+      // 7. abortSignal stops a running AI Run and throws code === 'aborted' with detail.runId.
       const controller = new AbortController();
-      setTimeout(() => controller.abort(), 250);
+      setTimeout(() => controller.abort(), 800);
       try {
         await context.agent.run({
           prompt: 'STUB_PLAN:' + JSON.stringify({ gate: ${JSON.stringify(hangGate)} }),
@@ -368,4 +373,176 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
       assert.match(idx.sql, /"?name"? IN \('agent\.run',\s*'coordinator\.run'\)/);
     }
   } finally { migrated.close(); }
+});
+
+/** Helper: occupy all workspace automation AI slots until `gateFile` is created, then return a cleanup stopper. */
+async function fillAutomationAiPool(
+  f: Awaited<ReturnType<typeof agentRunFixture>>,
+  gateFile: string,
+): Promise<{ blockerRuns: Array<{ id: string; number: number }> }> {
+  const perBlocker = 2;
+  const blockerCount = Math.ceil(AUTOMATION_AI_PARALLEL / perBlocker);
+  const blockerRuns: Array<{ id: string; number: number }> = [];
+  let remaining = AUTOMATION_AI_PARALLEL;
+  for (let i = 0; i < blockerCount; i++) {
+    const count = Math.min(perBlocker, remaining);
+    remaining -= count;
+    const id = await f.enable(`Pool blocker ${i + 1}`, {
+      on: scheduled,
+      limits: { perDay: 10, aiCallsPerDay: 10 },
+    }, `
+      /** Occupy automation AI slots until the gate file appears. */
+      export async function run(_event, context) {
+        await Promise.all(Array.from({ length: ${count} }, (_, idx) => context.agent.run({
+          prompt: 'STUB_PLAN:' + JSON.stringify({ gate: ${JSON.stringify(gateFile)}, reply: 'blocker-' + idx }),
+        })));
+        return { summary: 'Released blockers' };
+      }
+    `);
+    const number = await f.runNow(id, `block-${i + 1}`);
+    blockerRuns.push({ id, number });
+  }
+  await waitFor(() => {
+    const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+    try {
+      const running = store.readUnfinished().filter(run => isAutomationRun(run) && run.state === 'running');
+      return running.length >= AUTOMATION_AI_PARALLEL ? running.length : undefined;
+    } finally { store.close(); }
+  }, `all ${AUTOMATION_AI_PARALLEL} automation AI slots to become running`);
+  return { blockerRuns };
+}
+
+test('Trigger calling agent.run pauses its deadline while waiting for a full automation AI pool', { timeout: 30_000 }, async t => {
+  const triggerMs = 1_200;
+  const holdFullMs = 1_800; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
+  const f = await agentRunFixture(t, {
+    automationTiming: { triggerMs, queueWaitMs: 8_000, remainingGraceMs: 250 },
+  });
+  const gateFile = join(f.root, 'pool-release-gate');
+  const { blockerRuns } = await fillAutomationAiPool(f, gateFile);
+
+  const waiterId = await f.enable('Trigger waiter', {
+    on: scheduled,
+    limits: { perDay: 10, aiCallsPerDay: 10 },
+  }, `
+    /** Call agent.run inside trigger while the workspace AI pool is saturated. */
+    export async function trigger(_event, context) {
+      const { reply } = await context.agent.run({
+        prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'approved-after-wait' }),
+      });
+      return { run: true, reason: 'Trigger got: ' + reply };
+    }
+    /** Complete normally once trigger passes. */
+    export async function run() {
+      return { summary: 'Completed after queued trigger AI call' };
+    }
+  `);
+
+  const waiterNumber = await f.runNow(waiterId, 'wait-while-full');
+  // Confirm the trigger's automation AI Run is actually queued behind the saturated pool.
+  await waitFor(() => {
+    const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
+    try {
+      const queued = store.readUnfinished().find(run =>
+        isAutomationRun(run) && run.automation.automationId === waiterId && run.state === 'queued');
+      return queued?.id;
+    } finally { store.close(); }
+  }, 'trigger agent.run to enter queued state');
+
+  await delay(holdFullMs);
+  writeFileSync(gateFile, 'go');
+
+  const settled = await f.finished(waiterId, waiterNumber);
+  assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
+  assert.equal(settled.run.trigger?.reason, 'Trigger got: approved-after-wait');
+  assert.equal(settled.run.summary, 'Completed after queued trigger AI call');
+
+  for (const blocker of blockerRuns) {
+    const done = await f.finished(blocker.id, blocker.number);
+    assert.equal(done.run.state, 'done');
+  }
+});
+
+test('agent.run enforces queue-wait limit, explicit timeoutMs including wait, and pre-deadline timeout when timeoutMs is omitted', { timeout: 30_000 }, async t => {
+  const f = await agentRunFixture(t, {
+    automationTiming: { triggerMs: 3_000, queueWaitMs: 500, remainingGraceMs: 1_500 },
+  });
+  const poolGate = join(f.root, 'saturated-pool-gate');
+  const hangGate = join(f.root, 'hang-after-start-gate');
+  const waitResultsFile = join(f.root, 'wait-timeout-results.json');
+  const graceResultFile = join(f.root, 'grace-timeout-result.json');
+  const { blockerRuns } = await fillAutomationAiPool(f, poolGate);
+
+  // 1. While pool is saturated, queueWaitMs (500ms) and shorter timeoutMs (200ms) both fail with timeout and no runId.
+  const queueTimeoutId = await f.enable('Queue wait timeouts', {
+    on: scheduled,
+    limits: { perDay: 10, aiCallsPerDay: 10 },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Verify queue-wait timeout and shorter explicit timeoutMs. */
+    export async function run(_event, context) {
+      const results = {};
+      const t0 = Date.now();
+      try {
+        await context.agent.run({ prompt: 'Wait hits queueWaitMs' });
+      } catch (error) {
+        results.queueLimit = { code: error.code, detail: error.detail, elapsedMs: Date.now() - t0 };
+      }
+      const t1 = Date.now();
+      try {
+        await context.agent.run({ prompt: 'Wait hits explicit timeoutMs' }, { timeoutMs: 180 });
+      } catch (error) {
+        results.explicitShort = { code: error.code, detail: error.detail, elapsedMs: Date.now() - t1 };
+      }
+      writeFileSync(${JSON.stringify(waitResultsFile)}, JSON.stringify(results));
+      return { summary: 'Checked queue wait timeouts' };
+    }
+  `);
+
+  const queueRun = await f.finished(queueTimeoutId, await f.runNow(queueTimeoutId, 'queue-timeout-check'));
+  assert.equal(queueRun.run.state, 'done', JSON.stringify(queueRun.run));
+  const waitResults = JSON.parse(readFileSync(waitResultsFile, 'utf8'));
+  assert.equal(waitResults.queueLimit.code, 'timeout');
+  assert.equal(waitResults.queueLimit.detail, null);
+  assert.ok(waitResults.queueLimit.elapsedMs >= 400, `expected >= 400ms, got ${waitResults.queueLimit.elapsedMs}`);
+  assert.equal(waitResults.explicitShort.code, 'timeout');
+  assert.equal(waitResults.explicitShort.detail, null);
+  assert.ok(waitResults.explicitShort.elapsedMs < waitResults.queueLimit.elapsedMs,
+    `expected explicit timeoutMs (${waitResults.explicitShort.elapsedMs}ms) to fire sooner than queueWaitMs (${waitResults.queueLimit.elapsedMs}ms)`);
+
+  // Release pool blockers before testing post-start remaining-time grace timeout.
+  writeFileSync(poolGate, 'release');
+  for (const blocker of blockerRuns) {
+    const done = await f.finished(blocker.id, blocker.number);
+    assert.equal(done.run.state, 'done');
+  }
+
+  // 2. With timeoutMs omitted, a hanging AI times out remainingGraceMs (450ms) before Trigger's 1600ms limit so trigger can catch and settle.
+  const graceId = await f.enable('Omitted timeoutMs grace', {
+    on: scheduled,
+    limits: { perDay: 10, aiCallsPerDay: 10 },
+  }, `
+    import { writeFileSync } from 'node:fs';
+    /** Catch pre-deadline timeout before trigger itself expires. */
+    export async function trigger(_event, context) {
+      try {
+        await context.agent.run({
+          prompt: 'STUB_PLAN:' + JSON.stringify({ gate: ${JSON.stringify(hangGate)} }),
+        });
+        return { run: true, reason: 'unexpected success' };
+      } catch (error) {
+        writeFileSync(${JSON.stringify(graceResultFile)}, JSON.stringify({ code: error.code, detail: error.detail }));
+        return { run: false, reason: 'caught:' + error.code };
+      }
+    }
+    /** Unused when trigger catches timeout and skips. */
+    export async function run() { return { summary: 'unreachable' }; }
+  `);
+
+  const graceRun = await f.finished(graceId, await f.runNow(graceId, 'grace-timeout-check'));
+  assert.equal(graceRun.run.state, 'skipped', JSON.stringify(graceRun.run));
+  assert.equal(graceRun.run.trigger?.reason, 'caught:timeout');
+  const graceResult = JSON.parse(readFileSync(graceResultFile, 'utf8'));
+  assert.equal(graceResult.code, 'timeout');
+  assert.match(graceResult.detail.runId, /^R\d+$/);
 });
