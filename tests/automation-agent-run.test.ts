@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
-  automationProgramListResultSchema, automationProgramPreviewSchema, automationProgramRunReceiptSchema,
+  automationAiUseSchema, automationProgramListResultSchema, automationProgramPreviewSchema, automationProgramRunReceiptSchema,
   automationProgramRunViewSchema, automationProgramSaveResultSchema, automationProgramViewResultSchema,
   type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
@@ -468,14 +468,18 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     const run = migrated.prepare('SELECT reason_kind FROM automation_runs WHERE automation_id=? AND number=1').get('a1') as { reason_kind: string };
     assert.equal(run.reason_kind, 'limit:agent.run');
     const ver = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a1') as { ai_uses: string };
-    assert.deepEqual(JSON.parse(ver.ai_uses), {
+    const parsedUses = JSON.parse(ver.ai_uses) as { named: Record<string, string[]>; default: string[] };
+    assert.deepEqual(parsedUses, {
       named: {
         judge: ['trigger.agent.run', 'run.agent.run'],
         legacy: ['agent.run'],
-        worker: ['tasks.create'],
+        worker: ['tasks.createAndRequest'],
       },
       default: [],
     });
+    for (const uses of Object.values(parsedUses.named)) {
+      for (const use of uses) automationAiUseSchema.parse(use);
+    }
     const emptyVer = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a2') as { ai_uses: string };
     assert.deepEqual(JSON.parse(emptyVer.ai_uses), { named: {}, default: [] });
     const indexes = migrated.prepare(

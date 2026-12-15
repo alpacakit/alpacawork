@@ -10,11 +10,12 @@ SET "ai_uses" = json_object(
       SELECT json_group_object(
         e.key,
         json((
-          SELECT json_group_array(
+          SELECT json_group_array(DISTINCT
             CASE v.value
               WHEN 'ai.ask' THEN 'agent.run'
               WHEN 'trigger.ai.ask' THEN 'trigger.agent.run'
               WHEN 'run.ai.ask' THEN 'run.agent.run'
+              WHEN 'tasks.create' THEN 'tasks.createAndRequest'
               ELSE v.value
             END
           )
