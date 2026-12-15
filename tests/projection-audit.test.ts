@@ -13,6 +13,7 @@ import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-f
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { emptyWorkspaceRecords, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
 import { ProjectionAudit } from '@alpacawork/backend/test-dist/receiver/projection-audit.js';
+import { verifyTaskProof } from '@alpacawork/backend/test-dist/receiver/projection-proof.js';
 import { ProjectionOwner, type PersonalProjection } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { auditCandidate } from '@alpacawork/backend/test-dist/receiver/projection-audit-reader.js';
 import { deriveTask, keptProjection } from '@alpacawork/backend/test-dist/receiver/screen-derive.js';
@@ -678,4 +679,66 @@ test('verifyConversation passes when healthy and flags DB-only Request, missing 
     assert.ok(result.reloadKeys.some(k => k.kind === 'conversation' && k.id === convId));
     assert.ok(result.reloadKeys.some(k => k.kind === 'person' && k.id === 'coordinator'));
   }
+
+  // 4. Unreadable coordinator Run (present in runErrors, absent from runs) keeps verifyConversation healthy.
+  {
+    h.db.prepare('INSERT INTO runs(id,record,prompt) VALUES (96,?,\'Synthetic\')')
+      .run(JSON.stringify({ id: 'R96', role: 'coordinator', task: null, conversationId: convId, requestId: msgId, placementId: null, caller: null, attempt: 1, state: 'corrupted_state' }));
+    h.log.append([{ kind: 'run', id: 'R96' }]);
+    await h.owner.catchUp();
+    const frameWithBadRun = h.owner.current!;
+    const recordsWithBadRun = frameWithBadRun.records as DatabaseWorkspaceRecords;
+    assert.equal(recordsWithBadRun.run('R96'), undefined);
+    assert.equal(recordsWithBadRun['runErrors'].has('R96'), true);
+    assert.equal(recordsWithBadRun.verifyConversation(h.db, convId), true);
+    const audit = h.tickWith(frameWithBadRun, 30);
+    assert.deepEqual(audit.result.reloadKeys, []);
+    // Dropping the error entry too makes verifyConversation reject the missing Run.
+    const dropped = recordsWithBadRun['fork'](pv);
+    dropped['runErrors'] = dropped['runErrors'].delete('R96');
+    assert.equal(dropped.verifyConversation(h.db, convId), false);
+  }
+});
+
+test('freezing a Task without re-deriving preserves prior proof tags so missed inputs stay detectable', async t => {
+  const h = await ownerFixture(t, { finished: 'T14' });
+  // Keep T14 resident (unfrozen) while holding a valid derivation proof.
+  await h.owner.catchUp(false, new Set(['T14']));
+  const residentFrame = h.owner.current!;
+  assert.equal(residentFrame.records.isFrozen('T14'), false);
+  const prior = residentFrame.proof?.('T14');
+  assert.ok(prior, 'expected proof on resident T14');
+  const partIndex = prior.inputs.findIndex(input => input.kind === 'part');
+  assert.ok(partIndex >= 0, 'expected T14 proof to include a part input (e.g. parent task)');
+
+  // Simulate a missed derivation: an upstream part tag in T14's proof no longer matches current records.
+  const staleTag = {};
+  const staleInputs = prior.inputs.map((input, index) =>
+    index === partIndex && input.kind === 'part' ? { ...input, tag: staleTag } : input);
+  const staleProof = Object.freeze({ ...prior, inputs: Object.freeze(staleInputs) });
+  const internalFrame = (h.owner as unknown as { frame: { proofs: { set(id: string, value: typeof staleProof): unknown } } }).frame;
+  internalFrame.proofs = internalFrame.proofs.set('T14', staleProof) as typeof internalFrame.proofs;
+
+  // Trigger an unrelated write so T14 is frozen via keepSuccess without being re-derived.
+  const ancestors = new Set(residentFrame.records.ancestors('T14'));
+  const unrelated = [...residentFrame.records.taskIds()].find(id =>
+    id !== 'T14' && !ancestors.has(id) && residentFrame.records.summary(id)?.kind === 'task')!;
+  assert.ok(unrelated, 'expected an unrelated task');
+  h.db.prepare("UPDATE tasks SET title='Unrelated update' WHERE external_id=?").run(unrelated);
+  h.log.append([{ kind: 'task', id: unrelated }]);
+  await h.owner.catchUp();
+
+  const frozenFrame = h.owner.current!;
+  assert.equal(frozenFrame.records.isFrozen('T14'), true);
+  const frozenProof = frozenFrame.proof?.('T14');
+  assert.ok(frozenProof, 'expected proof on frozen T14');
+  assert.equal(frozenProof.inputs.some(input => input.kind === 'part' && input.tag === staleTag), true);
+  assert.equal(
+    verifyTaskProof(frozenFrame.records as DatabaseWorkspaceRecords, 'T14', frozenFrame.projectedSummary('T14'), frozenProof),
+    'input-mismatch',
+  );
+  const audit = h.tickWith(frozenFrame, 30);
+  assert.equal(audit.timing.fallbackTasks, 0);
+  assert.ok(Number(audit.timing.rederivedTasks) >= 1);
+  assert.ok(Number(audit.timing.rebuiltProofs) >= 1);
 });

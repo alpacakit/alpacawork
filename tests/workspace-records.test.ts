@@ -1104,6 +1104,24 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   verifyStep('runs cascading DELETE into run_usage_observations', 'run_usage_observations', ['run_no'], () => {
     h.db.prepare('DELETE FROM runs WHERE id=90').run();
   });
+
+  // Coordinator Run: INSERT, UPDATE (record + result + result_state), run_usage_observations, cascading DELETE
+  verifyStep('runs INSERT coordinator run', 'runs', ['id', 'conversation_id', 'request_id', 'record', 'state'], () => {
+    h.db.prepare("INSERT INTO runs(id,record,prompt) VALUES (91,?,'Synthetic coordinator run')")
+      .run(JSON.stringify(coordinatorRecord('R91', { requestId: 'cov-creq-1', conversationId: convId })));
+  });
+  verifyStep('runs UPDATE coordinator run record + result + result_state', 'runs', ['record', 'result', 'result_state', 'state'], () => {
+    h.db.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?), result='Coordinator done', result_state='present' WHERE id=91").run(at);
+  });
+  verifyStep('run_usage_observations INSERT coordinator run', 'run_usage_observations', ['run_no', 'evidence'], () => {
+    h.db.prepare("INSERT INTO run_usage_observations(run_no,evidence) VALUES (91,'{\"tokens\":15}')").run();
+  });
+  verifyStep('run_usage_observations UPDATE coordinator run', 'run_usage_observations', ['evidence'], () => {
+    h.db.prepare("UPDATE run_usage_observations SET evidence='{\"tokens\":25}' WHERE run_no=91").run();
+  });
+  verifyStep('runs cascading DELETE coordinator run into run_usage_observations', 'run_usage_observations', ['run_no'], () => {
+    h.db.prepare('DELETE FROM runs WHERE id=91').run();
+  });
   verifyStep('requests DELETE', 'requests', ['id'], () => {
     h.db.prepare("DELETE FROM requests WHERE id IN ('cov-req-1','cov-creq-1')").run();
   });

@@ -1168,14 +1168,15 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       if (key.startsWith('run:')) {
         nRuns++;
         const fact = this.runs.getFrom(key, 4);
-        return !fact || fact.record.task !== null || fact.record.conversationId !== id;
+        if (fact) return fact.record.task !== null || fact.record.conversationId !== id;
+        return this.runErrors.getFrom(key, 4) === undefined;
       }
       return true;
     });
     if (bad) return false;
-    const reqCount = Number(db.prepare('SELECT count(*) AS n FROM requests WHERE conversation_id=? AND task_id IS NULL').get(id)!.n);
+    const reqCount = Number(db.prepare('SELECT count(*) AS n FROM requests WHERE conversation_id=?').get(id)!.n);
     if (reqCount !== nRequests) return false;
-    const runCount = Number(db.prepare('SELECT count(*) AS n FROM runs WHERE conversation_id=? AND task_id IS NULL').get(id)!.n);
+    const runCount = Number(db.prepare('SELECT count(*) AS n FROM runs WHERE conversation_id=?').get(id)!.n);
     return runCount === nRuns;
   }
   /** Resolve readers at a SQLite read point, retaining links from this frame when a row was removed. */

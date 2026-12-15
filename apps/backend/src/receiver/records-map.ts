@@ -107,7 +107,6 @@ export class RecordsIndex {
   constructor(private readonly rows = new RecordsMap<RecordsMap<readonly string[]>>()) {}
   values(key: string): readonly string[] { return [...(this.rows.get(key)?.keys() ?? [])]; }
   first(key: string): string | undefined { return this.rows.get(key)?.firstKey(); }
-  count(key: string): number { return this.rows.get(key)?.size ?? 0; }
   hasKey(key: string): boolean { return (this.rows.get(key)?.size ?? 0) > 0; }
   someValue(key: string, test: (value: string) => boolean): boolean {
     const group = this.rows.get(key);

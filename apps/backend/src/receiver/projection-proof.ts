@@ -45,29 +45,47 @@ export interface ProofCollector {
   finalize(records: DatabaseWorkspaceRecords, id: TaskId, heldDerived: TaskDerived | ProjectedTaskSummary | undefined): TaskProof;
 }
 
+const inputKey = (input: ProofInput): string => {
+  switch (input.kind) {
+    case 'part': return `p:${input.task}:${input.part}`;
+    case 'run': return `r:${input.run}`;
+    case 'runByRequest': return `rr:${input.request}`;
+    case 'closedRequest': return `cr:${input.request}`;
+    case 'owner': return `o:${input.index}:${input.id}`;
+    case 'settings': return 's';
+  }
+};
+
 /** Collect every `RecordsReader` input touched during derivation and `frozenRecordFacts`, then snapshot their final tags. */
 export function createProofCollector(readRecords: DatabaseWorkspaceRecords): ProofCollector {
+  const seeded = new Map<string, ProofInput>();
+  let seededRunErrors: { readonly tag: object | undefined } | undefined;
+  let seededShelf: { readonly tag: object | undefined } | undefined;
   const reads = new Map<string, RecordedRead>();
   const addPart = (task: TaskId, part: ProofPartName) => {
     const key = `p:${task}:${part}`;
-    if (!reads.has(key)) reads.set(key, { kind: 'part', task, part });
+    if (!seeded.has(key) && !reads.has(key)) reads.set(key, { kind: 'part', task, part });
   };
   const addRun = (run: RunId) => {
     const key = `r:${run}`;
-    if (!reads.has(key)) reads.set(key, { kind: 'run', run });
+    if (!seeded.has(key) && !reads.has(key)) reads.set(key, { kind: 'run', run });
   };
   const addRunByRequest = (request: string, run: RunId | undefined) => {
-    reads.set(`rr:${request}`, { kind: 'runByRequest', request, run });
+    const key = `rr:${request}`;
+    if (!seeded.has(key)) reads.set(key, { kind: 'runByRequest', request, run });
   };
   const addClosedRequest = (request: string, closed: boolean) => {
+    const key = `cr:${request}`;
+    if (seeded.has(key)) return;
     const frozenOwnerTasks = closed ? readRecords.closingReturnOwners(request) : [];
-    reads.set(`cr:${request}`, { kind: 'closedRequest', request, closed, frozenOwnerTasks });
+    reads.set(key, { kind: 'closedRequest', request, closed, frozenOwnerTasks });
   };
   const addOwner = (index: ProofOwnerIndex, id: string, owner: TaskId | undefined) => {
-    reads.set(`o:${index}:${id}`, { kind: 'owner', index, id, owner });
+    const key = `o:${index}:${id}`;
+    if (!seeded.has(key)) reads.set(key, { kind: 'owner', index, id, owner });
   };
   const addSettings = () => {
-    if (!reads.has('s')) reads.set('s', { kind: 'settings' });
+    if (!seeded.has('s') && !reads.has('s')) reads.set('s', { kind: 'settings' });
   };
 
   const wrap = (reader: RecordsReader): RecordsReader => {
@@ -193,27 +211,17 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
   };
 
   const seedFrom = (proof: TaskProof) => {
+    seededRunErrors = { tag: proof.runErrors };
+    seededShelf = { tag: proof.shelf };
     for (const input of proof.inputs) {
-      switch (input.kind) {
-        case 'part': addPart(input.task, input.part); break;
-        case 'run': addRun(input.run); break;
-        case 'runByRequest': addRunByRequest(input.request, input.run); break;
-        case 'closedRequest':
-          reads.set(`cr:${input.request}`, {
-            kind: 'closedRequest',
-            request: input.request,
-            closed: input.closed,
-            frozenOwnerTasks: input.frozenOwners.map(([owner]) => owner),
-          });
-          break;
-        case 'owner': addOwner(input.index, input.id, input.owner); break;
-        case 'settings': addSettings(); break;
-      }
+      const key = inputKey(input);
+      seeded.set(key, input);
+      reads.delete(key);
     }
   };
 
   const finalize = (records: DatabaseWorkspaceRecords, id: TaskId, heldDerived: TaskDerived | ProjectedTaskSummary | undefined): TaskProof => {
-    const inputs: ProofInput[] = [];
+    const inputs: ProofInput[] = [...seeded.values()];
     for (const read of reads.values()) {
       switch (read.kind) {
         case 'part':
@@ -250,8 +258,8 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
     }
     return Object.freeze({
       inputs: Object.freeze(inputs),
-      runErrors: records.runErrorsTag(),
-      shelf: records.shelfTag(),
+      runErrors: seededRunErrors ? seededRunErrors.tag : records.runErrorsTag(),
+      shelf: seededShelf ? seededShelf.tag : records.shelfTag(),
       heldDerived: recordVersionOf(heldDerived),
       heldRecords: records.heldRecordTag(id),
     });
