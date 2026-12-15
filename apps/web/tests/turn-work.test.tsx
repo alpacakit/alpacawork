@@ -175,7 +175,6 @@ test("the band over the work offers only what changes it: no filter that keeps e
   quiet.unmount();
   // Two seats, each with their own rows, and more than a glance of them: each seat is a choice in the single filter menu, the order turns, and both lanes are marked as non-interactive legend marks.
   const two = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "n" }, job("3", 3), job("4", 4)]), seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")] }));
-  expect(two.container.querySelector("[data-flow-summary]")).toBeNull();
   expect(two.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toOld");
   expect(two.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
   expect(two.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);

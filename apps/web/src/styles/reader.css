@@ -331,8 +331,8 @@
   font-weight: 600;
 }
 .flow-result-held { color: var(--soft); background: none; font-weight: 400; padding: 0; }
-.flow-working-label { color: color-mix(in oklab, var(--flow-working, var(--working)) 75%, var(--ink)); }
-.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--flow-working, var(--working)); }
+.flow-working-label { color: color-mix(in oklab, var(--working) 75%, var(--ink)); }
+.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--working); }
 .flow-gap, .flow-now {
   display: flex;
   align-items: center;

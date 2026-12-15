@@ -236,7 +236,7 @@ function FlowFilter({ filter, jobsFilter, choices, all, marks, choose }: {
         <span className="truncate">{selected}</span>
         <Icon name="down" className="size-3 flex-none text-muted" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-h-[60dvh] p-1" data-flow-filter-menu>
+      <PopoverContent align="end" className="w-72 max-h-[60dvh] p-1">
         <button type="button" data-flow-filter-option="" aria-pressed={filter === ""} className="flow-filter-option text-xs" onClick={() => pick("")}>
           <span className="min-w-0 flex-1 truncate">{t("turns.filter.all")}</span>
           {filter === "" && <Icon name="check" className="size-3.5 flex-none text-ink" />}
@@ -270,7 +270,7 @@ function FlowFilter({ filter, jobsFilter, choices, all, marks, choose }: {
         </div>}
       </PopoverContent>
     </Popover>
-    {filter && <button type="button" data-flow-filter-clear aria-label={t("turns.filter.clear")} onClick={() => choose("")}
+    {filter && <button type="button" aria-label={t("turns.filter.clear")} onClick={() => choose("")}
       className="flow-head-button flow-head-icon flex-none text-soft">
       <Icon name="close" className="size-3.5" />
     </button>}
