@@ -109,7 +109,7 @@ export function useAllRuns(project: string | null, ids: readonly string[] | null
 }
 
 /** One run in full (what arrived, its operations, its report, the end of its output), read when a person opens it. */
-export function useRunDetail(automation: string, run: Pick<Run, "number" | "version"> | null) {
+export function useRunDetail(automation: string, run: { number: number; version: number | string } | null) {
   const root = useWorkspaceInfo(info => info.root);
   const number = run?.number ?? 0, version = run?.version ?? 0;
   // Keyed by the run's version, which moves with every write to it.

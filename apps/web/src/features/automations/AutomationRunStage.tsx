@@ -10,6 +10,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
 import { useWorkspaceInfo } from "@/data/queries";
+import { ApiError } from "@/data/client";
 import { formatLogTime } from "@/domain/time";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
@@ -56,6 +57,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
 }) {
   const { t, i18n } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
+  const automationsVersion = useWorkspaceInfo((info) => info.automationsVersion);
   const { automation, read } = useShownAutomation(automationId);
   const taskRuns = useTaskAutomationRuns(taskId);
   const ownRuns = useMemo(
@@ -67,7 +69,13 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     [ownRuns],
   );
   const resolvedRun = runNumber !== undefined ? ownRuns.find((run) => run.number === runNumber) : latestRun;
-  const detail = useRunDetail(automationId, resolvedRun ?? null);
+  // When an explicit runNumber is given (for example from madeBy, OriginLine, or an older run),
+  // fetch it directly even when it is not in this task's triggered-runs list.
+  const detailTarget = useMemo(
+    () => resolvedRun ?? (runNumber !== undefined ? { number: runNumber, version: automationsVersion } : null),
+    [resolvedRun, runNumber, automationsVersion],
+  );
+  const detail = useRunDetail(automationId, detailTarget);
   const stop = useRunStop();
   const projects = useWorkspaceInfo((info) => info.projects);
   const [reportOpen, setReportOpen] = useState(false);
@@ -107,19 +115,23 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
   const runsLoading = taskRuns.data === undefined && taskRuns.fetchStatus === "fetching";
 
   let body: ReactNode;
-  if (taskRuns.error && !taskRuns.data) {
-    body = <ReadFailure what={t("runs.failed")} error={taskRuns.error} retry={() => taskRuns.refetch()} />;
-  } else if (runsLoading) {
-    body = <RegionSkeleton shape="text" />;
-  } else if (runNumber !== undefined && !resolvedRun) {
-    body = <>
-      <Message data-run-missing tone="empty" size="line" title={t("runTab.runMissing")} />
-      <RunOverview taskId={taskId} automation={automation} version={version} />
-    </>;
-  } else if (!resolvedRun) {
-    body = <RunOverview taskId={taskId} automation={automation} version={version} />;
+  if (!detailTarget) {
+    if (taskRuns.error && !taskRuns.data) {
+      body = <ReadFailure what={t("runs.failed")} error={taskRuns.error} retry={() => taskRuns.refetch()} />;
+    } else if (runsLoading) {
+      body = <RegionSkeleton shape="text" />;
+    } else {
+      body = <RunOverview taskId={taskId} automation={automation} version={version} />;
+    }
   } else if (detail.error && !full) {
-    body = <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />;
+    if (detail.error instanceof ApiError && detail.error.code === "not_found") {
+      body = <>
+        <Message data-run-missing tone="empty" size="line" title={t("runTab.runMissing")} />
+        <RunOverview taskId={taskId} automation={automation} version={version} />
+      </>;
+    } else {
+      body = <ReadFailure what={t("runs.detailFailed")} error={detail.error} retry={() => detail.refetch()} />;
+    }
   } else if (!full) {
     body = <RegionSkeleton shape="text" />;
   } else {
@@ -146,7 +158,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
           </h3>
           <ul className="m-0 flex list-none flex-col gap-(--inbox-sp-0) p-0">
             {[...ownRuns].sort((a, b) => b.number - a.number).map((run) => {
-              const active = resolvedRun.number === run.number;
+              const active = full.number === run.number;
               const line = runLine(t, run);
               return (
                 <li key={run.number}>
