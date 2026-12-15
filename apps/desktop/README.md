@@ -1,172 +1,136 @@
 # alpacawork desktop
 
-This guide is for developers who run, test, or package the alpacawork desktop app. The app opens an alpacawork server interface in a dedicated window, connecting to a server on this PC or on another PC. The app is not distributed yet, and any packages you build are for testing. These steps were verified on Ubuntu 24.04 x64. None of them is verified on a real Mac yet. The same commands are expected to work on an Apple silicon Mac, and each section says where a Mac needs a different step.
+The alpacawork desktop app opens the alpacawork server UI in a dedicated window, connected to a server on the same PC or on another PC. This guide is for developers who want to run, test, or build packages of the desktop app. The desktop app is not distributed yet, so packages built from this repository are for testing only.
 
-## Run the app locally
+## Supported platforms
 
-Use Node 24.16.0 ([`.nvmrc`](../../.nvmrc)). Run these commands from the repository root.
+| Task | Linux x64 | Apple silicon Mac (macOS arm64) |
+|---|---|---|
+| Run from source | Verified on Ubuntu 24.04 | Not verified; expected to use the same commands as Linux x64 |
+| Start with a clean state | Verified on Ubuntu 24.04 | No verified method |
+| Build a package | Local PC or GitHub (`.deb`) | GitHub only (`.zip`) |
+| Open a built package | Verified without installing | Not verified |
+| "Use on this PC" | Verified with fake packages; real install not tested | Not verified |
 
-1. Install workspace dependencies:
+Windows x64, Intel Macs, and Linux arm64 are not supported (Windows has build configuration only). The steps in this guide target Linux x64, with Mac differences noted inline under "On a Mac".
 
-   ```sh
-   pnpm install --frozen-lockfile
-   ```
+## Run from source
 
-2. Build the shared packages that the desktop app imports:
+Use Node `24.16.0` (the version in [`.nvmrc`](../../.nvmrc)) and pnpm `11.6.0`, the versions that [Development environment](../../CONTRIBUTING.md#development-environment) in `CONTRIBUTING.md` asks for. With nvm, `nvm use` selects the Node version. With Corepack, `corepack enable` selects the pnpm version. Run all `pnpm` commands from the repository root.
 
-   ```sh
-   pnpm build:packages
-   ```
+1. Install dependencies with `pnpm install --frozen-lockfile`.
+2. Build the shared packages that the desktop app imports with `pnpm build:packages`.
+3. Build and launch the desktop app with `pnpm --filter @alpacawork/desktop start`. The desktop app window opens. The command stays running in the terminal until you close the desktop app.
 
-3. Build and start the desktop app:
+On Linux, if `pnpm --filter @alpacawork/desktop start` exits with a `chrome-sandbox` owner or permission error, run `pnpm --filter @alpacawork/desktop start --no-sandbox` for local development only. The `chrome-sandbox` error occurs because the sandbox helper installed by `pnpm install` is not owned by `root`. `pnpm` passes `--no-sandbox` to Electron (the framework the desktop app is built on).
 
-   ```sh
-   pnpm --filter @alpacawork/desktop start
-   ```
+### What the window shows
 
-   The app window opens, and the command stays running until you close the app.
+On startup, the desktop app checks four conditions in order and opens the first match:
 
-What appears in the window depends on your user's state on this PC:
+1. **You previously connected with "Use alpacawork on another PC"**: The desktop app opens the saved server. If the saved server cannot be reached, the desktop app shows a waiting screen, where "Change connection" lets you switch servers.
+2. **alpacawork is installed for your user and the alpacawork server is running**: The desktop app opens the local alpacawork UI. "Installed" means `installation.json` exists (`alpacawork setup` writes `installation.json`; see [Files the app reads and writes](#files-the-app-reads-and-writes)).
+3. **alpacawork is installed for your user, but the alpacawork server is stopped**: The desktop app shows a waiting screen. Run `alpacawork start` in a terminal, and the desktop app opens the UI automatically.
+4. **alpacawork is not installed for your user**: The desktop app opens the "Welcome to alpacawork" window with two choices, "Use on this PC" and "Use alpacawork on another PC". Read [What "Use on this PC" does](#what-use-on-this-pc-does) before clicking "Use on this PC", because clicking "Use on this PC" can install alpacawork on your PC.
 
-- alpacawork is installed and running: the app opens your existing alpacawork interface.
-- alpacawork is installed but stopped: the app shows a waiting screen. Run `alpacawork start` in a terminal, and the app opens the interface automatically once the server starts.
-- alpacawork is not installed: the app opens the "Welcome to alpacawork" window. The window shows "Use alpacawork on another PC". On macOS arm64 and Linux x64, the window also shows "Use on this PC", which installs alpacawork (read [Keep your own alpacawork safe](#keep-your-own-alpacawork-safe) first).
+After the window opens, switch servers from the app menu via "Connection Settings" (`Ctrl+Shift+,` on Linux; `Cmd+Shift+,` on Mac), or in the alpacawork UI via Settings → General → Connection. "Connection Settings" shows the same two choices as the "Welcome to alpacawork" window. Reload the page with `Ctrl+R` on Linux or `Cmd+R` on Mac.
 
-On Linux, if `pnpm --filter @alpacawork/desktop start` exits with a `chrome-sandbox` ownership or permissions error, Electron's sandbox helper installed by `pnpm install` is not owned by `root`. For local development only, pass `--no-sandbox` (`pnpm` forwards `--no-sandbox` to Electron):
+### Run the unit tests
 
-```sh
-pnpm --filter @alpacawork/desktop start --no-sandbox
-```
+If `pnpm --filter @alpacawork/desktop start` is still running, open a separate terminal. Run `pnpm --filter @alpacawork/desktop test` from the repository root. No build step is needed before running the unit tests. The unit tests pass when the final summary reports `fail 0`.
 
-If you previously connected with "Use alpacawork on another PC", the app opens that saved server before any alpacawork on this PC. To switch servers, select "Connection Settings" in the app menu (`Cmd/Ctrl+Shift+,`), or open Settings → General → Connection inside alpacawork. Press `Cmd/Ctrl+R` to reload.
+## Try the app without changing your own alpacawork
 
-Because `pnpm --filter @alpacawork/desktop start` occupies the terminal while the app is open, run the desktop unit tests in another terminal from the repository root:
+Launching the desktop app does not change your alpacawork installation or your alpacawork server configuration. The desktop app writes only to its own `alpacawork-desktop` folder (see [Files the app reads and writes](#files-the-app-reads-and-writes)). However, the desktop app opens your real alpacawork server, so actions inside the window affect your real alpacawork just like actions in a browser. Only clicking "Use on this PC" can change your PC, and only when alpacawork is not installed for your user (see [What "Use on this PC" does](#what-use-on-this-pc-does)).
 
-```sh
-pnpm --filter @alpacawork/desktop test
-```
+### Start with a clean state
 
-## Keep your own alpacawork safe
+On Linux, use a temporary `XDG_CONFIG_HOME` when alpacawork is already installed and you want to see the "Welcome to alpacawork" window, or when you want to launch the desktop app without opening your own alpacawork server. On Linux, both `installation.json` and `alpacawork-desktop` live under `XDG_CONFIG_HOME` (default `~/.config`). With `XDG_CONFIG_HOME` pointing to a temporary directory, the desktop app starts as if alpacawork is not installed and the desktop app has never run. Your own alpacawork keeps running and is not touched.
 
-Unless you click "Use on this PC", the app does not change your alpacawork installation or its settings. It writes only to its own `alpacawork-desktop` directory. Clicking "Use on this PC" installs real alpacawork on this PC.
-
-### What the app reads and writes
-
-On Linux and macOS, the app reads `installation.json` in `$XDG_CONFIG_HOME/alpacawork/` (or `~/.config/alpacawork/` when `XDG_CONFIG_HOME` is unset). `alpacawork setup` writes `installation.json`, and the desktop app only reads it. If the alpacawork server described in `installation.json` is running, the app opens your existing alpacawork interface.
-
-During normal use, the app writes only to its own `alpacawork-desktop` directory:
-
-- Linux: `$XDG_CONFIG_HOME/alpacawork-desktop` (or `~/.config/alpacawork-desktop` when `XDG_CONFIG_HOME` is unset)
-- macOS: `~/Library/Application Support/alpacawork-desktop`
-- Windows: `%APPDATA%\alpacawork-desktop` (not verified on a Windows PC)
-
-`alpacawork-desktop` stores the saved server address (`server-url`), the installer log (`install.log`), and browser data from the opened interface. Deleting `alpacawork-desktop` resets the app to its initial state.
-
-### What "Use on this PC" installs
-
-"Use on this PC" appears only on macOS arm64 and Linux x64 when alpacawork is not installed for your user. Windows is built not to show "Use on this PC", though that is not verified on a Windows PC yet.
-
-Even in local development, clicking "Use on this PC" runs [`installers/unix.sh`](installers/unix.sh). It requires internet access and does three things:
-
-- Downloads Node 24.16.0 from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/` (or `~/.local/share/alpacawork/desktop-node/` when `XDG_DATA_HOME` is unset).
-- Installs the published `alpacawork` package from the npm registry (not your local repository build) into that Node directory. The `alpacawork` command stays in that Node's `bin` directory and is not added to your shell `PATH`.
-- Runs `alpacawork setup`, which registers a login service for your user (a systemd user service on Linux, or a launchd agent in `~/Library/LaunchAgents` on macOS). `alpacawork setup` also creates a data directory (`~/alpacawork` initially) and settings in `~/.config/alpacawork/`.
-
-Clicking "Use on this PC" opens the "Getting things ready" screen and moves through "Downloading", "Installing alpacawork", and "Setting up alpacawork". Setup takes several minutes. You can stop setup with "Cancel". When setup finishes, the app opens the installed alpacawork interface. If setup fails, the app shows "Setup couldn't finish", and "View log" opens `install.log`.
-
-To check installer behavior without installing alpacawork, run `pnpm --filter @alpacawork/desktop test`. [`tests/installer.test.js`](tests/installer.test.js) runs the installer script with a temporary directory and substitute commands.
-
-### Before you click "Use on this PC"
-
-Removing an installation made by "Use on this PC" is not verified yet. Click "Use on this PC" only on a PC or user account you can reset, such as a virtual machine or a test user account.
-
-[Uninstall in `docs/manage.md`](../../docs/manage.md#uninstall) runs `alpacawork uninstall` from a terminal. The desktop app places `alpacawork` in `desktop-node/node-v24.16.0-<platform>/bin/`, outside your shell `PATH`, and running uninstall from there is not verified yet.
-
-## See the welcome window on a Linux PC that already has alpacawork
-
-This procedure is for Linux only and is not verified on macOS. On a Mac that already has alpacawork, the app opens that alpacawork. To see the welcome window, use a Mac without alpacawork or follow this Linux procedure.
-
-On Linux, `installation.json` and the app's `alpacawork-desktop` directory live under `XDG_CONFIG_HOME`, so pointing `XDG_CONFIG_HOME` to a temporary directory makes the app start as if alpacawork were not installed.
-
-1. Start a synthetic server (a test alpacawork server populated with fake data) by following [`scripts/dev-fixtures/README.md`](../../scripts/dev-fixtures/README.md). Keep the synthetic server running until step 3 is finished.
-
-   The server prints its URL in a single JSON line, such as `{"url":"http://127.0.0.1:<port>/",...}`.
-
-2. In another terminal from the repository root, start the desktop app with a temporary `XDG_CONFIG_HOME` (verified on Ubuntu 24.04 x64). If your PC does not hit the `chrome-sandbox` error, omit `--no-sandbox`:
-
+1. From the repository root, start the desktop app with a temporary `XDG_CONFIG_HOME` to open the "Welcome to alpacawork" window (append `--no-sandbox` to the second line if your Linux PC hits a `chrome-sandbox` error):
    ```sh
    d=$(mktemp -d)
-   XDG_CONFIG_HOME=$d pnpm --filter @alpacawork/desktop start --no-sandbox
+   XDG_CONFIG_HOME=$d pnpm --filter @alpacawork/desktop start
    ```
+2. Do not click "Use on this PC". Even with a temporary `XDG_CONFIG_HOME`, clicking "Use on this PC" installs real alpacawork and registers a login service on your PC.
+3. To test connecting to a server, choose "Use alpacawork on another PC" and enter the URL you use to open your alpacawork in a browser. The desktop app opens your alpacawork and saves the URL in `$d/alpacawork-desktop/server-url`.
+4. Close the desktop app, then delete the temporary directory in the same terminal with `rm -r "$d"`.
 
-   The "Welcome to alpacawork" window opens. Do not click "Use on this PC" here, because it still runs the real installer and registers a login service on your PC (see [Keep your own alpacawork safe](#keep-your-own-alpacawork-safe)).
+**On a Mac**: macOS stores `alpacawork-desktop` outside `XDG_CONFIG_HOME`, so setting `XDG_CONFIG_HOME` does not isolate the desktop app. Use a macOS user account that does not have alpacawork installed.
 
-3. Choose "Use alpacawork on another PC" and enter the synthetic server URL from step 1.
+### What "Use on this PC" does
 
-   The app connects to the synthetic server.
+What clicking "Use on this PC" does depends on your PC:
 
-4. Close the app, then delete the temporary directory in the terminal from step 2:
+- **alpacawork is already installed for your user**: Nothing is installed. The desktop app opens the alpacawork on your PC, or shows the waiting screen while the alpacawork server is stopped.
+- **alpacawork is not installed for your user, on Apple silicon Mac or Linux x64**: The desktop app installs alpacawork. The rest of this section describes that setup.
+- **Any other platform**: Nothing is installed. The window shows "This PC can't run alpacawork" and offers "Use alpacawork on another PC".
 
-   ```sh
-   rm -r "$d"
-   ```
+Setup runs [installers/unix.sh](installers/unix.sh), even when the desktop app runs from source. Setup requires an internet connection and at least 512 MB of free disk space. The script performs three steps:
 
-   Stop the synthetic server with `Ctrl-C`, then delete the test directory created for the synthetic server by following [`scripts/dev-fixtures/README.md`](../../scripts/dev-fixtures/README.md).
+1. Downloads Node `24.16.0` from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/` (or `~/.local/share/alpacawork/desktop-node/` if `XDG_DATA_HOME` is unset).
+2. Installs the latest `alpacawork` package from npm (not your local repository build) into the `desktop-node` folder. The `alpacawork` binary goes into the `desktop-node` `bin` directory and is not added to your shell `PATH`.
+3. Runs `alpacawork setup`, which registers a login service for your user (a systemd user service on Linux; a launchd agent in `~/Library/LaunchAgents` on macOS), creates the data folder (default `~/alpacawork`), and writes configuration under `~/.config/alpacawork/`.
 
-## Build packages
+While setup runs, the window shows "Getting things ready" and moves through "Downloading", "Installing alpacawork", and "Setting up alpacawork". Setup takes a few minutes and opens the installed alpacawork UI when finished. Clicking "Cancel" stops setup immediately and returns to the choice screen. Files already downloaded or installed remain on disk. Clicking "Use on this PC" again resumes from where setup stopped. If setup fails, the window shows "Setup couldn't finish", and clicking "View log" opens `install.log`.
 
-Linux x64 (`.deb`) packages can be built locally or on GitHub. Apple silicon Mac (`.zip`) packages are built on GitHub. Building locally on a Mac with `package` is not verified yet (required tools are unknown), so use the GitHub workflow instead. Windows x64 has packaging configuration only, with no built package or build procedure yet. Intel Macs and Linux arm64 are not supported.
+**No removal procedure**: There is no verified way to remove what "Use on this PC" installs. Click "Use on this PC" only in an environment you can recreate, such as a virtual machine or a test user account.
 
-### Build on your PC (Linux x64)
+To check the installer behavior without installing anything on your PC, run `pnpm --filter @alpacawork/desktop test`. [tests/installer.test.js](tests/installer.test.js) runs [installers/unix.sh](installers/unix.sh) in a temporary directory with fake commands.
 
-Use Node 24.16.0 and complete only step 1 of [Run the app locally](#run-the-app-locally) (`pnpm install --frozen-lockfile`) first. `pnpm --filter @alpacawork/desktop package` builds the shared packages and the desktop app on its own. On Ubuntu 24.04 x64, no extra packaging tools are needed.
+### Files the app reads and writes
 
-From the repository root, run:
+| File or folder | Linux path | macOS path | App access |
+|---|---|---|---|
+| `installation.json` | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | Read only (`alpacawork setup` writes `installation.json`) |
+| `alpacawork-desktop` folder | `$XDG_CONFIG_HOME/alpacawork-desktop` (default `~/.config/alpacawork-desktop`) | `~/Library/Application Support/alpacawork-desktop` | Read and write (only folder the desktop app writes to) |
 
-```sh
-pnpm --filter @alpacawork/desktop package
-```
+The `alpacawork-desktop` folder stores the saved server URL (`server-url`), the installer log (`install.log`), and browser data for the opened UI. Deleting the `alpacawork-desktop` folder resets the desktop app to its first-run state.
 
-Output is written to `apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb`, where `<version>` is `version` in `apps/desktop/package.json`.
+## Build a package
 
-### Build on GitHub
+### On Linux x64
 
-The "Build desktop packages" workflow builds the Linux x64 `.deb` package and the Apple silicon Mac `.zip` archive.
+1. Complete step 1 of [Run from source](#run-from-source) (`pnpm install --frozen-lockfile`) if you have not already done so.
+2. From the repository root, run `pnpm --filter @alpacawork/desktop package`. `pnpm --filter @alpacawork/desktop package` also builds the shared packages and the desktop app. No extra tools were needed on Ubuntu 24.04 x64.
+3. Find the built package at `apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb`, where `<version>` is the `version` field in `apps/desktop/package.json`.
 
-1. With write access to this repository, add the `build-desktop` label to a pull request from a branch in this repository.
+### On GitHub
 
-   The workflow runs on the pull request's head commit.
+The "Build desktop packages" workflow builds the Linux x64 `.deb` package and the Apple silicon Mac `.zip` package. Running `pnpm --filter @alpacawork/desktop package` on a Mac has not been verified, so the "Build desktop packages" workflow is the only way to build the Mac package.
 
-2. Open "Build desktop packages" from the pull request's Checks tab (or the Actions tab) and download an artifact zip from Artifacts:
-
+1. For a pull request opened from a branch in the alpacawork repository (pull requests from forks do not trigger the workflow), add the `build-desktop` label. Adding labels requires write access. If you do not have write access, ask a maintainer to add the `build-desktop` label.
+2. Wait for the "Build desktop packages" workflow to build the pull request's head commit.
+3. Open "Build desktop packages" from the pull request's Checks tab (or the Actions tab) and download the zip file from Artifacts:
    - `alpacawork-desktop-linux-x64.zip` contains `alpacawork-<version>-linux-amd64.deb`.
    - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-<version>-mac-arm64.zip`.
 
-You can also run the workflow manually from the Actions tab by selecting a branch.
+If you have write access to the repository, you can also run "Build desktop packages" manually for a branch from the Actions tab.
 
-### Try the built package
+## Open a built package
 
-#### Run on Linux x64 without installing
+### Linux x64
 
-Verified on Ubuntu 24.04 x64. Extracting and running the package does not change your PC. If you downloaded the `.deb` from GitHub, use its path instead:
+Extract and launch the `.deb` without installing it using `dpkg-deb` (included on Debian and Ubuntu; verified on Ubuntu 24.04 x64). Installing the `.deb` with `apt` has not been verified and is not covered in this guide.
 
-```sh
-dpkg-deb -x apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb /tmp/alpacawork-desktop
-/tmp/alpacawork-desktop/opt/alpacawork/alpacawork-desktop --no-sandbox
-```
+1. Extract the `.deb` into `/tmp/alpacawork-desktop` by running `dpkg-deb -x <deb-path> /tmp/alpacawork-desktop`. Replace `<deb-path>` with `apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb` for a local build, or with the path to `alpacawork-<version>-linux-amd64.deb` extracted from `alpacawork-desktop-linux-x64.zip` for a GitHub build.
+2. Launch the extracted desktop app with `--no-sandbox` (needed because the extracted `chrome-sandbox` file is not owned by `root`). Extracting and launching installs nothing on your PC.
+   - To launch with your normal config (following [What the window shows](#what-the-window-shows)), run `/tmp/alpacawork-desktop/opt/alpacawork/alpacawork-desktop --no-sandbox`.
+   - To launch without opening your own alpacawork (as in [Start with a clean state](#start-with-a-clean-state)), start with a temporary `XDG_CONFIG_HOME`, then run `rm -r "$d"` after closing the desktop app:
+     ```sh
+     d=$(mktemp -d)
+     XDG_CONFIG_HOME=$d /tmp/alpacawork-desktop/opt/alpacawork/alpacawork-desktop --no-sandbox
+     ```
+3. After closing the desktop app, remove the extracted package directory with `rm -r /tmp/alpacawork-desktop`.
 
-Because the extracted `chrome-sandbox` binary is not owned by `root`, `--no-sandbox` is required. The app behaves the same as in [Run the app locally](#run-the-app-locally) and reads your PC's alpacawork installation. Clean up with `rm -r /tmp/alpacawork-desktop`.
+### Apple silicon Mac
 
-#### Install on Linux x64 with `apt`
+Opening the Mac package has not been verified on a real Mac yet.
 
-Installing the `.deb` package with `apt` is not verified yet. Try [Run on Linux x64 without installing](#run-on-linux-x64-without-installing) first.
+1. Unzip the downloaded `alpacawork-desktop-mac-arm64.zip`.
+2. Unzip the inner `alpacawork-<version>-mac-arm64.zip` to extract `alpacawork.app`.
+3. Open `alpacawork.app`. macOS blocks the first launch because the package is not signed with an Apple Developer ID or notarized (checked by Apple before distribution).
+4. Open System Settings → Privacy & Security and click "Open Anyway".
+5. The desktop app opens and follows [What the window shows](#what-the-window-shows) (on a Mac with alpacawork installed, the desktop app opens the local alpacawork UI).
 
-```sh
-sudo apt install ./apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb
-```
-
-The command installs the `alpacawork-desktop` package, adding the `alpacawork-desktop` command and an "alpacawork" entry in your application list. Remove the package with `sudo apt remove alpacawork-desktop`.
-
-#### Open on Apple silicon Macs
-
-Extract the downloaded artifact zip, then extract `alpacawork-<version>-mac-arm64.zip` inside it and open `alpacawork.app`. The package has no Apple Developer ID signature and no Apple notarization (Apple's pre-distribution check). macOS blocks the downloaded app the first time you open it. Open System Settings → Privacy & Security and click "Open Anyway" to open `alpacawork.app`. Opening the package on a Mac is not verified yet. If it does not open, run the app from source by following [Run the app locally](#run-the-app-locally).
+If `alpacawork.app` does not open, launch the desktop app using [Run from source](#run-from-source) instead.
