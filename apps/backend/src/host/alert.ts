@@ -19,7 +19,8 @@ export function hostPushEvent(episode: EpisodeDraft, sample: HostSample, languag
     if (kind === 'memory') return t('server:hostAlert.memory', { percent: Math.round(memoryFreePercent(sample.memory)), minutes: minutes(PRESSURE_LIMITS.memory.tightFor) });
     return t('server:hostAlert.disk', { gigabytes: Math.round(sample.disk.freeBytes / GB) });
   });
-  const tasks = [...new Set([...sample.runs].sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1)).map(run => run.taskId ?? t('server:hostAlert.coordinator')))].slice(0, 3);
+  const tasks = [...new Set([...sample.runs].sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1))
+    .map(run => run.taskId ?? (run.role === 'coordinator' ? t('server:hostAlert.coordinator') : run.title)))].slice(0, 3);
   const heaviest = !sample.runs.length ? t('server:hostAlert.noRuns')
     : t('server:hostAlert.heaviest', { tasks: tasks.join(t('server:hostAlert.taskSeparator')), count: sample.runs.length });
   const key = hostPushKey(episode.start);

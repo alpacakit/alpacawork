@@ -94,7 +94,20 @@ export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync
     if (!history.length && (raw.prepare('PRAGMA user_version').get()?.user_version !== 0 ||
         raw.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND name != ? LIMIT 1").get(MIGRATIONS_TABLE)))
       unavailable('Unsupported database schema', { kind: 'database_schema_unsupported' });
-    migrate(db, { migrationsFolder: migrationsFolder(kind) });
+    const foreignKeys = Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys ?? 0) === 1;
+    // SQLite ignores PRAGMA foreign_keys inside a transaction (which Drizzle's migrator wraps around SQL),
+    // so table rebuilds require toggling it outside the migration transaction and verifying constraints after.
+    if (foreignKeys) raw.exec('PRAGMA foreign_keys = OFF');
+    try {
+      migrate(db, { migrationsFolder: migrationsFolder(kind) });
+    } finally {
+      if (foreignKeys) raw.exec('PRAGMA foreign_keys = ON');
+    }
+    if (foreignKeys) {
+      const violations = raw.prepare('PRAGMA foreign_key_check').all();
+      if (violations.length)
+        throw new Error(`Foreign key check failed after migration (${violations.length} violation(s))`);
+    }
     assertCurrentMigrations(raw, kind);
   } catch (error) {
     // A data step's own refusal says why; the migrator wraps it in its failed query.

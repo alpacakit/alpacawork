@@ -1,5 +1,6 @@
 /** Pure run relationships, admission rules, and lifecycle decisions. */
-import { isRunEnded, RUN_STATE_REASONS, compareRunIds, runNumber, type RunRecord, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isRunEnded, isTaskRun, RUN_STATE_REASONS, compareRunIds, runNumber,
+  type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { hasRequesterSeat, isSeatContinuation } from '@alpacawork/contract';
@@ -20,14 +21,16 @@ export const admittedDelivery = (continues: boolean, session: RunRecord['session
 export const conversationInUse = (runs: readonly Pick<RunRecord, 'session' | 'state' | 'reason'>[], sessionId: string): boolean =>
   runs.some(run => run.session?.id === sessionId && usesSlot(run));
 
-type Lane = Pick<RunRecord, 'role' | 'placementId'> | Pick<CoordinatorRunRecord, 'role' | 'conversationId'>;
+type Lane = Pick<RunRecord, 'role' | 'placementId'> | Pick<CoordinatorRunRecord, 'role' | 'conversationId'> | Pick<AutomationRunRecord, 'role' | 'id'>;
 type LanePosition = Lane & Partial<Pick<RuntimeRunRecord, 'id' | 'session' | 'firstRunId'>>;
 type OrderedRun = Pick<RuntimeRunRecord, 'id' | 'firstRunId'>;
 export const compareRequestOrder = (a: OrderedRun, b: OrderedRun) =>
   runNumber(a.firstRunId ?? a.id) - runNumber(b.firstRunId ?? b.id);
-const sameLane = (a: Lane, b: Lane): boolean => a.role === 'coordinator'
-  ? b.role === 'coordinator' && a.conversationId === b.conversationId
-  : b.role !== 'coordinator' && a.placementId === b.placementId;
+const sameLane = (a: Lane, b: Lane): boolean => isCoordinatorRun(a)
+  ? isCoordinatorRun(b) && a.conversationId === b.conversationId
+  : isAutomationRun(a)
+    ? isAutomationRun(b) && a.id === b.id
+    : isTaskRun(b) && a.placementId === b.placementId;
 /**
  * What must leave a lane before this Run (or a new message with no ID) can go. Delivery holds precede ordinary
  * admission checks in the scheduler; turn order follows them. Keeping the reason preserves that decision order.
@@ -147,21 +150,21 @@ export function relationships(runs: Runs) {
     }
     return [...found.values()].sort(compareRunIds);
   }
-  function stopEffect(run: RunRecord): StopEffect | null {
-    if (run.state === 'queued') return 'cancel';
-    if (run.state === 'needs_review')
-      return run.reason === 'conversation_busy' ? 'cancel' : run.pids.agent !== null ? 'request' : 'hold';
-    if (run.state === 'running') return 'request';
-    return isEnded(run) && run.role === 'owner' ? 'hold' : null;
-  }
-  return { children, ancestors, delegationDepth, descendants, stopEffect };
+  return { children, ancestors, delegationDepth, descendants, stopEffect: stopEffectForRun };
 }
 export const children = (runs: Runs, id: RunId): RunRecord[] => relationships(runs).children(id);
 export const depth = (runs: Runs, run: Pick<RunRecord, 'caller' | 'task' | 'role' | 'resumes'>): number =>
   relationships(runs).delegationDepth(run);
 export const descendants = (runs: Runs, id: RunId): RunRecord[] => relationships(runs).descendants(id);
 /** What stop does to one targeted run (design §2.3); null when the run needs nothing. */
-type StopEffect = 'cancel' | 'request' | 'hold';
+export type StopEffect = 'cancel' | 'request' | 'hold';
+export function stopEffectForRun(run: RuntimeRunRecord): StopEffect | null {
+  if (run.state === 'queued') return 'cancel';
+  if (run.state === 'needs_review')
+    return run.reason === 'conversation_busy' ? 'cancel' : run.pids.agent !== null ? 'request' : 'hold';
+  if (run.state === 'running') return 'request';
+  return isEnded(run) && run.role === 'owner' ? 'hold' : null;
+}
 export const stopEffect = (runs: Runs, run: RunRecord): StopEffect | null => relationships(runs).stopEffect(run);
 /** A Run still working cannot be found busy by failing; only a Run already waiting for review can (`needs_review`). */
 const WORK_FAILURES = RUN_STATE_REASONS.failed.filter(reason => reason !== 'conversation_busy');

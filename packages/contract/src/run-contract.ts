@@ -74,6 +74,8 @@ export type RunActivityView = z.infer<typeof runActivityViewSchema>;
 const RUNS_DIRECTORY = '.alpacawork/runs';
 /** The run's output folder under a normalized absolute workspace root. */
 export const runFolder = (root: string, id: RunId): string => `${root.replace(/\/$/, '')}/${RUNS_DIRECTORY}/${id}`;
+/** An automation Run's empty working directory: one per Run, never shared with the screen coordinator or a Task. */
+export const automationRunCwd = (root: string, id: RunId): string => `${runFolder(root, id)}/cwd`;
 export const agentNameSchema = z.string().regex(/^[a-z][a-z0-9_-]*$(?![\s\S])/);
 /** `joined`: the agent already working in the conversation took this Run's instruction into its work (`into`). */
 export const runStateSchema = z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled', 'needs_review', 'joined']);
@@ -178,9 +180,22 @@ export function runFailureResolution<T extends { id: RunId; resumes?: RunId | nu
 }
 /** `attachment_save`: a coordinator's answer linked to local files whose copies could not be kept with it. */
 export const runReasonSchema = z.enum(['exit', 'output', 'timeout', 'launch', 'conversation_busy', 'attachment_save', 'stopped', 'scope_invalidated', 'manager_lost']);
-/** A Task's Run is its owner's or a worker's; a coordinator Run answers the screen's coordinator conversation. */
-export const runRoleSchema = z.enum(['owner', 'worker', 'coordinator']);
+/** A Task's Run is its owner's or a worker's; a coordinator Run answers the screen's coordinator conversation; an automation Run answers an automation AI call. */
+export const taskRunRoleSchema = z.enum(['owner', 'worker']);
+export type TaskRunRole = z.infer<typeof taskRunRoleSchema>;
+export const runRoleSchema = z.enum(['owner', 'worker', 'coordinator', 'automation']);
+export type RunRole = z.infer<typeof runRoleSchema>;
 export const RUN_ROLE = runRoleSchema.enum;
+export const automationRunKindSchema = z.enum(['agent', 'coordinator']);
+export type AutomationRunKind = z.infer<typeof automationRunKindSchema>;
+export const automationRunMetaSchema = z.object({
+  automationId: z.string().min(1),
+  runNumber: z.number().int().positive().safe(),
+  operationId: z.string().min(1),
+  kind: automationRunKindSchema,
+  projectId: taskIdSchema.nullable(),
+}).strict();
+export type AutomationRunMeta = z.infer<typeof automationRunMetaSchema>;
 /** Conversation hosts alpacawork reads: run sessions and agent readers share them. */
 export const sessionProviderSchema = agentNameSchema;
 export const runCallerSchema = z.object({ run: runIdSchema }).strict().nullable();
@@ -245,7 +260,7 @@ const taskRunObject = z.object({
   availability: runAvailabilitySchema.optional(),
   context: conversationContextSchema.optional(),
   agent: agentNameSchema,
-  role: runRoleSchema.exclude([RUN_ROLE.coordinator]),
+  role: taskRunRoleSchema,
   resumes: runIdSchema.nullable(),
   continues: z.literal(false),
   session: z.object({ provider: sessionProviderSchema.nullable(), id: z.string().min(1) }).strict().nullable(),
@@ -302,9 +317,26 @@ export const coordinatorRunRecordSchema = taskRunObject.extend({
   answerFiles: z.array(answerFileSchema).min(1).optional(),
 }).superRefine(checkRunRecord);
 export type CoordinatorRunRecord = z.infer<typeof coordinatorRunRecordSchema>;
+/**
+ * An automation Run answers one AI call made by an automation (`agent.run` or `coordinator.run`). It belongs to neither
+ * a Task nor the screen's coordinator conversation, has no Request, gets its own Run credential and empty cwd, and is
+ * bounded by the workspace-wide automation AI slot rather than Task parallel limits.
+ */
+export const automationRunRecordSchema = taskRunObject.extend({
+  task: z.null(), placementId: z.null(), requestId: z.null(), role: z.literal(RUN_ROLE.automation),
+  resumes: z.null(), caller: z.null(), automation: automationRunMetaSchema,
+}).superRefine(checkRunRecord);
+export type AutomationRunRecord = z.infer<typeof automationRunRecordSchema>;
 /** Every Run, as only the execution layer (scheduling, launching, importing, recovering) reads it. */
-export const runtimeRunRecordSchema = z.discriminatedUnion('role', [runRecordSchema, coordinatorRunRecordSchema]);
+export const runtimeRunRecordSchema = z.discriminatedUnion('role', [runRecordSchema, coordinatorRunRecordSchema, automationRunRecordSchema]);
 export type RuntimeRunRecord = z.infer<typeof runtimeRunRecordSchema>;
+/** Single ownership predicates so callers never assume "not coordinator" means a Task Run. */
+export const isTaskRun = <T extends { role: RunRole }>(run: T): run is Extract<T, { role: TaskRunRole }> =>
+  run.role === RUN_ROLE.owner || run.role === RUN_ROLE.worker;
+export const isCoordinatorRun = <T extends { role: RunRole }>(run: T): run is Extract<T, { role: 'coordinator' }> =>
+  run.role === RUN_ROLE.coordinator;
+export const isAutomationRun = <T extends { role: RunRole }>(run: T): run is Extract<T, { role: 'automation' }> =>
+  run.role === RUN_ROLE.automation;
 
 /** The HTTP response to stopping Runs. */
 export const stopResponseSchema = z.object({

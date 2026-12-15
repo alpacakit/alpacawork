@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { platform, processGroupState, tryLock } from '@alpacawork/core';
 import type { RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_SQL, type RunStore } from '@alpacawork/runs';
-import { RUN_FILES, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isCoordinatorRun, RUN_FILES, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import { terminateRecordedGroup } from './termination.js';
 import { attemptOf } from './execution-control.js';
@@ -60,7 +60,7 @@ function observeLostAttempt(store: RunStore, run: RuntimeRunRecord, launch: Laun
     session: run.session?.id ?? null, measuredUsage: null, exit: null, compaction: null };
   // The exit status was lost with the manager. Preserve the declared reply without inventing success.
   const output = adapter.read(adapterInvocation, store.folder(run.id), { code: null, signal: null },
-    run.role === 'coordinator' || !run.started_at ? undefined : { cwd: launch.cwd, startedAt: run.started_at });
+    isCoordinatorRun(run) || !run.started_at ? undefined : { cwd: launch.cwd, startedAt: run.started_at });
   const end = readEnd({
     // A stop outranks a timeout here.
     outcome: endOutcome(run.stop_requested ? 'stopped' : timedOut ? 'timeout' : null, output.outcome),

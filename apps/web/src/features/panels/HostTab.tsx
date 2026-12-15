@@ -97,7 +97,7 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
       side={formatGigabytes(sample.memory.availableBytes, locale)} tight={tight.has("memory")}
       chart={<Spark points={status.history.map((point) => ({ at: point.at, value: point.memoryFreePercent }))} window={window}
         line={limits.memoryFreePercent} tightBelow step={SAMPLE} live tight={tight.has("memory")} />} />,
-    ...gpus.map((gpu, index) => <GpuTile key={gpu.id} gpu={gpu} label={gpus.length > 1 ? t("host.gpuNumbered", { index }) : t("host.gpu")} />),
+    ...gpus.map((gpu, index) => <GpuTile key={gpu.id} gpu={gpu} runs={sample.runs} label={gpus.length > 1 ? t("host.gpuNumbered", { index }) : t("host.gpu")} />),
     <Tile key="disk" label={t("host.disk")} value={formatGigabytes(sample.disk.freeBytes, locale)} side={`/ ${formatGigabytes(sample.disk.totalBytes, locale)}`}
       tight={tight.has("disk")}
       chart={<Bar share={100 * (1 - sample.disk.freeBytes / sample.disk.totalBytes)} tick={100 * (1 - limits.diskFreeBytes / sample.disk.totalBytes)}
@@ -122,11 +122,14 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
  * One GPU: how busy it is, then its VRAM in use over the whole with a bar under that line, and what holds the most
  * of it, one to a line. Parts the machine cannot read are left out.
  */
-function GpuTile({ gpu, label }: { gpu: Gpu; label: string }) {
+function GpuTile({ gpu, runs, label }: { gpu: Gpu; runs: Sample["runs"]; label: string }) {
   const { t, i18n } = useTranslation("panels");
   const locale = i18n.language;
-  const holders = gpu.users?.map(user => [user.taskId ?? (user.runId !== null ? t("ui:role.coordinator") : null), user.name,
-    formatGigabytes(user.memoryBytes, locale)].filter(Boolean).join(" ")) ?? [];
+  const holders = gpu.users?.map(user => {
+    const run = user.runId !== null ? runs.find(candidate => candidate.runId === user.runId) : undefined;
+    const owner = user.taskId ?? (user.runId !== null ? (run?.role === "automation" ? run.title : t("ui:role.coordinator")) : null);
+    return [owner, user.name, formatGigabytes(user.memoryBytes, locale)].filter(Boolean).join(" ");
+  }) ?? [];
   return <Tile label={label} value={formatPercent(gpu.utilization, locale)} tight={false} gpu={gpu.id} note={holders}
     chart={gpu.memory && <div className="mt-2.5">
       <div className="truncate text-xs tabular-nums"><span className="text-muted">{t("host.vram")}</span> {formatVramUsed(gpu.memory, locale)}</div>
@@ -187,8 +190,9 @@ function Spark({ points, window, line, tightBelow, step, height = 30, live = fal
   );
 }
 
-/** A Run's name: its Task's title, or the coordinator's in the screen's language (the server sends no title for a Run without a Task). */
-const runName = (run: { taskId: string | null; title: string }, coordinator: string) => run.taskId === null ? coordinator : run.title;
+/** A Run's name: the coordinator's in the screen's language, otherwise the title supplied by the server (Task title or automation call). */
+const runName = (run: { taskId: string | null; role: string; title: string }, coordinator: string) =>
+  run.role === "automation" ? run.title : run.taskId === null ? coordinator : run.title;
 /** A Run's second line: who runs it and its heaviest command; a worker is named so two Runs of one Task can be told apart. */
 function runDetail(run: { model: string | null; role: string }, heaviest: string, worker: string, models: readonly string[]) {
   const model = modelLabel(run.model ?? "", models);
@@ -197,7 +201,7 @@ function runDetail(run: { model: string | null; role: string }, heaviest: string
 }
 
 /** One Run's row: its name, what it takes, and its second line; pressing it opens its Task. */
-function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
+function RunRow({ run, cpu, memory, detail, mark }: { run: { taskId: string | null; role: string; title: string }; cpu: number | null; memory: number | null; detail: ReturnType<typeof runDetail>; mark?: string }) {
   const { t, i18n } = useTranslation("panels");
   const moveTo = useMoveToTask();
   return (

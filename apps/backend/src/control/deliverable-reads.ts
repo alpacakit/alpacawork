@@ -7,7 +7,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { fileKind } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { acceptsDiffInput, DIFF_LIMITS, REPORT_DIFF_COMMANDS, REPORT_DIFF_SECONDS } from '@alpacawork/contract/report-diff';
-import type { RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isTaskRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { reconcileRunUsage, runUsageEvidenceSchema } from '@alpacawork/contract/usage-observations';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { ControlStore } from '@alpacawork/db';
@@ -74,7 +74,7 @@ export function deliverableRunMetadata(root: string, db: DatabaseSync, runId: nu
     LEFT JOIN compactions c ON c.run_no=r.id WHERE r.id=?`).get(runId);
   if (!row) return null;
   const run = JSON.parse(String(row.record)) as RuntimeRunRecord;
-  const tally = run.role === 'coordinator' ? null : readRunSummaryFacts(root, run, readTallyScope(root)).tally;
+  const tally = isTaskRun(run) ? readRunSummaryFacts(root, run, readTallyScope(root)).tally : null;
   const evidence = row.evidence === null ? { observations: [], issues: ['no_observations' as const] }
     : runUsageEvidenceSchema.parse(JSON.parse(String(row.evidence)));
   return { id: run.id, agent: run.agent, launch: launchModelAndEffort(run.launch), observedModel: tally?.model ?? null,

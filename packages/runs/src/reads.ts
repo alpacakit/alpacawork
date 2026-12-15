@@ -17,7 +17,7 @@ import type { ProblemReason } from '@alpacawork/core';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, deepFreeze, storedJsonDecoder, storedTextDigest } from '@alpacawork/core';
 import { keptTaskOf, controlRoot } from '@alpacawork/db';
-import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, runIdOf, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
+import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, isTaskRun, runIdOf, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
   type CoordinatorRunRecord, type RunResultState, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
@@ -235,8 +235,8 @@ function decidingRecord(root: string): (row: Record<string, unknown>) => RunReco
   const read = decidingRuntimeRecord(root);
   return row => {
     const record = read(row);
-    // The task-only boundary retains its schema error for a coordinator row supplied by an invalid caller.
-    return record.role === 'coordinator' ? parseRow(row) : record;
+    // The task-only boundary retains its schema error for a non-Task row supplied by an invalid caller.
+    return isTaskRun(record) ? record : parseRow(row);
   };
 }
 /** One project's Task Runs with their result states, or the whole workspace's: every list read of Task Runs. */
@@ -695,17 +695,24 @@ export function storeReads(db: DatabaseSync, root: string) {
     },
     /**
      * The Runs not yet ended (queued, running, needs_review…), in Run-number order, without the ended history the
-     * periodic checks never look at: the coordinator's too, unless a project or Tasks narrow it to those Task Runs.
+     * periodic checks never look at: the coordinator's and automations' too, unless a project narrows it to that
+     * project's Task and automation Runs or `taskIds` narrows it to those Tasks' Runs.
      */
     unfinished(project?: string, taskIds?: readonly string[]): RuntimeRunRecord[] {
+      if (project !== undefined && taskIds === undefined) {
+        return storageOperation(() => db.prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL})
+          AND (${PROJECT_RUNS_SQL} OR json_extract(record,'$.automation.projectId') = ?) ORDER BY id`)
+          .all(project, project).map(parseRuntimeRow));
+      }
       const [condition, parameters] = scoped(PROJECT_RUNS_SQL, project, taskIds);
       return storageOperation(() => db.prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL}) AND ${condition} ORDER BY id`)
         .all(...parameters).map(parseRuntimeRow));
     },
     /**
-     * Who holds any of these conversation sessions. A Task Run's session wins over a coordinator Run's: a session a Task
-     * Run works in never speaks as a coordinator. A running coordinator Run owns its session ahead of queued or joined
-     * messages sharing it; their Requests are delivered into that Run, not new executions.
+     * Who holds any of these conversation sessions. Any non-coordinator Run's session (Task or automation) wins over a
+     * coordinator Run's: a session a Task or automation Run works in never speaks as a coordinator. A running
+     * coordinator Run owns its session ahead of queued or joined messages sharing it; their Requests are delivered
+     * into that Run, not new executions.
      */
     sessionOwner(sessionIds: readonly string[]): SessionOwner {
       return storageOperation(() => {

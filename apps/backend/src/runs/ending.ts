@@ -2,7 +2,7 @@
 import type { RunUsage,RuntimeRunRecord,TokenCounters } from '@alpacawork/contract/run';
 import type { RunTransaction } from '@alpacawork/runs';
 import type { DatabaseSync } from 'node:sqlite';
-import { TOKEN_COUNTER_KEYS, runNumber } from '@alpacawork/contract/run';
+import { isCoordinatorRun, isTaskRun, TOKEN_COUNTER_KEYS, runNumber } from '@alpacawork/contract/run';
 import { captureAnswerFiles } from '../coordinator/answer-files.js';
 import type { AnswerFile } from '@alpacawork/contract';
 export { terminateAgent } from './termination.js';
@@ -38,7 +38,7 @@ function runUsage(run: RuntimeRunRecord, observed: { scope: 'conversation' | 'ru
  */
 export type AnswerCapture = AnswerFile[] | 'unsaved' | undefined;
 export function captureAnswer(root: string, run: RuntimeRunRecord, succeeded: boolean, answer: string | null): AnswerCapture {
-  if (run.role !== 'coordinator' || !succeeded || answer === null) return undefined;
+  if (!isCoordinatorRun(run) || !succeeded || answer === null) return undefined;
   try { return captureAnswerFiles(root, run.conversationId, run.requestId, answer); }
   catch (cause) {
     console.error('Coordinator completion failed', { requestId: run.requestId, runId: run.id, stage: 'publish_answer_files', cause });
@@ -53,7 +53,7 @@ export function captureAnswer(root: string, run: RuntimeRunRecord, succeeded: bo
 export function recordEnd(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunRecord, end: EndObservation,
   occurredAt = new Date().toISOString(), answer: AnswerCapture = undefined, supersededBy?: RuntimeRunRecord['id']): void {
   const { outcome, session, measuredUsage, usageEvidence } = end;
-  if (run.role !== 'coordinator' && usageEvidence) {
+  if (!isCoordinatorRun(run) && usageEvidence) {
     db.prepare('INSERT INTO run_usage_observations (run_no, evidence) VALUES (?, ?)')
       .run(runNumber(run.id), JSON.stringify(usageEvidence));
   }
@@ -66,9 +66,10 @@ export function recordEnd(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunR
     usage: measuredUsage ? runUsage(latest, measuredUsage, tx) : null };
   const availability = end.availability ? { availability: end.availability } : {};
   const continuation = supersededBy === undefined ? {} : { supersededBy };
-  const settled: RuntimeRunRecord = latest.role !== 'coordinator' ? { ...latest, ...ended, ...availability, ...continuation }
-    : { ...latest, ...ended, ...availability, ...continuation, ...Array.isArray(answer) && answer.length ? { answerFiles: answer } : {} };
+  const settled: RuntimeRunRecord = isCoordinatorRun(latest)
+    ? { ...latest, ...ended, ...availability, ...continuation, ...Array.isArray(answer) && answer.length ? { answerFiles: answer } : {} }
+    : { ...latest, ...ended, ...availability, ...continuation };
   if (settled.state === 'needs_review') tx.update(settled);
   else tx.finish(settled, end.finalResult);
-  if (run.role !== 'coordinator') db.prepare('UPDATE run_attempts SET dirty=1 WHERE run_no=?').run(runNumber(run.id));
+  if (isTaskRun(run)) db.prepare('UPDATE run_attempts SET dirty=1 WHERE run_no=?').run(runNumber(run.id));
 }
