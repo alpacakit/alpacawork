@@ -232,6 +232,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange }: {
           <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
         ) : (
           <Widgets
+            key={data.task.id}
             task={data.task}
             detail={data.detail}
             shelves={data.shelves}

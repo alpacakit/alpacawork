@@ -280,6 +280,92 @@
   margin-bottom: 0;
 }
 
+/* Role: folding section. Folded it is its heading over its gist, and the heading's press reaches over the whole
+   section, so pressing anywhere unfolds it in place. Unfolded, the press is the heading's own 44px row and the rows
+   under it take theirs. The wash is the press's own box, shaped as a button-section's. */
+[data-phone-details] [data-widget-fold] {
+  position: relative;
+}
+
+[data-phone-details] [data-widget-fold-head]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: var(--inbox-sp-1) calc(-1 * var(--inbox-row-inset));
+  border-radius: var(--inbox-r-sm);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
+}
+
+[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head] {
+  position: relative;
+}
+
+[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head]::after {
+  inset-block: calc((var(--inbox-lh-ui) - var(--inbox-bar-h)) / 2);
+}
+
+@media (hover: hover) {
+  [data-phone-details] [data-widget-fold-head]:hover::after {
+    background: var(--inbox-hover);
+  }
+}
+
+[data-phone-details] [data-widget-fold-head]:active::after {
+  background: var(--inbox-press);
+}
+
+/* Unfolded, the rows say the heading's figure in full, so it leaves by fading: its room stays and nothing moves. */
+[data-phone-details] [data-widget-gist-figure] {
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+
+[data-phone-details] [data-widget-fold="open"] [data-widget-gist-figure] {
+  opacity: 0;
+}
+
+/* Role: gist. With the section's own 4px, 12px stand under its last line, as over the heading. */
+[data-phone-details] [data-widget-gist] {
+  padding-bottom: var(--inbox-sp-2);
+}
+
+[data-phone-details] [data-widget-gist]:empty {
+  padding-bottom: var(--inbox-sp-1);
+}
+
+/* The checklist's heading has no room under it (unfolded, its figure brings its own), so its gist brings it. */
+[data-phone-details] [data-inbox-widget="checklist"] [data-widget-gist] {
+  padding-top: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-widget-gist] [data-widget-share] {
+  margin-block: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-widget-gist] [data-widget-share]:last-child {
+  margin-bottom: 0;
+}
+
+[data-phone-details] [data-widget-gist-line] {
+  min-height: calc(var(--inbox-lh-body) + var(--inbox-sp-1));
+  color: var(--inbox-ink);
+}
+
+[data-phone-details] [data-widget-gist-line][data-quiet] {
+  color: var(--inbox-ink-2);
+}
+
+/* One mark for a time an automation ran: the new dot's size, quiet unless that run failed. */
+[data-phone-details] [data-widget-run-mark] {
+  width: var(--inbox-dot);
+  height: var(--inbox-dot);
+  border-radius: var(--inbox-r-full);
+  background: var(--inbox-line-strong);
+}
+
+[data-phone-details] [data-widget-run-mark][data-failed] {
+  background: var(--sent-back);
+}
+
 /* Inline task tree: no nested scroll container, full 44px touch rows; horizontal inset inherits right.css (-8px) to match other rows. */
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-panel] > div:last-child {
   max-height: none;
@@ -293,6 +379,12 @@
 
 [data-phone-details] [data-widget-right] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
   height: var(--inbox-bar-h);
+}
+
+/* Rows still being read stand as tall as the rows that take their place: the tree keeps its height when they arrive. */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-skeleton="familyRows"] > div > div {
+  height: var(--inbox-bar-h);
+  margin-block: 0;
 }
 
 [data-phone-details] [data-widget-right] [data-widget-tree] [data-family-go] {

@@ -83,7 +83,10 @@ export function DisclosureBody({ open, least, swap, release, className, children
       if (!shown.current || !isDisclosureMoving(box)) return;
       const to = whole();
       if (target.current !== null && Math.abs(to - target.current) < 1) return;
-      const from = currentFoldHeight(box, innerClip);
+      // The clip is as tall as what it holds, so growing has already drawn that much more of it: the move goes on from
+      // where it was drawn before, or the new rows would show at once ahead of the move.
+      const grown = target.current === null ? 0 : Math.max(0, to - target.current);
+      const from = Math.max(0, currentFoldHeight(box, innerClip) - grown);
       target.current = to;
       // Already drawn at or past it (its body shrank to where the move had got): stop open at its natural height.
       if (to <= from + 1) {

@@ -127,7 +127,8 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   expect(clipMoves()).toHaveLength(1);
   expect(verticalSpan(clipMoves()[0]!)).toEqual({ startY: -100, endY: 0, distance: 100 });
 
-  visible = 60;
+  // Drawn 60px down as the body grows by 160: the clip, as tall as the body, now ends that much lower.
+  visible = 60 + 160;
   height = 260;
   act(() => resized());
   expect(clipMoves()).toHaveLength(2);
@@ -174,9 +175,10 @@ test("a disclosure unfolds to the height of what it holds, margins included", ()
   expect(verticalSpan(clipMove)).toEqual({ startY: -58, endY: 0, distance: 58 });
 });
 
-// Its body growing just after the press (rows laid out once in sight), the move goes on at the speed it had: starting
-// again from rest stalled it for a frame between two faster ones.
-test("a disclosure sent on to a taller body goes on at the speed it had", () => {
+// Its body growing just after the press (rows laid out once in sight), the move goes on from where it was drawn, at the
+// speed it had: the clip is as tall as the body, so the rows that came would show at once ahead of the move, and
+// starting again from rest stalled it for a frame between two faster ones.
+test("a disclosure sent on to a taller body goes on from where it was drawn, at the speed it had", () => {
   let now = 0, height = 600;
   const { recorded } = installWaapiHarness(() => now);
   let resized = () => {};
@@ -185,7 +187,8 @@ test("a disclosure sent on to a taller body goes on at the speed it had", () => 
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: now ? 60 : 0, height: now ? 60 : 0 } as DOMRect;
+    // Drawn 60px down when the body grows: the clip's foot stands lower by what the body grew.
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: now ? 60 + height - 600 : 0, height: now ? 60 + height - 600 : 0 } as DOMRect;
     return { top: 0, bottom: now ? height : 0, height: now ? height : 0 } as DOMRect;
   });
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
