@@ -80,7 +80,7 @@ export function useCountHeadingsWatch() {
       const box = list.getBoundingClientRect();
       const top = Math.round(box.top + (Number.parseFloat(getComputedStyle(list).scrollPaddingTop) || 0));
       const foot = Math.round(Math.min(cover ? laidOutTop(cover) : Infinity, innerHeight - sheet));
-      const bottom = Math.min(Math.round(box.bottom), foot), overlaid = foot < box.bottom;
+      const listBottom = Math.round(box.bottom), bottom = Math.min(listBottom, foot), overlaid = foot < listBottom;
       const now = `${top}|${bottom}|${innerHeight}|${overlaid}`;
       if (now === placed) return;
       placed = now;
