@@ -7,7 +7,7 @@
 import type { RunId } from '@alpacawork/contract';
 import {
   recordVersionOf, type ProjectedTaskSummary, type ProofInput, type ProofOwnerIndex, type ProofPartName,
-  type RecordsReader, type TaskDerived, type TaskId, type TaskProof, type TaskRecordPart, type TaskSummaryFacts,
+  type RecordsReader, type TaskDerived, type TaskId, type TaskProof, type TaskRecordPart, type TaskSummary, type TaskSummaryFacts,
 } from './projection-contract.js';
 import type { DatabaseWorkspaceRecords } from './workspace-records.js';
 
@@ -32,8 +32,13 @@ const expandedParts: Partial<Record<TaskRecordPart, readonly ProofPartName[]>> =
   checklist: ['checklist', 'checklistVerdictVersions'],
 };
 
+/** Single rule for any observed value's proof tag: object identity token for objects, value itself for primitives. */
+const valueTag = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null ? recordVersionOf(value) : value;
+
 type RecordedRead =
   | { readonly kind: 'part'; readonly task: TaskId; readonly part: ProofPartName }
+  | { readonly kind: 'summaryField'; readonly task: TaskId; readonly field: keyof TaskSummary }
   | { readonly kind: 'run'; readonly run: RunId }
   | { readonly kind: 'runByRequest'; readonly request: string; readonly run: RunId | undefined }
   | { readonly kind: 'closedRequest'; readonly request: string; readonly closed: boolean; readonly frozenOwnerTasks: readonly TaskId[] }
@@ -49,6 +54,7 @@ export interface ProofCollector {
 const inputKey = (input: ProofInput): string => {
   switch (input.kind) {
     case 'part': return `p:${input.task}:${input.part}`;
+    case 'summaryField': return `sf:${input.task}:${input.field}`;
     case 'run': return `r:${input.run}`;
     case 'runByRequest': return `rr:${input.request}`;
     case 'closedRequest': return `cr:${input.request}`;
@@ -66,6 +72,10 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
   const addPart = (task: TaskId, part: ProofPartName) => {
     const key = `p:${task}:${part}`;
     if (!seeded.has(key) && !reads.has(key)) reads.set(key, { kind: 'part', task, part });
+  };
+  const addSummaryField = (task: TaskId, field: keyof TaskSummary) => {
+    const key = `sf:${task}:${field}`;
+    if (!seeded.has(key) && !reads.has(key)) reads.set(key, { kind: 'summaryField', task, field });
   };
   const addRun = (run: RunId) => {
     const key = `r:${run}`;
@@ -109,36 +119,60 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             };
           case 'summary':
             return (task: TaskId) => {
-              // Track summaries by `summary` (held by value), avoiding false mismatches on log or value edits.
-              addPart(task, 'summary');
-              return target.summary(task);
+              // Record existence via `id`, and record only the specific fields the caller actually reads.
+              addSummaryField(task, 'id');
+              const summary = target.summary(task);
+              if (!summary) return summary;
+              return new Proxy(summary, {
+                get(object, prop, receiver) {
+                  if (typeof prop === 'string' && Object.hasOwn(object, prop)) {
+                    addSummaryField(task, prop as keyof TaskSummary);
+                  }
+                  return Reflect.get(object, prop, receiver);
+                },
+              });
             };
           case 'parent':
             return (task: TaskId) => {
-              addPart(task, 'summary');
+              addSummaryField(task, 'id');
+              addSummaryField(task, 'parentId');
               return target.parent(task);
             };
           case 'ancestors':
             return (task: TaskId) => {
-              addPart(task, 'summary');
+              addSummaryField(task, 'id');
+              addSummaryField(task, 'parentId');
               const chain = target.ancestors(task);
-              for (const ancestor of chain) addPart(ancestor, 'summary');
+              for (const ancestor of chain) {
+                addSummaryField(ancestor, 'id');
+                addSummaryField(ancestor, 'parentId');
+              }
               return chain;
             };
           case 'projectOf':
             return (task: TaskId) => {
-              addPart(task, 'summary');
+              addSummaryField(task, 'id');
+              addSummaryField(task, 'parentId');
+              addSummaryField(task, 'kind');
               const project = target.projectOf(task);
               for (const ancestor of target.ancestors(task)) {
-                addPart(ancestor, 'summary');
+                addSummaryField(ancestor, 'id');
+                addSummaryField(ancestor, 'parentId');
+                addSummaryField(ancestor, 'kind');
                 if (ancestor === project) break;
               }
               return project;
             };
           case 'scopes':
             return (task: TaskId) => {
-              addPart(task, 'summary');
-              for (const ancestor of target.ancestors(task)) addPart(ancestor, 'summary');
+              addSummaryField(task, 'id');
+              addSummaryField(task, 'parentId');
+              addSummaryField(task, 'kind');
+              for (const ancestor of target.ancestors(task)) {
+                addSummaryField(ancestor, 'id');
+                addSummaryField(ancestor, 'parentId');
+                addSummaryField(ancestor, 'kind');
+              }
               return target.scopes(task);
             };
           case 'taskFact':
@@ -191,7 +225,8 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
             return (project: TaskId) => {
               addPart(project, 'schema');
               for (const ancestor of target.ancestors(project)) {
-                addPart(ancestor, 'summary');
+                addSummaryField(ancestor, 'id');
+                addSummaryField(ancestor, 'parentId');
                 addPart(ancestor, 'schema');
               }
               return target.schemaOf(project);
@@ -229,6 +264,10 @@ export function createProofCollector(readRecords: DatabaseWorkspaceRecords): Pro
           // The Task's own non-schema records are guarded by `heldRecords` so freezing `id` keeps one consistent token.
           if (read.task === id && read.part !== 'schema') break;
           inputs.push({ kind: 'part', task: read.task, part: read.part, tag: records.partTag(read.task, read.part) });
+          break;
+        case 'summaryField':
+          if (read.task === id) break;
+          inputs.push({ kind: 'summaryField', task: read.task, field: read.field, tag: valueTag(records.summary(read.task)?.[read.field]) });
           break;
         case 'run':
           inputs.push({ kind: 'run', run: read.run, tag: records.runTag(read.run) });
@@ -286,6 +325,9 @@ export function verifyTaskProof(
     switch (input.kind) {
       case 'part':
         if (records.partTag(input.task, input.part) !== input.tag) return 'input-mismatch';
+        break;
+      case 'summaryField':
+        if (valueTag(records.summary(input.task)?.[input.field]) !== input.tag) return 'input-mismatch';
         break;
       case 'run':
         if (records.runTag(input.run) !== input.tag) return 'input-mismatch';

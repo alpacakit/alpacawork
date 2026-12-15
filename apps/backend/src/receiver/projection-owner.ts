@@ -8,7 +8,7 @@ import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { recordVersionOf, runPresentationParts } from './projection-contract.js';
 import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
-import { createProofCollector, type ProofCollector, type TaskProof } from './projection-proof.js';
+import { createProofCollector, verifyTaskProof, type ProofCollector, type TaskProof } from './projection-proof.js';
 import { emptyWorkspaceRecords, heldTaskFact, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
 import { RecordsMap } from './records-map.js';
 import { affectedSteps, keptProjection, deriveTask, rescopeSteps, searchScopes, taskRunPresentation } from './screen-derive.js';
@@ -358,17 +358,13 @@ export class ProjectionOwner {
     // while computing affected resources must not turn independent healthy Tasks into a global acquisition failure.
     const deriveAt = (records: DatabaseWorkspaceRecords, id: string): TaskDerived | undefined => {
       if (derived.has(id)) return derived.get(id);
-      // On config-only changes, reuse any Task whose prior proof did not read `settings`, provided its own
-      // held records and Run availability are unchanged. Tasks whose proof includes `settings` re-derive.
+      // On config-only changes, reuse any Task whose prior proof still holds against the new records.
       const priorProof = before && (before.rebuiltProofs.get(id) ?? before.proofs.get(id));
-      if (reused && priorProof
-        && !priorProof.inputs.some(input => input.kind === 'settings')
-        && records.heldRecordTag(id) === priorProof.heldRecords
-        && runRecordsAvailable(records) === runRecordsAvailable(before.records)) {
-        const value = before.values.get(id);
+      const priorValue = before?.values.get(id);
+      if (reused && priorProof && verifyTaskProof(records, id, priorValue, priorProof) === 'ok') {
         reused.add(id);
-        derived.set(id, value);
-        return value;
+        derived.set(id, priorValue);
+        return priorValue;
       }
       let value: TaskDerived | undefined;
       const waiting = taskFailures.get(id);

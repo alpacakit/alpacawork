@@ -89,6 +89,7 @@ function holdTaskRecords(bundle: TaskBundle, previousSummary?: TaskSummary, prev
   const reset = sameResetPosition(previousReset, nextReset) ? (previousReset ?? null) : (nextReset && Object.freeze(nextReset));
   return Object.freeze({
     bundle: deepFreeze(bundle),
+    // Keep summary object identity across updates, freeze, and thaw; dropping it moves object-identity proof tags for unchanged fields.
     summary: Object.freeze(held(previousSummary, summarizeTask(bundle))),
     unfinished: taskFactOf(bundle, 'unfinished')!,
     reset,
@@ -435,6 +436,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private projects = new RecordsMap<TaskBundle['task']>();
   private fields: FieldCatalog = fieldCatalog([]);
   private projectShelf = new ProjectShelf([]);
+  private listedProjects: ReadonlySet<string> = new Set();
   private config!: { environment: Environment; settings: Settings };
   private resolvedChangeSeq = 0;
   private c9Marks = new RecordsMap<true>();
@@ -450,7 +452,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     next.coordinatorRequests = this.coordinatorRequests;
     next.relations = { ...this.relations }; next.definitions = this.definitions; next.schemas = this.schemas;
     next.inputEdges = this.inputEdges; next.schemaEdges = this.schemaEdges;
-    next.projects = this.projects; next.fields = this.fields; next.projectShelf = this.projectShelf; next.config = this.config;
+    next.projects = this.projects; next.fields = this.fields; next.projectShelf = this.projectShelf; next.listedProjects = this.listedProjects; next.config = this.config;
     next.resolvedChangeSeq = this.resolvedChangeSeq; next.c9Marks = this.c9Marks;
     return next;
   }
@@ -458,7 +460,6 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   hasC9Mark(id: TaskId): boolean { return this.c9Marks.has(id); }
   partTag(id: TaskId, part: ProofPartName): unknown {
     if (part === 'schema') return recordVersionOf(this.schemas.get(id));
-    if (part === 'summary') return recordVersionOf(this.frozen.get(id)?.summary ?? this.tasks.get(id)?.summary);
     if (part === 'reset') {
       const reset = this.taskFact(id, 'reset');
       return reset ? recordVersionOf(reset) : reset;
@@ -476,7 +477,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   }
   settingsTag(): object | undefined { return recordVersionOf(this.config.settings); }
   runErrorsTag(): object | undefined { return recordVersionOf(this.runErrors); }
-  shelfTag(): object | undefined { return recordVersionOf(this.projectShelf); }
+  // Tag only the listed project set that Task derivations and scopes actually read, not metadata like color or title.
+  shelfTag(): object | undefined { return recordVersionOf(this.listedProjects); }
   runTag(id: RunId): object | undefined { return recordVersionOf(this.runs.get(id)); }
   heldRecordTag(id: TaskId): object | undefined { return recordVersionOf(this.frozen.get(id) ?? this.tasks.get(id)?.bundle); }
   residentOwner(index: 'logOwner' | 'placementOwner' | 'requestOwner' | 'returnOwner', id: string): string | undefined {
@@ -719,6 +721,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         if (value) yield* this.edgeSteps(sourceOf(id, part), bundleEdges(id, value, part), true);
       }
     }
+    // Carry summary and reset references across freeze/thaw so unchanged proof tags stay identical.
     this.tasks = value
       ? this.tasks.set(id, holdTaskRecords(value, previous?.summary ?? frozen?.summary, previous?.reset ?? frozen?.facts.reset))
       : this.tasks.delete(id);
@@ -1140,6 +1143,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private schemaEdges = new RecordsMap<readonly Edge[]>();
   private refreshProjectFacts() {
     this.projectShelf = new ProjectShelf([...this.projects.values()].sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1))));
+    this.listedProjects = held(this.listedProjects, this.projectShelf.listed);
     for (const [id, edges] of this.schemaEdges) this.edges(`schema:${id}`, edges, false);
     this.schemaEdges = new RecordsMap();
     for (const id of this.projects.keys()) {
@@ -1196,18 +1200,20 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     let nRequests = 0;
     let nRuns = 0;
+    const requestPrefix = 'request:';
+    const runPrefix = 'run:';
     const bad = this.conversationIdentities.someValue(id, key => {
       if (this.identityConversations.get(key) !== id) return true;
-      if (key.startsWith('request:')) {
+      if (key.startsWith(requestPrefix)) {
         nRequests++;
-        const row = this.coordinatorRequests.getFrom(key, 8);
+        const row = this.coordinatorRequests.getFrom(key, requestPrefix.length);
         return !row || row.task_id !== null || row.conversation_id !== id;
       }
-      if (key.startsWith('run:')) {
+      if (key.startsWith(runPrefix)) {
         nRuns++;
-        const fact = this.runs.getFrom(key, 4);
+        const fact = this.runs.getFrom(key, runPrefix.length);
         if (fact) return fact.record.task !== null || fact.record.conversationId !== id;
-        return this.runErrors.getFrom(key, 4) === undefined;
+        return this.runErrors.getFrom(key, runPrefix.length) === undefined;
       }
       return true;
     });

@@ -19,10 +19,11 @@ import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
 
-export type ProofPartName = TaskRecordPart | 'summary' | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
+export type ProofPartName = TaskRecordPart | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
 export type ProofOwnerIndex = 'logOwner' | 'placementOwner' | 'requestOwner' | 'returnOwner';
 export type ProofInput =
   | { readonly kind: 'part'; readonly task: TaskId; readonly part: ProofPartName; readonly tag: unknown }
+  | { readonly kind: 'summaryField'; readonly task: TaskId; readonly field: keyof TaskSummary; readonly tag: unknown }
   | { readonly kind: 'run'; readonly run: RunId; readonly tag: object | undefined }
   | { readonly kind: 'runByRequest'; readonly request: string; readonly run: RunId | undefined }
   | { readonly kind: 'closedRequest'; readonly request: string; readonly closed: boolean; readonly frozenOwners: readonly (readonly [TaskId, object | undefined])[] }

@@ -293,6 +293,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
   const log = new ChangeLog(100);
   const timings: Record<string, unknown>[] = [];
   let settingsVersion = 0, envVersion = 0;
+  const fileVersions = new Map<string, string>();
   const baseConfig = emptyWorkspaceRecords(root).load(db, pv);
   const environment = baseConfig.environment();
   const settings = baseConfig.seatSettings();
@@ -303,6 +304,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
         environment: { ...environment, writable: envVersion % 2 === 0 },
         settings: { ...settings, contextWindows: { ...settings.contextWindows, [`probe-${settingsVersion}`]: 1000 + settingsVersion } },
       }),
+      fileVersion: id => fileVersions.get(id) ?? '',
     },
     personal: async () => emptyPersonal,
     locations: () => ({}),
@@ -320,6 +322,9 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
     root, db, log, owner, timings, tickWith,
     bumpConfig: () => { settingsVersion++; },
     bumpEnvironment: () => { envVersion++; },
+    bumpFileVersion: (id: string) => {
+      fileVersions.set(id, String(Number(fileVersions.get(id) ?? '0') + 1));
+    },
   };
 }
 
@@ -623,6 +628,8 @@ test('proof tracks seatSettings only for derivations that read it, reuses unaffe
     (envFrame.records as DatabaseWorkspaceRecords).settingsTag(),
     initialRecords.settingsTag(),
   );
+  assert.equal(envFrame.projectedSummary(residentWithPlacement), initialFrame.projectedSummary(residentWithPlacement),
+    'environment-only config update must reuse even Tasks whose proof includes settings');
   const envAudit = h.tickWith(envFrame, 30);
   assert.equal(envAudit.result.repairs.length, 0);
   assert.equal(envAudit.timing.rederivedTasks, 0);
@@ -754,13 +761,13 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(residentFrame.records.isFrozen('T14'), false);
   const prior = residentFrame.proof?.('T14');
   assert.ok(prior, 'expected proof on resident T14');
-  const partIndex = prior.inputs.findIndex(input => input.kind === 'part');
-  assert.ok(partIndex >= 0, 'expected T14 proof to include a part input (e.g. parent task)');
+  const inputIndex = prior.inputs.findIndex(input => input.kind === 'part' || input.kind === 'summaryField');
+  assert.ok(inputIndex >= 0, 'expected T14 proof to include a part or summaryField input (e.g. parent task)');
 
-  // Simulate a missed derivation: an upstream part tag in T14's proof no longer matches current records.
+  // Simulate a missed derivation: an upstream tag in T14's proof no longer matches current records.
   const staleTag = {};
   const staleInputs = prior.inputs.map((input, index) =>
-    index === partIndex && input.kind === 'part' ? { ...input, tag: staleTag } : input);
+    index === inputIndex && (input.kind === 'part' || input.kind === 'summaryField') ? { ...input, tag: staleTag } : input);
   const staleProof = Object.freeze({ ...prior, inputs: Object.freeze(staleInputs) });
   const internalFrame = (h.owner as unknown as { frame: { proofs: { set(id: string, value: typeof staleProof): unknown } } }).frame;
   internalFrame.proofs = internalFrame.proofs.set('T14', staleProof) as typeof internalFrame.proofs;
@@ -778,7 +785,7 @@ test('freezing a Task without re-deriving preserves prior proof tags so missed i
   assert.equal(frozenFrame.records.isFrozen('T14'), true);
   const frozenProof = frozenFrame.proof?.('T14');
   assert.ok(frozenProof, 'expected proof on frozen T14');
-  assert.equal(frozenProof.inputs.some(input => input.kind === 'part' && input.tag === staleTag), true);
+  assert.equal(frozenProof.inputs.some(input => (input.kind === 'part' || input.kind === 'summaryField') && input.tag === staleTag), true);
   assert.equal(
     verifyTaskProof(frozenFrame.records as DatabaseWorkspaceRecords, 'T14', frozenFrame.projectedSummary('T14'), frozenProof),
     'input-mismatch',
@@ -801,15 +808,22 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
       assert.ok(proof, `${step}: missing proof for ${id}`);
       const verdict = verifyTaskProof(records, id, frame.projectedSummary(id), proof);
       if (verdict !== 'ok') {
-        const mismatches = proof.inputs.filter(inp => {
-          if (inp.kind === 'part') return records.partTag(inp.task, inp.part) !== inp.tag;
-          if (inp.kind === 'run') return records.runTag(inp.run) !== inp.tag;
-          if (inp.kind === 'settings') return records.settingsTag() !== inp.tag;
-          return true;
-        });
-        assert.equal(verdict, 'ok', `${step}: Task ${id} proof verdict was ${verdict}; inputs=${JSON.stringify(mismatches.map(i => i.kind === 'part' ? [i.kind, i.task, i.part] : i))}`);
+        const reasons: unknown[] = [];
+        if (records.runErrorsTag() !== proof.runErrors) reasons.push('runErrors');
+        if (records.shelfTag() !== proof.shelf) reasons.push('shelf');
+        for (const inp of proof.inputs) {
+          if (inp.kind === 'part' && records.partTag(inp.task, inp.part) !== inp.tag) reasons.push([inp.kind, inp.task, inp.part]);
+          else if (inp.kind === 'summaryField' && records.summary(inp.task)?.[inp.field] !== inp.tag) reasons.push([inp.kind, inp.task, inp.field]);
+          else if (inp.kind === 'run' && records.runTag(inp.run) !== inp.tag) reasons.push([inp.kind, inp.run]);
+          else if (inp.kind === 'settings' && records.settingsTag() !== inp.tag) reasons.push(['settings']);
+        }
+        assert.equal(verdict, 'ok', `${step}: Task ${id} proof verdict was ${verdict}; reasons=${JSON.stringify(reasons)}`);
       }
     }
+    const sweep = h.tickWith(frame, 50);
+    assert.equal(sweep.result.repairs.length, 0, `${step}: expected 0 repairs`);
+    assert.equal(sweep.timing.rederivedTasks, 0, `${step}: expected 0 audit re-derivations`);
+    assert.equal(sweep.timing.fallbackTasks, 0, `${step}: expected 0 audit fallbacks`);
   };
   const step = async (label: string, keys: readonly ChangeKey[], mutate: () => void) => {
     mutate();
@@ -820,8 +834,8 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
 
   assertAllProofsOk('initial');
 
-  // 1. Add parent Task T80 and child Task T81 under P1.
-  const t80Uuid = randomUUID(), t81Uuid = randomUUID();
+  // 1. Add parent Task T80, resident child T81, frozen child T82, and frozen grandchild T83 under P1.
+  const t80Uuid = randomUUID(), t81Uuid = randomUUID(), t82Uuid = randomUUID(), t83Uuid = randomUUID();
   await step('add parent T80', [{ kind: 'task', id: 'T80' }], () => {
     h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
       VALUES (?,'task',80,?,?,'Parent work','active','todo',0,0,NULL,NULL,1,?,?)`).run(t80Uuid, p1Uuid, p1Uuid, at, at);
@@ -830,10 +844,40 @@ test('ordinary writes keep every Task proof ok without triggering audit re-deriv
     h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
       VALUES (?,'task',81,?,?,'Child work','active','todo',0,0,NULL,NULL,1,?,?)`).run(t81Uuid, t80Uuid, p1Uuid, at, at);
   });
+  await step('add frozen child T82 and frozen grandchild T83', [{ kind: 'task', id: 'T82' }, { kind: 'task', id: 'T83' }], () => {
+    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',82,?,?,'Frozen child','active','done',0,0,NULL,NULL,1,?,?)`).run(t82Uuid, t80Uuid, p1Uuid, at, at);
+    h.db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,analysis_subject,revision,created_at,updated_at)
+      VALUES (?,'task',83,?,?,'Frozen grandchild','active','done',0,0,NULL,NULL,1,?,?)`).run(t83Uuid, t81Uuid, p1Uuid, at, at);
+  });
+  assert.equal(h.owner.current!.records.isFrozen('T82'), true);
+  assert.equal(h.owner.current!.records.isFrozen('T83'), true);
 
-  // 2. State transitions + facts-only update (task_values).
-  await step('start T80 and T81', [{ kind: 'task', id: 'T80' }, { kind: 'task', id: 'T81' }], () => {
-    h.db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id IN (?,?)").run(t80Uuid, t81Uuid);
+  // 2. Parent-only and project-only field changes that do not alter descendant derivations.
+  await step('parent T80 state only', [{ kind: 'task', id: 'T80' }], () => {
+    h.db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id=?").run(t80Uuid);
+  });
+  await step('parent T80 hold on', [{ kind: 'task', id: 'T80' }], () => {
+    h.db.prepare('UPDATE tasks SET hold=1, revision=revision+1 WHERE id=?').run(t80Uuid);
+  });
+  await step('parent T80 hold off', [{ kind: 'task', id: 'T80' }], () => {
+    h.db.prepare('UPDATE tasks SET hold=0, revision=revision+1 WHERE id=?').run(t80Uuid);
+  });
+  await step('parent T80 file observation only', [{ kind: 'files', id: 'T80' }], () => {
+    h.bumpFileVersion('T80');
+  });
+  await step('project P1 file observation only', [{ kind: 'files', id: 'P1' }], () => {
+    h.bumpFileVersion('P1');
+  });
+  await step('project P1 color only', [{ kind: 'task', id: 'P1' }], () => {
+    const currentColor = h.owner.current!.records.summary('P1')?.color;
+    const nextColor = currentColor === '#f59e0b' ? '#3b82f6' : '#f59e0b';
+    h.db.prepare(`UPDATE tasks SET settings=json(?), revision=revision+1 WHERE id=?`).run(JSON.stringify({ color: nextColor }), p1Uuid);
+  });
+
+  // 3. State transitions + facts-only update (task_values).
+  await step('start T81', [{ kind: 'task', id: 'T81' }], () => {
+    h.db.prepare("UPDATE tasks SET base_state='doing', revision=revision+1 WHERE id=?").run(t81Uuid);
   });
   await step('update facts only (task_values)', [{ kind: 'task_value', id: 'T80' }], () => {
     h.db.prepare(`INSERT OR REPLACE INTO task_values(task_id,field_id,value) VALUES (?,'notes','"Parent facts"')`).run(t80Uuid);

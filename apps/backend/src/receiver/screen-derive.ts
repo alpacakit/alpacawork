@@ -126,6 +126,7 @@ export function recordsSource(records: BallRecordsReader): BallSource {
       parentId: summary.parentId,
       kind: summary.kind,
       lifecycle: summary.lifecycle,
+      // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
       get log() { return records.recordParts(id, seatLog)?.task.meta.log ?? []; },
     };
   });
@@ -144,7 +145,9 @@ export function recordsSource(records: BallRecordsReader): BallSource {
         parentId: summary.parentId,
         lifecycle: summary.lifecycle,
         userRequested: summary.userRequested,
+        // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
         get log() { return records.recordParts(id, seatLog)?.task.meta.log ?? []; },
+        // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
         get responsible() { return responsibleOf(records.recordParts(id, seatPlacements)) !== null; },
       };
     }),
@@ -179,7 +182,9 @@ export function recordsSource(records: BallRecordsReader): BallSource {
     get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
     openSent: id => openRequests(id, records.sentRequests(id), facts),
+    // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
     get profiles() { return records.seatSettings().profiles; },
+    // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
     get automaticLimit() { return records.seatSettings().automaticLimit; },
     get tasks(): readonly Pick<ControlTask, 'id' | 'meta'>[] { return refuse('the Tasks'); },
     // The question rules only look a Task up (questionApplicable); the source's type names the snapshot's Map.
