@@ -8,6 +8,8 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 Node.js 22 or later (ESM only) is required. The package has no runtime dependencies.
 
+Find the local server URL (with port) with `alpacawork status`, and project IDs (such as `P1`) with `alpacawork task list --kind project`.
+
 ## Tasks and AI runs
 
 ```ts

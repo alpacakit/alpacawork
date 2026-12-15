@@ -17,14 +17,24 @@ alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`�
 
 ### 実行環境による権限の違い
 
-SDK がサーバーへ送る実行元の印は、alpacawork の環境変数（`ALPACAWORK_PROGRAM_TOKEN`・`ALPACAWORK_RUN`）の2つだけです。Claude Code や Codex の会話の印は拾いません（その端末から起動したアプリの権限が変わらないようにするため）。
+SDK がサーバーへ送る実行元の印は、alpacawork の環境変数（`ALPACAWORK_PROGRAM_TOKEN`、または `ALPACAWORK_RUN` と `ALPACAWORK_RUN_TOKEN` の組）だけです。Claude Code や Codex の会話の印は拾いません（その端末から起動したアプリの権限が変わらないようにするため）。
 
 | 環境 | 誰として扱うか | できること |
 | --- | --- | --- |
 | 印なし（通常のスクリプト・アプリ） | 人 | このページの全操作をどのタスクにも呼べる。`tasks.request` は画面や CLI と同じく、開いている問いや確認待ちを閉じて仕事を再開させる |
-| タスクの Run 内（`ALPACAWORK_RUN` あり） | その Run | 自分のプロジェクトを読む操作と `tasks.comment` のみ。ほかは `forbidden` |
+| タスクの Run 内（`ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN` あり） | その Run | 自分のプロジェクトを読む操作と `tasks.comment` のみ。ほかは `forbidden` |
 
-自動化プログラム（`main.ts`）の中では `@alpacakit/alpacawork-sdk` を `import` せず、`trigger`・`run` の第2引数（[context の操作](context.md)）を使います。タスク・Run・コーディネーターの共通操作は、自動化の中と外で同じ名前・引数・戻り値です。
+### 自動化の中（context）との違い
+
+自動化プログラム（`main.ts`）の中では `@alpacakit/alpacawork-sdk` を `import` せず、`trigger`・`run` の第2引数（[context の操作](context.md)）を使います。タスク・Run・コーディネーターの操作は基本の名前と戻り値が共通ですが、次の点が異なります。
+
+| 点 | 自動化の中（`context`） | 外部 SDK（`AlpacaworkClient`） |
+| --- | --- | --- |
+| 作成時の `projectId`（`tasks.create`・`tasks.createAndRequest`） | 省略可（自プロジェクトやイベント元のプロジェクトを使用） | 必須 |
+| `ai` の指定（`tasks.request`・`tasks.createAndRequest`） | `config.uses.ai` に定義した名前（`string \| string[]`） | `{ agent, model?, effort? }`（`Ai \| Ai[]`） |
+| 自動化が作ったタスクの絞り込み（`tasks.list`） | `createdByThis: true`（ほかに `createdToday` あり） | `automationId`（`createdByThis`・`createdToday` はなし） |
+| 書く操作の `urgent`・`opId` | `urgent` あり、`opId` なし | `urgent` なし、第2引数に `opId` あり |
+| 片方にしかない操作 | `agent.run`・`coordinator.run`・`folder.*`・`destinations.*`・`automation.*`・`z` | `tasks.answer`・`automations.*`・`sendHook` |
 
 `AlpacaworkClient` と `sendHook` はどちらも、alpacawork と同じ PC か、非公開の HTTPS 接続を用意した別の PC から使えます。別の PC から接続する準備は [ネットワーク要件とリモート接続手順](external-calls.md#ネットワーク要件とリモート接続手順) にあります。
 
@@ -58,6 +68,7 @@ npm install @alpacakit/alpacawork-sdk@beta
 | `timeoutMs` | `number` | `65000` | 1回のメソッド呼び出しの制限時間（正の整数、ミリ秒） |
 | `fetch` | `typeof globalThis.fetch` | グローバルの `fetch` | 通信に使う `fetch` 実装 |
 
+- サーバーの URL（ポートを含む）は `alpacawork status`、プロジェクト ID（例 `P1`）は `alpacawork task list --kind project` で調べられます。
 - 同じ PC では `http://127.0.0.1:5499`（ポートを変更していればそのポート）を指定します。ループバック（`localhost`・`127.0.0.0/8`・`[::1]`）のみ `http:` を許可します。
 - 別の PC から接続する場合は、`https://work.example.ts.net` のように `https:` のオリジンを指定します。ループバック以外の `http:` や、パス・クエリ・フラグメント・認証情報を含む URL は受け付けません。
 - 環境変数 `ALPACAWORK_SERVER` は自動では読みません。環境変数から渡す場合は `server` に明示して渡します。
@@ -100,13 +111,12 @@ await aw.tasks.createAndRequest(input, { opId });
 - `tasks.create`・`tasks.createAndRequest` では `projectId` が必須です。`tasks.list` で `projectId` を省略すると全プロジェクトが対象です。存在しない `projectId` を指定すると `not_found` になります。
 - `tasks.createAndRequest` は1回の保存です。拒否された場合はタスクも責任者も依頼も残りません。
 - `ai` の型は `Ai | Ai[]`（`type Ai = { agent: string; model?: string; effort?: string }`）です。配列にすると、上限に当たったとき次へ移り、配列の末尾で止まります（設定画面の並びへは移りません）。責任者がいないタスクで `ai` を省略すると、設定画面のタスク用「AI の並び」が使われます。すでに責任者がいるタスクへの `tasks.request` では `ai` を指定しません（指定すると `invalid`）。
-- `awaitReview` を省略すると `false`（完了するとそのまま `done`）です。`true` にすると完了後に利用者の確認待ち（`waitingFor: 'review'`）になります。確認待ちの結果の受け入れ・差し戻しは画面か CLI で行います（初版 SDK にはありません）。確認待ちのタスクへ外部から `tasks.request` で追加依頼すると、確認待ちは閉じて仕事が再開します。
+- `awaitReview` を省略すると `false`（完了するとそのまま `done`）です。`true` にすると完了後に利用者の確認待ち（`waitingFor: 'review'`）になります。確認待ちの結果の受け入れ・差し戻しは画面か CLI で行います（SDK にはありません）。確認待ちのタスクへ外部から `tasks.request` で追加依頼すると、確認待ちは閉じて仕事が再開します。
 - `tasks.answer` は利用者あての問いに利用者として答えます。答えた時点では Run はまだ作られていないため、回答後に起きる Run は `task.lastRun` で読みます。
 - `tasks.stop` はタスクと、配下の子タスク・実行中 Run を止めます。
 - `tasks.list` の `title` は完全一致、`since` はその時刻（ISO 8601、UTC）より後に作成されたタスク、`state` は1つか配列、`limit` は既定 20（最大 100、新しい順）、`automationId` はその自動化が直接作ったタスクのみ（子タスクは含まない）です。次ページは `nextCursor` を `cursor` に渡します。
 - `coordinator.getContext` は開いている画面のコーディネーター会話のメモと、その後の利用者の発言を返します（会話がない場合は `{ memo: null, messages: [], truncated: false }`）。
 - サイズ上限と `data`: `title` は 200 字、`instruction`・`answer` は 160 KiB（`data` を付けたときの案内1行を含む）、`data` は 64 KiB、`tasks.comment` の `description` は 16 KiB までです。`tasks.request`・`tasks.createAndRequest` の `data` は依頼ごとに保存され、責任者は `alpacawork automation input --task <taskId> --request <requestId>` で読みます（依頼文の末尾に読み方の 1 行が自動で付きます）。
-- 自動化専用の操作（`agent.run`・`coordinator.run`・`folder.*`・`destinations.*`・`automation.*`）と `urgent` オプションは外部 SDK にはありません。
 
 ### 戻り値の形と `waitingFor` の読み方
 
@@ -532,32 +542,9 @@ try {
 - **`automations.signal`・`sendHook`**: 受付記録が残っている間（対応する回の終了から7日以内、かつリストア前）に同じ `key` と同じ `data` で送り直せば前の受付結果が返り（`duplicate: true`）、二重に実行されません。`key` を省略した場合やリストア後・保持期間経過後は、先に `automations.runs.list` で実行履歴を確認します。
 - **`automations.runs.stop`**: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。
 
-## 関数と型の一覧
+## 公開する値と型定義
 
-公開する値（クラスと関数）は `AlpacaworkClient`、`sendHook`、`AlpacaworkError` の3つです。
-
-| 関数 | 用途 |
-| --- | --- |
-| `aw.tasks.create` | タスクを作成する（依頼しない） |
-| `aw.tasks.request` | タスクへ作業を依頼する |
-| `aw.tasks.createAndRequest` | タスクを作成してすぐ依頼する（1回の保存） |
-| `aw.tasks.wait` | `task.waitingFor` が `'ai'` でなくなるまで待つ |
-| `aw.tasks.answer` | 利用者あての問いに答える |
-| `aw.tasks.comment` | タスクにコメントを記録する |
-| `aw.tasks.stop` | タスクと配下の子タスク・実行中 Run を止める |
-| `aw.tasks.get` | タスクの詳細を取得する |
-| `aw.tasks.list` | 条件に合うタスク一覧を取得する |
-| `aw.runs.get` | AI の実行（Run）の状態と最後の返答を取得する |
-| `aw.coordinator.getContext` | コーディネーターのメモとその後の発言を読む |
-| `aw.automations.list` | 自動化の一覧を取得する |
-| `aw.automations.get` | 自動化の詳細を取得する |
-| `aw.automations.signal` | 外部呼び出しの自動化を呼ぶ |
-| `aw.automations.runs.list` | 自動化の実行履歴一覧を取得する |
-| `aw.automations.runs.get` | 自動化の実行詳細とイベントを取得する |
-| `aw.automations.runs.stop` | 待機中・実行中の自動化の回を止める |
-| `sendHook` | 発行済みの受信 URL へ送信する |
-
-すべての入力・出力・イベント・エラーの型定義はパッケージの型宣言ファイル（`dist/index.d.ts`）に含まれます。自動化の作成・有効化や、確認待ちタスクの受け入れ・差し戻しは画面または CLI を使います。
+公開する値（クラスと関数）は `AlpacaworkClient`、`sendHook`、`AlpacaworkError` の3つです。すべての入力・出力・イベント・エラーの型定義はパッケージの型宣言ファイル（`dist/index.d.ts`）に含まれます。自動化の作成・有効化や、確認待ちタスクの受け入れ・差し戻しは画面または CLI を使います。
 
 ## 対応する環境
 

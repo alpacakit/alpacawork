@@ -542,7 +542,7 @@
     "dismiss": "知道了",
     "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
     "installClaude": "安装 Claude 后，再开启此自动化。",
-    "instructionLessonsAbout": "此自动化由 alpacawork 内置提供。当人或协调者发送 30 字以上的指示时，AI 会提取可复用的规则，并在工作文件夹的 rules.json 中累加次数。同一条规则达到 3 次时，会创建一个任务提议将其加入项目规则。当记忆超过 60,000 字节时，会从最久未被计数的规则开始删除。"
+    "instructionLessonsAbout": "此自动化由 alpacawork 内置提供。当人或协调者发送 30 字以上的指示时，AI 会提取可复用的规则，并在自动化记忆文件夹的 rules.json 中累加次数。同一条规则达到 3 次时，会创建一个任务提议将其加入项目规则。当记忆超过 60,000 字节时，会从最久未被计数的规则开始删除。"
   },
   "home": {
     "failedCount_other": "{{count}} 个失败",

@@ -2,7 +2,7 @@
 
 `trigger` と `run` は、第2引数のコンテキスト（このページの例では `aw` と表記。型は `TriggerContext`・`RunContext`）を通じてタスクの参照・作成・依頼、AI の実行、記憶フォルダの読み書き、送信先への送信などを行います。いずれの操作も `await` で完了を待ちます。
 
-タスク・Run・コーディネーターの共通操作は、外部プログラム向け [SDK（`AlpacaworkClient`）](sdk.md) と同じ名前・引数・戻り値です。
+タスク・Run・コーディネーターの操作は、外部プログラム向け [SDK（`AlpacaworkClient`）](sdk.md) と基本の名前・戻り値が共通です（一部の引数の違いは [自動化の中（context）との違い](sdk.md#自動化の中contextとの違い)）。
 
 ## ID の渡し方
 
@@ -73,7 +73,7 @@
 | `preview` | `boolean` | プレビュー実行中なら `true` |
 | `triggerData` | [`Json`](README.md#json) | `trigger` が返した `data`。なければ `null`（`run` のみ） |
 | `abortSignal` | `AbortSignal` | 中止または時間切れを通知するシグナル |
-| `z` | `typeof z` | `agent.run` の `schema` を定義するための Zod |
+| `z` | `typeof z` | `agent.run` の `schema` を定義するための Zod（Zod v4） |
 
 ### 第2引数（オプション）
 
@@ -368,7 +368,7 @@ if (run.replyStatus === 'present') console.log(run.reply);
   - `projectId?: string` — 対象プロジェクト（省略時の決まりは上表）
 - **戻り値**: `{ reply: T, runId: string }`（`schema` 指定時は検証済みの値、省略時は `string`）
 - **固有エラー**: `invalid`（`detail.phase` が `'input'` または `'output'`、`output` 時は `detail.runId` つき）・`not_found`（存在しない `projectId`）・`forbidden`・`limit`（`limits.aiCallsPerDay`）・`temporary`・`timeout`・`aborted`
-- ワークスペース全体で同時 4 つの AI 実行枠を共有し、同じ回の中で 3 つ以上並べた場合は同時 2 つずつ順番に動きます。枠の空きを待つ時間（最大 60 秒）は `trigger` の 60 秒や `run` の `timeoutMinutes` には数えず、`timeoutMs` を明示したときだけ `timeoutMs` に含まれます。`timeoutMs` 省略時は AI が動き出してから残り時間の 5 秒前で `timeout` になります。
+- **上限・並び**: 呼び出し 1 回ごとに `config.limits.aiCallsPerDay`（既定 `20`、`coordinator.run` と合算）に 1 回数え、上限に達すると `limit` になります。同じ回の中で 3 つ以上並べた場合は同時 2 つずつ順番に動きます（全体の同時 4 枠・枠待ち時間・`timeoutMs` の扱いは [第2引数（オプション）](#第2引数オプション)）。
 - プレビューでも実際に AI が動きます（費用が発生し、プレビュー用の1日上限があります）。
 
 ## coordinator.getContext
@@ -401,11 +401,11 @@ const coordinator = await aw.coordinator.getContext();
   - できること: 対象プロジェクト直下へのタスク作成、設定画面で有効なエージェントからの責任者配置（プロジェクト方針に従って選ぶ。`uses.ai` では絞られない）、作ったタスクやこの自動化が直接作った既存タスクへの依頼（頼めない状態を除く）、それらのタスクやイベント元のタスクへのコメント記録、および対象プロジェクト内の参照（プロジェクト方針・`config get`・`field get`・`field list`・`snippet list`・`automation input` を含む）。
   - できないこと: 上記以外の書く操作すべて（問いへの回答・受け入れ・停止・責任者交代・値の書き換え・設定や自動化やスニペットやメモの変更、利用者の言葉としての引用 `--from-user` / `--quote`、別プロジェクトへの操作）と `settings get`/`set`（返答言語は起動時の指示に渡されます）。答える人がいないため、確認したいことは `reply` に書いて終える。
 - **上限・並び・再試行**:
-  - AI が作成・依頼したタスクも、コードが呼んだ分と合わせて `limits.tasksPerRun` に数えます（作成して依頼で 1 件）。呼び出し時点で残り枠が 0 なら起動前に `limit` になります。呼び出し自体は `limits.aiCallsPerDay` に 1 回数えます。
-  - ワークスペース全体で同時 4 枠を `agent.run` 等と共有し、同じ回の中で複数並べた場合は 1 つずつ順番に動きます。枠待ち時間（最大 60 秒）と `timeoutMs` の扱いは `agent.run` と同じです。
+  - AI が作成・依頼したタスクも、コードが呼んだ分と合わせて `limits.tasksPerRun` に数えます（作成して依頼で 1 件）。呼び出し時点で残り枠が 0 なら起動前に `limit` になります。呼び出し自体は `limits.aiCallsPerDay`（既定 `20`、`agent.run` と合算）に 1 回数えます。
+  - 同じ回の中で複数並べた場合は 1 つずつ順番に動きます（全体の同時 4 枠・枠待ち時間・`timeoutMs` の扱いは [第2引数（オプション）](#第2引数オプション)）。
   - `ai` に配列を渡して上限に当たった場合、まだ何も書いていなければ次の AI で新しい Run を起こします（返る `runId` は最後の Run）。タスクを作成・依頼した後に上限に当たった場合は次へ移らず、`temporary`（`detail.reason: 'ai_limit_after_write'`、`detail.runId`、`detail.taskIds`）で返ります。
 - **プレビュー**: AI は動かず `{ reply: '(preview) The coordinator was not run.', runId: 'preview-run-1', taskIds: [], refusedByLimit: 0, preview: true }` を返し、実行予定の処理に呼び出し内容が表示されます。設定や引数の誤り（`forbidden`・`invalid`）はプレビューでもエラーになります。
-- **作業フォルダと画面の見え方**: 作業フォルダは Run ごとの空フォルダです。画面のコーディネーター会話やタスクの Run 欄には出ません（作ったタスクはプロジェクト直下に出て、作り手はこの自動化になります）。
+- **実行ディレクトリと画面の見え方**: AI の実行ディレクトリ（カレントディレクトリ）は Run ごとの空ディレクトリです（`folder.*` の記憶フォルダやプロジェクトの作業フォルダとは別です）。画面のコーディネーター会話やタスクの Run 欄には出ません（作ったタスクはプロジェクト直下に出て、作り手はこの自動化になります）。
 - **固有エラー**: `invalid`・`not_found`（存在しない `projectId`）・`forbidden`・`limit`・`temporary`・`timeout`・`aborted`
 
 ## folder.list
@@ -434,6 +434,7 @@ const coordinator = await aw.coordinator.getContext();
   - `expectedDigest`: 直前に `folder.get` 等で読んだ `digest`。新規作成時は `null`。
 - **戻り値**: `{ path: string, bytes: number, digest: string, preview: boolean }`
 - **固有エラー**: `conflict`（読んだ後にファイルが変わった）・`invalid`・`not_found`（存在しない `projectId`）・`forbidden`・`limit`（1ファイル 64 KiB、フォルダ全体で 50 ファイル・1 MiB を超えた場合）
+- 追記し続けるファイルは 1 ファイル 64 KiB で `limit` になるため、古い記録を削るか月ごとのファイル（例 `log-2026-12.jsonl`）などに分けて保存します。
 - プレビューでは実際の記憶フォルダは変わらず、同じプレビュー内の `folder.get`・`folder.list` にだけ反映されます（`preview: true`）。
 
 ## folder.edit

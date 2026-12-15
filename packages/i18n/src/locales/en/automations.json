@@ -565,7 +565,7 @@
     "dismiss": "Got it",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
     "installClaude": "Install Claude, then turn on this automation.",
-    "instructionLessonsAbout": "Included with alpacawork. When a person or the coordinator sends an instruction of 30 characters or more, AI picks out reusable rules and records their counts in rules.json in the automation folder. Once a rule reaches 3 occurrences, it creates one task proposing it as a project rule. When rules.json exceeds 60,000 bytes, the least recently counted rules are dropped."
+    "instructionLessonsAbout": "Included with alpacawork. When a person or the coordinator sends an instruction of 30 characters or more, AI picks out reusable rules and records their counts in rules.json in the automation memory folder. Once a rule reaches 3 occurrences, it creates one task proposing it as a project rule. When rules.json exceeds 60,000 bytes, the least recently counted rules are dropped."
   },
   "home": {
     "failedCount_one": "{{count}} failed",

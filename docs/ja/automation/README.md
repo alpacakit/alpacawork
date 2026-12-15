@@ -61,7 +61,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 `trigger` と `run` は、いずれも `(event, aw)` を受け取ります。
 
 - `event` は発生したイベントの内容です。項目はトリガーごとに決まっています。
-- `aw`（第2引数のコンテキスト。型は `TriggerContext`・`RunContext`）は、タスクの作成・依頼・参照、AI の実行（`agent.run`・`coordinator.run`）、記憶フォルダの読み書き、登録済みの外部 HTTPS URL（送信先）への送信などを行う操作オブジェクトです。タスクや Run の操作は外部 SDK（`AlpacaworkClient`）と同じ名前・引数・戻り値です（[context の操作](context.md)）。
+- `aw`（第2引数のコンテキスト。型は `TriggerContext`・`RunContext`）は、タスクの作成・依頼・参照、AI の実行（`agent.run`・`coordinator.run`）、記憶フォルダの読み書き、登録済みの外部 HTTPS URL（送信先）への送信などを行う操作オブジェクトです（[context の操作](context.md)）。タスクや Run の操作は外部 SDK（`AlpacaworkClient`）と基本の形が共通です（[違いの一覧](sdk.md#自動化の中contextとの違い)）。
 
 `run` に `RunHandler<typeof config>` を指定すると、`event` がそのトリガーの型に絞り込まれます。`trigger` には `TriggerHandler<typeof config>` を指定します。
 

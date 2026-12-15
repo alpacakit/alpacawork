@@ -145,6 +145,8 @@ export const config = {
 | `from` | [`TaskBaseState`](#taskbasestate) | 変更前の状態 |
 | `to` | [`TaskBaseState`](#taskbasestate) | 変更後の状態 |
 
+`event.description` には状態を変えた操作の本文が入ります（確認待ちを受け入れて `done` にした場合は受け入れ時のコメントで、未入力なら空文字 `""`、確認待ちなしで責任者が完了報告して `done` になった場合はその報告本文が 64 KiB まで入ります）。確認待ちの有無によらずタスクの結果（責任者の最後の報告）を読むときは、`aw.tasks.get({ taskId: event.task.id })` の `task.report` を使います。
+
 ### event の例
 
 ```json

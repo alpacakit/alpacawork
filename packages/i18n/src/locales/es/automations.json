@@ -588,7 +588,7 @@
     "dismiss": "Entendido",
     "changed": "Las actualizaciones conservan tus cambios. Para volver al contenido anterior, restaura una versión guardada por alpacawork.",
     "installClaude": "Instala Claude y luego activa esta automatización.",
-    "instructionLessonsAbout": "Viene incluida con alpacawork. Cuando una persona o el coordinador envía una instrucción de 30 caracteres o más, la IA extrae reglas reutilizables y suma sus recuentos en rules.json dentro de la carpeta de la automatización. Cuando una regla llega a 3 apariciones, crea una tarea para proponerla como regla del proyecto. Si rules.json supera los 60,000 bytes, se eliminan las reglas que llevan más tiempo sin contarse."
+    "instructionLessonsAbout": "Viene incluida con alpacawork. Cuando una persona o el coordinador envía una instrucción de 30 caracteres o más, la IA extrae reglas reutilizables y suma sus recuentos en rules.json dentro de la carpeta de memoria de la automatización. Cuando una regla llega a 3 apariciones, crea una tarea para proponerla como regla del proyecto. Si rules.json supera los 60,000 bytes, se eliminan las reglas que llevan más tiempo sin contarse."
   },
   "home": {
     "failedCount_many": "{{count}} fallidas",
