@@ -97,14 +97,16 @@ export function DeliverableFrame(props: Props) {
       className={cn(SHELL, props.className)}
     >
       {lead && <p data-frame-caption="" className={CAPTION}>{lead}</p>}
-      <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2)">
+      {/* Every control in the row hangs its padding outside the row, so on one line or wrapped their words line up
+          with the frame's other words and stand a padding apart from each other. */}
+      <div className="-mx-(--inbox-sp-2) flex flex-wrap items-center">
         <Button
           type="button"
           variant="quiet"
           data-frame-title=""
           aria-label={[t("deliverable.open"), name, versionLabel].join(" ")}
           title={current ? formatLogTime(current.created_at, i18n.language) : name}
-          className={cn("min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-0 hover:underline", lead ? "text-xs text-muted" : "text-sm font-medium text-ink")}
+          className={cn("min-h-(--inbox-ctrl-h) min-w-0 max-w-full px-(--inbox-sp-2) hover:underline", lead ? "text-xs text-muted" : "text-sm font-medium text-ink")}
           onClick={() => openInboxDeliverable(taskId || undefined, id, opened)}
         >
           <span className="truncate">{name}</span>
@@ -115,15 +117,14 @@ export function DeliverableFrame(props: Props) {
           <Button
             type="button"
             variant="quiet"
-            className="min-h-(--inbox-ctrl-h) px-0 text-xs whitespace-nowrap text-muted underline hover:text-ink"
+            className="min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-xs whitespace-nowrap text-muted underline hover:text-ink"
             onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, version: data.latest ?? undefined })}
           >
             {t("deliverable.latest", { n: data.latest })}
           </Button>
         )}
-        {/* The toggles' padding hangs outside, so their words line up with the frame's other words. */}
         {current && (data.latest ?? 0) > 1 && (
-        <div className="-mx-(--inbox-sp-2) flex min-w-fit flex-1 flex-wrap items-center justify-between gap-(--inbox-sp-1)">
+        <div className="flex min-w-fit flex-1 flex-wrap items-center justify-between">
           {canCompare && (
             <Button
               type="button"
@@ -144,7 +145,7 @@ export function DeliverableFrame(props: Props) {
             type="button"
             variant="quiet"
             data-stage-toggle=""
-            className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) text-sm hover:bg-transparent hover:underline"
+            className="ml-auto min-h-(--inbox-ctrl-h) px-(--inbox-sp-2) hover:bg-transparent hover:underline"
             onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, history: true })}
           >
             <Icon name="history" className="size-3.5" />
