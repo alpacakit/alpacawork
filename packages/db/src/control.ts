@@ -301,6 +301,7 @@ function controlTransaction(store: TransactionBoundary, begin: TransactionBegin)
   const scope = write ? new ChangeScope(root, db, parent) : undefined;
   let ended = false;
   return {
+    db,
     run<T>(work: (db: DatabaseSync) => T): T {
       // Nested Task, Run, and Placement services borrow this transaction's connection so they join its lock/snapshot.
       const bound = () => (own ? withControlConnection(root, db, () => work(db)) : work(db));
@@ -352,7 +353,7 @@ export function inTransaction<T>(store: TransactionStore, begin: TransactionBegi
 export class ControlStore {
   private readonly ownConnection: DatabaseSync;
   private closed = false;
-  private active = false;
+  private active: DatabaseSync | null = null;
   private readonly borrowed: boolean;
   constructor(readonly root: string, options: DatabaseOptions = { busyTimeoutMs: 1_000 },
     readonly readOnly = false, create = false) {
@@ -361,7 +362,7 @@ export class ControlStore {
     this.ownConnection = shared ?? openControlDatabase(root, options, readOnly, create);
   }
   get connection(): DatabaseSync {
-    return this.active && !this.borrowed ? (currentControlConnection(this.root) ?? this.ownConnection) : this.ownConnection;
+    return this.active ?? this.ownConnection;
   }
   close(): void {
     if (this.active) throw new Problem(PROBLEM_CODE.conflict, 'Control transaction is active', undefined, { reason: { kind: 'control_transaction_active' } });
@@ -429,16 +430,14 @@ export class ControlStore {
   }
   private transaction<T>(begin: TransactionBegin, callback: (db: DatabaseSync) => T): T {
     if (this.active || this.closed) throw new Problem(PROBLEM_CODE.conflict, 'Control store is busy or closed', undefined, { reason: { kind: 'control_store_busy_or_closed' } });
-    this.active = true;
-    try {
-      return inTransaction({ root: this.root, db: this.ownConnection, borrowed: this.borrowed, savepoint: 'control',
-        exec: (db, sql) => db.exec(sql),
-        notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Control transaction callback must be synchronous', undefined,
-          { reason: { kind: 'control_transaction_callback_must_synchronous' } }),
-      }, begin, callback);
-    } finally {
-      this.active = false;
-    }
+    return inTransaction({ root: this.root, db: this.ownConnection, borrowed: this.borrowed, savepoint: 'control',
+      exec: (db, sql) => db.exec(sql),
+      notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Control transaction callback must be synchronous', undefined,
+        { reason: { kind: 'control_transaction_callback_must_synchronous' } }),
+    }, begin, db => {
+      this.active = db;
+      try { return callback(db); } finally { this.active = null; }
+    });
   }
   /** An async transaction holds this store's connection across its awaits, so a borrowed store cannot take one. */
   private async asyncTransaction<T>(begin: TransactionBegin, work: (db: DatabaseSync) => Promise<T>): Promise<T> {
@@ -446,7 +445,7 @@ export class ControlStore {
       throw new Problem(PROBLEM_CODE.conflict, 'Control store is busy or closed', undefined, { reason: { kind: 'control_store_busy_or_closed' } });
     const transaction = controlTransaction({ root: this.root, db: this.ownConnection, borrowed: false, savepoint: 'control',
       exec: (db, sql) => db.exec(sql) }, begin);
-    this.active = true;
+    this.active = transaction.db;
     try {
       const result = await transaction.run(work);
       transaction.commit();
@@ -455,7 +454,7 @@ export class ControlStore {
       transaction.rollback();
       throw error;
     } finally {
-      this.active = false;
+      this.active = null;
     }
   }
 }

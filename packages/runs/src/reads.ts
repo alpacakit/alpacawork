@@ -626,14 +626,14 @@ function textRow(db: DatabaseSync, id: RunId, selection: 'both' | 'prompt' | 're
 }
 
 /** The reads only the store offers, each at a read point of its own: nothing a write decides by. */
-export function storeReads(db: DatabaseSync, root: string) {
+export function storeReads(connection: () => DatabaseSync, root: string) {
   return {
     /**
      * Only a Run detail read selects large text; list and decision reads select record alone. Any Run, the coordinator's
      * too: its committed text is what cleans its exchange files.
      */
     text(id: RunId): StoredRunText | null {
-      const read = textRow(db, id, 'both');
+      const read = textRow(connection(), id, 'both');
       return read ? { record: read.record, prompt: typeof read.row.prompt === 'string' ? read.row.prompt : null,
         result: typeof read.row.result === 'string' ? read.row.result : null, resultState: read.resultState } : null;
     },
@@ -641,13 +641,13 @@ export function storeReads(db: DatabaseSync, root: string) {
     resultHeads(ids: readonly RunId[], length: number): Map<RunId, string> {
       const numbers = [...new Set(ids.map(id => runNumber(runIdSchema.parse(id))))];
       if (!numbers.length) return new Map();
-      return new Map(storageOperation(() => db.prepare(`SELECT id, substr(result, 1, ?) AS head FROM runs
+      return new Map(storageOperation(() => connection().prepare(`SELECT id, substr(result, 1, ?) AS head FROM runs
         WHERE result_state = 'present' AND typeof(result) = 'text' AND id IN (${numbers.map(() => '?').join(',')})`)
         .all(length, ...numbers)).map(row => [runIdOf(Number(row.id)), String(row.head)]));
     },
     /** One requested body, with the same record and result-storage validation as a two-body cleanup read. */
     fileText(id: RunId, kind: 'prompt' | 'result'): StoredRunFile | null {
-      const read = textRow(db, id, kind);
+      const read = textRow(connection(), id, kind);
       if (!read) return null;
       const text = typeof read.row.text === 'string' ? read.row.text : null;
       return { record: read.record, text, state: kind === 'prompt' ? text === null ? 'unreadable' : 'present' : read.resultState };
@@ -658,6 +658,7 @@ export function storeReads(db: DatabaseSync, root: string) {
      */
     snapshot<Records extends readonly ReadRunRecord[]>(project: string | undefined, taskIds: readonly string[] | undefined,
       decode: (rows: Record<string, unknown>[]) => Records): Omit<RunSnapshot, 'records'> & { records: Records | null } {
+      const db = connection();
       const rows = taskRunRows(db, project, taskIds);
       // A malformed Run is unknown, but valid placement identity remains available
       // from this same read point so the screen can show unknown activity.
@@ -692,7 +693,7 @@ export function storeReads(db: DatabaseSync, root: string) {
     },
     /** Every Run, the coordinator's too (settle, host monitor, startup recovery). */
     everyRun(): RuntimeRunRecord[] {
-      return storageOperation(() => db.prepare('SELECT id, record FROM runs ORDER BY id').all().map(parseRuntimeRow));
+      return storageOperation(() => connection().prepare('SELECT id, record FROM runs ORDER BY id').all().map(parseRuntimeRow));
     },
     /**
      * The Runs not yet ended (queued, running, needs_review…), in Run-number order, without the ended history the
@@ -700,7 +701,7 @@ export function storeReads(db: DatabaseSync, root: string) {
      */
     unfinished(project?: string, taskIds?: readonly string[]): RuntimeRunRecord[] {
       const [condition, parameters] = scoped(PROJECT_RUNS_SQL, project, taskIds);
-      return storageOperation(() => db.prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL}) AND ${condition} ORDER BY id`)
+      return storageOperation(() => connection().prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL}) AND ${condition} ORDER BY id`)
         .all(...parameters).map(parseRuntimeRow));
     },
     /**
@@ -710,6 +711,7 @@ export function storeReads(db: DatabaseSync, root: string) {
      */
     sessionOwner(sessionIds: readonly string[]): SessionOwner {
       return storageOperation(() => {
+        const db = connection();
         let owner: SessionOwner = null;
         for (const id of sessionIds) {
           const row = db.prepare(`SELECT id, conversation_id FROM runs WHERE session_id = ?
@@ -722,10 +724,11 @@ export function storeReads(db: DatabaseSync, root: string) {
       });
     },
     /** Returns addressed to one Task, retaining the caller's project boundary when supplied. */
-    returnsForTask(taskId: string, project?: string): StoredReturn[] { return allReturns(db, project, undefined, taskId); },
+    returnsForTask(taskId: string, project?: string): StoredReturn[] { return allReturns(connection(), project, undefined, taskId); },
     /** The destination, cursor and related facts are selected at one read point, in the existing (created_at,id) order. */
     returnPage(input: { task: string; after?: string; limit: number }, project?: string): { returns: StoredReturn[]; nextAfter: string | null } {
       return storageOperation(() => {
+        const db = connection();
         const [scope, parameters] = scoped(PROJECT_RETURNS_SQL, project);
         const condition = `${scope} AND r.to_task_id=?`;
         parameters.push(input.task);
@@ -744,6 +747,6 @@ export function storeReads(db: DatabaseSync, root: string) {
       });
     },
     /** The execution graph of unfinished Runs and their related Runs. */
-    forSettle(): RuntimeRunRecord[] { return decisionRecords(db); },
+    forSettle(): RuntimeRunRecord[] { return decisionRecords(connection()); },
   };
 }

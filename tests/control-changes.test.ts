@@ -296,3 +296,69 @@ test('recordSequence returns 0 without throwing when sqlite_sequence is missing,
     mem.close();
   }
 });
+
+test('transaction keeps its selected connection for reads and writes across borrowed outside-tx and nested reader cases', t => {
+  const { root, after } = changeFixture(t);
+  after(openServerWriter(root));
+  const writer = serverWriter(root)!;
+  const store = new ControlStore(root); after(() => store.close());
+  const runs = new RunStore(root, { busyTimeoutMs: 1_000 }); after(() => runs.close());
+  const extra = new ControlStore(root); after(() => extra.close());
+  const reader = new ControlStore(root, { busyTimeoutMs: 1_000 }, true); after(() => reader.close());
+
+  const reqs = store.read(db =>
+    db.prepare("SELECT id, task_id FROM requests WHERE task_id IS NOT NULL ORDER BY id LIMIT 2").all() as { id: string; task_id: string }[],
+  );
+  assert.equal(reqs.length, 2, 'fixture must contain at least two task requests');
+  const [req1, req2] = reqs as [{ id: string; task_id: string }, { id: string; task_id: string }];
+  const originalTitle = String(store.read(db =>
+    db.prepare('SELECT title FROM tasks WHERE external_id=?').get(req1.task_id)!.title));
+  store.write(db => {
+    db.prepare("UPDATE requests SET delivery_state='queued' WHERE id IN (?, ?)").run(req1.id, req2.id);
+  });
+
+  // Case 1: Borrowed RunStore whose connection is outside any transaction updates a request, reads it back,
+  // writes through `store.connection`, rolls back on error, and then commits on retry.
+  const borrowed = new RunStore(root, { busyTimeoutMs: 1_000 }, false, extra.connection);
+  after(() => borrowed.close());
+  assert.throws(() => borrowed.write(tx => {
+    tx.updateRequest(req1.id, 'aborted');
+    assert.equal(tx.getRequest(req1.id)?.deliveryState, 'aborted',
+      'borrowed outside-tx RunStore must read its own uncommitted update on the selected writer');
+    assert.equal(borrowed.connection, writer);
+    borrowed.connection.prepare('UPDATE tasks SET title=? WHERE external_id=?').run('Rolled back title', req1.task_id);
+    throw new Error('force-rollback-1');
+  }), /force-rollback-1/);
+  assert.equal(runs.getRequest(req1.id)?.deliveryState, 'queued', 'rolled-back update must leave queued');
+  assert.equal(store.read(db => db.prepare('SELECT title FROM tasks WHERE external_id=?').get(req1.task_id)!.title), originalTitle);
+
+  borrowed.write(tx => {
+    tx.updateRequest(req1.id, 'aborted');
+    assert.equal(tx.getRequest(req1.id)?.deliveryState, 'aborted');
+    borrowed.connection.prepare('UPDATE tasks SET title=? WHERE external_id=?').run('Committed borrowed title', req1.task_id);
+  });
+  assert.equal(runs.getRequest(req1.id)?.deliveryState, 'aborted');
+  assert.equal(store.read(db => db.prepare('SELECT title FROM tasks WHERE external_id=?').get(req1.task_id)!.title), 'Committed borrowed title');
+
+  // Case 2: Ordinary RunStore updates a request, then reads it back while another store holds a read transaction,
+  // rolls back cleanly on error, and commits on retry.
+  assert.throws(() => runs.write(tx => {
+    tx.updateRequest(req2.id, 'aborted');
+    reader.read(() => {
+      assert.equal(tx.getRequest(req2.id)?.deliveryState, 'aborted',
+        'original RunStore transaction must stay bound to its writer during a nested read on another store');
+      assert.equal(runs.connection, writer);
+    });
+    throw new Error('force-rollback-2');
+  }), /force-rollback-2/);
+  assert.equal(runs.getRequest(req2.id)?.deliveryState, 'queued', 'rolled-back update must leave queued');
+
+  runs.write(tx => {
+    tx.updateRequest(req2.id, 'aborted');
+    reader.read(() => {
+      assert.equal(tx.getRequest(req2.id)?.deliveryState, 'aborted');
+      assert.equal(runs.connection, writer);
+    });
+  });
+  assert.equal(runs.getRequest(req2.id)?.deliveryState, 'aborted');
+});

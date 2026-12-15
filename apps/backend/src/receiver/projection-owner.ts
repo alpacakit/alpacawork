@@ -368,11 +368,11 @@ export class ProjectionOwner {
   }
   private async build(force: boolean, retain?: ReadonlySet<string>): Promise<void> {
     const started = performance.now(), before = this.frame;
-    const readPersonal = async () => {
-      let personal: PersonalProjection, boundary: ChangeSeq;
-      do { boundary = this.options.log.latest; personal = await this.options.personal(); }
-      while (!this.closed && boundary !== this.options.log.latest);
-      return personal;
+    const readPersonal = async (): Promise<{ readonly value: PersonalProjection; readonly at: ChangeSeq }> => {
+      let value: PersonalProjection, at: ChangeSeq;
+      do { at = this.options.log.latest; value = await this.options.personal(); }
+      while (!this.closed && at !== this.options.log.latest);
+      return { value, at };
     };
     const evaluatePlan = () => {
       const now = Date.now();
@@ -395,26 +395,31 @@ export class ProjectionOwner {
     if (evaluatePlan().kind === 'noop') return;
     let personal = await readPersonal();
     if (this.closed) return;
-    // Re-check delta preconditions synchronously after awaiting personal() so no await sits before SQLite BEGIN.
-    const plan = evaluatePlan();
-    if (plan.kind === 'noop') return;
-    let mark = plan.mark;
-    let range = plan.range;
-    let assemblyGeneration = this.publishedWatchGeneration;
-    if (plan.full && plan.writable) {
-      const reset = await this.resetWatch();
-      if (this.closed) return;
-      mark = reset.mark;
-      assemblyGeneration = reset.generation;
-      if (this.options.log.latest !== range.through) {
-        personal = await readPersonal();
+    let reset: { readonly mark: WriteMark; readonly generation: number } | undefined;
+    let deltaCheck: DeltaDecision | undefined;
+    let plan: Extract<ReturnType<typeof evaluatePlan>, { readonly kind: 'run' }>;
+    let range: ReturnType<ChangeLog['read']>;
+    while (true) {
+      // Re-check delta preconditions synchronously after awaiting personal() so no await sits before SQLite BEGIN.
+      const checked = evaluatePlan();
+      if (checked.kind === 'noop') return;
+      plan = checked;
+      if (!reset) deltaCheck = checked.deltaCheck;
+      range = plan.range;
+      if (plan.full && plan.writable && !reset) {
+        reset = await this.resetWatch();
         if (this.closed) return;
+        range = this.options.log.read('projection');
       }
-      range = this.options.log.read('projection');
+      if (personal.at === range.through) break;
+      personal = await readPersonal();
+      if (this.closed) return;
     }
+    const mark = reset?.mark ?? plan.mark;
+    const assemblyGeneration = reset?.generation ?? this.publishedWatchGeneration;
     // No yield between capturing the journal range and establishing the SQLite snapshot.
     const outcome = await this.assemblyReader.readAsync(() =>
-      this.assemble(plan.full, before, personal, started, retain, range, mark, plan.deltaCheck, plan.retrying, assemblyGeneration));
+      this.assemble(plan.full, before, personal.value, started, retain, range, mark, deltaCheck, plan.retrying, assemblyGeneration));
     if (outcome.kind === 'publish') outcome.publish();
   }
   private async assemble(

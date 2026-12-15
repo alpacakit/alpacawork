@@ -21,32 +21,38 @@ export const taskAtWork = (task: Parameters<typeof isTaskReview>[0]) =>
 
 export class PlacementStore {
   private readonly db: DatabaseSync;
+  private active: DatabaseSync | null = null;
   private readonly borrowed: boolean;
   constructor(private readonly root: string, readOnly = false, connection?: DatabaseSync) {
     const shared = connection ?? currentControlConnection(root);
     this.borrowed = shared !== undefined;
     this.db = shared ?? openControlDatabase(root, { busyTimeoutMs: 10_000 }, readOnly);
   }
+  private get connection(): DatabaseSync { return this.active ?? this.db; }
   close() { if (!this.borrowed) this.db.close(); }
   private transaction<T>(callback: (db: DatabaseSync) => T): T {
     try {
       return inTransaction({ root: this.root, db: this.db, borrowed: this.borrowed, savepoint: 'placement',
         exec: (db, sql) => db.exec(sql),
         notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Placement transaction callback must be synchronous'),
-      }, 'BEGIN IMMEDIATE', callback);
+      }, 'BEGIN IMMEDIATE', db => {
+        const previous = this.active;
+        this.active = db;
+        try { return callback(db); } finally { this.active = previous; }
+      });
     } catch (error) {
       if (error instanceof Problem) throw error;
       throw runsUnavailable(error);
     }
   }
   agents(): AgentRecord[] {
-    try { return this.db.prepare('SELECT * FROM agents ORDER BY created_at, id').all().map(parseStoredAgent); }
+    try { return this.connection.prepare('SELECT * FROM agents ORDER BY created_at, id').all().map(parseStoredAgent); }
     catch (error) { throw runsUnavailable(error); }
   }
   placements(task?: string): PlacementRecord[] {
     try {
-      const query = task === undefined ? this.db.prepare('SELECT * FROM placements ORDER BY started_at, id') :
-        this.db.prepare('SELECT * FROM placements WHERE task_id = ? ORDER BY started_at, id');
+      const query = task === undefined ? this.connection.prepare('SELECT * FROM placements ORDER BY started_at, id') :
+        this.connection.prepare('SELECT * FROM placements WHERE task_id = ? ORDER BY started_at, id');
       return query.all(...(task === undefined ? [] : [taskId(task)])).map(parseStoredPlacement);
     } catch (error) { if (error instanceof Problem) throw error; throw runsUnavailable(error); }
   }
@@ -168,7 +174,7 @@ export class PlacementStore {
    * The responsible seat invariant: a task with an undeleted child, or an active task that is doing, waiting,
    * or in error (also while held from those states), has a current responsible. Returns the tasks that break it; without ids, the whole workspace.
    */
-  uncoveredTasks(taskIds?: readonly string[], db: DatabaseSync = this.db): { taskId: string; hasChildren: boolean; state: TaskState }[] {
+  uncoveredTasks(taskIds?: readonly string[], db: DatabaseSync = this.connection): { taskId: string; hasChildren: boolean; state: TaskState }[] {
     const only = taskIds === undefined ? [] : [JSON.stringify(taskIds.map(id => taskId(id)))];
     try {
       return db.prepare(`SELECT external_id, state, base_state, has_children, log FROM (

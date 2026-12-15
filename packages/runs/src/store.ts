@@ -92,7 +92,7 @@ export class RunStore {
   }
   readonly root: string;
   private db!: DatabaseSync;
-  private active = false;
+  private active: DatabaseSync | null = null;
   private closed = false;
   private readonly readOnly: boolean;
   private readonly borrowed: boolean;
@@ -107,7 +107,7 @@ export class RunStore {
   }
   /** Borrow for another view of the same operation; the RunStore owns closing it. */
   get connection(): DatabaseSync {
-    return this.active && !this.borrowed ? (currentControlConnection(this.root) ?? this.db) : this.db;
+    return this.active ?? this.db;
   }
   constructor(root: string, options: DatabaseOptions, readOnly = false, connection?: DatabaseSync) {
     this.root = root;
@@ -116,7 +116,7 @@ export class RunStore {
     this.borrowed = shared !== undefined;
     this.db = shared ?? storageOperation(() => openControlDatabase(root, options, readOnly));
     this.reads = transactionReads(() => this.connection, root);
-    this.storeReads = storeReads(this.db, root);
+    this.storeReads = storeReads(() => this.connection, root);
   }
   close(): void {
     if (this.active) throw new Problem(PROBLEM_CODE.conflict, 'Cannot close an active run transaction', undefined, { reason: { kind: 'cannot_close_active_run_transaction' } });
@@ -398,16 +398,14 @@ export class RunStore {
   private transaction<T>(begin: TransactionBegin, callback: (db: DatabaseSync) => T): T {
     if (this.closed || this.active) throw new Problem(PROBLEM_CODE.conflict, 'Run store is closed or already in a transaction', undefined,
       { reason: { kind: 'run_store_closed_or_already_transaction' } });
-    this.active = true;
-    try {
-      return inTransaction({ root: this.root, db: this.db, borrowed: this.borrowed, savepoint: 'run',
-        exec: (db, sql) => storageOperation(() => db.exec(sql)),
-        notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Run transaction callback must be synchronous', undefined,
-          { reason: { kind: 'run_transaction_callback_must_synchronous' } }),
-      }, begin, callback);
-    } finally {
-      this.active = false;
-    }
+    return inTransaction({ root: this.root, db: this.db, borrowed: this.borrowed, savepoint: 'run',
+      exec: (db, sql) => storageOperation(() => db.exec(sql)),
+      notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Run transaction callback must be synchronous', undefined,
+        { reason: { kind: 'run_transaction_callback_must_synchronous' } }),
+    }, begin, db => {
+      this.active = db;
+      try { return callback(db); } finally { this.active = null; }
+    });
   }
 }
 

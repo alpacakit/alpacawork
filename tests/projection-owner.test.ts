@@ -2120,3 +2120,105 @@ test('readOnly mode with broken watch reuses loaded business records on screen m
     rmSync(area, { recursive: true, force: true });
   }
 });
+
+test('queued CoordinatorConversation.clear() racing with catchUp and resetWatch publishes the new conversation', async () => {
+  const area = realpathSync(mkdtempSync(join(tmpdir(), 'projection-clear-race-')));
+  const original = createOriginal({ tasks: 10, logs: 10, runs: 2, seed: 'clear-race' }, join(area, 'originals'));
+  const root = copyWorkspace(original.root, join(area, 'working')).root;
+  const log = new ChangeLog(100);
+  const journal = keepControlChanges(root, log);
+  const closeWriter = openServerWriter(root);
+  const store = new ControlStore(root);
+  const coordinator = new CoordinatorConversation(root);
+  const origError = console.error;
+  console.error = () => {};
+  const t1 = store.connection.prepare("SELECT id, external_id FROM tasks WHERE kind='task' ORDER BY number LIMIT 1").get() as { id: string; external_id: string };
+  let orderedTail: Promise<void> = Promise.resolve();
+  const ordered = <T>(work: () => Promise<T> | T): Promise<T> => {
+    const previous = orderedTail;
+    let release!: () => void;
+    orderedTail = new Promise<void>(resolve => { release = resolve; });
+    return previous.then(async () => await work()).finally(release);
+  };
+  let coordinatorDirty = true;
+  let lastDemand = 0 as ChangeSeq;
+  const personRevisions: { coordinator: { id: string; revision: string } | null } = { coordinator: null };
+  const releaseSub = log.subscribe(() => {
+    const range = log.read('projection');
+    if (range.kind === 'overflow') { coordinatorDirty = true; }
+    else for (const batch of range.batches) if (batch.seq > lastDemand) {
+      if (batch.keys.some(key => key.kind === 'conversation' || key.kind === 'dialogue' || key.kind === 'refusal')) {
+        coordinatorDirty = true;
+      }
+    }
+    lastDemand = range.through;
+  });
+  const owner = new ProjectionOwner({
+    root, generation: 'clear-race', log,
+    write: work => ordered(work),
+    personal: async () => {
+      if (coordinatorDirty) {
+        const snap = coordinator.snapshot('clear-race');
+        personRevisions.coordinator = { id: snap.conversation.id, revision: snap.revision };
+        coordinatorDirty = false;
+      }
+      return { person: { ...personRevisions }, presence: { state: 'active', until: null }, host: null, coordinatorWork: null };
+    },
+    locations: () => ({}), published: () => {},
+  });
+  try {
+    await owner.start();
+    const firstId = owner.current!.meta.person.coordinator?.id;
+    assert.ok(firstId, 'initial coordinator conversation must be published');
+
+    // 1. Update a Task title, start catchUp(), and immediately queue CoordinatorConversation.clear() on `ordered`.
+    productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Title before clear race', t1.id);
+    });
+    const catchUp1 = owner.catchUp();
+    await Promise.resolve();
+    const clear1 = ordered(() => coordinator.clear(firstId));
+    const [, cleared1] = await Promise.all([catchUp1, clear1]);
+    await owner.catchUp();
+    await owner.audit();
+    await owner.catchUp();
+
+    assert.notEqual(cleared1.id, firstId, 'clear() must open a new conversation');
+    assert.equal(owner.current!.meta.person.coordinator?.id, cleared1.id,
+      'published projection must show the new conversation after catchUp/clear race');
+
+    // 2. Same race during a full rebuild (resetWatch queued on `ordered`): clear() committed right before resetWatch
+    //    advances log.latest while personal was read before resetWatch, so build() must re-read personal.
+    const secondId = cleared1.id;
+    rawControlWrite(root, db => {
+      db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Outside before reset clear race', t1.id);
+    }, { foreignKeys: true, trustedSchema: false });
+    let holdClear!: () => void;
+    const clearQueued = new Promise<void>(resolve => { holdClear = resolve; });
+    let cleared2Id = '';
+    const blocker = ordered(async () => {
+      await clearQueued;
+      cleared2Id = coordinator.clear(secondId).id;
+    });
+    const catchUp2 = owner.catchUp();
+    // Let build() finish its initial personal() and queue resetWatch() behind `blocker`, then release clear().
+    await turn();
+    holdClear();
+    await Promise.all([blocker, catchUp2]);
+    await owner.catchUp();
+
+    assert.notEqual(cleared2Id, secondId);
+    assert.equal(owner.current!.meta.person.coordinator?.id, cleared2Id,
+      'published projection must show the new conversation after resetWatch/clear race');
+  } finally {
+    console.error = origError;
+    releaseSub();
+    await owner.close();
+    journal.close();
+    store.close();
+    closeWriter();
+    removeWorkspace(root);
+    removeWorkspace(original.root);
+    rmSync(area, { recursive: true, force: true });
+  }
+});
