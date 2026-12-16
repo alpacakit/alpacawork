@@ -1,8 +1,8 @@
 # 見本のプログラム
 
-よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) を参照してください。
+よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
-## 見本 1: 利用者の指示から決まりを拾い、記憶に書き足してタスクにする
+## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
 `condition` で短い指示を除外し、`agent.run` で構造化抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成（`tasks.createAndRequest`）をコード側で行う例です。
 
@@ -29,6 +29,7 @@ export const condition: ConditionHandler<typeof config> = async event => ({
 
 type Rule = { rule: string; count: number; tasks: string[]; askedIn: string | null };
 const PATH = 'rules.json';
+const TITLE = 'Propose project rules from repeated instructions';
 
 /** Extract recurring rules into folder memory and open a task at 3 occurrences. */
 export const run: RunHandler<typeof config> = async (event, aw) => {
@@ -69,7 +70,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   const ripe = rules.filter(r => r.count >= 3 && r.askedIn === null);
   if (ripe.length === 0) return { summary: `Counted ${reply.found.length} rule(s).` };
   const { taskId } = await aw.tasks.createAndRequest({
-    title: 'Propose project rules from repeated instructions',
+    title: TITLE,
     instruction: 'The rules in the reference data were given 3 times or more. Propose where each belongs.',
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
     ai: 'worker',
@@ -85,15 +86,15 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-- 人・CLI・タスク AI が同じ記憶ファイルを同時に書き換えると `folder.put` は `conflict` になるため、必要に応じて読み直します。
-- 手順 5 の保存だけが失敗したときの重複作成を防ぎたい場合は、手順 4 の前に `tasks.list({ createdByThis: true, title })` で確認します。
+- 人・CLI・タスク AI が同じ記憶ファイルを同時に書き換えると `folder.put` は `conflict` になるため、上書きを続ける場合は `folder.get` で読み直してから保存し直します。
+- 手順 5 の保存だけが失敗したときの重複作成を防ぎたい場合は、手順 4 の前に `tasks.list({ createdByThis: true, title: TITLE })` で確認します。
 - `tasks.create` と `tasks.request` を分けて書く場合は、依頼が確実に拒否されたときだけ `tasks.stop` を呼びます（`unknown_result` のときは止めません）。
 
 ```ts
 import type { AlpacaworkError } from 'alpacawork';
 
 const { taskId } = await aw.tasks.create({
-  title: 'Propose project rules from repeated instructions',
+  title: TITLE,
   awaitReview: true,
 });
 try {
@@ -112,7 +113,7 @@ try {
 
 ## 見本 2: 知らせを仕分けして必要なときだけタスクにする
 
-`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや担当 AI をスキーマで検証してからタスクを作る例です。
+`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや担当 AI をスキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内の制約があるため、AI の返答は 1 行に整えて渡します。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -129,6 +130,8 @@ export const config = {
     },
   },
 } satisfies Config;
+
+const oneLine = (text: string, max = 300) => text.replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Triage incoming notices with coordinator context and create a task when needed. */
 export const run: RunHandler<typeof config> = async (event, aw) => {
@@ -152,7 +155,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
       }).nullable(),
     }),
   });
-  if (reply.task === null) return { summary: `No task: ${reply.reason}` };
+  if (reply.task === null) return { summary: oneLine(`No task: ${reply.reason}`) };
 
   const { taskId } = await aw.tasks.createAndRequest({
     title: reply.task.title,
@@ -160,7 +163,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
     data: { notices },
     ai: reply.task.owner,
   });
-  return { summary: `Asked in ${taskId}: ${reply.reason}` };
+  return { summary: oneLine(`Asked in ${taskId}: ${reply.reason}`) };
 };
 ```
 
@@ -179,6 +182,8 @@ export const config = {
   uses: { coordinator: true },
 } satisfies Config;
 
+const oneLine = (text: string, max = 300) => text.replace(/\s+/g, ' ').trim().slice(0, max);
+
 /** Let the coordinator inspect notices and create tasks for items needing action. */
 export const run: RunHandler<typeof config> = async (event, aw) => {
   const { reply, taskIds, refusedByLimit } = await aw.coordinator.run({
@@ -186,13 +191,14 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
     data: { notices: event.items.map(item => item.data) },
   });
   const note = refusedByLimit > 0 ? ` (${refusedByLimit} refused by the limit)` : '';
-  return { summary: (taskIds.length > 0 ? `Tasks: ${taskIds.join(', ')}` : reply) + note };
+  const body = taskIds.length > 0 ? `Tasks: ${taskIds.join(', ')}` : (oneLine(reply) || 'No action needed.');
+  return { summary: oneLine(body + note) };
 };
 ```
 
 ## 見本 4: 朝の見回り（既存タスクを読み、必要なときだけ追加で依頼する）
 
-`tasks.list` で 2 日以上利用者を待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です。
+`tasks.list` で最新の 100 件から、最終更新（`updatedAt`）から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です（`updatedAt` はタスク内容の最終更新時刻で、待機時間の目安として使います。100 件を超える場合は `nextCursor` で続きを読む処理を加えます）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -209,7 +215,7 @@ const INSTRUCTION =
 
 /** List tasks waiting on the user over 2 days and request a patrol summary. */
 export const run: RunHandler<typeof config> = async (_event, aw) => {
-  // 1. 2 日以上利用者を待っているタスクを絞る（100 件超は nextCursor で続きを読む）
+  // 1. 新しい順 100 件から、最終更新から 2 日以上あなたを待っているタスクを絞る（100 件超は nextCursor で続きを読む）
   const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60_000;
   const { tasks } = await aw.tasks.list({ state: ['doing', 'waiting'], limit: 100 });
   const stuck = tasks.filter(t =>

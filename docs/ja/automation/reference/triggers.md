@@ -7,12 +7,14 @@
 | トリガー | `config.on.event` | `where` で指定できる条件 |
 | --- | --- | --- |
 | [定期実行](#定期実行schedule) | `schedule` | cron 式（`cron`） |
-| [状態変更](#状態変更taskstate_changed) | `task.state_changed` | 変更前後の状態・直接依頼か・使用スキル・自動化起点をふくめるか |
-| [指示・質問](#指示質問taskmessage) | `task.message` | 送り主・種類・役割・含む文字列・自動化起点をふくめるか |
-| [AI の実行](#ai-の実行runstate_changed) | `run.state_changed` | 変更後の状態・役割・自動化起点をふくめるか |
+| [状態変更](#状態変更taskstate_changed) | `task.state_changed` | 変更前後の状態・直接依頼か・使ったスキル・自動化起点を含めるか |
+| [指示・質問](#指示質問taskmessage) | `task.message` | 送り主・種類・役割・含む文字列・自動化起点を含めるか |
+| [AI の実行](#ai-の実行runstate_changed) | `run.state_changed` | 変更後の状態・役割・自動化起点を含めるか |
 | [外部呼び出し](#外部呼び出しsignal) | `signal` | なし |
 
-- タスクに関するトリガー（`task.state_changed`・`task.message`・`run.state_changed`）では、自動化が作成したタスクは既定で対象外です。`task.state_changed` では自動化が状態を変更した場合も既定で対象外です。これらを対象に含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
+- プロジェクトの範囲: プロジェクトに属する自動化（画面でそのプロジェクトに作成、または CLI で `--under <projectId>` を指定）は、そのプロジェクトのイベントだけで動きます。`where` にプロジェクト ID を書く必要はありません。全プロジェクト向けの自動化（`--under` なし）は全プロジェクトのイベントが対象になります。
+- 自動化起点の除外: タスクに関するトリガー（`task.state_changed`・`task.message`・`run.state_changed`）では、自動化が作成したタスクは既定で対象外です。`task.state_changed` では自動化が状態を変更した場合も既定で対象外です。これらを対象に含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
+- `where` の配列指定の共通規則: 状態・役割・メッセージ種別・`skills` を配列で渡す場合、空配列と重複した値は指定できません。
 
 ## 共通の型
 
@@ -35,7 +37,7 @@
 | --- | --- | --- |
 | `id` | `string` | タスク ID（例 `'T12'`） |
 | `title` | `string` | タスクの現在のタイトル |
-| `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態 |
+| `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態（履歴から当時の状態を取れない場合は現在の状態） |
 | `userRequested` | `boolean` | あなたが直接依頼したタスクか（`awaitReview: true` で作成したタスクも `true`） |
 | `origin` | `AutomationOrigin \| null` | 作成した自動化。自動化以外なら `null` |
 
@@ -62,7 +64,7 @@
 
 ## 定期実行（`schedule`）
 
-指定した時刻になると実行候補になります。時刻は `config.timezone` を基準に計算します。
+指定した曜日・時刻になると実行候補になります。時刻は `config.timezone` を基準に計算します。
 
 ```ts
 export const config = {
@@ -76,7 +78,7 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `cron` | `string` | 必須 | 5 項目の cron 式（分・時・日・月・曜日） |
+| `cron` | `string` | 必須 | 5 項目の cron 式（分・時・日・月・曜日。最大 160 文字、空白のみ不可） |
 
 ### `event`
 
@@ -116,10 +118,10 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態 |
+| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態（`to` との組み合わせに実際に起こり得る遷移を少なくとも 1 つ含むこと） |
 | `to` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | 必須 | 変更後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクのみに限定するか |
-| `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに限定する |
+| `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに限定する（空配列・重複不可） |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクや自動化による状態変更も含めるか |
 
 - `skills` を指定した場合は、AI が使ったスキルを発生から 60 秒以内に集計できた場合のみ実行候補になります。
@@ -132,12 +134,10 @@ export const config = {
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtaskeventtask) | 状態が変わったタスク |
 | `title` | `string` | 状態を変更した報告や操作のタイトル。なければタスクのタイトル |
-| `description` | `string` | その本文 |
+| `description` | `string` | 状態を変更した操作の本文（確認待ちを受け入れて `done` にした場合は受け入れ時のコメントで、未入力なら空文字 `""`。責任者の最後の報告を読むときは `aw.tasks.get` の `task.report` を使う） |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
 | `from` | [`TaskBaseState`](#taskbasestate) | 変更前の状態 |
 | `to` | [`TaskBaseState`](#taskbasestate) | 変更後の状態 |
-
-- `event.description` には状態を変えた操作の本文が入ります（確認待ちを受け入れて `done` にした場合は受け入れ時のコメントで、未入力なら空文字 `""`）。確認待ちの有無にかかわらず責任者の最後の報告を読むときは `aw.tasks.get({ taskId: event.task.id })` の `task.report` を使います。
 
 ```json
 {
@@ -164,7 +164,7 @@ export const config = {
 
 ## 指示・質問（`task.message`）
 
-タスクに人や AI からメッセージが届くと実行候補になります。通常のコメントでは発生しません。
+タスクに人や AI からメッセージが届くと実行候補になります。通常のコメントや管理上の状態変更は対象外で、AI の `report` にも含まれません。
 
 ```ts
 export const config = {
@@ -180,7 +180,7 @@ export const config = {
 | `by` | `'human' \| 'ai'` | 必須 | `human` はあなたとコーディネーター、`ai` はタスクの AI |
 | `type` | 値 \| 配列 | すべての種類 | メッセージの種類（下表） |
 | `role` | 値 \| 配列 | どちらも | 送り主の役割（下表） |
-| `contains` | `string` | 絞らない | タイトルか本文に含む文字列（大文字・小文字を区別） |
+| `contains` | `string` | 絞らない | タイトルか切り詰め前の本文に含む文字列（大文字・小文字を区別、最大 500 文字、空白のみ不可） |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクのメッセージも含めるか |
 
 `by: 'human'` のときの `type`（`HumanMessageType`）と `role`（`HumanMessageRole`）です。
@@ -212,7 +212,7 @@ export const config = {
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtaskeventtask) | メッセージのタスク |
 | `title` | `string` | メッセージのタイトル。なければタスクのタイトル |
-| `description` | `string` | メッセージの本文 |
+| `description` | `string` | メッセージの本文（`type: 'question'` では選択肢も含む） |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
 | `by` | `'human' \| 'ai'` | `human` はあなたとコーディネーター、`ai` はタスクの AI |
 | `type` | `HumanMessageType \| AiMessageType` | メッセージの種類 |
@@ -280,7 +280,7 @@ export const config = {
 | --- | --- | --- |
 | `task` | [`EventTask`](#eventtaskeventtask) | 実行が発生したタスク |
 | `to` | `TaskRunState` | 変更後の実行状態 |
-| `title` | `string` | 開始時は依頼のタイトル（なければ依頼本文の 1 行目）、終了時は AI の最後の返答の 1 行目（120 文字まで）。返答がなければ空文字 |
+| `title` | `string` | 開始時は依頼のタイトル（なければ空白を除いた依頼本文の 1 行目を 120 文字まで）、終了時は AI の最後の返答の 1 行目（120 文字まで）。返答がなければ空文字 |
 | `description` | `string` | 開始時は依頼本文、終了時は AI の最後の返答本文。返答がなければ空文字 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
 | `run` | `TaskRun` | 実行の詳細情報（下表） |
@@ -343,7 +343,7 @@ export const config = {
 
 ## 外部呼び出し（`signal`）
 
-SDK・CLI・HTTP 受信 URL・MCP から外部呼び出しを送信すると実行候補になります。[前の回や間隔を待つ間](program.md#configlimits)に受け付けた呼び出しは 1 回の `event` にまとまります。呼び出し方法は [外部からの実行](../guides/external-calls.md) を参照してください。
+SDK・CLI・HTTP 受信 URL・MCP から外部呼び出しを送信すると実行候補になります。[前の回や間隔を待つ間](program.md#configlimits)に受け付けた呼び出しは 1 回の `event` にまとまります。呼び出し方法は [外部からの実行](../guides/external-calls.md) にあります。
 
 ```ts
 export const config = {
@@ -374,7 +374,7 @@ export const config = {
 | `at` | `string` | 届いた時刻 |
 | `by` | `SignalSender` | 呼び出し元（下表） |
 | `key` | `string \| null` | 重複防止キー。なければ `null` |
-| `data` | [`Json`](program.md#json) | 渡された JSON（64 KiB まで、入れ子 8 段まで） |
+| `data` | [`Json`](program.md#json) | 渡された JSON（外部からの受付時は 64 KiB・入れ子 8 段まで。CLI の `--event-file` では `SignalEvent` の型で検証される） |
 
 `SignalSender`（`by`）の構造です。
 

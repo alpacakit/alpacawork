@@ -1,8 +1,8 @@
 # 自動化
 
-自動化は、指定したきっかけ（トリガー）で動く小さなプログラムです。タスクの完了通知、定期的な確認待ちの集計、CI の失敗を受けた調査タスクの作成などに使います。
+自動化は、指定したきっかけ（トリガー）で動く小さなプログラムです。タスクの完了通知、毎週の完了タスクの集計、CI の失敗を受けた調査タスクの作成などに使います。
 
-画面の入力欄で言葉で依頼すると、コーディネーターが下書きを作成します。自分で TypeScript / JavaScript を書いて CLI から登録することもできます。
+画面の入力欄から言葉で依頼すると、コーディネーターが下書きを作成します。自分で TypeScript / JavaScript を書いて CLI から登録することもできます。
 
 ## 目的別の目次
 
@@ -15,10 +15,12 @@
 | 自動化の CLI コマンドとオプションを引く | [CLI コマンド](reference/cli.md) |
 | 自分でプログラムを書いて CLI で登録・テスト・更新する | [CLI での作成と更新](guides/cli-workflow.md) |
 | 自動化から AI に仕事を任せる方法を選ぶ | [AI に仕事を任せる](guides/ai-delegation.md) |
-| CI・CLI・MCP から自動化を実行し、結果を読む | [外部からの実行](guides/external-calls.md) |
+| CI や外部ツールから自動化を実行する方法を選ぶ・結果を追う | [外部からの実行](guides/external-calls.md) |
+| CLI・MCP から自動化を実行する | [CLI・MCP からの実行](guides/cli-and-mcp.md) |
 | HTTP 受信 URL（受信 Webhook）で実行する | [受信 Webhook（HTTP 受信 URL）](guides/incoming-webhook.md) |
-| 外部の HTTPS サービスへ送信する（送信 Webhook） | [送信 Webhook（外部への送信）](guides/outgoing-webhook.md) |
-| 実用的なプログラムの全体像を見る | [見本のプログラム](guides/examples.md) |
+| 外部の HTTPS サービスへ送信する（送信先登録・送信 Webhook） | [送信 Webhook（外部への送信）](guides/outgoing-webhook.md) |
+| 別の PC や CI から alpacawork へ接続する準備をする | [リモート接続の設定](guides/remote-connection.md) |
+| 自動化プログラムの全体例を見る | [見本のプログラム](guides/examples.md) |
 | 外部の Node.js プログラムから SDK（ベータ）を使う | [SDK のはじめ方](sdk/README.md) / [SDK リファレンス](sdk/reference.md) |
 
 ## トリガーの種類
@@ -27,7 +29,7 @@
 
 | トリガー | `config.on.event` | 実行のきっかけ | 利用例 |
 | --- | --- | --- | --- |
-| [定期実行](reference/triggers.md#定期実行schedule) | `schedule` | 指定した時刻になったとき | 平日の朝に確認待ちタスクをまとめる |
+| [定期実行](reference/triggers.md#定期実行schedule) | `schedule` | 指定した曜日・時刻になったとき | 毎週金曜の夕方に完了タスクをまとめる |
 | [状態変更](reference/triggers.md#状態変更taskstate_changed) | `task.state_changed` | タスクの状態が変わったとき | 完了したら Slack に通知する |
 | [指示・質問](reference/triggers.md#指示質問taskmessage) | `task.message` | タスクに指示や質問が届いたとき | AI から質問が来たら外部へ通知する |
 | [AI の実行](reference/triggers.md#ai-の実行runstate_changed) | `run.state_changed` | AI の実行が開始または終了したとき | 実行が失敗したらコメントを残す |

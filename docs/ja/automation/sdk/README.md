@@ -6,8 +6,8 @@ Node.js の外部プログラムや CI のスクリプトから alpacawork サ�
 
 ## 対応する環境とインストール
 
-- **動作環境**: Node.js 22 以上（`>=22`）、ESM（`import`）専用です。CommonJS（`require`）とブラウザは対象外です（サーバーは異なる `Origin` を拒否します）。
-- **本体の `alpacawork` パッケージは不要**で、型定義もパッケージに含まれます。
+- 動作環境は Node.js 22 以上（`>=22`）、ESM（`import`）専用です。CommonJS（`require`）とブラウザは対象外です（サーバーは異なる `Origin` を拒否します）。
+- 本体の `alpacawork` パッケージは不要で、型定義もパッケージに含まれます。
 - ベータ版のため `latest` タグがありません。`@beta` を付けてインストールします。
 
 ```sh
@@ -16,24 +16,24 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 ## 接続の入口と権限
 
-入口は 2 つあります。
+入口は 2 つあります。実行結果の読み取りやタスク操作も行うなら `AlpacaworkClient`、発行済みの受信 URL へ送るだけなら `sendHook` を選びます。
 
 | 入口 | 使う場面 | 必要な情報 | できること |
 | --- | --- | --- | --- |
-| `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | タスク操作・Run 参照・コーディネーター参照・自動化の一覧/詳細/呼び出し/履歴読み取り/実行中止 |
+| `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | タスク操作・Run 参照・コーディネーター参照・自動化の一覧/詳細/呼び出し/履歴取得/実行中止 |
 | `sendHook({ url, key, data })` | CI や外部スクリプト | 発行済みの受信 URL | 発行先の 1 つの自動化を呼び出すだけ |
 
-- alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ入口で受けます。`sendHook` を使うと CI へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーに到達できる環境からの権限そのものを絞る仕組みは現時点ではありません。
-- 別の PC や CI から接続するネットワーク設定は [ネットワーク要件とリモート接続手順](../guides/external-calls.md#ネットワーク要件とリモート接続手順) を参照してください。
+- alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ入口で受けます。`sendHook` を使うと CI へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーに接続できる環境からの権限そのものを絞る仕組みは現時点ではありません。
+- 別の PC や CI から接続するネットワーク設定は [リモート接続の設定](../guides/remote-connection.md) にあります。
 
 ### 実行環境による権限の違い
 
-SDK がサーバーへ送る実行元の印は、alpacawork が Run へ渡す専用トークン（`ALPACAWORK_RUN` と `ALPACAWORK_RUN_TOKEN` の組）のみです。Claude Code や Codex などの会話の印は拾いません。
+SDK がサーバーへ送る実行元の印は、alpacawork が実行環境へ渡す専用トークン（タスク Run の `ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN`、または自動化プログラムの `ALPACAWORK_PROGRAM_TOKEN`）だけです。Claude Code や Codex などの会話の印は拾いません。
 
 | 実行環境 | 誰として扱うか | できること |
 | --- | --- | --- |
-| 印なし（通常のスクリプト・アプリ） | 人 | SDK の全操作をどのタスクにも呼べる。`tasks.request` は開いている問いや確認待ちを閉じて作業を再開する |
-| タスクの Run 内（`ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN` あり） | その Run | 自分のプロジェクトの参照と `tasks.comment` のみ。ほかは `forbidden` |
+| 印なし（通常のスクリプト・アプリ） | あなた（人） | SDK の全操作をどのタスクにも呼べる。`tasks.request` は開いている問いや確認待ちを閉じて作業を再開する |
+| タスクの Run 内（`ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN` あり） | その Run | 自分のプロジェクトの参照、`tasks.comment`、同じプロジェクトの `automations.signal`（自動化が作ったタスクの Run を除く）。ほかは `forbidden` |
 
 ### 自動化の中（`context`）との違い
 
@@ -51,7 +51,7 @@ SDK がサーバーへ送る実行元の印は、alpacawork が Run へ渡す専
 
 - 同じ PC で動いているサーバーの URL（ポート含む）は `alpacawork status` で確認します（既定は `http://127.0.0.1:5499`）。
 - プロジェクト ID（例 `P1`）は `alpacawork task list --kind project` で確認します。
-- 別の PC からは `https://work.example.ts.net` のように `https:` のオリジンを指定します。ループバック以外への `http:` や、パス・クエリ・認証情報付きの URL は受け付けません。
+- 別の PC からは `https://work.example.ts.net` のように `https:` のオリジンを指定します（`server` の形式ルールは [new AlpacaworkClient(options)](reference.md#new-alpacaworkclientoptions) にあります）。
 - SDK は環境変数 `ALPACAWORK_SERVER` を自動では読みません。環境変数から渡す場合は `new AlpacaworkClient({ server: process.env.ALPACAWORK_SERVER! })` のように明示します。
 
 ## 例 1: タスクを作って依頼し、質問に答えて結果を読む
@@ -122,17 +122,18 @@ while (task.waitingFor === 'ai') {
 
 ## 例 2: 自動化を呼び出して結果を読む
 
-有効な外部呼び出し（`signal`）の自動化へ送信し、対応する実行回を見つけて終了まで待つ例です（自動化 ID は画面または `aw.automations.list()` で確認します）。
+有効な外部呼び出し（`signal`）の自動化へ送信し、対応する実行回を見つけて終了まで待つ例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した `signal` 自動化の ID（例 `A3`）を渡します。受付後の回の探し方と見つからない場合の条件は [受付結果と対応する回の追跡](../guides/external-calls.md#受付結果と対応する回の追跡) にあります。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
 
 const aw = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
+const automationId = process.env.AUTOMATION_ID ?? 'A3';
 
 // 1. 自動化を呼び出す（同じ出来事を再送するときも同じ key を使う）
 const key = 'build-42';
 const sent = await aw.automations.signal({
-  automationId: 'A1',
+  automationId,
   key,
   data: { status: 'failed' },
 });
@@ -142,31 +143,42 @@ if (sent.receipt.status === 'skipped') {
   process.exit(1);
 }
 
-// 2. 対応する回を探す
-const { runs } = await aw.automations.runs.list({ automationId: 'A1', limit: 20 });
+// 2. 対応する回を探す（最大 5 ページまで新しい順にたどる）
 let runNumber: number | null = null;
+let cursor: string | undefined;
 
-if (sent.receipt.status === 'accepted') {
-  runNumber = runs.find(row => row.event.ref === sent.receipt.id)?.number ?? null;
-} else {
-  for (const row of runs) {
-    if (row.event.kind !== 'signal') continue;
-    const detail = await aw.automations.runs.get({ automationId: 'A1', runNumber: row.number });
-    if (detail.event?.kind === 'signal' && detail.event.items.some(item => item.key === key)) {
-      runNumber = row.number;
-      break;
+for (let page = 0; page < 5 && runNumber === null; page++) {
+  const { runs, nextCursor } = await aw.automations.runs.list({
+    automationId,
+    limit: 50,
+    ...(cursor ? { cursor } : {}),
+  });
+
+  if (sent.receipt.status === 'accepted') {
+    runNumber = runs.find(row => row.event.ref === sent.receipt.id)?.number ?? null;
+  } else {
+    for (const row of runs) {
+      if (row.event.kind !== 'signal') continue;
+      const detail = await aw.automations.runs.get({ automationId, runNumber: row.number });
+      if (detail.event?.kind === 'signal' && detail.event.items.some(item => item.key === key)) {
+        runNumber = row.number;
+        break;
+      }
     }
   }
+
+  if (nextCursor === null) break;
+  cursor = nextCursor;
 }
 
 if (runNumber === null) {
-  console.error('履歴に対応する回が見つかりませんでした');
+  console.error('履歴に対応する回が見つかりませんでした（スキップまとめや 20 件超過の可能性）');
   process.exit(1);
 }
 
 // 3. 終了するまで待ち、結果を読む
 for (;;) {
-  const { run } = await aw.automations.runs.get({ automationId: 'A1', runNumber });
+  const { run } = await aw.automations.runs.get({ automationId, runNumber });
   if (run.finishedAt !== null) {
     console.log({
       state: run.state, summary: run.summary, report: run.report,
@@ -180,7 +192,7 @@ for (;;) {
 
 ## 例 3: 受信 URL へ送る（`sendHook`）
 
-`AlpacaworkClient` を作らず、発行済みの受信 URL（[受信 Webhook](../guides/incoming-webhook.md)）へ JSON を送る例です。別の PC や CI から呼ぶ前にサーバーへ `--public-host` を設定してください。
+`AlpacaworkClient` を作らず、発行済みの受信 URL（[受信 Webhook](../guides/incoming-webhook.md)）へ JSON を送る例です。別の PC や CI から呼ぶ前にサーバーへ `--public-host` を設定してください（[リモート接続の設定](../guides/remote-connection.md)）。
 
 ```ts
 import { sendHook } from '@alpacakit/alpacawork-sdk';

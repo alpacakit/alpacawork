@@ -26,51 +26,51 @@
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `server` | `string \| URL` | 必須 | サーバーのオリジン（スキーム・ホスト・必要ならポート）。ループバックのみ `http:` 可、他は `https:` のみ。パス・クエリ・フラグメント・認証情報は不可 |
+| `server` | `string \| URL` | 必須 | サーバーのオリジン（スキーム・ホスト・必要ならポート）。ループバックのみ `http:` 可、ほかは `https:` のみ。パス・クエリ・フラグメント・認証情報は不可 |
 | `timeoutMs` | `number` | `65000` | 1 回のメソッド呼び出しの制限時間（正の整数、ミリ秒） |
 | `fetch` | `typeof globalThis.fetch` | グローバルの `fetch` | 通信に使う `fetch` 実装 |
 
 リダイレクト（HTTP 3xx）は追わず、`AlpacaworkError`（`code: 'invalid'`）になります。
 
-## 第 2 引数オプション
+## 呼び出しオプション
 
-各メソッドの第 2 引数で、その呼び出しだけに効く設定を渡せます。読む操作は `RequestOptions`、書く操作は `WriteOptions`、`tasks.wait` は `WaitOptions`、`sendHook` は `SendHookOptions` です。
+各メソッドの末尾の引数で、その呼び出しだけに効く設定を渡せます。入力オブジェクトを取るメソッドでは第 2 引数、入力オブジェクトがない `coordinator.getContext(options?)` では第 1 引数です。読む操作は `RequestOptions`、書く操作は `WriteOptions`、`tasks.wait` は `WaitOptions`、`sendHook` は `SendHookOptions` です。
 
 | 項目 | 型 | 対象 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
-| `timeoutMs` | `number` | すべて | クライアントの `timeoutMs`（`sendHook` は `65000`）。**`tasks.wait` のみ必須** | 呼び出しの制限時間（正の整数、ミリ秒）。超過で `timeout` |
+| `timeoutMs` | `number` | すべて | クライアントの `timeoutMs`（`sendHook` は `65000`）。`tasks.wait` のみ必須 | 呼び出しの制限時間（正の整数、ミリ秒）。超過で `timeout` |
 | `abortSignal` | `AbortSignal` | すべて | なし | 呼び出しを中断するシグナル。中断で `aborted`（書く操作の送信後は `unknown_result`） |
-| `opId` | `string` | `WriteOptions` のみ | 1 回ごとに UUID を自動生成 | 冪等性識別子（1〜256 文字の可視 ASCII、`X-Alpacawork-Op-Id` で送信） |
+| `opId` | `string` | `WriteOptions` のみ | 1 回ごとに UUID を自動生成 | 重複防止の操作 ID（1〜256 文字の可視 ASCII、`X-Alpacawork-Op-Id` で送信） |
 | `fetch` | `typeof globalThis.fetch` | `SendHookOptions` のみ | グローバルの `fetch` | 通信に使う `fetch` 実装 |
 
 ## タスク・Run・コーディネーターの操作
 
-| メソッド | 引数 | 戻り値 | 待つ範囲 |
-| --- | --- | --- | --- |
-| `tasks.create` | `{ projectId, title, awaitReview? }` | `{ taskId, preview }` | 待たない |
-| `tasks.request` | `{ taskId, instruction, data?, ai? }` | `{ taskId, runId, preview }` | 受付まで |
-| `tasks.createAndRequest` | `{ projectId, title, awaitReview?, instruction, data?, ai? }` | `{ taskId, runId, preview }` | 受付まで |
-| `tasks.wait` | `{ taskId }`（第 2 引数 `timeoutMs` 必須） | `{ task }`（`TaskDetail`） | `waitingFor !== 'ai'` まで |
-| `tasks.answer` | `{ questionId, answer }` | `{ taskId }` | 受付まで |
-| `tasks.comment` | `{ taskId, title, description }` | `{ taskId, at, preview }` | 待たない |
-| `tasks.stop` | `{ taskId }` | `{ taskId, preview }` | 待たない |
-| `tasks.get` | `{ taskId }` | `{ task }`（`TaskDetail`） | 待たない |
-| `tasks.list` | `{ projectId?, state?, title?, since?, limit?, cursor?, automationId? }` | `{ tasks, nextCursor }`（`Task[]`） | 待たない |
-| `runs.get` | `{ runId }` | `{ run }`（`RunDetail`） | 待たない |
-| `coordinator.getContext` | なし | [`CoordinatorContext`](../reference/context.md#taskrecordtaskskillscoordinatorcontext) | 待たない |
+| メソッド | 引数 | 戻り値 | 待つ範囲 | 主な失敗 `code` |
+| --- | --- | --- | --- | --- |
+| `tasks.create` | `{ projectId: string, title: string, awaitReview?: boolean }` | `{ taskId: string, preview: boolean }` | 待たない | `invalid`・`not_found`・`forbidden` |
+| `tasks.request` | `{ taskId: string, instruction: string, data?: Json, ai?: Ai \| Ai[] }` | `{ taskId: string, runId: string, preview: boolean }` | 受付まで | `invalid`・`not_found`・`forbidden`・`conflict`・`temporary` |
+| `tasks.createAndRequest` | `{ projectId: string, title: string, awaitReview?: boolean, instruction: string, data?: Json, ai?: Ai \| Ai[] }` | `{ taskId: string, runId: string, preview: boolean }` | 受付まで | `invalid`・`not_found`・`forbidden`・`temporary` |
+| `tasks.wait` | `{ taskId: string }`（第 2 引数 `timeoutMs` 必須） | `{ task: TaskDetail }` | `waitingFor !== 'ai'` まで | `invalid`・`not_found`・`timeout`・`aborted` |
+| `tasks.answer` | `{ questionId: string, answer: string }` | `{ taskId: string }` | 受付まで | `invalid`・`not_found`・`forbidden`・`conflict` |
+| `tasks.comment` | `{ taskId: string, title: string, description: string }` | `{ taskId: string, at: string, preview: boolean }` | 待たない | `invalid`・`not_found`・`forbidden` |
+| `tasks.stop` | `{ taskId: string }` | `{ taskId: string, preview: boolean }` | 待たない | `invalid`・`not_found`・`forbidden`・`conflict` |
+| `tasks.get` | `{ taskId: string }` | `{ task: TaskDetail }` | 待たない | `invalid`・`not_found`・`forbidden` |
+| `tasks.list` | `{ projectId?: string, state?: TaskBaseState \| TaskBaseState[], title?: string, since?: string, limit?: number, cursor?: string, automationId?: string }`（省略可） | `{ tasks: Task[], nextCursor: string \| null }` | 待たない | `invalid`・`not_found`・`forbidden` |
+| `runs.get` | `{ runId: string }` | `{ run: RunDetail }` | 待たない | `invalid`・`not_found`・`forbidden` |
+| `coordinator.getContext` | なし（第 1 引数が `RequestOptions`） | [`CoordinatorContext`](../reference/context.md#taskrecordtaskskillscoordinatorcontext) | 待たない | `forbidden` |
 
-- 外部 SDK では `preview` は常に `false` です。
+- 外部 SDK では `preview` は常に `false` です。書く操作では、送信後に結果が確定しない場合に `unknown_result` が返ることがあります。
 - `Task`・`TaskDetail`・`waitingFor`・`Run`・`RunDetail`・`CoordinatorContext` の各項目は [戻り値の共通型](../reference/context.md#戻り値の共通型) と共通です。
-- **`projectId`**: `tasks.create`・`tasks.createAndRequest` では必須。`tasks.list` で省略すると全プロジェクトが対象です。存在しない `projectId` は `not_found` になります。
-- **`ai`**: 型は `Ai | Ai[]`（`type Ai = { agent: string; model?: string; effort?: string }`）。配列にすると上限到達時に次へ移り、配列末尾で止まります（設定画面の「タスク実行用 AI」の並びへは移りません）。責任者がいないタスクで省略すると設定画面の「タスク実行用 AI」の並びが使われ、すでに責任者がいるタスクへの `tasks.request` で指定すると `invalid` になります。
-- **`awaitReview`**: 省略時は `false`（完了でそのまま `done`）。`true` で完了後に確認待ち（`waitingFor: 'review'`）になります。確認待ちのタスクへ外部から `tasks.request` を送ると確認待ちは閉じて作業が再開します。
-- **`tasks.answer`**: 利用者あての問いに利用者として答えます。回答時点で Run はまだ作られていないため、回答後の Run は `task.lastRun` で読みます。
-- **`tasks.list`**: `title` は完全一致、`since` は指定時刻（ISO 8601、UTC）より後の作成、`state` は `TaskBaseState | TaskBaseState[]`、`limit` は 1〜100（既定 20、新しい順）、`automationId` はその自動化が直接作ったタスクのみ（子タスクは含まない）。
-- **サイズ上限**: `title` 200 文字、`instruction`・`answer` 160 KiB（`data` 添付時の案内 1 行を含む）、`data` 64 KiB、`tasks.comment` の `description` 16 KiB。`data` を付けた依頼では、責任者が `alpacawork automation input --task <taskId> --request <requestId>` で読みます。
+- `projectId`: `tasks.create`・`tasks.createAndRequest` では必須。`tasks.list` で省略すると全プロジェクトが対象です。存在しない `projectId` は `not_found` になります。
+- `ai`: 型は `Ai | Ai[]`（`type Ai = { agent: string; model?: string; effort?: string }`）。配列にすると AI の利用上限に当たったときに次へ移り、配列末尾で止まります（設定画面の「タスク実行用 AI」の並びへは移りません）。責任者がいないタスクで省略すると設定画面の「タスク実行用 AI」の並びが使われ、すでに責任者がいるタスクへの `tasks.request` で指定すると `invalid` になります。
+- `awaitReview`: 省略時は `false`（完了でそのまま `done`）。`true` で完了後に確認待ち（`waitingFor: 'review'`）になります。確認待ちのタスクへ外部から `tasks.request` を送ると確認待ちは閉じて作業が再開します。
+- `tasks.answer`: あなたあての問いにあなたとして答えます。回答時点で Run はまだ作られていないため、回答後の Run は `task.lastRun` で読みます。
+- `tasks.list`: `title` は完全一致、`since` は指定時刻（ISO 8601、UTC）より後の作成、`state` は `TaskBaseState | TaskBaseState[]`（空配列不可）、`limit` は 1〜100（既定 20、新しい順）、`automationId` はその自動化が直接作ったタスクのみ（子タスクは含まない）。
+- サイズ上限: `title` 200 文字、`instruction`・`answer` 160 KiB（`data` 添付時の案内 1 行を含む）、`data` 64 KiB、`tasks.comment` の `description` 16 KiB。`data` を付けた依頼では、責任者が `alpacawork automation input --task "$TASK_ID" --request "$REQUEST_ID"` で読みます。
 
 ## 自動化の操作
 
-### 一覧と詳細を読む
+### 一覧と詳細の取得
 
 | メソッド | 入力 | 戻り値 |
 | --- | --- | --- |
@@ -88,51 +88,70 @@
 | `hook` | `{ exists: boolean }` | 受信 URL が作成済みか |
 | `pendingSignal` | `{ count: number; firstAt: string; lastAt: string } \| null` | 待機中の外部呼び出しのまとめ情報 |
 | `lastRun` | `AutomationLastRun \| null` | 最後の実行の要約（`number`・`state`・`at`・`lastAt`・`httpStatus`・`tasks`。`get` では `event` も含む） |
-| `latest`・`live` | `list` はトリガーとタイムゾーン、`get` は `digest`・`savedAt`・`facts` も含む | 保存した最新版と稼働中の版（未有効なら `live` は `null`） |
+| `latest`・`live` | `list`: `{ when, timezone }` / `get`: `{ digest, savedAt, facts: { when, limits } }`（未有効なら `live` は `null`） | 保存した最新版と稼働中の版。`list` では `timezone` が直下にあり、`get` では `facts.limits.timezone` に入る |
 
-### 呼び出す（`automations.signal`）
+### 呼び出し（`automations.signal`）
 
 有効な `signal` 自動化へ呼び出しを送信します。`alpacawork automation signal` と同じ操作です。
 
-**入力（`AutomationSignalInput`）**
+#### 入力（`AutomationSignalInput`）
 
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| `automationId` | `string` | 必須 | 自動化の ID（例 `'A1'`） |
-| `key` | `string` | 任意 | 重複防止キー（1〜512 文字）。自動化側では `event.items[].key` に渡る |
+| `automationId` | `string` | 必須 | 自動化の ID（例 `'A3'`） |
+| `key` | `string` | 任意 | 重複防止キー（1〜512 文字）。自動化側では `event.items[].key` に渡る。省略時は `opId` が重複判定に使われ、`event.items[].key` は `null` になる |
 | `data` | [`Json`](../reference/program.md#json) | 任意 | 渡す JSON（64 KiB まで、入れ子 8 段まで）。省略時は `null`。`event.items[].data` に渡る |
 
-**戻り値（`AutomationSignalResult`）**
+#### 戻り値（`AutomationSignalResult`）
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `automation` | `{ id: string; project: string \| null }` | 対象の自動化 ID とプロジェクト ID |
 | `receipt.id` | `string` | 今回の呼び出しの UUID。`accepted` では開始された回の `event.ref` と一致する |
 | `receipt.at` | `string` | 受付時刻（ISO 8601、UTC） |
-| `receipt.status` | `'accepted' \| 'coalesced' \| 'skipped'` | 受付結果（詳細は [受付結果](../guides/incoming-webhook.md#受付結果)） |
+| `receipt.status` | `'accepted' \| 'coalesced' \| 'skipped'` | 受付結果（詳細は [受付結果と対応する回の追跡](../guides/external-calls.md#受付結果と対応する回の追跡)） |
 | `receipt.reasonKind` | `string \| null` | `skipped` のときの理由（`'daily_limit'`・`'automation_expired'`）。それ以外は `null` |
 | `duplicate` | `boolean` | 同じキーの受付記録と一致して前の結果を返したとき `true` |
 
-### 実行履歴を読む
+### 実行履歴の取得
 
 | メソッド | 入力 | 戻り値 |
 | --- | --- | --- |
 | `automations.runs.list` | `{ automationId?, taskId?, projectId?, limit?, cursor? }`（すべて任意、`limit` は 1〜200・既定 50） | `{ runs: AutomationRunSummary[]; nextCursor: string \| null }` |
 | `automations.runs.get` | `{ automationId: string; runNumber: number }` | `{ run: AutomationRun; event: AutomationEvent \| null }` |
 
-`AutomationRun` の主な項目です（`event` の構造は [トリガーと event](../reference/triggers.md)）。
+`runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
+
+#### `AutomationRunSummary`（`runs.list` の各要素）
+
+`AutomationRun` から `report`・`operations`・`output` を除き、一覧表示用の項目を足した形です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
+| `automationId` | `string` | 自動化 ID |
 | `number`・`version` | `number` | 実行番号と版番号（`automations.runs.stop` の `expectedRunVersion` に渡す） |
+| `digest`・`activationRevision` | `string` / `number \| null` | 実行した版のダイジェストと有効化リビジョン |
+| `event` | `{ kind: AutomationEventKind; ref: string; manual: boolean }` | きっかけになったイベントの参照 |
 | `mode` | `'live' \| 'trial'` | 本番実行かテスト実行か |
 | `state`・`phase` | `AutomationRunState` / `'condition' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
-| `finishedAt` | `string \| null` | 終了時刻。終了していなければ `null` |
-| `summary`・`report` | `string \| null` | `done` のときに `run` が返した要約と詳細な報告 |
+| `at`・`lastAt` | `string` | 受付または最初の発生時刻と、最新のまとめ時刻（ISO 8601、UTC） |
+| `startedAt`・`phaseStartedAt`・`runStartedAt`・`finishedAt` | `string \| null` | 実行開始時刻・現在段階の開始時刻・`run` 開始時刻・終了時刻（未開始・未終了なら `null`） |
+| `count` | `number` | まとまった回数（通常 `1`、同じ理由のスキップなどがまとまると増える） |
 | `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` の理由の種類と説明 |
 | `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
+| `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と通知フラグ |
 | `error` | `AutomationRunError \| null` | `failed` 時の詳細（`code`・`message`・`file`・`line`） |
-| `operations` | `AutomationRunOperation[]` | 各操作の記録 |
+| `tasks` | `{ id: string; title: string; state: TaskState \| null }[]` | この回で作成・操作したタスクの要約 |
+| `httpStatus` | `number \| null` | 送信先へ送った HTTP ステータス（該当なしなら `null`） |
+
+#### `AutomationRun`（`runs.get` の `run`）
+
+`AutomationRunSummary` の項目（`automationId`・`tasks`・`httpStatus` を除く）に加えて、次の 3 つを含みます。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `report` | `string \| null` | `done` のときに `run` が返した詳細な報告 |
+| `operations` | `AutomationRunOperation[]` | 各操作の記録（`ordinal`・`name`・`outcome` [`'running' \| 'done' \| 'failed'`]・`code`・`target`・`input`・`result`・`replaced`・`at`・`durationMs`・`taskState`・`usage` [`{ model, costUsd, inputTokens, outputTokens } \| null`]） |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
 
 #### 実行の状態（`AutomationRunState`）
@@ -146,19 +165,20 @@
 | `failed` | 失敗（例外・操作エラー・起動失敗・時間切れなど） |
 | `stopped` | 中止（`run` の実行中に中止した、または操作上限に達した） |
 
-### 実行を止める（`automations.runs.stop`）
+### 実行の中止（`automations.runs.stop`）
 
 待機中（`waiting`）または実行中（`running`）の自動化の回を中止します。
 
-- **入力（`AutomationRunStopInput`）**: `{ automationId: string; runNumber: number; expectedRunVersion: number }`（すべて必須）
-- **戻り値**: `{ run: AutomationRun }`
-- `expectedRunVersion` には事前に読んだ `run.version` を渡します。サーバー側の版が変わっていれば `AlpacaworkError`（`code: 'conflict'`）になります。
+- 入力（`AutomationRunStopInput`）: `{ automationId: string; runNumber: number; expectedRunVersion: number }`（すべて必須）
+- 戻り値（`AutomationRunStopResult`）: `{ automation: { id: string; project: string | null }; run: AutomationRun }`
+- `expectedRunVersion` には事前に読んだ `run.version` を渡します。該当する回がない場合は `not_found`、すでに終了しているかサーバー側の版が変わっている場合は `conflict` になります。
+- 実行中（`running`）の回を止めた直後は、停止処理中の `phase: 'stopping'` で返ることがあります。
 
 ```ts
-const { run } = await aw.automations.runs.get({ automationId: 'A1', runNumber: 1 });
+const { run } = await aw.automations.runs.get({ automationId: 'A3', runNumber: 1 });
 if (run.state === 'waiting' || run.state === 'running') {
   const stopped = await aw.automations.runs.stop({
-    automationId: 'A1',
+    automationId: 'A3',
     runNumber: run.number,
     expectedRunVersion: run.version,
   });
@@ -170,7 +190,7 @@ if (run.state === 'waiting' || run.state === 'running') {
 
 発行済みの受信 URL へ JSON を送信します。第 2 引数は `SendHookOptions`（`timeoutMs`・`abortSignal`・`fetch`）。
 
-**入力（`SendHookInput`）**
+### 入力（`SendHookInput`）
 
 | 項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
@@ -178,14 +198,16 @@ if (run.state === 'waiting' || run.state === 'running') {
 | `key` | `string` | 必須 | 重複防止キー（可視 ASCII 1〜512 文字、前後の空白なし）。`Idempotency-Key` ヘッダーで送信 |
 | `data` | [`Json`](../reference/program.md#json) | 必須 | 自動化へ渡す JSON（64 KiB まで、入れ子 8 段まで）。`event.items[].data` に渡る |
 
-**戻り値（`SendHookResult`）**
+### 戻り値（`SendHookResult`）
 
 | 条件 | 戻り値 |
 | --- | --- |
 | 自動化が有効で受け付けた（HTTP `202`、重複再送は `200`） | `{ automationEnabled: true; result: AutomationSignalResult }` |
 | 自動化が無効（HTTP `204`） | `{ automationEnabled: false; result: null }` |
 
-サーバーをバックアップから復元した後は受信 URL のトークンが変わり、古い URL は `404` になります（各 HTTP ステータスは [HTTP ステータスコード](../guides/incoming-webhook.md#http-ステータスコード)）。
+- HTTP `408`・`429` を受けた場合、`sendHook` は `AlpacaworkError`（`code: 'temporary'`、`detail` に `{ reason: 'busy', status }`）を投げ、SDK 内では自動再送しません。
+- `sendHook` の失敗時は `error.opId` が常に `null` です。送信後に結果が確定しない `unknown_result` のときは、同じ `url`・`key`・`data` で送り直します。なお、1 回目の試行で結果が確定しなかった後の再送で HTTP `204`（無効）が返った場合、1 回目が受け付けられたか確定できないため `unknown_result` になります。
+- サーバーをバックアップから復元した後は受信 URL のトークンが変わり、古い URL は `404` になります（各 HTTP ステータスは [HTTP ステータスコード](../guides/incoming-webhook.md#http-ステータスコード) にあります）。
 
 ## エラー（`AlpacaworkError`）
 
@@ -197,7 +219,7 @@ class AlpacaworkError extends Error {
   code: 'invalid' | 'not_found' | 'forbidden' | 'conflict' | 'limit'
       | 'temporary' | 'unknown_result' | 'timeout' | 'aborted';
   operation: string;   // 例 'tasks.request'
-  opId: string | null; // 書く操作の送り直し用 ID（X-Alpacawork-Op-Id）
+  opId: string | null; // 書く操作の送り直し用 ID（X-Alpacawork-Op-Id。sendHook や読む操作は null）
   detail: Json | null; // サーバーの補足情報
 }
 ```
@@ -209,8 +231,8 @@ class AlpacaworkError extends Error {
 | `forbidden` | 見えるが操作が許されていない | 実行環境や権限を見直す |
 | `conflict` | 今の状態ではできない（問いが閉じた、`expectedRunVersion` 不一致、重複キーに別本文など） | 読み直して決め直す |
 | `limit` | 上限に達した | 上限を確認し、時間をおく |
-| `temporary` | 一時的に使えない（`detail.reason`: `'unreachable'`・`'no_ai'` 等） | 時間をおいてやり直す |
-| `unknown_result` | 書く操作を送ったが結果が分からない（送信後の時間切れ・中断・切断を含む） | 同じ `opId` と同じ引数で送り直す |
+| `temporary` | 一時的に使えない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'busy'` など） | 時間をおいてやり直す |
+| `unknown_result` | 書く操作を送ったが結果が分からない（送信後の時間切れ・中断・切断を含む） | 同じ `opId`（`sendHook` は同じ `key`）と同じ引数で送り直す |
 | `timeout` | `timeoutMs` が過ぎた | `tasks.wait` なら作業は継続中。待ち直すか `tasks.stop` |
 | `aborted` | `abortSignal` で中断した | 何もしない（`tasks.wait` なら作業は継続中） |
 
@@ -230,7 +252,21 @@ try {
 
 ## 自動再送と重複防止
 
-- **SDK の自動再送**: 書く操作（`tasks.*` の書き込み・`automations.signal`・`automations.runs.stop`・`sendHook`）で送信後に応答が途切れるなど結果が確定しなかった場合、SDK は同じ `opId`（`sendHook` は同じ `Idempotency-Key`）のまま `timeoutMs` の範囲内で初回を含め最大 3 回（250 ms・1,000 ms 待機、1 回の HTTP 試行は最大 30 秒）自動再送します。それでも確定しない場合に `unknown_result` を投げます。読む操作は自動再送しません。
-- **タスクの書く操作**: 呼び出し前に識別子（1〜256 文字の可視 ASCII、例 UUID）を保存して第 2 引数 `{ opId }` に渡します。`unknown_result` や `temporary` が出たら、同じ `opId` と同じ引数で再送すれば前の結果が返り二重作成されません。送信に使った ID は `error.opId` でも確認でき、CLI の `alpacawork --server <server> operation get --op-id <opId>` で状態を確認できます。
-- **`automations.signal`・`sendHook`**: 受付記録の保持期間（対応する回の終了から 7 日以内、リストア前）に同じ `key` と同じ `data` で再送すると前の受付結果が返ります（`duplicate: true`）。`key` 省略時や保持期間後は先に `automations.runs.list` で確認します。
-- **`automations.runs.stop`**: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。
+### SDK が自動で行う再送
+
+- 書く操作（`tasks.*` の書き込み・`automations.signal`・`automations.runs.stop`・`sendHook`）で送信後に応答が途切れるなど結果が確定しなかった場合、SDK は同じ `opId`（`sendHook` は同じ `Idempotency-Key`）のまま `timeoutMs` の範囲内で初回を含め最大 3 回（250 ミリ秒・1,000 ミリ秒待機、1 回の HTTP 試行は最大 30 秒）自動再送します。それでも確定しない場合に `unknown_result` を投げます。
+- `tasks.wait` は待機中に一時エラー（`temporary`）や 1 回の試行の時間切れが起きた場合、`timeoutMs` の範囲内でポーリングを続けます。
+- そのほかの読む操作（`tasks.get`・`tasks.list`・`runs.get`・`coordinator.getContext`・`automations.list`・`automations.get`・`automations.runs.list`・`automations.runs.get`）と、サーバーが明確に拒否したエラー（`408`・`429`・`503` など）は自動再送しません。
+
+### 呼び出し側が送り直すときの重複防止
+
+- タスクの書く操作（`opId` を使う）: 呼び出し前に重複防止の操作 ID（1〜256 文字の可視 ASCII、例 UUID）を保存して第 2 引数 `{ opId }` に渡します。`unknown_result` や `temporary` が出たら、同じ `opId` と同じ引数で送り直せば前の結果が返り二重作成されません。送信に使った ID は `error.opId` でも確認でき、CLI で状態を確認できます。
+
+```sh
+SERVER=http://127.0.0.1:5499
+OP_ID=ここにerror.opIdを入れる
+alpacawork --server "$SERVER" operation get --op-id "$OP_ID"
+```
+
+- `automations.signal`・`sendHook`（`key` または `opId` を使う）: 受付記録の保持期間（対応する回の終了から 7 日以内、リストア前）に同じ `key` と同じ `data` で送り直すと前の受付結果が返ります（`duplicate: true`）。`automations.signal` で `key` を省略した場合は同じ `opId` と同じ `data` が使われます。保持期間後やリストア後は先に `automations.runs.list` で確認します。
+- `automations.runs.stop`: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。

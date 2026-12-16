@@ -4,16 +4,16 @@
 
 ## ファイル構成と制約
 
-自動化のコードは 1 つのディレクトリにまとめて保存します。
+自動化のコードは 1 つのフォルダにまとめて保存します。
 
 | 項目 | 仕様・上限 |
 | --- | --- |
 | エントリファイル | `main.ts`（必須） |
 | 許可される拡張子 | `.ts`・`.mts`・`.js`・`.mjs`・`.json` |
-| ファイル数上限 | 20 ファイルまで |
+| ファイル数上限 | 20 ファイルまで（`automation types` が書き出す `.d.ts` と未編集の `examples/` は登録時に除外され数えない） |
 | 1 ファイルのサイズ上限 | 64 KiB（65,536 バイト）まで |
 | 合計サイズ上限 | 256 KiB（262,144 バイト）まで |
-| TypeScript の構文 | Node.js の型除去（`stripTypeScriptTypes`）でそのまま実行できる構文のみ（`enum`・`namespace`・parameter properties 等は不可） |
+| TypeScript の構文 | Node.js の型除去（`stripTypeScriptTypes`）でそのまま実行できる構文のみ（`enum`・`namespace`・parameter properties などは不可） |
 | 許可される `import` | `import type ... from 'alpacawork'`、Node.js 標準モジュール（`node:*`）、同じバンドル内の相対パス（拡張子必須） |
 
 外部 npm パッケージの `import` はできません。`@alpacakit/alpacawork-sdk` も自動化の中では `import` せず、第 2 引数（`aw`）を使います。
@@ -28,7 +28,7 @@
 | `condition` | 任意 | 発生したイベントを判定し、`run` へ進むかを決める関数 |
 | `run` | 必須 | 自動化の本処理を行う関数 |
 
-- `config` は静的に解析されるため、外部変数の参照や関数呼び出しではなくリテラルで記述します。
+- `config` は静的に解析されるため、外部変数の参照や関数呼び出しではなくリテラルで書きます。
 - `condition` と `run` の直前には JSDoc コメント（`/** ... */`）が必須です。1 行目の要約は 1〜80 文字（日本語可）で、画面の「概要」タブに表示されます。JSDoc 内で使えるタグは `@param`、`@returns`（1 つまで）、`@throws` のみです。
 - `ConditionHandler<typeof config>` と `RunHandler<typeof config>` を付けると、第 1 引数 `event` が `config.on` に合わせた型に絞り込まれます。
 
@@ -64,13 +64,13 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 | `on` | オブジェクト | 必須 | トリガーの種類と絞り込み条件（[トリガーと event](triggers.md)） |
 | `limits` | オブジェクト | 必須 | 回数・間隔・時間の上限 |
 | `uses` | オブジェクト | 任意 | 使う AI・コーディネーター・送信先の宣言 |
-| `timezone` | `string` | 任意 | 時刻と「1 日」の区切りに使う IANA タイムゾーン名（例 `'Asia/Tokyo'`）。省略時はサーバーの PC のタイムゾーン |
+| `timezone` | `string` | 任意 | 時刻と「1 日」の区切りに使う IANA タイムゾーン名（最大 128 文字、例 `'Asia/Tokyo'`）。省略時はサーバーの PC のタイムゾーン |
 
 ### `config.limits`
 
 | 項目 | 型 | 既定値 | 範囲・仕様 |
 | --- | --- | --- | --- |
-| `perDay` | `number` | 必須 | 1 日の実行回数上限（整数 `1`〜`200`） |
+| `perDay` | `number` | 必須 | 1 日の実行回数上限（整数 `1`〜`200`）。`agent.run`・`coordinator.run` を使う場合は `aiCallsPerDay` もあわせて調整する |
 | `cooldownMinutes` | `number` | `0` | 次の実行まで空ける間隔（整数 `0`〜`1440` 分） |
 | `waitForPrevious` | `boolean` | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、`coordinator.run` で依頼したタスクを含む）が `todo`・`doing`・`error`・保留の間、次の回を見合わせるか |
 | `until` | `string` | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
@@ -81,15 +81,15 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 - `where.includeAutomated: true` を指定する場合、`tasksPerRun` は `0` のみ許可されます（無限ループ防止）。
 - 既存タスクへ `tasks.request` で依頼するだけの自動化や、`coordinator.run` でタスクを作らせる自動化でも `tasksPerRun` に `1` 以上が必要です。
 - 前の仕事と無関係に毎回処理する自動化や、コード自身で既存タスクの状態を確認して分岐する自動化では `waitForPrevious: false` を指定します。
-- 前の回の待機中や `cooldownMinutes` の間隔中に起きたイベントはスキップされます。ただし外部呼び出し（`signal`）は待機中に受け付けた分をまとめ、実行可能になった時点で 1 回として実行します（`perDay` 上限到達時や `until` 超過時は `signal` もスキップされます）。
+- 前の回の待機中や `cooldownMinutes` の間隔中に起きたイベントはスキップされます。外部呼び出し（`signal`）は待機中に受け付けた分をまとめ、実行可能になった時点で 1 回として実行します（待機中の `signal` は 7 日で期限切れになり、有効な版の切り替え時にもスキップされます）。`perDay` の上限に達したときや `until` を過ぎたときは `signal` もスキップされます。
 
 ### `config.uses`
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `ai` | `Record<string, { agent: string; model: string \| null; effort: string \| null }>` | 自動化内で使う AI の名前と設定。設定画面で有効なエージェントを指定する。既定を使う `model`・`effort` は省略せず `null` を書く |
+| `ai` | `Record<string, { agent: string; model: string \| null; effort: string \| null }>` | 自動化内で使う AI の名前（最大 128 文字）と設定。設定画面で有効なエージェントを指定する。既定を使う `model`・`effort` は省略せず `null` を書く |
 | `coordinator` | `boolean` | `true` にすると `coordinator.getContext` と `coordinator.run` を使える（有効化前の確認に表示される） |
-| `destinations` | `string[]` | 使う送信先の名前一覧（プロジェクトに属する自動化のみ） |
+| `destinations` | `string[]` | 使う送信先の名前一覧（重複不可、プロジェクトに属する自動化のみ） |
 
 ```ts
 uses: {
@@ -106,9 +106,9 @@ uses: {
 
 `config.on.where` で表現できない条件を判定する関数です。同期関数・`async` 関数のどちらも書けます。
 
-- **引数**: `(event: EventFor<typeof config>, aw: ConditionContext<typeof config>)`
-- **実行時間上限**: 60 秒固定（`agent.run` の AI 実行枠の空き待ち時間は数えません）
-- **使える操作**: 読み込み操作（`tasks.get`・`tasks.list`・`tasks.wait`・`runs.get`・`coordinator.getContext`・`automation.get`・`destinations.get`）、`agent.run`、記憶フォルダ（`folder.*`）の読み書き。タスクへの書き込み・`coordinator.run`・`destinations.send`・`automation.disable` は使えません（[操作一覧](context.md#操作一覧)）。
+- 引数: `event`（[トリガーと event](triggers.md) の `EventFor<typeof config>`）、`aw`（[context の操作](context.md) の `ConditionContext<typeof config>`）
+- 実行時間上限: 60 秒固定（`agent.run` の AI 実行枠の空き待ち時間は数えません）
+- 使える操作: 読み込み操作・`agent.run`・記憶フォルダ（`folder.*`）のみ。各操作の可否は [操作一覧](context.md#操作一覧) にあります。
 
 | 戻り値の項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
@@ -116,19 +116,23 @@ uses: {
 | `reason` | `string` | 必須 | 履歴に表示する 1 行の理由（1〜300 文字） |
 | `data` | [`Json`](#json) | 任意 | `run` へ渡す値（UTF-8 で 16 KiB まで）。`run` では `aw.conditionData` に入る（省略時は `null`） |
 
+戻り値がこの形に合わない場合（必須項目の欠落・改行や文字数超過・サイズ超過など）は `invalid` エラーで失敗します。
+
 ## `run` の引数と戻り値
 
 自動化の本処理を行う関数です。同期関数・`async` 関数のどちらも書けます。
 
-- **引数**: `(event: EventFor<typeof config>, aw: RunContext<typeof config>)`
-- **実行時間上限**: `config.limits.timeoutMinutes`（既定 10 分、最大 60 分）
-- **使える操作**: すべての操作（[context の操作](context.md)）
+- 引数: `event`（[トリガーと event](triggers.md) の `EventFor<typeof config>`）、`aw`（[context の操作](context.md) の `RunContext<typeof config>`）
+- 実行時間上限: `config.limits.timeoutMinutes`（既定 10 分、最大 60 分）
+- 使える操作: すべての操作（[context の操作](context.md)）
 
 | 戻り値の項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `summary` | `string` | 必須 | 履歴に表示する 1 行の要約（1〜300 文字） |
 | `report` | `string` | 任意 | 詳細な報告（UTF-8 で 16 KiB まで） |
-| `notify` | `boolean` | 任意 | `true` で終了時に通知する（既定 `false`、テスト時は対象外） |
+| `notify` | `boolean` | 任意 | `true` で終了時にプッシュ通知を送る（既定 `false`、テスト時は対象外） |
+
+戻り値がこの形に合わない場合（`summary` の改行・300 文字超過、`report` の 16 KiB 超過など）は `invalid` エラーで失敗します。
 
 ## `Json`
 
@@ -144,7 +148,9 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 | 項目 | プレビュー | テスト（`trial`） | 本番（`live`） |
 | --- | --- | --- | --- |
-| タスクの作成・依頼・コメント・停止、`destinations.send`、`automation.disable` | 行わない（仮の ID と `preview: true` を返す） | 行う | 行う |
+| タスクの作成・依頼・コメント・停止 | 行わない（新規作成・新規依頼は仮 ID と `preview: true` を返す） | 行う | 行う |
+| `destinations.send` | 送信しない（`{ preview: true, status: null, body: null }`） | 送信する | 送信する |
+| `automation.disable` | 無効化しない（`{ preview: true }`） | 無効化する | 無効化する |
 | 記憶フォルダの書き込み（`folder.put`・`folder.edit`） | 実際の記憶は変えず、同じプレビュー内の読み取りにだけ反映する | 実際に保存する | 実際に保存する |
 | `coordinator.run` | AI を動かさず仮の結果を返す（入力内容は実行予定の処理に表示） | 実行する | 実行する |
 | `agent.run`・読み込み操作・`destinations.get` | 実行する | 実行する | 実行する |
@@ -153,11 +159,11 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 | 終了時の通知（`notify: true`） | 送らない | 送らない | 送る |
 | 連続失敗による自動無効化 | 対象外 | 対象外 | 対象 |
 
-- **プレビューでの仮 ID**: タスクの作成・依頼は `preview-1`・`preview-run-1` などの仮 ID と `preview: true` を返します。仮 ID への `tasks.get`・`tasks.wait` はすぐ返り、`runs.get` は仮の Run を返します。待った結果を使って後続処理をする場合は `if (aw.preview) return { summary: '...' };` で早めに終えます。
-- **プレビューの読み込み範囲**: プレビューを実行した呼び手が直接読める範囲に制限されます（範囲外は `forbidden`）。
-- **プレビューの `agent.run`**: プレビューでも AI が実際に動き費用が発生します。プレビュー用の 1 日上限（50 回）があります。
-- **プレビューの `coordinator.run`**: AI は動きませんが、設定・引数の誤りや上限不足（`forbidden`・`invalid`・`not_found`・`limit`）はエラーになります。
-- **直接通信・ファイル操作**: `fetch` や `node:fs` などで直接行う処理は、その箇所まで進めばプレビューでも実行されます。画面ではそうしたコードを検出するとプレビューを行わず、CLI でのプレビューを案内します。
+- プレビューで発行された仮 ID（`preview-1`・`preview-run-1` など）への `tasks.get`・`tasks.wait` はすぐ返り、`runs.get` は仮の Run を返します。待った結果を使って後続処理をする場合は `if (aw.preview) return { summary: '...' };` で早めに終えます。
+- プレビューの読み込み範囲は、プレビューを実行した呼び手が直接読める範囲に制限されます（範囲外は `forbidden`）。
+- `agent.run` はプレビューでも AI が実際に動き費用が発生します。プレビュー用の 1 日上限（50 回）があります。
+- `coordinator.run` はプレビューで AI は動きませんが、設定・引数の誤りや上限不足（`forbidden`・`invalid`・`not_found`・`limit`）はエラーになります。
+- `fetch` や `node:fs` などで直接行う処理は、その箇所まで進めばプレビューでも実行されます。画面ではそうしたコードを検出するとプレビューを行わず、CLI でのプレビューを案内します。
 
 ## 連続失敗による自動無効化
 

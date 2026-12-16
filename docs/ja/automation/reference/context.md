@@ -2,7 +2,7 @@
 
 `condition` と `run` の第 2 引数（コンテキスト。例では `aw` と表記。型は `ConditionContext`・`RunContext`）が提供するプロパティ・操作・戻り値の型・エラーのリファレンスです。すべての操作は `await` で完了を待ちます。
 
-タスク・Run・コーディネーターの操作は外部 SDK（`AlpacaworkClient`）と基本の名前と戻り値が共通です（差分は [自動化の中（context）との違い](../sdk/README.md#自動化の中contextとの違い) を参照してください）。
+タスク・Run・コーディネーターの操作は外部 SDK（`AlpacaworkClient`）と基本の名前と戻り値が共通です（差分は [自動化の中（context）との違い](../sdk/README.md#自動化の中contextとの違い) にあります）。
 
 ## ID の扱い方
 
@@ -14,7 +14,7 @@
 
 `event.task.id` と `event.run.id` はそのまま `taskId`・`runId` に渡せます。時刻はすべて ISO 8601（UTC）文字列です。
 
-## プロパティと第 2 引数
+## プロパティとオプション
 
 ### プロパティ
 
@@ -25,17 +25,18 @@
 | `abortSignal` | `AbortSignal` | `condition`・`run` | 中止または時間切れを通知するシグナル |
 | `z` | `typeof z` | `condition`・`run` | `agent.run` の `schema` を定義するための Zod（Zod v4） |
 
-### 第 2 引数（`OperationOptions`・`WaitOptions`）
+### 操作オプション（`OperationOptions`・`WaitOptions`）
 
-すべての操作の第 2 引数に、その呼び出しに効くオプションを渡せます。
+各操作には、その呼び出しに効くオプションを渡せます。入力オブジェクトを取る操作は第 2 引数、入力オブジェクトを取らない操作（`coordinator.getContext`・`automation.get`・`automation.disable`）は第 1 引数に渡します。
 
 ```ts
 await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
+await aw.coordinator.getContext({ timeoutMs: 10_000 });
 ```
 
 | 項目 | 型 | 省略時 | 説明 |
 | --- | --- | --- | --- |
-| `timeoutMs` | `number` | その場所の残り時間（**`tasks.wait` のみ必須**） | 呼び出しの制限時間（ミリ秒）。過ぎると `timeout` |
+| `timeoutMs` | `number` | その場所の残り時間（`tasks.wait` のみ必須） | 呼び出しの制限時間（ミリ秒）。過ぎると `timeout` |
 | `abortSignal` | `AbortSignal` | 自動化が止められたときに自動中断 | 中断すると `aborted` |
 
 - `tasks.wait`・`agent.run`・`coordinator.run` で `timeoutMs` が残り時間より長い場合や、`agent.run`・`coordinator.run` で `timeoutMs` を省略した場合は、残り時間の 5 秒前に `timeout` になります（`catch` して結果を返せます）。
@@ -66,7 +67,7 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 | [`automation.get`](#automationget) | 当日の実行数・タスク作成数・AI 呼び出し数を取得する | 可 | 可 | 待たない |
 | [`automation.disable`](#automationdisable) | この自動化を無効にする | 不可 | 可 | 待たない |
 
-利用者あての問いに答える `tasks.answer` は外部 SDK（[SDK リファレンス](../sdk/reference.md)）のみにあります。
+あなたあての問いに答える `tasks.answer` は外部 SDK（[SDK リファレンス](../sdk/reference.md)）のみにあります。
 
 ## 権限と省略時の既定値
 
@@ -74,14 +75,14 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 
 | 相手のタスク | 読む（`get`・`list`・`wait`・`runs.get`） | `tasks.comment` | `tasks.request`・`tasks.stop` |
 | --- | --- | --- | --- |
-| この自動化が直接作ったタスク（プロジェクト直下） | 可 | 可 | 可（下の状態を除く） |
+| この自動化が直接作ったタスク（プロジェクト直下） | 可 | 可 | 可（次の状態を除く） |
 | その下の子タスク・イベント元のタスク | 可 | 可 | 不可（`forbidden`） |
 | 同じプロジェクトのほかのタスク | 可 | 不可（`forbidden`） | 不可（`forbidden`） |
 | ほかのプロジェクトのタスク | 不可（`not_found`。全プロジェクト向け自動化は可） | 不可 | 不可 |
 
 次の状態のタスクには `tasks.request` を送れず `conflict` になります（`task.canRequest` で事前確認できます）。
 
-- 利用者あての問いが開いている、または利用者の確認待ち
+- あなたあての問いが開いている、またはあなたの確認待ち
 - 保留中、中止済み、またはアーカイブ済み
 - 責任者の Run が確認待ち（`needs_review`）
 - `awaitReview: true` で作ったタスクが失敗した状態
@@ -98,11 +99,11 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 | `ai`（責任者不在タスクへの依頼・`agent.run`） | 設定画面の「タスク実行用 AI」の並び |
 | `ai`（`coordinator.run`） | 設定画面の「コーディネーター AI」の並び |
 | `ai`（責任者がいるタスクへの `tasks.request`） | 書かない（指定すると `invalid`） |
-| `awaitReview` | `false`（完了するとそのまま `done`。`true` で利用者の確認待ち） |
+| `awaitReview` | `false`（完了するとそのまま `done`。`true` であなたの確認待ち） |
 | `urgent` | `false`（`true` で空きが少ないときも予備枠で先に動く。テスト時は無視） |
 | `data` | 資料なし |
 
-- `ai` には `config.uses.ai` に定義した名前を指定します。`tasks.request`・`tasks.createAndRequest`・`coordinator.run` では配列（例 `['worker', 'backup']`）も指定でき、利用上限に当たると次へ移り、配列末尾で止まります（設定画面の並びへは移りません）。`agent.run` は 1 つのみです。
+- `ai` には `config.uses.ai` に定義した名前を指定します。`tasks.request`・`tasks.createAndRequest`・`coordinator.run` では配列（1〜20 件、重複不可、例 `['worker', 'backup']`）も指定でき、利用上限に当たると次へ移り、配列末尾で止まります（設定画面の並びへは移りません）。`agent.run` は 1 つのみです。
 - タスク依頼に付けた `data` は依頼ごとに保存され、依頼文の末尾に `alpacawork automation input --task <taskId> --request <requestId>` の案内 1 行が自動で付きます（`instruction` の 160 KiB 上限に含みます）。
 
 ## 操作の詳細
@@ -139,11 +140,11 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 
 ### `tasks.wait`
 
-`task.waitingFor` が `'ai'` でなくなるまで待ち、最新の `TaskDetail` を返します。すでに `'ai'` でなければすぐ返ります。`condition`・`run` 両方で使用できます。
+`task.waitingFor` が `'ai'` でなくなるまで待ち、最新の `TaskDetail` を返します。すでに `'ai'` でなければすぐ返ります。`condition`・`run` の両方で使えます。
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ taskId: string }`、**第 2 引数 `{ timeoutMs: number; abortSignal?: AbortSignal }` 必須** |
+| 入力 | `{ taskId: string }`、第 2 引数 `{ timeoutMs: number; abortSignal?: AbortSignal }` が必須 |
 | 戻り値 | `{ task: TaskDetail }` |
 | 主なエラー | `not_found`・`timeout`・`aborted` |
 
@@ -171,7 +172,7 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 
 ### `tasks.get`
 
-対象範囲内のタスク詳細を取得します。`condition`・`run` 両方で使用できます。
+対象範囲内のタスク詳細を取得します。`condition`・`run` の両方で使えます。
 
 | 項目 | 型・内容 |
 | --- | --- |
@@ -181,7 +182,7 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 
 ### `tasks.list`
 
-アーカイブされていないタスクを新しく作った順に一覧取得します。引数省略可。`condition`・`run` 両方で使用できます。
+アーカイブされていないタスクを新しく作った順に一覧取得します。引数省略可。`condition`・`run` の両方で使えます。
 
 | 入力項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
@@ -194,12 +195,12 @@ await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000, abortSignal });
 | `createdByThis` | `boolean` | `false` | この自動化が直接作ったタスクのみ（子タスクは含まない） |
 | `createdToday` | `boolean` | `false` | 当日作成のみ（`config.timezone` 基準） |
 
-- **戻り値**: `{ tasks: Task[]; nextCursor: string | null }`
-- **主なエラー**: `invalid`・`not_found`・`forbidden`
+- 戻り値: `{ tasks: Task[]; nextCursor: string | null }`
+- 主なエラー: `invalid`・`not_found`・`forbidden`
 
 ### `runs.get`
 
-AI の実行（Run）の状態と最後の返答を取得します。タスクの Run と `agent.run`・`coordinator.run` の Run の両方を読めます。`condition`・`run` 両方で使用できます。
+AI の実行（Run）の状態と最後の返答を取得します。タスクの Run と `agent.run`・`coordinator.run` の Run の両方を読めます。`condition`・`run` の両方で使えます。
 
 | 項目 | 型・内容 |
 | --- | --- |
@@ -209,47 +210,47 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 ### `agent.run`
 
-タスクを作らずに AI を 1 回動かし、返答まで待ちます。alpacawork に対する書く操作はすべて拒否され、`coordinator.md` やプロジェクト方針は読みません。`condition`・`run` 両方で使用できます。使い分けは [AI に仕事を任せる](../guides/ai-delegation.md) を参照してください。
+タスクを作らずに AI を 1 回動かし、返答まで待ちます。alpacawork に対する書く操作はすべて拒否され、`coordinator.md` やプロジェクト方針は読みません。`condition`・`run` の両方で使えます。呼び出しごとに `limits.aiCallsPerDay`（既定 20）を 1 消費するため、`perDay` を大きくするときはあわせて設定します。使い分けは [AI に仕事を任せる](../guides/ai-delegation.md) にあります。
 
 | 入力項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `prompt` | `string` | 必須 | AI への指示 |
 | `data` | [`Json`](program.md#json) | 任意 | 資料として渡す JSON（`prompt` と合わせて 128 KiB まで） |
-| `schema` | `z.ZodType` | 任意 | `aw.z` で定義した構造化出力スキーマ（省略時は文字列） |
+| `schema` | `z.ZodType` | 任意 | `aw.z` で定義した構造化出力スキーマ（JSON Schema に変換できる型のみ。省略時は文字列） |
 | `ai` | `string` | 任意 | `config.uses.ai` に定義した名前（1 つのみ） |
 | `projectId` | `string` | 任意 | 対象プロジェクト ID |
 
-- **戻り値**: `{ reply: T; runId: string }`（`schema` 指定時は検証済みの値、省略時は `string`）
-- **主なエラー**: `invalid`（`detail.phase` が `'input'` か `'output'`。`'output'` 時は `detail.runId` 付き）・`not_found`・`forbidden`・`limit`（`aiCallsPerDay`）・`temporary`・`timeout`・`aborted`
+- 戻り値: `{ reply: T; runId: string }`（`schema` 指定時は検証済みの値、省略時は `string`）
+- 主なエラー: `invalid`・`not_found`・`forbidden`・`limit`（`aiCallsPerDay`）・`temporary`・`timeout`・`aborted`
 
 ### `coordinator.getContext`
 
-画面のコーディネーター会話のメモと、その後の利用者の発言を読みます。`config.uses.coordinator: true` が必要です。`condition`・`run` 両方で使用できます。
+画面のコーディネーター会話のメモと、その後のあなたの発言を読みます。`config.uses.coordinator: true` が必要です。`condition`・`run` の両方で使えます。
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | なし |
+| 入力 | なし（第 1 引数に `OperationOptions` を渡せる） |
 | 戻り値 | [`CoordinatorContext`](#taskrecordtaskskillscoordinatorcontext)（会話がなければ `{ memo: null, messages: [], truncated: false }`） |
 | 主なエラー | `forbidden` |
 
 ### `coordinator.run`
 
-画面のコーディネーターと同じ指示（`coordinator.md`・メモと利用者発言）とプロジェクト方針で AI を動かし、必要なら AI 自身にタスク作成・依頼・コメントをさせます。`config.uses.coordinator: true` と `limits.tasksPerRun >= 1` が必要です。`run` のみ。詳細は [AI に仕事を任せる](../guides/ai-delegation.md) を参照してください。
+画面のコーディネーターと同じ指示（`coordinator.md`・メモとあなたの発言）とプロジェクト方針で AI を動かし、必要なら AI 自身にタスク作成・依頼・コメントをさせます。`config.uses.coordinator: true` と `limits.tasksPerRun >= 1` が必要です。`run` のみ。詳細は [AI に仕事を任せる](../guides/ai-delegation.md) にあります。
 
 | 入力項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| `prompt` | `string` | 必須 | 自動化からの指示（利用者の言葉としては扱われない） |
+| `prompt` | `string` | 必須 | 自動化からの指示（あなたの言葉としては扱われない） |
 | `data` | [`Json`](program.md#json) | 任意 | 資料として渡す JSON（`prompt` と合わせて 128 KiB まで） |
-| `ai` | `string \| string[]` | 任意 | `config.uses.ai` に定義した名前（省略時はコーディネーターの並び） |
+| `ai` | `string \| string[]` | 任意 | `config.uses.ai` に定義した名前（1〜20 件、重複不可。省略時はコーディネーターの並び） |
 | `projectId` | `string` | 任意 | 対象プロジェクト ID |
 | `awaitReview` | `boolean` | 任意 | `true` にすると AI が作る全タスクが確認待ちになる（既定 `false`） |
 
-- **戻り値**: `{ reply: string; runId: string; taskIds: string[]; refusedByLimit: number; preview: boolean }`
-- **主なエラー**: `invalid`・`not_found`・`forbidden`・`limit`・`temporary`・`timeout`・`aborted`（起動後の失敗は `detail.runId`・`detail.taskIds` 付き）
+- 戻り値: `{ reply: string; runId: string; taskIds: string[]; refusedByLimit: number; preview: boolean }`
+- 主なエラー: `invalid`・`not_found`・`forbidden`・`limit`・`temporary`・`timeout`・`aborted`
 
 ### 記憶フォルダ（`folder.*`）
 
-自動化専用の記憶フォルダ（対象プロジェクト内の `automations/<自動化ID>`）にテキストファイルを読み書きします。画面ではプロジェクトの「ファイル」から確認できます。すべて `condition`・`run` 両方で使用できます。
+自動化専用の記憶フォルダ（対象プロジェクト内の `automations/<自動化ID>`）にテキストファイルを読み書きします。画面ではプロジェクトの「ファイル」から確認できます。すべて `condition`・`run` の両方で使えます。
 
 | 制約 | 仕様・上限 |
 | --- | --- |
@@ -292,31 +293,31 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 ### `destinations.get`
 
-`config.uses.destinations` に宣言した送信先から HTTP GET でデータを取得します。`condition`・`run` 両方で使用できます。署名は付きません。
+`config.uses.destinations` に宣言した送信先から HTTP GET でデータを取得します。`condition`・`run` の両方で使えます。署名は付きません。再送の条件は [配信仕様と再送](../guides/outgoing-webhook.md#配信仕様と再送) にあります。
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ to: string; path?: string }`（`path` は相対パスのみ、`..` と `#` は不可） |
-| 戻り値 | `{ status: number; body: string \| null }`（`body` は 64 KiB まで。空・超過・中断は `null`。429 以外の 4xx はエラーにならず `status` に返る） |
+| 入力 | `{ to: string; path?: string }`（`path` は送信先配下の相対パスのみ、`..`・`.`・`#`・`\`・制御文字・スキーム指定・既存クエリキーの上書きは不可） |
+| 戻り値 | `{ status: number; body: string \| null }`（429 を除く 500 未満のステータスが返る。`body` は 64 KiB まで、空・超過・中断は `null`） |
 | 主なエラー | `invalid`・`forbidden`・`temporary` |
 
 ### `destinations.send`
 
-`config.uses.destinations` に宣言した送信先へ JSON を送信します。`run` のみ。送信先の登録・再送・署名検証は [送信 Webhook](../guides/outgoing-webhook.md) を参照してください。
+`config.uses.destinations` に宣言した送信先へ JSON を送信します。`run` のみ。送信先の登録・配信仕様・再送・署名検証は [送信 Webhook](../guides/outgoing-webhook.md) にあります。
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ to: string; path?: string; method?: 'POST' \| 'PUT' \| 'PATCH'; body?: Json }`（`method` 既定 `'POST'`、`body` は 64 KiB まで） |
-| 戻り値 | 実送信時 `{ preview: false; status: number; body: string \| null }`、プレビュー時 `{ preview: true; status: null; body: null }` |
-| 主なエラー | `invalid`・`forbidden`・`temporary`・`unknown_result`（自動再送しない） |
+| 入力 | `{ to: string; path?: string; method?: 'POST' \| 'PUT' \| 'PATCH'; body?: Json }`（`path` の制約は `destinations.get` と同じ、`method` 既定 `'POST'`、`body` は 64 KiB まで、省略時は空本文） |
+| 戻り値 | 実送信時 `{ preview: false; status: number; body: string \| null }`（429 を除く 500 未満のステータスが返るため、4xx は例外にならず `status` で判定する。`body` は 64 KiB まで、空・超過・中断は `null`）、プレビュー時 `{ preview: true; status: null; body: null }` |
+| 主なエラー | `invalid`・`forbidden`・`temporary`・`unknown_result` |
 
 ### `automation.get`
 
-この自動化の当日分（`config.timezone` 基準）の実行数・タスク作成数・AI 呼び出し数を取得します。`condition`・`run` 両方で使用できます。
+この自動化の当日分（`config.timezone` 基準、本番実行のみ）の実行数・実行先プロジェクト内のタスク作成数・AI 呼び出し数を取得します。`condition`・`run` の両方で使えます。
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | なし |
+| 入力 | なし（第 1 引数に `OperationOptions` を渡せる） |
 | 戻り値 | `{ today: { runs: number; tasksCreated: number; aiCalls: number } }` |
 
 ### `automation.disable`
@@ -325,7 +326,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | なし |
+| 入力 | なし（第 1 引数に `OperationOptions` を渡せる） |
 | 戻り値 | `{ preview: boolean }` |
 | 主なエラー | `forbidden` |
 
@@ -368,8 +369,8 @@ type TaskDetail = Task & {
 | `waitingFor` | 意味 | 次に見る項目 |
 | --- | --- | --- |
 | `'ai'` | AI の番（実行中・順番待ち・担当 AI や子タスク・親タスクあての問いの返り待ち） | 待つ |
-| `'answer'` | 利用者あての問いが開いている | `task.question` |
-| `'review'` | 利用者の確認待ち（`awaitReview: true` のタスクが完了） | `task.report` |
+| `'answer'` | あなたあての問いが開いている | `task.question` |
+| `'review'` | あなたの確認待ち（`awaitReview: true` のタスクが完了） | `task.report` |
 | `null` | 完了・中止・失敗・保留・未着手・人の対応待ち・Run の確認待ち | `task.state`・`task.held`・`task.lastRun` |
 
 - `tasks.wait` が返った時点では責任者の Run は終了しています。保留中でも実行中の責任者 Run が終わるまでは `'ai'` です。
@@ -440,16 +441,16 @@ import type { AlpacaworkError } from 'alpacawork';
 
 | `code` | 意味 | 未 catch 時の扱いと対応 |
 | --- | --- | --- |
-| `invalid` | 引数・形式・応答スキーマが合わない | 失敗。`agent.run` は `detail.phase`（`'input'` か `'output'`）を確認 |
+| `invalid` | 引数・形式・応答スキーマが合わない | 失敗。引数やスキーマを確認 |
 | `not_found` | 対象が存在しない、または見えない | 失敗。ID と対象範囲を確認 |
 | `forbidden` | 対象は見えるが操作が許されていない | 失敗。呼ぶ場所（`condition` / `run`）・対象・`config.uses` を見直す |
 | `conflict` | 今の状態ではできない、または読んだ後に変わった | 失敗。`tasks.get` や `folder.get` で読み直して決め直す |
 | `limit` | 自動化の上限に達した | `condition` はスキップ、`run` は中止（連続失敗に数えない） |
-| `temporary` | 一時的に利用できない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'ai_limit_after_write'` 等） | 失敗。後でやり直す。`coordinator.run` は `detail.taskIds` を確認 |
+| `temporary` | 一時的に利用できない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'ai_limit_after_write'` など） | 失敗。後でやり直す |
 | `unknown_result` | 書く操作を送ったが結果が分からない | 失敗。作り直さず・`tasks.stop` せず、`tasks.list`・`tasks.get` や送信先で確認 |
 | `timeout` | `timeoutMs` または残り時間に達した | 失敗。`tasks.wait` なら作業は継続中。`agent.run`・`coordinator.run` は停止済み |
-| `aborted` | `abortSignal` または手動中止でやめた | 中止。`tasks.wait` なら作業は継続中 |
+| `aborted` | `abortSignal` または手動中止でやめた | 自動化自体への停止は中止、操作に渡した自前の `abortSignal` による未 catch の中断は失敗。`tasks.wait` なら作業は継続中 |
 
-- `agent.run` の `invalid` で `detail.phase === 'output'` の場合、AI が動いた後に返答が `schema` に合わず失敗しています（`detail.runId` で返答を確認できます）。
-- `coordinator.run` で起動後に失敗した場合、どの `code` でも `detail.runId` と `detail.taskIds` が入ります。作成済みのタスクは残ります。
-- `destinations.get`・`destinations.send` の `429`・`5xx` 等は初回を含め最大 3 回、全体で 60 秒まで自動再送します。`destinations.send` の `unknown_result` は自動再送しません。
+- `agent.run` の `invalid` は `detail.phase`（`'input'` または `'output'`）で原因を判別できます。`'output'` の場合は AI の返答が `schema` に合わず失敗しており、`detail.runId` で返答を確認できます。
+- `coordinator.run` で起動後に失敗した場合、どの `code` でも `detail.runId` と `detail.taskIds` が入ります。作成済みのタスクは残るため、やり直す前に確認します。
+- `destinations.get`・`destinations.send` の再送仕様は [配信仕様と再送](../guides/outgoing-webhook.md#配信仕様と再送) にあります。
