@@ -279,7 +279,7 @@ function AllRunsLine({ run, automation, compact }: { run: Run; automation: Liste
       </>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
       <span className={cn("flex-none whitespace-nowrap text-xs tabular-nums", tone)}>{outcome}</span>
     </div>
-    {(line || run.tasks.length > 0) && <div className="flex min-w-0 items-baseline justify-between gap-x-4 text-xs text-muted">
+    {(line || run.tasks.length > 0) && <div className="flex min-w-0 items-center justify-between gap-x-4 text-xs text-muted">
       <span className={cn("min-w-0 truncate", run.state === "skipped" && "text-soft")} title={line || undefined}>{line}</span>
       {run.tasks.length > 0 && <span className="flex-none"><RunTasks run={run} inline /></span>}
     </div>}

@@ -15,7 +15,7 @@ import { defineLazyModule } from "../src/lib/lazy-module";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
-import { project, screenData, TestWorkspace, tree } from "./fixtures";
+import { at, logEntry, project, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); });
@@ -963,4 +963,48 @@ test("paused automation with a newer unenabled version shows the new-version bef
   await waitFor(() => expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull());
   expect(text('[data-automation-band="before-on"]')).toContain("Before turning on the new version");
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-diff]')).not.toBeNull();
+});
+
+test("created tasks in overview and run history use the shared task status look (question, review, awaited) and fall back when unindexed", () => {
+  const madeByLog = (runNumber: number) => [logEntry({
+    actor: { kind: "automation", automationId: fine.id, revision: 1, runNumber },
+    origin: { automationId: fine.id, revision: 1, runNumber, name: fine.name },
+  })];
+  const asking = taskFixture({
+    id: "T10", title: "Rule proposal with question", state: "doing",
+    ball: userBall("question", "q1", at, { questionId: "q1" }),
+    log: madeByLog(1),
+  });
+  const reviewing = taskFixture({
+    id: "T11", title: "Rule proposal awaiting review", state: "waiting",
+    ball: userBall("review", "r1", at),
+    log: madeByLog(2),
+  });
+  // `state: "doing"` with no active run projects to home position "awaited" ("Waiting"), never raw "In progress".
+  const awaited = taskFixture({
+    id: "T12", title: "Rule proposal paused", state: "doing",
+    log: madeByLog(3),
+  });
+  const data = screenData(tree({ tasks: [asking, reviewing, awaited] }));
+  const sampleRun = run(1, {
+    automationId: fine.id, state: "done",
+    tasks: [
+      { id: "T10", title: "Rule proposal with question", state: "doing" },
+      { id: "T99", title: "Removed task", state: "done" },
+    ],
+  });
+  seedAutomations(data, listOf([fine]), { [fine.id]: [sampleRun] });
+
+  opened(fine.id);
+  windowOn(data, fine.id);
+  expect(text('[data-automation-made-task="T10"] [data-automation-made-task-state]')).toBe("Question");
+  expect(document.querySelector('[data-automation-made-task="T10"] [data-automation-made-task-state]')?.className).toContain("text-turn");
+  expect(text('[data-automation-made-task="T11"] [data-automation-made-task-state]')).toBe("Awaiting review");
+  expect(document.querySelector('[data-automation-made-task="T11"] [data-automation-made-task-state]')?.className).toContain("text-turn");
+  expect(text('[data-automation-made-task="T12"] [data-automation-made-task-state]')).toBe("Waiting");
+  expect(document.querySelector('[data-automation-made-task="T12"] [data-automation-made-task-state]')?.className).toContain("text-muted");
+
+  fireEvent.click(document.querySelector('[data-automation-pane="log"]')!);
+  const runStates = [...document.querySelectorAll("[data-automation-task-state]")].map(el => el.textContent);
+  expect(runStates).toEqual(["Question", "Done"]);
 });

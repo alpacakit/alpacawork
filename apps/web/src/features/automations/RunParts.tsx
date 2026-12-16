@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { TaskLabel } from "@/components/ui/state-label";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { HISTORY_INSET } from "@/features/reader/DayHead";
-import { useMadeTaskState, useRunDetail, useRunStop } from "./data";
+import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
 import { operationText, outcomeWord, reasonText, runLine, taskStateText, usd } from "./words";
@@ -25,14 +26,14 @@ export function RunTasks({ run, inline }: { run: Pick<Run, "tasks">; inline?: bo
 
 function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolean }) {
   const { t } = useTranslation("automations");
-  const state = useMadeTaskState(task);
+  const look = useMadeTaskLook(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
-  return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 whitespace-nowrap" : "mt-0.5 flex items-baseline gap-x-1.5")}>
+  return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 inline-flex items-center gap-x-1 whitespace-nowrap align-middle" : "mt-0.5 flex items-center gap-x-1.5")}>
     <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...trigger}>{task.id}</Button>
     {!inline && task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
-    {state && <>
-      <span aria-hidden="true" className="flex-none text-muted">{inline ? " " : t("join").trim()}</span>
-      <span data-automation-task-state className="flex-none whitespace-nowrap text-muted">{taskStateText(t, state)}</span>
+    {look && <>
+      {!inline && <span aria-hidden="true" className="flex-none text-muted">{t("join").trim()}</span>}
+      <TaskLabel task={look} data-automation-task-state />
     </>}
     {card}
   </span>;

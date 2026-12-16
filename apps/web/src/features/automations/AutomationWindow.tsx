@@ -10,6 +10,7 @@ import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { SummaryGrid } from "@/components/ui/summary-grid";
+import { TaskLabel } from "@/components/ui/state-label";
 import { TaskId } from "@/components/ui/task-id";
 import { Tag } from "@/components/ui/tag";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
@@ -20,6 +21,7 @@ import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
+import type { Task } from "@/data/types";
 import { useWriteDisabled } from "@/data/queries";
 import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
 import { closeReaderStep } from "@/state/history-step";
@@ -46,7 +48,7 @@ import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine, RunRow } from "./RunParts";
 import type { AutomationPane } from "./place";
 import type { Automation, Doc, Run, Version } from "./shape";
-import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, taskStateText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, statsDurationText, whenNotes, whenText } from "./words";
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -485,21 +487,20 @@ function MadeTasksSection({ automationId }: { automationId: string }) {
   return <section data-automation-made-tasks className="mt-4 border-t border-rule pt-3">
     <h3 className="m-0 mb-1.5 text-xs font-semibold text-muted">{t("about.madeTasks", { count: tasks.length })}</h3>
     <ul className="m-0 list-none p-0">
-      {shown.map(task => <MadeTaskItem key={task.id} id={task.id} title={task.title} state={task.state} />)}
+      {shown.map(task => <MadeTaskItem key={task.id} task={task} />)}
     </ul>
   </section>;
 }
 
-function MadeTaskItem({ id, title, state }: { id: string; title: string; state: string }) {
-  const { t } = useTranslation("automations");
-  const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, () => followTask(id), { opens: true });
+function MadeTaskItem({ task }: { task: Task }) {
+  const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
   return <li className="border-b border-rule last:border-b-0">
-    <button ref={anchor} type="button" data-automation-made-task={id}
-      className="-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-2 rounded-sm px-1 py-1.5 text-start text-sm hover:bg-row-hover narrow:min-h-10 narrow:items-center"
+    <button ref={anchor} type="button" data-automation-made-task={task.id}
+      className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-sm px-1 py-1.5 text-start text-sm hover:bg-row-hover narrow:min-h-10"
       {...trigger}>
-      <TaskId id={id} className="flex-none text-xs text-muted tabular-nums" />
-      <span dir="auto" className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="flex-none text-xs text-muted whitespace-nowrap">{taskStateText(t, state)}</span>
+      <TaskId id={task.id} className="flex-none text-xs text-muted tabular-nums" />
+      <span dir="auto" className="min-w-0 flex-1 truncate">{task.title}</span>
+      <TaskLabel task={task} data-automation-made-task-state />
       <Icon name="right" className="size-3 flex-none text-muted" />
     </button>
     {card}

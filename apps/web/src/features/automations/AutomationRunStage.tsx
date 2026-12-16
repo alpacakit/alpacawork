@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TaskLabel } from "@/components/ui/state-label";
 import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
 import { ApiError } from "@/data/client";
@@ -19,12 +20,12 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { AutomationMark } from "./AutomationMark";
-import { useMadeTaskState, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
+import { useMadeTaskLook, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
 import { openAutomationInFace } from "./open";
 import { presentRunDetail, type RunPresentation } from "./run-presentation";
 import { askText, fieldWords } from "./RunParts";
 import type { Automation, Facts, Operation, Run, RunDetail, Version } from "./shape";
-import { operationText, outcomeWord, reasonText, runLine, statsDurationText, taskStateText, usd } from "./words";
+import { operationText, outcomeWord, reasonText, runLine, statsDurationText, usd } from "./words";
 
 const noop = () => {};
 
@@ -461,8 +462,7 @@ function RunActionStep({ run, presentation, facts, reportOpen, setReportOpen, ou
 }
 
 function RunCreatedTask({ task }: { task: Run["tasks"][number] }) {
-  const { t } = useTranslation("automations");
-  const state = useMadeTaskState(task);
+  const look = useMadeTaskLook(task);
   return (
     <li>
       <button
@@ -473,7 +473,7 @@ function RunCreatedTask({ task }: { task: Run["tasks"][number] }) {
       >
         <TaskId id={task.id} className="flex-none text-xs font-medium text-muted tabular-nums" />
         <span dir="auto" className="min-w-0 flex-1 truncate text-ink">{task.title}</span>
-        {state && <span data-run-task-state className="flex-none text-xs whitespace-nowrap text-muted">{taskStateText(t, state)}</span>}
+        {look && <TaskLabel task={look} data-run-task-state />}
         <Icon name="right" aria-hidden="true" className="size-3.5 flex-none text-muted" />
       </button>
     </li>

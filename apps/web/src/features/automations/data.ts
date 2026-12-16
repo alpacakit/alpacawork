@@ -2,18 +2,20 @@ import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
 import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
+import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
 import { useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { LookTask } from "@/components/ui/tone";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
 import { ApiError } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { checkDirectIntent, sendDirectIntent } from "@/data/direct-write";
 import { intentKey, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
-import { useWorkspaceInfo } from "@/data/queries";
+import { useTask, useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
-import type { Task, TaskState } from "@/data/types";
+import type { Task } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toRunDetail, toRunSummary } from "./adapt";
 import type { Automation, AutomationList, Run } from "./shape";
@@ -42,10 +44,15 @@ export {
 
 const RUNS_SHOWN = 50;
 
-/** The state of a task a run made, as the workspace's index has it now, or the run's record when the index no longer lists it. */
-export function useMadeTaskState(task: Run["tasks"][number]): TaskState | null {
-  const listed = useWorkspaceSelector(data => data.tasks.find(each => each.id === task.id)?.state);
-  return listed ?? (task.state as TaskState | null);
+/**
+ * A task a run made, as its look reads it now: the live workspace task when indexed (so question turns, paused
+ * awaits, and error overrides match the task list), or the run's recorded bare state when no longer indexed.
+ */
+export function useMadeTaskLook(task: Run["tasks"][number]): LookTask | null {
+  const live = useTask(task.id);
+  if (live) return live;
+  const parsed = taskStateSchema.safeParse(task.state);
+  return parsed.success ? { state: parsed.data, ball: null, rowFacts: null } : null;
 }
 
 /** Live tasks in the workspace index that were created by a given automation, newest first. */
