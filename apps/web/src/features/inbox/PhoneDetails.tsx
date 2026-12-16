@@ -64,7 +64,8 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
   const data = { ...useSideTaskData(), task };
-  const { widgets, checklist, loading } = useWidgets(data);
+  const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
+  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   const tabs = useTaskTabs(task.id);
   const [sourceByKey, setSourceByKey] = useState<Record<string, boolean>>({});
   const [itemStrip, setItemStrip] = useState<HTMLDivElement | null>(null);
@@ -244,6 +245,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
               lists={data.lists}
               widgets={widgets}
               checklist={checklist}
+              turns={turns}
+              hasOlderTurns={hasOlderTurns}
+              loadOlderTurns={loadOlder}
+              loadingOlderTurns={loadingOlderTurns}
               arrived={neverArrived}
               phone
             />

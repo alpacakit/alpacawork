@@ -97,14 +97,13 @@ test("a record that ended a request keeps the room of its check count while it i
   // so its height is the same either way.
   const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] div[data-turn-check-held]");
   expect(heldFold).not.toBeNull();
-  expect(open.querySelector("[data-turn-check-fold]")).toBeNull();
+  expect(open.querySelector("[data-turn-check-footer]")).toBeNull();
   const heldHead = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-check-held]");
   expect(heldHead).not.toBeNull();
   expect(heldHead!.parentElement?.className).toContain("invisible");
   expect(heldHead!.parentElement?.getAttribute("aria-hidden")).toBe("true");
   expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/);
   expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).not.toBeNull();
-  const foldParent = heldFold!.parentElement!, foldAt = [...foldParent.children].indexOf(heldFold!);
   // Once read, each takes the place kept for it, and nothing is kept any more.
   const added = (at: string) => ({ seq: 1, item: 1, at, run: null, because: null, uncounted: null, kind: "added",
     detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } });
@@ -117,21 +116,18 @@ test("a record that ended a request keeps the room of its check count while it i
     queryClient.setQueryData(read.checklist, { of: "1:", checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } } as never);
     for (const key of ["D1", "D0"]) queryClient.setQueryData(read.work(key), { work } as never);
   });
-  const fold = await waitFor(() => { const found = open.querySelector<HTMLElement>("[data-turn-check-fold]"); expect(found).not.toBeNull(); return found!; });
-  expect(fold.parentElement).toBe(foldParent);
-  expect([...foldParent.children].indexOf(fold)).toBe(foldAt);
+  const footer = await waitFor(() => { const found = open.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
+  expect(footer.closest("[data-disclosure-body]")).toBeNull();
+  expect(footer.previousElementSibling?.matches("[data-disclosure-body]")).toBe(true);
+  expect(open.querySelector("button[aria-expanded]")!.contains(footer)).toBe(false);
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
-  expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
-  // Open, the head keeps its count too, unseen and out of the reading, so its height is the same either way; the body's
-  // count is the one read.
-  const head = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-checks]");
-  expect(head).not.toBeNull();
-  const headBox = head!.parentElement!;
-  expect(headBox.className).toContain("invisible");
-  expect(headBox.getAttribute("aria-hidden")).toBe("true");
-  expect(headBox.hasAttribute("inert")).toBe(true);
-  expect(fold.querySelector("[data-turn-checks]")).not.toBeNull();
-  expect(open.querySelectorAll("[data-turn-checks]")).toHaveLength(2);
+  const closedFooter = await waitFor(() => { const found = closed.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
+  expect(closedFooter.closest("[data-disclosure-body]")).toBeNull();
+  expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).toBeNull();
+  expect(footer.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(footer.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
+  await waitFor(() => expect(footer.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true"));
+  expect(footer.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
 });
 
 test("a record whose question waits shows its checks before the question, closed for an NG; without one they close the record, open", async () => {
@@ -144,25 +140,33 @@ test("a record whose question waits shows its checks before the question, closed
       { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ng",
         detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ng" } }] };
   const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] };
-  const fold = async (row: HTMLElement) => waitFor(() => { const found = row.querySelector<HTMLElement>("[data-turn-check-fold]"); expect(found).not.toBeNull(); return found!; });
-  const expanded = (found: HTMLElement) => found.querySelector(":scope > button")?.getAttribute("aria-expanded");
+  const footer = async (row: HTMLElement) => waitFor(() => { const found = row.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
+  const expanded = (found: HTMLElement) => found.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded");
 
-  // A report: its checks close what the record says, last in it, and open to the NG.
+  // A past report: its checks are a footer beside the record, not inside its press or its body.
   const reported = await twoTurns({ checklist });
-  const record = reported.row("E1"), last = await fold(record);
+  const record = reported.row("E1"), last = await footer(record);
   expect(record.querySelector("[data-waiting-report-actions]")).toBeNull();
-  expect(last.parentElement?.lastElementChild).toBe(last);
-  expect(expanded(last)).toBe("true");
+  expect(last.closest("[data-disclosure-body]")).toBeNull();
+  expect(expanded(last)).toBe("false");
+  fireEvent.click(last.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
+  await waitFor(() => expect(expanded(last)).toBe("true"));
+  expect(last.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
   cleanup();
 
-  // A question that waits: its checks stand between what the record says and the question, and stay closed for the NG,
-  // which would push the question down; the NG still counts on the line.
+  // A question that waits: its checks stand between what the record says and the question, folded for the NG so
+  // they do not push the choices down.
   const asked = await twoTurns({ asks: true, checklist });
-  const question = asked.row("E1"), before = await fold(question);
+  const question = asked.row("E1");
+  const before = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-question-turn-checks]"); expect(found).not.toBeNull(); return found!; });
   const card = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-waiting-report-actions]"); expect(found).not.toBeNull(); return found!; });
   expect(before.nextElementSibling).toBe(card);
   expect(expanded(before)).toBe("false");
-  expect(before.querySelector(":scope > button")?.textContent).toBe("Checks for this request Failed 1");
+  expect(before.querySelector("[data-turn-check-row]")).toBeNull();
+  expect(before.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Failed 1");
+  fireEvent.click(before.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
+  await waitFor(() => expect(expanded(before)).toBe("true"));
+  expect(before.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
   // Opening folds the foot under the head rather than dropping it: closed, the foot stands; open, it stays in the DOM
   // and out of the reading while the head moves with the body instead of jumping.
   const press = question.querySelector<HTMLElement>("button[aria-expanded]")!;
@@ -405,4 +409,26 @@ test("a question is taken up by its answer only when the answer is the foot of t
     { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
   // With another answer right above, it says who answered it.
   expect(crossed.ended("Q1")).toMatch(/answered/);
+});
+
+test("the checklist drawer lists turns and opens a check's results inline from a turn row", async () => {
+  const summary = { unchecked: 0, ok: 1, ng: 0, excluded: 0 };
+  const item = { id: "C1", text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+    status: "ok", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T03:00:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } },
+      { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ok",
+        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
+  await twoTurns({ checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+  const toggle = document.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
+  fireEvent.click(toggle);
+  const index = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-turn-check-index="accordion"]'); expect(found).not.toBeNull(); return found!; });
+  expect(index.closest("[data-checklist-drawer]")).not.toBeNull();
+  const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
+  expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
+  const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
+  fireEvent.click(checkRow);
+  const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
+  expect(inline.closest("[data-checklist-drawer]")).not.toBeNull();
+  expect(inline.parentElement!.textContent).toContain("Empty searches");
 });
