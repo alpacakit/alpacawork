@@ -12,6 +12,7 @@ import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
+import { isImage, isMedia } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
@@ -23,21 +24,13 @@ import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence
 import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
 import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
-import { pauseTaskMedia } from "./TaskMedia";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
 
-function isImagePath(path: string | null | undefined) {
-  return !!path && fileFormat(path)?.kind === "image";
-}
-
-function isTextPath(path: string | null | undefined) {
-  if (!path) return false;
-  const fmt = fileFormat(path);
-  return fmt !== null && fmt.kind !== "image" && fmt.kind !== "video" && fmt.kind !== "audio";
-}
+const isImagePath = (path: string | null | undefined) => !!path && isImage(path);
+const isTextPath = (path: string | null | undefined) => !!path && fileFormat(path) !== null && !isMedia(path);
 
 /**
  * Center-tab check detail stage:
@@ -418,7 +411,7 @@ export function CheckStage({
                         alt={`${ngSubject.name} · ${t("deliverable.version", { n: ngSubject.version })}`}
                         annotations={ngAnnotations}
                         compact={!narrow && !showHistoryStrip}
-                        onOpen={from => { pauseTaskMedia(); openViewer(from, compareSlides, 0); }}
+                        onOpen={from => openViewer(from, compareSlides, 0)}
                         maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
                       />
                       {pairedComparison.ng.note && (
@@ -443,7 +436,7 @@ export function CheckStage({
                         alt={`${okSubject.name} · ${t("deliverable.version", { n: okSubject.version })}`}
                         annotations={okMirrorAnnotations}
                         compact={!narrow && !showHistoryStrip}
-                        onOpen={from => { pauseTaskMedia(); openViewer(from, compareSlides, 1); }}
+                        onOpen={from => openViewer(from, compareSlides, 1)}
                         maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
                       />
                     </div>
@@ -466,7 +459,7 @@ export function CheckStage({
                     src={subjectSrc}
                     alt={subjectAlt}
                     annotations={ngAnnotations}
-                    onOpen={from => { pauseTaskMedia(); openViewer(from, [subjectSlide], 0); }}
+                    onOpen={from => openViewer(from, [subjectSlide], 0)}
                   />
                 </div>
                 );

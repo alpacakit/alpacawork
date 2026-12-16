@@ -365,6 +365,56 @@ function IconChoice({ label, options, chosen, onChoose, name }: { label: string;
   </div>;
 }
 
+/**
+ * Shared rendered/source view toggle used by CenterFileViewer and DeliverableStage so both surfaces
+ * keep one label group, icon pair, and pressed state contract.
+ */
+export function SourceViewToggle({
+  showSource,
+  onChange,
+  variant = "inbox",
+  dataTestAttr,
+}: {
+  showSource: boolean;
+  onChange: (source: boolean) => void;
+  variant?: "inbox" | "stage";
+  dataTestAttr?: string;
+}) {
+  const { t } = useTranslation("reader");
+  const isStage = variant === "stage";
+  return (
+    <div
+      role="group"
+      aria-label={t("viewer.sourceGroup")}
+      {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
+      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+    >
+      {([
+        { source: false, icon: "preview", label: t("viewer.rendered") },
+        { source: true, icon: "code", label: t("viewer.source") },
+      ] as const).map(({ source, icon, label }) => (
+        <button
+          key={icon}
+          type="button"
+          data-inbox-icon-button={!isStage ? "" : undefined}
+          data-stage-toggle={isStage ? "" : undefined}
+          aria-label={label}
+          aria-pressed={showSource === source}
+          title={label}
+          onClick={() => onChange(source)}
+          className={
+            isStage
+              ? "inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
+              : "flex cursor-pointer items-center justify-center"
+          }
+        >
+          <Icon name={icon} className={isStage ? "size-4" : "size-(--inbox-list-icon)"} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A file's name as a title: its name, folded where it is longer than the line. */
 function FileTitle({ path }: { path: string }) {
   return <span className="min-w-0 [overflow-wrap:anywhere]">{path.slice(path.lastIndexOf("/") + 1)}</span>;

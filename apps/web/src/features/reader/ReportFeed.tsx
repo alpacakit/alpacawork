@@ -70,6 +70,7 @@ import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { ensureDeliverableSlidesLoaded, resolveCachedDeliverableSlides, type ParsedDeliverableRef } from "./deliverable-data";
 import {
+  deliverableFrameKey,
   DeliverableOverrideStore,
   DeliverableOverrideStoreContext,
   questionChoiceKey,
@@ -244,7 +245,7 @@ function materializeHistoryGallery(
       caption: entry.caption,
       root,
       queryClient,
-      override: overrides.get(`${entry.reportKey}:${entry.occurrence}`),
+      override: overrides.get(deliverableFrameKey(entry.reportKey, entry.occurrence)),
       t,
     });
     for (const slide of slides) images.push({ ...slide, reportKey: entry.reportKey, rowKey: entry.rowKey });

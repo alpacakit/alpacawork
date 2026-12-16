@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { BackButton } from "@/components/ui/back-button";
@@ -23,6 +23,7 @@ import {
   rendersAsLineRows,
   resolveDeliverableMediaSlides,
   supportsSourceToggle,
+  toSliderImages,
   type DeliverableSlideKey,
 } from "./deliverable-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
@@ -31,32 +32,61 @@ import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { useImageViewer } from "./ImageSlider";
 import { ProductionMeta } from "./ProductionMeta";
 import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
-import { pauseTaskMedia } from "./TaskMedia";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
-import { HeadTakes, type Takes } from "./viewer/Viewer";
+import { HeadTakes, SourceViewToggle, type Takes } from "./viewer/Viewer";
+
+type DeliverableStageProps = {
+  target: DeliverableViewerTarget;
+  onFollow?: (taskId: string) => void;
+} & (
+  | { presentation: "sheet"; onClose: () => void }
+  | { presentation?: "pane"; onClose?: undefined }
+);
+
+/** Top row for the full-screen phone sheet header, shared across loading, error, and loaded states. */
+function SheetTopBar({
+  title,
+  onClose,
+  actions,
+}: {
+  title: string;
+  onClose: () => void;
+  actions?: ReactNode;
+}) {
+  const { t } = useTranslation("reader");
+  const { t: tCommon } = useTranslation();
+  return (
+    <div className="flex min-h-11 items-center gap-1">
+      <BackButton data-deliverable-back="" label={t("readerHeader.back")} onClick={onClose} className="-ms-1.5" />
+      <DialogTitle className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-ink">{title}</DialogTitle>
+      {actions}
+      <Button
+        variant="ghost"
+        size="bar"
+        data-deliverable-close=""
+        aria-label={tCommon("dialog.close")}
+        title={tCommon("dialog.close")}
+        className="-me-2 active:bg-press"
+        onClick={onClose}
+      >
+        <Icon name="close" />
+      </Button>
+    </div>
+  );
+}
 
 /**
  * Center-tab deliverable stage: displays the latest or selected version wide,
  * with inline version history rail/drawer, comparison, restart action, and
  * version-level NG annotations sourced from readDeliverableChecks (single Owner).
  */
-export function DeliverableStage({
-  target,
-  onFollow,
-  presentation = "pane",
-  onClose,
-}: {
-  target: DeliverableViewerTarget;
-  onFollow?: (taskId: string) => void;
-  /** `sheet` uses the full-screen phone sheet header with Back/Close; `pane` uses the center-pane header. */
-  presentation?: "pane" | "sheet";
-  onClose?: () => void;
-}) {
+export function DeliverableStage(props: DeliverableStageProps) {
+  const { target, onFollow } = props;
   const { t, i18n } = useTranslation("reader");
-  const { t: tCommon } = useTranslation();
   const narrow = useNarrow();
-  const inSheet = presentation === "sheet";
+  const inSheet = props.presentation === "sheet";
+  const onClose = props.presentation === "sheet" ? props.onClose : undefined;
   const { open: openViewer, viewer } = useImageViewer();
   const id = target.id;
 
@@ -146,23 +176,9 @@ export function DeliverableStage({
     [activePartText, activePartUrl, activeFilePart],
   );
 
-  const sheetFallbackHead = inSheet ? (
+  const sheetFallbackHead = inSheet && onClose ? (
     <header className="flex-none border-b border-line bg-lit px-(--inbox-sp-3) py-1">
-      <div className="flex min-h-11 items-center gap-1">
-        <BackButton data-deliverable-back="" label={t("readerHeader.back")} onClick={onClose} className="-ms-1.5" />
-        <DialogTitle className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-ink">{id}</DialogTitle>
-        <Button
-          variant="ghost"
-          size="bar"
-          data-deliverable-close=""
-          aria-label={tCommon("dialog.close")}
-          title={tCommon("dialog.close")}
-          className="-me-2 active:bg-press"
-          onClick={onClose}
-        >
-          <Icon name="close" />
-        </Button>
-      </div>
+      <SheetTopBar title={id} onClose={onClose} />
     </header>
   ) : null;
 
@@ -198,30 +214,36 @@ export function DeliverableStage({
   const showPartStrip = options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length);
 
   const sourceToggle = canToggleSource ? (
-    <div
-      role="group"
-      aria-label={t("viewer.sourceGroup")}
-      data-deliverable-source-toggle=""
-      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+    <SourceViewToggle
+      showSource={showSource}
+      onChange={setShowSource}
+      variant="stage"
+      dataTestAttr="data-deliverable-source-toggle"
+    />
+  ) : null;
+
+  const latestButton = isPast ? (
+    <Button
+      variant="ref"
+      className={cn("px-1.5 text-xs", inSheet ? "min-h-11" : "min-h-(--inbox-ctrl-h) narrow:min-h-11")}
+      onClick={() => {
+        setVersion(undefined);
+        setModeOverride(undefined);
+      }}
     >
-      {([
-        { source: false, icon: "preview", label: t("viewer.rendered") },
-        { source: true, icon: "code", label: t("viewer.source") },
-      ] as const).map(({ source, icon, label: optionLabel }) => (
-        <button
-          key={icon}
-          type="button"
-          data-stage-toggle=""
-          aria-label={optionLabel}
-          aria-pressed={showSource === source}
-          title={optionLabel}
-          onClick={() => setShowSource(source)}
-          className="inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
-        >
-          <Icon name={icon} className="size-4" />
-        </button>
-      ))}
-    </div>
+      {t("deliverable.latest", { n: data.latest })}
+    </Button>
+  ) : null;
+
+  const restartAction = taskId && isPast && current ? (
+    <DeliverableRestartAction
+      taskId={taskId}
+      deliverableId={id}
+      deliverableName={data.deliverable.name}
+      version={current.number}
+      latest={data.latest}
+      parts={data.parts}
+    />
   ) : null;
 
   const historyButton = hasMultipleVersions ? (
@@ -275,44 +297,16 @@ export function DeliverableStage({
     if (!current) return;
     const active = stageSlides.findIndex(slide => slide.key === slideKey);
     if (active < 0) return;
-    pauseTaskMedia();
-    openViewer(
-      from,
-      stageSlides.map((slide, index) => ({
-        id: `${id}@${current.number}:${index}`,
-        path: slide.path,
-        src: slide.src,
-        alt: slide.alt,
-        ...(slide.annotations ? { annotations: slide.annotations } : {}),
-      })),
-      active,
-    );
+    openViewer(from, toSliderImages(stageSlides, index => `${id}@${current.number}:${index}`), active);
   };
 
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header stays full pane width (reading-column.ts) so controls never shift when toggling compare, rail, or parts. */}
       <header className={cn("flex-none border-b border-line bg-lit", inSheet ? "px-(--inbox-sp-3) py-1" : "px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)")}>
-        {inSheet ? (
+        {inSheet && onClose ? (
           <>
-            <div className="flex min-h-11 items-center gap-1">
-              <BackButton data-deliverable-back="" label={t("readerHeader.back")} onClick={onClose} className="-ms-1.5" />
-              <DialogTitle className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-ink">
-                {data.deliverable.name}
-              </DialogTitle>
-              <HeadTakes takes={takes} words={false} />
-              <Button
-                variant="ghost"
-                size="bar"
-                data-deliverable-close=""
-                aria-label={tCommon("dialog.close")}
-                title={tCommon("dialog.close")}
-                className="-me-2 active:bg-press"
-                onClick={onClose}
-              >
-                <Icon name="close" />
-              </Button>
-            </div>
+            <SheetTopBar title={data.deliverable.name} onClose={onClose} actions={<HeadTakes takes={takes} words={false} />} />
             {current && (
               <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) pb-1 text-xs">
                 <span className="inline-flex items-baseline gap-1">
@@ -335,26 +329,8 @@ export function DeliverableStage({
                 </div>
                 {isPast && (
                   <div className="flex w-full flex-wrap items-center gap-2 pt-0.5">
-                    <Button
-                      variant="ref"
-                      className="min-h-11 px-1.5 text-xs"
-                      onClick={() => {
-                        setVersion(undefined);
-                        setModeOverride(undefined);
-                      }}
-                    >
-                      {t("deliverable.latest", { n: data.latest })}
-                    </Button>
-                    {taskId && (
-                      <DeliverableRestartAction
-                        taskId={taskId}
-                        deliverableId={id}
-                        deliverableName={data.deliverable.name}
-                        version={current.number}
-                        latest={data.latest}
-                        parts={data.parts}
-                      />
-                    )}
+                    {latestButton}
+                    {restartAction}
                   </div>
                 )}
               </div>
@@ -395,29 +371,11 @@ export function DeliverableStage({
                   </time>
                 </span>
 
-                {isPast && (
-                  <Button
-                    variant="ref"
-                    className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
-                    onClick={() => {
-                      setVersion(undefined);
-                      setModeOverride(undefined);
-                    }}
-                  >
-                    {t("deliverable.latest", { n: data.latest })}
-                  </Button>
-                )}
+                {latestButton}
 
-                {taskId && isPast && (
+                {restartAction && (
                   <span className="ml-auto narrow:ml-0 narrow:w-full">
-                    <DeliverableRestartAction
-                      taskId={taskId}
-                      deliverableId={id}
-                      deliverableName={data.deliverable.name}
-                      version={current.number}
-                      latest={data.latest}
-                      parts={data.parts}
-                    />
+                    {restartAction}
                   </span>
                 )}
               </div>

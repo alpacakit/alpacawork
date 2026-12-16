@@ -1,6 +1,8 @@
 import { deliverablePartPath, fileFormat } from "@alpacawork/contract";
 import type { DeliverableMode } from "@/domain/viewer-target";
 import type { MediaAnnotation } from "./AnnotatedMedia";
+import type { SliderImage } from "./ImageSlider";
+import { fileReading } from "./viewer/FilePages";
 
 export type { DeliverableMode };
 
@@ -69,21 +71,18 @@ export type DeliverablePartMediaKind =
   | "binary"
   | "ref";
 
-/** Single authoritative Owner for classifying a deliverable part's media/document kind. */
+/** Single authoritative Owner for classifying a deliverable part's media/document kind via shared fileFormat and fileReading rules. */
 export function classifyDeliverablePart(part: DeliverablePartLike | null | undefined): DeliverablePartMediaKind {
   if (!part || part.kind !== "file") return "ref";
-  const name = (part.path ?? part.label).toLowerCase();
-  if (/\.html$/i.test(name)) return "html";
+  const name = part.path ?? part.label;
   const format = fileFormat(name);
-  if (format?.kind === "image") return "image";
-  if (format?.kind === "video") return "video";
-  if (format?.kind === "audio") return "audio";
-  if (format?.kind === "diff") return "diff";
-  if (/\.(md|mdx|markdown)$/.test(name)) return "markdown";
-  if (/\.(csv|tsv)$/.test(name)) return "delimited";
-  if (/\.json$/.test(name)) return "json";
-  if (format && !format.kind) return "text";
-  if (/\.(txt|log|yml|yaml|toml|ini|conf|env|sql|sh|ts|tsx|js|jsx|py|go|rs|css|xml|svg)$/.test(name)) return "text";
+  if (format?.kind) return format.kind;
+  const reading = fileReading(name);
+  if (reading === "page") return "html";
+  if (reading === "document") return "markdown";
+  if (reading === "table") return "delimited";
+  if (format?.id === "json") return "json";
+  if (format) return "text";
   return "binary";
 }
 
@@ -102,10 +101,9 @@ export function isDeliverableTextPart(part: DeliverablePartLike | null | undefin
   return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || kind === "html";
 }
 
-/** Parts that support toggling between rendered output and numbered source lines, matching CenterFileViewer. */
+/** Parts that support toggling between rendered output and numbered source lines, reusing fileReading's rule (same as fileDocument). */
 export function supportsSourceToggle(part: DeliverablePartLike | null | undefined): boolean {
-  const kind = classifyDeliverablePart(part);
-  return kind === "markdown" || kind === "delimited" || kind === "html";
+  return !!part && part.kind === "file" && fileReading(part.path ?? part.label) !== "lines";
 }
 
 /** Parts that render full-width line rows in DeliverableStage when opened directly (or when source view is active). */
@@ -137,6 +135,20 @@ export type DeliverableMediaSlide = {
   alt: string;
   annotations?: readonly MediaAnnotation[];
 };
+
+/** Converts resolved deliverable slides into shared ImageSlider items with caller-scoped slide IDs. */
+export function toSliderImages(
+  slides: readonly DeliverableMediaSlide[],
+  idFor: (index: number) => string,
+): SliderImage[] {
+  return slides.map((slide, index) => ({
+    id: idFor(index),
+    path: slide.path,
+    src: slide.src,
+    alt: slide.alt,
+    ...(slide.annotations ? { annotations: slide.annotations } : {}),
+  }));
+}
 
 export type DeliverableFrameOverride = {
   mode?: DeliverableMode;

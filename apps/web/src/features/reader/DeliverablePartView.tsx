@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
@@ -28,7 +28,7 @@ import {
   type DeliverableSlideKey,
   type FocusComparison,
 } from "./deliverable-view";
-import { ExpandVideo, TaskAudio, TaskVideo } from "./TaskMedia";
+import { ExpandableTaskVideo, TaskAudio } from "./TaskMedia";
 import { WrapToggle } from "./WrapToggle";
 import { useDiffColours } from "./diff/diff-colours";
 import { describeDiff } from "./diff/diff-source";
@@ -468,17 +468,12 @@ export function DeliverablePartView({
   showSource?: boolean;
 }) {
   const { t } = useTranslation("reader");
-  const videoTriggerRef = useRef<HTMLButtonElement>(null);
   const name = part.path ?? part.label;
   const kind = classifyDeliverablePart(part);
   const url = deliverablePartPath(id, version, part.label);
   const usesFileLines = full && rendersAsLineRows(part, showSource, !!textHighlight);
   const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);
-
-  useEffect(() => {
-    if (usesFileLines) void import("./diff/diff-runtime").then(runtime => runtime.startPainting());
-  }, [usesFileLines]);
 
   const formattedText = useMemo(() => {
     if (!bytes.data) return null;
@@ -542,20 +537,13 @@ export function DeliverablePartView({
       ? `${title} · ${t("deliverable.version", { n: version })}`
       : t("deliverable.version", { n: version });
     return (
-      <span className="relative block w-fit max-w-full">
-        <TaskVideo
-          src={url}
-          aria-label={videoAlt}
-          className={cn("block max-w-full rounded-(--inbox-r-md) border border-line object-contain", PICTURE_CAP)}
-        />
-        {onOpenMedia && (
-          <ExpandVideo
-            buttonRef={videoTriggerRef}
-            onClick={() => onOpenMedia(videoTriggerRef.current)}
-            triggerProps={mediaTriggerProps}
-          />
-        )}
-      </span>
+      <ExpandableTaskVideo
+        src={url}
+        label={videoAlt}
+        className={cn("block max-w-full rounded-(--inbox-r-md) border border-line object-contain", PICTURE_CAP)}
+        onExpand={onOpenMedia}
+        triggerProps={mediaTriggerProps}
+      />
     );
   }
 

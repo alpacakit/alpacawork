@@ -37,6 +37,9 @@ export const reportNoteKey = (reportKey: string) => `${reportKey}:note`;
 export const questionChoiceKey = (reportKey: string, questionN: string | number, answer: string) => `${reportKey}:q:${questionN}:c:${answer}`;
 export const questionNoteKey = (reportKey: string, questionN: string | number) => `${reportKey}:q:${questionN}:note`;
 
+/** Single authoritative Owner for the override-store key of an embedded deliverable frame within a gallery scope. */
+export const deliverableFrameKey = (mediaKey: string, occurrence: number) => `${mediaKey}:${occurrence}`;
+
 export type MarkdownGalleryContext = {
   open: (from: HTMLElement | null, medium: string | SliderImage) => boolean;
   overrides: DeliverableOverrideStore;

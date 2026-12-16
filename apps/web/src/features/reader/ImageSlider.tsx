@@ -5,6 +5,7 @@ import { useViewStore } from "@/state/view-store";
 import { closeLocalStep, currentLocalStep, openLocalStep, subscribeLocalStep } from "@/lib/history";
 import { closeImage } from "@/state/history-step";
 import type { MediaAnnotation } from "./AnnotatedMedia";
+import { pauseTaskMedia } from "./TaskMedia";
 
 /** `id` is what the URL's `image` names the slide by; `src` is a managed file's address (a Task's or the coordinator's). */
 export type SliderImage = {
@@ -53,6 +54,7 @@ export function useImageViewer() {
     opener.current = null;
   }, [shown]);
   const open = useCallback((from: HTMLElement | null, images: SliderImage[], active: number) => {
+    pauseTaskMedia();
     const show = (step: string | null) => setHeld({ images, active, from, step });
     // A separate conversation window has a viewer of its own.
     if (at === document) openLocalStep(show);
@@ -79,6 +81,7 @@ export function useOpenUrlImage() {
     if (element.isConnected) focusBack(element);
   }, [id]);
   return useCallback((from: HTMLElement | null, id: string) => {
+    pauseTaskMedia();
     opener.current = from;
     useViewStore.getState().setImage(id);
   }, []);

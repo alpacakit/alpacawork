@@ -22,6 +22,7 @@ import {
   defaultCompareAgainst,
   resolveDeliverableMediaSlides,
   resolveDeliverableView,
+  toSliderImages,
   type DeliverableFrameOverride,
 } from "./deliverable-view";
 import type { SliderImage } from "./ImageSlider";
@@ -206,13 +207,7 @@ export function resolveCachedDeliverableSlides(
     currentNgAnnotations: review.annotationsForLabel,
     previousNgAnnotations: previous.annotationsForLabel,
   });
-  return slides.map((slide, index) => ({
-    id: deliverableMediumId(key, occurrence, index),
-    path: slide.path,
-    src: slide.src,
-    alt: slide.alt,
-    ...(slide.annotations ? { annotations: slide.annotations } : {}),
-  }));
+  return toSliderImages(slides, index => deliverableMediumId(key, occurrence, index));
 }
 
 /**

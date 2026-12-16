@@ -14,14 +14,14 @@ import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-d
 import {
   isDeliverableTextPart,
   resolveDeliverableMediaSlides,
+  toSliderImages,
   type DeliverableFrameOverride,
   type DeliverableSlideKey,
 } from "./deliverable-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { useImageViewer } from "./ImageSlider";
-import { MarkdownGallery } from "./markdown-gallery";
-import { pauseTaskMedia } from "./TaskMedia";
+import { deliverableFrameKey, MarkdownGallery } from "./markdown-gallery";
 import { VerdictSquare } from "./VerdictSquare";
 
 type Props = {
@@ -81,7 +81,7 @@ export function DeliverableFrame(props: Props) {
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
   const frameKey = props.mediaKey !== undefined && props.occurrence !== undefined
-    ? `${props.mediaKey}:${props.occurrence}`
+    ? deliverableFrameKey(props.mediaKey, props.occurrence)
     : null;
   const sharedStore = frameKey && gallery ? gallery.overrides : null;
   const [localOverride, setLocalOverride] = useState<DeliverableFrameOverride | undefined>(undefined);
@@ -227,18 +227,7 @@ export function DeliverableFrame(props: Props) {
       gallery.open(from, deliverableMediumId(props.mediaKey, props.occurrence, index));
       return;
     }
-    pauseTaskMedia();
-    openViewer(
-      from,
-      frameSlides.map((slide, i) => ({
-        id: `${id}@${current.number}:${i}`,
-        path: slide.path,
-        src: slide.src,
-        alt: slide.alt,
-        ...(slide.annotations ? { annotations: slide.annotations } : {}),
-      })),
-      index,
-    );
+    openViewer(from, toSliderImages(frameSlides, i => `${id}@${current.number}:${i}`), index);
   };
 
   return (

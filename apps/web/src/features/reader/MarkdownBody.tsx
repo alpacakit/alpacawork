@@ -20,7 +20,7 @@ import { useTaskExists, useWorkspaceInfo } from "@/data/queries";
 import { savedFileLink, taskFilesLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "./FileLinkAnchor";
 import { mediaKind } from "@/domain/task-files";
-import { ExpandVideo, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
+import { ExpandableTaskVideo, mediaUnavailable, TaskAudio, VideoPoster } from "./TaskMedia";
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
@@ -40,7 +40,7 @@ import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
 import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
-import { DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
+import { deliverableFrameKey, DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
 
 /** What Markdown reads of the Task it is written in: its ID, title and files. Narrow, so a row holding the same three
  * is not drawn again when anything else of its Task changes (ReportFeed). */
@@ -231,7 +231,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
             caption: medium.alt,
             root,
             queryClient,
-            override: overrides.get(`${key}:${medium.occurrence}`),
+            override: overrides.get(deliverableFrameKey(key, medium.occurrence)),
             t,
           }));
           continue;
@@ -248,7 +248,6 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
     const images = typeof medium === "string" ? (gallery?.() ?? readBodyImages()) : [medium];
     const active = typeof medium === "string" ? images.findIndex(image => image.id === medium) : 0;
     if (active < 0) return false;
-    pauseTaskMedia();
     if (typeof medium === "string" && gallery && from?.closest("[data-report-feed]")) openUrl(from, medium);
     else openViewer(from, images, active);
     return true;
@@ -412,10 +411,14 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
       ? <button ref={trigger} type="button" onClick={open} {...triggerProps} className="block max-w-full cursor-zoom-in">
           <VideoPoster src={src} onError={() => setBroken(true)} className={flow.video} />
         </button>
-      : <span className="relative block w-fit max-w-full">
-          <TaskVideo src={src} aria-label={alt || path} onError={() => setBroken(true)} className={flow.video} />
-          <ExpandVideo buttonRef={trigger} onClick={open} triggerProps={triggerProps} />
-        </span>
+      : <ExpandableTaskVideo
+          src={src}
+          label={alt || path}
+          onError={() => setBroken(true)}
+          className={flow.video}
+          onExpand={mediaId ? from => gallery?.open(from, mediaId) : undefined}
+          triggerProps={triggerProps}
+        />
     : <button ref={trigger} type="button" className={flow.imageButton} {...triggerProps} onClick={open}>
         <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} className={flow.image} />
       </button>;
