@@ -386,10 +386,6 @@ export function* turnIndex(records: Pick<RecordsReader, 'requestBodies'>, unit: 
   };
   const isOrigin = (id: string): boolean => turns.has(id) || facts.origin(id) !== undefined;
 
-  for (const run of unit.runs) {
-    addRun(runFacts(run));
-    yield;
-  }
   for (const bundle of unit.materials) {
     const task = bundle.task;
     for (const run of bundle.runs) { addRun(run); yield; }
@@ -423,6 +419,10 @@ export function* turnIndex(records: Pick<RecordsReader, 'requestBodies'>, unit: 
       }
       yield;
     }
+  }
+  for (const run of unit.runs) {
+    addRun(runFacts(run));
+    yield;
   }
 
   for (const list of trials.values()) list.sort(compareRunIds);
