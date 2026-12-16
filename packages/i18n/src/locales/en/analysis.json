@@ -54,8 +54,8 @@
     "postOpensIn_other": "Opening {{name}} in {{count}} seconds",
     "postPreparing": "Getting the image ready…",
     "postSave": "Image saved. Attach it to your post on {{name}}",
-    "postShare": "In the last {{days}} days, {{value}} of AI-assigned tasks were completed without fixes",
-    "postShareAll": "So far, {{value}} of AI-assigned tasks have been completed without fixes",
+    "postShare": "In the last {{days}} days, {{value}} of the work I handed AI finished without fixes",
+    "postShareAll": "So far, {{value}} of the work I handed AI has finished without fixes",
     "postTo": "Post to {{name}}",
     "postTokens": "In the last {{days}} days, I handed AI {{value}} tokens of work",
     "postTokensAll": "So far, I've handed AI {{value}} tokens of work",
@@ -349,7 +349,7 @@
     "other": "AI idle",
     "review": "Awaiting your review",
     "total": "Total time taken",
-    "you": "User wait"
+    "you": "Awaiting you"
   },
   "unit": {
     "conversations_one": "conversation",

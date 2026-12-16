@@ -41,7 +41,7 @@ test("a version to start: the ↓ mark, a line naming it beside the running one 
   const { container } = render(<><Places /><Gear /></>);
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("available");
   expect(container.querySelector("[data-gear]")?.textContent).toBe(i18n.t("chrome:appBar.settingsUpdate.available", { version: "0.10.0" }));
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("新しい版があります");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain("新しいバージョンがあります");
   expect(container.querySelector("[data-update-state]")?.textContent).toContain(`alpacawork ${APP_VERSION}0.10.0`);
   expect(container.querySelector("[data-update-notes]")?.getAttribute("href")).toBe("https://github.com/alpacakit/alpacawork/releases/tag/v0.10.0");
   fireEvent.click(screen.getByRole("button", { name: "アップデート" }));
@@ -53,18 +53,18 @@ test("a version refused while agents work says so before any press, offers the c
   let copied = "";
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied = text; } } });
   const first = render(<Places />);
-  expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("作業中のエージェント（2件）");
+  expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("実行中のエージェント（2件）");
   expect(first.container.querySelector("[data-update-action]")).toBeNull();
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "止める指示をコピー" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "停止指示をコピー" })); });
   expect(copied).toMatch(/0\.10\.0 に更新します.*保留にして.*切りの良いところで止まるよう/);
   first.unmount();
   state.status = available({ runs: 0, requiresNoRuns: true });
   render(<Places />);
-  expect(screen.queryByRole("button", { name: "止める指示をコピー" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "停止指示をコピー" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "アップデート" }));
   expect(pressUpdate).toHaveBeenCalledWith(state.status);
   open(start({ requiresNoRuns: true }));
-  expect(document.querySelector("[data-update-body]")?.textContent).toContain("作業中のエージェントがいないときだけできます");
+  expect(document.querySelector("[data-update-body]")?.textContent).toContain("実行中のエージェントがいないときのみ実行できます");
 });
 
 test("Cancel sends nothing and changes no setting", () => {
@@ -82,7 +82,7 @@ test("waiting for Runs: the ring mark, one phrase and Postpone, which cancels th
   state.status = { kind: "waiting", opId, version: "0.10.0", runs: 2 };
   const { container } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("busy");
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("エージェントの作業が終わるのを待っています");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain("エージェントの終了を待機中");
   fireEvent.click(screen.getByRole("button", { name: "延期する" }));
   expect(postponeUpdate).toHaveBeenCalledWith(opId);
 });
@@ -90,7 +90,7 @@ test("waiting for Runs: the ring mark, one phrase and Postpone, which cancels th
 test("offered again after a withdrawn version: the line says which was withdrawn before the version offered now", () => {
   state.status = available({ version: "0.10.1", note: { kind: "withdrawn", version: "0.10.0" } });
   const { container } = render(<Places />);
-  expect(container.querySelector("[data-update-state]")?.textContent).toMatch(/新しい版があります.*0\.10\.1.*0\.10\.0 は取り下げられました/);
+  expect(container.querySelector("[data-update-state]")?.textContent).toMatch(/新しいバージョンがあります.*0\.10\.1.*0\.10\.0 は取り下げられました/);
   expect(screen.getByRole("button", { name: "アップデート" })).toBeTruthy();
 });
 
@@ -122,7 +122,7 @@ test("done keeps a mark on the gear until the page is loaded again, and its name
 });
 
 test("applying and recovering: the ring mark, one phrase and nothing to press", () => {
-  for (const [kind, words] of [["applying", "新しい版に切り替えています…"], ["recovering", "切り替えを元に戻しています…"]] as const) {
+  for (const [kind, words] of [["applying", "新しいバージョンへ切り替え中…"], ["recovering", "切り替えを元に戻しています…"]] as const) {
     state.status = { kind, opId, version: "0.10.0" };
     const { container, unmount } = render(<Places />);
     expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("busy");
@@ -164,12 +164,12 @@ test("failed: the ! mark, the next step for its kind of fault, that the current 
   const { container, rerender } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("failed");
   expect(container.querySelector("[data-update-state]")?.textContent).toContain("アップデートに失敗しました");
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("今の版のまま使えます");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain("現在のバージョンのまま利用できます");
   fireEvent.click(screen.getByRole("button", { name: "再試行" }));
   expect(retryUpdate).toHaveBeenCalledWith(state.status);
   state.status = { ...state.status, category: "network" };
   rerender(<Places />);
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("インターネット接続を確かめてから再試行してください");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain("インターネット接続を確認してから再試行してください");
   state.status = { ...state.status, category: "disk" };
   rerender(<Places />);
   expect(container.querySelector("[data-update-state]")?.textContent).toContain("空きを作ってから再試行してください");
@@ -179,7 +179,7 @@ test("a switch refused for unfinished Runs explains when to retry the same candi
   state.status = { kind: "failed", candidateId: "c1", version: "0.10.0", category: "other", runConflict: { reason: "database", runs: 3 } };
   const { container, rerender } = render(<Places />);
   expect(container.querySelector("[data-update-state]")?.textContent).toContain("（3件）");
-  expect(screen.getByRole("button", { name: "止める指示をコピー" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "停止指示をコピー" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "再試行" }));
   expect(retryUpdate).toHaveBeenCalledWith(state.status);
   try {
@@ -196,19 +196,19 @@ test("needing attention: the ! mark, one phrase (the version, or the new version
   const first = render(<><Places /><Gear /></>);
   expect(first.container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("attention");
   expect(first.container.querySelector("[data-gear]")?.textContent).toBe(i18n.t("chrome:appBar.settingsUpdate.attention"));
-  expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("切り替えが途中で止まっています");
-  fireEvent.click(screen.getByRole("button", { name: "続ける" }));
+  expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("切り替えが途中で停止しています");
+  fireEvent.click(screen.getByRole("button", { name: "続行" }));
   expect(continueUpdate).toHaveBeenCalledWith(state.status);
   first.unmount();
   state.status = { kind: "attention", opId: null, version: null };
   const second = render(<Places />);
-  expect(second.container.querySelector("[data-update-state]")?.textContent).toContain("続けると、止まったところから進めます");
+  expect(second.container.querySelector("[data-update-state]")?.textContent).toContain("続行すると、停止した箇所から再開します");
 });
 
 test("while a press is answered its button keeps the keyboard's focus: it says it is busy and ignores presses", () => {
   state.status = { kind: "attention", opId, version: "0.10.0" };
   render(<Places />);
-  const button = screen.getByRole("button", { name: "続ける" });
+  const button = screen.getByRole("button", { name: "続行" });
   button.focus();
   act(() => useUpdateLocal.setState({ sending: true }));
   expect(button.getAttribute("aria-disabled")).toBe("true");

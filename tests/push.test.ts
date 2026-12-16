@@ -37,7 +37,7 @@ const noticeCases = [
   { reason: 'review', ja: '要確認', en: 'Please review', shortJa: '確認待ち', shortEn: 'Review' },
   { reason: 'question', ja: '要回答', en: 'Please answer', shortJa: '回答待ち', shortEn: 'Question' },
   { reason: 'limit', ja: '上限に達したため停止しました。続行するか選択してください', en: 'Stopped at the limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
-  { reason: 'unconfirmed', ja: '送信の到達を確認できません。状態を確認してください', en: 'A request may not have arrived. Please check', shortJa: '受領不明', shortEn: 'Unconfirmed' },
+  { reason: 'unconfirmed', ja: '送信内容が届いたか確認できません。状態を確認してください', en: 'A request may not have arrived. Please check', shortJa: '送信未確認', shortEn: 'Unconfirmed' },
   { reason: 'blocked', ja: '起動できませんでした。理由を確認してください', en: 'Could not start the agent. Check why', shortJa: '起動失敗', shortEn: 'Launch failed' },
   { reason: 'failed', ja: 'エラーで停止しました。続行するか中止するかを選択してください', en: 'Stopped by an error. Decide whether to continue or stop', shortJa: 'エラー', shortEn: 'Error' },
   { reason: 'done', ja: '完了', en: 'Completed', shortJa: '完了', shortEn: 'Completed' },

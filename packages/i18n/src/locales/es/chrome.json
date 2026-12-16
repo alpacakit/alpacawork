@@ -35,8 +35,8 @@
     "coordinator": "La IA con la que interactúas en el cuadro de entrada. Convierte solicitudes en tareas y las asigna a un responsable.",
     "hide": "Ocultar este botón",
     "hideHint": "Vuelve a mostrarlo desde {{settings}} → {{tab}}, en «{{name}}».",
-    "member": "Una IA de apoyo llamada por el responsable cuando hace falta. Devuelve sus resultados al responsable.",
-    "owner": "Una IA asignada por tarea. Ejecuta el trabajo, envía preguntas e informes y divide tareas grandes en subtareas.",
+    "member": "Un colaborador llamado por el responsable cuando hace falta. Devuelve sus resultados al responsable.",
+    "owner": "El responsable asignado a cada tarea. Ejecuta el trabajo, envía preguntas e informes y divide tareas grandes en subtareas.",
     "title": "Roles de los agentes"
   },
   "limits": {

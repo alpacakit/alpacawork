@@ -120,7 +120,7 @@
       "after": "{{time}}〜",
       "over": "{{time}} 超過",
       "pending": {
-        "long": "新しい指示を受信したため、責任者による報告見込みの再算出を待っています",
+        "long": "新しい指示を受信したため、責任者による報告見込みの更新を待っています",
         "short": "？"
       }
     },
@@ -150,7 +150,7 @@
       "notResumable": "再開不可",
       "refused": "受付拒否",
       "responsibleUnavailable": "開始不可",
-      "unconfirmed": "受領不明"
+      "unconfirmed": "送信未確認"
     },
     "unclear": "状態不明",
     "work": {

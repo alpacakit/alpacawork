@@ -334,7 +334,7 @@
     "unknownDone": "<subject>「<title>{{title}}</title>」</subject>の完了が保存されたか確認できません",
     "unknownHold": "<subject>「<title>{{title}}</title>」</subject>の保留が保存されたか確認できません",
     "unknownRestore": "<subject>「<title>{{title}}</title>」</subject>の復元が保存されたか確認できません",
-    "unknownSend": "<subject>「<title>{{title}}</title>」</subject>への指示の到達を確認できません",
+    "unknownSend": "<subject>「<title>{{title}}</title>」</subject>への指示が届いたか確認できません",
     "unknownStop": "<subject>「<title>{{title}}</title>」</subject>の中止が保存されたか確認できません"
   },
   "reportFeed": {
@@ -506,7 +506,7 @@
       "heading": "チェックリスト",
       "how": {
         "review": "別 AI によるレビュー",
-        "self": "担当 AI の自己確認",
+        "self": "作業した AI の自己確認",
         "test": "テスト実行"
       },
       "howHere": "このプロジェクトでは、{{how}}",
@@ -763,11 +763,11 @@
         "parent": "親タスクの責任者が停止しました",
         "self": "このタスクの責任者が停止しました",
         "unknown": "途中で停止しました",
-        "you": "ユーザーが停止しました"
+        "you": "あなたが停止しました"
       },
       "stoppedBeforeStart": "開始前に停止しました",
       "timeout": "実行時間の上限に達したため停止しました",
-      "unconfirmed": "エージェントへの到達を確認できませんでした"
+      "unconfirmed": "エージェントに届いたか確認できませんでした"
     },
     "skills": "スキル",
     "slip": {
@@ -876,8 +876,8 @@
       "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます"
     },
     "hint": "音声入力 (Alt+Shift+M)・1回60秒まで",
-    "start": "音声入力を始める",
-    "stop": "音声入力を止める"
+    "start": "音声入力を開始",
+    "stop": "音声入力を停止"
   },
   "wrapToggle": {
     "unwrap": "折り返さずに表示",

@@ -79,7 +79,7 @@ for (const present of [false, true]) test(`a lost POST is checked with one GET; 
   mount(); fireEvent.click(document.querySelector('[data-ask-send]')!);
   await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator')).toHaveLength(1)); await finish();
   if (present) { expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false); expect(errors.mock.calls.some(([text]) => String(text).includes('分かりません'))).toBe(false); }
-  else { expect(screen.getByText('到達を確認できません。')).toBeTruthy(); expect(screen.getByRole('button', { name: '再送信' })).toBeTruthy(); expect(screen.getByRole('button', { name: '取り消す' })).toBeTruthy(); }
+  else { expect(screen.getByText('届いたか確認できません。')).toBeTruthy(); expect(screen.getByRole('button', { name: '再送信' })).toBeTruthy(); expect(screen.getByRole('button', { name: '取り消す' })).toBeTruthy(); }
   expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator/messages')).toHaveLength(1);
 });
 test('unknown cancellation restores words under a fresh ID, releases followers and says so', async () => {
@@ -279,7 +279,7 @@ test('a GET issued during withdrawal cannot resurrect its older queued turn afte
   expect(useDraftStore.getState().entries[key]!.values.requestId).not.toBe(id);
   await act(async () => { readDone(reply(conv([turn(id)]))); await refresh; });
   expect(useConversation.getState().conversation?.turns.some(turn => turn.id === id)).toBe(false);
-  expect(screen.queryByText('到達を確認できません。')).toBeNull();
+  expect(screen.queryByText('届いたか確認できません。')).toBeNull();
 });
 test('a cancelled answer draft returns to its untouched input, while releasing its reader binding', async () => {
   useToasts.setState({ toasts: [] });

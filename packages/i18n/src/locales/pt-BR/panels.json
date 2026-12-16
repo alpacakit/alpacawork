@@ -447,7 +447,7 @@
       "guideHelp": "Mostra de novo o tutorial de primeiro uso desde o começo.",
       "guideShow": "Mostrar de novo",
       "howItWorks": "Botão de papéis",
-      "howItWorksHelp": "Mostra no topo da tela um botão que explica os papéis dos agentes. Vale apenas para este navegador.",
+      "howItWorksHelp": "Mostra no topo da tela o botão “Papéis”. Vale apenas para este navegador.",
       "issue": {
         "conflict": "Alterado em outra tela. Verifique o valor mais recente.",
         "error": "Não foi possível salvar. Tente novamente.",

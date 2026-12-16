@@ -14,7 +14,7 @@
     "globalLinked": "グローバルのチェックに関連付け（{{entry}}）",
     "how": {
       "review": "別 AI によるレビュー",
-      "self": "担当 AI の自己確認",
+      "self": "作業した AI の自己確認",
       "test": "テスト実行"
     },
     "itemExcluded": "チェックリストの項目を対象外に変更（{{item}}）"
@@ -84,8 +84,8 @@
         "short": "中止"
       },
       "unconfirmed": {
-        "body": "送信の到達を確認できません。状態を確認してください",
-        "short": "受領不明"
+        "body": "送信内容が届いたか確認できません。状態を確認してください",
+        "short": "送信未確認"
       }
     },
     "withReport": "{{label}}：{{reportTitle}}"

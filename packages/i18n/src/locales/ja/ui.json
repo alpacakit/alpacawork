@@ -110,14 +110,14 @@
     "queuedLocally": "順番待ち",
     "readerConfirmed": "「{{tasks}}」に送りました。",
     "readerTargetSeparator": "、",
-    "readerUnconfirmed": "「{{tasks}}」への送信到達を確認できません。状態を確認してください。",
+    "readerUnconfirmed": "「{{tasks}}」への送信が届いたか確認できません。状態を確認してください。",
     "reattachFiles_other": "添付{{count}}件は付け直してください。",
     "reattachNamedFiles": "{{names}} は付け直してください。",
     "refused": "送れませんでした（{{reason}}）",
     "refusedKept": "送れませんでした（{{reason}}）。チャット欄に残しています。",
     "refusedRestored": "送れませんでした（{{reason}}）。入力欄に戻しました。",
-    "removeContext": "{{id}} を外す",
-    "removeTask": "{{id}} を外す",
+    "removeContext": "{{id}} を削除",
+    "removeTask": "{{id}} を削除",
     "replyAnswer": "この返答に返信",
     "replyLabel": "{{time}} の返答",
     "replySource": "コーディネーターの返答",
@@ -155,7 +155,7 @@
     "sendFailed": "送れませんでした。もう一度お試しください。",
     "sendNow": "今すぐ送信",
     "sendNowFailed": "送信できませんでした。列で待っています。",
-    "sendNowHint": "作業を中断せず、次の区切りで読み込ませます",
+    "sendNowHint": "作業を中断せず、次の区切りで渡します",
     "sendNowUnknown": "送信結果を確認できません。",
     "sendTo": "コーディネーターへ送信",
     "sentDuringWork": "作業中に送りました",
@@ -175,7 +175,7 @@
           "words": "（調べたいこと）について調べ、案を3つ比べて、決める前に私に聞いてください。"
         },
         "steer": {
-          "label": "進行中の作業に指示を足す",
+          "label": "進行中の作業に指示を追加",
           "words": "作業中のタスクに、17時までに終わる範囲に絞るよう伝えてください。"
         },
         "turn": {
@@ -191,8 +191,8 @@
     "thinking": "処理中…",
     "title": "コーディネーター",
     "toLatest": "最新へ",
-    "unconfirmed": "到達を確認できません。",
-    "unconfirmedToast": "到達を確認できません。会話画面から再送信または取り消しを行ってください。",
+    "unconfirmed": "届いたか確認できません。",
+    "unconfirmedToast": "届いたか確認できません。会話画面から再送信または取り消しを行ってください。",
     "unknown": "原因不明",
     "viewImage": "{{name}} を拡大表示",
     "waitingCount_other": "待ち {{count}}",
@@ -238,7 +238,7 @@
     },
     "decide_kind": {
       "hint": "このタスクが作った成果をそのまま取り入れるか（マージ・採用）を聞くなら `accept`、それ以外の判断（案の選択、公開や本番入れ替えの許可、選択肢の無い問い）はすべて `choose`。問うときは必ず書く。",
-      "title": "問いの種類"
+      "title": "質問の種類"
     },
     "decide_note": {
       "hint": "動いている見本の場所と止まる時刻を書く。選択肢の説明や点検の記録は繰り返さない。",
@@ -317,9 +317,9 @@
     "placeholderTasks": "{{id}}ほか 関連の指示・質問",
     "project": "プロジェクト",
     "projects": "プロジェクト",
-    "questionsChanged": "問いが変わりました。選び直してください",
+    "questionsChanged": "質問が更新されました。選択し直してください",
     "recording": "録音中",
-    "remove": "外す",
+    "remove": "削除",
     "shrink": "入力欄を狭める",
     "skillReasons": {
       "launch": "この起動設定のスキル一覧には対応していません",
@@ -333,7 +333,7 @@
     "skills": "スキルを使う",
     "skillsChanged": "この相手で使えるスキルを選び直してください",
     "skillsUnavailable": "使えるスキルを確認できません",
-    "skipAnswer": "この問いには答えない",
+    "skipAnswer": "この質問には回答しない",
     "snippetCategories": "カテゴリ",
     "snippetExample": "終わったら、作った AI とは別の AI に点検させてから報告して。",
     "snippetExampleMark": "例",
@@ -356,12 +356,12 @@
   },
   "run": {
     "cause": {
-      "agentUnavailable": "AI の実行ファイルを起動できませんでした。別の AI で続けるか、再試行するか、止めるかを選んでください",
-      "modelCapacity": "モデルが混み合っていて、実行に失敗しました。時間をおいて同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "modelLimit": "エージェントがモデルの利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "sessionLimit": "エージェントが5時間の利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "usageLimit": "エージェントが利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "weeklyLimit": "エージェントが週の利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください"
+      "agentUnavailable": "AI の実行ファイルを起動できませんでした。別の AI で続行するか、再試行するか、中止するかを選択してください",
+      "modelCapacity": "モデルが混み合っているため、実行に失敗しました。時間をおいて同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "modelLimit": "エージェントがモデルの利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "sessionLimit": "エージェントが5時間の利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "usageLimit": "エージェントが利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "weeklyLimit": "エージェントが週の利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください"
     },
     "causeReason": {
       "agentUnavailable": "AI の実行ファイルを起動できませんでした",
@@ -371,7 +371,7 @@
       "usageLimit": "利用上限に達しました",
       "weeklyLimit": "週の利用上限に達しました"
     },
-    "causeWithReset": "{{reason}}（{{reset}}）。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
+    "causeWithReset": "{{reason}}（{{reset}}）。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
     "limitName": {
       "agentUnavailable": "起動失敗",
       "modelCapacity": "モデルの混雑",
@@ -402,7 +402,7 @@
       "notResumable": "エージェントの前の会話は続けられません。新しい会話への指示を送ってください",
       "refused": "続きの依頼が受け付けられませんでした。理由を確認して新しい指示を送ってください",
       "responsibleUnavailable": "責任者への依頼を始められません。責任者の有無と起動設定を確かめて、指示を送り直してください",
-      "unconfirmed": "エージェントへの到達を確認できません。結果を確認し、必要に応じて指示を再送してください"
+      "unconfirmed": "エージェントに届いたか確認できません。結果を確認し、必要に応じて指示を再送してください"
     },
     "retry": "同じ AI で続行",
     "stop": "中止",

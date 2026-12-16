@@ -33,8 +33,8 @@
     "coordinator": "The AI you interact with in the input box. Turns requests into tasks and assigns them to an owner.",
     "hide": "Hide this button",
     "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”.",
-    "member": "A specialist AI called by the owner as needed. Returns its results to the owner.",
-    "owner": "One AI assigned per task. Carries out the work, asks questions, reports results, and splits large work into subtasks.",
+    "member": "A member called by the owner as needed. Returns its results to the owner.",
+    "owner": "The owner assigned to each task. Carries out the work, asks questions, reports results, and splits large work into subtasks.",
     "title": "Agent roles"
   },
   "limits": {
