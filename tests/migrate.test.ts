@@ -653,6 +653,7 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
 
   const now = '2026-12-10T09:00:00.000Z';
   const db = new DatabaseSync(join(workspace, '.alpacawork', 'alpacawork.sqlite'));
+  let history: { name: string; hash: string }[];
   try {
     db.prepare('INSERT INTO tasks (id, number, kind, title, lifecycle, base_state, hold, revision, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run('proj-1', 100, 'project', 'Original 0.1.15 Project', 'active', 'todo', 0, 1, JSON.stringify({ color: '#39659b' }), now, now);
@@ -660,6 +661,7 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
       .run('task-1', 101, 'task', 'proj-1', 'proj-1', 'Original 0.1.15 Task', 'active', 'doing', 0, 1, now, now);
     db.prepare('INSERT INTO task_values (task_id, field_id, value) VALUES (?, ?, ?)')
       .run('task-1', 'artifact', JSON.stringify(['[Original Note](note.txt)']));
+    history = db.prepare('SELECT name, hash FROM __drizzle_migrations ORDER BY id').all() as typeof history;
   } finally {
     db.close();
   }
@@ -686,7 +688,7 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
     skillsWriteStarted: true,
     phase: 'committed',
     schema: 16,
-    control: { version: 16, history: [] },
+    control: { version: 16, history },
   }, null, 2) + '\n';
   const legacyReleaseLocator = JSON.stringify({ releases: resolve(releases) }, null, 2) + '\n';
   writeFileSync(join(releases, 'switch.json'), legacyReleaseJournal);
@@ -790,6 +792,11 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   const backend0115 = process.env.ALPACAWORK_MIGRATE_TEST_0115_BACKEND;
   if (backend0115) {
     assert.equal(existsSync(backend0115), true, `missing 0.1.15 backend at ${backend0115}`);
+    const releaseWeb = join(rel0115, 'apps/backend/public');
+    mkdirSync(releaseWeb, { recursive: true });
+    for (const name of ['asset-manifest.json', 'index.html']) {
+      writeFileSync(join(releaseWeb, name), readFileSync(join(dirname(backend0115), '../public', name)));
+    }
     const child = spawn(process.execPath, [backend0115, '--workspace', workspace, 'workspace', 'serve', '--port', '0'], {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],

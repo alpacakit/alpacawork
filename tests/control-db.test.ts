@@ -622,7 +622,7 @@ test('generated Run references reject a mismatched placement and a closing retur
   assert.throws(() => insertRun(db, { task, placement, request }), /run requester seat mismatch/);
   const run = insertRun(db, { task, placement, request, caller });
   assert.throws(() => db.prepare('INSERT INTO runs(id,record) VALUES (?,?)')
-    .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: 'T99999' })), /FOREIGN KEY constraint failed/);
+    .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: task.id })), CHECK);
   assert.equal(db.prepare("SELECT count(*) AS n FROM pragma_table_xinfo('runs') WHERE name IN ('uuid','task_uuid','placement_uuid','request_uuid')").get()!.n, 0);
   const close = (to: string, boundary = run) => db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
     VALUES (?,?,?,'succeeded',?,?)`).run(randomUUID(), request, to, runNumber(boundary), at);
