@@ -233,9 +233,7 @@ function decidingRuntimeRecord(root: string): (row: Record<string, unknown>) => 
     if (!kept) return parseRuntimeRow(row);
     const known = kept.records.get(row.id), digest = storedTextDigest(String(row.record));
     if (known?.digest === digest) return known.record;
-    const parsed = parseRuntimeRow(row);
-    if (!isScreenRun(parsed)) return parsed;
-    const record = deepFreeze(holdLaunch(kept.launches, parsed));
+    const record = deepFreeze(holdLaunch(kept.launches, parseRuntimeRow(row)));
     if (known) releaseLaunch(kept.launches, known.record);
     kept.records.set(row.id, { digest, record });
     return record;

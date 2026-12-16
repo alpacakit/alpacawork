@@ -1191,6 +1191,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return { canonical, before, after: held(before, read) };
   }
   private keepsIdentity(canonical: string, identity: Identity) {
+    if (identity.primary.task === null && identity.primary.coordinator === null) return false;
     return retainedOwnerKinds.has(canonical.slice(0, canonical.indexOf(':'))) ||
       !identity.primary.task || !this.isFrozen(identity.primary.task);
   }

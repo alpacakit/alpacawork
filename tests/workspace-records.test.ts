@@ -1720,3 +1720,58 @@ test('finished automation Runs leave no resident record, owner identity, or inpu
   pruneKeptTasks(h.root);
   assertCleanOfAutomation(reloaded, 'after full reload + prune');
 });
+
+test('writing an automation Run and its attempt, input, and usage rows does not reject frozen reads on the prior frame', t => {
+  const h = fixture(t);
+  const closeWriter = openServerWriter(h.root);
+  const control = new ControlStore(h.root);
+  const runStore = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  const observer = openReadPointObserver(h.root);
+  t.after(() => { observer.close(); runStore.close(); control.close(); closeWriter(); });
+
+  control.write(db => db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T14'").run());
+  const records = emptyWorkspaceRecords(h.root).load(h.db, pv(1), observer.marks());
+  records.seal(h.db, observer);
+  assert.equal(withFrozenReads(() => records.freezeTask('T14')), true, 'T14 should freeze');
+
+  const autoRun = runStore.write(tx => tx.createAutomationRun({
+    agent: 'codex',
+    session: null,
+    launch: tx.runtimeGet('R4')!.launch,
+    automation: {
+      kind: 'agent',
+      automationId: 'A1',
+      runNumber: 1,
+      previewId: null,
+      operationId: 'op-frozen-fence',
+      projectId: 'P1',
+      deadlineAt: '2026-12-31T00:00:00.000Z',
+    },
+  }, 'Automation prompt'));
+  const autoRunNo = runNumber(autoRun.id);
+  const assertFrozenReadable = (stage: string) => {
+    const history = withFrozenReads(() => records.historyRecords('T14'));
+    assert.ok(history && history.task.id === 'T14', `${stage}: frozen historyRecords must stay readable on prior frame`);
+  };
+
+  assertFrozenReadable('after automation run insert');
+
+  control.write(db => {
+    db.prepare("INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (?,'auto-fence-att','{}')").run(autoRunNo);
+    db.prepare("INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES ('auto-fence-inp','auto-fence-att',?,'d-fence','taken',1)").run(autoRunNo);
+    db.prepare("INSERT INTO run_usage_observations(run_no,evidence) VALUES (?,'{}')").run(autoRunNo);
+  });
+  assertFrozenReadable('after automation attempt, input, and usage observation inserts');
+
+  runStore.write(tx => {
+    const running = { ...tx.runtimeGet(autoRun.id)!, state: 'running' as const, started_at: at };
+    tx.update(running);
+  });
+  assertFrozenReadable('after automation run update to running');
+
+  runStore.write(tx => {
+    const running = tx.runtimeGet(autoRun.id)!;
+    tx.finish({ ...running, state: 'succeeded', ended_at: '2026-11-16T00:01:00.000Z' }, { state: 'present', text: 'Done' });
+  });
+  assertFrozenReadable('after automation run finish');
+});
