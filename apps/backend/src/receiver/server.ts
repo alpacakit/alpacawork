@@ -1100,7 +1100,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 if (preparationFault) throw preparationFault.error;
                 try {
                   const body = await route.handler(values as never,
-                    { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined,
+                    { ...requestContext, caller: () => current, actor, opId: receiptId,
                       afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
                   return { status: 200, body };
                 } catch (error) {

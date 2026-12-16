@@ -465,9 +465,7 @@ export const serverCommandTree = commandTree<Context>((command, verify) => {
   const implementation = commands[command.id as JsonCommandName];
   if (command.kind !== 'read' && !implementation.act) throw new Error(`Missing write action for ${command.id}`);
   return async (input, context) => {
-    const result = verify(await implementation.run(requireRoot(context), input, context));
-    if (command.kind === 'write') context.changed?.();
-    return result;
+    return verify(await implementation.run(requireRoot(context), input, context));
   };
 });
 

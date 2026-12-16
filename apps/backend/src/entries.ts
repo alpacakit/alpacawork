@@ -224,9 +224,7 @@ function endpoint<Schema extends Input, Result extends object>(name: string, par
   const entry = defineEntry({ name, parameters, project: ({ values }) => values });
   return defineEntryEndpoint(entry, {
     handler: async (input: Record<string, unknown>, context: Context) => {
-      const result = await run(requireRoot(context), parseInput(schema, input), context);
-      if (method === 'POST') context.changed?.();
-      return result;
+      return run(requireRoot(context), parseInput(schema, input), context);
     },
     channels: [bindHttpEntry({ method })],
   });
