@@ -189,7 +189,6 @@ export function openInboxDeliverable(
     useInboxStore.getState().recordTab(resolvedTask, deliverableTab(deliverableId, options));
   }
   useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
-  expandMobileSheetIfNarrow();
 }
 
 export function openDeliverableFromCheck(
@@ -201,7 +200,6 @@ export function openDeliverableFromCheck(
   useInboxStore.getState().setSourceCheck(taskId, { itemId, deliverableId });
   useInboxStore.getState().recordTab(taskId, deliverableTab(deliverableId, options));
   useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
-  expandMobileSheetIfNarrow();
 }
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {

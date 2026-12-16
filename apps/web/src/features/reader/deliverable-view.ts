@@ -1,4 +1,4 @@
-import { fileFormat } from "@alpacawork/contract";
+import { deliverablePartPath, fileFormat } from "@alpacawork/contract";
 import type { DeliverableMode } from "@/domain/viewer-target";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 
@@ -56,10 +56,92 @@ function validCrop(part: DeliverablePartLike): ImageCrop | null {
   return { x: part.area_x, y: part.area_y, w: part.area_w, h: part.area_h };
 }
 
-function isImagePart(part: DeliverablePartLike | null | undefined): boolean {
-  if (!part || part.kind !== "file") return false;
-  return fileFormat((part.path ?? part.label).toLowerCase())?.kind === "image";
+export type DeliverablePartMediaKind =
+  | "image"
+  | "video"
+  | "audio"
+  | "html"
+  | "markdown"
+  | "delimited"
+  | "json"
+  | "diff"
+  | "text"
+  | "binary"
+  | "ref";
+
+/** Single authoritative Owner for classifying a deliverable part's media/document kind. */
+export function classifyDeliverablePart(part: DeliverablePartLike | null | undefined): DeliverablePartMediaKind {
+  if (!part || part.kind !== "file") return "ref";
+  const name = (part.path ?? part.label).toLowerCase();
+  if (/\.html$/i.test(name)) return "html";
+  const format = fileFormat(name);
+  if (format?.kind === "image") return "image";
+  if (format?.kind === "video") return "video";
+  if (format?.kind === "audio") return "audio";
+  if (format?.kind === "diff") return "diff";
+  if (/\.(md|mdx|markdown)$/.test(name)) return "markdown";
+  if (/\.(csv|tsv)$/.test(name)) return "delimited";
+  if (/\.json$/.test(name)) return "json";
+  if (format && !format.kind) return "text";
+  if (/\.(txt|log|yml|yaml|toml|ini|conf|env|sql|sh|ts|tsx|js|jsx|py|go|rs|css|xml|svg)$/.test(name)) return "text";
+  return "binary";
 }
+
+function isImagePart(part: DeliverablePartLike | null | undefined): boolean {
+  return classifyDeliverablePart(part) === "image";
+}
+
+export function isDeliverableMediaPart(part: DeliverablePartLike | null | undefined): boolean {
+  const kind = classifyDeliverablePart(part);
+  return kind === "image" || kind === "video" || kind === "audio";
+}
+
+/** Parts that read as text/document (inline tap opens full stage, never slider; stage header offers Copy). */
+export function isDeliverableTextPart(part: DeliverablePartLike | null | undefined): boolean {
+  const kind = classifyDeliverablePart(part);
+  return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || kind === "html";
+}
+
+/** Parts that support toggling between rendered output and numbered source lines, matching CenterFileViewer. */
+export function supportsSourceToggle(part: DeliverablePartLike | null | undefined): boolean {
+  const kind = classifyDeliverablePart(part);
+  return kind === "markdown" || kind === "delimited" || kind === "html";
+}
+
+/** Parts that render full-width line rows in DeliverableStage when opened directly (or when source view is active). */
+export function rendersAsLineRows(
+  part: DeliverablePartLike | null | undefined,
+  showSource: boolean,
+  hasTextHighlight: boolean,
+): boolean {
+  const kind = classifyDeliverablePart(part);
+  if (showSource && (kind === "markdown" || kind === "delimited" || kind === "html")) return true;
+  if (!hasTextHighlight && (kind === "text" || kind === "json")) return true;
+  return false;
+}
+
+/** Single authoritative Owner for resolving the comparison base version of a deliverable version. */
+export function defaultCompareAgainst(
+  version: { number: number; based_on?: number | null } | null | undefined,
+  against?: number | null,
+): number | null {
+  return against ?? version?.based_on ?? (version && version.number > 1 ? version.number - 1 : null);
+}
+
+export type DeliverableSlideKey = string;
+
+export type DeliverableMediaSlide = {
+  key: DeliverableSlideKey;
+  path: string;
+  src: string;
+  alt: string;
+  annotations?: readonly MediaAnnotation[];
+};
+
+export type DeliverableFrameOverride = {
+  mode?: DeliverableMode;
+  compareWhole?: boolean;
+};
 
 /**
  * Single authoritative Owner for deliverable view mode, part selection, focus comparisons,
@@ -226,4 +308,110 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
     preferWholeCompare: explicitIsWhole,
     annotationsFor,
   };
+}
+
+export type ResolvedDeliverableView<P extends DeliverablePartLike = DeliverablePartLike> = ReturnType<typeof resolveDeliverableView<P>>;
+
+/**
+ * Single authoritative Owner for turning a resolved deliverable view into ordered slider slides,
+ * shared by DeliverableFrame, DeliverableStage, ReportFeed, and MarkdownBody so rendered triggers
+ * and gallery slide lists never drift in order, captions, URLs, or annotations.
+ */
+export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
+  id,
+  version,
+  base,
+  title,
+  view,
+  scope,
+  compareWhole,
+  formatVersion,
+  currentNgAnnotations,
+  previousNgAnnotations,
+}: {
+  id: string;
+  version: number;
+  base: number | null;
+  title: string;
+  view: ResolvedDeliverableView<P>;
+  /** `frame` lists the media currently visible inside an embedded card; `stage` lists all whole media parts in whole mode. */
+  scope: "frame" | "stage";
+  compareWhole?: boolean;
+  formatVersion: (n: number) => string;
+  currentNgAnnotations?: (partLabel: string) => readonly MediaAnnotation[];
+  previousNgAnnotations?: (partLabel: string) => readonly MediaAnnotation[];
+}): DeliverableMediaSlide[] {
+  const slides: DeliverableMediaSlide[] = [];
+  const altFor = (ver: number, sublabel?: string) =>
+    sublabel ? `${title} · ${sublabel} · ${formatVersion(ver)}` : `${title} · ${formatVersion(ver)}`;
+  const pushPart = (key: DeliverableSlideKey, ver: number, part: P | null | undefined, sublabel?: string, annotations?: readonly MediaAnnotation[]) => {
+    if (!part || !isDeliverableMediaPart(part)) return;
+    slides.push({
+      key,
+      path: part.path ?? part.label,
+      src: deliverablePartPath(id, ver, part.label),
+      alt: altFor(ver, sublabel),
+      ...(annotations && annotations.length > 0 ? { annotations } : {}),
+    });
+  };
+
+  if (view.mode === "compare" && base && view.pair) {
+    const usingFocus = view.focusComparisons.length > 0 && !(compareWhole ?? view.preferWholeCompare);
+    if (usingFocus) {
+      for (const fc of view.focusComparisons) {
+        const focusLabel = view.focusComparisons.length > 1 ? fc.label : undefined;
+        pushPart(`focus:${fc.label}:from`, base, fc.fromPart, focusLabel, [
+          { id: `crop-focus:${fc.label}`, x: fc.crop.x, y: fc.crop.y, w: fc.crop.w, h: fc.crop.h, tone: "change" },
+        ]);
+        pushPart(`focus:${fc.label}:to`, version, fc.toPart, focusLabel);
+      }
+      return slides;
+    }
+    pushPart(
+      `compare:from:${view.pair.from?.label ?? ""}`,
+      base,
+      view.pair.from,
+      undefined,
+      view.annotationsFor(view.pair.from, previousNgAnnotations, { includeChangeMarks: false }),
+    );
+    pushPart(
+      `compare:to:${view.pair.to?.label ?? ""}`,
+      version,
+      view.pair.to,
+      undefined,
+      view.annotationsFor(view.pair.to, currentNgAnnotations),
+    );
+    return slides;
+  }
+
+  if (view.mode === "change" && view.visibleChangeParts.length > 0) {
+    for (const cp of view.visibleChangeParts) {
+      pushPart(`change:${cp.label}`, version, cp, view.visibleChangeParts.length > 1 ? cp.label : undefined);
+    }
+    return slides;
+  }
+
+  if (scope === "stage" && view.wholeParts.length > 0) {
+    for (const wp of view.wholeParts) {
+      pushPart(
+        `whole:${wp.label}`,
+        version,
+        wp,
+        view.wholeParts.length > 1 ? wp.label : undefined,
+        view.annotationsFor(wp, currentNgAnnotations),
+      );
+    }
+    return slides;
+  }
+
+  if (view.part) {
+    pushPart(
+      `whole:${view.part.label}`,
+      version,
+      view.part,
+      undefined,
+      view.annotationsFor(view.part, currentNgAnnotations),
+    );
+  }
+  return slides;
 }

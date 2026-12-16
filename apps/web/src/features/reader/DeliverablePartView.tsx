@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
-import { deliverablePartPath, deliverableStoredPart, fileFormat } from "@alpacawork/contract";
+import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
@@ -21,41 +21,30 @@ import {
 } from "./AnnotatedMedia";
 import { CODE_CORNER, CodeBlock, CodeCopy, CodeFrame } from "./CodeBlock";
 import { lineMatchesEvidence, useDeliverableBytes, useEvidenceNeedles } from "./deliverable-data";
-import type { FocusComparison } from "./deliverable-view";
+import {
+  classifyDeliverablePart,
+  rendersAsLineRows,
+  type DeliverablePartMediaKind,
+  type DeliverableSlideKey,
+  type FocusComparison,
+} from "./deliverable-view";
+import { ExpandVideo, TaskAudio, TaskVideo } from "./TaskMedia";
 import { WrapToggle } from "./WrapToggle";
 import { useDiffColours } from "./diff/diff-colours";
 import { describeDiff } from "./diff/diff-source";
 import type { DiffSpan } from "./diff/diff-types";
 import { DelimitedTable } from "./files/DelimitedFile";
-import { HtmlFrame, isHtml } from "./files/HtmlFrame";
+import { HtmlFrame } from "./files/HtmlFrame";
 import { MarkdownFile } from "./files/MarkdownFile";
+import { FileLines } from "./viewer/FileLines";
 
 export type StoredPart = z.infer<typeof deliverableStoredPart>;
-
-type PartMediaKind = "image" | "video" | "audio" | "html" | "markdown" | "delimited" | "json" | "diff" | "text" | "binary" | "ref";
 
 export type TextHighlight = {
   excerptUrl: string;
   label?: string;
   tone: "ng" | "ok";
 };
-
-function classifyPart(part: StoredPart): PartMediaKind {
-  if (part.kind !== "file") return "ref";
-  const name = (part.path ?? part.label).toLowerCase();
-  if (isHtml(name)) return "html";
-  const format = fileFormat(name);
-  if (format?.kind === "image") return "image";
-  if (format?.kind === "video") return "video";
-  if (format?.kind === "audio") return "audio";
-  if (format?.kind === "diff") return "diff";
-  if (/\.(md|mdx|markdown)$/.test(name)) return "markdown";
-  if (/\.(csv|tsv)$/.test(name)) return "delimited";
-  if (/\.json$/.test(name)) return "json";
-  if (format && !format.kind) return "text";
-  if (/\.(txt|log|yml|yaml|toml|ini|conf|env|sql|sh|ts|tsx|js|jsx|py|go|rs|css|xml|svg)$/.test(name)) return "text";
-  return "binary";
-}
 
 export function deliverableTypeBadge(path: string | null | undefined): string {
   if (!path) return "FILE";
@@ -73,7 +62,7 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
   return "TXT";
 }
 
-function isTextComparableKind(kind: PartMediaKind): boolean {
+function isTextComparableKind(kind: DeliverablePartMediaKind): boolean {
   return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
 }
 
@@ -336,9 +325,7 @@ function DocumentTextDiff({
       data-document-diff=""
       className={cn(
         "flex flex-col gap-(--inbox-sp-1) font-sans text-ink",
-        full
-          ? "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)"
-          : `${PICTURE_CAP} overflow-auto`,
+        !full && `${PICTURE_CAP} overflow-auto`,
       )}
     >
       {rows.map(row => {
@@ -401,7 +388,10 @@ export function DeliverableChangeStack({
   full,
   titlePrefix,
   onFollow,
+  onOpenPart,
+  triggerPropsFor,
   textHighlight,
+  showSource = false,
 }: {
   id: string;
   version: number;
@@ -409,32 +399,41 @@ export function DeliverableChangeStack({
   full: boolean;
   titlePrefix: string;
   onFollow?: (taskId: string) => void;
+  onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
+  triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
   textHighlight?: TextHighlight | null;
+  showSource?: boolean;
 }) {
   return (
     <div data-change-parts="" className={cn("flex min-w-0 flex-col", full ? "gap-(--inbox-sp-4)" : "gap-(--inbox-sp-3)")}>
-      {parts.map((cp, idx) => (
-        <div
-          key={cp.label}
-          className={cn(
-            "flex min-w-0 flex-col gap-(--inbox-sp-2)",
-            idx > 0 && (full ? "border-t border-line pt-(--inbox-sp-4)" : "border-t border-line pt-(--inbox-sp-3)"),
-          )}
-        >
-          {parts.length > 1 && (
-            <p className="m-0 text-xs font-semibold text-ink">{cp.label}</p>
-          )}
-          <DeliverablePartView
-            id={id}
-            version={version}
-            part={cp}
-            full={full}
-            title={`${titlePrefix} · ${cp.label}`}
-            onFollow={onFollow}
-            textHighlight={textHighlight}
-          />
-        </div>
-      ))}
+      {parts.map((cp, idx) => {
+        const slideKey = `change:${cp.label}`;
+        return (
+          <div
+            key={cp.label}
+            className={cn(
+              "flex min-w-0 flex-col gap-(--inbox-sp-2)",
+              idx > 0 && (full ? "border-t border-line pt-(--inbox-sp-4)" : "border-t border-line pt-(--inbox-sp-3)"),
+            )}
+          >
+            {parts.length > 1 && (
+              <p className="m-0 text-xs font-semibold text-ink">{cp.label}</p>
+            )}
+            <DeliverablePartView
+              id={id}
+              version={version}
+              part={cp}
+              full={full}
+              title={parts.length > 1 ? `${titlePrefix} · ${cp.label}` : titlePrefix}
+              onFollow={onFollow}
+              onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+              mediaTriggerProps={triggerPropsFor?.(slideKey)}
+              textHighlight={textHighlight}
+              showSource={showSource}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -448,10 +447,11 @@ export function DeliverablePartView({
   onFollow,
   imageAnnotations,
   imageCrop,
-  imageExpanded,
-  onImageExpandedChange,
+  onOpenMedia,
+  mediaTriggerProps,
   proseLines,
   textHighlight,
+  showSource = false,
 }: {
   id: string;
   version: number;
@@ -461,17 +461,24 @@ export function DeliverablePartView({
   onFollow?: (taskId: string) => void;
   imageAnnotations?: readonly MediaAnnotation[];
   imageCrop?: MediaCrop | null;
-  imageExpanded?: boolean;
-  onImageExpandedChange?: (next: boolean) => void;
+  onOpenMedia?: (from: HTMLElement | null) => void;
+  mediaTriggerProps?: Record<string, string | undefined>;
   proseLines?: boolean;
   textHighlight?: TextHighlight | null;
+  showSource?: boolean;
 }) {
   const { t } = useTranslation("reader");
+  const videoTriggerRef = useRef<HTMLButtonElement>(null);
   const name = part.path ?? part.label;
-  const kind = classifyPart(part);
+  const kind = classifyDeliverablePart(part);
   const url = deliverablePartPath(id, version, part.label);
-  const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
+  const usesFileLines = full && rendersAsLineRows(part, showSource, !!textHighlight);
+  const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);
+
+  useEffect(() => {
+    if (usesFileLines) void import("./diff/diff-runtime").then(runtime => runtime.startPainting());
+  }, [usesFileLines]);
 
   const formattedText = useMemo(() => {
     if (!bytes.data) return null;
@@ -511,7 +518,7 @@ export function DeliverablePartView({
     );
   }
 
-  if (kind === "html") return <HtmlFrame url={url} name={name} />;
+  if (kind === "html" && !showSource) return <HtmlFrame url={url} name={name} />;
 
   if (kind === "image") {
     const imageAlt = title
@@ -523,32 +530,55 @@ export function DeliverablePartView({
         alt={imageAlt}
         annotations={imageAnnotations ?? []}
         crop={imageCrop}
-        expanded={imageExpanded}
-        onExpandedChange={onImageExpandedChange}
+        onOpen={onOpenMedia}
+        triggerProps={mediaTriggerProps}
         maxHeightClass={PICTURE_CAP}
       />
     );
   }
 
-  if (kind === "video") return <video className="w-full rounded-(--inbox-r-md) border border-line" controls src={url} />;
-  if (kind === "audio") return <audio className="w-full" controls src={url} />;
+  if (kind === "video") {
+    const videoAlt = title
+      ? `${title} · ${t("deliverable.version", { n: version })}`
+      : t("deliverable.version", { n: version });
+    return (
+      <span className="relative block w-fit max-w-full">
+        <TaskVideo
+          src={url}
+          aria-label={videoAlt}
+          className={cn("block max-w-full rounded-(--inbox-r-md) border border-line object-contain", PICTURE_CAP)}
+        />
+        {onOpenMedia && (
+          <ExpandVideo
+            buttonRef={videoTriggerRef}
+            onClick={() => onOpenMedia(videoTriggerRef.current)}
+            triggerProps={mediaTriggerProps}
+          />
+        )}
+      </span>
+    );
+  }
+
+  if (kind === "audio") {
+    const audioAlt = title
+      ? `${title} · ${t("deliverable.version", { n: version })}`
+      : t("deliverable.version", { n: version });
+    return <TaskAudio src={url} label={audioAlt} className="w-full" />;
+  }
 
   if (needsBytes) {
     if (bytes.isPending) return <RegionSkeleton shape="text" />;
     if (bytes.data && formattedText !== null) {
+      if (usesFileLines) {
+        return <FileLines path={name} text={formattedText} />;
+      }
       if (kind === "diff") return <DeliverableTextDiff text={formattedText} fileName={name} textHighlight={textHighlight} full={full} />;
       if ((proseLines || textHighlight) && isProsePath(name)) {
         return <AnnotatedDocument url={url} embedded={!full} {...textHighlight} />;
       }
       if (kind === "markdown") {
         return (
-          <div
-            className={cn(
-              full
-                ? "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)"
-                : "max-h-80 overflow-auto",
-            )}
-          >
+          <div className={cn(!full && "max-h-80 overflow-auto")}>
             <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
           </div>
         );
@@ -599,9 +629,13 @@ export function DeliverablePartCompare({
   toPart,
   diff,
   focusComparisons = [],
+  compareWhole,
   preferWholeCompare = false,
   full = true,
   onFollow,
+  onCompareWholeChange,
+  onOpenPart,
+  triggerPropsFor,
   fromImageAnnotations,
   fromTextHighlight,
   toImageAnnotations,
@@ -615,9 +649,13 @@ export function DeliverablePartCompare({
   toPart: StoredPart | null;
   diff: string | null;
   focusComparisons?: readonly FocusComparison<StoredPart>[];
+  compareWhole?: boolean;
   preferWholeCompare?: boolean;
   full?: boolean;
   onFollow?: (taskId: string) => void;
+  onCompareWholeChange?: (showWhole: boolean) => void;
+  onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
+  triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
   fromImageAnnotations?: readonly MediaAnnotation[];
   fromTextHighlight?: TextHighlight | null;
   toImageAnnotations?: readonly MediaAnnotation[];
@@ -625,17 +663,11 @@ export function DeliverablePartCompare({
 }) {
   const { t } = useTranslation("reader");
   const sample = toPart ?? fromPart;
-  const kind = sample ? classifyPart(sample) : "binary";
+  const kind = sample ? classifyDeliverablePart(sample) : "binary";
   const textComparable = isTextComparableKind(kind);
   const prose = isProsePath(sample?.path);
   const [sideBySide, setSideBySide] = useState(false);
-  const [showWhole, setShowWhole] = useState(preferWholeCompare);
-  const [expandedKey, setExpandedKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    setShowWhole(preferWholeCompare);
-    setExpandedKey(null);
-  }, [preferWholeCompare, fromVersion, toVersion, fromPart?.label, toPart?.label]);
+  const showWhole = compareWhole ?? preferWholeCompare;
 
   const hasFocus = focusComparisons.length > 0;
   const hasWhole = !!(fromPart || toPart);
@@ -675,7 +707,7 @@ export function DeliverablePartCompare({
             data-stage-toggle=""
             data-compare-whole=""
             aria-pressed={showWhole}
-            onClick={() => setShowWhole(prev => !prev)}
+            onClick={() => onCompareWholeChange?.(!showWhole)}
             className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-(--inbox-sp-2) text-xs whitespace-nowrap"
           >
             <span>{t("deliverable.compareWhole")}</span>
@@ -712,15 +744,11 @@ export function DeliverablePartCompare({
                   ["from", fromVersion, fc.fromPart, fc.crop],
                   ["to", toVersion, fc.toPart, null],
                 ] as const).map(([side, ver, part, crop]) => {
-                  const key = `${fc.label}:${side}`;
-                  const isSideExpanded = expandedKey === key;
+                  const slideKey = `focus:${fc.label}:${side}`;
                   return (
                     <div
                       key={side}
-                      className={cn(
-                        "flex min-w-0 flex-col gap-(--inbox-sp-1)",
-                        isSideExpanded && "col-span-full",
-                      )}
+                      className="flex min-w-0 flex-col gap-(--inbox-sp-1)"
                     >
                       <div className="flex items-center justify-between gap-(--inbox-sp-2)">
                         <span className={cn("text-micro font-medium tabular-nums", side === "to" ? "text-ink" : "text-muted")}>
@@ -732,11 +760,11 @@ export function DeliverablePartCompare({
                         version={ver}
                         part={part}
                         full
-                        title={title ? `${title} · ${fc.label}` : fc.label}
+                        title={focusComparisons.length > 1 ? (title ? `${title} · ${fc.label}` : fc.label) : title}
                         onFollow={onFollow}
                         imageCrop={crop}
-                        imageExpanded={isSideExpanded}
-                        onImageExpandedChange={next => setExpandedKey(next ? key : null)}
+                        onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+                        mediaTriggerProps={triggerPropsFor?.(slideKey)}
                       />
                     </div>
                   );
@@ -755,7 +783,7 @@ export function DeliverablePartCompare({
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],
           ] as const).map(([side, ver, part]) => {
-            const isSideExpanded = expandedKey === side;
+            const slideKey = `compare:${side}:${part?.label ?? ""}`;
             return (
               <div
                 key={side}
@@ -763,7 +791,6 @@ export function DeliverablePartCompare({
                   "flex min-w-0 flex-col gap-(--inbox-sp-1)",
                   // A picture has its own frame; a second box around it only takes width from it.
                   kind !== "image" && "rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
-                  isSideExpanded && "col-span-full",
                 )}
               >
                 <div className="flex items-center justify-between gap-(--inbox-sp-2)">
@@ -782,8 +809,8 @@ export function DeliverablePartCompare({
                     title={title}
                     onFollow={onFollow}
                     imageAnnotations={side === "to" ? toImageAnnotations : fromImageAnnotations}
-                    imageExpanded={isSideExpanded}
-                    onImageExpandedChange={next => setExpandedKey(next ? side : null)}
+                    onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+                    mediaTriggerProps={triggerPropsFor?.(slideKey)}
                     proseLines={!!(fromTextHighlight || toTextHighlight)}
                     textHighlight={side === "to" ? toTextHighlight : fromTextHighlight}
                   />

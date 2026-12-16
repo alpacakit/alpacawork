@@ -4,9 +4,18 @@ import { defineLazySurface } from "@/lib/lazy-surface";
 import { useViewStore } from "@/state/view-store";
 import { closeLocalStep, currentLocalStep, openLocalStep, subscribeLocalStep } from "@/lib/history";
 import { closeImage } from "@/state/history-step";
+import type { MediaAnnotation } from "./AnnotatedMedia";
 
 /** `id` is what the URL's `image` names the slide by; `src` is a managed file's address (a Task's or the coordinator's). */
-export type SliderImage = { id: string; path: string; alt: string; src: string; showable?: boolean; source?: string };
+export type SliderImage = {
+  id: string;
+  path: string;
+  alt: string;
+  src: string;
+  showable?: boolean;
+  source?: string;
+  annotations?: readonly MediaAnnotation[];
+};
 
 const imageSliderSurface = defineLazySurface(
   () => import("./ImageSliderDialog"),

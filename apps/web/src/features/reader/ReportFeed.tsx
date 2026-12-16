@@ -1,18 +1,20 @@
 import { ReaderCardFrame } from "./ReaderCardFrame";
 import { DayHead, HISTORY_INSET as INSET } from "./DayHead";
 import { wholeLinesHeight } from "@/lib/use-line-clip";
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
 import { readQuery } from '@/data/read-model';
 import { holdHistory, type HistoryReader } from '@/data/history-window';
 import { historyCursor } from '@alpacawork/contract';
+import { deliverableReference } from '@alpacawork/contract/report-media';
 import { taskStatement } from '@alpacawork/contract/coordinator';
 import { answerBodyFiles } from "@/features/coordinator/MessageFiles";
-import { markdownMedia, markdownMediumId } from "@/domain/markdown";
+import { markdownMedia, markdownMediumId, parseDeliverableMediumId } from "@/domain/markdown";
+import { decideOf } from "@/domain/questions";
 import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { useHandOver } from "./hand-over";
 import { useRestoringReading } from "./reading-restoration";
@@ -66,6 +68,14 @@ import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
+import { ensureDeliverableSlidesLoaded, resolveCachedDeliverableSlides, type ParsedDeliverableRef } from "./deliverable-data";
+import {
+  DeliverableOverrideStore,
+  DeliverableOverrideStoreContext,
+  questionChoiceKey,
+  questionNoteKey,
+  reportNoteKey,
+} from "./markdown-gallery";
 import { splitAutomationInputNote } from "@alpacawork/contract/automation";
 import { HandedInput } from "@/features/automations/RunInput";
 import { fenceLabel } from "./embeds";
@@ -125,14 +135,33 @@ const FIRST_SCREEN_PLACES = 18;
 /** Remaining off-screen rail places mount in frame-budget chunks so opening a long History never blocks one frame. */
 const CHUNK_PLACES = 16;
 
-function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetail["files"], t: TFunction): GalleryImage[] {
+type HistoryGalleryEntry =
+  | { kind: "slide"; image: GalleryImage }
+  | { kind: "deliverable"; rowKey: string; reportKey: string; occurrence: number; caption?: string; ref: ParsedDeliverableRef };
+
+/**
+ * Walks every Markdown body rendered in History (note, report body, and user-question choices/notes) in reading order.
+ * Parses Markdown once into a reusable plan so deliverable query cache updates never re-parse History text.
+ */
+function buildHistoryGalleryPlan(
+  reports: ReportEvent[],
+  taskId: string,
+  files: TaskDetail["files"],
+  questions: TaskDetail["questions"],
+  t: TFunction<"reader">,
+): HistoryGalleryEntry[] {
   const galleryFiles = new Map<string, TaskDetail["files"][number]>();
   for (const file of files) if (isMedia(file.name) && !galleryFiles.has(file.name)) galleryFiles.set(file.name, file);
-  const images: GalleryImage[] = [];
-  const append = (each: ReportEvent, key: string, description: ReportEvent["description"]) => {
-    if (!description) return;
+  const entries: HistoryGalleryEntry[] = [];
+
+  const visitBody = (
+    each: ReportEvent,
+    key: string,
+    description: string,
+    { allowAttachments, allowAnswerFiles }: { allowAttachments: boolean; allowAnswerFiles: boolean },
+  ) => {
     // Attachments follow the Markdown words in the open row and have their own occurrences after the embeds.
-    const sent = isInstruction(each) && !key.endsWith(":note") ? splitAttachments(description, taskFileUrl(each.taskId, "")) : null;
+    const sent = allowAttachments && isInstruction(each) ? splitAttachments(description, taskFileUrl(each.taskId, "")) : null;
     const media = [...markdownMedia(sent?.words ?? description)];
     if (sent) {
       let occurrence = media.filter(item => item.kind === "file").length;
@@ -140,18 +169,28 @@ function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetai
         media.push({ kind: "file", occurrence: occurrence++, path: file.path, alt: file.name });
     }
     // A coordinator answer's kept copies stand for the local files it links to, as its body draws them.
-    const published = !key.endsWith(":note") && each.answerFiles
+    const published = allowAnswerFiles && each.answerFiles
       ? answerBodyFiles({ id: each.answerFiles.requestId, answerFiles: each.answerFiles.files }) : undefined;
     for (const medium of media) {
-      const id = markdownMediumId(key, medium);
       if ("source" in medium) {
-        images.push({ id, reportKey: key, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
+        entries.push({
+          kind: "slide",
+          image: { id: markdownMediumId(key, medium), reportKey: key, rowKey: each.key, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) },
+        });
         continue;
       }
       const { path, alt } = medium;
+      if (medium.kind === "file") {
+        const ref = deliverableReference(path);
+        if (ref) {
+          entries.push({ kind: "deliverable", rowKey: each.key, reportKey: key, occurrence: medium.occurrence, caption: alt, ref });
+          continue;
+        }
+      }
+      const id = markdownMediumId(key, medium);
       const copy = published?.find(file => file.path === path);
       if (copy) {
-        if (copy.src && isMedia(copy.name)) images.push({ id, reportKey: key, path, alt, src: copy.src });
+        if (copy.src && isMedia(copy.name)) entries.push({ kind: "slide", image: { id, reportKey: key, rowKey: each.key, path, alt, src: copy.src } });
         continue;
       }
       const embed = reportEmbed(path);
@@ -160,14 +199,77 @@ function historyGallery(reports: ReportEvent[], taskId: string, files: TaskDetai
       const sourceId = each.sourceTaskId ?? taskId;
       const file = sourceId === taskId ? galleryFiles.get(safe) : undefined;
       if (sourceId === taskId && !file) continue;
-      images.push({ id, reportKey: key, path: safe, alt, src: taskFileUrl(sourceId, safe, file?.revision) });
+      entries.push({ kind: "slide", image: { id, reportKey: key, rowKey: each.key, path: safe, alt, src: taskFileUrl(sourceId, safe, file?.revision) } });
     }
   };
+
   for (const each of reports) {
-    if (each.note?.description) append(each, `${each.key}:note`, each.note.description);
-    append(each, each.key, each.description);
+    if (each.note?.description) visitBody(each, reportNoteKey(each.key), each.note.description, { allowAttachments: false, allowAnswerFiles: false });
+    if (each.description) visitBody(each, each.key, each.description, { allowAttachments: true, allowAnswerFiles: true });
+    if (!each.note?.description) {
+      const asked = each.question
+        ? questions.find(q => q.id === each.question && q.destination.kind === "user")
+        : each.kind === "question" && each.askedTo === "user"
+          ? questions.find(q => q.id === each.id && q.destination.kind === "user" && q.state !== "open")
+          : undefined;
+      if (asked) {
+        for (const q of decideOf(asked.decide)) {
+          for (const choice of q.choices) {
+            if (choice.text) visitBody(each, questionChoiceKey(each.key, q.n, choice.answer), choice.text, { allowAttachments: false, allowAnswerFiles: false });
+          }
+          if (q.note) visitBody(each, questionNoteKey(each.key, q.n), q.note, { allowAttachments: false, allowAnswerFiles: false });
+        }
+      }
+    }
+  }
+  return entries;
+}
+
+function materializeHistoryGallery(
+  plan: readonly HistoryGalleryEntry[],
+  root: string,
+  queryClient: QueryClient,
+  overrides: DeliverableOverrideStore,
+  t: TFunction<"reader">,
+): GalleryImage[] {
+  const images: GalleryImage[] = [];
+  for (const entry of plan) {
+    if (entry.kind === "slide") {
+      images.push(entry.image);
+      continue;
+    }
+    const slides = resolveCachedDeliverableSlides(entry.ref, {
+      key: entry.reportKey,
+      occurrence: entry.occurrence,
+      caption: entry.caption,
+      root,
+      queryClient,
+      override: overrides.get(`${entry.reportKey}:${entry.occurrence}`),
+      t,
+    });
+    for (const slide of slides) images.push({ ...slide, reportKey: entry.reportKey, rowKey: entry.rowKey });
   }
   return images;
+}
+
+/** Re-renders the open URL slider when cached deliverable queries or inline mode overrides change. */
+function useDeliverableGalleryRefresh(
+  active: boolean,
+  queryClient: QueryClient,
+  overrides: DeliverableOverrideStore,
+): void {
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!active) return;
+    const stopCache = queryClient.getQueryCache().subscribe(event => {
+      if (event.query.queryKey[0] === "deliverables") refresh();
+    });
+    const stopOverrides = overrides.subscribe(refresh);
+    return () => {
+      stopCache();
+      stopOverrides();
+    };
+  }, [active, queryClient, overrides]);
 }
 
 /**
@@ -222,6 +324,8 @@ type FeedBodyProps = FeedProps & {
 };
 const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, checklistBar = true, ownsUrl = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
   const { t } = useTranslation("reader");
+  const root = useWorkspaceInfo(info => info.root);
+  const queryClient = useQueryClient();
   const words = useFeedWordSet();
   const boundaries = useMemo(() => turnBoundaries(pages, !!history.hasNextPage), [pages, history.hasNextPage]);
   const turnNumbers = useMemo(() => new Map(boundaries.map(turn => [turn.key, turn.number])), [boundaries]);
@@ -229,6 +333,8 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const seenTurnJump = useRef(0);
   const picked = useHistoryEvent(state => state.picked?.taskId === task.id ? state.picked.key : null);
   const imageId = useViewStore(state => state.image);
+  const [deliverableOverrides] = useState(() => new DeliverableOverrideStore());
+  useDeliverableGalleryRefresh(!!imageId, queryClient, deliverableOverrides);
   // Every row opens and closes on its own, a report's card as any other: pressed or named rows, each until pressed again.
   // They are kept in the step with where the reader stands (reader-position's rows), so the step shown again
   // (Back, Forward, a reload) lays them out as they were read. Unpressed, the newest report stands open, or what stands
@@ -403,11 +509,15 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const catchingUp = pages !== heldPages || partial;
   const today = useToday();
   const shown = useMemo(() => rows.map(row => row.report), [rows]);
-  // Build the History-wide gallery only when a trigger or URL needs it.
-  const readGallery = useMemo(() => {
-    let images: GalleryImage[] | undefined;
-    return () => images ??= historyGallery(reports, task.id, task.files, t);
-  }, [reports, task.id, task.files, t]);
+  // Parse History Markdown media once per report/file/question change; materialize cached deliverable slides on demand.
+  const historyGalleryPlan = useMemo(
+    () => buildHistoryGalleryPlan(reports, task.id, task.files, task.questions, t),
+    [reports, task.id, task.files, task.questions, t],
+  );
+  const readGallery = useCallback(
+    () => materializeHistoryGallery(historyGalleryPlan, root, queryClient, deliverableOverrides, t),
+    [historyGalleryPlan, root, queryClient, deliverableOverrides, t],
+  );
   const committedGallery = useRef(readGallery);
   useLayoutEffect(() => { committedGallery.current = readGallery; }, [readGallery]);
   const gallery = useCallback(() => committedGallery.current(), []);
@@ -427,7 +537,8 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     const area = feedList.current?.closest<HTMLElement>('[data-reader-content]');
     // Read ahead of its end, a History no longer than that keeps what it read: cut, its end would ask for it again.
     if (area && (area.scrollTop > 0 || area.scrollHeight <= area.clientHeight + AHEAD)) return { kind: 'all' };
-    const kept = new Set([picked, event, activeImage?.reportKey].filter((key): key is string => !!key));
+    const activeRowKey = activeImage?.rowKey ?? activeImage?.reportKey;
+    const kept = new Set([picked, event, activeRowKey].filter((key): key is string => !!key));
     const feed = feedList.current;
     const viewport = area?.getBoundingClientRect();
     if (feed && viewport && viewport.height > 0) {
@@ -456,9 +567,24 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   useEffect(() => {
     // Only the surface the URL shows decides that an image it does not hold is gone.
     if (!ownsUrl || !imageId || activeImage) return;
+    const parsed = parseDeliverableMediumId(imageId);
+    if (parsed) {
+      const match = historyGalleryPlan.find(
+        (entry): entry is Extract<HistoryGalleryEntry, { kind: "deliverable" }> =>
+          entry.kind === "deliverable" && entry.reportKey === parsed.key && entry.occurrence === parsed.occurrence,
+      );
+      if (match) {
+        const waiting = ensureDeliverableSlidesLoaded(match.ref, {
+          root,
+          queryClient,
+          override: deliverableOverrides.get(`${parsed.key}:${parsed.occurrence}`),
+        });
+        if (waiting) return;
+      }
+    }
     if (historySearch === "older") void history.fetchNextPage();
     else if (historySearch === "end") useViewStore.getState().setImage(null);
-  }, [ownsUrl, imageId, activeImage, historySearch, history.fetchNextPage]);
+  }, [ownsUrl, imageId, activeImage, activeGallery, historyGalleryPlan, root, queryClient, deliverableOverrides, historySearch, history.fetchNextPage]);
   const passedOn = useMemo(() => new Set(everyTurn.flatMap(turn => [...turn.passed.values()].flat().map(row => row.key))), [everyTurn]);
   const firstReport = shown.find(isCard);
   // Until a report comes, the newest thing you or the Coordinator wrote stands open in its place: an instruction or an
@@ -663,7 +789,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
-      <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
+      <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
       <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
@@ -676,7 +802,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
         turnNumbers={turnNumbers} gallery={gallery} onFollow={onFollow} onToggle={toggle} onSlip={toggleSlip} />}
 </ol>
       {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
-</FeedHoldKeys.Provider></FeedChosenContext.Provider></FeedTask.Provider></FeedAgentNames></TaskChecklist></Today.Provider></FeedWords.Provider>
+</FeedHoldKeys.Provider></FeedChosenContext.Provider></DeliverableOverrideStoreContext.Provider></FeedTask.Provider></FeedAgentNames></TaskChecklist></Today.Provider></FeedWords.Provider>
     <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder}
       shape={history.isPending && !everyTurn.length ? "reports" : "reportLines"}
       waitFrom={history.isPending ? waitFrom : undefined} />
@@ -1245,11 +1371,11 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
       {report.note?.description
-        ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={`${report.key}:note`} />
+        ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={reportNoteKey(report.key)} />
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
-          {asks && <>{checks ? <QuestionTurnChecks checks={checks} onSelectItem={openCheck} /> : checksHeld ? <HeldCheckFold /> : null}<FeedWaitingActions question={asks} onFollow={onFollow} /></>}
-          {frozen && open && <ClosedQuestion task={task} asked={frozen} answer={row.answer} onFollow={onFollow} />}
+          {asks && <>{checks ? <QuestionTurnChecks checks={checks} onSelectItem={openCheck} /> : checksHeld ? <HeldCheckFold /> : null}<FeedWaitingActions question={asks} gallery={gallery} galleryReportKey={report.key} onFollow={onFollow} /></>}
+          {frozen && open && <ClosedQuestion task={task} asked={frozen} answer={row.answer} gallery={gallery} galleryReportKey={report.key} onFollow={onFollow} />}
         </RecordBody>}
       {!asks && (doneChecks ?? pastHeld)}
       {/* Where it leads (another Task it names) or that it was taken in: a line of its own under what it says. */}
