@@ -285,7 +285,7 @@
     "consecutive_failures": "已连续失败 3 次。",
     "program_contract_changed": "由于 alpacawork 更新，此版本已无法运行。",
     "withDetail": "{{reason}}{{detail}}",
-    "builtinAiUnavailable": "从指示中提取规则需要 Claude。"
+    "builtinAiUnavailable": "从指示中提取规则需要已启用的 AI。"
   },
   "review": {
     "close": "收起",
@@ -540,7 +540,7 @@
     "notice": "已添加内置自动化“从重复指示中提议规则”。它会统计指示中反复出现的规则，同一规则达到 3 次时提议添加到项目准则或检查清单。",
     "dismiss": "关闭",
     "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
-    "installClaude": "配置 Claude 后，再开启此自动化。",
+    "configureAi": "在 AI 设置中启用智能体后，再开启此自动化。",
     "instructionLessonsAbout": "内置自动化，用于发现指示中反复出现的规则，并提议将其添加到项目准则或检查清单。"
   },
   "home": {

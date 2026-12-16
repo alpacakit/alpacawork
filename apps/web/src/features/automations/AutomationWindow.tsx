@@ -152,7 +152,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
       {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
-          className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.installClaude")}
+          className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}
           action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}

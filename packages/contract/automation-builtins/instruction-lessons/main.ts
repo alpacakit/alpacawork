@@ -6,10 +6,6 @@ export const config = {
   on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
   // Count instructions even while an earlier proposal task is still active or failed.
   limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
-  uses: { ai: {
-    reader: { agent: 'claude', model: 'haiku', effort: 'low' },
-    worker: { agent: 'claude', model: 'opus', effort: 'medium' },
-  } },
 } satisfies Config;
 
 /** @triggerDescription */
@@ -46,7 +42,6 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
   // 2. Ask the AI to answer only; the program owns memory writes.
   const { reply } = await aw.agent.run({
-    ai: 'reader',
     prompt: words.prompt,
     data: {
       instruction: event.description,
@@ -95,7 +90,6 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
     title: words.title,
     instruction: words.instruction,
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
-    ai: 'worker',
     awaitReview: true,
   });
 

@@ -296,7 +296,7 @@
     "consecutive_failures": "Failed 3 times in a row.",
     "program_contract_changed": "This version can no longer run after an alpacawork update.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "Extracting rules from instructions requires Claude."
+    "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
   "review": {
     "close": "Close",
@@ -563,7 +563,7 @@
     "notice": "Added the built-in automation “Propose rules from repeated instructions”. It counts recurring rules in instructions and proposes adding any that reach 3 occurrences to the project policy or checklist.",
     "dismiss": "Dismiss",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
-    "installClaude": "Set up Claude, then turn on this automation.",
+    "configureAi": "Enable an agent in AI settings, then turn on this automation.",
     "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
   },
   "home": {

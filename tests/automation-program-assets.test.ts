@@ -49,8 +49,11 @@ test('the distributed examples and built-in program pass the save checks', t => 
         event: 'task.message',
         where: { by: 'human', type: 'instruction' },
       });
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.reader, { agent: 'claude', model: 'haiku', effort: 'low' });
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'medium' });
+      assert.equal(preparedBuiltin.config.uses?.ai, undefined);
+      assert.deepEqual(preparedBuiltin.aiUses, {
+        named: {},
+        default: ['run.agent.run'],
+      });
       const dir = join(root, locale);
       mkdirSync(dir);
       for (const { path, source } of files) writeFileSync(join(dir, path), source);
@@ -125,11 +128,9 @@ test('the distributed examples and built-in program pass the save checks', t => 
     getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
   }));
 
-  const withDefaults = instructionLessons('en').files
-    .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
   assert.deepEqual(
-    prepareAutomationVersion(root, withDefaults, new Date('2026-12-13T00:00:00Z'), false).aiUses,
-    { named: { reader: ['run.agent.run'], worker: ['tasks.createAndRequest'] }, default: [] },
+    prepareAutomationVersion(root, instructionLessons('en').files, new Date('2026-12-13T00:00:00Z'), false).aiUses,
+    { named: {}, default: ['run.agent.run'] },
   );
 });
 
