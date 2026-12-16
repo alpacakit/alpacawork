@@ -266,9 +266,12 @@ const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toF
 
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
-/** The one rule for the summary over a move of the reader to `place`: kept on History with no row named. */
-const keptSummary = (reader: ViewState["reader"], place: { pane: ReaderPane; event: string | null }) =>
-  reader.open && reader.summary && place.pane === "task" && !place.event;
+/**
+ * The one rule for the summary over a move of the reader to `place`: kept on History with no row named, unless the
+ * move chose a tab (an opener naming its pane).
+ */
+const keptSummary = (reader: ViewState["reader"], place: { pane: ReaderPane; event: string | null; chosen?: boolean }) =>
+  reader.open && reader.summary && place.pane === "task" && !place.event && !place.chosen;
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
   ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane, summary: false }, filePath: null });
@@ -323,8 +326,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: nextEvent,
         filePath: here ? state.filePath : null,
-        // A pane the opener names is a tab chosen.
-        reader: reader ? { ...state.reader, open: true, pane, summary: !requestedPane && keptSummary(state.reader, { pane, event: nextEvent }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
+        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader, { pane, event: nextEvent, chosen: !!requestedPane }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
