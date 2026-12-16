@@ -85,7 +85,8 @@ export type TaskWaitResult = TaskGetResult;
 export interface Tasks {
   /**
    * Creates a task directly under a project without assigning an AI or requesting work.
-   * Returns the created task ID and `preview: false`.
+   * Returns the created task ID and `preview: false` in a live or trial run; in an automation preview,
+   * returns a simulated task ID and `preview: true` without creating the task.
    * Fails with `invalid` for malformed input, `not_found` when the project does not exist or is not visible,
    * `forbidden` when the caller cannot create a task there, and `conflict` when the project's state refuses new tasks.
    */
@@ -93,7 +94,8 @@ export interface Tasks {
   /**
    * Requests work on a task, placing an owner first when none is assigned.
    * `ai` selects an AI or ordered fallback list; omit it when the task already has an owner (passing it throws `invalid`).
-   * Returns the task ID, created run ID, and `preview: false`.
+   * Returns the task ID, created run ID, and `preview: false` in a live or trial run; in an automation preview,
+   * returns the task ID, a simulated run ID, and `preview: true` without requesting work.
    * Fails with `invalid` for malformed input or AI choice, `not_found` for a missing or out-of-scope task,
    * `forbidden` when the caller cannot request work or the AI is undeclared, `conflict` when the task is held,
    * stopped, awaiting review, has an open user question, or failed with `awaitReview: true`, `limit` at a run or AI limit,
@@ -103,6 +105,8 @@ export interface Tasks {
   /**
    * Atomically creates a task directly under a project, places its owner, and requests work in one save.
    * If the request is refused, no task, owner, or request remains.
+   * Returns the created task ID, created run ID, and `preview: false` in a live or trial run; in an automation preview,
+   * returns simulated task and run IDs and `preview: true` without saving.
    * Fails with `invalid` for malformed input, `not_found` when the project does not exist or is not visible,
    * `forbidden` when the caller cannot create there, `conflict` when the project's state refuses new tasks,
    * `limit` at a run or AI limit, `temporary` when no usable AI is available, and `timeout`/`aborted`/`unknown_result`
@@ -111,14 +115,17 @@ export interface Tasks {
   createAndRequest(input: TaskCreateAndRequestInput, options?: WriteOptions): Promise<TaskCreateAndRequestResult>;
   /**
    * Stops a task along with its descendant tasks and active runs.
-   * Returns the stopped task ID and `preview: false`.
+   * Returns the stopped task ID and `preview: false` in a live or trial run; in an automation preview,
+   * returns the task ID and `preview: true` without stopping the task.
    * Fails with `invalid` for malformed input, `not_found` for a missing or out-of-scope task, `forbidden` when the caller
    * cannot stop it, `conflict` when the task is awaiting review or failed with `awaitReview: true` or is otherwise not
    * stoppable, and `unknown_result` when the stop is committed but publication is unconfirmed.
    */
   stop(input: TaskStopInput, options?: WriteOptions): Promise<TaskStopResult>;
   /**
-   * Records a comment on a task. Returns the task ID, the recorded `at` timestamp, and `preview: false`.
+   * Records a comment on a task.
+   * Returns the task ID, the recorded `at` timestamp, and `preview: false` in a live or trial run; in an automation preview,
+   * returns the task ID, the operation timestamp, and `preview: true` without saving the comment.
    * Fails with `invalid` for malformed input or a project target, `not_found` for a missing or out-of-scope task,
    * `forbidden` when the caller cannot comment there, `conflict` when the task state refuses the comment, and
    * `timeout`/`aborted`/`unknown_result` from transport outcomes.

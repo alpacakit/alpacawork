@@ -400,7 +400,7 @@ export type CoordinatorContext = {
 export type TaskCreateResult = {
   /** Created task ID. */
   taskId: string;
-  /** Always false outside automation previews. */
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
   preview: boolean;
 };
 
@@ -410,7 +410,7 @@ export type TaskRequestResult = {
   taskId: string;
   /** Created AI run ID. */
   runId: string;
-  /** Always false outside automation previews. */
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
   preview: boolean;
 };
 
@@ -420,7 +420,7 @@ export type TaskCreateAndRequestResult = {
   taskId: string;
   /** Created AI run ID. */
   runId: string;
-  /** Always false outside automation previews. */
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
   preview: boolean;
 };
 
@@ -428,7 +428,7 @@ export type TaskCreateAndRequestResult = {
 export type TaskStopResult = {
   /** Stopped task ID. */
   taskId: string;
-  /** Always false outside automation previews. */
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
   preview: boolean;
 };
 
@@ -438,7 +438,7 @@ export type TaskCommentResult = {
   taskId: string;
   /** ISO 8601 UTC timestamp when the comment was recorded. */
   at: string;
-  /** Always false outside automation previews. */
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
   preview: boolean;
 };
 
@@ -618,9 +618,9 @@ export type AutomationRunOperation = {
   target: Json | null;
   /** Any JSON value. */
   input: Json;
-  /** True when the operation replaced a task, task request, or destination configuration. */
+  /** True when this write operation was simulated during an automation preview; false when it ran in a live or trial run. */
   replaced: boolean;
-  /** Result returned by the operation, or null when none was recorded. */
+  /** Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here. */
   result: Json | null;
   /** Failure code when outcome is "failed", or null otherwise. */
   code: AutomationOperationCode | null;
@@ -661,7 +661,7 @@ export type AutomationRun = {
   activationRevision: number | null;
   /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
   event: AutomationEventReference;
-  /** Run mode: live for a real run or trial for a trial preview. */
+  /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
   mode: "live" | "trial";
   /** Current lifecycle state of this run. */
   state: AutomationRunState;
@@ -725,7 +725,7 @@ export type AutomationRunSummary = {
   activationRevision: number | null;
   /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
   event: AutomationEventReference;
-  /** Run mode: live for a real run or trial for a trial preview. */
+  /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
   mode: "live" | "trial";
   /** Current lifecycle state of this run. */
   state: AutomationRunState;
@@ -816,7 +816,7 @@ export type AutomationRunStopResult = {
     activationRevision: number | null;
     /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
     event: AutomationEventReference;
-    /** Run mode: live for a real run or trial for a trial preview. */
+    /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
     mode: "live" | "trial";
     /** Current lifecycle state of this run. */
     state: AutomationRunState;

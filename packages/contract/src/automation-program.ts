@@ -628,7 +628,7 @@ const sdkTaskId = taskIdSchema.describe('Task ID (for example, T12).');
 const sdkProjectId = project.describe('Target project ID (for example, P1).');
 const sdkRunId = runIdSchema.describe('Run ID (for example, R35192).');
 const sdkQuestionId = z.string().min(1).max(256).describe('Question ID returned in TaskDetail.question.id.');
-const sdkPreviewFalse = z.boolean().describe('Always false outside automation previews.');
+const sdkPreviewFalse = z.boolean().describe('True when the operation was simulated during an automation preview; false in live and trial runs.');
 const sdkTaskCreateInput = z.strictObject({
   projectId: sdkProjectId,
   title: taskTitleField,
@@ -1119,8 +1119,8 @@ export const automationPreviewOperationSchema = z.strictObject({
   name: name.describe('Operation name (for example, agent.run or tasks.create).'),
   target: automationJson.nullable().describe('Target recorded for the operation, or null when it has no target.'),
   input: automationJson,
-  replaced: z.boolean().describe('True when the operation replaced a task, task request, or destination configuration.'),
-  result: automationJson.nullable().describe('Result returned by the operation, or null when none was recorded.'),
+  replaced: z.boolean().describe('True when this write operation was simulated during an automation preview; false when it ran in a live or trial run.'),
+  result: automationJson.nullable().describe('Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here.'),
   code: operationRecordCode.nullable().describe('Failure code when outcome is "failed", or null otherwise.'),
   usage: operationUsage.nullable().describe('AI usage for an agent.run or coordinator.run operation, or null for other operations.'),
   outcome: z.enum(['running', 'done', 'failed']).describe('Whether the operation is still running, completed successfully, or failed.'),
@@ -1227,7 +1227,7 @@ export const automationProgramRunSchema = z.strictObject({
   digest: digestSchema.describe('Digest of the saved automation version this run executes.'),
   activationRevision: positive.nullable().describe('Activation revision that admitted this run, or null if not activated.'),
   event: automationEventReferenceSchema,
-  mode: z.enum(['live','trial']).describe('Run mode: live for a real run or trial for a trial preview.'),
+  mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
   state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
   phase: z.enum(['condition','run','stopping']).nullable()
     .describe('Active phase of a running automation (condition, run, or stopping), or null when waiting or finished.'),
