@@ -1,9 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionText, type FieldItem, type RunRecord } from '@alpacawork/contract';
 import type { automationMessages, automationMessageRoles, ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import type { TaskBaseState } from '@alpacawork/raw';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
+import { publicOrigin } from './bundle-run-scope.js';
 
 type MessageTypes = typeof automationMessages;
 type Words = { [By in keyof MessageTypes]: { by: By; type: MessageTypes[By][number]; role: (typeof automationMessageRoles)[By][number] } }[keyof MessageTypes];
@@ -89,12 +91,6 @@ function descriptionOf(entry: TaskLog, source: Record<string, unknown>): string 
   return entry.description ?? '';
 }
 
-function readOrigin(value: unknown): TaskEvent['origin'] {
-  if (typeof value !== 'string') return null;
-  const { automationId, name, runNumber } = JSON.parse(value);
-  return { automationId, name, runNumber };
-}
-
 function decodeEvent(source: Record<string, unknown>, includeWords = true): TaskEvent[] {
   const from = source.previous_state as TaskBaseState | null;
   const to = (source.state ?? null) as TaskBaseState | null;
@@ -108,7 +104,7 @@ function decodeEvent(source: Record<string, unknown>, includeWords = true): Task
   const common = { kind: 'task_event' as const, key: entry.id, sequence: Number(source.event_sequence),
     project: String(source.project), at: new Date(entry.at).toISOString(), title, description,
     userRequested: source.task_requested === 1, automated: source.task_origin != null || entry.actor.kind === 'automation',
-    origin: readOrigin(source.task_origin),
+    origin: publicOrigin(source.task_origin),
     fields: { 'task.id': String(source.external_id), 'task.title': String(source.task_title), 'task.state': to ?? from ?? String(source.task_base_state),
       'event.title': entry.title ?? '', 'event.description': description } };
   const events: TaskEvent[] = [];
@@ -140,13 +136,14 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
   const description = typeof row.run_words === 'string' ? row.run_words : '';
   const title = started && typeof row.instruction_title === 'string' ? row.instruction_title
     : (description.trim().split(/\r?\n/, 1)[0] ?? '').slice(0, 120);
+  const { modelId, effort } = launchModelAndEffort(record.launch);
   const run = { id: record.firstRunId ?? record.id, role: record.role === 'owner' ? 'owner' : 'member', agent: record.agent,
-    model: record.launch.values.model ?? null, effort: record.launch.values.effort ?? null,
+    model: modelId, effort,
     reason: to === 'failed' ? record.reason as RunEvent['run']['reason'] : null,
     startedAt: isoOrNull(record.started_at), endedAt: started ? null : isoOrNull(record.ended_at) } as const;
   return { kind: 'task_event', event: 'run_state_changed', to, run, key: String(row.id), sequence: Number(row.event_sequence),
     project: String(row.project), at: new Date(String(row.run_at)).toISOString(), title, description,
-    userRequested: row.run_requested === 1, automated: row.run_origin != null, origin: readOrigin(row.run_origin),
+    userRequested: row.run_requested === 1, automated: row.run_origin != null, origin: publicOrigin(row.run_origin),
     fields: { 'task.id': String(row.external_id), 'task.title': String(row.task_title), 'task.state': String(row.run_task_state),
       'event.title': title, 'event.description': description } };
 }

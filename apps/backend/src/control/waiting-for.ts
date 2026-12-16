@@ -5,7 +5,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import type { ControlTask } from '@alpacawork/raw';
-import { isRunEnded, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
+import { isRunEnded, isRunMoving, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { RunStore, type ReadRunSnapshot, type StoredPlacement } from '@alpacawork/runs';
 import { readAgentsSettings } from '../agents-settings.js';
@@ -100,15 +100,16 @@ export type TaskReadPoint = {
 };
 
 /**
- * Assemble one read point for `waitingFor` and owner-run reads over a single SQLite connection.
- * Reads only the related Tasks and Run snapshot once; owner-end boundary facts are evaluated lazily
+ * Run `read` against one read point for `waitingFor` and owner-run reads over a single SQLite connection.
+ * Reads only the related Tasks and Run snapshot once; owner-end boundary facts reuse the same RunStore lazily
  * only when row 12 is actually reached.
  */
-export function readWaitingForPoint(
+export function withWaitingForPoint<T>(
   root: string,
   db: DatabaseSync,
   taskIds: readonly string[],
-): TaskReadPoint {
+  read: (point: TaskReadPoint) => T,
+): T {
   const repo = new TaskRepository(root, db);
   const relatedIds = taskIds.length ? repo.relatedIds(taskIds) : [];
   const taskSnapshot = relatedIds.length
@@ -117,6 +118,7 @@ export function readWaitingForPoint(
   const tasks = taskSnapshot.tasks;
   const tasksById = new Map(tasks.map(task => [task.id, task]));
   const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
+  let closed = false;
   try {
     const snapshot = store.snapshot(undefined, relatedIds);
     if (!snapshot.records) throw snapshot.runError;
@@ -135,7 +137,7 @@ export function readWaitingForPoint(
     const byRun = new Map(records.map(run => [run.id, run]));
     for (const run of records) {
       if (!isRunEnded(run.state)) moving.add(run.task);
-      if (run.state === 'queued' || run.state === 'running') working.add(run.task);
+      if (isRunMoving(run.state)) working.add(run.task);
       if (run.role === 'owner' && run.supersededBy === undefined && !aborted.has(run.requestId)) {
         const list = ownerRunsByTask.get(run.task);
         if (list) list.push(run); else ownerRunsByTask.set(run.task, [run]);
@@ -155,6 +157,7 @@ export function readWaitingForPoint(
     };
 
     const ownerEndPendingError = (taskId: string): boolean => {
+      if (closed) throw new Error('TaskReadPoint cannot evaluate ownerEndPendingError after withWaitingForPoint exits');
       const task = tasksById.get(taskId);
       if (!task) return false;
       const head = latestOwnerRun(taskId);
@@ -162,52 +165,47 @@ export function readWaitingForPoint(
       const boundaryId = `${BOUNDARY_LOG.ended}${head.id}`;
       if (boundarySettled(logFacts(task), { id: boundaryId, at: head.ended_at })) return false;
       // Evaluate TASK_POLICY.runEnd through the single ownerRunEndBoundary helper on the same connection.
-      const runStore = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
-      try {
-        const reads = {
-          getRun: (id: RunRecord['id']) => byRun.get(id) ?? runStore.get(id),
-          getPlacement: (id: string) => byPlacement.get(id) ?? runStore.getPlacement(id),
-          getRequest: (id: string) => byRequest.get(id) ?? runStore.getRequest(id),
-          awaiting: (targetTaskId: string, runId: RunRecord['id'], endedAt: string) => {
-            const readRuns: ReturnLifecycleReadRuns = {
-              getRequests: (ids: readonly string[]) => runStore.getRequests(ids),
-              decidingMany: (ids: readonly RunRecord['id'][]) => {
-                const found = new Map<RunRecord['id'], RunRecord>();
-                const missing: RunRecord['id'][] = [];
-                for (const id of ids) {
-                  const cached = byRun.get(id);
-                  if (cached) found.set(id, cached);
-                  else missing.push(id);
-                }
-                if (missing.length) {
-                  for (const [id, run] of runStore.getMany(missing)) found.set(id, run);
-                }
-                return found;
-              },
-              responsiblePlacements: (_proj?: string, ids?: readonly string[]) => (
-                ids
-                  ? ids.flatMap(id => {
-                    const placement = responsibleByTask.get(id);
-                    return placement ? [placement] : [];
-                  })
-                  : [...responsibleByTask.values()]
-              ),
-            };
-            const lifecycle = new ReturnLifecycleRead(db, readRuns, tasks, projectOf(targetTaskId), undefined, root);
-            return lifecycle.awaiting(targetTaskId, runId, endedAt);
-          },
-        };
-        const facts = ownerRunEndBoundary(reads, task, {
-          id: head.id,
-          placementId: head.placementId,
-          state: head.state,
-          started_at: head.started_at,
-          ended_at: head.ended_at,
-        });
-        return evaluate(TASK_POLICY.runEnd, facts).baseState === 'error';
-      } finally {
-        runStore.close();
-      }
+      const reads = {
+        getRun: (id: RunRecord['id']) => byRun.get(id) ?? store.get(id),
+        getPlacement: (id: string) => byPlacement.get(id) ?? store.getPlacement(id),
+        getRequest: (id: string) => byRequest.get(id) ?? store.getRequest(id),
+        awaiting: (targetTaskId: string, runId: RunRecord['id'], endedAt: string) => {
+          const readRuns: ReturnLifecycleReadRuns = {
+            getRequests: (ids: readonly string[]) => store.getRequests(ids),
+            decidingMany: (ids: readonly RunRecord['id'][]) => {
+              const found = new Map<RunRecord['id'], RunRecord>();
+              const missing: RunRecord['id'][] = [];
+              for (const id of ids) {
+                const cached = byRun.get(id);
+                if (cached) found.set(id, cached);
+                else missing.push(id);
+              }
+              if (missing.length) {
+                for (const [id, run] of store.getMany(missing)) found.set(id, run);
+              }
+              return found;
+            },
+            responsiblePlacements: (_proj?: string, ids?: readonly string[]) => (
+              ids
+                ? ids.flatMap(id => {
+                  const placement = responsibleByTask.get(id);
+                  return placement ? [placement] : [];
+                })
+                : [...responsibleByTask.values()]
+            ),
+          };
+          const lifecycle = new ReturnLifecycleRead(db, readRuns, tasks, projectOf(targetTaskId), undefined, root);
+          return lifecycle.awaiting(targetTaskId, runId, endedAt);
+        },
+      };
+      const facts = ownerRunEndBoundary(reads, task, {
+        id: head.id,
+        placementId: head.placementId,
+        state: head.state,
+        started_at: head.started_at,
+        ended_at: head.ended_at,
+      });
+      return evaluate(TASK_POLICY.runEnd, facts).baseState === 'error';
     };
 
     const source: WaitingForSource = {
@@ -221,8 +219,9 @@ export function readWaitingForPoint(
       ownerEndPendingError,
       latestOwnerRun,
     };
-    return { source, snapshot, tasksById, responsibleByTask };
+    return read({ source, snapshot, tasksById, responsibleByTask });
   } finally {
+    closed = true;
     store.close();
   }
 }

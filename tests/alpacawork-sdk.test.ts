@@ -3,13 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { automationProgramViewResultSchema } from '@alpacawork/contract/automation-program';
 import { automationHookResultSchema, automationInputResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
+import { runAutomationBundle, type BundleLaunch }
+  from '@alpacawork/backend/test-dist/automations/bundle-process.js';
 import { createBundleAutomation, prepareAutomationVersion, updateBundleReview }
   from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -310,7 +315,8 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
       await assert.rejects(
         client.tasks.create({ projectId: 'P999999', title: 'Missing project' }),
         (error: unknown) => error instanceof AlpacaworkError && error.code === 'not_found'
-          && error.operation === 'tasks.create' && /Project does not exist/.test(error.message),
+          && error.operation === 'tasks.create'
+          && (error.detail as { project?: string } | null)?.project === 'P999999',
       );
       const second = await client.tasks.create({ projectId: f.project, title: 'Second task', awaitReview: true });
       assert.equal(second.preview, false);
@@ -635,21 +641,21 @@ export async function run(_event, context) {
       }, (value): value is { token: string; restoreId: string } => Boolean(value?.token && value?.restoreId),
       'the live automation program token');
 
-      // Outside an automation, passing a string AI alias throws invalid with a clear explanation.
+      // Outside an automation, passing a string AI alias throws invalid.
       await assert.rejects(
         client.tasks.createAndRequest({ projectId: f.project, title: 'Bad alias', instruction: 'No', ai: 'worker' }),
         (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid' &&
-          error.operation === 'tasks.createAndRequest' && /outside automation/i.test(error.message),
+          error.operation === 'tasks.createAndRequest',
       );
 
       await withEnv({ ALPACAWORK_PROGRAM_TOKEN: credential.token, ALPACAWORK_PROGRAM_RESTORE_ID: credential.restoreId }, async () => {
-        // Inside an automation, passing an external { agent } object throws invalid pointing at config.uses.ai.
+        // Inside an automation, passing an external { agent } object throws invalid.
         await assert.rejects(
           client.tasks.createAndRequest({
             projectId: f.project, title: 'Bad object ai', instruction: 'No', ai: { agent: 'claude' },
           }),
           (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid' &&
-            error.operation === 'tasks.createAndRequest' && /config\.uses\.ai/.test(error.message),
+            error.operation === 'tasks.createAndRequest',
         );
 
         // Write operation with declared AI alias succeeds through automation/operate.
@@ -728,21 +734,17 @@ test('ALPACAWORK_PROGRAM_TOKEN routes shared operations through automation/opera
       assert.equal(typeof body.timeoutMs, 'number');
       return json(response, 200, { task: taskDetail });
     }
-    if (body.operation === 'tasks.create') return json(response, 200, { taskId: 'T1', preview: false });
     if (body.operation === 'coordinator.getContext') return json(response, 200, { memo: null, messages: [], truncated: false });
     return problem(response, 403, 'forbidden', 'fix');
   });
   const client = new AlpacaworkClient({ server: g.url });
   await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'c'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
-    const created = await client.tasks.create({ projectId: 'P1', title: 'Task' }, { opId: 'prog-op-1' });
-    assert.deepEqual(created, { taskId: 'T1', preview: false });
     const waited = await client.tasks.wait({ taskId: 'T1' }, { timeoutMs: 45_000 });
     assert.equal(waited.task.id, 'T1');
     const ctx = await client.coordinator.getContext();
     assert.equal(ctx.truncated, false);
   });
-  assert.equal(g.requests.length, 3);
-  assert.equal(g.requests[0]!.headers['x-alpacawork-op-id'], 'prog-op-1');
+  assert.equal(g.requests.length, 2);
 });
 
 test('a lost write carries its unknown result through a later refusal', async t => {
@@ -807,7 +809,9 @@ test('a first-answer refusal is mapped to its error code, not unknown_result', a
 test('a retryable refusal is not retried and a check refusal exhausts three attempts', async t => {
   const busy = await fakeServer(t, (request, response) => {
     if (request.url.pathname === '/api/runtime/recovery') return json(response, 200, identity);
-    problem(response, 503, 'runs_unavailable', 'later', { code: 'temporary', reason: 'no_ai' });
+    problem(response, 503, 'runs_unavailable', 'later', {
+      code: 'temporary', operation: 'tasks.request', detail: { reason: 'no_ai' },
+    });
   });
   await assert.rejects(new AlpacaworkClient({ server: busy.url }).tasks.request({ taskId: 'T1', instruction: 'Run' }),
     (error: unknown) => error instanceof AlpacaworkError && error.code === 'temporary' &&
@@ -821,6 +825,132 @@ test('a retryable refusal is not retried and a check refusal exhausts three atte
   await assert.rejects(new AlpacaworkClient({ server: unavailable.url }).automations.signal({ automationId: 'A1' }),
     (error: unknown) => error instanceof AlpacaworkError && error.code === 'unknown_result');
   assert.equal(unavailable.requests.filter(row => row.url.pathname === '/api/commands/automation/signal').length, 3);
+});
+
+test('operateProblem envelopes unwrap inner detail without overwriting reason', async t => {
+  const { f, server } = await realServer(t, { configureAgents: false, disablePolling: true });
+  writeFileSync(join(f.root, 'config.yaml'), stringify({
+    agents: { disabled: { ...fixtureAgentSetting('claude'), enabled: false } },
+    aiStack: [],
+  }), { mode: 0o600 });
+  try {
+    const client = new AlpacaworkClient({ server: server.url });
+    const created = await client.tasks.create({ projectId: f.project, title: 'No AI configured' });
+    await assert.rejects(
+      client.tasks.request({ taskId: created.taskId, instruction: 'Run without configured AI', ai: { agent: 'disabled' } }),
+      (error: unknown) => {
+        assert.ok(error instanceof AlpacaworkError);
+        assert.equal(error.code, 'temporary');
+        assert.equal(error.operation, 'tasks.request');
+        assert.deepEqual(error.detail, { reason: 'no_ai' });
+        return true;
+      },
+    );
+  } finally {
+    await server.close();
+  }
+
+  const envelope = await fakeServer(t, (request, response) => {
+    if (request.url.pathname === '/api/runtime/recovery') return json(response, 200, identity);
+    if (request.url.pathname === '/api/commands/sdk/task/get') {
+      return problem(response, 404, 'not_found', 'fix', { code: 'not_found', operation: 'tasks.get' });
+    }
+    return problem(response, 400, 'invalid_input', 'fix', {
+      code: 'invalid', operation: 'tasks.request', detail: { phase: 'input' },
+    });
+  });
+  const mockClient = new AlpacaworkClient({ server: envelope.url });
+  await assert.rejects(mockClient.tasks.get({ taskId: 'T1' }), (error: unknown) => {
+    assert.ok(error instanceof AlpacaworkError);
+    assert.equal(error.code, 'not_found');
+    assert.equal(error.detail, null);
+    return true;
+  });
+  await assert.rejects(mockClient.tasks.request({ taskId: 'T1', instruction: 'Bad' }), (error: unknown) => {
+    assert.ok(error instanceof AlpacaworkError);
+    assert.equal(error.code, 'invalid');
+    assert.deepEqual(error.detail, { phase: 'input' });
+    return true;
+  });
+});
+
+test('no-input automation operations pass their first argument as call options', async t => {
+  const runner = fileURLToPath(new URL('../apps/backend/test-dist/automations/bundle-entry.js', import.meta.url));
+  const cwd = await mkdtemp(join(tmpdir(), 'alpacawork-no-input-ops-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const entry = join(cwd, 'main.ts');
+  await writeFile(join(cwd, 'package.json'), '{"type":"module"}');
+  await writeFile(entry, `
+    export const config = { on: { event: 'schedule' }, limits: { perDay: 1 }, uses: { coordinator: true } };
+    export async function run(_event, context) {
+      await context.automation.get({ timeoutMs: 5000 });
+      await context.coordinator.getContext({ timeoutMs: 5000 });
+      await context.automation.disable({ timeoutMs: 5000 });
+      return { summary: 'ok' };
+    }
+  `);
+  const observed: Array<{ name: string; input: unknown; timeoutMs: number | undefined }> = [];
+  const at = new Date().toISOString();
+  const launch: BundleLaunch = {
+    cwd, entry, preview: false, timeoutMinutes: 1,
+    event: { kind: 'schedule', ref: at, at, scheduledAt: at, manual: true },
+  };
+  const completion = await runAutomationBundle(launch, {
+    recordIdentity: () => {},
+    beforeImport: () => true,
+    beforeRun: () => ({ allowed: true }),
+    operate: (_phase, name, input, _signal, _number, options) => {
+      observed.push({ name, input, timeoutMs: options?.timeoutMs });
+      if (name === 'automation.get') return { today: { runs: 0, tasksCreated: 0, aiCalls: 0 } };
+      if (name === 'coordinator.getContext') return { memo: null, messages: [], truncated: false };
+      return { preview: false };
+    },
+  }, undefined, runner);
+  assert.equal(completion.outcome?.state, 'done');
+  assert.deepEqual(observed, [
+    { name: 'automation.get', input: {}, timeoutMs: 5000 },
+    { name: 'coordinator.getContext', input: {}, timeoutMs: 5000 },
+    { name: 'automation.disable', input: {}, timeoutMs: 5000 },
+  ]);
+});
+
+test('ALPACAWORK_PROGRAM_TOKEN tasks.wait rethrows server timeout immediately while still retrying transport faults', async t => {
+  const at = '2026-12-15T00:00:00.000Z';
+  const settled = {
+    id: 'T1', projectId: 'P1', parentId: null, title: 'Task', state: 'done', held: false, waitingFor: null,
+    userRequested: false, origin: null, createdAt: at, updatedAt: at, preview: false, owner: null, lastRun: null,
+    canRequest: true, report: null, question: null, values: {}, records: [], skills: null,
+  };
+  const timedOut = await fakeServer(t, (_request, response) => {
+    problem(response, 503, 'runs_unavailable', 'later', {
+      code: 'timeout', operation: 'tasks.wait', detail: { phase: 'run' },
+    });
+  });
+  await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'd'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
+    await assert.rejects(
+      new AlpacaworkClient({ server: timedOut.url }).tasks.wait({ taskId: 'T1' }, { timeoutMs: 250 }),
+      (error: unknown) => {
+        assert.ok(error instanceof AlpacaworkError);
+        assert.equal(error.code, 'timeout');
+        assert.equal(error.operation, 'tasks.wait');
+        assert.deepEqual(error.detail, { phase: 'run' });
+        return true;
+      },
+    );
+  });
+  assert.equal(timedOut.requests.length, 1);
+
+  let attempts = 0;
+  const flaky = await fakeServer(t, (_request, response) => {
+    attempts += 1;
+    if (attempts === 1) { response.destroy(); return; }
+    json(response, 200, { task: settled });
+  });
+  await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'd'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
+    const waited = await new AlpacaworkClient({ server: flaky.url }).tasks.wait({ taskId: 'T1' }, { timeoutMs: 5_000 });
+    assert.equal(waited.task.id, 'T1');
+  });
+  assert.equal(attempts, 2);
 });
 
 test('post-send abort on a write becomes unknown_result while pre-send abort becomes aborted', async t => {

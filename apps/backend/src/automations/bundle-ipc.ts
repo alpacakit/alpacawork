@@ -170,6 +170,24 @@ export class AlpacaworkError extends Error {
     super(message);
   }
 }
+
+/** Single owner for pre-launch input validation detail (`agent.run` distinguishes input vs output validation). */
+export function inputInvalidDetail(operation: AutomationOperation): BundleJson | null {
+  return operation === 'agent.run' ? { phase: 'input' } : null;
+}
+
+export function inputInvalidError(operation: AutomationOperation, message: string): AlpacaworkError {
+  return new AlpacaworkError('invalid', operation, message, 'invalid', inputInvalidDetail(operation));
+}
+
+/** Single owner for `timeoutMs` validation shared across child (`bundle-entry.ts`) and host (`bundle-operations.ts`). */
+export function validateOperationTimeout(operation: AutomationOperation, timeoutMs: unknown): number | undefined {
+  if (timeoutMs === undefined) return undefined;
+  if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw inputInvalidError(operation, 'timeoutMs must be a positive finite number');
+  }
+  return timeoutMs;
+}
 export class FolderSnapshotConflict extends Problem {
   constructor(options?: ErrorOptions) {
     super(PROBLEM_CODE.conflict, 'The automation folder changed; run the preview again', undefined, options);

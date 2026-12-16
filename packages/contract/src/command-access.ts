@@ -28,6 +28,16 @@ export type Caller =
   | { kind: 'program'; attemptId: string; previewActor: TaskActor; stage: 'condition' | 'action'; project: string | null }
   | { kind: 'human' };
 
+export type AutomationAiCaller = Extract<Caller, { kind: 'automation_agent_run' | 'automation_coordinator_run' }>;
+export type AutomationCaller = Extract<Caller, { kind: 'program' | 'automation_agent_run' | 'automation_coordinator_run' }>;
+export type NonAutomationCaller = Exclude<Caller, AutomationCaller>;
+export function isAutomationAiCaller(caller: Caller): caller is AutomationAiCaller {
+  return caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run';
+}
+export function isAutomationCaller(caller: Caller): caller is AutomationCaller {
+  return caller.kind === 'program' || isAutomationAiCaller(caller);
+}
+
 export const automationProgramCommands = ['automation/operate'] as const;
 
 /** One Task as the table reads it. */
@@ -365,7 +375,7 @@ function seated(seat: Seat, caller: Caller, actor: TaskActor | null, action: Act
       (action.askedTo === null ? (actor !== null && speaksForUser(actor)) : responsibleRun(caller, action.askedTo));
     case 'responsible': return caller.kind === 'run' && caller.role === 'owner' && caller.responsible;
     case 'run': return caller.kind === 'run';
-    case 'automation_ai': return caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run';
+    case 'automation_ai': return isAutomationAiCaller(caller);
     case 'automation_coordinator': return caller.kind === 'automation_coordinator_run';
     case 'user': return actor !== null && speaksForUser(actor);
     case 'human': return caller.kind === 'human';
@@ -441,7 +451,7 @@ export function decide(caller: Caller, action: Action, facts: Facts): Decision |
     return { actor: recordedActor(caller, facts.quote, facts.message), readScope: caller.project };
   if (caller.kind === 'program' || action.name === 'automation.operate')
     return new Problem(PROBLEM_CODE.forbidden, 'This operation requires the current automation run credential', { action: action.name });
-  const isRunScoped = caller.kind === 'run' || caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run';
+  const isRunScoped = caller.kind === 'run' || isAutomationAiCaller(caller);
   // A Run read without its project would read every project.
   if (isRunScoped && facts.runProject === null)
     return new Problem(PROBLEM_CODE.forbidden, "A Run acts only in its own project, and the Run's project was not read", undefined,

@@ -66,7 +66,7 @@ import { readTaskListView, readTaskView } from './control/task-views.js';
 import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
 import { resolveCaller, type CallerClaim } from './control/credentials.js';
-import { authorize, commandAction, decide, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
+import { authorize, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
@@ -156,9 +156,9 @@ export function entryActFor(handler: object): Action | null | undefined {
 export const SCREEN: Action = { name: 'screen' };
 /** What a write is to authorize: its act, the Task it acts on (Target.task) and optional words to record. */
 export type WriteAct = { action: Action; task: string | null; quote?: string };
-export type WriteActs = WriteAct | readonly [WriteAct, ...WriteAct[]];
 /** Where a write's act is read: the write's connection, its caller, and the working directory a person's CLI sent. */
-type WriteReading = { root: string; db: DatabaseSync; caller: Caller; cwd: string | null };
+export type WriteReading = { root: string; db: DatabaseSync; caller: Caller; cwd: string | null };
+const SDK_WRITE_ACT: WriteAct = { action: { name: 'sdk.write' }, task: null };
 
 export function requireRoot(context: Context, intent: 'inspect' | 'existing' = 'inspect'): string {
   if (context.cli) {
@@ -274,26 +274,11 @@ function stoppableRunTask(root: string, db: DatabaseSync, runId: string): string
     return run.task;
   } finally { store.close(); }
 }
-function findAnswerTask(db: DatabaseSync, question: string, supplied?: string): string | null {
-  const row = db.prepare("SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=? AND l.kind='asked'").get(question);
-  if (!row || supplied !== undefined && row.external_id !== supplied) return null;
-  return String(row.external_id);
-}
 function answerTask(db: DatabaseSync, question: string, supplied?: string): string {
-  const task = findAnswerTask(db, question, supplied);
-  if (task === null) throw new Problem(PROBLEM_CODE.notFound, 'Question does not exist');
-  return task;
-}
-function taskRowExists(db: DatabaseSync, id: string): boolean {
-  return db.prepare('SELECT 1 FROM tasks WHERE external_id=?').get(id) !== undefined;
-}
-function sdkTaskCreateAct(input: { projectId: string; awaitReview?: boolean }, db: DatabaseSync): WriteActs {
-  return taskRowExists(db, input.projectId)
-    ? [
-      { action: { name: 'sdk.write' }, task: null },
-      { action: { name: 'task.new', kind: 'task', userRequested: input.awaitReview ?? false }, task: input.projectId },
-    ]
-    : { action: { name: 'sdk.write' }, task: null };
+  const row = db.prepare("SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=? AND l.kind='asked'").get(question);
+  if (!row || supplied !== undefined && row.external_id !== supplied)
+    throw new Problem(PROBLEM_CODE.notFound, 'Question does not exist');
+  return String(row.external_id);
 }
 /** Whether placement `placementId` of `task` is a member (a worker) rather than its responsible. */
 function isWorker(root: string, db: DatabaseSync, task: string, placementId: string): boolean {
@@ -333,7 +318,7 @@ function responsibleRevision(value: number | undefined): number {
 function schemaTask(root: string, task: string | undefined, context: Context): string | null {
   const caller = requireCaller(context);
   const named = task ?? (caller.kind === 'run' ? caller.taskId
-    : caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run' ? caller.projectId
+    : isAutomationAiCaller(caller) ? caller.projectId
     : readControl(root, db => projectAtCwd(root, db, context.cwd ?? null, 'task')));
   if (named !== null) authorizeRead(root, context, { name: 'task.read' }, named);
   return named;
@@ -387,7 +372,9 @@ export const foldersNode = defineEntryNode({ name: 'folders',
 export type JsonCommandName = Exclude<CommandName, `task/file/${string}` | 'task/attachment/put'>;
 export type ServerCommand<Input, C extends Context = Context> = {
   run: (root: string, input: Input, context: C) => unknown;
-  act?: (input: Input, reading: WriteReading) => WriteActs;
+  /** Authorized before `act` resolves database facts, so unauthorized callers are refused before target lookups. */
+  preAct?: WriteAct;
+  act?: (input: Input, reading: WriteReading) => WriteAct;
   limit?: number;
   journaled?: true;
   uploads?: (input: Input) => number;
@@ -418,7 +405,7 @@ function authorizeAnalysisSubject(root: string, context: Context, subject: Analy
 
 function checkProject(root: string, db: DatabaseSync, project: string | undefined, caller: Caller, cwd: string | null): string {
   const selected = project ?? (caller.kind === 'run' ? new TaskRepository(root, db).projectFor(caller.taskId)
-    : caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run' ? caller.projectId
+    : isAutomationAiCaller(caller) ? caller.projectId
     : projectAtCwd(root, db, cwd, 'task'));
   if (!selected) throw new Problem(PROBLEM_CODE.invalidInput, 'Select a project with --project');
   return selected;
@@ -524,28 +511,21 @@ export const checklistCommands = {
 export const taskCommands = {
   ...bundleCommands,
   'sdk/task/create': {
-    act: (input, { db }) => sdkTaskCreateAct(input, db),
+    act: () => SDK_WRITE_ACT,
     run: (root, input, context) => {
       const actor = requireActor(context);
-      try {
-        return withControlWrite(root, tx => {
-          const created = ControlTaskCommands.createTaskInTx(tx, actor, {
-            project: input.projectId,
-            title: input.title,
-            awaitReview: input.awaitReview ?? false,
-          });
-          return { taskId: created.id, preview: false };
+      return withControlWrite(root, tx => {
+        const created = ControlTaskCommands.createTaskInTx(tx, actor, {
+          project: input.projectId,
+          title: input.title,
+          awaitReview: input.awaitReview ?? false,
         });
-      } catch (error) {
-        operateProblem(error);
-      }
+        return { taskId: created.id, preview: false };
+      });
     },
   },
   'sdk/task/request': {
-    act: input => [
-      { action: { name: 'sdk.write' }, task: null },
-      { action: { name: 'task.request', worker: false }, task: input.taskId },
-    ],
+    act: () => SDK_WRITE_ACT,
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
@@ -574,7 +554,7 @@ export const taskCommands = {
     limit: LARGE_REQUEST_LIMIT,
   },
   'sdk/task/create-and-request': {
-    act: (input, { db }) => sdkTaskCreateAct(input, db),
+    act: () => SDK_WRITE_ACT,
     run: (root, input, context) => {
       const actor = requireActor(context);
       try {
@@ -602,20 +582,13 @@ export const taskCommands = {
     limit: LARGE_REQUEST_LIMIT,
   },
   'sdk/task/stop': {
-    act: input => [
-      { action: { name: 'sdk.write' }, task: null },
-      { action: { name: 'task.report', state: 'stopped' }, task: input.taskId },
-    ],
+    act: () => SDK_WRITE_ACT,
     run: (root, input, context) => {
       const actor = requireActor(context), id = operationId(context);
-      try {
-        return withControlWrite(root, tx => {
-          const stopped = stopSdkTask(tx, actor, { taskId: input.taskId, opId: id });
-          return { taskId: stopped.id, preview: false };
-        });
-      } catch (error) {
-        operateProblem(error);
-      }
+      return withControlWrite(root, tx => {
+        const stopped = stopSdkTask(tx, actor, { taskId: input.taskId, opId: id });
+        return { taskId: stopped.id, preview: false };
+      });
     },
   },
   'sdk/task/comment': {
@@ -643,14 +616,11 @@ export const taskCommands = {
     },
   },
   'sdk/task/answer': {
+    preAct: SDK_WRITE_ACT,
     act: (input, { root, db }) => {
-      const task = findAnswerTask(db, input.questionId);
-      if (task === null) return { action: { name: 'sdk.write' }, task: null };
+      const task = answerTask(db, input.questionId);
       const question = replyQuestion(task, new TaskRepository(root, db).get(task).meta.log, input.questionId);
-      return [
-        { action: { name: 'sdk.write' }, task: null },
-        taskAct('task.answer', { task }, { askedTo: question.asked.askedTo, closed: question.closing !== null }),
-      ];
+      return taskAct('task.answer', { task }, { askedTo: question.asked.askedTo, closed: question.closing !== null });
     },
     run: (root, input, context) => {
       const actor = requireActor(context), id = operationId(context);

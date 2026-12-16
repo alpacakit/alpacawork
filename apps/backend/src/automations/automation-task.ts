@@ -2,14 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AiRow, AiStackPrefix } from '@alpacawork/contract';
 import { automationInputNote } from '@alpacawork/contract/automation';
-import type { AutomationConfig, SdkAi } from '@alpacawork/contract/automation-program';
+import type { AutomationAi, AutomationConfig, SdkAi } from '@alpacawork/contract/automation-program';
 import { isTaskDirectlyCreatedByAutomation } from '@alpacawork/contract/command-access';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { evaluate, TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { Problem } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { hasOpenUserQuestion, type TaskActor, type TaskBaseState, type TaskKind, type TaskLog } from '@alpacawork/raw';
-import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
 import { readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import type { Caller } from '../control/authorize.js';
@@ -19,7 +18,9 @@ import { ControlTaskCommands } from '../control/task-commands.js';
 import { reportState } from '../control/task-reports.js';
 import { tasksIn, type ControlTx } from '../control/task-transition.js';
 import { AlpacaworkError } from './bundle-ipc.js';
-import { availableBundleAiCandidates, frozenBundleAiFromSettings, type BundleAutomation } from './bundle-store.js';
+import { availableBundleAiCandidates, frozenBundleAiFromSettings, resolveDeclaredAiAliases } from './bundle-ai-selection.js';
+import { publicOrigin } from './bundle-run-scope.js';
+import type { BundleAutomation } from './bundle-store.js';
 
 export type AutomationTaskWritePurpose = 'instruction' | 'stop';
 
@@ -56,13 +57,6 @@ export type AutomationTaskWriteEligibility =
   | { ok: true }
   | { ok: false; code: 'forbidden' }
   | { ok: false; code: 'conflict'; reason: AutomationTaskConflictReason };
-
-/** Single authoritative public projection of a Task's automation origin. */
-export function publicOrigin(value: unknown): { automationId: string; name: string; runNumber: number } | null {
-  if (typeof value !== 'string') return null;
-  const { automationId, name, runNumber } = JSON.parse(value) as AutomationOrigin;
-  return { automationId, name, runNumber };
-}
 
 /** Single authoritative check for whether an automation can request or stop a task it directly created. */
 export function automationTaskWriteConflict(
@@ -149,25 +143,23 @@ function resolveDefaultTaskAi(
   return { kind: 'default', first: { agent: first.agent, values: first.launch.values } };
 }
 
-/** Resolve AI selection for tasks.request / tasks.createAndRequest against ownership and declared aliases. */
-export function resolveAutomationTaskAi(
+function resolveTaskAi(
   root: string,
-  config: AutomationConfig,
   operation: 'tasks.request' | 'tasks.createAndRequest',
-  inputAi: string | readonly string[] | undefined,
   hasOwner: boolean,
+  hasInputAi: boolean,
+  selections: readonly AutomationAi[] | null,
+  options: {
+    unavailableMessage: string;
+    handleError: (error: unknown) => 'skip' | 'rethrow';
+  },
 ): ResolvedAutomationTaskAi {
   if (hasOwner) {
-    if (inputAi !== undefined)
+    if (hasInputAi) {
       throw new AlpacaworkError('invalid', operation, 'Omit ai when the task already has an owner');
+    }
     return { kind: 'keep' };
   }
-  const declared = config.uses?.ai;
-  const selections = inputAi === undefined ? null : (Array.isArray(inputAi) ? inputAi : [inputAi]).map(alias => {
-    if (!declared || !Object.hasOwn(declared, alias))
-      throw new AlpacaworkError('forbidden', operation, 'Use an AI declared by this automation');
-    return declared[alias]!;
-  });
   const settings = readAgentsSettings(root);
   if (settings.ok === false) throw settings.error;
   if (selections === null) return resolveDefaultTaskAi(settings.config, operation);
@@ -176,12 +168,29 @@ export function resolveAutomationTaskAi(
     try {
       rows.push({ agent: selection.agent, values: frozenBundleAiFromSettings(settings.config, selection).values });
     } catch (error) {
-      if (!isUnavailableAiFailure(error)) throw error;
+      if (options.handleError(error) === 'skip') continue;
+      throw error;
     }
   }
-  if (!rows.length)
-    throw new AlpacaworkError('temporary', operation, 'The declared AI is currently unavailable', 'ai_unavailable', { reason: 'no_ai' });
+  if (!rows.length) {
+    throw new AlpacaworkError('temporary', operation, options.unavailableMessage, 'ai_unavailable', { reason: 'no_ai' });
+  }
   return { kind: 'explicit', rows };
+}
+
+/** Resolve AI selection for tasks.request / tasks.createAndRequest against ownership and declared aliases. */
+export function resolveAutomationTaskAi(
+  root: string,
+  config: AutomationConfig,
+  operation: 'tasks.request' | 'tasks.createAndRequest',
+  inputAi: string | readonly string[] | undefined,
+  hasOwner: boolean,
+): ResolvedAutomationTaskAi {
+  const selections = hasOwner ? null : resolveDeclaredAiAliases(config, operation, inputAi);
+  return resolveTaskAi(root, operation, hasOwner, inputAi !== undefined, selections, {
+    unavailableMessage: 'The declared AI is currently unavailable',
+    handleError: error => (isUnavailableAiFailure(error) ? 'skip' : 'rethrow'),
+  });
 }
 
 /** Resolve AI selection for external SDK tasks.request / tasks.createAndRequest against configured agents. */
@@ -191,37 +200,25 @@ export function resolveExternalTaskAi(
   inputAi: SdkAi | readonly SdkAi[] | undefined,
   hasOwner: boolean,
 ): ResolvedAutomationTaskAi {
-  if (hasOwner) {
-    if (inputAi !== undefined)
-      throw new AlpacaworkError('invalid', operation, 'Omit ai when the task already has an owner');
-    return { kind: 'keep' };
-  }
-  const settings = readAgentsSettings(root);
-  if (settings.ok === false) throw settings.error;
-  if (inputAi === undefined) return resolveDefaultTaskAi(settings.config, operation);
-  const selections = Array.isArray(inputAi) ? inputAi : [inputAi];
-  const rows: AiRow[] = [];
-  for (const selection of selections) {
-    try {
-      const launch = frozenBundleAiFromSettings(settings.config, {
-        agent: selection.agent,
-        model: selection.model ?? null,
-        effort: selection.effort ?? null,
-      });
-      rows.push({ agent: selection.agent, values: launch.values });
-    } catch (error) {
+  const selections: AutomationAi[] | null = inputAi === undefined
+    ? null
+    : (Array.isArray(inputAi) ? inputAi : [inputAi]).map(selection => ({
+      agent: selection.agent,
+      model: selection.model ?? null,
+      effort: selection.effort ?? null,
+    }));
+  return resolveTaskAi(root, operation, hasOwner, inputAi !== undefined, selections, {
+    unavailableMessage: 'No usable AI is configured',
+    handleError: error => {
       if (error instanceof Problem && error.reason !== undefined) {
         if (INVALID_EXTERNAL_AI_REASONS.has(error.reason.kind)) {
           throw new AlpacaworkError('invalid', operation, error.message);
         }
-        if (error.reason.kind === 'agent_unavailable') continue;
+        if (error.reason.kind === 'agent_unavailable') return 'skip';
       }
-      throw error;
-    }
-  }
-  if (!rows.length)
-    throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
-  return { kind: 'explicit', rows };
+      return 'rethrow';
+    },
+  });
 }
 
 export type AutomationTaskIdentity = Pick<BundleAutomation, 'id' | 'revision' | 'name'> & { project: string };

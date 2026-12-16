@@ -8,7 +8,7 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
-import type { Caller } from '../control/authorize.js';
+import { isAutomationCaller, type Caller } from '../control/authorize.js';
 import { readTask } from '../control/task-store.js';
 import { signalFilterMiss } from './bundle-events.js';
 import { appendBundleSignal, bundleLimit, enqueueBundleRun } from './bundle-runs.js';
@@ -106,7 +106,7 @@ export function signalTarget(db: DatabaseSync, id: string, caller: Caller): stri
 }
 
 function signalSender(caller: Caller): SignalSender {
-  if (caller.kind === 'program' || caller.kind === 'automation_agent_run' || caller.kind === 'automation_coordinator_run')
+  if (isAutomationCaller(caller))
     throw new Problem(PROBLEM_CODE.forbidden, 'Automation callers cannot send signals');
   return caller.kind === 'run' ? { kind: 'task', taskId: caller.taskId } : { kind: caller.kind };
 }

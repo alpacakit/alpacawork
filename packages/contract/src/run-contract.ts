@@ -220,28 +220,36 @@ const automationSdkRunMetaCommon = {
   /** For `coordinator.run`, the automation run's trigger task ID when triggered by a task event. */
   triggerTaskId: taskIdSchema.nullable().optional(),
 };
+const automationLiveRunIdFields = {
+  automationId: automationIdSchema,
+  runNumber: z.number().int().positive().safe(),
+  previewId: z.null(),
+};
+const automationPreviewRunIdFields = {
+  automationId: automationIdSchema.nullable(),
+  runNumber: z.null(),
+  previewId: z.string().min(1),
+};
+const automationReviewRunIdFields = {
+  automationId: automationIdSchema,
+  runNumber: z.null(),
+  previewId: z.null(),
+};
 export const automationRunMetaSchema = z.union([
+  z.object({ ...automationLiveRunIdFields, ...automationSdkRunMetaCommon }).strict(),
+  z.object({ ...automationPreviewRunIdFields, ...automationSdkRunMetaCommon }).strict(),
   z.object({
-    automationId: automationIdSchema,
-    runNumber: z.number().int().positive().safe(),
-    previewId: z.null(),
-    ...automationSdkRunMetaCommon,
-  }).strict(),
-  z.object({
-    automationId: automationIdSchema.nullable(),
-    runNumber: z.null(),
-    previewId: z.string().min(1),
-    ...automationSdkRunMetaCommon,
-  }).strict(),
-  z.object({
-    automationId: automationIdSchema,
-    runNumber: z.null(),
-    previewId: z.null(),
+    ...automationReviewRunIdFields,
     operationId: z.null(),
     kind: z.literal(AUTOMATION_REVIEW_RUN_KIND),
     projectId: z.null(),
     deadlineAt: z.iso.datetime({ offset: true }),
   }).strict(),
+]);
+export const automationRunListMetaSchema = z.union([
+  z.object({ ...automationLiveRunIdFields, kind: automationSdkRunKindSchema }).strict(),
+  z.object({ ...automationPreviewRunIdFields, kind: automationSdkRunKindSchema }).strict(),
+  z.object({ ...automationReviewRunIdFields, kind: z.literal(AUTOMATION_REVIEW_RUN_KIND) }).strict(),
 ]);
 export type AutomationRunMeta = z.infer<typeof automationRunMetaSchema>;
 /**

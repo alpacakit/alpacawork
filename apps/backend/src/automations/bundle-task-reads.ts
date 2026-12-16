@@ -15,46 +15,25 @@ import { carrierOf, isAutomationRun, isTaskRun, type AutomationRunRecord, type R
 import { openQuestions, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
 import { RunStore } from '@alpacawork/runs';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
-import { readAgentsSettings } from '../agents-settings.js';
-import { defaultAiStack, defaultCoordinatorAiStack } from '../ai-stack.js';
 import { calendar, endOfDay } from '../analysis/calendar.js';
 import type { Caller } from '../control/authorize.js';
 import { placedLaunchModel } from '../control/placement-launch-values.js';
 import { questionApplicable } from '../control/question-rules.js';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
-import { readWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
+import { withWaitingForPoint, waitingForOf, type TaskReadPoint } from '../control/waiting-for.js';
 import { boundedRunText } from '../runs/view.js';
 import {
-  automationTaskWriteConflict, evaluateAutomationTaskWrite, externalTaskCanRequest, publicOrigin,
+  automationTaskWriteConflict, evaluateAutomationTaskWrite, externalTaskCanRequest,
   type AutomationTaskRow,
 } from './automation-task.js';
+import { wordsPrefix } from './bundle-events.js';
 import { AlpacaworkError, type BundleJson } from './bundle-ipc.js';
-import type { BundleOperationContext } from './bundle-operations.js';
-import { authorizePreviewRead, type BundleProjectRef } from './bundle-run-scope.js';
+import type { BundleOperationContext } from './bundle-operation-ledger.js';
+import { readPreviewRun, readPreviewTask, readPreviewTaskOverlay } from './bundle-preview.js';
+import { authorizePreviewRead, findBundleProject, publicOrigin, type BundleProjectRef } from './bundle-run-scope.js';
 import { automationLocalDay } from './bundle-store.js';
 
-export type PreviewTaskOverlay = {
-  created: boolean;
-  title: string;
-  projectId: string | null;
-  awaitReview: boolean;
-  requested: boolean;
-  stopped: boolean;
-  createdAt: string | null;
-  updatedAt: string | null;
-  owner: SdkTaskDetail['owner'];
-  lastRun: SdkRun | null;
-};
-
-const hasPreview = (ctx: BundleOperationContext) => 'previewId' in ctx.target;
-
-function bounded(text: string, limit: number): { shortened: string; truncated: boolean } {
-  const bytes = Buffer.from(text);
-  if (bytes.length <= limit) return { shortened: text, truncated: false };
-  let end = limit;
-  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
-  return { shortened: bytes.subarray(0, end).toString('utf8'), truncated: true };
-}
+export { readPreviewTaskOverlay, type PreviewTaskOverlay } from './bundle-preview.js';
 
 function isoDate(value: unknown): string {
   return new Date(String(value)).toISOString();
@@ -82,209 +61,6 @@ function toSdkRun(requestedId: string, actual: ReadRunRecord | AutomationRunReco
   };
 }
 
-function resolvePreviewAiChoice(
-  root: string,
-  ctx: BundleOperationContext,
-  inputAi: unknown,
-  fallbackOwner: SdkTaskDetail['owner'],
-  coordinator = false,
-): NonNullable<SdkTaskDetail['owner']> {
-  const declared = ctx.config.uses?.ai;
-  if (typeof inputAi === 'string' && declared && Object.hasOwn(declared, inputAi)) {
-    const choice = declared[inputAi]!;
-    return { agent: choice.agent, model: choice.model ?? null, effort: choice.effort ?? null };
-  }
-  if (Array.isArray(inputAi)) {
-    for (const alias of inputAi) {
-      if (typeof alias === 'string' && declared && Object.hasOwn(declared, alias)) {
-        const choice = declared[alias]!;
-        return { agent: choice.agent, model: choice.model ?? null, effort: choice.effort ?? null };
-      }
-    }
-  }
-  if (fallbackOwner) return fallbackOwner;
-  const settings = readAgentsSettings(root);
-  if (settings.ok) {
-    const first = (coordinator ? defaultCoordinatorAiStack(settings.config) : defaultAiStack(settings.config))[0];
-    if (first) {
-      const adapter = settings.config.agents[first.agent]?.adapter ?? null;
-      const { modelId, effort } = launchModelAndEffort({ adapter, values: first.values });
-      return { agent: first.agent, model: modelId, effort };
-    }
-  }
-  return { agent: 'default', model: null, effort: null };
-}
-
-function resolvePreviewProjectId(ctx: BundleOperationContext, inputProjectId: unknown): string {
-  if (typeof inputProjectId === 'string') return inputProjectId;
-  if (ctx.scopeProject) return ctx.scopeProject.id;
-  if (ctx.project) return ctx.project.id;
-  return 'P1';
-}
-
-export function readPreviewTaskOverlay(
-  root: string,
-  db: DatabaseSync,
-  ctx: BundleOperationContext,
-  taskId: string,
-): PreviewTaskOverlay | null {
-  if (!('previewId' in ctx.target)) return null;
-  const rows = db.prepare(`SELECT o.name, o.at, d.data FROM automation_operations o
-    JOIN automation_operation_data d ON d.operation_id=o.id
-    WHERE o.preview_id=? AND o.outcome='done'
-      AND o.name IN ('tasks.create','tasks.createAndRequest','tasks.request','tasks.stop')
-      AND json_extract(d.data,'$.result.taskId')=?
-    ORDER BY o.ordinal, o.id`).all(ctx.target.previewId, taskId);
-  if (!rows.length) return null;
-  let created = false;
-  let title = '';
-  let projectId: string | null = null;
-  let awaitReview = false;
-  let requested = false;
-  let stopped = false;
-  let createdAt: string | null = null;
-  let updatedAt: string | null = null;
-  let owner: SdkTaskDetail['owner'] = null;
-  let lastRun: SdkRun | null = null;
-  for (const row of rows) {
-    const at = isoDate(row.at);
-    updatedAt = at;
-    const data = JSON.parse(String(row.data)) as { input?: Record<string, unknown>; result?: Record<string, unknown> };
-    if (row.name === 'tasks.create' || row.name === 'tasks.createAndRequest') {
-      created = true;
-      createdAt ??= at;
-      title = typeof data.input?.title === 'string' ? data.input.title : '';
-      projectId = resolvePreviewProjectId(ctx, data.input?.projectId);
-      awaitReview = Boolean(data.input?.awaitReview);
-      if (row.name === 'tasks.createAndRequest') {
-        requested = true;
-        const ai = resolvePreviewAiChoice(root, ctx, data.input?.ai, owner);
-        owner = ai;
-        const runId = typeof data.result?.runId === 'string' ? data.result.runId : null;
-        if (runId) {
-          lastRun = {
-            id: runId, actualRunId: runId, taskId, state: 'queued', reason: null,
-            agent: ai.agent, model: ai.model, effort: ai.effort,
-            startedAt: null, endedAt: null, preview: true,
-          };
-        }
-      }
-    } else if (row.name === 'tasks.request') {
-      requested = true;
-      const ai = resolvePreviewAiChoice(root, ctx, data.input?.ai, owner);
-      owner ??= ai;
-      const runId = typeof data.result?.runId === 'string' ? data.result.runId : null;
-      if (runId) {
-        lastRun = {
-          id: runId, actualRunId: runId, taskId, state: 'queued', reason: null,
-          agent: ai.agent, model: ai.model, effort: ai.effort,
-          startedAt: null, endedAt: null, preview: true,
-        };
-      }
-    } else if (row.name === 'tasks.stop') {
-      stopped = true;
-    }
-  }
-  return { created, title, projectId, awaitReview, requested, stopped, createdAt, updatedAt, owner, lastRun };
-}
-
-function readPreviewTask(
-  root: string,
-  db: DatabaseSync,
-  ctx: BundleOperationContext,
-  taskId: string,
-): SdkTaskDetail | null {
-  if (!hasPreview(ctx) || !/^preview-\d+$/.test(taskId)) return null;
-  const overlay = readPreviewTaskOverlay(root, db, ctx, taskId);
-  if (!overlay?.created) return null;
-  const { automation } = ctx;
-  const now = new Date().toISOString();
-  const origin = automation ? { automationId: automation.id, name: automation.name, runNumber: 1 } : null;
-  return {
-    id: taskId,
-    projectId: overlay.projectId ?? resolvePreviewProjectId(ctx, undefined),
-    parentId: null,
-    title: overlay.title,
-    state: overlay.stopped ? 'stopped' : 'todo',
-    held: false,
-    waitingFor: null,
-    userRequested: overlay.awaitReview,
-    origin,
-    createdAt: overlay.createdAt ?? now,
-    updatedAt: overlay.updatedAt ?? overlay.createdAt ?? now,
-    preview: true,
-    owner: overlay.owner,
-    lastRun: overlay.lastRun,
-    canRequest: automationTaskWriteConflict({
-      lifecycle: 'active',
-      baseState: overlay.stopped ? 'stopped' : 'todo',
-      hold: false,
-      userRequested: overlay.awaitReview,
-      openUserQuestion: false,
-    }, 'instruction') === null,
-    report: null,
-    question: null,
-    values: {},
-    records: [],
-    skills: null,
-  };
-}
-
-function readPreviewRun(
-  root: string,
-  db: DatabaseSync,
-  ctx: BundleOperationContext,
-  runId: string,
-): SdkRunDetail | null {
-  if (!('previewId' in ctx.target) || !/^preview-run-\d+$/.test(runId)) return null;
-  const row = db.prepare(`SELECT o.name, d.data FROM automation_operations o
-    JOIN automation_operation_data d ON d.operation_id=o.id
-    WHERE o.preview_id=? AND o.outcome='done'
-      AND o.name IN ('tasks.createAndRequest','tasks.request','coordinator.run')
-      AND json_extract(d.data,'$.result.runId')=?
-    ORDER BY o.ordinal, o.id LIMIT 1`).get(ctx.target.previewId, runId);
-  if (!row) return null;
-  const data = JSON.parse(String(row.data)) as { input?: Record<string, unknown>; result?: Record<string, unknown> };
-  const isCoordinatorPreview = row.name === 'coordinator.run';
-  const taskId = isCoordinatorPreview ? null : (typeof data.result?.taskId === 'string' ? data.result.taskId : null);
-  let existingOwner: SdkTaskDetail['owner'] = null;
-  if (taskId) {
-    const overlay = readPreviewTaskOverlay(root, db, ctx, taskId);
-    existingOwner = overlay?.owner ?? null;
-    if (!existingOwner && !/^preview-\d+$/.test(taskId)) {
-      const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
-      try {
-        const snapshot = store.snapshot(undefined, [taskId]);
-        const responsible = snapshot.placements.find(p => p.active && p.responsible && p.taskId === taskId);
-        if (responsible) {
-          existingOwner = { agent: responsible.profileKey, model: null, effort: null };
-        }
-      } finally {
-        store.close();
-      }
-    }
-  }
-  const ai = resolvePreviewAiChoice(root, ctx, data.input?.ai, existingOwner, isCoordinatorPreview);
-  return {
-    id: runId,
-    actualRunId: runId,
-    taskId,
-    state: 'queued',
-    reason: null,
-    agent: ai.agent,
-    model: ai.model,
-    effort: ai.effort,
-    startedAt: null,
-    endedAt: null,
-    preview: true,
-    automation: isCoordinatorPreview
-      ? { automationId: ctx.automation?.id ?? null, runNumber: null, kind: 'coordinator' }
-      : null,
-    reply: null,
-    replyStatus: 'pending',
-  };
-}
-
 const recordKind = (record: TaskLog): SdkTaskDetail['records'][number]['kind'] | null => {
   switch (record.kind) {
     case 'reported': return record.toState === null && record.stage === undefined ? 'comment' : 'report';
@@ -308,7 +84,7 @@ function taskRecords(db: DatabaseSync, taskUuid: string): SdkTaskDetail['records
     let body = kind === 'answer' ? row.answer_body : (kind === 'send_back' || kind === 'instruction') ? row.request_body : record.description;
     if (kind === 'question' && record.decide)
       body = [record.description, questionText(record.decide as FieldItem[])].filter(Boolean).join('\n\n');
-    const { shortened, truncated } = bounded(typeof body === 'string' ? body : record.description ?? '', 16_384);
+    const { text: shortened, truncated } = wordsPrefix(typeof body === 'string' ? body : record.description ?? '', 16_384);
     return [{ at: new Date(record.at).toISOString(), by, kind, title: record.title ?? '', description: shortened, truncated }];
   });
 }
@@ -399,9 +175,10 @@ export function readSdkTaskWaitingFor(
   const simulated = readPreviewTask(root, db, ctx, taskId);
   if (simulated) return { preview: true, waitingFor: null, task: simulated };
   const row = readScopedTaskRow(db, ctx, operation, taskId);
-  const readPoint = readWaitingForPoint(root, db, [taskId]);
-  if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', operation, 'Task does not exist');
-  return { preview: false, waitingFor: waitingForOf(readPoint.source, taskId), row, readPoint };
+  return withWaitingForPoint(root, db, [taskId], readPoint => {
+    if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', operation, 'Task does not exist');
+    return { preview: false, waitingFor: waitingForOf(readPoint.source, taskId), row, readPoint };
+  });
 }
 
 function assembleSdkTaskDetail(
@@ -513,17 +290,18 @@ export function readExternalSdkTask(
   if (readScope !== null && String(row.project_external_id) !== readScope) {
     throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
   }
-  const readPoint = readWaitingForPoint(root, db, [taskId]);
-  if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
-  const waitingFor = waitingForOf(readPoint.source, taskId);
-  const responsible = readPoint.responsibleByTask.get(taskId);
-  const head = responsible ? readPoint.source.head(responsible.id) : null;
-  const canRequest = externalTaskCanRequest({
-    callerKind: caller.kind,
-    lifecycle: String(row.lifecycle),
-    head,
+  return withWaitingForPoint(root, db, [taskId], readPoint => {
+    if (!readPoint.tasksById.has(taskId)) throw new AlpacaworkError('not_found', 'tasks.get', 'Task does not exist');
+    const waitingFor = waitingForOf(readPoint.source, taskId);
+    const responsible = readPoint.responsibleByTask.get(taskId);
+    const head = responsible ? readPoint.source.head(responsible.id) : null;
+    const canRequest = externalTaskCanRequest({
+      callerKind: caller.kind,
+      lifecycle: String(row.lifecycle),
+      head,
+    });
+    return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
   });
-  return assembleSdkTaskDetail(db, row, readPoint, waitingFor, taskId, canRequest);
 }
 
 function decodeTaskListCursor(cursor: string): readonly [string, number] {
@@ -541,12 +319,46 @@ function encodeTaskListCursor(createdAt: string, number: number): string {
   return Buffer.from(JSON.stringify([createdAt, number]), 'utf8').toString('base64url');
 }
 
-function resolveProjectRow(
+/** Single owner resolving the target project scope for `tasks.list` (automation or external SDK). */
+function resolveTaskListProject(
   db: DatabaseSync,
-  projectId: string,
-): BundleProjectRef | null {
-  const row = db.prepare("SELECT id, external_id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(projectId);
-  return row ? { id: String(row.external_id), uuid: String(row.id) } : null;
+  options: {
+    inputProjectId: string | undefined;
+    scopeProject: BundleProjectRef | null;
+    defaultProject: BundleProjectRef | null;
+    readScope: string | null;
+    forbiddenMessage: string;
+  },
+): { empty: true } | { empty: false; project: BundleProjectRef | null } {
+  const { inputProjectId, scopeProject, defaultProject, readScope, forbiddenMessage } = options;
+  let targetProject: BundleProjectRef | null = null;
+  if (scopeProject !== null) {
+    if (inputProjectId !== undefined && inputProjectId !== scopeProject.id) {
+      throw new AlpacaworkError('forbidden', 'tasks.list', 'Only this automation project can be used');
+    }
+    targetProject = scopeProject;
+  } else if (inputProjectId !== undefined) {
+    if (readScope !== null && inputProjectId !== readScope) {
+      throw new AlpacaworkError('forbidden', 'tasks.list', forbiddenMessage);
+    }
+    const found = findBundleProject(db, inputProjectId);
+    if (!found) throw new AlpacaworkError('not_found', 'tasks.list', 'Project does not exist');
+    targetProject = found;
+  } else if (defaultProject !== null) {
+    targetProject = defaultProject;
+  }
+
+  if (readScope !== null) {
+    if (targetProject !== null && targetProject.id !== readScope) {
+      throw new AlpacaworkError('forbidden', 'tasks.list', forbiddenMessage);
+    }
+    if (targetProject === null) {
+      const found = findBundleProject(db, readScope);
+      if (!found) return { empty: true };
+      targetProject = found;
+    }
+  }
+  return { empty: false, project: targetProject };
 }
 
 function querySdkTaskPage(
@@ -591,8 +403,8 @@ function querySdkTaskPage(
   if (!page.length) return { tasks: [], nextCursor: null };
 
   const taskIds = page.map(row => String(row.external_id));
-  const readPoint = readWaitingForPoint(root, db, taskIds);
-  const tasks = page.map(row => toSdkTaskSummary(row, waitingForOf(readPoint.source, String(row.external_id))));
+  const tasks = withWaitingForPoint(root, db, taskIds, readPoint =>
+    page.map(row => toSdkTaskSummary(row, waitingForOf(readPoint.source, String(row.external_id)))));
   const last = page.at(-1)!;
   const nextCursor = hasMore ? encodeTaskListCursor(String(last.created_at), Number(last.number)) : null;
   return { tasks, nextCursor };
@@ -606,37 +418,14 @@ export function listSdkTasks(
   at: Date,
 ): { tasks: SdkTask[]; nextCursor: string | null } {
   const readScope = authorizePreviewRead(db, ctx.target, 'tasks.list');
-  const scope = ctx.scopeProject;
-
-  let targetProject: BundleProjectRef | null = null;
-  if (scope !== null) {
-    if (input.projectId !== undefined && input.projectId !== scope.id) {
-      throw new AlpacaworkError('forbidden', 'tasks.list', 'Only this automation project can be used');
-    }
-    targetProject = scope;
-  } else if (input.projectId !== undefined) {
-    if (readScope !== null && input.projectId !== readScope) {
-      throw new AlpacaworkError('forbidden', 'tasks.list', 'Preview caller cannot list tasks in this project');
-    }
-    const found = resolveProjectRow(db, input.projectId);
-    if (!found) throw new AlpacaworkError('not_found', 'tasks.list', 'Project does not exist');
-    targetProject = found;
-  } else if (ctx.project !== null) {
-    targetProject = ctx.project;
-  }
-
-  if (readScope !== null) {
-    if (targetProject !== null && targetProject.id !== readScope) {
-      throw new AlpacaworkError('forbidden', 'tasks.list', 'Preview caller cannot list tasks in this project');
-    }
-    if (targetProject === null) {
-      const found = resolveProjectRow(db, readScope);
-      if (!found) return { tasks: [], nextCursor: null };
-      targetProject = found;
-    }
-  }
-
-  if (input.createdByThis && !ctx.automation) {
+  const resolved = resolveTaskListProject(db, {
+    inputProjectId: input.projectId,
+    scopeProject: ctx.scopeProject,
+    defaultProject: ctx.project,
+    readScope,
+    forbiddenMessage: 'Preview caller cannot list tasks in this project',
+  });
+  if (resolved.empty || (input.createdByThis && !ctx.automation)) {
     return { tasks: [], nextCursor: null };
   }
 
@@ -650,7 +439,7 @@ export function listSdkTasks(
     until = new Date(endOfDay(today, dayInZone)).toISOString();
   }
   return querySdkTaskPage(root, db, {
-    projectUuid: targetProject?.uuid ?? null,
+    projectUuid: resolved.project?.uuid ?? null,
     automationId: input.createdByThis ? ctx.automation!.id : null,
     title: input.title ?? null,
     state: input.state,
@@ -675,22 +464,17 @@ export function listExternalSdkTasks(
     cursor?: string;
   },
 ): { tasks: SdkTask[]; nextCursor: string | null } {
-  let targetProject: BundleProjectRef | null = null;
-  if (input.projectId !== undefined) {
-    if (readScope !== null && input.projectId !== readScope) {
-      throw new AlpacaworkError('forbidden', 'tasks.list', 'Caller cannot list tasks in this project');
-    }
-    const found = resolveProjectRow(db, input.projectId);
-    if (!found) throw new AlpacaworkError('not_found', 'tasks.list', 'Project does not exist');
-    targetProject = found;
-  } else if (readScope !== null) {
-    const found = resolveProjectRow(db, readScope);
-    if (!found) return { tasks: [], nextCursor: null };
-    targetProject = found;
-  }
+  const resolved = resolveTaskListProject(db, {
+    inputProjectId: input.projectId,
+    scopeProject: null,
+    defaultProject: null,
+    readScope,
+    forbiddenMessage: 'Caller cannot list tasks in this project',
+  });
+  if (resolved.empty) return { tasks: [], nextCursor: null };
 
   return querySdkTaskPage(root, db, {
-    projectUuid: targetProject?.uuid ?? null,
+    projectUuid: resolved.project?.uuid ?? null,
     automationId: input.automationId ?? null,
     title: input.title ?? null,
     state: input.state,
