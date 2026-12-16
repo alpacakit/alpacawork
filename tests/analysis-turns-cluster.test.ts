@@ -662,17 +662,20 @@ test('cluster AnalysisTurnReader matches full-scope turnIndex across mutations, 
   }, [h.independentTask.id, laterOwnerTask.id]);
   await verifyAllInputs(reader, frame, commonOpts('6-forward-ref', deletableTask.id));
 
-  // Mutation 7: Coordinator message joins (`joinedMessages` & `into`) and multi-task shared message.
+  // Mutation 7: Coordinator message join (`joinedMessages` & `into`) WITHOUT any shared message between A and B.
+  // A cites ONLY `host`, B cites ONLY `joined` -> the coordinator join is the sole reason A and B belong to one cluster.
   const convId = h.createConversation();
   const msgTaskA = h.createTask('Coordinator message task A', 'P1');
   const msgTaskB = h.createTask('Coordinator message task B', 'P1');
-  let hostMsgId = 'coord-msg-host';
-  let joinedMsgId = 'coord-msg-joined';
+  const hostMsgId = 'coord-msg-host';
+  const joinedMsgId = 'coord-msg-joined';
+  let hostRunId = '';
   frame = h.publish([{ kind: 'task', id: msgTaskA.id }, { kind: 'task', id: msgTaskB.id }, { kind: 'conversation', id: convId }], () => {
     const host = h.insertCoordinatorMessage({
       conversationId: convId, messageId: hostMsgId, body: 'Host coordinator message',
-      result: 'Host coordinator reply', linkedTasks: [msgTaskA.id, msgTaskB.id],
+      result: 'Host coordinator reply', linkedTasks: [msgTaskA.id],
     });
+    hostRunId = host.runId;
     h.insertCoordinatorMessage({
       conversationId: convId, messageId: joinedMsgId, body: 'Joined coordinator message',
       state: 'joined', into: host.runId, linkedTasks: [msgTaskB.id],
@@ -688,7 +691,15 @@ test('cluster AnalysisTurnReader matches full-scope turnIndex across mutations, 
   }, [msgTaskA.id, msgTaskB.id]);
   await verifyAllInputs(reader, frame, commonOpts('7a-coordinator-join', deletableTask.id));
   const coordClusterBefore = findCluster(frame.records.pv, msgTaskA.id)!;
-  assert.ok(coordClusterBefore.tasks.includes(msgTaskB.id), 'tasks sharing joined coordinator messages belong to one cluster');
+  assert.ok(coordClusterBefore.tasks.includes(msgTaskB.id), 'tasks linked solely by coordinator join belong to one cluster');
+  for (const turnId of [hostMsgId, joinedMsgId]) {
+    const d = await assertEquivalent(reader, frame, { turn: turnId, limit: 100 }, null, h.models, h.tallies,
+      `7a-join-detail:${turnId}`) as AnalysisTurnDetail;
+    const carrierRuns = d.records.filter(r => r.type === 'run' && r.run.id === hostRunId);
+    assert.equal(carrierRuns.length, 1, `${turnId}: carrier run ${hostRunId} must appear exactly once`);
+    assert.equal(carrierRuns[0]!.type === 'run' && carrierRuns[0]!.run.attribution, 'merged',
+      `${turnId}: carrier run ${hostRunId} must be attributed as merged`);
+  }
 
   // Unrelated comment on another task -> coordinator message cluster MUST be reused (verifying `screenMessage` identity stability).
   resolvedLog.length = 0;
@@ -700,24 +711,26 @@ test('cluster AnalysisTurnReader matches full-scope turnIndex across mutations, 
   assert.equal(coordClusterAfter.reused, true, 'coordinator cluster should be reused across unrelated write');
   assert.equal(coordClusterAfter.index, coordClusterBefore.index, 'coordinator cluster should reuse exact TurnIndex object');
 
-  // Mutation 8: Multiple distinct paths converging on the same joined destination (no duplicates or missing items).
+  // Mutation 8: Multiple distinct paths converging on the same joined carrier.
+  // Phase 8a checks convergence via coordinator joins ALONE (before any returns exist between tasks).
   const diamondA = h.createTask('Diamond path A', 'P1');
   const diamondB = h.createTask('Diamond path B', 'P1');
   const diamondJoin = h.createTask('Diamond sink', 'P1');
   const diamondConv = h.createConversation();
-  let diamondMergedRunId = '';
+  let diamondCarrierRunId = '';
+  let diamondReqARunId = '';
+  let diamondReqBRunId = '';
   frame = h.publish([
     { kind: 'task', id: diamondA.id },
     { kind: 'task', id: diamondB.id },
     { kind: 'task', id: diamondJoin.id },
     { kind: 'conversation', id: diamondConv },
-    { kind: 'return', id: 'diamond-ret-a' },
-    { kind: 'return', id: 'diamond-ret-b' },
   ], () => {
     const carrier = h.insertCoordinatorMessage({
       conversationId: diamondConv, messageId: 'diamond-carrier', body: 'Diamond carrier',
       linkedTasks: [diamondJoin.id],
     });
+    diamondCarrierRunId = carrier.runId;
     h.insertCoordinatorMessage({
       conversationId: diamondConv, messageId: 'diamond-left', body: 'Diamond left branch',
       state: 'joined', into: carrier.runId, linkedTasks: [diamondA.id],
@@ -726,20 +739,43 @@ test('cluster AnalysisTurnReader matches full-scope turnIndex across mutations, 
       conversationId: diamondConv, messageId: 'diamond-right', body: 'Diamond right branch',
       state: 'joined', into: carrier.runId, linkedTasks: [diamondB.id],
     });
-    const reqA = h.insertTaskRequestAndRun({
+    diamondReqARunId = h.insertTaskRequestAndRun({
       taskId: diamondA.id, placementId: diamondA.owner, words: 'Left branch work.',
       author: { kind: 'main', provider: 'codex', conversationId: diamondConv, message: 'diamond-left' },
-    });
-    const reqB = h.insertTaskRequestAndRun({
+    }).runId;
+    diamondReqBRunId = h.insertTaskRequestAndRun({
       taskId: diamondB.id, placementId: diamondB.owner, words: 'Right branch work.',
       author: { kind: 'main', provider: 'codex', conversationId: diamondConv, message: 'diamond-right' },
-    });
-    // Both diamondA and diamondB also converge via returns into diamondJoin's single return_continuation request.
+    }).runId;
+  }, [diamondA.id, diamondB.id, diamondJoin.id]);
+  await verifyAllInputs(reader, frame, commonOpts('8a-diamond-join-only', deletableTask.id));
+  const diamondClusterBeforeReturns = findCluster(frame.records.pv, diamondA.id)!;
+  assert.ok(diamondClusterBeforeReturns.tasks.includes(diamondB.id) && diamondClusterBeforeReturns.tasks.includes(diamondJoin.id),
+    'all three diamond tasks must join solely through the converged coordinator carrier before returns exist');
+  for (const turnId of ['diamond-carrier', 'diamond-left', 'diamond-right']) {
+    const d = await assertEquivalent(reader, frame, { turn: turnId, limit: 100 }, null, h.models, h.tallies,
+      `8a-diamond-detail:${turnId}`) as AnalysisTurnDetail;
+    const runEntries = d.records.filter(r => r.type === 'run').map(r => r.run);
+    assert.equal(new Set(runEntries.map(r => r.id)).size, runEntries.length, `${turnId}: runs must not duplicate`);
+    const carrierEntries = runEntries.filter(r => r.id === diamondCarrierRunId);
+    assert.equal(carrierEntries.length, 1, `${turnId}: carrier run ${diamondCarrierRunId} must appear exactly once`);
+    assert.equal(carrierEntries[0]!.attribution, 'merged', `${turnId}: carrier run ${diamondCarrierRunId} must be merged`);
+  }
+
+  // Phase 8b: Also converge diamondA and diamondB via returns into diamondJoin's single return_continuation request.
+  let diamondMergedRunId = '';
+  frame = h.publish([
+    { kind: 'task', id: diamondA.id },
+    { kind: 'task', id: diamondB.id },
+    { kind: 'task', id: diamondJoin.id },
+    { kind: 'return', id: 'diamond-ret-a' },
+    { kind: 'return', id: 'diamond-ret-b' },
+  ], () => {
     const logA = h.insertLog(diamondA.id, 'reported', {
-      actor: { kind: 'placement', placementId: diamondA.owner }, title: 'Left done', fromState: 'doing', toState: 'done', runId: reqA.runId,
+      actor: { kind: 'placement', placementId: diamondA.owner }, title: 'Left done', fromState: 'doing', toState: 'done', runId: diamondReqARunId,
     }).logId;
     const logB = h.insertLog(diamondB.id, 'reported', {
-      actor: { kind: 'placement', placementId: diamondB.owner }, title: 'Right done', fromState: 'doing', toState: 'done', runId: reqB.runId,
+      actor: { kind: 'placement', placementId: diamondB.owner }, title: 'Right done', fromState: 'doing', toState: 'done', runId: diamondReqBRunId,
     }).logId;
     const at = h.nextAt();
     h.db.prepare('INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES(?,?,?,?,?)')
@@ -756,16 +792,20 @@ test('cluster AnalysisTurnReader matches full-scope turnIndex across mutations, 
     h.db.prepare('INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at,received_at) VALUES(?,?,?,?)')
       .run('diamond-ret-b', mergedWake.reqId, at, h.nextAt());
   }, [diamondA.id, diamondB.id, diamondJoin.id]);
-  await verifyAllInputs(reader, frame, commonOpts('8-diamond-paths', deletableTask.id));
+  await verifyAllInputs(reader, frame, commonOpts('8b-diamond-with-returns', deletableTask.id));
   for (const turnId of ['diamond-carrier', 'diamond-left', 'diamond-right']) {
     const d = await assertEquivalent(reader, frame, { turn: turnId, limit: 100 }, null, h.models, h.tallies,
-      `8-diamond-detail:${turnId}`) as AnalysisTurnDetail;
+      `8b-diamond-detail:${turnId}`) as AnalysisTurnDetail;
     const runEntries = d.records.filter(r => r.type === 'run').map(r => r.run);
     assert.equal(new Set(runEntries.map(r => r.id)).size, runEntries.length, `${turnId}: runs must not duplicate`);
+    const carrierEntries = runEntries.filter(r => r.id === diamondCarrierRunId);
+    assert.equal(carrierEntries.length, 1, `${turnId}: carrier run ${diamondCarrierRunId} must appear exactly once`);
+    assert.equal(carrierEntries[0]!.attribution, 'merged', `${turnId}: carrier run ${diamondCarrierRunId} must be merged`);
     if (turnId !== 'diamond-carrier') {
-      const mergedEntry = runEntries.find(r => r.id === diamondMergedRunId);
-      assert.ok(mergedEntry, `${turnId}: converged run must not be missing`);
-      assert.deepEqual([...mergedEntry.returns].sort(), ['diamond-ret-a', 'diamond-ret-b']);
+      const mergedEntries = runEntries.filter(r => r.id === diamondMergedRunId);
+      assert.equal(mergedEntries.length, 1, `${turnId}: converged run must appear exactly once`);
+      assert.equal(mergedEntries[0]!.attribution, 'merged', `${turnId}: converged run must be merged`);
+      assert.deepEqual([...mergedEntries[0]!.returns].sort(), ['diamond-ret-a', 'diamond-ret-b']);
     }
   }
 
@@ -892,6 +932,100 @@ test('cluster AnalysisTurnReader matches full-scope turnIndex across mutations, 
     '10b-child-project-restored') as AnalysisTurnDetail;
   assert.equal(restoredProj3.text, visBody);
 
+  // 11b. Scope lifecycle and pruning without any arbitrary scope count cap:
+  // - Readable scopes keep their latest clusters across arbitrarily many scope switches.
+  // - When a scope becomes unreadable (project deleted), its clusters are pruned from `completed`.
+  // - When a readable scope's partition changes, superseded cluster keys are pruned so only the latest clusters remain.
+  const proj4 = h.createProject('Fourth project');
+  const taskP4 = h.createTask('Task in fourth project', proj4.id);
+  h.insertTaskRequestAndRun({ taskId: taskP4.id, placementId: taskP4.owner, words: 'Work in fourth project.' });
+  const proj5 = h.createProject('Fifth project');
+  const taskP5A = h.createTask('Fifth project task A', proj5.id);
+  const taskP5AFirst = h.insertTaskRequestAndRun({ taskId: taskP5A.id, placementId: taskP5A.owner, words: 'Work in fifth project A.' });
+  const taskP5B = h.createTask('Fifth project task B', proj5.id);
+  h.insertTaskRequestAndRun({ taskId: taskP5B.id, placementId: taskP5B.owner, words: 'Work in fifth project B.' });
+  frame = h.publish([
+    { kind: 'task', id: proj4.id },
+    { kind: 'task', id: taskP4.id },
+    { kind: 'task', id: proj5.id },
+    { kind: 'task', id: taskP5A.id },
+    { kind: 'task', id: taskP5B.id },
+  ], () => {}, [proj4.id, taskP4.id, proj5.id, taskP5A.id, taskP5B.id]);
+
+  // Warm many distinct readable scopes on the same frame (All, P1, P2, P3, P4, ownProject:P4, P5).
+  resolvedLog.length = 0;
+  for (const [label, input, own] of [
+    ['11b-warm-p4', { period: 'all' as const, project: proj4.id }, null],
+    ['11b-warm-own-p4', { period: 'all' as const }, proj4.id],
+    ['11b-warm-all', { period: 'all' as const }, null],
+    ['11b-warm-p1', { period: 'all' as const, project: 'P1' }, null],
+    ['11b-warm-p2', { period: 'all' as const, project: h.proj2.id }, null],
+    ['11b-warm-p3', { period: 'all' as const, project: h.proj3.id }, null],
+    ['11b-warm-p5', { period: 'all' as const, project: proj5.id }, null],
+  ] as const) {
+    await assertEquivalent(reader, frame, input, own, h.models, h.tallies, label);
+  }
+  const p4Before = findCluster(frame.records.pv, taskP4.id)!;
+  const p5ABefore = findCluster(frame.records.pv, taskP5A.id)!;
+
+  // Unrelated update on P2: previously warmed readable scopes (including P4 and P5) still reuse their clusters without eviction.
+  resolvedLog.length = 0;
+  frame = h.publish([{ kind: 'task', id: h.taskP2A.id }], () => {
+    h.insertLog(h.taskP2A.id, 'reported', { title: 'Unrelated update checking multi-scope retention' });
+  });
+  await assertEquivalent(reader, frame, { period: 'all', project: proj4.id }, null, h.models, h.tallies, '11b-retain-p4');
+  await assertEquivalent(reader, frame, { period: 'all', project: proj5.id }, null, h.models, h.tallies, '11b-retain-p5');
+  const p4Retained = findCluster(frame.records.pv, taskP4.id)!;
+  const p5ARetained = findCluster(frame.records.pv, taskP5A.id)!;
+  assert.equal(p4Retained.reused, true, 'readable scope P4 must retain its cluster across many scope switches');
+  assert.equal(p4Retained.index, p4Before.index);
+  assert.equal(p5ARetained.reused, true, 'readable scope P5 must retain its cluster across many scope switches');
+  assert.equal(p5ARetained.index, p5ABefore.index);
+
+  // Delete proj4 (leaving taskP4 untouched) -> proj4 and ownProject:proj4 become unreadable and their cluster is pruned.
+  resolvedLog.length = 0;
+  frame = h.publish([{ kind: 'task', id: proj4.id }], () => {
+    h.db.prepare("UPDATE tasks SET lifecycle='deleted', revision=revision+1 WHERE external_id=?").run(proj4.id);
+  }, [proj4.id]);
+  await assertEquivalent(reader, frame, { period: 'all', project: proj4.id }, null, h.models, h.tallies, '11b-deleted-p4-notfound');
+  await assertEquivalent(reader, frame, { period: 'all' }, proj4.id, h.models, h.tallies, '11b-deleted-own-p4-notfound');
+  await assertEquivalent(reader, frame, { period: 'all' }, null, h.models, h.tallies, '11b-all-after-p4-deleted');
+  await assertEquivalent(reader, frame, { period: 'all', project: proj5.id }, null, h.models, h.tallies, '11b-p5-after-p4-deleted');
+  const p5AAfterP4Delete = findCluster(frame.records.pv, taskP5A.id)!;
+  assert.equal(p5AAfterP4Delete.reused, true, 'unrelated readable scope P5 must keep its cached cluster when P4 is deleted');
+  assert.equal(p5AAfterP4Delete.index, p5ABefore.index);
+
+  // Restore proj4 without modifying taskP4 -> because taskP4's cluster was pruned when P4 became unreadable, it MUST rebuild (`reused === false`).
+  resolvedLog.length = 0;
+  frame = h.publish([{ kind: 'task', id: proj4.id }], () => {
+    h.db.prepare("UPDATE tasks SET lifecycle='active', revision=revision+1 WHERE external_id=?").run(proj4.id);
+  }, [proj4.id]);
+  await assertEquivalent(reader, frame, { period: 'all', project: proj4.id }, null, h.models, h.tallies, '11b-restored-p4');
+  const p4AfterRestore = findCluster(frame.records.pv, taskP4.id)!;
+  assert.equal(p4AfterRestore.reused, false, 'cluster of an unreadable scope must have been pruned rather than reused on restore');
+
+  // Superseded cluster keys inside a readable scope: join P5A+P5B in both All and P5, then delete P5B without touching P5A.
+  // Because P5A's old singleton cluster was pruned once every readable scope moved to [P5A, P5B], P5A must rebuild instead of reusing the stale singleton.
+  resolvedLog.length = 0;
+  frame = h.publish([{ kind: 'task', id: taskP5B.id }], () => {
+    h.insertTaskRequestAndRun({
+      taskId: taskP5B.id, placementId: taskP5B.owner, words: 'Link P5B to P5A.',
+      author: { kind: 'placement', placementId: taskP5A.owner }, callerRunId: taskP5AFirst.runId,
+    });
+  }, [taskP5B.id]);
+  await assertEquivalent(reader, frame, { period: 'all', project: proj5.id }, null, h.models, h.tallies, '11b-p5-joined');
+  await assertEquivalent(reader, frame, { period: 'all' }, null, h.models, h.tallies, '11b-all-joined');
+  const p5Joined = findCluster(frame.records.pv, taskP5A.id)!;
+  assert.ok(p5Joined.tasks.includes(taskP5B.id));
+
+  resolvedLog.length = 0;
+  frame = h.publish([{ kind: 'task', id: taskP5B.id }], () => {
+    h.db.prepare("UPDATE tasks SET lifecycle='deleted', revision=revision+1 WHERE external_id=?").run(taskP5B.id);
+  }, [taskP5B.id]);
+  await assertEquivalent(reader, frame, { period: 'all', project: proj5.id }, null, h.models, h.tallies, '11b-p5-after-p5b-deleted');
+  const p5ASingletonAgain = findCluster(frame.records.pv, taskP5A.id)!;
+  assert.equal(p5ASingletonAgain.reused, false, 'superseded singleton cluster must have been pruned when scopes moved to the joined cluster');
+
   // 10c. At the RecordsReader contract boundary, verify cross-project task move (`projectOf` change)
   // and parent project change (`summary(proj3).parentId` change) both invalidate visibility and cluster placement.
   const baseRecords = frame.records;
@@ -942,22 +1076,6 @@ test('cluster AnalysisTurnReader matches full-scope turnIndex across mutations, 
     '10c-virtual-self-moved-p1');
   await assertEquivalent(reader, movedSelfFrame, { period: 'all', project: h.proj2.id, limit: 200 }, null, h.models, h.tallies,
     '10c-virtual-self-moved-p2');
-
-  // Rotate >4 distinct scopes on one frame to verify bounded `recentScopes` / `snapshots` pruning stays exact.
-  const proj4 = h.createProject('Fourth project');
-  const proj5 = h.createProject('Fifth project');
-  frame = h.publish([{ kind: 'task', id: proj4.id }, { kind: 'task', id: proj5.id }], () => {}, [proj4.id, proj5.id]);
-  for (const [label, input, own] of [
-    ['rot-all', { period: 'all' as const }, null],
-    ['rot-p1', { period: 'all' as const, project: 'P1' }, null],
-    ['rot-p2', { period: 'all' as const, project: h.proj2.id }, null],
-    ['rot-p3', { period: 'all' as const, project: h.proj3.id }, null],
-    ['rot-p4', { period: 'all' as const, project: proj4.id }, null],
-    ['rot-p5', { period: 'all' as const, project: proj5.id }, null],
-    ['rot-all-again', { period: 'all' as const }, null],
-  ] as const) {
-    await assertEquivalent(reader, frame, input, own, h.models, h.tallies, label);
-  }
 });
 
 test('concurrent out-of-order reads never let an older version overwrite a newer cluster index (same key and joining key)', async t => {

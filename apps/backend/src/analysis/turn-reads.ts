@@ -14,7 +14,7 @@ import { calendar, inDays, makeHead } from './calendar.js';
 import { pageBytes, pageOf } from './paging.js';
 import { median } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
-import { Kept, Slices } from './slices.js';
+import { Slices } from './slices.js';
 import { attribution, expandScreenMessages, turnDefines, turnIndex, turnMaterial, turnMessages, turnReferences,
   type LinkedRun, type Turn, type TurnIndex, type TurnMaterial } from './turns.js';
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
@@ -286,7 +286,6 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
 const signature = (keys: readonly string[]) => createHash('sha256').update(JSON.stringify(keys)).digest('base64url');
 
 const analysisParts = new Set(['taskLog', 'runs', 'requests', 'returns', 'dialogues', 'answerTexts'] as const);
-const SCOPES_KEPT = 4;
 const emptyVisibility: readonly (readonly [string, boolean])[] = Object.freeze([]);
 
 type MaterialEntry = {
@@ -301,6 +300,13 @@ type CompletedCluster = {
   readonly reads: readonly ObservedRead[];
   readonly visibility: readonly (readonly [messageId: string, visible: boolean])[];
   readonly pv: number;
+};
+
+type ScopeRecord = {
+  readonly project: string | null;
+  readonly ownProject: string | null;
+  readonly pv: number;
+  readonly keys: ReadonlySet<string>;
 };
 
 export type AnalysisTurnReaderHooks = {
@@ -328,12 +334,25 @@ function mergeIndexes(parts: readonly TurnIndex[]): TurnIndex {
   return { turns, runs, returns };
 }
 
+const projectNodeOf = (records: RecordsReader) => (id: string) => {
+  const meta = records.summary(id);
+  return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
+};
+
+function scopeReadable(records: RecordsReader, project: string | null, ownProject: string | null): boolean {
+  try {
+    const target = analysisProject(project ?? undefined, ownProject);
+    matchingProject(projectNodeOf(records), target, ownProject);
+    return true;
+  } catch (error) {
+    if (error instanceof Problem) return false;
+    throw error;
+  }
+}
+
 function scopeSetup(records: RecordsReader, input: AnalysisTurnsInput, ownProject: string | null) {
   const project = analysisProject(input.project, ownProject);
-  const allows = matchingProject(id => {
-    const meta = records.summary(id);
-    return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
-  }, project, ownProject);
+  const allows = matchingProject(projectNodeOf(records), project, ownProject);
   const isTask = (id: string) => {
     const meta = records.summary(id);
     return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
@@ -388,11 +407,12 @@ export async function readFullAnalysisTurns(
  */
 export class AnalysisTurnReader {
   private generation: string | undefined;
+  private latestPv = -1;
   private readonly materials = new WeakMap<object, MaterialEntry>();
   private readonly completed = new Map<string, CompletedCluster>();
-  private readonly recentScopes = new Kept<string, { pv: number; keys: ReadonlySet<string> }>(SCOPES_KEPT);
+  private readonly recentScopes = new Map<string, ScopeRecord>();
   /** In-flight build sharing and merged indexes per published snapshot and scope. */
-  private readonly snapshots = new WeakMap<RecordsReader, Kept<string, Promise<TurnIndex>>>();
+  private readonly snapshots = new WeakMap<RecordsReader, Map<string, Promise<TurnIndex>>>();
 
   constructor(private readonly hooks?: AnalysisTurnReaderHooks) {}
 
@@ -424,6 +444,17 @@ export class AnalysisTurnReader {
     return true;
   }
 
+  private pruneUnreadableScopes(records: RecordsReader): boolean {
+    let removed = false;
+    for (const [scopeKey, scope] of this.recentScopes) {
+      if (records.pv >= scope.pv && !scopeReadable(records, scope.project, scope.ownProject)) {
+        this.recentScopes.delete(scopeKey);
+        removed = true;
+      }
+    }
+    return removed;
+  }
+
   private pruneCompleted(): void {
     const alive = new Set<string>();
     for (const scope of this.recentScopes.values()) {
@@ -435,7 +466,7 @@ export class AnalysisTurnReader {
   }
 
   private async buildScopedIndex(
-    generation: string, records: RecordsReader, scopeKey: string,
+    generation: string, records: RecordsReader, scopeKey: string, project: string | null, ownProject: string | null,
     isTask: (id: string) => boolean, allows: (project: string) => boolean, slices: Slices,
   ): Promise<TurnIndex> {
     const entries: MaterialEntry[] = [];
@@ -561,13 +592,18 @@ export class AnalysisTurnReader {
     }
 
     if (this.generation === generation) {
+      if (records.pv >= this.latestPv) {
+        this.latestPv = records.pv;
+        this.pruneUnreadableScopes(records);
+      }
+      const priorScope = this.recentScopes.get(scopeKey);
+      const acceptScope = priorScope ? records.pv >= priorScope.pv : records.pv >= this.latestPv;
+      if (acceptScope) {
+        this.recentScopes.set(scopeKey, { project, ownProject, pv: records.pv, keys: clusterKeys });
+      }
       for (const [key, candidate] of built) {
         const current = this.completed.get(key);
         if (!current || candidate.pv >= current.pv) this.completed.set(key, candidate);
-      }
-      const priorScope = this.recentScopes.get(scopeKey);
-      if (!priorScope || records.pv >= priorScope.pv) {
-        this.recentScopes.set(scopeKey, { pv: records.pv, keys: clusterKeys });
       }
       this.pruneCompleted();
     }
@@ -579,17 +615,22 @@ export class AnalysisTurnReader {
     models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>): Promise<AnalysisTurnsView> {
     if (this.generation !== frame.generation) {
       this.generation = frame.generation;
+      this.latestPv = -1;
       this.completed.clear();
       this.recentScopes.clear();
     }
     const { records } = frame, slices = new Slices(20);
+    if (records.pv >= this.latestPv) {
+      this.latestPv = records.pv;
+      if (this.pruneUnreadableScopes(records)) this.pruneCompleted();
+    }
     const { project, allows, isTask, includes } = scopeSetup(records, input, ownProject);
     const key = JSON.stringify([project, ownProject]);
     let cache = this.snapshots.get(records);
-    if (!cache) this.snapshots.set(records, cache = new Kept(SCOPES_KEPT));
+    if (!cache) this.snapshots.set(records, cache = new Map());
     let reading = cache.get(key);
     if (!reading) {
-      reading = this.buildScopedIndex(frame.generation, records, key, isTask, allows, slices);
+      reading = this.buildScopedIndex(frame.generation, records, key, project, ownProject, isTask, allows, slices);
       cache.set(key, reading);
     }
     let index: TurnIndex;
