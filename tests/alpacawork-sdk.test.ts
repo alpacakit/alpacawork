@@ -260,11 +260,11 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         const parsedInput = automationInputResultSchema.parse(await inputResponse.json());
         assert.deepEqual(parsedInput, { automation: null, run: null, data: { test: 'retry.spec.ts' } });
       }
-      // After the 1-month purge removes automation_task_inputs, reading the same external request returns data: null (not 404).
+      // A purged input retains its request and returns data: null.
       {
         const store = new ControlStore(f.root);
         try {
-          store.write(db => { db.prepare('DELETE FROM automation_task_inputs WHERE task_id=?').run(firstCar.taskId); });
+          store.write(db => { db.prepare('UPDATE automation_task_inputs SET data=NULL WHERE task_id=?').run(firstCar.taskId); });
         } finally { store.close(); }
         for (const query of [`task=${firstCar.taskId}`, `task=${firstCar.taskId}&request=${noteMatch[2]}`]) {
           const purgedResponse = await fetch(new URL(`/api/commands/automation/input?${query}`, server.url));

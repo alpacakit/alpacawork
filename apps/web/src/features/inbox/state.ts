@@ -2,6 +2,9 @@ import { create } from "zustand";
 import { automationRunAddress, checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
+import { foldConversation } from "@/features/coordinator/coordinator";
+import { scrollMotion } from "@/lib/motion";
+import { closeReaderStep } from "@/state/history-step";
 import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
 
 const isNarrowViewport = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
@@ -280,6 +283,10 @@ export function pickInboxTarget(target: InboxNavTarget) {
     return;
   }
   const view = useViewStore.getState();
+  const narrow = isNarrowViewport();
   if (view.automations || view.analysis) view.showAutomations(null);
-  useInboxStore.getState().setListMode(target);
+  else if (narrow && (view.reader.open || view.automation)) closeReaderStep();
+  useInboxStore.getState().setListMode("inbox");
+  foldConversation(narrow);
+  document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
 }

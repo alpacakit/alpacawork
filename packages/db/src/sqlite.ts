@@ -42,8 +42,8 @@ function initializeDatabase(filename: string, kind: DatabaseKind, options: Datab
     const release = controlConnectionLease(controlRootFromDatabasePath(filename));
     try { return openLockedDatabase(filename, kind, options, maintenance); } finally { release(); }
   }
-  // Drizzle reads migration history before BEGIN. Serialize open + migration across
-  // processes opening the same database, including the first WAL setup. Never unlink a lock inode.
+  // Serialize initialization across processes opening the same database,
+  // including the first WAL setup. Never unlink a lock inode.
   const lock = openSync(filename + '.lock', constants.O_RDWR | constants.O_CREAT, FILE_MODE);
   try {
     const deadline = performance.now() + 3000;

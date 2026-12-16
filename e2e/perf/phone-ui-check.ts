@@ -86,7 +86,8 @@ try{
    await tap(page.locator('[data-coordinator-expand]').first());await settle();await times('time before day boundary');
    check('today before midnight',await page.evaluate(()=>new Date().getDate()===3),await page.evaluate(()=>new Date().toString()));
    await page.clock.setSystemTime(new Date('2026-11-03T15:00:01Z'));
-   await tap(page.locator('[data-search-toggle]'));await settle();
+   await tap(page.locator('[data-bar-menu-trigger]'));await settle();
+   await tap(page.locator('[data-bar-menu-search]'));await settle();
    if(!await page.locator('[data-coordinator-message] time[datetime]').count()){await tap(page.locator('[data-coordinator-expand]').first());await settle();}
    await times('time after next local day and reopening from search');
    await cdp.send('Emulation.setTimezoneOverride',{timezoneId:''});

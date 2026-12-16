@@ -1,20 +1,17 @@
 import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, type IconName } from "@/components/ui/icon";
+import type { IconName } from "@/components/ui/icon";
 import { useAutomationsAttention } from "@/features/automations/home-data";
-import { useWaitingCount } from "@/features/tree/listed-tasks";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
-import { coveredCounts } from "./CoveredCounts";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
-import { ListHeader } from "./ListHeader";
+import { InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
+import { ListHeader, ListSearchButton } from "./ListHeader";
 import { ListPane } from "./ListPane";
-import { useCountPlace } from "./list-counts";
-import { pickInboxTarget, type InboxNavTarget } from "./state";
-import { inboxTip } from "./ui/tooltip";
+import type { InboxNavTarget } from "./state";
 
 /**
  * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
@@ -39,7 +36,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
       <ColumnEdge column="left" />
 
       <div ref={stageRef} data-inbox-left-stage className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">
-        <ListHeader ready={ready} trailing={LIST_VIEW_BUTTONS} />
+        <ListHeader ready={ready} trailing={ready ? DESKTOP_TRAILING_READY : DESKTOP_TRAILING_LOADING} />
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
           <ListPane ready={ready} widthTier={listTier} />
@@ -67,56 +64,51 @@ const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, colum
     () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
     [setPanel, chatEdge, maximized, toggle],
   );
-  return <CoordinatorCard column={coordinatorColumn} coverNote={coveredCounts} />;
+  return <CoordinatorCard column={coordinatorColumn} />;
 });
 
 const ListViewButtons = memo(function ListViewButtons() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
-  const waiting = useWaitingCount();
   const attention = useAutomationsAttention().length;
-  // The waiting count has one place at a time (list-counts.ts): here only while it is read neither at its heading in
-  // the list nor among the controls of the conversation open over it.
-  const unread = useCountPlace("waiting") === "elsewhere";
+  const automationsName = t("inbox.view.automations");
   const items: {
-    id: InboxNavTarget;
+    id: Exclude<InboxNavTarget, "inbox">;
     icon: IconName;
-    badge?: number;
+    label: string;
     pressed: boolean;
+    badge?: number;
   }[] = [
-    { id: "inbox", icon: "empty", badge: unread ? waiting : 0, pressed: face === "use" },
-    { id: "analysis", icon: "activity", pressed: face === "analysis" },
-    { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
+    { id: "analysis", icon: "activity", label: t("inbox.view.analysis"), pressed: face === "analysis" },
+    {
+      id: "automations",
+      icon: "play",
+      label: attention ? `${automationsName} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : automationsName,
+      pressed: face === "automations",
+      badge: attention,
+    },
   ];
 
   return (
     <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
-      {items.map((item) => {
-        const name = t(`inbox.view.${item.id}`);
-        const label = item.id === "automations" && attention ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : name;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            data-inbox-icon-button
-            aria-label={label}
-            data-face={item.id}
-            aria-pressed={item.pressed}
-            onClick={() => pickInboxTarget(item.id)}
-            className="relative flex cursor-pointer items-center justify-center"
-            {...inboxTip(label)}
-          >
-            <Icon name={item.icon} className="size-(--inbox-sp-4)" />
-            {!!item.badge && (
-              <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
-                {item.badge}
-              </span>
-            )}
-          </button>
-        );
-      })}
+      <InboxWaitingButton />
+      {items.map((item) => (
+        <InboxViewButton
+          key={item.id}
+          target={item.id}
+          icon={item.icon}
+          label={item.label}
+          pressed={item.pressed}
+          badge={item.badge}
+          automationsAttention={item.id === "automations"}
+        />
+      ))}
     </div>
   );
 });
 
+const DESKTOP_SEARCH_BUTTON = <ListSearchButton />;
 const LIST_VIEW_BUTTONS = <ListViewButtons />;
+// Keep the same fragment shape before and after `ready` so ListSearchButton stays mounted and keeps focus.
+const DESKTOP_TRAILING_LOADING = <>{DESKTOP_SEARCH_BUTTON}{null}</>;
+const DESKTOP_TRAILING_READY = <>{DESKTOP_SEARCH_BUTTON}{LIST_VIEW_BUTTONS}</>;

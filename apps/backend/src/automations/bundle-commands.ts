@@ -4,14 +4,12 @@ import { validateHeaderName, validateHeaderValue } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
-import { splitAutomationInputNote } from '@alpacawork/contract/automation';
+import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
-import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { authorize } from '../control/authorize.js';
-import { readTask } from '../control/task-store.js';
 import { sourceMessage } from '../coordinator/messages.js';
 import type { Context, ServerCommand } from '../entries.js';
 import { restoreId } from '../release/journal.js';
@@ -501,46 +499,30 @@ export const bundleCommands = {
   },
   'automation/input': {
     run: (root, input, context) => bundleNowRead(root, db => {
-      const { readScope } = authorize(db, caller(context), { name: 'automation.input' }, { task: input.task, quote: null });
-      const origin = taskOrigin(readTask(db, input.task, 'none').meta.log);
-      const formatResponse = (meta: { automation_id?: unknown; run_number?: unknown }, data: unknown) => {
-        if (typeof meta.automation_id !== 'string') return { automation: null, run: null, data };
-        const a = readBundleAutomation(db, meta.automation_id, readScope);
-        const runNumber = meta.run_number !== null && meta.run_number !== undefined
-          ? Number(meta.run_number) : origin?.runNumber ?? null;
-        return { automation: a.id, run: runNumber, data };
+      const source = caller(context);
+      const { readScope } = authorize(db, source, { name: 'automation.input' }, { task: input.task, quote: null });
+      const select = `SELECT i.data, json_extract(r.author, '$.automationId') AS automation_id,
+          json_extract(r.author, '$.runNumber') AS run_number
+        FROM automation_task_inputs i JOIN requests r ON r.id=i.request_id
+        WHERE i.task_id=?`;
+      const ownRequest = input.request === undefined && source.kind === 'run' && source.taskId === input.task
+        ? db.prepare('SELECT request_id FROM runs WHERE id=? AND task_id=?').get(runNumber(source.runId), input.task)?.request_id
+        : undefined;
+      const request = input.request ?? ownRequest;
+      let row = request == null ? undefined : db.prepare(`${select} AND i.request_id=?`).get(input.task, request);
+      if (!row && input.request === undefined) {
+        const matches = db.prepare(`${select} LIMIT 2`).all(input.task);
+        if (matches.length > 1)
+          throw new Problem(PROBLEM_CODE.invalidInput, 'This task has more than one automation input. Specify --request.');
+        row = matches[0];
+      }
+      if (!row) throw new Problem(PROBLEM_CODE.notFound, 'No automation input found');
+      const automation = typeof row.automation_id === 'string' ? readBundleAutomation(db, row.automation_id, readScope).id : null;
+      return {
+        automation,
+        run: automation !== null && row.run_number !== null ? Number(row.run_number) : null,
+        data: row.data === null ? null : JSON.parse(String(row.data)),
       };
-      const row = input.request !== undefined
-        ? db.prepare(`SELECT i.data, json_extract(r.author, '$.automationId') AS automation_id,
-            json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
-            JOIN requests r ON r.id=i.request_id
-            WHERE i.task_id=? AND i.request_id=?`).get(input.task, input.request)
-        : db.prepare(`SELECT i.data, json_extract(r.author, '$.automationId') AS automation_id,
-            json_extract(r.author, '$.runNumber') AS run_number FROM automation_task_inputs i
-            JOIN requests r ON r.id=i.request_id
-            WHERE i.task_id=? ORDER BY i.saved_at DESC, i.rowid DESC LIMIT 1`).get(input.task);
-      if (row) return formatResponse(row, JSON.parse(String(row.data)));
-      // After the 1-month purge removes automation_task_inputs, a request that carried reference data still
-      // carries its own automationInputNote pointing at (taskId, requestId); return data: null instead of not_found.
-      const purgedRequest: Record<string, unknown>[] = input.request !== undefined
-        ? (() => {
-          const single = db.prepare(`SELECT id, body, json_extract(author, '$.automationId') AS automation_id,
-              json_extract(author, '$.runNumber') AS run_number FROM requests WHERE task_id=? AND id=?`)
-            .get(input.task, input.request) as Record<string, unknown> | undefined;
-          return single ? [single] : [];
-        })()
-        : db.prepare(`SELECT id, body, json_extract(author, '$.automationId') AS automation_id,
-            json_extract(author, '$.runNumber') AS run_number FROM requests
-            WHERE task_id=? AND body LIKE '%alpacawork automation input --task %'
-            ORDER BY submitted_at DESC, rowid DESC`).all(input.task) as Record<string, unknown>[];
-      const matched = purgedRequest.find(candidate => {
-        const parsed = splitAutomationInputNote(String(candidate.body));
-        return parsed.task === input.task && parsed.request === String(candidate.id);
-      });
-      if (matched) return formatResponse(matched, null);
-      if (!origin) throw new Problem(PROBLEM_CODE.notFound, 'This task has no automation input');
-      const a = readBundleAutomation(db, origin.automationId, readScope);
-      return { automation: a.id, run: origin.runNumber, data: null };
     }),
   },
 } satisfies { [N in AutomationCommands]: ServerCommand<CommandInput<N>> };

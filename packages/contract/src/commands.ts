@@ -594,7 +594,7 @@ const definitions = {
       json('data', 'JSON reference data (up to 64 KiB, depth 8)')],
     { output: automationSignalResultSchema }),
   'automation/input': command('read', 'Read reference data attached to a request on this task', automationInputInput,
-    [taskId, text('request', 'Request ID whose reference data to read (defaults to the latest saved request on the task)')],
+    [taskId, text('request', 'Request ID whose reference data to read (optional for your own Run input or a task with only one input)')],
     { output: automationInputResultSchema }),
   'automation/run/stop': command('write', 'Stop an automation while its condition is pending or running', automationRunStopInput,
     [automationId, number('number', 'Run number within the automation'), number('expectedRunVersion', 'Current run version')],

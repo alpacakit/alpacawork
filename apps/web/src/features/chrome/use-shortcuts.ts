@@ -1,13 +1,12 @@
 import { countUse } from '@/features/telemetry/count';
 import { useEffect } from "react";
-import { flushSync } from "react-dom";
 import { isComposingKey } from "@/components/ui/composing";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { isSearchShown, useViewStore } from "@/state/view-store";
 import { closeReaderStep, closeView } from "@/state/history-step";
 import { focusCoordinator as focusComposer, leaveCoordinator as leaveComposer, focusReader } from "@/features/coordinator/editor/draft";
 import { useEscapeLayer } from "@/lib/escape-layer";
-import { dismissSearch, focusSearchInput } from "./search-ref";
+import { dismissSearch, focusSearchInput, openSearchAndFocus } from "./search-ref";
 
 /** Page-wide shortcuts; the shared Escape listener calls the lowest reading layer here. */
 export function useGlobalShortcuts() {
@@ -22,11 +21,7 @@ export function useGlobalShortcuts() {
     else if (!input && (view.reader.open || view.automation)) closeReaderStep();
     else if (!input && view.selected) view.closeDetail();
     else if (input || isSearchShown(view)) {
-      dismissSearch(input?.dataset.searchScope);
-      requestAnimationFrame(() => {
-        const toggle = document.querySelector<HTMLElement>("[data-search-toggle]");
-        if (toggle?.getClientRects().length) toggle.focus();
-      });
+      dismissSearch(input?.dataset.searchScope, { restoreFocus: true });
     } else return false;
     return true;
   });
@@ -58,8 +53,7 @@ export function useGlobalShortcuts() {
         const focusSearch = () => {
           const focused = focusSearchInput();
           if (focused?.dataset.searchScope === "automations") return;
-          flushSync(() => useViewStore.getState().openSearch());
-          focusSearchInput();
+          openSearchAndFocus();
         };
         // A diff or a file read in the list's place gives it back first: the search stands over the list.
         if (useViewStore.getState().view && !dialogs.dialog) {

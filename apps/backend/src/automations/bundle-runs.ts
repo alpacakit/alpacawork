@@ -786,7 +786,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
   mark(db.prepare(`DELETE FROM automation_signal_items AS i WHERE EXISTS(
     SELECT 1 FROM automation_runs r WHERE r.automation_id=i.automation_id AND r.number=i.run_number AND r.finished_at<?)
     RETURNING automation_id,run_number`).all(month), 'run');
-  mark(db.prepare('DELETE FROM automation_task_inputs WHERE saved_at<? RETURNING task_id').all(month), 'task');
+  mark(db.prepare('UPDATE automation_task_inputs SET data = NULL WHERE saved_at<? AND data IS NOT NULL RETURNING task_id').all(month), 'task');
   const largeRows = db.prepare(`WITH payloads(kind,row_id,saved,bytes,finished) AS (
     SELECT 'run',d.rowid,d.saved_at,
       coalesce(length(CAST(d.event AS BLOB)),0)+coalesce(length(CAST(d.report AS BLOB)),0)+coalesce(length(CAST(d.output AS BLOB)),0),
@@ -802,7 +802,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     SELECT 'preview',rowid,at,length(CAST(event AS BLOB))+coalesce(length(CAST(result AS BLOB)),0),attempt IS NULL
       FROM automation_previews
     UNION ALL
-    SELECT 'task',rowid,saved_at,length(CAST(data AS BLOB)),1 FROM automation_task_inputs
+    SELECT 'task',rowid,saved_at,length(CAST(data AS BLOB)),1 FROM automation_task_inputs WHERE data IS NOT NULL
   ), ranked AS (
     SELECT kind,row_id,bytes,finished,sum(bytes) OVER () AS total,
       coalesce(sum(CASE WHEN finished THEN bytes ELSE 0 END)
@@ -820,7 +820,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     mark(operations, 'run');
     mark(db.prepare('DELETE FROM automation_previews WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id')
       .all(rowsFor('preview')), 'preview');
-    mark(db.prepare('DELETE FROM automation_task_inputs WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING task_id')
+    mark(db.prepare('UPDATE automation_task_inputs SET data = NULL WHERE rowid IN (SELECT value FROM json_each(?)) AND data IS NOT NULL RETURNING task_id')
       .all(rowsFor('task')), 'task');
   }
 }

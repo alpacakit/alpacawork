@@ -47,21 +47,21 @@ test('first writer publishes one baseline for Task and Run readers', async t => 
   } finally { reader.close(); }
 });
 
-test('a failed standard baseline transaction rolls back marker and domain DDL; the existing file is preserved until explicitly evacuated', t => {
-  const root = fresh(t), original = DatabaseSync.prototype.prepare;
+test('a failed baseline transaction rolls back marker and domain DDL; the existing file is preserved until explicitly evacuated', t => {
+  const root = fresh(t), original = DatabaseSync.prototype.exec;
   let faults = 0;
-  const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
-    if (sql === 'COMMIT') { faults++; throw new Error('injected standard commit fault'); }
+  const hook = t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+    if (sql === 'COMMIT') { faults++; throw new Error('injected migration commit fault'); }
     return original.call(this, sql);
   });
   try { assert.throws(() => open(root), /Database migration failed/); }
   finally { hook.mock.restore(); }
-  assert.equal(faults, 1, 'fault injection reaches the standard migrator commit');
+  assert.equal(faults, 1, 'fault injection reaches the migration commit');
   const filename = controlDatabasePath(root), raw = new DatabaseSync(filename);
   try {
     assert.equal(raw.prepare('PRAGMA user_version').get()!.user_version, 0);
     assert.equal(raw.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='tasks'").get()!.n, 0);
-    assert.equal(raw.prepare('SELECT count(*) n FROM __drizzle_migrations').get()!.n, 0);
+    assert.equal(raw.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='__drizzle_migrations'").get()!.n, 0);
   } finally { raw.close(); }
   const before = readFileSync(filename);
   assert.throws(() => open(root), /Unsupported control database version 0/);

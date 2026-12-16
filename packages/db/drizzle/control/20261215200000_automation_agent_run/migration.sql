@@ -28,7 +28,8 @@ SET "ai_uses" = json_object(
   )),
   'default',
   json('[]')
-);
+)
+WHERE json_type("ai_uses", '$.named') IS NOT 'object';
 --> statement-breakpoint
 DROP INDEX IF EXISTS "automation_ai_cost";
 --> statement-breakpoint
@@ -36,7 +37,7 @@ DROP INDEX IF EXISTS "automation_ai_local_day";
 --> statement-breakpoint
 CREATE INDEX "automation_ai_cost" ON "automation_operations"("project_task_id","at") WHERE "name" IN ('agent.run','coordinator.run') AND "cost_usd" IS NOT NULL;
 --> statement-breakpoint
-CREATE INDEX "automation_ai_local_day" ON "automation_operations"("automation_id","local_day") WHERE "preview_id" IS NULL AND "name" IN ('agent.run','coordinator.run') AND "call_id" IS NOT NULL AND "trial"=0;
+CREATE INDEX "automation_operations_local_day" ON "automation_operations"("automation_id","local_day") WHERE "preview_id" IS NULL AND "trial"=0;
 --> statement-breakpoint
 CREATE INDEX "task_log_automation_run" ON "task_log"(json_extract("entry",'$.actor.runId'),"ordinal","task_id") WHERE json_extract("entry",'$.actor.kind')='automation' AND json_extract("entry",'$.actor.runId') IS NOT NULL;
 --> statement-breakpoint
@@ -54,3 +55,17 @@ UPDATE "automation_previews"
 SET "event" = json_set("event", '$.descriptionTruncated', json('false'))
 WHERE json_extract("event", '$.kind') IN ('task.message', 'task.state_changed', 'run.state_changed')
   AND json_type("event", '$.descriptionTruncated') IS NULL;
+--> statement-breakpoint
+UPDATE automation_previews
+SET result = json_set(result, '$.operations', json((
+  SELECT json_group_array(json(
+    CASE WHEN json_extract(op.value, '$.name') = 'ai.ask' THEN json_set(op.value, '$.name', 'agent.run')
+    ELSE op.value END
+  ) ORDER BY op.key)
+  FROM json_each(result, '$.operations') op
+)))
+WHERE json_type(result, '$.operations') = 'array'
+  AND EXISTS (
+    SELECT 1 FROM json_each(result, '$.operations') op
+    WHERE json_extract(op.value, '$.name') = 'ai.ask'
+  );
