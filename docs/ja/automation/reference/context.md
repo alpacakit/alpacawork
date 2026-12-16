@@ -80,21 +80,20 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 
 ### タスクに対する権限
 
-| 相手のタスク | 読む（`get`・`list`・`wait`・`runs.get`） | `tasks.comment` | `tasks.request`・`tasks.stop` |
-| --- | --- | --- | --- |
-| この自動化が直接作ったタスク（プロジェクト直下） | 可 | 可 | 可（表の直下にある 4 状態を除く） |
-| その下の子タスク・イベント元のタスク | 可 | 可 | 不可（`forbidden`） |
-| 同じプロジェクトのほかのタスク | 可 | 不可（`forbidden`） | 不可（`forbidden`） |
-| ほかのプロジェクトのタスク | 不可（`not_found`。全プロジェクト向け自動化は可） | 不可 | 不可 |
+| 相手のタスク | 読む（`get`・`list`・`wait`・`runs.get`） | `tasks.comment` | `tasks.request` | `tasks.stop` |
+| --- | --- | --- | --- | --- |
+| この自動化が直接作ったタスク（プロジェクト直下） | 可 | 可 | 可（下の依頼できない状態を除く） | 可（下の停止できない状態を除く） |
+| その下の子タスク・イベント元のタスク | 可 | 可 | 不可（`forbidden`） | 不可（`forbidden`） |
+| 同じプロジェクトのほかのタスク | 可 | 不可（`forbidden`） | 不可（`forbidden`） | 不可（`forbidden`） |
+| ほかのプロジェクトのタスク | 不可（`not_found`。全プロジェクト向け自動化は可） | 不可 | 不可 | 不可 |
 
 次の状態のタスクには `tasks.request` を送れず `conflict` になります（`task.canRequest` で事前確認できます）。
 
-- あなたあての問いが開いている、またはあなたの確認待ち
-- 保留中、中止済み、またはアーカイブ済み
+- アーカイブ済み、あなたの確認待ち、または `awaitReview: true` で作ったタスクが失敗した状態
+- 保留中、中止済み、またはあなたあての問いが開いている状態
 - 責任者の Run が確認待ち（`needs_review`）
-- `awaitReview: true` で作ったタスクが失敗した状態
 
-確認待ち・`awaitReview: true` の失敗・アーカイブ済みでは `tasks.stop` も `conflict` になります。
+`tasks.stop` が `conflict` になるのは、アーカイブ済み・あなたの確認待ち・`awaitReview: true` で作ったタスクが失敗した状態だけです。保留中・あなたあての問い・責任者の Run の確認待ちは停止の制限に掛かりません。
 
 ### 引数を省略したときの既定値
 

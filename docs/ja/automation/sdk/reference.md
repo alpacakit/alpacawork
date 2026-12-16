@@ -159,8 +159,8 @@
 | `operations` | `AutomationRunOperation[]` | 各操作の記録（下表） |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
 
-- `run.report` には、自動化プログラムの `run` 自身が返した報告だけが入ります。タスクを作成・依頼する自動化では、AI の作業結果はタスク側（`task.report` や `runs.get`）に残るため、`automations.runs.list` の `tasks[].id`（または `operations` の対象タスク ID）から `aw.tasks.get({ taskId })`・`aw.runs.get({ runId })` で読みます。
-- 複数の外部呼び出しが 1 つの回にまとめられた（`coalesced`）場合も、`run` の実行は 1 回だけです。まとまった呼び出しを `event.items` として受け取ったその 1 回の実行が返した `report` が 1 つ入ります（呼び出しごとの個別 `report` には分かれません）。
+- `run.report` には、自動化プログラムの `run` 自身が返した報告だけが入ります。タスクを作成・依頼する自動化では、AI の作業結果はタスク側に残るため、`automations.runs.list` の `tasks[].id`（または `operations` の対象タスク ID）を `aw.tasks.get({ taskId })` に渡して `task.report` を読み、返った `task.lastRun` があればその `id` を `aw.runs.get({ runId })` に渡して AI の返答を読みます。
+- `coalesced` は、1 つの待機中の回にまとまったという受付結果です（その回が期限切れや実行上限でスキップされることもあります）。`report` は、まとめ先の本処理（`run`）が実際に動いて報告を返した場合に、その回に 1 件入ります（呼び出しごとの個別 `report` には分かれません）。
 
 #### `AutomationRunOperation`（`operations` の各要素）
 

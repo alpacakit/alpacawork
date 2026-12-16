@@ -14,7 +14,7 @@
 
 - プロジェクトの範囲: プロジェクトに属する自動化（画面でそのプロジェクトに作成、または CLI で `--under <projectId>` を指定）は、そのプロジェクトのイベントだけで動きます。`where` にプロジェクト ID を書く必要はありません。全プロジェクト向けの自動化（`--under` なし）は全プロジェクトのイベントが対象になります。
 - 子タスクの扱い: タスクに関するトリガー（`task.state_changed`・`task.message`・`run.state_changed`）は、責任者が作成した子タスクでも発生します。`task.state_changed` であなたが直接依頼したタスクだけに絞る場合は `where.userRequestedOnly: true` を使います。
-- 自動化起点の除外: タスクに関するトリガーでは、既定（`where.includeAutomated: false`）で「自動化が作成したタスクに関するイベント」と「自動化自身が起こした状態変更・メッセージ（`task.state_changed`・`task.message`）」が対象外になります。これらを含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
+- 自動化起点の除外: タスクに関するトリガーでは、既定（`where.includeAutomated: false`）で自動化が作成したタスクに関するイベントが対象外になります（`task.state_changed` では自動化自身が起こした状態変更も対象外です）。これらを含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
 - `where` の配列指定の共通規則: 状態・役割・メッセージ種別・`skills` を配列で渡す場合、空配列と重複した値は指定できません。
 
 ## 共通の型
@@ -119,7 +119,7 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態（`to` との組み合わせに実際に起こり得る遷移を少なくとも 1 つ含むこと。同じ状態同士や `to: 'todo'` など起こり得ない組み合わせは登録・保存時に `invalid` で拒否される） |
+| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態（`to` との組み合わせ全体に起こり得る遷移が 1 つでもあれば保存できる。例: `from: ['todo', 'doing']`・`to: 'doing'` は可。起こり得る遷移が 1 つもない組み合わせは登録・保存時に `invalid_input` で拒否される） |
 | `to` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | 必須 | 変更後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクのみに限定するか |
 | `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに限定する（空配列・重複不可。各名前は 1〜160 文字で、英数字と `_ . : / @ + -`・半角スペースのみ） |
@@ -182,7 +182,7 @@ export const config = {
 | `type` | 値 \| 配列 | すべての種類 | メッセージの種類（下表） |
 | `role` | 値 \| 配列 | どちらも | 送り主の役割（下表） |
 | `contains` | `string` | 絞らない | タイトルか切り詰め前の本文に含む文字列（大文字・小文字を区別、最大 500 文字、空白のみ不可） |
-| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクのメッセージも含めるか |
+| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスク上で人や AI が起こした対象メッセージも含めるか |
 
 `by: 'human'` のときの `type`（`HumanMessageType`）と `role`（`HumanMessageRole`）です。
 
@@ -415,4 +415,4 @@ CLI の `--event-file`（`preview`・`try`・`run now`）と、画面のテス�
 | 入力元 | 書く JSON の形 | 補足 |
 | --- | --- | --- |
 | CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じ完全なオブジェクト | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。`manual` は読み込み時に自動で `true` に上書きされる。タスクのイベントでは `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
-| 画面の「JSON を手動入力してテスト」 | 画面があらかじめ補う項目を除いたデータ | `kind`・`ref`・`at`・`manual` は画面が自動で補う。`signal` では渡す `data` そのもの（例 `{"status": "failed"}`）、その他のトリガーでは初期表示されるひな形の各項目（タスクイベントなら実在する `task.id` など）を書き換える |
+| 画面の「JSON を手動入力してテスト」 | 画面があらかじめ補う項目を除いたデータ | `kind`・`ref`・`at`・`manual` は画面が自動で補う。定期実行（`schedule`）は現在時刻で直接テストするため手動入力はなく、初期ひな形を書き換えられるのは `signal` とタスクに関するトリガーのみ（`signal` では渡す `data` そのもの、タスクのトリガーでは実在する `task.id` などを書き換える） |

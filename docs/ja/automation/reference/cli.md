@@ -15,8 +15,8 @@
 | コマンド | 必須オプション | 任意オプション | 実行できる主体 | 成功時の主な JSON | 説明 |
 | --- | --- | --- | --- | --- | --- |
 | `automation types` | `--dir <path>` | なし | 人・コーディネーター・AI | `{ directory, files }` | 型定義（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と `examples/` を書き出す |
-| `automation new` | `--name <name>`・（`--dir <path>` または `--files <json>`） | `--under <projectId>` | 人・コーディネーター | `{ automation, saved }` | 新しい自動化を下書きとして保存する（`--under` 省略時は全プロジェクト向け） |
-| `automation save` | `--automation <id>`・`--expected-hash <hash>`・（`--dir <path>` または `--files <json>`） | なし | 人・コーディネーター | `{ automation, saved }` | 新しい版を保存する |
+| `automation new` | `--name <name>`・`--dir <path>` | `--under <projectId>` | 人・コーディネーター | `{ automation, saved }` | 新しい自動化を下書きとして保存する（`--under` 省略時は全プロジェクト向け） |
+| `automation save` | `--automation <id>`・`--expected-hash <hash>`・`--dir <path>` | なし | 人・コーディネーター | `{ automation, saved }` | 新しい版を保存する |
 | `automation pull` | `--automation <id>`・`--dir <path>` | `--version <digest>` | 人・コーディネーター・AI | `{ digest, directory, files }` | 指定した版（省略時は最新版）のソースと型定義を書き出す（書き出すパスが既存ファイルと重なると `conflict`） |
 | `automation get` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ automation }` | 自動化の最新版・稼働版・AI レビュー状態・`hash` を取得する |
 | `automation list` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ automations }` | 自動化の一覧を取得する |
@@ -61,7 +61,7 @@
 
 ## エラー出力と `error.retry`
 
-コマンドが失敗すると終了コードは `0` 以外になり、標準エラーに JSON（`{ error: { code, message, retry, detail } }`）が出力されます。
+コマンドが失敗すると終了コードは `0` 以外になり、標準エラーに JSON（`error` に `code`・`message`・`retry` を含み、内容によって `reason`・`issues`・`detail` が付く）が出力されます。
 
 | `error.retry` | 意味と対応 |
 | --- | --- |

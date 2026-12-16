@@ -100,7 +100,22 @@ await show(taskId);
 
 ## 例 2: 自動化を呼び出して結果を読む
 
-この例を動かすには、トリガーが外部呼び出し（`signal`）で有効になった自動化が必要です。まだない場合は、画面（[チュートリアル](../tutorial.md)）または CLI（[CLI での作成と更新](../guides/cli-workflow.md)）で作成して有効にします。
+この例を動かすには、トリガーが外部呼び出し（`signal`）で有効になった自動化が必要です。まだない場合は、次のような `main.ts` を用意し、[CLI での作成と更新](../guides/cli-workflow.md) の手順で登録・有効化します（画面から作る場合は「外部呼び出しで動く自動化を作って」と依頼します）。
+
+```ts
+import type { Config, RunHandler } from 'alpacawork';
+
+export const config = {
+  on: { event: 'signal' },
+  limits: { perDay: 20 },
+} satisfies Config;
+
+/** Return received signal data as a report. */
+export const run: RunHandler<typeof config> = async (event) => ({
+  summary: `Received ${event.count} signal(s)`,
+  report: JSON.stringify(event.items.map(item => item.data), null, 2),
+});
+```
 
 有効な `signal` 自動化へ送信し、対応する実行回を見つけて終了まで待つ例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した自動化 ID（例 `A3`）を渡します。受付後の回の探し方と見つからない場合の条件は [受付結果と対応する回の追跡](../guides/external-calls.md#受付結果と対応する回の追跡) にあります。
 
