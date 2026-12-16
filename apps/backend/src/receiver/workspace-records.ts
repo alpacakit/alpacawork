@@ -39,10 +39,10 @@ import { recordVersionOf } from './projection-contract.js';
 import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, MessageRow, ProofOwnerIndex, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf, subtreeOf } from './task-tree.js';
 import {
-  buildMessageRow, childrenOf, deliveriesByWakeRequestOf, dependentsOf, dialogueTasksOf, fieldUsersOf, historyReferrersQueryOf,
-  isMessageRowReverseIndex, joinedMessagesOf, messageDepKey, messageTasksOf, placementWritesToOf, questionsByDestinationOf, returnsByCauseTaskOf,
+  childrenOf, deliveriesByWakeRequestOf, dependentsOf, dialogueTasksOf, fieldUsersOf, historyReferrersQueryOf,
+  isMessageRowReverseIndex, joinedMessagesOf, messageDepKey, messageRowOf, messageTasksOf, placementWritesToOf, questionsByDestinationOf, returnsByCauseTaskOf,
   runReferrersOf, schemaUsersOf, sendersToOf, targetsFromAllOf,
-  type BuiltMessageRow, type RecordQueryPort, type ReverseIndexName as IndexName,
+  type RecordQueryPort, type ReverseIndexName as IndexName,
 } from './record-queries.js';
 export { requestIn } from './record-queries.js';
 import { historyNames } from './workspace-history-refs.js';
@@ -390,6 +390,7 @@ const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 const screenMessages = new WeakMap<Readonly<Record<string, unknown>>, Readonly<{ at: string; text: string }>>();
+const emptyMessageSet = new RecordsMap<true>();
 const closingReturnStatements = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
 const closingReturnForTaskStatements = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
 function closingReturnStatement(db: DatabaseSync) {
@@ -480,8 +481,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private readPointFacts: { readonly marks: ReadPointMarks; readonly shipped: boolean } =
     { marks: EMPTY_MARKS, shipped: false };
   private c9Marks = new RecordsMap<true>();
-  private messageRows = new RecordsMap<BuiltMessageRow>();
-  private messageRowsByDep = new RecordsMap<readonly string[]>();
+  private messageRows = new RecordsMap<Readonly<{ row: MessageRow; depKeys: readonly string[] }>>();
+  private messageRowsByDep = new RecordsMap<RecordsMap<true>>();
   private changedMessageDeps?: Set<string>;
   constructor(readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
   private fork(pv: ProjectionVersion, marks?: ReadPointMarks): DatabaseWorkspaceRecords {
@@ -1422,151 +1423,151 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     next.changedMessageDeps = changedMessageDeps;
     try {
       if (options.clearC9Marks) for (const id of options.clearC9Marks) next.c9Marks = next.c9Marks.delete(id);
-    const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
-    const changedRuns = new Set<RunId>(), recordRunKeys = new Set<RunId>(), inputIds = new Set<string>();
-    const observedRunFiles = new Map<RunId, RunFileRecord>();
-    const requestChanges = new Map<TaskId, Set<string>>(), returnChanges = new Map<TaskId, Set<string>>();
-    const extraOwnersByKey = new Map<string, Set<TaskId>>();
-    const normalizedWritten = recordKeys(db, written);
-    const writtenSet = new Set(normalizedWritten.map(key => JSON.stringify(key)));
-    const deduped = new Map<string, ChangeKey>();
-    const addKey = (key: ChangeKey) => { const id = JSON.stringify(key); if (!deduped.has(id)) deduped.set(id, key); };
-    for (const key of normalizedWritten) addKey(key);
-    if (options.changes) {
-      const { rows: unseen, sequence } = options.changes;
-      next.resolvedChangeSeq = sequence;
-      if (unseen.length) {
-        for (const row of unseen) {
-          yield;
-          const decoded = this.decodeRecordChange(db, row);
-          const normalized = recordKeys(db, decoded.keys);
-          const reported = normalized.some(key => writtenSet.has(JSON.stringify(key)));
-          if (!reported && !reload.length) {
-            console.error('Projection recovered undeclared database change', {
-              table: row.tbl, oldPk: row.old_pk, newPk: row.new_pk, op: row.op, keys: normalized, owners: decoded.extraOwners,
-            });
-          }
-          for (const key of normalized) {
-            addKey(key);
-            if (decoded.extraOwners.length) {
-              const id = JSON.stringify(key);
-              let set = extraOwnersByKey.get(id);
-              if (!set) extraOwnersByKey.set(id, set = new Set());
-              for (const owner of decoded.extraOwners) set.add(owner);
+      const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
+      const changedRuns = new Set<RunId>(), recordRunKeys = new Set<RunId>(), inputIds = new Set<string>();
+      const observedRunFiles = new Map<RunId, RunFileRecord>();
+      const requestChanges = new Map<TaskId, Set<string>>(), returnChanges = new Map<TaskId, Set<string>>();
+      const extraOwnersByKey = new Map<string, Set<TaskId>>();
+      const normalizedWritten = recordKeys(db, written);
+      const writtenSet = new Set(normalizedWritten.map(key => JSON.stringify(key)));
+      const deduped = new Map<string, ChangeKey>();
+      const addKey = (key: ChangeKey) => { const id = JSON.stringify(key); if (!deduped.has(id)) deduped.set(id, key); };
+      for (const key of normalizedWritten) addKey(key);
+      if (options.changes) {
+        const { rows: unseen, sequence } = options.changes;
+        next.resolvedChangeSeq = sequence;
+        if (unseen.length) {
+          for (const row of unseen) {
+            yield;
+            const decoded = this.decodeRecordChange(db, row);
+            const normalized = recordKeys(db, decoded.keys);
+            const reported = normalized.some(key => writtenSet.has(JSON.stringify(key)));
+            if (!reported && !reload.length) {
+              console.error('Projection recovered undeclared database change', {
+                table: row.tbl, oldPk: row.old_pk, newPk: row.new_pk, op: row.op, keys: normalized, owners: decoded.extraOwners,
+              });
             }
+            for (const key of normalized) {
+              addKey(key);
+              if (decoded.extraOwners.length) {
+                const id = JSON.stringify(key);
+                let set = extraOwnersByKey.get(id);
+                if (!set) extraOwnersByKey.set(id, set = new Set());
+                for (const owner of decoded.extraOwners) set.add(owner);
+              }
+            }
+            for (const convId of decoded.conversations) addKey({ kind: 'conversation', id: convId });
           }
-          for (const convId of decoded.conversations) addKey({ kind: 'conversation', id: convId });
         }
       }
-    }
-    const addBundleChange = (changes: Map<TaskId, Set<string>>, task: TaskId, row: string) => {
-      let group = changes.get(task);
-      if (!group) changes.set(task, group = new Set());
-      group.add(row);
-    };
-    let projectFacts = false;
-    const need = (id: string, ...parts: (keyof TaskBundle)[]) => {
-      owners.add(id);
-      if (!parts.length) return;
-      const wanted = reads.get(id) ?? new Set<keyof TaskBundle>();
-      parts.forEach(part => wanted.add(part)); reads.set(id, wanted);
-    };
-    const reloadTasks = new Set(reload);
-    for (const id of reload) { need(id, ...parts); logs.add(id); values.add(id); }
-    for (const key of deduped.values()) {
-      yield;
-      if (key.kind === 'activity') {
-        const id = asRunId(key.id), previous = this.runs.get(id);
-        if (previous?.record.task) {
-          const files = observedRunFiles.get(id) ?? this.readRunFiles(previous.record);
-          const fileVersion = this.observedRunFileVersion(previous.record);
-          observedRunFiles.set(id, files);
-          if (isDeepStrictEqual(previous.files, files) && previous.fileVersion === fileVersion) continue;
-        }
-      }
-      keys.push(key);
-      const extraOwners = extraOwnersByKey.get(JSON.stringify(key));
-      const { owners: ids, reads: targets, runs, identity } = this.bundleReadTargets(db, key, joined,
-        extraOwners ? [...extraOwners] : empty);
-      if (identity) next.readIdentity(db, key, identity);
-      if (key.kind === 'tally') next.tallies = next.tallies.set(key.id, true);
-      if (key.kind === 'field_def') {
-        for (const project of this.fieldUsers(key.id)) owners.add(project);
-        const row = db.prepare('SELECT definition FROM field_defs WHERE id=?').get(key.id);
-        const definition = row ? fieldDefSchema.parse(JSON.parse(String(row.definition))) : undefined;
-        projectFacts ||= !isDeepStrictEqual(next.definitions.get(key.id), definition);
-        next.definitions = definition ? next.definitions.set(key.id, definition) : next.definitions.delete(key.id);
-      }
-      if (key.kind === 'project_field') projectFacts = next.readSchema(db, key.id) || projectFacts;
-      if (key.kind === 'config') next.config = next.configuration();
-      if (key.kind === 'input') inputIds.add(key.id);
-      if (key.kind === 'attempt') {
-        const number = /^R?\d+$/.test(key.id) ? Number(key.id.replace(/^R/, '')) : null;
-        for (const row of db.prepare('SELECT input_id FROM run_inputs WHERE attempt_id=? OR attempt_id=(SELECT attempt_id FROM run_attempts WHERE run_no=?)').all(key.id, number)) inputIds.add(String(row.input_id));
-      }
-      for (const run of runs) changedRuns.add(run);
-      for (const [id, parts] of targets) need(id, ...parts);
-      if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
-      if (key.kind === 'task_value') ids.forEach(id => values.add(id));
-      if (key.kind === 'deliverable') ids.forEach(id => deliverableOwners.add(id));
-      if (key.kind === 'run') recordRunKeys.add(asRunId(key.id));
-      if (key.kind === 'request' || key.kind === 'start_grant')
-        for (const id of ids) addBundleChange(requestChanges, id, key.id);
-      if (key.kind === 'return' || key.kind === 'delivery' || key.kind === 'resolution')
-        for (const id of ids) addBundleChange(returnChanges, id, key.kind === 'delivery' ? key.id.slice(0, key.id.indexOf(':')) : key.id);
-    }
-    const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
-    try {
-      for (const id of changedRuns) {
+      const addBundleChange = (changes: Map<TaskId, Set<string>>, task: TaskId, row: string) => {
+        let group = changes.get(task);
+        if (!group) changes.set(task, group = new Set());
+        group.add(row);
+      };
+      let projectFacts = false;
+      const need = (id: string, ...parts: (keyof TaskBundle)[]) => {
+        owners.add(id);
+        if (!parts.length) return;
+        const wanted = reads.get(id) ?? new Set<keyof TaskBundle>();
+        parts.forEach(part => wanted.add(part)); reads.set(id, wanted);
+      };
+      const reloadTasks = new Set(reload);
+      for (const id of reload) { need(id, ...parts); logs.add(id); values.add(id); }
+      for (const key of deduped.values()) {
         yield;
-        const held = this.runs.get(id);
-        const after = held && !recordRunKeys.has(id)
-          ? { ...held, files: deepFreeze(observedRunFiles.get(id) ?? next.readRunFiles(held.record)),
-            fileVersion: next.observedRunFileVersion(held.record) }
-          : next.readRunFact(db, store, id);
-        yield* next.setRunSteps(id, after);
-        // The database enforces that a Run and its Request have the same Task owner.
-        if (recordRunKeys.has(id)) for (const run of [held?.record, after?.record])
-          if (run?.task) addBundleChange(requestChanges, run.task, run.requestId);
-      }
-      for (const [id, wanted] of reads) {
-        yield;
-        const before = this.tasks.get(id)?.bundle;
-        const task = wanted.has('task') || !before ? readProjectionTask(db, id, reloadTasks.has(id) ? undefined : before?.task,
-          { log: logs.has(id), values: values.has(id) }, this.root) : before.task;
-        if (wanted.has('task') && (before?.task.meta.kind === 'project' || task?.meta.kind === 'project'))
-          projectFacts ||= !isDeepStrictEqual(before?.task, task);
-        if (!task) { yield* next.setBundleSteps(id, undefined); next.schemas = next.schemas.delete(id);
-          next.c9Marks = next.c9Marks.delete(id);
-          for (const run of this.residentValues('runsByTask', id)) yield* next.setRunSteps(run, undefined);
-          continue; }
-        if (!before) {
-          parts.forEach(part => wanted.add(part)); projectFacts ||= task.meta.kind === 'project';
-          for (const row of db.prepare('SELECT id FROM runs WHERE task_id=? ORDER BY id').all(id)) {
-            const run = asRunId(String(row.id)); if (!next.runs.has(run)) yield* next.setRunSteps(run, next.readRunFact(db, store, run));
+        if (key.kind === 'activity') {
+          const id = asRunId(key.id), previous = this.runs.get(id);
+          if (previous?.record.task) {
+            const files = observedRunFiles.get(id) ?? this.readRunFiles(previous.record);
+            const fileVersion = this.observedRunFileVersion(previous.record);
+            observedRunFiles.set(id, files);
+            if (isDeepStrictEqual(previous.files, files) && previous.fileVersion === fileVersion) continue;
           }
-          for (const row of db.prepare('SELECT input_id FROM run_inputs i JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no WHERE r.task_id=?').all(id)) inputIds.add(String(row.input_id));
         }
-        const delta = before && !reloadTasks.has(id)
-          ? { requests: requestChanges.get(id) ?? emptyChanges, returns: returnChanges.get(id) ?? emptyChanges }
-          : undefined;
-        const bundle = yield* next.readBundleSteps(db, store, { ...(before ?? freshBundle(task)), task }, wanted, delta);
-        yield* next.setBundleSteps(id, bundle);
-        if (!before || reloadTasks.has(id)) next.c9Marks = next.c9Marks.delete(id);
-        else if (wanted.size < parts.length || !logs.has(id) || !values.has(id) || delta !== undefined)
-          next.c9Marks = next.c9Marks.set(id, true);
-        if (task.meta.kind === 'project' && !before) next.readSchema(db, id);
+        keys.push(key);
+        const extraOwners = extraOwnersByKey.get(JSON.stringify(key));
+        const { owners: ids, reads: targets, runs, identity } = this.bundleReadTargets(db, key, joined,
+          extraOwners ? [...extraOwners] : empty);
+        if (identity) next.readIdentity(db, key, identity);
+        if (key.kind === 'tally') next.tallies = next.tallies.set(key.id, true);
+        if (key.kind === 'field_def') {
+          for (const project of this.fieldUsers(key.id)) owners.add(project);
+          const row = db.prepare('SELECT definition FROM field_defs WHERE id=?').get(key.id);
+          const definition = row ? fieldDefSchema.parse(JSON.parse(String(row.definition))) : undefined;
+          projectFacts ||= !isDeepStrictEqual(next.definitions.get(key.id), definition);
+          next.definitions = definition ? next.definitions.set(key.id, definition) : next.definitions.delete(key.id);
+        }
+        if (key.kind === 'project_field') projectFacts = next.readSchema(db, key.id) || projectFacts;
+        if (key.kind === 'config') next.config = next.configuration();
+        if (key.kind === 'input') inputIds.add(key.id);
+        if (key.kind === 'attempt') {
+          const number = /^R?\d+$/.test(key.id) ? Number(key.id.replace(/^R/, '')) : null;
+          for (const row of db.prepare('SELECT input_id FROM run_inputs WHERE attempt_id=? OR attempt_id=(SELECT attempt_id FROM run_attempts WHERE run_no=?)').all(key.id, number)) inputIds.add(String(row.input_id));
+        }
+        for (const run of runs) changedRuns.add(run);
+        for (const [id, parts] of targets) need(id, ...parts);
+        if (key.kind === 'decision' || key.kind === 'log' || key.kind === 'request') ids.forEach(id => logs.add(id));
+        if (key.kind === 'task_value') ids.forEach(id => values.add(id));
+        if (key.kind === 'deliverable') ids.forEach(id => deliverableOwners.add(id));
+        if (key.kind === 'run') recordRunKeys.add(asRunId(key.id));
+        if (key.kind === 'request' || key.kind === 'start_grant')
+          for (const id of ids) addBundleChange(requestChanges, id, key.id);
+        if (key.kind === 'return' || key.kind === 'delivery' || key.kind === 'resolution')
+          for (const id of ids) addBundleChange(returnChanges, id, key.kind === 'delivery' ? key.id.slice(0, key.id.indexOf(':')) : key.id);
       }
-      if (inputIds.size) yield* next.readInputSteps(db, [...inputIds]);
-      if (projectFacts) {
-        next.fields = keys.some(key => key.kind === 'field_def') ? fieldCatalog([...next.definitions.values()]) : this.fields;
-        next.refreshProjectFacts();
-        yield;
-        for (const key of keys) if (key.kind === 'field_def') for (const id of next.fieldUsers(key.id)) owners.add(id);
-      }
-      next.inheritMessageRows(this, changedMessageDeps);
-      return { keys, before: this, after: next, next, owners, deliverableOwners };
-    } finally { store.close(); }
+      const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
+      try {
+        for (const id of changedRuns) {
+          yield;
+          const held = this.runs.get(id);
+          const after = held && !recordRunKeys.has(id)
+            ? { ...held, files: deepFreeze(observedRunFiles.get(id) ?? next.readRunFiles(held.record)),
+              fileVersion: next.observedRunFileVersion(held.record) }
+            : next.readRunFact(db, store, id);
+          yield* next.setRunSteps(id, after);
+          // The database enforces that a Run and its Request have the same Task owner.
+          if (recordRunKeys.has(id)) for (const run of [held?.record, after?.record])
+            if (run?.task) addBundleChange(requestChanges, run.task, run.requestId);
+        }
+        for (const [id, wanted] of reads) {
+          yield;
+          const before = this.tasks.get(id)?.bundle;
+          const task = wanted.has('task') || !before ? readProjectionTask(db, id, reloadTasks.has(id) ? undefined : before?.task,
+            { log: logs.has(id), values: values.has(id) }, this.root) : before.task;
+          if (wanted.has('task') && (before?.task.meta.kind === 'project' || task?.meta.kind === 'project'))
+            projectFacts ||= !isDeepStrictEqual(before?.task, task);
+          if (!task) { yield* next.setBundleSteps(id, undefined); next.schemas = next.schemas.delete(id);
+            next.c9Marks = next.c9Marks.delete(id);
+            for (const run of this.residentValues('runsByTask', id)) yield* next.setRunSteps(run, undefined);
+            continue; }
+          if (!before) {
+            parts.forEach(part => wanted.add(part)); projectFacts ||= task.meta.kind === 'project';
+            for (const row of db.prepare('SELECT id FROM runs WHERE task_id=? ORDER BY id').all(id)) {
+              const run = asRunId(String(row.id)); if (!next.runs.has(run)) yield* next.setRunSteps(run, next.readRunFact(db, store, run));
+            }
+            for (const row of db.prepare('SELECT input_id FROM run_inputs i JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no WHERE r.task_id=?').all(id)) inputIds.add(String(row.input_id));
+          }
+          const delta = before && !reloadTasks.has(id)
+            ? { requests: requestChanges.get(id) ?? emptyChanges, returns: returnChanges.get(id) ?? emptyChanges }
+            : undefined;
+          const bundle = yield* next.readBundleSteps(db, store, { ...(before ?? freshBundle(task)), task }, wanted, delta);
+          yield* next.setBundleSteps(id, bundle);
+          if (!before || reloadTasks.has(id)) next.c9Marks = next.c9Marks.delete(id);
+          else if (wanted.size < parts.length || !logs.has(id) || !values.has(id) || delta !== undefined)
+            next.c9Marks = next.c9Marks.set(id, true);
+          if (task.meta.kind === 'project' && !before) next.readSchema(db, id);
+        }
+        if (inputIds.size) yield* next.readInputSteps(db, [...inputIds]);
+        if (projectFacts) {
+          next.fields = keys.some(key => key.kind === 'field_def') ? fieldCatalog([...next.definitions.values()]) : this.fields;
+          next.refreshProjectFacts();
+          yield;
+          for (const key of keys) if (key.kind === 'field_def') for (const id of next.fieldUsers(key.id)) owners.add(id);
+        }
+        next.inheritMessageRows(this, changedMessageDeps);
+        return { keys, before: this, after: next, next, owners, deliverableOwners };
+      } finally { store.close(); }
     } finally { next.changedMessageDeps = undefined; }
   }
   private inheritMessageRows(previous: DatabaseWorkspaceRecords, changedDeps: ReadonlySet<string>): void {
@@ -1576,21 +1577,17 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const stale = new Set<string>();
       for (const dep of changedDeps) {
         const affected = byDep.get(dep);
-        if (affected) for (const message of affected) stale.add(message);
+        if (affected) for (const message of affected.keys()) stale.add(message);
       }
-      if (stale.size) {
-        const touchedDeps = new Set<string>();
-        for (const message of stale) {
-          const heldRow = rows.get(message);
-          if (!heldRow) continue;
-          rows = rows.delete(message);
-          for (const dep of heldRow.depKeys) touchedDeps.add(dep);
-        }
-        for (const dep of touchedDeps) {
+      for (const message of stale) {
+        const heldRow = rows.get(message);
+        if (!heldRow) continue;
+        rows = rows.delete(message);
+        for (const dep of heldRow.depKeys) {
           const current = byDep.get(dep);
           if (!current) continue;
-          const remaining = current.filter(message => !stale.has(message));
-          byDep = remaining.length ? byDep.set(dep, Object.freeze(remaining)) : byDep.delete(dep);
+          const remaining = current.delete(message);
+          byDep = remaining.size ? byDep.set(dep, remaining) : byDep.delete(dep);
         }
       }
     }
@@ -1682,9 +1679,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     // `runByRequest` retains all edges (`retainEdge: true`), so resident lookup is exact and allocation-free.
     return this.residentRunByRequest(request);
   }
-  coordinatorRunByRequest(request: string): RunId | undefined {
-    return this.latestRun(this.residentValues('runByRequest', request).filter(id => {
-      const record = this.runs.get(id)?.record;
+  coordinatorRunByRequest(request: string, port: RecordQueryPort = this.queryPort): RunId | undefined {
+    return this.latestRun(port.residentValues('runByRequest', request).filter(id => {
+      const record = port.runtimeRun(id as RunId);
       return record !== undefined && isCoordinatorRun(record);
     }));
   }
@@ -1755,9 +1752,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return this.summary(id) ? id : undefined;
   }
   tallyReady(id: RunId): boolean { return this.tallies.get(id) === true; }
-  coordinatorRequestOfRun(id: RunId): string | undefined {
-    const record = this.runs.get(id)?.record;
+  private readCoordinatorRequestOfRun(id: RunId, port: RecordQueryPort): string | undefined {
+    const record = port.runtimeRun(id);
     return record && isCoordinatorRun(record) ? record.requestId : undefined;
+  }
+  coordinatorRequestOfRun(id: RunId): string | undefined {
+    return this.readCoordinatorRequestOfRun(id, this.queryPort);
   }
   screenMessage(id: string) {
     const row = this.coordinatorRequests.get(id);
@@ -1769,16 +1769,19 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     return message;
   }
-  coordinatorTrials(message: string) {
-    return this.residentValues('runByRequest', message).flatMap(id => {
-      const run = this.runs.get(id as RunId)?.record;
+  private readCoordinatorTrials(message: string, port: RecordQueryPort) {
+    return port.residentValues('runByRequest', message).flatMap(id => {
+      const run = port.runtimeRun(id as RunId);
       return run && isCoordinatorRun(run) ? [run] : [];
     });
   }
-  coordinatorRun(message: string): CoordinatorRunFact | undefined {
-    const id = this.coordinatorRunByRequest(message), run = id ? this.runs.get(id)?.record : undefined;
+  coordinatorTrials(message: string) {
+    return this.readCoordinatorTrials(message, this.queryPort);
+  }
+  private readCoordinatorRun(message: string, port: RecordQueryPort): CoordinatorRunFact | undefined {
+    const id = this.coordinatorRunByRequest(message, port), run = id ? port.runtimeRun(id) : undefined;
     if (!run || !isCoordinatorRun(run)) return undefined;
-    const actual = carrierOf(run, key => this.runs.get(key)?.record);
+    const actual = carrierOf(run, key => port.runtimeRun(key));
     if (!actual || !isCoordinatorRun(actual)) return undefined;
     let fact = coordinatorFacts.get(actual);
     if (!fact) {
@@ -1787,26 +1790,44 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     return fact;
   }
+  coordinatorRun(message: string): CoordinatorRunFact | undefined {
+    return this.readCoordinatorRun(message, this.queryPort);
+  }
   messageRow(message: string): MessageRow {
     const cached = this.messageRows.get(message);
     if (cached) return cached.row;
-    const built = buildMessageRow({
-      screenMessage: id => this.screenMessage(id),
-      messageTasks: id => this.messageTasks(id),
-      coordinatorTrials: id => this.coordinatorTrials(id),
-      coordinatorRequestOfRun: id => this.coordinatorRequestOfRun(id),
-      joinedMessages: id => this.joinedMessages(id),
-      coordinatorRun: id => this.coordinatorRun(id),
-      runtimeRun: id => this.runs.get(id)?.record,
-      requestRunIds: id => this.residentValues('runByRequest', id),
+    const depKeys = new Set<string>();
+    const port: RecordQueryPort = {
+      ...this.queryPort,
+      values: (index, key) => {
+        if (isMessageRowReverseIndex(index)) depKeys.add(messageDepKey.reverse(index, key));
+        return this.reverseValues(index, key);
+      },
+      residentValues: (index, key) => {
+        if (isMessageRowReverseIndex(index)) depKeys.add(messageDepKey.reverse(index, key));
+        return this.residentValues(index, key);
+      },
+      runtimeRun: id => {
+        depKeys.add(messageDepKey.run(id));
+        return this.runtimeRun(id);
+      },
+    };
+    const row = messageRowOf({
+      screenMessage: id => {
+        depKeys.add(messageDepKey.request(id));
+        return this.screenMessage(id);
+      },
+      messageTasks: id => messageTasksOf(port, id),
+      coordinatorTrials: id => this.readCoordinatorTrials(id, port),
+      coordinatorRequestOfRun: id => this.readCoordinatorRequestOfRun(id, port),
+      joinedMessages: id => joinedMessagesOf(port, id),
+      coordinatorRun: id => this.readCoordinatorRun(id, port),
     }, message);
+    const built = Object.freeze({ row, depKeys: Object.freeze([...depKeys]) });
     this.messageRows = this.messageRows.set(message, built);
     for (const dep of built.depKeys) {
-      const existing = this.messageRowsByDep.get(dep);
-      this.messageRowsByDep = this.messageRowsByDep.set(
-        dep,
-        Object.freeze(existing ? [...existing, message] : [message]),
-      );
+      const existing = this.messageRowsByDep.get(dep) ?? emptyMessageSet;
+      this.messageRowsByDep = this.messageRowsByDep.set(dep, existing.set(message, true));
     }
     return built.row;
   }

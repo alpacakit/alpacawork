@@ -89,11 +89,10 @@ export function turnDefines(material: TurnMaterial): readonly string[] {
 }
 
 /** Pure list of cross-unit IDs linked by one Task's material (excluding own defines and message citations). */
-export function turnLinks(material: TurnMaterial, ownDefines?: ReadonlySet<string>): readonly string[] {
-  const own = ownDefines ?? new Set(turnDefines(material));
+export function turnLinks(material: TurnMaterial, ownDefines: ReadonlySet<string>): readonly string[] {
   const ids = new Set<string>();
   const add = (id: string | null | undefined) => {
-    if (id && !own.has(id)) ids.add(id);
+    if (id && !ownDefines.has(id)) ids.add(id);
   };
   for (const run of material.runs) {
     add(run.requestId);
@@ -161,13 +160,13 @@ export type RecordedMessageFact =
   | { readonly kind: 'visible'; readonly id: string; readonly value: boolean }
   | { readonly kind: 'replyRun'; readonly id: string; readonly value: DeepReadonly<CoordinatorRunRecord> | undefined };
 
-type SharedOriginPair = { readonly id: string; shown?: Origin; hidden?: Origin };
+type SharedOriginPair = { shown?: Origin; hidden?: Origin };
 const screenOrigins = new WeakMap<ScreenMessage, SharedOriginPair>();
 
 function sharedScreenOrigin(id: string, screen: ScreenMessage, showText: boolean): Origin {
   let pair = screenOrigins.get(screen);
-  if (!pair || pair.id !== id) {
-    pair = { id };
+  if (!pair) {
+    pair = {};
     screenOrigins.set(screen, pair);
   }
   const key = showText ? 'shown' : 'hidden';
@@ -181,15 +180,16 @@ function sharedScreenOrigin(id: string, screen: ScreenMessage, showText: boolean
 
 /**
  * Single Owner constructing one scope's per-read message view from cached `MessageRow` records.
- * Expands `referencedMessages` along `row.next`, collects coordinator trials, evaluates scope visibility lazily,
- * and shares immutable `Origin` objects per `(ScreenMessage, showText)` so unchanged origins preserve identity.
+ * Expands `referencedMessages` along `row.next` cooperatively (yielding after each completed row fetch),
+ * collects coordinator trials, evaluates scope visibility lazily, and shares immutable `Origin` objects
+ * per `(ScreenMessage, showText)` so unchanged origins preserve identity.
  */
-export function messageView(
+export function* messageView(
   records: Pick<RecordsReader, 'messageRow' | 'projectOf'>,
   referencedMessages: ReadonlySet<string>,
   allows: (project: string) => boolean,
   rowOf: (id: string) => MessageRow = id => records.messageRow(id),
-): MessageView {
+): Generator<void, MessageView, void> {
   const closure = new Map<string, MessageRow>();
   const trials: DeepReadonly<CoordinatorRunRecord>[] = [];
   const seenRuns = new Set<RunId>();
@@ -198,6 +198,7 @@ export function messageView(
     if (closure.has(id)) continue;
     closure.set(id, rowOf(id));
     queue.push(id);
+    yield;
   }
   for (let i = 0; i < queue.length; i++) {
     const row = closure.get(queue[i]!)!;
@@ -210,7 +211,9 @@ export function messageView(
       if (closure.has(nextId)) continue;
       closure.set(nextId, rowOf(nextId));
       queue.push(nextId);
+      yield;
     }
+    yield;
   }
 
   const allowsProject = new Map<string, boolean>();

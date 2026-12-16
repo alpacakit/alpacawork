@@ -357,12 +357,11 @@ type ScopeRecord = {
 };
 
 export type AnalysisTurnReaderHooks = {
-  onPartition?: (pv: number, stage: 'owners' | 'union', reused: boolean) => void | Promise<void>;
+  onPartition?: (pv: number, stage: 'owners' | 'union') => void | Promise<void>;
   onUnitBuild?: (pv: number, tasks: readonly string[], runs: readonly string[]) => void | Promise<void>;
   onUnitResolved?: (pv: number, tasks: readonly string[], runs: readonly string[], index: TurnIndex, reused: boolean) => void;
   onMerge?: (pv: number) => void | Promise<void>;
   onTurnMerged?: (pv: number, turnId: string, turn: Turn, reused: boolean) => void;
-  onScopeIndex?: (pv: number, index: TurnIndex, reused: boolean) => void;
 };
 
 function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
@@ -497,7 +496,7 @@ export async function readFullAnalysisTurns(
       if (slices.due) await slices.pause();
     }
   }
-  const view = messageView(records, referenced, allows, id => messageRowOf(records, id));
+  const view = await slices.finish(messageView(records, referenced, allows, id => messageRowOf(records, id)));
   const index = await slices.finish(turnIndex(records, { materials, runs: view.trials }, view));
   return answerTurns(records, index, input, project, ownProject, includes, timeZone, models, tallies, slices);
 }
@@ -616,7 +615,7 @@ export class AnalysisTurnReader {
         if (slices.due) await slices.pause();
       }
     }
-    if (this.hooks?.onPartition) await this.hooks.onPartition(pv, 'owners', false);
+    if (this.hooks?.onPartition) await this.hooks.onPartition(pv, 'owners');
 
     const node = (id: string) => owner.get(id) ?? id;
     for (const entry of entries) {
@@ -629,7 +628,7 @@ export class AnalysisTurnReader {
       for (const ref of trialLinks.get(run)!) union(runNode, node(ref));
       if (slices.due) await slices.pause();
     }
-    if (this.hooks?.onPartition) await this.hooks.onPartition(pv, 'union', false);
+    if (this.hooks?.onPartition) await this.hooks.onPartition(pv, 'union');
 
     // Preserve `records.taskIds()` order for entries and `compareRunIds` order for coordinator Runs.
     const groups = new Map<string, { entries: MaterialEntry[]; runs: DeepReadonly<CoordinatorRunRecord>[] }>();
@@ -664,7 +663,7 @@ export class AnalysisTurnReader {
       }
     }
 
-    const view = messageView(records, referenced, allows);
+    const view = await slices.finish(messageView(records, referenced, allows));
     const priorForPartition = this.generation === generation ? this.recentScopes.get(scopeKey) : undefined;
     let units: readonly UnitPlan[];
     if (
@@ -673,7 +672,7 @@ export class AnalysisTurnReader {
       && sameItems(priorForPartition.partition.trials, view.trials)
     ) {
       units = priorForPartition.partition.units;
-      if (this.hooks?.onPartition) await this.hooks.onPartition(records.pv, 'union', true);
+      if (this.hooks?.onPartition) await this.hooks.onPartition(records.pv, 'union');
     } else {
       units = await this.partitionUnits(records.pv, entries, view.trials, slices);
     }
@@ -718,7 +717,6 @@ export class AnalysisTurnReader {
     if (priorForMerge && sameItems(priorForMerge.unitIndexes, unitIndexes)) {
       index = priorForMerge.index;
       mergedTurns = priorForMerge.mergedTurns;
-      this.hooks?.onScopeIndex?.(records.pv, index, true);
     } else {
       const merged = mergeScopedIndex(
         unitIndexes,
@@ -729,7 +727,6 @@ export class AnalysisTurnReader {
       );
       index = merged.index;
       mergedTurns = merged.mergedTurns;
-      this.hooks?.onScopeIndex?.(records.pv, index, false);
     }
 
     if (this.generation === generation) {

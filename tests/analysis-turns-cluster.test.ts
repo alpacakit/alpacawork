@@ -2280,42 +2280,38 @@ test('message row cache & invalidation S11-S16 over real DatabaseWorkspaceRecord
     assert.equal(cached2, fresh2, 'S11d(2): cached reply must follow X2 supersededBy X2Prime');
   });
 
-  await t.test('S12: moving one citing task across projects flips message visibility without touching row inputs', async st => {
+  await t.test('S12: deleting a citing child project flips message visibility without touching row inputs', async st => {
     const h = createHarness(st);
     st.mock.method(Date, 'now', () => h.fixedNow);
     const reader = new AnalysisTurnReader();
 
     const conv = h.createConversation();
-    const task1 = h.createTask('S12 mover', 'P1');
-    const task2 = h.createTask('S12 stayer', 'P1');
+    const subProj = h.createProject('S12 Child', 'P1');
+    const task1 = h.createTask('S12 stayer in P1', 'P1');
+    const task2 = h.createTask('S12 task in deleted child project', subProj.id);
     const body = 'S12 P1 shared message';
-    const frame1 = h.publish([{ kind: 'task', id: task1.id }, { kind: 'task', id: task2.id }, { kind: 'conversation', id: conv }], () => {
+    const frame1 = h.publish([
+      { kind: 'task', id: subProj.id },
+      { kind: 'task', id: task1.id },
+      { kind: 'task', id: task2.id },
+      { kind: 'conversation', id: conv },
+    ], () => {
       h.insertCoordinatorMessage({
         conversationId: conv, messageId: 's12-msg', body, linkedTasks: [task1.id, task2.id],
       });
-    }, [task1.id, task2.id]);
+    }, [subProj.id, task1.id, task2.id]);
 
-    const d1 = await assertEquivalent(reader, frame1, { turn: 's12-msg', project: 'P1' }, null, h.models, h.tallies, 'S12-before-move') as AnalysisTurnDetail;
+    const d1 = await assertEquivalent(reader, frame1, { turn: 's12-msg', project: 'P1' }, null, h.models, h.tallies, 'S12-before-delete') as AnalysisTurnDetail;
     assert.equal(d1.text, body);
 
-    // Advance with an unrelated change so `frame2Base.records` inherits the exact cached `MessageRow` for `s12-msg`,
-    // then move `task1` to P2 at the `RecordsReader` boundary (DB trigger `tasks_shape_update` makes project_task_id immutable).
-    const frame2Base = h.publish([{ kind: 'task', id: h.independentTask.id }], () => {
-      h.insertLog(h.independentTask.id, 'reported', { title: 'S12 unrelated advance' });
+    const frame2 = h.publish([{ kind: 'task', id: subProj.id }], () => {
+      h.db.prepare("UPDATE tasks SET lifecycle='deleted', revision=revision+1 WHERE external_id=?").run(subProj.id);
     });
-    assert.equal(frame2Base.records.messageRow('s12-msg'), frame1.records.messageRow('s12-msg'),
-      's12-msg row must be inherited unchanged across unrelated advance');
-    const movedRecords = new Proxy(frame2Base.records, {
-      get(target, prop, receiver) {
-        if (prop === 'projectOf') return (id: string) => id === task1.id ? h.proj2.id : target.projectOf(id);
-        const value = Reflect.get(target, prop, receiver);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-    const frame2 = makeFrame(movedRecords);
+    assert.equal(frame2.records.messageRow('s12-msg'), frame1.records.messageRow('s12-msg'),
+      's12-msg row must be inherited unchanged when only a citing child project is deleted');
 
-    const d2 = await assertEquivalent(reader, frame2, { turn: 's12-msg', project: 'P1' }, null, h.models, h.tallies, 'S12-after-move') as AnalysisTurnDetail;
-    assert.equal(d2.text, null, 'moving task1 to P2 must hide s12-msg in P1 scope');
+    const d2 = await assertEquivalent(reader, frame2, { turn: 's12-msg', project: 'P1' }, null, h.models, h.tallies, 'S12-after-delete') as AnalysisTurnDetail;
+    assert.equal(d2.text, null, 'deleting subProj must hide s12-msg in P1 scope without touching row inputs');
   });
 
   await t.test('S13: frozen citing tasks stay in message row and thaw via reloadBundleSteps invalidates cleanly', async st => {
