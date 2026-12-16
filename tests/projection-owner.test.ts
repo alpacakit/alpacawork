@@ -1856,6 +1856,7 @@ test('pruning skips while published frame external mark differs from S so undecl
   let rowsAfterPruneDuringAssembly: number | undefined;
   const timings: Record<string, unknown>[] = [];
   let owner: ProjectionOwner;
+  // The server invokes pruning from periodic tasks, so bind the call outside assembly's async context.
   const pruneOutsideAssembly = AsyncResource.bind(() => owner.pruneRecordChanges());
   owner = new ProjectionOwner({
     root, generation: 'reset-prune', log,

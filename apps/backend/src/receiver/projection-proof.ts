@@ -136,11 +136,37 @@ function pushMaskedTags(
   }
 }
 
+/**
+ * Single Owner for omitting proof inputs already guarded by `proof.heldRecords` (`records.heldRecordTag(selfId)`).
+ * Decides from finalized values using resident records only (no DB reads).
+ */
+function guardedBySelfRecords(
+  records: DatabaseWorkspaceRecords,
+  selfId: TaskId,
+  kind: 'runByRequest' | ProofOwnerIndex,
+  key: string,
+  value: string | undefined,
+): boolean {
+  if (kind === 'runByRequest') {
+    // Omit only when a Run exists and belongs to `selfId`; retain missing Runs and child Runs.
+    return value !== undefined && records.runOwner(value as RunId) === selfId;
+  }
+  if (kind === 'closingReturnOwner') {
+    // Omit only when the closing return is owned by `selfId` or the Request's Run was called by `selfId`'s Run.
+    if (value === selfId) return true;
+    if (value !== undefined) return false;
+    const runId = records.residentRunByRequest(key);
+    const callerRun = runId === undefined ? undefined : records.run(runId)?.caller?.run;
+    return callerRun !== undefined && records.runOwner(callerRun) === selfId;
+  }
+  return false;
+}
+
 /** Merge prior flat `[key, value, ...]` pairs with newly recorded entries, preserving prior entries verbatim. */
 function mergePairs<K extends string, V>(
   prior: readonly unknown[] | undefined,
   recorded: ReadonlyMap<K, V> | undefined,
-  resolve: (key: K, value: V) => readonly [string, unknown],
+  resolve: (key: K, value: V) => readonly [string, unknown] | undefined,
 ): readonly unknown[] {
   if (!recorded?.size) return prior ?? EMPTY;
   const base = prior ?? EMPTY;
@@ -154,9 +180,10 @@ function mergePairs<K extends string, V>(
   }
   for (const [key, value] of recorded) {
     if (seen.has(key)) continue;
+    const entry = resolve(key, value);
+    if (!entry) continue;
     changed = true;
-    const [storedKey, storedValue] = resolve(key, value);
-    out.push(storedKey, storedValue);
+    out.push(entry[0], entry[1]);
   }
   if (!changed && prior) return prior;
   return exactArray(out);
@@ -224,6 +251,7 @@ function mergeOwners(
   prior: readonly unknown[] | undefined,
   recorded: ReadonlyMap<ProofOwnerIndex, ReadonlyMap<string, TaskId | undefined>> | undefined,
   records: DatabaseWorkspaceRecords,
+  selfId: TaskId,
 ): readonly unknown[] {
   if (!recorded?.size) return prior ?? EMPTY;
   const base = prior ?? EMPTY;
@@ -247,7 +275,7 @@ function mergeOwners(
         out.push(key, base[i + 1], base[i + 2]);
       }
       for (const [id, owner] of recGroup) {
-        if (seen.has(id)) continue;
+        if (seen.has(id) || guardedBySelfRecords(records, selfId, index, id, owner)) continue;
         changed = true;
         const key = index === 'closingReturnOwner' ? canonicalRequestKey(records, id) : id;
         const frozenTag = owner && records.isFrozen(owner) ? records.heldRecordTag(owner) : undefined;
@@ -372,9 +400,13 @@ export class ProofRecorder {
     const runByRequest = mergePairs(
       this.prior?.runByRequest,
       this.runByRequest,
-      (request, run) => [canonicalRequestKey(records, request), records.residentRunByRequest(request) ?? run],
+      (request, run) => {
+        const resolved = records.residentRunByRequest(request) ?? run;
+        if (guardedBySelfRecords(records, this.selfId, 'runByRequest', request, resolved)) return undefined;
+        return [canonicalRequestKey(records, request), resolved];
+      },
     );
-    const owners = mergeOwners(this.prior?.owners, this.owners, records);
+    const owners = mergeOwners(this.prior?.owners, this.owners, records, this.selfId);
     const hasSettings = (this.prior?.hasSettings ?? false) || this.settings;
     const settingsTag = this.prior?.hasSettings
       ? this.prior.settingsTag

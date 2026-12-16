@@ -1165,6 +1165,162 @@ test('proof round-trip records summary spread and closingReturnOwner inputs and 
   assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', closingsDerived, closingsProof), 'input-mismatch');
 });
 
+test('omitted self-guarded runByRequest and closingReturnOwner inputs still fail proof via heldRecords', async t => {
+  const h = await ownerFixture(t);
+  const sampleRun = (h.owner.current!.records as DatabaseWorkspaceRecords).run('R4')!;
+  const { resultHead: _, ...runTemplate } = sampleRun;
+  const t5Placement = String(h.db.prepare("SELECT id FROM placements WHERE task_id='T5' LIMIT 1").get()!.id);
+  const t6Placement = String(h.db.prepare("SELECT id FROM placements WHERE task_id='T6' LIMIT 1").get()!.id);
+
+  // Set up:
+  // - omit-req-open: T5 -> T6 with attempt 0 Run R91 and no closing return (in T5's unclosedSent).
+  // - omit-req-no-run: T6-addressed Request with no Run yet.
+  // - omit-req-self-closed: T5 -> T5 with closing return owned by T5 itself.
+  h.productWrite([
+    { kind: 'wait_cycle', id: 'omit-wc-t5' },
+    { kind: 'request', id: 'omit-req-caller' },
+    { kind: 'request', id: 'omit-req-open' },
+    { kind: 'request', id: 'omit-req-no-run' },
+    { kind: 'request', id: 'omit-req-self-closed' },
+    { kind: 'run', id: 'R90' },
+    { kind: 'run', id: 'R91' },
+    { kind: 'return', id: 'omit-ret-self' },
+  ], db => {
+    db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('omit-wc-t5','T5',?)").run(at);
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT 'omit-req-caller','T5',?,1,task_hash,NULL,mode,'Caller','instruction','{"kind":"human"}',submitted_at,'queued'
+      FROM requests WHERE id='fixture-request-4'`).run(t5Placement);
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (90,?,'Caller')").run(JSON.stringify({
+      ...runTemplate, id: 'R90', task: 'T5', placementId: t5Placement, requestId: 'omit-req-caller', caller: null,
+    }));
+    const t5Author = JSON.stringify({ kind: 'placement', placementId: t5Placement });
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT 'omit-req-open','T6',?,1,task_hash,'omit-wc-t5',mode,'Open sent','instruction',?,submitted_at,'queued'
+      FROM requests WHERE id='fixture-request-4'`).run(t6Placement, t5Author);
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (91,?,'Receiver')").run(JSON.stringify({
+      ...runTemplate, id: 'R91', task: 'T6', placementId: t6Placement, requestId: 'omit-req-open', caller: { run: 'R90' },
+    }));
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT 'omit-req-no-run','T6',?,1,task_hash,NULL,mode,'No run yet','instruction','{"kind":"human"}',submitted_at,'queued'
+      FROM requests WHERE id='fixture-request-4'`).run(t6Placement);
+    db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT 'omit-req-self-closed','T5',?,1,task_hash,'omit-wc-t5',mode,'Self closed','instruction',?,submitted_at,'queued'
+      FROM requests WHERE id='fixture-request-4'`).run(t5Placement, t5Author);
+    db.prepare("INSERT INTO returns(id,to_task_id,outcome,request_id,created_at) VALUES ('omit-ret-self','T5','succeeded','omit-req-self-closed',?)").run(at);
+  });
+  await h.owner.catchUp();
+
+  const collectKeys = (proof: ReturnType<ProofRecorder['finalize']>) => {
+    const runByRequest = new Set<string>();
+    const closingReturnOwner = new Set<string>();
+    forEachProofInput(proof, {
+      runByRequest: request => { runByRequest.add(request); },
+      owner: (index, key) => { if (index === 'closingReturnOwner') closingReturnOwner.add(key); },
+    });
+    return { runByRequest, closingReturnOwner };
+  };
+  const recordFor = (taskId: string, read: (r: DerivationReader) => void) => {
+    const frame = h.owner.current!;
+    const records = frame.records as DatabaseWorkspaceRecords;
+    const derived = frame.projectedSummary(taskId);
+    const rec = new ProofRecorder(taskId);
+    const reader = new DerivationReader(records, undefined, undefined, undefined, undefined, rec);
+    withFrozenReads(() => read(reader));
+    const proof = rec.finalize(records, derived);
+    assert.equal(verifyTaskProof(records, taskId, derived, proof), 'ok');
+    return { proof, derived };
+  };
+
+  // T6: self-owned runByRequest with an existing Run is omitted; missing-Run runByRequest and parent-owned closingReturnOwner are retained.
+  const t6NoRun = recordFor('T6', r => { assert.equal(r.runByRequest('omit-req-no-run'), undefined); });
+  const t6OpenRun = recordFor('T6', r => { assert.equal(r.runByRequest('omit-req-open'), 'R91'); });
+  const t6OtherClose = recordFor('T6', r => { assert.equal(r.closedRequest('omit-req-open'), false); });
+  assert.equal(collectKeys(t6NoRun.proof).runByRequest.has('omit-req-no-run'), true);
+  assert.equal(collectKeys(t6OpenRun.proof).runByRequest.has('omit-req-open'), false);
+  assert.equal(collectKeys(t6OtherClose.proof).closingReturnOwner.has('omit-req-open'), true);
+
+  // T5: caller-owned unclosed and self-owned closingReturnOwner are omitted, while child runByRequest (to T6) is retained.
+  const t5UnclosedClose = recordFor('T5', r => { assert.equal(r.closedRequest('omit-req-open'), false); });
+  const t5SelfClose = recordFor('T5', r => { assert.equal(r.closedRequest('omit-req-self-closed'), true); });
+  const t5OtherRun = recordFor('T5', r => { assert.equal(r.runByRequest('omit-req-open'), 'R91'); });
+  assert.equal(collectKeys(t5UnclosedClose.proof).closingReturnOwner.has('omit-req-open'), false);
+  assert.equal(collectKeys(t5SelfClose.proof).closingReturnOwner.has('omit-req-self-closed'), false);
+  assert.equal(collectKeys(t5OtherRun.proof).runByRequest.has('omit-req-open'), true);
+
+  // 1. Inserting a Run for the retained missing-Run Request still invalidates T6 cleanly.
+  h.timings.length = 0;
+  h.productWrite([{ kind: 'run', id: 'R92' }], db => {
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (92,?,'First run')").run(JSON.stringify({
+      ...runTemplate, id: 'R92', task: 'T6', placementId: t6Placement, requestId: 'omit-req-no-run', caller: null,
+    }));
+  });
+  await h.owner.catchUp();
+  assert.equal(h.timings.find(entry => entry.step === 'catchUp')?.full, false);
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', t6NoRun.derived, t6NoRun.proof), 'held-mismatch');
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', h.owner.current!.projectedSummary('T6'), h.owner.current!.proof!('T6')!), 'ok');
+
+  // 2. Inserting a retry Run (attempt 1) for omitted self-addressed Request invalidates T6 via heldRecords.
+  const t6BeforeRetry = recordFor('T6', r => { assert.equal(r.runByRequest('omit-req-open'), 'R91'); });
+  assert.equal(collectKeys(t6BeforeRetry.proof).runByRequest.has('omit-req-open'), false);
+  h.timings.length = 0;
+  h.productWrite([{ kind: 'run', id: 'R93' }], db => {
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (93,?,'Retry')").run(JSON.stringify({
+      ...runTemplate, id: 'R93', task: 'T6', placementId: t6Placement, requestId: 'omit-req-open',
+      firstRunId: 'R91', attempt: 1, caller: { run: 'R90' },
+    }));
+  });
+  await h.owner.catchUp();
+  assert.equal(h.timings.find(entry => entry.step === 'catchUp')?.full, false);
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', t6BeforeRetry.derived, t6BeforeRetry.proof), 'held-mismatch');
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T6', h.owner.current!.projectedSummary('T6'), h.owner.current!.proof!('T6')!), 'ok');
+
+  // 3. Closing T5's sent Request invalidates parent T5 via heldRecords, while child T6 keeps its heldRecordTag and fails via input-mismatch.
+  const t5BeforeClose = recordFor('T5', r => { assert.equal(r.closedRequest('omit-req-open'), false); });
+  const t6BeforeClose = recordFor('T6', r => { assert.equal(r.closedRequest('omit-req-open'), false); });
+  const t6TagBeforeClose = (h.owner.current!.records as DatabaseWorkspaceRecords).heldRecordTag('T6');
+  assert.equal(collectKeys(t5BeforeClose.proof).closingReturnOwner.has('omit-req-open'), false);
+  assert.equal(collectKeys(t6BeforeClose.proof).closingReturnOwner.has('omit-req-open'), true);
+  h.timings.length = 0;
+  h.productWrite([{ kind: 'return', id: 'omit-ret-open' }], db => {
+    db.prepare("INSERT INTO returns(id,to_task_id,outcome,request_id,created_at) VALUES ('omit-ret-open','T5','succeeded','omit-req-open',?)").run(at);
+  });
+  await h.owner.catchUp();
+  assert.equal(h.timings.find(entry => entry.step === 'catchUp')?.full, false);
+  const afterStep3 = h.owner.current!;
+  const afterStep3Records = afterStep3.records as DatabaseWorkspaceRecords;
+  assert.equal(afterStep3Records.heldRecordTag('T6'), t6TagBeforeClose);
+  assert.equal(verifyTaskProof(afterStep3Records, 'T5', t5BeforeClose.derived, t5BeforeClose.proof), 'held-mismatch');
+  assert.equal(verifyTaskProof(afterStep3Records, 'T6', t6BeforeClose.derived, t6BeforeClose.proof), 'input-mismatch');
+  // T5 was re-derived by catchUp; T6 retains the parent-owned closingReturnOwner and catches the change on audit.
+  assert.equal(verifyTaskProof(afterStep3Records, 'T5', afterStep3.projectedSummary('T5'), afterStep3.proof!('T5')!), 'ok');
+  assert.equal(verifyTaskProof(afterStep3Records, 'T6', afterStep3.projectedSummary('T6'), afterStep3.proof!('T6')!), 'input-mismatch');
+  const closeAudit = h.tickWith(afterStep3, 50);
+  assert.equal(closeAudit.result.repairs.length, 0);
+  assert.equal(closeAudit.timing.rederivedTasks, 1);
+  assert.equal(closeAudit.timing.fallbackTasks, 0);
+
+  // 4. Deleting a self-owned closing return invalidates T5 via heldRecords, and catchUp updates T5 cleanly.
+  const t5BeforeDelete = recordFor('T5', r => { assert.equal(r.closedRequest('omit-req-self-closed'), true); });
+  assert.equal(collectKeys(t5BeforeDelete.proof).closingReturnOwner.has('omit-req-self-closed'), false);
+  h.timings.length = 0;
+  h.productWrite([{ kind: 'return', id: 'omit-ret-self' }], db => {
+    db.prepare("DELETE FROM returns WHERE id='omit-ret-self'").run();
+  });
+  await h.owner.catchUp();
+  assert.equal(h.timings.find(entry => entry.step === 'catchUp')?.full, false);
+  assert.equal(verifyTaskProof(h.owner.current!.records as DatabaseWorkspaceRecords, 'T5', t5BeforeDelete.derived, t5BeforeDelete.proof), 'held-mismatch');
+  const afterStep4 = h.owner.current!;
+  const afterStep4Records = afterStep4.records as DatabaseWorkspaceRecords;
+  for (const id of afterStep4Records.taskIds()) {
+    if (id === 'T6') continue;
+    assert.equal(verifyTaskProof(afterStep4Records, id, afterStep4.projectedSummary(id), afterStep4.proof!(id)!), 'ok',
+      `expected Task ${id} proof ok after self-owned closing return deletion`);
+  }
+  const sweepAudit = h.tickWith(afterStep4, 50);
+  assert.equal(sweepAudit.result.repairs.length, 0);
+  assert.equal(sweepAudit.timing.fallbackTasks, 0);
+});
+
 test('keepSuccess does not invoke readerFor on Tasks that cannot be frozen', async t => {
   const h = await ownerFixture(t, { finished: 'T14' });
   const residentId = [...h.owner.current!.records.taskIds()].find(
