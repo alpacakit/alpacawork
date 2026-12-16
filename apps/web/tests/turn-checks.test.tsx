@@ -143,7 +143,28 @@ test("turn boundaries come from loaded History newest first, numbered from the o
   ]);
   const live = historyPage({ T3: head(instant(120), null, true) }, { key: "T3", head: head(instant(120), null, true), work: {} });
   expect(turnBoundaries([live])[0]).toMatchObject({ key: "T3", live: true, to: null });
+  expect(turnBoundaries(pages, true).map(turn => turn.number)).toEqual([null, null, null]);
   expect(turnBoundaries(undefined)).toEqual([]);
+});
+
+test("server TurnHead.to bounds each turn even with unloaded gaps between pages", () => {
+  // T1 (0..60) and T3 (120..null) are loaded while T2 (60..120) is missing.
+  const pages = [historyPage({
+    T1: head(instant(0), instant(60)),
+    T3: head(instant(120), null),
+  })];
+  const turns = turnBoundaries(pages);
+  expect(turns).toEqual([
+    { key: "T3", from: instant(120), to: null, live: false, number: 2 },
+    { key: "T1", from: instant(0), to: instant(60), live: false, number: 1 },
+  ]);
+  const items = [
+    item("fixedInGap", [added(instant(10)), sent("ng", instant(20)), sent("ok", instant(90))]),
+  ];
+  const index = buildTurnCheckIndex(list(items), turns);
+  // T1 must still see NG at minute 60 and must not absorb T2's OK at minute 90.
+  expect(index.turns[1]!.checks!.active[0]).toMatchObject({ status: "ng" });
+  expect(index.turns[0]!.checks!.total).toBe(0);
 });
 
 test("the turn index pairs each boundary with its checks and collects items no loaded turn touched as earlier", () => {

@@ -109,12 +109,23 @@ const TAG_TONE = {
   recheck: "border-line bg-well text-soft",
 } as const;
 
+function turnHeading(
+  row: { number: number | null; live?: boolean; from: string },
+  total: number,
+  t: ReturnType<typeof useTurnWords>["t"],
+  clock: ReturnType<typeof useTurnWords>["clock"],
+) {
+  if (row.number !== null) return t("turns.checklist.turnView.turnLabel", { n: row.number, k: total });
+  if (row.live) return t("turns.checklist.turnView.currentTurnLabel", { k: total });
+  return t("turns.checklist.turnView.turnLabelAt", { at: clock(row.from), k: total });
+}
+
 function CheckItemRow({
   id,
   text,
   status,
   tag,
-  fresh,
+  freshSeq,
   compact,
   onSelect,
 }: {
@@ -122,16 +133,17 @@ function CheckItemRow({
   text: string;
   status: CheckStatus;
   tag?: ReturnType<typeof useTransitionTag>;
-  fresh?: boolean;
+  freshSeq?: number;
   compact?: boolean;
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!fresh || !ref.current) return;
+    if (freshSeq === undefined || !ref.current) return;
     if (typeof ref.current.animate === "function") lightRow(ref.current);
-  }, [fresh]);
+  }, [freshSeq]);
+  const fresh = freshSeq !== undefined;
   return (
     <li>
       <button
@@ -139,6 +151,7 @@ function CheckItemRow({
         type="button"
         data-turn-check-row={id}
         data-turn-check-fresh={fresh || undefined}
+        data-turn-check-fresh-seq={freshSeq}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
         className={`group/row flex w-full min-w-0 rounded-sm px-1.5 text-left text-sm hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
@@ -172,12 +185,12 @@ function CheckItemRow({
 
 function TurnEntryRow({
   entry,
-  fresh,
+  freshSeq,
   compact,
   onSelectItem,
 }: {
   entry: TurnCheckEntry;
-  fresh?: boolean;
+  freshSeq?: number;
   compact?: boolean;
   onSelectItem: (itemId: string) => void;
 }) {
@@ -188,7 +201,7 @@ function TurnEntryRow({
       text={entry.item.text}
       status={entry.status}
       tag={tag ?? undefined}
-      fresh={fresh}
+      freshSeq={freshSeq}
       compact={compact}
       onSelect={() => onSelectItem(entry.item.id)}
     />
@@ -215,7 +228,7 @@ export function TurnCheckList({
   checks: TurnChecks;
   cap: number;
   onSelectItem: (itemId: string) => void;
-  fresh?: ReadonlySet<string>;
+  fresh?: ReadonlyMap<string, number>;
   compact?: boolean;
 }) {
   const { t } = useTurnWords();
@@ -235,7 +248,7 @@ export function TurnCheckList({
         <TurnEntryRow
           key={entry.item.id}
           entry={entry}
-          fresh={fresh?.has(entry.item.id)}
+          freshSeq={fresh?.get(entry.item.id)}
           compact={compact}
           onSelectItem={onSelectItem}
         />
@@ -318,33 +331,63 @@ function TurnHeader({
   );
 }
 
-/** Checks changed by live updates are briefly highlighted; the first paint is never highlighted. */
-function useFreshChecks(checks: TurnChecks | null): ReadonlySet<string> {
-  const previous = useRef<{ from: string; values: Map<string, string | null> } | null>(null);
-  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
+/**
+ * Checks whose counted verdict event (`latestSeq`) advanced during live updates are briefly highlighted;
+ * the first paint is never highlighted, each item's timer survives unchanged refetches, and back-to-back
+ * verdicts on the same item advance the sequence number so the highlight fires again.
+ */
+function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, number> {
+  const previous = useRef<{ from: string; values: Map<string, number> } | null>(null);
+  const timers = useRef<Map<string, number>>(new Map());
+  const [fresh, setFresh] = useState<ReadonlyMap<string, number>>(() => new Map());
+
+  const clearAllTimers = useCallback(() => {
+    for (const timer of timers.current.values()) window.clearTimeout(timer);
+    timers.current.clear();
+  }, []);
+
+  useEffect(() => clearAllTimers, [clearAllTimers]);
+
   useEffect(() => {
     const currentFrom = checks?.from ?? null;
     if (currentFrom === null) {
       previous.current = null;
+      clearAllTimers();
+      setFresh(current => (current.size ? new Map() : current));
       return;
     }
-    const next = new Map<string, string | null>((checks?.active ?? []).map(entry => [entry.item.id, entry.latestAt]));
+    const next = new Map<string, number>((checks?.active ?? []).map(entry => [entry.item.id, entry.latestSeq]));
     const before = previous.current;
     previous.current = { from: currentFrom, values: next };
-    if (!before || before.from !== currentFrom) return;
-    const changed = new Set<string>();
-    for (const [id, at] of next) if (before.values.get(id) !== at) changed.add(id);
-    if (!changed.size) return;
-    setFresh(changed);
-    const timer = window.setTimeout(() => {
-      setFresh(current => {
-        const rest = new Set(current);
-        for (const id of changed) rest.delete(id);
-        return rest;
-      });
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [checks]);
+    if (!before || before.from !== currentFrom) {
+      clearAllTimers();
+      setFresh(current => (current.size ? new Map() : current));
+      return;
+    }
+    const changed: Array<[string, number]> = [];
+    for (const [id, seq] of next) if (before.values.get(id) !== seq) changed.push([id, seq]);
+    if (!changed.length) return;
+    setFresh(current => {
+      const merged = new Map(current);
+      for (const [id, seq] of changed) merged.set(id, seq);
+      return merged;
+    });
+    for (const [id, seq] of changed) {
+      const prior = timers.current.get(id);
+      if (prior !== undefined) window.clearTimeout(prior);
+      const timer = window.setTimeout(() => {
+        timers.current.delete(id);
+        setFresh(current => {
+          if (current.get(id) !== seq) return current;
+          const rest = new Map(current);
+          rest.delete(id);
+          return rest;
+        });
+      }, 2000);
+      timers.current.set(id, timer);
+    }
+  }, [checks, clearAllTimers]);
+
   return fresh;
 }
 
@@ -380,7 +423,7 @@ export function WorkingTurnChecks({ from, onSelectItem }: { from: string | null;
       {ngPreview.length > 0 && (
         <ul data-turn-check-preview className="m-0 mt-1 flex list-none flex-col p-0">
           {ngPreview.map(entry => (
-            <TurnEntryRow key={entry.item.id} entry={entry} fresh={fresh.has(entry.item.id)} onSelectItem={onSelectItem} />
+            <TurnEntryRow key={entry.item.id} entry={entry} freshSeq={fresh.get(entry.item.id)} onSelectItem={onSelectItem} />
           ))}
         </ul>
       )}
@@ -472,14 +515,14 @@ export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnCheck
  */
 export function PastTurnCheckFooter({
   checks,
-  turnNumber,
+  turnNumber = null,
   onSelectItem,
 }: {
   checks: TurnChecks;
-  turnNumber?: number;
+  turnNumber?: number | null;
   onSelectItem: (itemId: string) => void;
 }) {
-  const { t } = useTurnWords();
+  const { t, clock } = useTurnWords();
   const [open, setOpen] = useState(false);
   if (checks.total === 0) return null;
   const counts = countsOf(checks);
@@ -493,7 +536,7 @@ export function PastTurnCheckFooter({
         <TurnHeader
           open={open}
           onToggle={toggle}
-          title={t("turns.checklist.turnView.turnLabel", { n: turnNumber ?? 1, k: checks.total })}
+          title={turnHeading({ number: turnNumber, from: checks.from }, checks.total, t, clock)}
           counts={counts}
           origin={originSummary(checks, t)}
           progressThin
@@ -548,44 +591,85 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
   );
 }
 
+/** Shared layout for overview turn summary rows (index jump row and accordion toggle row). */
+function TurnSummaryButton({
+  row,
+  onClick,
+  trailingHead,
+  trailingMeta,
+  focused,
+  ariaExpanded,
+  dataIndexRow,
+  dataAccordionToggle,
+  title,
+}: {
+  row: IndexedTurn & { checks: TurnChecks };
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  trailingHead?: ReactNode;
+  trailingMeta?: ReactNode;
+  focused?: boolean;
+  ariaExpanded?: boolean;
+  dataIndexRow?: string;
+  dataAccordionToggle?: string;
+  title?: string;
+}) {
+  const { t, clock } = useTurnWords();
+  const counts = countsOf(row.checks);
+  const label = turnHeading(row, row.checks.total, t, clock);
+  const timeOrState = row.number === null ? null : row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from);
+  const meta = [timeOrState, originSummary(row.checks, t)].filter(Boolean).join(" · ");
+  return (
+    <button
+      type="button"
+      data-turn-index-row={dataIndexRow}
+      data-turn-accordion-toggle={dataAccordionToggle}
+      data-turn-focused={focused || undefined}
+      aria-expanded={ariaExpanded}
+      title={title}
+      onClick={onClick}
+      className="flex w-full min-w-0 flex-col justify-center gap-1 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-(--card-hover) data-[turn-focused]:border-line data-[turn-focused]:bg-well focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
+    >
+      <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <strong className="flex-none font-semibold text-ink">{label}</strong>
+        <span className="ms-auto flex flex-none items-center gap-1.5">
+          <TurnCounts counts={counts} />
+          {trailingHead}
+        </span>
+      </span>
+      <TurnProgress counts={counts} thin />
+      {(meta || trailingMeta) && (
+        <span className="flex w-full items-center justify-between gap-2 text-xs text-soft tabular-nums">
+          <span className="min-w-0 truncate">{meta}</span>
+          {trailingMeta}
+        </span>
+      )}
+    </button>
+  );
+}
+
 function AccordionTurnRow({
   row,
   open,
   onToggle,
   onSelectItem,
 }: {
-  row: IndexedTurn;
+  row: IndexedTurn & { checks: TurnChecks };
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onSelectItem: (itemId: string) => void;
 }) {
-  const { t, clock } = useTurnWords();
-  const checks = row.checks!;
-  const counts = countsOf(checks);
-  const label = t("turns.checklist.turnView.turnLabel", { n: row.number, k: checks.total });
-  const meta = [row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from), originSummary(checks, t)].filter(Boolean).join(" · ");
   return (
     <div data-turn-index-row={row.key} className="rounded-md">
-      <button
-        type="button"
-        data-turn-accordion-toggle={row.key}
-        aria-expanded={open}
+      <TurnSummaryButton
+        row={row}
         onClick={onToggle}
-        className="flex w-full min-w-0 flex-col justify-center gap-1 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
-      >
-        <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-          <strong className="flex-none font-semibold text-ink">{label}</strong>
-          <span className="ms-auto flex flex-none items-center gap-1.5">
-            <TurnCounts counts={counts} />
-            <DisclosureChevron open={open} />
-          </span>
-        </span>
-        <TurnProgress counts={counts} thin />
-        {meta && <span className="w-full truncate text-xs text-soft tabular-nums">{meta}</span>}
-      </button>
+        ariaExpanded={open}
+        dataAccordionToggle={row.key}
+        trailingHead={<DisclosureChevron open={open} />}
+      />
       <DisclosureBody open={open}>
         <div className="px-1.5 pb-1">
-          <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
+          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} />
         </div>
       </DisclosureBody>
     </div>
@@ -597,34 +681,21 @@ function IndexTurnRow({
   focused,
   onJump,
 }: {
-  row: IndexedTurn;
+  row: IndexedTurn & { checks: TurnChecks };
   focused: boolean;
   onJump: (turnKey: string) => void;
 }) {
   const { t, clock } = useTurnWords();
-  const checks = row.checks!;
-  const counts = countsOf(checks);
-  const label = t("turns.checklist.turnView.turnLabel", { n: row.number, k: checks.total });
-  const meta = [row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from), originSummary(checks, t)].filter(Boolean).join(" · ");
+  const label = turnHeading(row, row.checks.total, t, clock);
   return (
-    <button
-      type="button"
-      data-turn-index-row={row.key}
-      data-turn-focused={focused || undefined}
+    <TurnSummaryButton
+      row={row}
+      focused={focused}
+      dataIndexRow={row.key}
       title={label}
       onClick={() => onJump(row.key)}
-      className="flex w-full min-w-0 flex-col justify-center gap-1 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-(--card-hover) data-[turn-focused]:border-line data-[turn-focused]:bg-well focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
-    >
-      <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        <strong className="flex-none font-semibold text-ink">{label}</strong>
-        <span className="ms-auto flex-none"><TurnCounts counts={counts} /></span>
-      </span>
-      <TurnProgress counts={counts} thin />
-      <span className="flex w-full items-center justify-between gap-2 text-xs text-soft tabular-nums">
-        <span className="min-w-0 truncate">{meta}</span>
-        <span className="flex-none text-micro text-ink">{t("turns.checklist.turnView.view")} ›</span>
-      </span>
-    </button>
+      trailingMeta={<span className="flex-none text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
+    />
   );
 }
 

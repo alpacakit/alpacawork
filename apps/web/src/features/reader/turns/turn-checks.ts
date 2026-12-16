@@ -51,6 +51,7 @@ export type TurnCheckEntry = {
   ngCountInSpan: number;
   ngTotalByEnd: number;
   latestAt: string | null;
+  latestSeq: number;
 };
 
 /**
@@ -138,6 +139,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       ngCountInSpan,
       ngTotalByEnd,
       latestAt: endEvent.at,
+      latestSeq: endEvent.seq,
     };
 
     if (wasAddedHere) {
@@ -230,38 +232,52 @@ export function selectInitialEntries(checks: TurnChecks, cap: number): InitialTu
 }
 
 /**
- * One turn boundary drawn from History pages: its key, inclusive start, exclusive end (the next newer turn's start;
- * null for the latest turn), whether it is the live turn, and its 1-based number from the oldest loaded turn.
+ * One turn boundary drawn from History pages: its key, inclusive start, exclusive end from the server's `TurnHead.to`
+ * (null for the newest or live turn), whether it is the live turn, and its 1-based number once every older turn is loaded.
  */
 export type TurnBoundary = {
   key: string;
   from: string;
   to: string | null;
   live: boolean;
-  number: number;
+  number: number | null;
 };
 
 /**
- * The loaded History's turn boundaries, newest first, with the live working turn merged in and each boundary's end
- * taken from the next newer turn's start. History and Overview both read turns through this one function.
+ * The one place that collects TurnHead records from loaded History pages and merges the live working turn's head.
+ * Both History rendering and Overview turn lists read heads through this function so neither drifts.
  */
-export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined): TurnBoundary[] {
+export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): Map<string, TurnHead> {
   const heads = new Map<string, TurnHead>();
   for (const page of pages ?? []) {
     for (const [key, head] of Object.entries(page.turns ?? {})) heads.set(key, head);
   }
   const live = pages?.[0]?.live;
   if (live) heads.set(live.key, live.head);
+  return heads;
+}
+
+/**
+ * The loaded History's turn boundaries, newest first, preserving each turn's server-provided end (`head.to`) so
+ * gaps in loaded pages never merge an unloaded turn's events into an older turn. Numbers are assigned only once
+ * all older pages are loaded (`!hasOlderTurns`), so loading older history never renumbers existing turns.
+ */
+export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined, hasOlderTurns = false): TurnBoundary[] {
+  const heads = collectTurnHeads(pages);
+  const live = pages?.[0]?.live;
   const ordered = [...heads.entries()]
     .map(([key, head]) => ({ key, head }))
     .sort((a, b) => Date.parse(b.head.from) - Date.parse(a.head.from) || a.key.localeCompare(b.key));
-  return ordered.map(({ key, head }, at) => ({
-    key,
-    from: head.from,
-    to: at > 0 ? ordered[at - 1]!.head.from : head.to,
-    live: head.live || live?.key === key,
-    number: ordered.length - at,
-  }));
+  return ordered.map(({ key, head }, at) => {
+    const isLive = head.live || live?.key === key;
+    return {
+      key,
+      from: head.from,
+      to: isLive ? null : head.to,
+      live: isLive,
+      number: hasOlderTurns ? null : ordered.length - at,
+    };
+  });
 }
 
 export type IndexedTurn = TurnBoundary & { checks: TurnChecks | null };
@@ -269,12 +285,11 @@ export type TurnCheckIndex = { turns: IndexedTurn[]; earlier: Item[] };
 
 /**
  * Each loaded turn's checks, newest first, and the non-excluded items that appear in no loaded turn's active checks.
- * Every turn is read with its half-open span `[from, nextTurnFrom)` (the latest with no end).
+ * Every turn is read with its half-open span `[from, to)` from the server's `TurnHead.to` (the latest/live with no end).
  */
 export function buildTurnCheckIndex(list: TaskChecklistView, turns: readonly TurnBoundary[]): TurnCheckIndex {
-  const indexed: IndexedTurn[] = turns.map((turn, at) => ({
+  const indexed: IndexedTurn[] = turns.map(turn => ({
     ...turn,
-    number: turn.number ?? turns.length - at,
     checks: turnChecks(list, turn.to === null ? { from: turn.from } : { from: turn.from, to: turn.to, inclusive: false }),
   }));
   const activeIds = new Set<string>();

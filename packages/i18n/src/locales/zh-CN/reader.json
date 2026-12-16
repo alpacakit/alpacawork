@@ -597,8 +597,10 @@
         "tagNgNth": "第 {{n}} 次未通过",
         "tagRecheck": "重新确认",
         "turnLabel": "第 {{n}} 回合 · {{k}} 项",
+        "turnLabelAt": "{{at}} 回合 · {{k}} 项",
+        "currentTurnLabel": "当前回合 · {{k}} 项",
         "currentTurn": "进行中",
-        "view": "查看",
+        "goToHistory": "前往历史",
         "loadOlder": "加载更早的回合",
         "earlier": "更早通过的项目 ({{n}})",
         "openCheck": "打开 {{id}} 的详情"

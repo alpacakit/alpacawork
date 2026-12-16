@@ -617,8 +617,10 @@
         "tagNgNth": "Fail #{{n}}",
         "tagRecheck": "Recheck",
         "turnLabel": "Turn {{n}} ({{k}})",
+        "turnLabelAt": "Turn · {{at}} ({{k}})",
+        "currentTurnLabel": "Current turn ({{k}})",
         "currentTurn": "In progress",
-        "view": "View",
+        "goToHistory": "To history",
         "loadOlder": "Load older turns",
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"

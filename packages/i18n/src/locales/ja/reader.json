@@ -597,8 +597,10 @@
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
         "turnLabel": "ターン {{n}} · {{k}} 件",
+        "turnLabelAt": "{{at}} のターン · {{k}} 件",
+        "currentTurnLabel": "作業中のターン · {{k}} 件",
         "currentTurn": "作業中",
-        "view": "表示",
+        "goToHistory": "履歴へ",
         "loadOlder": "さらに古いターンを読み込む",
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"
