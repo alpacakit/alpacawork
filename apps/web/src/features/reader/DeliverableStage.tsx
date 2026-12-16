@@ -6,13 +6,14 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
-import type { DeliverableViewerTarget } from "@/domain/viewer-target";
+import type { DeliverableMode, DeliverableViewerTarget } from "@/domain/viewer-target";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openInboxCheck } from "../inbox/state";
 import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
-import { DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
+import { DeliverableModeToggle } from "./DeliverableModeToggle";
+import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { ProductionMeta } from "./ProductionMeta";
 import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
@@ -36,7 +37,7 @@ export function DeliverableStage({
   const id = target.id;
 
   const [version, setVersion] = useState<number | undefined>(target.version);
-  const [comparing, setComparing] = useState<boolean>(target.mode === "compare" || target.mode === "change");
+  const [modeOverride, setModeOverride] = useState<DeliverableMode | undefined>(target.mode);
   const [label, setLabel] = useState<string | undefined>(target.part);
   const [journal, setJournal] = useState<boolean>(!!target.history);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
@@ -48,7 +49,7 @@ export function DeliverableStage({
 
   useEffect(() => {
     setVersion(target.version);
-    setComparing(target.mode === "compare" || target.mode === "change");
+    setModeOverride(target.mode);
     setJournal(!!target.history);
     setLabel(target.part);
   }, [target.id, target.version, target.mode, target.history, target.part]);
@@ -56,7 +57,7 @@ export function DeliverableStage({
   const frame = useDeliverableFrameState({
     id,
     version,
-    comparing,
+    requestedMode: modeOverride,
     label,
     retainPrevious: true,
   });
@@ -67,8 +68,13 @@ export function DeliverableStage({
     current,
     run,
     base,
+    mode,
+    availableModes,
     changeParts,
-    canCompare,
+    visibleChangeParts,
+    focusComparisons,
+    preferWholeCompare,
+    annotationsFor,
     isComparing,
     options,
     selected,
@@ -78,8 +84,10 @@ export function DeliverableStage({
     tokens,
   } = frame;
 
-  const { review } = useDeliverableReviews(id, current?.number);
-  const { ngVerdicts, imageAnnotations: versionImageAnnotations, textHighlight: versionTextHighlight } = review;
+  const { review, previous } = useDeliverableReviews(id, current?.number, {
+    base: isComparing ? base : undefined,
+  });
+  const { ngVerdicts, textHighlight: versionTextHighlight } = review;
 
   if (read.isPending && !data) {
     return (
@@ -102,30 +110,24 @@ export function DeliverableStage({
   const useDesktopSplit = !narrow;
   const partPath = part?.kind === "file" ? part.path ?? part.label : null;
   const wide = isComparing || looksWide(partPath);
+  // Hide the part strip when change mode already stacks every change part in view.
+  const showPartStrip = options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length);
 
   return (
-    <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
+    <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header stays full pane width (reading-column.ts) so controls never shift when toggling compare, rail, or parts. */}
       <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
-        <div className="flex min-h-9 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
-          {/* Keep at least 12rem for the title before wrapping the action buttons onto a second row on narrow sheets. */}
-          <h2 className="m-0 min-w-[min(12rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
+        <div className="flex min-h-8 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-2)">
+          {/* Keep room for the title while allowing desktop center columns to sit title and controls on one clean row. */}
+          <h2 className="m-0 min-w-[min(8rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {data.deliverable.name}
           </h2>
-          <div className="flex shrink-0 items-center gap-(--inbox-sp-1)">
-            {canCompare && (
-              <Button
-                variant="quiet"
-                data-stage-toggle=""
-                data-deliverable-compare=""
-                aria-pressed={isComparing}
-                onClick={() => setComparing(prev => !prev)}
-                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
-              >
-                <Icon name="columns" className="size-3.5" />
-                <span>{t("deliverable.compare")}</span>
-              </Button>
-            )}
+          <div className="flex shrink-0 flex-wrap items-center gap-(--inbox-sp-1)">
+            <DeliverableModeToggle
+              availableModes={availableModes}
+              mode={mode}
+              onSelect={setModeOverride}
+            />
             {hasMultipleVersions && (
               <Button
                 variant="quiet"
@@ -133,7 +135,7 @@ export function DeliverableStage({
                 data-history-toggle=""
                 aria-expanded={journal}
                 onClick={() => setJournal(prev => !prev)}
-                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
+                className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1.5 px-(--inbox-sp-2) text-xs whitespace-nowrap"
               >
                 <Icon name="history" className="size-3.5" />
                 <span>{t("deliverable.history")}</span>
@@ -150,7 +152,7 @@ export function DeliverableStage({
                 aria-label={t("deliverable.production")}
                 title={t("deliverable.production")}
                 onClick={() => setMetadata(prev => !prev)}
-                className="inline-flex size-(--inbox-ctrl-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover hover:text-ink narrow:size-11"
+                className="inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover hover:text-ink narrow:size-11"
               >
                 <Icon name="info" className="size-4" />
               </button>
@@ -177,7 +179,10 @@ export function DeliverableStage({
               <Button
                 variant="ref"
                 className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
-                onClick={() => setVersion(undefined)}
+                onClick={() => {
+                  setVersion(undefined);
+                  setModeOverride(undefined);
+                }}
               >
                 {t("deliverable.latest", { n: data.latest })}
               </Button>
@@ -219,13 +224,14 @@ export function DeliverableStage({
             onSelect={n => {
               setVersion(n);
               setLabel(undefined);
+              setModeOverride(undefined);
               if (narrow) setJournal(false);
             }}
           />
         )}
 
         <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
-          {options.length > 1 && <PartStrip options={options} selected={selected} onPick={setLabel} />}
+          {showPartStrip && <PartStrip options={options} selected={selected} onPick={setLabel} />}
           <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && COLUMN.body)}>
           {metadata && current && (
             <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
@@ -266,9 +272,13 @@ export function DeliverableStage({
               fromPart={pair.from}
               toPart={pair.to}
               diff={pair.diff}
-              changeParts={changeParts}
+              focusComparisons={focusComparisons}
+              preferWholeCompare={preferWholeCompare}
+              full
               onFollow={onFollow}
-              toImageAnnotations={versionImageAnnotations}
+              fromImageAnnotations={annotationsFor(pair.from, previous.annotationsForLabel, { includeChangeMarks: false })}
+              fromTextHighlight={previous.textHighlight}
+              toImageAnnotations={annotationsFor(pair.to, review.annotationsForLabel)}
               toTextHighlight={versionTextHighlight}
             />
           ) : isComparing ? (
@@ -277,6 +287,16 @@ export function DeliverableStage({
             ) : (
               <RegionSkeleton shape="text" />
             )
+          ) : mode === "change" && current && visibleChangeParts.length > 0 ? (
+            <DeliverableChangeStack
+              id={id}
+              version={current.number}
+              parts={visibleChangeParts}
+              full
+              titlePrefix={data.deliverable.name}
+              onFollow={onFollow}
+              textHighlight={versionTextHighlight}
+            />
           ) : current && part ? (
             <DeliverablePartView
               id={id}
@@ -285,7 +305,7 @@ export function DeliverableStage({
               full
               title={data.deliverable.name}
               onFollow={onFollow}
-              imageAnnotations={versionImageAnnotations}
+              imageAnnotations={annotationsFor(part, review.annotationsForLabel)}
               textHighlight={versionTextHighlight}
             />
           ) : !current ? (

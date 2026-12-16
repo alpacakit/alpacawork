@@ -13,7 +13,9 @@ import { commandRoute } from "@alpacawork/contract/command-path";
 import { useWorkspaceInfo } from "@/data/queries";
 import { api, FILE_READ_BYTES } from "@/data/resources";
 import { decodeText } from "@/domain/text-bytes";
+import type { DeliverableMode } from "@/domain/viewer-target";
 import { versionEvidence } from "./deliverable-evidence";
+import { resolveDeliverableView } from "./deliverable-view";
 
 export const historyPage = deliverableReadResult.options[1];
 export type HistoryRow = ReturnType<typeof historyPage.parse>[number];
@@ -116,20 +118,20 @@ export function useHighlightedLines(url: string, excerptUrl?: string | null) {
 }
 
 /**
- * Shared frame/comparison read and derived part/token state used by both DeliverableStage and DeliverableFrame.
+ * Shared frame/comparison read and derived view/part/token state used by both DeliverableStage and DeliverableFrame.
  */
 export function useDeliverableFrameState({
   id,
   version,
   against,
-  comparing,
+  requestedMode,
   label,
   retainPrevious = false,
 }: {
   id: string;
   version?: number;
   against?: number;
-  comparing: boolean;
+  requestedMode?: DeliverableMode | null;
   label?: string;
   retainPrevious?: boolean;
 }) {
@@ -147,26 +149,31 @@ export function useDeliverableFrameState({
   const run = data?.run ?? null;
   const base = against ?? current?.based_on ?? (current && current.number > 1 ? current.number - 1 : null);
 
+  // Resolve preliminary mode before comparison loads so compare queries trigger only when needed.
+  const preliminary = resolveDeliverableView({
+    requestedMode,
+    requestedPart: label,
+    against,
+    version: current,
+    parts: data?.parts ?? [],
+    base,
+  });
+
   const comparison = useDeliverableRead(
     deliverableComparison,
     { id, from: String(base), to: String(current?.number) },
-    comparing && !!base && !!current,
+    preliminary.mode === "compare" && !!base && !!current,
   );
 
-  const changeParts = data ? data.parts.filter(p => p.role === "change") : [];
-  const wholeParts = data ? data.parts.filter(p => p.role === "whole") : [];
-  const displayParts = wholeParts.length > 0 ? wholeParts : changeParts;
-  const compared = comparison.data?.parts ?? [];
-  const wholePairs = compared.filter(p => p.from?.role === "whole" || p.to?.role === "whole");
-  // Evidence can consist solely of a crop. Use the same fallback as the single-version view.
-  const pairs = wholePairs.length > 0 ? wholePairs : compared;
-  const canCompare = !!base && !!current;
-  const isComparing = comparing && canCompare;
-  // Until the comparison is read (or when it cannot be), the version's own parts stay chosen and shown.
-  const options = (isComparing && comparison.data ? pairs : displayParts).map(p => p.label);
-  const selected = label && options.includes(label) ? label : options[0];
-  const part = displayParts.find(p => p.label === selected) ?? null;
-  const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
+  const view = resolveDeliverableView({
+    requestedMode,
+    requestedPart: label,
+    against,
+    version: current,
+    parts: data?.parts ?? [],
+    base,
+    comparisonParts: comparison.data?.parts ?? null,
+  });
 
   const taskId = typeof data?.deliverable.task_id === "string" ? data.deliverable.task_id : "";
 
@@ -188,15 +195,9 @@ export function useDeliverableFrameState({
     current,
     run,
     base,
-    changeParts: pair?.to?.role === "change" ? changeParts.filter(p => p.label !== pair.label) : changeParts,
-    displayParts,
-    pairs,
-    canCompare,
-    isComparing,
-    options,
-    selected,
-    part,
-    pair,
+    ...view,
+    isComparing: view.mode === "compare",
+    canCompare: view.available.compare,
     taskId,
     tokens,
   };
