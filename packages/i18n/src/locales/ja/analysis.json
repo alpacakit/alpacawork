@@ -163,7 +163,7 @@
     "perTaskName": "1件あたり",
     "perTaskText": "その区切りの合計 ÷ その区切りに受け入れたタスクの数。10件未満の区切りは白抜きの点",
     "prName": "成果物の PR",
-    "prText": "受け入れたタスクの成果物に結ばれた PR。同じ PR は1つに数える",
+    "prText": "受け入れたタスクの成果物に紐づく PR。同一の PR は 1 件として集計",
     "questionsText": "依頼から完了までに AI があなたに送った質問の数。取り下げた質問も含む",
     "runName": "実行時間",
     "runText": "AI が稼働した時間の合計。同時に稼働した分はそれぞれ加算する",
@@ -355,7 +355,7 @@
   },
   "until": {
     "deliverablePrs": "成果物の PR",
-    "deliverablePrsList": "成果物の PR がある",
+    "deliverablePrsList": "成果物の PR あり",
     "lead": "所要時間（中央値）",
     "questions": "あなたへの質問",
     "questionsList": "質問あり",

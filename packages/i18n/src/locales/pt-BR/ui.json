@@ -332,10 +332,10 @@
     "openTask": "Abrir",
     "placeholder": "Gerencie tarefas e solicite trabalho, tudo por aqui",
     "placeholderAutomation": "Instruções ou perguntas sobre {{id}} (ex.: passe para 8:30)",
-    "placeholderAutomations": "Crie ou edite automações com palavras (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
+    "placeholderAutomations": "Descreva uma automação para criar ou editar (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
     "placeholderContinue": "Envie mais para continuar de onde parou",
     "placeholderFolded": "Peça o que precisar aqui",
-    "placeholderNewAutomation": "Descreva o que executar e quando (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
+    "placeholderNewAutomation": "Descreva o gatilho e a ação (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
     "placeholderProject": "Instruções ou perguntas sobre este projeto",
     "placeholderTask": "Instruções ou perguntas sobre {{id}}",
     "placeholderTasks": "Instruções ou perguntas sobre {{id}} e outras",
@@ -538,7 +538,7 @@
       "pin": "Fixar painel",
       "unpin": "Desafixar"
     },
-    "emptyHint": "Abra uma tarefa na lista à esquerda. Use o campo no canto inferior esquerdo para falar com o coordenador.",
+    "emptyHint": "Selecione uma tarefa na lista para abri-la. Use o campo abaixo para enviar mensagens ao coordenador a qualquer momento.",
     "chatHeightEdge": "Alterar a altura da conversa",
     "columnEdge": {
       "left": "Alterar a largura da lista",

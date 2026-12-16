@@ -92,7 +92,7 @@
     "hostTight": "PC の負荷が高い",
     "migrationOpen": "通常運用を開始",
     "migrationOpenCancel": "キャンセル",
-    "migrationOpenConfirmBody": "書き込み・自動化・Run の起動が始まり、このあとは端末から `npx alpacawork@0.2.0 migrate back` で元に戻せなくなります。",
+    "migrationOpenConfirmBody": "書き込み・自動化・Run の起動が再開され、以降は端末から `npx alpacawork@0.2.0 migrate back` で元に戻せなくなります。",
     "migrationOpenConfirmTitle": "通常運用を開始しますか？",
     "migrationVerifying": "移行の検証中",
     "migrationVerifyingDetail": "検証のため書き込みを停止しています。タスクや成果物を確認してから通常運用を開始してください。問題がある場合は端末で `npx alpacawork@0.2.0 migrate back` を実行すると元に戻せます。",

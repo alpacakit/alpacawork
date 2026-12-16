@@ -48,7 +48,7 @@
     "title": "PC の負荷が高い"
   },
   "push": {
-    "automationConsecutiveFailures": "続けて3回失敗したため無効にしました。",
+    "automationConsecutiveFailures": "3 回連続で失敗したため無効にしました。",
     "automationDefinitionChanged": "alpacawork の更新で実行できなくなったため無効にしました。",
     "automationFailed": "{{automation}} が失敗しました",
     "automationFailureAction": "自動化を開いて理由を確認してください。",

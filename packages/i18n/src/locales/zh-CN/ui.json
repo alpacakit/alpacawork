@@ -308,10 +308,10 @@
     "openTask": "打开",
     "placeholder": "管理任务、委托工作，都在这里",
     "placeholderAutomation": "关于 {{id}} 的指示或问题（例如：改到 8:30）",
-    "placeholderAutomations": "用文字创建或修改自动化（例如：每天早上 9 点，汇总待验收的任务并报告）",
+    "placeholderAutomations": "输入要创建或修改的自动化（例如：每天早上 9 点，汇总待验收的任务并报告）",
     "placeholderContinue": "补充指示后，会接着之前的进度继续",
     "placeholderFolded": "有什么需求都写在这里",
-    "placeholderNewAutomation": "写下何时做什么（例如：每天早上 9 点，汇总待验收的任务并报告）",
+    "placeholderNewAutomation": "输入触发条件与执行操作（例如：每天早上 9 点，汇总待验收的任务并报告）",
     "placeholderProject": "关于此项目的指示或问题",
     "placeholderTask": "关于 {{id}} 的指示或问题",
     "placeholderTasks": "关于 {{id}} 等任务的指示或问题",
@@ -500,7 +500,7 @@
       "history": "历史",
       "historyUpdated": "历史有新内容",
       "close": "关闭 {{name}}",
-      "waitingQuestion": "待回答",
+      "waitingQuestion": "提问",
       "checklistTab": "检查详情",
       "emptyCheck": "未找到检查项"
     },
@@ -512,7 +512,7 @@
       "pin": "固定面板",
       "unpin": "取消固定"
     },
-    "emptyHint": "从左侧列表打开任务。随时可通过左下角输入框与协调员对话。",
+    "emptyHint": "从列表中选择任务即可打开。随时可通过底部输入框向协调员发送消息。",
     "chatHeightEdge": "调整对话高度",
     "columnEdge": {
       "left": "调整列表宽度",
