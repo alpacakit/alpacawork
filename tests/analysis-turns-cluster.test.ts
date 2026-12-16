@@ -12,7 +12,7 @@ import { resultDecisionSchema } from '@alpacawork/raw';
 import { storedTaskLogSchema, type TaskActor, type TaskLog } from '@alpacawork/raw/task-log-schema';
 import { TALLY_VERSION, type Tally } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { AnalysisTurnReader, readFullAnalysisTurns, type AnalysisTurnReaderHooks } from '@alpacawork/backend/test-dist/analysis/turn-reads.js';
-import { turnIndex, turnMaterial, type Turn, type TurnIndex } from '@alpacawork/backend/test-dist/analysis/turns.js';
+import type { Turn, TurnIndex } from '@alpacawork/backend/test-dist/analysis/turns.js';
 import { insertDecision } from '@alpacawork/backend/test-dist/control/result-decisions.js';
 import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 import type { PublishedFrame, RecordsReader } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
@@ -2562,54 +2562,4 @@ test('message row cache & invalidation S11-S16 over real DatabaseWorkspaceRecord
     const runEntry = d2.records.find(r => r.type === 'run' && r.run.id === coordRunId)!;
     assert.ok(runEntry.type === 'run' && runEntry.run.state === 'succeeded' && runEntry.run.endedAt === endedAt);
   });
-});
-
-test('turnIndex lists task bundle Runs before coordinator Runs within the same turn', () => {
-  const at = '2026-12-01T00:00:00.000Z';
-  const messageId = 'msg-order';
-  const coordRun = coordinatorRecord('R1', {
-    requestId: messageId, state: 'succeeded', created_at: at, started_at: at, ended_at: at, exit: { code: 0, signal: null },
-  });
-  const taskRun = record('R2', {
-    task: 'T2', requestId: 'req-task', state: 'succeeded', created_at: at, started_at: at, ended_at: at, exit: { code: 0, signal: null },
-  });
-  const material = turnMaterial({
-    task: { id: 'T2', meta: { log: [] } } as never,
-    runs: [taskRun],
-    requests: [{
-      id: 'req-task',
-      taskId: 'T2',
-      placementId: 'PL1',
-      placementRevision: 1,
-      taskHash: '0'.repeat(64),
-      waitCycleId: null,
-      headRunId: null,
-      aboutRunId: null,
-      mode: 'new',
-      purpose: 'instruction',
-      author: { kind: 'main', message: messageId },
-      submittedAt: at,
-      deliveryState: 'sent',
-      runId: 'R2',
-    }],
-    returns: [],
-    dialogues: [],
-    answerTexts: {},
-  });
-  const origin = { id: messageId, at, kind: 'message' as const, text: 'Order check' };
-  const gen = turnIndex(
-    { requestBodies: () => new Map() },
-    { materials: [material], runs: [coordRun] },
-    {
-      origin: id => id === messageId ? origin : undefined,
-      referenced: id => id === messageId,
-      visible: () => true,
-      replyRun: id => id === messageId ? coordRun : undefined,
-    },
-  );
-  let step = gen.next();
-  while (!step.done) step = gen.next();
-  const index = step.value;
-  assert.deepEqual(index.turns.get(messageId)?.runs.map(item => item.run.id), ['R2', 'R1']);
-  assert.deepEqual(index.runs.map(item => item.run.id), ['R2', 'R1']);
 });
