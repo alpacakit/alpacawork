@@ -293,7 +293,7 @@ export type TaskRun = {
 };
 
 /** Who sent a signal delivery. */
-export type SignalSender = 
+export type SignalSender =
   | {
       /** Signal sent by a person. */
       kind: "human";
@@ -357,7 +357,7 @@ export type AutomationSignalResult = {
 /** Coordinator memo and subsequent user messages. */
 export type CoordinatorContext = {
   /** Current coordinator memo, or null if none is set or no conversation is open. */
-  memo: 
+  memo:
     | {
         /** Current coordinator memo text. */
         text: string;
@@ -489,7 +489,7 @@ export type TaskStateChangedEvent = {
 };
 
 /** Occurs when a person, coordinator, or AI sends a message on a task (ordinary comments do not fire this event). */
-export type TaskMessageEvent = 
+export type TaskMessageEvent =
   | {
       /** Task log entry ID that recorded the message. */
       ref: string;
@@ -595,7 +595,7 @@ export type AutomationRunOperation = {
   replaced: boolean;
   result: Json | null;
   code: AutomationOperationCode | null;
-  usage: 
+  usage:
     | {
         model: string | null;
         costUsd: number | null;
@@ -629,7 +629,7 @@ export type AutomationRun = {
   count: number;
   reasonKind: string | null;
   reason: string | null;
-  condition: 
+  condition:
     | {
         /** Whether to proceed to run(). */
         run: boolean;
@@ -667,7 +667,7 @@ export type AutomationRunSummary = {
   count: number;
   reasonKind: string | null;
   reason: string | null;
-  condition: 
+  condition:
     | {
         /** Whether to proceed to run(). */
         run: boolean;
@@ -758,7 +758,7 @@ export type AutomationListEntry = {
   everEnabled: boolean;
   nextAt: string | null;
   hook: { exists: boolean };
-  pendingSignal: 
+  pendingSignal:
     | {
         count: number;
         firstAt: string;
@@ -770,7 +770,7 @@ export type AutomationListEntry = {
     when: AutomationTriggerSummary;
     timezone: string;
   };
-  live: 
+  live:
     | {
         when: AutomationTriggerSummary;
         timezone: string;
@@ -788,14 +788,14 @@ export type Automation = {
   everEnabled: boolean;
   nextAt: string | null;
   hook: { exists: boolean };
-  pendingSignal: 
+  pendingSignal:
     | {
         count: number;
         firstAt: string;
         lastAt: string;
       }
     | null;
-  lastRun: 
+  lastRun:
     | {
         number: number;
         state: AutomationRunState;

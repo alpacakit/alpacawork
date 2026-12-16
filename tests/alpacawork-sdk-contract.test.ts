@@ -195,6 +195,7 @@ test('the generated SDK contract is current', () => {
   const file = readFileSync(join(root, 'packages/alpacawork-sdk/src/contract.generated.ts'), 'utf8');
   assert.equal(file, render(),
     'The generated SDK contract is stale. Run `pnpm --filter @alpacakit/alpacawork-sdk generate` and commit the diff.');
+  assert.doesNotMatch(file, /[ \t]+$/m, 'The generated SDK contract must not have trailing whitespace.');
   for (const operation of Object.keys(automationCommands) as AutomationOperation[]) {
     const shapeName = automationResponseShapes[operation];
     assert.equal(typeof shapeName, 'string', 'No generated result type for ' + operation);

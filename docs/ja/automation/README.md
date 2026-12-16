@@ -224,17 +224,6 @@ uses: {
   ```
 - `new` の `--under` を省略すると、どのプロジェクトにも属さない自動化になります。送信先は使えません。
 
-## 以前の版で保存した自動化を直す
-
-以前の版では、イベントを判定する関数の名前が `trigger` でした。現在は `condition` に変わっており、以前の名前で保存した版は有効化しても動きません。手元の自動化は次のように書き換えて、保存し直してから有効にします。
-
-- `export const trigger` を `export const condition` にします。
-- 型の `TriggerHandler` を `ConditionHandler`、`TriggerContext` を `ConditionContext` にします。
-- `run` の中で受け取る `aw.triggerData` を `aw.conditionData` にします。
-- `main.ts` の JSDoc に `@triggerDescription` を書いていた場合は `@conditionDescription` にします。
-
-書き換えたフォルダを `alpacawork automation save --automation <ID> --expected-hash <値> --dir <フォルダ>` で保存し、`alpacawork automation enable --automation <ID> --expected-hash <値>` で有効にします。`alpacawork automation types --dir <フォルダ>` で最新の型定義と例を書き出して確認できます。組み込みの自動化は、変更していなければ alpacawork の更新後に新しい版へ自動で入れ替わります。変更した場合は版の一覧から alpacawork が保存した版を選んで戻します。
-
 ## 実行履歴の確認
 
 実行結果は、自動化の「履歴」タブに一覧表示されます。
