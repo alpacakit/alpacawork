@@ -1356,9 +1356,10 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
           aria-hidden={open && !report.question || undefined} inert={open && !report.question}>
           <HeldCheckCount /></span>}</span></DisclosureBody>}
   </>;
+  const ground = rowGround(row);
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <ReaderCardFrame waiting={rowGround(row, open) === "question-waiting"} data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[rowGround(row, open)]}>
+    <ReaderCardFrame waiting={ground === "question-waiting"} data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1558,8 +1559,8 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * ⌄ answer the pointer, so passing the pointer down History never flashes the rows it crosses. Closed with more to open
  * (data-opens), a press opens it, so pointed at it takes the ground a press opens on (POINTED), from one edge of the
  * column to the other, where the work's box, the working card end too; open or closed, its ground is the one rowGround
- * gives it for that state, and the room outside it never changes, so opening moves nothing but a question's own
- * colour, and a row with nothing to open keeps its ground too, so what it says and the cards in it read as they are.
+ * gives it, and the room outside it never changes, so opening moves nothing but what it shows, and a row with nothing
+ * to open keeps its ground too, so what it says and the cards in it read as they are.
  * Jumped to, or its mark pointed at on the list's line,
  * it takes that ground whatever it is, jumped to a ring as well (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
@@ -1585,26 +1586,16 @@ const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointe
  */
 const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /**
- * A question put to you that was answered stands on a warm ground of the turn's colour while closed; open, it takes the
- * page's ground as any row does (QUESTION_OPEN_RECORD), its closed panel on the quiet well `QuestionPanel` keeps. Pointed
+ * A question put to you that was answered stands on a warm ground of the turn's colour, open and closed alike. Pointed
  * at or lit from elsewhere, it goes a step deeper, as your own rows' ground does, and turns to that over a colour's own
  * length (transition-colors).
  */
 const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground transition-colors data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${LIT}`;
-/**
- * One that still waits on your answer stands a step deeper while closed; pointed at or lit from elsewhere, a step deeper
- * still. Open, it is any row (QUESTION_OPEN_RECORD).
- */
+/** One that still waits on your answer stands a step deeper (ReaderCardFrame's waiting ground); pointed at or lit from elsewhere, a step deeper still. */
 const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} transition-colors data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
-/**
- * A question put to you, open: any row (RECORD), lit from elsewhere as any row is, its panel on the quiet well it keeps
- * elsewhere. It keeps only the room outside its ground, so opening moves nothing but the colour, which it turns over a
- * colour's own length (transition-colors).
- */
-const QUESTION_OPEN_RECORD = `${RECORD} ${GROUND_ROOM} transition-colors`;
 /** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
 const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, question: QUESTION_RECORD,
-  "question-waiting": QUESTION_WAITING_RECORD, "question-open": QUESTION_OPEN_RECORD };
+  "question-waiting": QUESTION_WAITING_RECORD };
 /** A row's head: time, who, the way down the side; on a phone what it says takes the width under the time as well. */
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */

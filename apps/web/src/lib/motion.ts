@@ -149,6 +149,9 @@ export function syncStartTimes(animations: readonly Animation[], baseStart?: CSS
 /**
  * Single compositor-FLIP primitive for 1D vertical glides (shared by list motion, folds, framed boxes, and content
  * rooms). Defaults to animating from `translateY(fromY)` back to `"none"`, or to `translateY(to)` when provided.
+ * `composite: "add"` asks for a glide that stacks on whatever else moves `element`; Chromium runs an additive effect on
+ * the main thread, where a busy frame holds it back while folds' compositor clips go on, so it stacks only when
+ * something else does move `element` and otherwise replaces, on the compositor.
  */
 export function flipTranslateY(
   element: HTMLElement,
@@ -157,11 +160,22 @@ export function flipTranslateY(
   options: { to?: number; startTime?: CSSNumberish | null } = {},
 ): Animation {
   const toY = options.to ?? 0;
+  const composite = timing.composite === "add" && !movedByOthers(element) ? "replace" : timing.composite;
   const fromFrame = `translateY(${fromY}px)`;
-  const toFrame = toY === 0 ? (timing.composite === "add" ? "translateY(0px)" : "none") : `translateY(${toY}px)`;
-  const animation = element.animate([{ transform: fromFrame }, { transform: toFrame }], timing);
+  const toFrame = toY === 0 ? (composite === "add" ? "translateY(0px)" : "none") : `translateY(${toY}px)`;
+  const animation = element.animate([{ transform: fromFrame }, { transform: toFrame }], { ...timing, composite });
   if (options.startTime !== undefined && options.startTime !== null) syncStartTimes([animation], options.startTime);
   return animation;
+}
+
+/** Whether a transform of its own or another animation in effect already moves `element`. */
+function movedByOthers(element: HTMLElement): boolean {
+  const style = getComputedStyle(element);
+  // An engine that does not know a property reports it empty: nothing set there moves it.
+  if ([style.transform, style.translate].some(value => value && value !== "none")) return true;
+  if (typeof element.getAnimations !== "function") return false;
+  return element.getAnimations().some(animation => (animation.effect as KeyframeEffect | null)?.getKeyframes?.()
+    .some(frame => "transform" in frame || "translate" in frame));
 }
 
 type FourRadii = [number, number, number, number];
@@ -564,6 +578,33 @@ function visualClipShape(element: Element): { rect: DOMRect; radius: string } | 
   };
 }
 
+/**
+ * Hands `element`'s own fill, border and shadow to the frame `clipFramedBox` paints behind its content, and returns the
+ * way to take them back. Both hand-overs are instant: a surface whose ground eases between states (`transition-colors`)
+ * would otherwise fade its ground out under the frame and, once the frame is gone, fade it back in over the page.
+ */
+function handPaintToFrame(element: HTMLElement, positioned: boolean): () => void {
+  const { style } = element;
+  const saved = { transition: style.transition, backgroundColor: style.backgroundColor, borderColor: style.borderColor,
+    boxShadow: style.boxShadow, isolation: style.isolation, position: style.position };
+  style.transition = "none";
+  style.backgroundColor = "transparent";
+  style.borderColor = "transparent";
+  style.boxShadow = "none";
+  style.isolation = "isolate";
+  if (positioned) style.position = "relative";
+  return () => {
+    style.backgroundColor = saved.backgroundColor;
+    style.borderColor = saved.borderColor;
+    style.boxShadow = saved.boxShadow;
+    style.isolation = saved.isolation;
+    style.position = saved.position;
+    // The restored paint must be the style in force before transitions come back, or it would ease in from transparent.
+    void getComputedStyle(element).backgroundColor;
+    style.transition = saved.transition;
+  };
+}
+
 /** Stops and cleans up any active `clipFramedBox` overlay on `element`, restoring its static styles. */
 function stopClipBox(element: Element) {
   activeClipBoxes.get(element)?.stop();
@@ -623,16 +664,7 @@ export function clipFramedBox(
   const fromRadiusStr = formatRadii(fromRadii);
   const toRadiusStr = formatRadii(toRadii);
 
-  const savedBg = element.style.backgroundColor;
-  const savedBorder = element.style.borderColor;
-  const savedShadow = element.style.boxShadow;
-  const savedIsolation = element.style.isolation;
-  const savedPosition = element.style.position;
-  element.style.backgroundColor = "transparent";
-  element.style.borderColor = "transparent";
-  element.style.boxShadow = "none";
-  element.style.isolation = "isolate";
-  if (computed.position === "static") element.style.position = "relative";
+  const restorePaint = handPaintToFrame(element, computed.position === "static");
 
   const doc = element.ownerDocument;
   const frame = doc.createElement("div");
@@ -733,11 +765,7 @@ export function clipFramedBox(
 
   const primary = animations[animations.length - 1];
   if (!primary) {
-    element.style.backgroundColor = savedBg;
-    element.style.borderColor = savedBorder;
-    element.style.boxShadow = savedShadow;
-    element.style.isolation = savedIsolation;
-    element.style.position = savedPosition;
+    restorePaint();
     return null;
   }
 
@@ -752,11 +780,7 @@ export function clipFramedBox(
     if (activeClipBoxes.get(element)?.stop === stop) activeClipBoxes.delete(element);
     for (const anim of animations) anim.cancel();
     frame.remove();
-    element.style.backgroundColor = savedBg;
-    element.style.borderColor = savedBorder;
-    element.style.boxShadow = savedShadow;
-    element.style.isolation = savedIsolation;
-    element.style.position = savedPosition;
+    restorePaint();
   };
   activeClipBoxes.set(element, { animation: primary, from: effectiveFrom, to, fromRadii, toRadii, stop });
   const keepFill = options.fill === "both" || options.fill === "forwards";

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clipFramedBox, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
+import { clipFramedBox, flipTranslateY, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -243,6 +243,40 @@ describe("motion rules", () => {
       await second!.finished;
       expect(ring.querySelector("[data-clip-frame]")).toBeNull();
       expect(ring.style.boxShadow).toBe(staticShadow);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("clipFramedBox hands an easing ground to its frame and back at once, so the ground never fades out and in", async () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const card = document.createElement("div");
+      card.style.backgroundColor = "rgb(80, 60, 40)";
+      card.style.transition = "background-color 150ms";
+      document.body.append(card);
+      const to = { left: 0, top: 0, width: 300, height: 240 };
+      setBox(card, to);
+      const grow = clipFramedBox(card, { ...to, height: 120 }, to, { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease-out" });
+      expect(grow).not.toBeNull();
+      expect([card.style.backgroundColor, card.style.transition]).toEqual(["transparent", "none"]);
+      for (const call of spy.calls) call.finish();
+      await grow!.finished;
+      expect([card.style.backgroundColor, card.style.transition]).toEqual(["rgb(80, 60, 40)", "background-color 150ms"]);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("a glide that may stack runs on the compositor unless something else already moves the row", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const row = document.createElement("div");
+      document.body.append(row);
+      const timing: KeyframeAnimationOptions = { duration: 120, composite: "add" };
+      flipTranslateY(row, -40, timing);
+      flipTranslateY(row, -20, timing);
+      expect(spy.calls.map(call => (call.options as KeyframeAnimationOptions).composite)).toEqual(["replace", "add"]);
     } finally {
       spy.restore();
     }
