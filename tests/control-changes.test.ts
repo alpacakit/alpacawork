@@ -362,3 +362,52 @@ test('transaction keeps its selected connection for reads and writes across borr
   });
   assert.equal(runs.getRequest(req2.id)?.deliveryState, 'aborted');
 });
+
+test('borrowed control connections stay inside open transactions and do not leak to ChangeLog subscribers or post-transaction timers', async t => {
+  const { root, after } = changeFixture(t);
+  const log = new ChangeLog();
+  const store = new ControlStore(root); after(() => store.close());
+  const scheduleRead = () => new Promise<{ seen: unknown; error: unknown }>(resolve => {
+    setTimeout(async () => {
+      const seen = currentControlConnection(root);
+      const reader = new ControlStore(root, { busyTimeoutMs: 1_000 }, true);
+      try {
+        await reader.readAsync(async () => { reader.connection.prepare('SELECT 1').get(); });
+        resolve({ seen, error: null });
+      } catch (error) {
+        resolve({ seen, error });
+      } finally {
+        reader.close();
+      }
+    }, 0);
+  });
+
+  let listenerSeen: unknown = 'not-called';
+  let listenerDeferred: ReturnType<typeof scheduleRead> | undefined;
+  const unsubscribe = log.subscribe(() => {
+    listenerSeen = currentControlConnection(root);
+    listenerDeferred = scheduleRead();
+  });
+  after(unsubscribe);
+
+  let postCommit!: ReturnType<typeof scheduleRead>;
+  await store.writeOperationAsync({ opId: 'conn-scope-commit', operation: 'test', fingerprint: 'commit' }, async () => {
+    assert.ok(currentControlConnection(root), 'the open write transaction borrows its connection');
+    log.append([{ kind: 'person', id: 'snippets' }]);
+    postCommit = scheduleRead();
+    return { status: 200, body: 'ok' };
+  });
+
+  let postRollback!: ReturnType<typeof scheduleRead>;
+  await assert.rejects(store.writeOperationAsync({ opId: 'conn-scope-rollback', operation: 'test', fingerprint: 'rollback' }, async () => {
+    assert.ok(currentControlConnection(root));
+    postRollback = scheduleRead();
+    throw new Error('force-rollback');
+  }), /force-rollback/);
+
+  const [fromListener, afterCommit, afterRollback] = await Promise.all([listenerDeferred, postCommit, postRollback]);
+  assert.equal(listenerSeen, undefined, 'a ChangeLog listener notified during an open write must not see the borrowed connection');
+  assert.deepEqual(fromListener, { seen: undefined, error: null });
+  assert.deepEqual(afterCommit, { seen: undefined, error: null });
+  assert.deepEqual(afterRollback, { seen: undefined, error: null });
+});

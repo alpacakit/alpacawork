@@ -39,8 +39,9 @@ let nextRepair: Promise<void> | undefined;
 let registered = false;
 
 function batch(repair = false): { fileVersions: WorkspaceFileObservation['fileVersions'][number][];
+  runFileVersions: WorkspaceFileObservation['runFileVersions'][number][];
   keys: WorkspaceFileObservation['keys'][number][]; paths: string[]; faults: FileObservationFault[]; repair: boolean } {
-  return { fileVersions: [], keys: [], paths: [], faults: [], repair };
+  return { fileVersions: [], runFileVersions: [], keys: [], paths: [], faults: [], repair };
 }
 type Batch = ReturnType<typeof batch>;
 function emit(value: Batch) {
@@ -174,8 +175,16 @@ function probeRuns(value: Batch, every = false) {
     const files: readonly string[] = run.state === 'failed' ? [RUN_FILES.activity, RUN_FILES.recentWork, RUN_FILES.stdout]
       : [RUN_FILES.activity, RUN_FILES.recentWork];
     let differs = false;
-    for (const file of files) if (observe(`.alpacawork/runs/${run.id}/${file}`, value)) differs = true;
-    if (differs) value.keys.push({ kind: 'activity', id: run.id });
+    const stamps: string[] = [];
+    for (const file of files) {
+      const path = `.alpacawork/runs/${run.id}/${file}`;
+      if (observe(path, value)) differs = true;
+      stamps.push(observedStamps.get(path) ?? '');
+    }
+    if (differs) {
+      value.runFileVersions.push({ run: run.id, version: stamps.join('\0') });
+      value.keys.push({ kind: 'activity', id: run.id });
+    }
   }
   for (const path of execution) observe(path, value);
 }
@@ -248,7 +257,7 @@ const pollTimer = setInterval(() => {
         scan(active[nextTask++ % active.length]!, value);
         nextFolderProbe = Date.now() + Math.max(POLL_INTERVAL_MS, (performance.now() - started) * 20);
       }
-      if (value.fileVersions.length || value.keys.length || value.paths.length || value.faults.length) emit(value);
+      if (value.fileVersions.length || value.runFileVersions.length || value.keys.length || value.paths.length || value.faults.length) emit(value);
     } finally { pollQueued = false; }
   });
 }, POLL_INTERVAL_MS);

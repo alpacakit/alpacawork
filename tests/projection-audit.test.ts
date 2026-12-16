@@ -1,7 +1,7 @@
 /** Synthetic databases only: missed identities, independent derived caches, and bounded aggregate repairs. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +11,8 @@ import { deepFreeze } from '@alpacawork/core';
 import { ChangeLog, ControlStore, keepControlChanges, openControlDatabase, openReadPointObserver, openServerWriter, type ChangeKey, type ChangeSeq } from '@alpacawork/db';
 import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
-import { DEFAULT_SCHEMA } from '@alpacawork/contract';
+import { DEFAULT_SCHEMA, type RunId } from '@alpacawork/contract';
+import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { emptyWorkspaceRecords, DatabaseWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -306,6 +307,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
   const timings: Record<string, unknown>[] = [];
   let settingsVersion = 0, envVersion = 0;
   const fileVersions = new Map<string, string>();
+  const runFileVersions = new Map<string, string | null>();
   const baseConfig = emptyWorkspaceRecords(root).load(db, pv, observer.marks());
   const environment = baseConfig.environment();
   const settings = baseConfig.seatSettings();
@@ -317,6 +319,7 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
         settings: { ...settings, contextWindows: { ...settings.contextWindows, [`probe-${settingsVersion}`]: 1000 + settingsVersion } },
       }),
       fileVersion: id => fileVersions.get(id) ?? '',
+      runFileVersion: (id: RunId) => runFileVersions.get(id) ?? '',
     },
     personal: async () => emptyPersonal,
     locations: () => ({}),
@@ -338,6 +341,9 @@ async function ownerFixture(t: TestContext, options: { finished?: string; suppre
     bumpEnvironment: () => { envVersion++; },
     bumpFileVersion: (id: string) => {
       fileVersions.set(id, String(Number(fileVersions.get(id) ?? '0') + 1));
+    },
+    setRunFileVersion: (id: RunId, version: string | null) => {
+      runFileVersions.set(id, version);
     },
   };
 }
@@ -1360,4 +1366,73 @@ test('keepSuccess does not invoke readerFor on Tasks that cannot be frozen', asy
   await h.owner.catchUp();
   assert.equal(h.owner.current!.records.isFrozen('T87'), true);
   assert.equal(readerCalls.get('T87'), 1, 'readerFor must be called once when freezing a freezable Task');
+});
+
+test('audit ignores unobserved disk writes to a running Run activity file even under a C9 mark', async t => {
+  const h = await ownerFixture(t);
+  const row = h.db.prepare('SELECT id, task_id FROM runs WHERE task_id IS NOT NULL ORDER BY id LIMIT 1').get() as { id: number; task_id: string };
+  const runId = `R${row.id}` as RunId;
+  const taskId = row.task_id;
+  const folder = runFolder(h.root, runId);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, RUN_FILES.activity), JSON.stringify({
+    at, kind: 'output', toolName: null, doing: null, note: { at, text: 'Initial activity' }, context: null, steps: [],
+  }));
+  h.setRunFileVersion(runId, 'v1');
+  h.productWrite([{ kind: 'run', id: runId }, { kind: 'activity', id: runId }], db => {
+    db.prepare("UPDATE runs SET record=json_set(record,'$.state','running','$.ended_at',NULL,'$.exit',NULL,'$.reason',NULL) WHERE id=?").run(row.id);
+  });
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.records.bundle(taskId)?.runFiles?.get(runId)?.activity?.note?.text, 'Initial activity');
+
+  // Establish a C9 mark on the owning Task, then write a newer activity file on disk without delivering an observation.
+  h.productWrite([{ kind: 'task', id: taskId }], db => {
+    db.prepare("UPDATE tasks SET title='Has C9 mark', revision=revision+1 WHERE external_id=?").run(taskId);
+  });
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.hasC9Mark?.(taskId), true);
+
+  writeFileSync(join(folder, RUN_FILES.activity), JSON.stringify({
+    at, kind: 'output', toolName: null, doing: null, note: { at, text: 'Unobserved newer activity on disk' }, context: null, steps: [],
+  }));
+  const { result, timing } = h.tickWith(h.owner.current!, 30);
+  assert.equal(result.skipped, false);
+  assert.deepEqual(result.repairs, []);
+  assert.deepEqual(result.reloadKeys, []);
+  assert.equal(result.clearedC9Marks?.has(taskId), true);
+  assert.equal(timing.fallbackTasks, 0);
+});
+
+test('audit detects when catch-up missed a delivered Run activity observation and repairs it', async t => {
+  const h = await ownerFixture(t);
+  const row = h.db.prepare('SELECT id, task_id FROM runs WHERE task_id IS NOT NULL ORDER BY id LIMIT 1').get() as { id: number; task_id: string };
+  const runId = `R${row.id}` as RunId;
+  const taskId = row.task_id;
+  const folder = runFolder(h.root, runId);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, RUN_FILES.activity), JSON.stringify({
+    at, kind: 'output', toolName: null, doing: null, note: { at, text: 'Observed v1' }, context: null, steps: [],
+  }));
+  h.setRunFileVersion(runId, 'v1');
+  h.productWrite([{ kind: 'run', id: runId }, { kind: 'activity', id: runId }], db => {
+    db.prepare("UPDATE runs SET record=json_set(record,'$.state','running','$.ended_at',NULL,'$.exit',NULL,'$.reason',NULL) WHERE id=?").run(row.id);
+  });
+  await h.owner.catchUp();
+
+  // Advance only the delivered runFileVersion without changing activity.json on disk or running catch-up.
+  h.setRunFileVersion(runId, 'v2');
+  const first = h.tickWith(h.owner.current!, 30);
+  assert.ok(first.result.repairs.some(r => r.task === taskId && r.kinds.has('records')));
+  assert.ok(first.result.reloadKeys.some(k => k.kind === 'activity' && k.id === runId));
+
+  // Once the updated file is on disk and audit schedules the repair catch-up, the published bundle reflects it and the next audit is clean.
+  writeFileSync(join(folder, RUN_FILES.activity), JSON.stringify({
+    at, kind: 'output', toolName: null, doing: null, note: { at, text: 'Observed v2' }, context: null, steps: [],
+  }));
+  await h.owner.audit(30);
+  await h.owner.catchUp();
+  assert.equal(h.owner.current!.records.bundle(taskId)?.runFiles?.get(runId)?.activity?.note?.text, 'Observed v2');
+  const clean = h.tickWith(h.owner.current!, 30);
+  assert.deepEqual(clean.result.repairs, []);
+  assert.deepEqual(clean.result.reloadKeys, []);
 });

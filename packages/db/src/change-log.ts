@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { deepFreeze } from '@alpacawork/core/freeze';
 import type { ChangeKey, ChangeSeq } from './change-key.js';
 export type { ChangeSeq } from './change-key.js';
@@ -48,8 +49,10 @@ export class ChangeLog {
     return this.sequence;
   }
   subscribe(listener: (seq: ChangeSeq) => void): () => void {
-    this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    const runInSubscriberContext = AsyncLocalStorage.snapshot();
+    const wrapped = (seq: ChangeSeq) => { runInSubscriberContext(listener, seq); };
+    this.listeners.add(wrapped);
+    return () => { this.listeners.delete(wrapped); };
   }
   register(name: string, from: ChangeSeq = this.latest): () => void {
     if (this.readers.has(name)) throw new Error(`ChangeLog reader already registered: ${name}`);

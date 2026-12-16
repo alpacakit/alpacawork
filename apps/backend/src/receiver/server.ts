@@ -451,6 +451,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const streams = new Set<Subscriber>();
   const arrival = new AsyncLocalStorage<{ floor: ChangeSeq }>();
   const fileVersions = new Map<string, { version: string | null; observed: ChangeSeq }>();
+  const runFileVersions = new Map<import('@alpacawork/contract').RunId, string | null>();
   type FileReadQueue = { tail: Promise<void>; publication?: { nextVersion?: string } };
   const fileReads = new Map<string, FileReadQueue>();
   let fileWorkerAvailable = false, fileAvailabilityObserved = changes.log.latest;
@@ -458,6 +459,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (!fileWorkerAvailable) return null;
     const observation = fileVersions.get(task);
     return observation ? observation.version : '';
+  };
+  const runFileVersion = (run: import('@alpacawork/contract').RunId): string | null => {
+    if (!fileWorkerAvailable) return null;
+    return runFileVersions.get(run) ?? '';
   };
   const fileFaults = new Map<string, ControlTreeDTO['errors'][number]>();
   const watchedRuns = new Map<string, Map<string, { id: import('@alpacawork/contract').RunId; task: string; state: string }>>();
@@ -471,6 +476,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (observation.available !== undefined) fileWorkerAvailable = observation.available;
     if (observation.available === false) {
       fileVersions.clear();
+      runFileVersions.clear();
       fileFaults.clear();
       for (const queue of fileReads.values()) queue.publication = undefined;
     }
@@ -485,9 +491,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
       path: fault.path ?? (fault.task ? taskFolder(fault.task) : 'tasks'), message: fault.message, reason: faultReason(new Error(fault.message)) });
     const keys: ChangeKey[] = observation.keys.filter(key => key.kind !== 'files' || !fileReads.get(key.id)?.publication);
     if (availabilityChanged && projection?.current) {
-      for (const task of projection.current.records.taskIds()) keys.push({ kind: 'files', id: task });
+      for (const task of projection.current.records.taskIds()) {
+        keys.push({ kind: 'files', id: task });
+        for (const run of projection.current.records.taskFact(task, 'watchedRuns') ?? [])
+          keys.push({ kind: 'activity', id: run.id });
+      }
     }
     if (observation.faults.length || fileFaults.size !== previousFaults) keys.push({ kind: 'person', id: 'file-health' });
+    for (const { run, version } of observation.runFileVersions) runFileVersions.set(run, version);
     const observed = changes.log.append(keys);
     if (availabilityChanged) fileAvailabilityObserved = observed;
     for (const { task, version } of observation.fileVersions) {
@@ -564,7 +575,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
   const newTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
-    observations: { fileVersion, tallies: () => newTallies },
+    observations: { fileVersion, runFileVersion, tallies: () => newTallies },
     run: work => lifecycle.run(work), write: work => ordered(work), accepting: () => lifecycle.state === 'accepting', readOnly: () => migrationVerifying, personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
@@ -584,7 +595,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
         for (const run of old.keys()) if (!next.has(run)) runRemovals.push(run as import('@alpacawork/contract').RunId);
         if (next.size) watchedRuns.set(id, next); else watchedRuns.delete(id);
       }
-      if (runUpserts.length || runRemovals.length) watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
+      if (runUpserts.length || runRemovals.length) {
+        const upserted = new Set(runUpserts.map(item => item.id));
+        for (const run of runRemovals) if (!upserted.has(run)) runFileVersions.delete(run);
+        watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
+      }
       const event = full ? 'index' : 'patch', body = full ? projection.index() : frame.patch && JSON.stringify(frame.patch);
       if (body) for (const subscriber of streams) publish(subscriber, frame, projection.rev, event, body);
       queuePushObservation();
@@ -1085,7 +1100,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 if (preparationFault) throw preparationFault.error;
                 try {
                   const body = await route.handler(values as never,
-                    { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined,
+                    { ...requestContext, caller: () => current, actor, opId: receiptId,
                       afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
                   return { status: 200, body };
                 } catch (error) {

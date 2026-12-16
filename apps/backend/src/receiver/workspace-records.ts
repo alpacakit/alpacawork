@@ -12,15 +12,13 @@ import { visibleTaskDeliverable } from '../control/deliverable-summaries.js';
  * `activity` key, from the watcher's observations when it has them. A coordinator's Runs are not Runs of the records;
  * the Tasks whose records name their messages are a change's owners.
  */
-import { statSync } from 'node:fs';
-import { join } from 'node:path';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { deepFreeze } from '@alpacawork/core';
 import { fieldCatalog, fieldDefSchema, RESULT_HEAD_LENGTH, resultHead,
   type FieldCatalog, type FieldDef, type ReadRunRecord, type RunId, type RunResultState } from '@alpacawork/contract';
-import { carrierOf, isCoordinatorRun, isTaskRun, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { carrierOf, isCoordinatorRun, isTaskRun, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ReadPointMarks, ReadPointObserver, WriteMark } from '@alpacawork/db';
@@ -66,21 +64,7 @@ export type WorkspaceRunRecord = ReadRunRecord & { readonly resultHead: string |
 export function resultHeadOf(run: ReadRunRecord | undefined): string | null {
   return run && 'resultHead' in run && typeof run.resultHead === 'string' ? run.resultHead : null;
 }
-type RunFact = { files: RunFileRecord; fileStat: string | null; record: RuntimeRunRecord; state: RunResultState; head: string | null; view: WorkspaceRunRecord | undefined };
-
-function runFileStatOf(root: string, run: RuntimeRunRecord): string | null {
-  if (run.task === null) return null;
-  const filename = run.state === 'running' ? RUN_FILES.activity
-    : run.state === 'failed' && (run.reason === 'exit' || run.reason === 'output') ? RUN_FILES.stdout
-    : null;
-  if (!filename) return null;
-  try {
-    const stat = statSync(join(runFolder(root, run.id), filename), { bigint: true });
-    return `${stat.dev}:${stat.ino}:${stat.nlink}:${stat.size}:${stat.mtimeNs}`;
-  } catch {
-    return 'missing';
-  }
-}
+type RunFact = { files: RunFileRecord; fileVersion: string | null; record: RuntimeRunRecord; state: RunResultState; head: string | null; view: WorkspaceRunRecord | undefined };
 export type HeldTaskRecords = {
   readonly bundle: TaskBundle;
   readonly summary: TaskSummary;
@@ -132,6 +116,7 @@ export interface WorkspaceObservations {
   /** Supplied by the file worker: this callback must return its already collected result, without traversing folders. */
   tallies?(): Iterable<RunId>;
   fileVersion?(task: TaskId): string | null;
+  runFileVersion?(run: RunId): string | null;
   /** The Run watcher can supply already observed folder facts at the same observation boundary. */
   runFiles?(run: ReadRunRecord): RunFileRecord;
   /** A config observation is acquired once for load, and only on a config key afterwards. */
@@ -372,7 +357,7 @@ function classifyEdge(index: IndexName) {
   return relation;
 }
 function readRun(db: DatabaseSync, store: RunStore, id: RunId, files: (run: RuntimeRunRecord) => RunFileRecord,
-  fileStat: (run: RuntimeRunRecord) => string | null): RunFact | undefined {
+  fileVersion: (run: RuntimeRunRecord) => string | null): RunFact | undefined {
   const record = store.runtimeDecidingGet(id);
   if (!record) return undefined;
   const row = db.prepare(`SELECT result_state,typeof(result) AS result_type,
@@ -381,7 +366,7 @@ function readRun(db: DatabaseSync, store: RunStore, id: RunId, files: (run: Runt
   const state = runResultStateSchema.parse(row.result_state);
   if ((state === 'present') !== (row.result_type !== 'null')) throw new Error(`Invalid Run result storage: ${id}`);
   const head = state === 'present' && typeof row.head === 'string' ? resultHead(row.head) : null;
-  return { files: deepFreeze(files(record)), fileStat: fileStat(record), record: deepFreeze(record), view: isTaskRun(record) ? deepFreeze({ ...record, resultHead: head }) : undefined, state: row.result_type !== 'null' && row.result_type !== 'text' ? 'unreadable' : state,
+  return { files: deepFreeze(files(record)), fileVersion: fileVersion(record), record: deepFreeze(record), view: isTaskRun(record) ? deepFreeze({ ...record, resultHead: head }) : undefined, state: row.result_type !== 'null' && row.result_type !== 'text' ? 'unreadable' : state,
     head };
 }
 function taskRun(fact: RunFact): WorkspaceRunRecord | undefined {
@@ -560,7 +545,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const fact = this.runs.get(runId);
       if (!fact) return true;
       if (fact.record.task !== null && this.observations.runFiles) return !isDeepStrictEqual(fact.files, this.observations.runFiles(fact.record));
-      return fact.fileStat !== null && runFileStatOf(this.root, fact.record) !== fact.fileStat;
+      return this.observedRunFileVersion(fact.record) !== fact.fileVersion;
     };
     const resident = this.tasks.get(id);
     if (resident) return resident.bundle.runs.some(run => check(run.id));
@@ -796,10 +781,15 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       errorCause: failureAvailability(readRunFailure(this.root, run)),
     };
   }
-  private readRunFact(db: DatabaseSync, store: RunStore, id: RunId): RunFact | undefined {
+  private observedRunFileVersion(run: RuntimeRunRecord): string | null {
+    if (run.task === null || this.observations.runFiles) return null;
+    if (run.state !== 'running' && run.state !== 'failed') return null;
+    return this.observations.runFileVersion ? this.observations.runFileVersion(run.id) : '';
+  }
+  private readRunFact(db: DatabaseSync, store: RunStore, id: RunId,
+    files: (run: RuntimeRunRecord) => RunFileRecord = run => this.readRunFiles(run)): RunFact | undefined {
     try {
-      const fact = readRun(db, store, id, run => this.readRunFiles(run),
-        run => this.observations.runFiles ? null : runFileStatOf(this.root, run));
+      const fact = readRun(db, store, id, files, run => this.observedRunFileVersion(run));
       this.runErrors = this.runErrors.delete(id);
       return fact;
     } catch (error) {
@@ -908,7 +898,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const scratch = this.fork(this.pv);
       const runIds = db.prepare('SELECT id FROM runs WHERE task_id=? ORDER BY id').all(id).map(row => asRunId(String(row.id)));
       for (const runId of runIds) {
-        const fact = scratch.readRunFact(db, store, runId);
+        const existing = this.runs.get(runId);
+        const fact = scratch.readRunFact(db, store, runId, run =>
+          !this.observations.runFiles && existing && existing.record.state === run.state && existing.record.reason === run.reason
+            && existing.fileVersion === this.observedRunFileVersion(run)
+            ? existing.files
+            : scratch.readRunFiles(run));
         scratch.runs = fact ? scratch.runs.set(runId, fact) : scratch.runs.delete(runId);
       }
       let runsByTask = new RecordsIndex();
@@ -1467,9 +1462,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         const id = asRunId(key.id), previous = this.runs.get(id);
         if (previous?.record.task) {
           const files = observedRunFiles.get(id) ?? this.readRunFiles(previous.record);
-          const fileStat = this.observations.runFiles ? null : runFileStatOf(this.root, previous.record);
+          const fileVersion = this.observedRunFileVersion(previous.record);
           observedRunFiles.set(id, files);
-          if (isDeepStrictEqual(previous.files, files) && previous.fileStat === fileStat) continue;
+          if (isDeepStrictEqual(previous.files, files) && previous.fileVersion === fileVersion) continue;
         }
       }
       keys.push(key);
@@ -1510,7 +1505,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         const held = this.runs.get(id);
         const after = held && !recordRunKeys.has(id)
           ? { ...held, files: deepFreeze(observedRunFiles.get(id) ?? next.readRunFiles(held.record)),
-            fileStat: next.observations.runFiles ? null : runFileStatOf(next.root, held.record) }
+            fileVersion: next.observedRunFileVersion(held.record) }
           : next.readRunFact(db, store, id);
         yield* next.setRunSteps(id, after);
         // The database enforces that a Run and its Request have the same Task owner.

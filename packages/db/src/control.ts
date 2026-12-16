@@ -17,15 +17,12 @@ import { controlDatabasePath } from './control-files.js';
 export { automationSecretsTables, controlDatabasePath } from './control-files.js';
 export const taskHash = (uuid: string, revision: number | bigint) =>
   createHash('sha256').update(`task-v1:${uuid}:${revision}`).digest('hex');
-const operationConnection = new AsyncLocalStorage<{ root: string; db: DatabaseSync }>();
-/** Services participating in one HTTP operation borrow its SQLite connection. */
+type ConnectionLoan = { readonly root: string; readonly db: DatabaseSync; open: boolean };
+const operationConnection = new AsyncLocalStorage<ConnectionLoan>();
+/** Services called while a control transaction is open borrow its SQLite connection. */
 export function currentControlConnection(root: string): DatabaseSync | undefined {
   const current = operationConnection.getStore();
-  return current?.root === resolve(root) ? current.db : undefined;
-}
-/** Run `work` so nested stores for `root` borrow `db` within the active transaction. */
-export function withControlConnection<T>(root: string, db: DatabaseSync, work: () => T): T {
-  return operationConnection.run({ root: resolve(root), db }, work);
+  return current?.open && current.root === resolve(root) ? current.db : undefined;
 }
 /** Open and register the server's one process-lifetime control DB writer connection (S). */
 export function openServerWriter(root: string, options: DatabaseOptions = { busyTimeoutMs: 1_000 }): () => void {
@@ -296,6 +293,7 @@ function controlTransaction(store: TransactionBoundary, begin: TransactionBegin)
     releaseWriter?.();
     throw error;
   }
+  const loan: ConnectionLoan | undefined = own ? { root: resolve(root), db, open: true } : undefined;
   let after: number | null = null;
   if (own && write) after = recordSequence(db);
   const scope = write ? new ChangeScope(root, db, parent) : undefined;
@@ -303,16 +301,17 @@ function controlTransaction(store: TransactionBoundary, begin: TransactionBegin)
   return {
     db,
     run<T>(work: (db: DatabaseSync) => T): T {
-      // Nested Task, Run, and Placement services borrow this transaction's connection so they join its lock/snapshot.
-      const bound = () => (own ? withControlConnection(root, db, () => work(db)) : work(db));
+      // Nested Task, Run, and Placement services borrow this transaction's connection while it stays open.
+      const bound = () => (loan ? operationConnection.run(loan, () => work(db)) : work(db));
       return scope ? scope.run(bound) : bound();
     },
     commit() {
       const through = after !== null ? recordSequence(db) : null;
       if (own) exec(db, 'COMMIT');
       else if (savepoint) exec(db, `RELEASE ${savepoint}`);
-      // Release S and publish the committed journal synchronously, before a callback/response can observe success.
+      // Close the loan and release S before publishing the journal, so nothing after commit can borrow this connection.
       ended = true;
+      if (loan) loan.open = false;
       releaseWriter?.();
       const wroteRecords = after !== null && through !== null && through > after;
       scope?.finish(true, wroteRecords);
@@ -325,6 +324,7 @@ function controlTransaction(store: TransactionBoundary, begin: TransactionBegin)
       } catch { /* Preserve the original failure. */ }
       finally {
         ended = true;
+        if (loan) loan.open = false;
         releaseWriter?.();
         scope?.finish(false);
       }
