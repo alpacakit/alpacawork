@@ -195,9 +195,9 @@ export function resolvePreviewAiChoice(
   return { agent: 'default', model: null, effort: null };
 }
 
-export function checkBuiltinAi(root: string, config: AutomationConfig, aiUses?: RecordedAiUses): void {
+export function checkBuiltinAi(root: string, config: AutomationConfig, aiUses: RecordedAiUses): void {
   const selections = Object.values(config.uses?.ai ?? {});
-  const needsDefault = aiUses ? aiUses.default.length > 0 : selections.length === 0;
+  const needsDefault = aiUses.default.length > 0;
   try {
     const namedReady = selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand);
     const defaultReady = !needsDefault || resolveDefaultBundleAi(root) !== null;

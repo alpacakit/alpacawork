@@ -575,7 +575,7 @@
       "write_requires_operation_id": "Esta escritura requiere un ID de operación",
       "automation_builtin_delete": "Las automatizaciones integradas no se pueden eliminar. Desactívalas.",
       "automation_tasks_per_run_limit": "Esta ejecución de automatización alcanzó su límite de tareas ({{limit}}).",
-      "automation_builtin_ai_unavailable": "Se necesita una IA habilitada para extraer reglas de las instrucciones.",
+      "automation_builtin_ai_unavailable": "Se necesita una IA activada para extraer reglas de las instrucciones.",
       "automation_review_unacknowledged": "Revisa y confirma los resultados de la revisión antes de activar esta automatización."
     },
     "retry": {

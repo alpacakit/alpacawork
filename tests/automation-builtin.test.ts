@@ -330,6 +330,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
     if (Date.now() > deadline) throw new Error('Timed out waiting for agent.run to start');
     await delay(20);
   }
+  // Disable the default AI between agent.run and tasks.createAndRequest so rule counting succeeds while task creation fails.
   setWorkerEnabled(false);
   writeFileSync(gate, 'go');
   const r3Fail = await r3Promise;

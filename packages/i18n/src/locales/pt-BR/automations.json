@@ -307,7 +307,7 @@
     "consecutive_failures": "Falhou 3 vezes seguidas.",
     "program_contract_changed": "Esta versão não pode mais ser executada após uma atualização do alpacawork.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "É necessário ter uma IA habilitada para extrair regras das instruções."
+    "builtinAiUnavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
   },
   "review": {
     "close": "Fechar",
@@ -586,7 +586,7 @@
     "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”. Ela conta regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações quando atingem 3 ocorrências.",
     "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
-    "configureAi": "Habilite um agente nas configurações de IA e depois ligue esta automação.",
+    "configureAi": "Ative um agente nas configurações de IA e depois ligue esta automação.",
     "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações."
   },
   "home": {
