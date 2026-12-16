@@ -860,7 +860,7 @@ test(`reader delivery names its Task and confirms the explicit check in the same
   failReaderSend(id, scope, new ApiError('reply lost'));
   const notice = useToasts.getState().toasts[0]!;
   expect(notice.text).toEqual(expect.stringContaining(`${task.id} ${task.title}`));
-  expect(notice.text).toEqual(expect.stringContaining(language === 'ja' ? '確かめ' : 'Please check'));
+  expect(notice.text).toEqual(expect.stringContaining(language === 'ja' ? '確認してください' : 'Please check'));
   expect(notice.action!.label).toBe(i18n.t('reader:recovery.check'));
   notice.action!.run(); expect(retry).toHaveBeenCalledOnce();
   if (proof === 'HTTP') acknowledgeReaderSend(id, scope); else reconcileReaderSends(conversation(id, proof));

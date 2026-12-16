@@ -425,7 +425,7 @@ test("a hidden AI row serve refuses opens and takes focus, though saved from Gen
   const coordinatorAiStack = ['opus', 'sonnet', 'opus'].map(model => ({ agent: 'claude', values: { model, effort: 'low' } }));
   serverFetch([issueRefusal('coordinatorAiStack.2.values.model')], [{ ...serverSettings(), coordinatorAiStack }]);
   await openServer();
-  const stack = screen.getByRole('list', { name: 'AI for the input box (coordinator)' });
+  const stack = screen.getByRole('list', { name: 'Coordinator AI' });
   expect(await within(stack).findAllByRole('listitem')).toHaveLength(2);
   showTab('General');
   openAdvanced();

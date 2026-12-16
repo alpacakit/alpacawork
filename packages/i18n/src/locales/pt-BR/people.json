@@ -12,7 +12,7 @@
     "pastedText": "texto-colado",
     "receiptMismatch": "O anexo salvo não corresponde ao arquivo que você selecionou",
     "remove": "Remover {{name}}",
-    "reselect": "Não encontrado. Selecione o arquivo de novo",
+    "reselect": "Não encontrado. Selecione o arquivo novamente",
     "restored": "Os dados foram recuperados nesse meio-tempo, por isso o resultado não pode ser confirmado e o anexo não será reenviado. Remova-o com o × no cartão do anexo",
     "storageUnavailable": "Não foi possível salvar o rascunho",
     "tooLarge": "Maior que {{size}}",
@@ -31,7 +31,7 @@
   "context": {
     "because": {
       "another_ai": "outra IA",
-      "asked": "pedido",
+      "asked": "solicitado",
       "handoff": "mudança de etapa",
       "unresumable": "não foi possível retomar"
     },
@@ -164,9 +164,9 @@
         "running": "Em execução",
         "unknown": "Resultado desconhecido"
       },
-      "unknown": "Não foi possível ler o registro de conclusão desta etapa, então não há como saber se ela deu certo",
+      "unknown": "Não foi possível ler o registro de conclusão desta etapa, por isso não é possível confirmar se ela teve sucesso",
       "unreadable": "Não foi possível ler as etapas",
-      "unreadableOne": "Não foi possível ler o que esta etapa executou"
+      "unreadableOne": "Não foi possível carregar os detalhes desta etapa"
     },
     "toolEvent": "{{tool}}: {{kind}}"
   },

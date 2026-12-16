@@ -10,12 +10,12 @@
   "beta": "ベータ",
   "coordinatorCard": {
     "ai": {
-      "label": "入力欄で話す AI: {{ai}}。",
-      "none": "入力欄で話す AI がないため、送れません。",
+      "label": "コーディネーター AI: {{ai}}。",
+      "none": "コーディネーター AI が未設定のため送信できません。",
       "settings": "AI の設定を開く",
       "setUp": "AI を設定"
     },
-    "attached": "添付だけ",
+    "attached": "添付のみ",
     "attempts": {
       "stopped": "{{agent}} は{{reason}}で止まりました",
       "title": "試した AI",
@@ -27,12 +27,12 @@
       "notBadge": "（選択中の {{id}} とは別の自動化です）",
       "notNew": "（「新しい自動化」ではなく既存の自動化です）"
     },
-    "clear": "会話を消す",
-    "clearAbout": "表示もメモも消えます。元に戻せません",
-    "clearConfirm": "もう一度で消去",
+    "clear": "会話を消去",
+    "clearAbout": "メッセージとメモを削除します。元に戻せません",
+    "clearConfirm": "もう一度押して消去",
     "clearFailed": "会話を削除できませんでした。",
     "clearingHint": "会話を削除中",
-    "clearUnknown": "会話を削除できたか分かりません。",
+    "clearUnknown": "会話を削除できたか確認できません。",
     "complete": "このタスクを完了にする",
     "completeHint": "{{id}}を完了にします",
     "conflict": "同じIDで別の内容が届いています",
@@ -41,14 +41,14 @@
       "noWindow": "上限は不明",
       "title": "会話の使用量",
       "tokens": "{{used}} / {{window}}トークン",
-      "waiting": "次の返事で分かります"
+      "waiting": "次の応答で表示されます"
     },
     "conversationChanged": "会話が切り替わりました",
-    "coordinatorAiChanged": "入力欄で話す AI が変わったため、送りませんでした。スキルを確かめてから、もう一度送ってください",
-    "copyAnswer": "返事をコピー",
+    "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください",
+    "copyAnswer": "返答をコピー",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
     "done": "完了",
-    "draft": "書きかけ",
+    "draft": "下書き",
     "earlierCount_other": "以前のメッセージ {{count}}件",
     "earlierFailed": "読めませんでした。",
     "earlierLimit": "これより前は読み込めません（{{limit}}件まで）",
@@ -71,14 +71,14 @@
       "tooLarge": "返答が大きすぎます",
       "unreadable": "返答が壊れています"
     },
-    "exchangeFold": "たたむ",
+    "exchangeFold": "折りたたむ",
     "exchangeOpen": "開く",
     "expand": "会話を開く",
-    "failed": "返事を受け取れませんでした：{{reason}}",
+    "failed": "返答を受信できませんでした：{{reason}}",
     "filesCount_other": "添付 {{count}}",
     "filesExpired_other": "ファイル {{count}}件は削除済み",
     "fold": "会話を閉じる",
-    "foldExchange": "{{time}} のやり取りを畳む",
+    "foldExchange": "{{time}} のやり取りを折りたたむ",
     "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
@@ -101,24 +101,24 @@
     "newAnswer": "新しい回答",
     "notCarriedOut": "実行されませんでした",
     "notReached": "確認の通信ができませんでした",
-    "open": "コーディネーターと話す",
+    "open": "コーディネーターを開く",
     "openExchange": "{{time}} のやり取りを開く",
-    "popOut": "別窓に出す",
-    "popOutFailed": "別窓を開けませんでした",
-    "popOutHint": "別窓に出す（ほかのアプリの上にも出たまま）",
+    "popOut": "別ウィンドウで開く",
+    "popOutFailed": "別ウィンドウを開けませんでした",
+    "popOutHint": "別ウィンドウで開く（他のアプリの手前に表示）",
     "posting": "送信中…",
     "queuedLocally": "順番待ち",
     "readerConfirmed": "「{{tasks}}」に送りました。",
     "readerTargetSeparator": "、",
-    "readerUnconfirmed": "「{{tasks}}」への送信が届いたか分かりません。確かめてください。",
+    "readerUnconfirmed": "「{{tasks}}」への送信が届いたか確認できません。状態を確認してください。",
     "reattachFiles_other": "添付{{count}}件は付け直してください。",
     "reattachNamedFiles": "{{names}} は付け直してください。",
     "refused": "送れませんでした（{{reason}}）",
     "refusedKept": "送れませんでした（{{reason}}）。チャット欄に残しています。",
     "refusedRestored": "送れませんでした（{{reason}}）。入力欄に戻しました。",
-    "removeContext": "{{id}} を外す",
-    "removeTask": "{{id}} を外す",
-    "replyAnswer": "返事に返信",
+    "removeContext": "{{id}} を削除",
+    "removeTask": "{{id}} を削除",
+    "replyAnswer": "この返答に返信",
     "replyLabel": "{{time}} の返答",
     "replySource": "コーディネーターの返答",
     "replyUnavailable": "返信先を取得できません",
@@ -126,7 +126,7 @@
     "reset": {
       "about": "会話は残り、AI は要点のメモから始め直します",
       "action": "リセット",
-      "busy": "返事の後にリセットできます",
+      "busy": "応答の完了後にリセットできます",
       "done": "コーディネーターをリセットしました",
       "failed": "コーディネーターをリセットできませんでした。",
       "memo": "引き継いだメモを見る",
@@ -145,24 +145,24 @@
         "recovered": "メインの AI に戻ったため",
         "unresumable": "前の会話を続けられなかったため"
       },
-      "unknown": "コーディネーターをリセットできたか分かりません。"
+      "unknown": "リセット結果を確認できません。"
     },
     "restore": "会話を元の大きさに戻す",
     "retry": "再送信",
     "returnFromReply": "{{time}} の発言へ戻る",
     "seconds_other": "{{count}}秒",
-    "send": "送る",
+    "send": "送信",
     "sendFailed": "送れませんでした。もう一度お試しください。",
-    "sendNow": "今すぐ送る",
+    "sendNow": "今すぐ送信",
     "sendNowFailed": "送信できませんでした。列で待っています。",
-    "sendNowHint": "作業の区切りで読んでもらう（作業は止めない）",
-    "sendNowUnknown": "送信できたか分かりません。",
-    "sendTo": "コーディネーターに送る",
+    "sendNowHint": "作業を中断せず、次の区切りで渡します",
+    "sendNowUnknown": "送信結果を確認できません。",
+    "sendTo": "コーディネーターへ送信",
     "sentDuringWork": "作業中に送りました",
     "serverRefused": "受け付けられませんでした",
     "sheetHint": "ドラッグで高さを変更\n上にスワイプで全画面・下で閉じる",
     "soon": "まもなく送信",
-    "speak": "話してコーディネーターに頼む",
+    "speak": "音声でコーディネーターに依頼",
     "speakHint": "押して話す",
     "start": {
       "examples": {
@@ -175,7 +175,7 @@
           "words": "（調べたいこと）について調べ、案を3つ比べて、決める前に私に聞いてください。"
         },
         "steer": {
-          "label": "進行中の作業に指示を足す",
+          "label": "進行中の作業に指示を追加",
           "words": "作業中のタスクに、17時までに終わる範囲に絞るよう伝えてください。"
         },
         "turn": {
@@ -188,15 +188,15 @@
     "takeBack": "入力に戻す",
     "takeBackHint": "入力欄を空にすると戻せます",
     "takeBackParked": "入力に戻す · {{task}}",
-    "thinking": "対応中です…",
+    "thinking": "処理中…",
     "title": "コーディネーター",
     "toLatest": "最新へ",
-    "unconfirmed": "届いたか分かりません。",
-    "unconfirmedToast": "届いたか分かりません。会話で送り直すか取り消してください。",
+    "unconfirmed": "届いたか確認できません。",
+    "unconfirmedToast": "届いたか確認できません。会話画面から再送信または取り消しを行ってください。",
     "unknown": "原因不明",
-    "viewImage": "{{name}} を大きく見る",
+    "viewImage": "{{name}} を拡大表示",
     "waitingCount_other": "待ち {{count}}",
-    "waitingMessages": "送る順番を待っているメッセージ",
+    "waitingMessages": "送信待ちのメッセージ",
     "window": "コーディネーター — alpacawork",
     "withdraw": "取り消す",
     "withdrawFailed": "取り消せませんでした。",
@@ -206,8 +206,8 @@
     "withdrawRecoveredUnknown": "入力を戻しました。前の実行結果は確認できません。",
     "withdrawRestored": "取り消しました。入力欄に戻しました。",
     "withdrawRestoredUnknown": "入力欄に戻しました。前の実行結果は確認できません。",
-    "withdrawStarted": "もう始まっていたので、取り消せませんでした。",
-    "withdrawUnknown": "取り消せたか分かりません。",
+    "withdrawStarted": "処理がすでに開始されているため取り消せませんでした。",
+    "withdrawUnknown": "取り消し結果を確認できません。",
     "working": "{{words}} {{seconds}}s",
     "you": "あなた"
   },
@@ -215,7 +215,7 @@
   "copyFailed": "コピーできません。表示された本文を選択してコピーしてください。",
   "defaultField": {
     "conclusion": {
-      "hint": "親や一覧が知れば足りること: 分かったこと・決めたこと・おすすめ・答え待ちかを3文で。画面の細部や数値は本文・成果物へ。質問と同じ中身は書かない。",
+      "hint": "親や一覧に必要な要点（判明事項・決定事項・推奨案・回答待ちの有無）を 3 文以内で記入。画面の細部や数値は本文・成果物へ記載し、質問と同じ内容は重複させない。",
       "title": "結論"
     },
     "decide": {
@@ -230,15 +230,15 @@
       "title": "説明"
     },
     "decide_choice_recommended": {
-      "hint": "おすすめの選択肢1つにだけ、理由を1文で。画面はその選択肢におすすめの印を付ける。",
-      "title": "おすすめ"
+      "hint": "推奨する選択肢 1 つにのみ、理由を 1 文で記入。画面ではその選択肢に推奨マークを表示。",
+      "title": "推奨"
     },
     "decide_choices": {
       "title": "選択肢"
     },
     "decide_kind": {
       "hint": "このタスクが作った成果をそのまま取り入れるか（マージ・採用）を聞くなら `accept`、それ以外の判断（案の選択、公開や本番入れ替えの許可、選択肢の無い問い）はすべて `choose`。問うときは必ず書く。",
-      "title": "問いの種類"
+      "title": "質問の種類"
     },
     "decide_note": {
       "hint": "動いている見本の場所と止まる時刻を書く。選択肢の説明や点検の記録は繰り返さない。",
@@ -298,29 +298,29 @@
     "optional": "任意"
   },
   "input": {
-    "cancelVoice": "録音をやめる",
+    "cancelVoice": "録音を中止",
     "copyProject": "{{id}} をコピー",
     "enterHint": "Enterで送信 · Shift+Enterで改行（⌘/Ctrl+Enterでも送信）",
-    "expand": "欄を高くする",
+    "expand": "入力欄を広げる",
     "newAutomation": "新しい自動化",
     "noMatches": "一致する候補がありません",
     "openProject": "一覧で見る",
     "openTask": "開く",
     "placeholder": "タスクの管理も作業の依頼も、すべてここで",
     "placeholderAutomation": "{{id}} 関連の指示・質問（例：8時半に変えて）",
-    "placeholderAutomations": "自動化を言葉で作成・変更（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
+    "placeholderAutomations": "自動化の作成・変更を指示（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
     "placeholderContinue": "指示で続きから進みます",
     "placeholderFolded": "依頼はすべてここから",
-    "placeholderNewAutomation": "いつ何をするかを入力（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
+    "placeholderNewAutomation": "自動化の条件と処理を入力（例：毎朝9時に、確認待ちのタスクをまとめて報告して）",
     "placeholderProject": "このプロジェクト関連の指示・質問",
     "placeholderTask": "{{id}} 関連の指示・質問",
     "placeholderTasks": "{{id}}ほか 関連の指示・質問",
     "project": "プロジェクト",
     "projects": "プロジェクト",
-    "questionsChanged": "問いが変わりました。選び直してください",
+    "questionsChanged": "質問が更新されました。選択し直してください",
     "recording": "録音中",
-    "remove": "外す",
-    "shrink": "欄を低くする",
+    "remove": "削除",
+    "shrink": "入力欄を狭める",
     "skillReasons": {
       "launch": "この起動設定のスキル一覧には対応していません",
       "limit": "スキル一覧の読み取り上限を超えました",
@@ -333,7 +333,7 @@
     "skills": "スキルを使う",
     "skillsChanged": "この相手で使えるスキルを選び直してください",
     "skillsUnavailable": "使えるスキルを確認できません",
-    "skipAnswer": "この問いには答えない",
+    "skipAnswer": "この質問には回答しない",
     "snippetCategories": "カテゴリ",
     "snippetExample": "終わったら、作った AI とは別の AI に点検させてから報告して。",
     "snippetExampleMark": "例",
@@ -346,7 +346,7 @@
     "storageUnavailable": "下書きを保存できません。二重に送らないよう送信を止めています。閉じる前に内容を写してください。",
     "tasks": "タスクかプロジェクトを入れる",
     "touchEnterHint": "Enterで改行 · ボタンで送信（⌘/Ctrl+Enterでも送信）",
-    "transcribing": "文字にしています…",
+    "transcribing": "文字起こし中…",
     "viewing": "表示中"
   },
   "loading": "読み込み中",
@@ -356,12 +356,12 @@
   },
   "run": {
     "cause": {
-      "agentUnavailable": "AI の実行ファイルを起動できませんでした。別の AI で続けるか、再試行するか、止めるかを選んでください",
-      "modelCapacity": "モデルが混み合っていて、実行に失敗しました。時間をおいて同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "modelLimit": "エージェントがモデルの利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "sessionLimit": "エージェントが5時間の利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "usageLimit": "エージェントが利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
-      "weeklyLimit": "エージェントが週の利用上限に達し、実行に失敗しました。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください"
+      "agentUnavailable": "AI の実行ファイルを起動できませんでした。別の AI で続行するか、再試行するか、中止するかを選択してください",
+      "modelCapacity": "モデルが混み合っているため、実行に失敗しました。時間をおいて同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "modelLimit": "エージェントがモデルの利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "sessionLimit": "エージェントが5時間の利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "usageLimit": "エージェントが利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
+      "weeklyLimit": "エージェントが週の利用上限に達し、実行に失敗しました。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください"
     },
     "causeReason": {
       "agentUnavailable": "AI の実行ファイルを起動できませんでした",
@@ -371,7 +371,7 @@
       "usageLimit": "利用上限に達しました",
       "weeklyLimit": "週の利用上限に達しました"
     },
-    "causeWithReset": "{{reason}}（{{reset}}）。上限が戻ってから同じAIで続けるか、別のAIで続けるか、止めるかを選んでください",
+    "causeWithReset": "{{reason}}（{{reset}}）。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください",
     "limitName": {
       "agentUnavailable": "起動失敗",
       "modelCapacity": "モデルの混雑",
@@ -391,22 +391,22 @@
     "waitingReview": "確認待ち"
   },
   "turn": {
-    "continue": "続ける",
+    "continue": "続行",
     "question": "質問",
     "reason": {
       "children": "この実行の依頼数が上限に達しました。作業を確認し、必要なら別の指示を送ってください",
       "depth": "依頼が深さの上限に達しました。結果を確認し、必要なら新しい指示を送ってください",
-      "failed": "エージェントの実行がエラーで止まったか、報告せずに終わりました。続けるか止めるかを選んでください",
-      "limit_other": "自動のやり取りが上限で止まりました（{{count}} 件）",
+      "failed": "エージェントの実行がエラーで停止したか、報告せずに終了しました。続行するか中止するかを選択してください",
+      "limit_other": "自動実行の上限に達したため停止しました（{{count}} 件）",
       "noProfile": "エージェントの起動設定がありません。設定を確認して指示を送ってください",
       "notResumable": "エージェントの前の会話は続けられません。新しい会話への指示を送ってください",
       "refused": "続きの依頼が受け付けられませんでした。理由を確認して新しい指示を送ってください",
       "responsibleUnavailable": "責任者への依頼を始められません。責任者の有無と起動設定を確かめて、指示を送り直してください",
-      "unconfirmed": "エージェントに返事が届いたか確認できません。結果を確かめ、必要なら指示を送ってください"
+      "unconfirmed": "エージェントに届いたか確認できません。結果を確認し、必要に応じて指示を再送してください"
     },
-    "retry": "同じAIで続ける",
-    "stop": "止める",
-    "switch": "別のAIで続ける"
+    "retry": "同じ AI で続行",
+    "stop": "中止",
+    "switch": "別の AI で続行"
   },
   "undo": {
     "offer": {
@@ -434,9 +434,9 @@
     }
   },
   "work": {
-    "agentAssign": "エージェントを置いています…",
+    "agentAssign": "エージェントを配置中…",
     "agentHandover": "責任者を交代しています…",
-    "agentRelease": "エージェントを外しています…",
+    "agentRelease": "エージェントを解除中…",
     "fieldRead": "項目の設定を確認中です…",
     "runRead": "Runの結果を確認中です…",
     "runStop": "Runを停止中です…",
@@ -445,7 +445,7 @@
     "taskNew": "タスクを作成中です…",
     "taskRead": "タスクを確認中です…",
     "taskReport": "タスクの状態・報告を更新中です…",
-    "taskRequest": "エージェントに依頼を送っています…",
+    "taskRequest": "エージェントへ依頼を送信中…",
     "taskUpdate": "タスクを変更中です…"
   },
   "workName": {
@@ -472,13 +472,13 @@
   "inbox": {
     "railLabel": "プロジェクトと設定",
     "railPin": {
-      "pin": "横に出したままにする",
-      "unpin": "固定を外す"
+      "pin": "サイドバーを固定",
+      "unpin": "固定を解除"
     },
     "allProjects": "すべてのプロジェクト",
     "notifySection": "通知",
     "notifySettings": "通知の詳細設定…",
-    "howItWorks": "仕組みを見る",
+    "howItWorks": "役割の説明",
     "projectSettings": "プロジェクト設定…",
     "allSettings": "すべての設定…",
     "view": {
@@ -487,7 +487,7 @@
       "automations": "自動化"
     },
     "backToInbox": "確認待ちへ戻る",
-    "otherHeading": "それ以外のタスク",
+    "otherHeading": "その他のタスク",
     "searchOpen": "検索",
     "searchClose": "検索を閉じる",
     "right": {
@@ -500,7 +500,7 @@
       "history": "履歴",
       "historyUpdated": "履歴に新着",
       "close": "{{name}}を閉じる",
-      "waitingQuestion": "質問待ち",
+      "waitingQuestion": "質問",
       "checklistTab": "チェック詳細",
       "emptyCheck": "チェック項目が見つかりません"
     },
@@ -509,21 +509,21 @@
       "context": "コンテキスト"
     },
     "rightPin": {
-      "pin": "開いたままにする",
-      "unpin": "固定を外す"
+      "pin": "パネルを固定",
+      "unpin": "固定を解除"
     },
-    "emptyHint": "左の一覧からタスクを開けます。左下の入力欄はそのままコーディネーターへ送れます。",
-    "chatHeightEdge": "会話の高さを変える",
+    "emptyHint": "一覧からタスクを選択して開けます。下部の入力欄からいつでもコーディネーターへ送信できます。",
+    "chatHeightEdge": "会話の高さを変更",
     "columnEdge": {
-      "left": "一覧の幅を変える",
-      "right": "概要の幅を変える"
+      "left": "一覧の幅を変更",
+      "right": "概要の幅を変更"
     },
     "widgets": {
       "card": {
         "checklist": "チェック",
         "artifacts": "成果物",
         "automations": "自動化",
-        "stats": "数値",
+        "stats": "統計",
         "context": "コンテキスト"
       },
       "more": "ほか {{n}}件",
@@ -531,7 +531,7 @@
       "collapse": "閉じる",
       "children": "子 {{done}}/{{n}} 完了",
       "noRecord": "記録なし",
-      "nothing": "まだ資料はありません",
+      "nothing": "資料はまだありません",
       "role": {
         "waitsFor": "待ち先",
         "waiter": "後続",
@@ -540,10 +540,10 @@
     },
     "side": "概要",
     "history": "履歴",
-    "nothingChosen": "タスクが選ばれていません",
+    "nothingChosen": "タスクが選択されていません",
     "none": "ありません",
-    "emptyTitle": "タスクを選ぶと履歴が表示されます",
-    "others_other": "それ以外 {{count}}",
+    "emptyTitle": "タスクを選択すると履歴が表示されます",
+    "others_other": "その他 {{count}}",
     "runningFolded_other": "作業中 {{count}}件を開く"
   }
 }

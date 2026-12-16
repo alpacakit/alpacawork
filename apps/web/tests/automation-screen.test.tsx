@@ -721,15 +721,15 @@ test("trial dialog counts distinct created tasks and distinguishes existing-task
         { name: "tasks.create", target: null, input: { title: "New work", instruction: null, ai: null }, request: false, httpStatus: null, code: null, outcome: "done" },
         { name: "tasks.request", target: { task: "preview-1", name: null, host: null }, input: { title: null, instruction: "Run it", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
       ],
-      expectInclude: ["create tasks and ask AI · 1"],
-      expectExclude: ["create tasks and ask AI · 2", "ask AI on existing tasks", "stop tasks"],
+      expectInclude: ["create tasks and assign to AI · 1"],
+      expectExclude: ["create tasks and assign to AI · 2", "request on existing tasks", "stop tasks"],
     },
     {
       intents: [
         { name: "tasks.request", target: { task: "T12", name: null, host: null }, input: { title: null, instruction: "Continue", ai: null }, request: true, httpStatus: null, code: null, outcome: "done" },
         { name: "tasks.stop", target: { task: "T13", name: null, host: null }, input: { title: null, instruction: null, ai: null }, request: null, httpStatus: null, code: null, outcome: "done" },
       ],
-      expectInclude: ["ask AI on existing tasks · 1", "stop tasks · 1"],
+      expectInclude: ["request on existing tasks · 1", "stop tasks · 1"],
       expectExclude: ["create tasks"],
     },
   ];

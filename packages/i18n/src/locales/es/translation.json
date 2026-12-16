@@ -50,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "Se actualizó el destino del archivo adjunto.",
-      "automatic_limit": "Los intercambios automáticos llegaron a su límite. Una instrucción de una persona o del $t(ui:role.coordinator) los reanuda.",
+      "automatic_limit": "Las ejecuciones automáticas alcanzaron su límite. Una instrucción de una persona o del $t(ui:role.coordinator) las reanuda.",
       "conflict": "Otro cambio entra en conflicto con este.",
       "finished_branch": "Una tarea terminada no puede tener debajo tareas sin terminar.",
       "forbidden": "No tienes permiso para esta operación.",
@@ -573,7 +573,7 @@
       "workspace_root_moved_during_initialization": "El directorio del espacio de trabajo inicializado se movió. No se creó ningún registro de instalación",
       "workspace_selection_changed": "El espacio de trabajo seleccionado cambió antes de la inicialización",
       "write_requires_operation_id": "Esta escritura requiere un ID de operación",
-      "automation_builtin_delete": "Las automatizaciones incluidas no se pueden eliminar. Puedes desactivarlas.",
+      "automation_builtin_delete": "Las automatizaciones integradas no se pueden eliminar. Desactívalas.",
       "automation_tasks_per_run_limit": "Esta ejecución de automatización alcanzó su límite de tareas ({{limit}}).",
       "automation_builtin_ai_unavailable": "Para evaluar instrucciones se necesita Claude y una IA configurada para las tareas."
     },

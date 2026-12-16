@@ -17,7 +17,7 @@ test("a settings read error shows a way to load the repaired file", () => {
   render(<TestWorkspace data={data}><SettingsBody initialTab="ai" /></TestWorkspace>);
   const ai = within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!);
   // The reason is said once, under the heading; the heading holds no placeholder left unfilled.
-  expect(ai.getByText("Cannot read config.yaml. Fix it by hand.")).toBeTruthy();
+  expect(ai.getByText("Cannot read config.yaml. Edit the file manually.")).toBeTruthy();
   expect(ai.getByText(/Technical details: EACCES/)).toBeTruthy();
   expect(ai.getByRole("button", { name: "Retry" })).toBeTruthy();
   // The folder comes from the workspace, not config.yaml, so it is still shown: it says which file to fix.

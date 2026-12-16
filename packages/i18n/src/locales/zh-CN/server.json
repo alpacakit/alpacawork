@@ -13,9 +13,9 @@
     },
     "globalLinked": "已关联全局检查项（{{entry}}）",
     "how": {
-      "review": "由另一个 AI 审查",
-      "self": "由执行的 AI 自行确认",
-      "test": "运行测试"
+      "review": "其他 AI 审查",
+      "self": "执行 AI 自检",
+      "test": "测试运行"
     },
     "itemExcluded": "已排除清单项（{{item}}）"
   },

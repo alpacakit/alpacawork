@@ -185,7 +185,7 @@ test.each([false, true])('withdrawal unknown restores the same right close icon 
     expect(row().querySelector('[data-coordinator-row-control]')?.textContent).toBe('Cancelling…');
     expect(row().querySelector('[data-coordinator-withdraw]')).toBeNull();
     await act(async () => { first.resolve(new Response('', { status: 503 })); });
-    await waitFor(() => expect(row().querySelector('[role=alert]')?.textContent).toBe('Couldn\'t confirm whether it was cancelled.'));
+    await waitFor(() => expect(row().querySelector('[role=alert]')?.textContent).toBe('Could not confirm whether it was cancelled.'));
     const assertUnknown = () => {
       expect(close()).not.toBeNull(); expect(close().disabled).toBe(false);
       expect(row().querySelectorAll('[data-coordinator-withdraw]')).toHaveLength(1);
@@ -196,7 +196,7 @@ test.each([false, true])('withdrawal unknown restores the same right close icon 
     assertUnknown();
     act(() => ask.finish());
     view.unmount(); useDraftStore.setState({ entries: readDrafts().entries }); mount();
-    expect(row().querySelector('[role=alert]')?.textContent).toBe('Couldn\'t confirm whether it was cancelled.');
+    expect(row().querySelector('[role=alert]')?.textContent).toBe('Could not confirm whether it was cancelled.');
     assertUnknown();
     const cancel = close(); act(() => { cancel.click(); cancel.click(); });
     expect(row().querySelector('[data-coordinator-row-control]')?.textContent).toBe('Cancelling…');
@@ -295,12 +295,12 @@ test(`${action} reports its own outcome after one ${read} check`, async () => {
     render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
     const clear = openClear();
     fireEvent.click(clear); fireEvent.click(clear);
-  } else { mount(); fireEvent.click(screen.getByRole('button', { name: '今すぐ送る' })); }
+  } else { mount(); fireEvent.click(screen.getByRole('button', { name: '今すぐ送信' })); }
   await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => url === '/api/coordinator')).toHaveLength(1));
   await waitFor(() => expect(clearing() ?? document.querySelector('[data-coordinator-row-control="requested"]')).toBeNull());
   const texts = useToasts.getState().toasts.map(toast => toast.text);
-  const expected = action === 'clear' ? read === 'lost' ? '会話を削除できたか分かりません。' : '会話を削除できませんでした。'
-    : read === 'lost' ? '送信できたか分かりません。' : '送信できませんでした。列で待っています。';
+  const expected = action === 'clear' ? read === 'lost' ? '会話を削除できたか確認できません。' : '会話を削除できませんでした。'
+    : read === 'lost' ? '送信結果を確認できません。' : '送信できませんでした。列で待っています。';
   expect(texts.filter(text => text === expected)).toHaveLength(read === 'changed' ? 0 : 1);
   expect(texts).not.toContain('保存結果を確認してください。');
 });
@@ -355,7 +355,7 @@ test(`a late server refusal is recoverable in the current conversation (occupied
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Return to input' }).disabled).toBe(true);
     act(() => { updateDraft(visible, { values: { ...useDraftStore.getState().entries[visible]!.values, doc: JSON.stringify(textDocument('')), phase: 'prepared' } }); });
     const notice = useToasts.getState().toasts.find(toast => toast.id === deliveryNoticeId(root, id));
-    expect(notice?.text).toContain("It's still in the chat");
+    expect(notice?.text).toContain("It is still in the chat");
     if (attachments) expect(notice?.text).toContain(attachments === 1 ? 'Reattach report.txt.' : 'Reattach 4 attachments.');
     if (attachments) {
       expect(readDrafts().entries[outgoingKey(root, id)]!.values.attachments).toBeUndefined();
@@ -410,7 +410,7 @@ test(`withdrawal uses the common recovery rule (${read})`, async () => {
   if (read === 'queued') render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>); else mount();
   fireEvent.click(screen.getByRole('button', { name: '取り消す' }));
   await waitFor(() => expect(document.querySelector('[data-coordinator-row-control=withdrawing]')).toBeNull());
-  const outcome = read === 'queued' ? '取り消せませんでした。' : '取り消せたか分かりません。';
+  const outcome = read === 'queued' ? '取り消せませんでした。' : '取り消し結果を確認できません。';
   // A queued rejection needs a notice; uncertainty already carried by the actual row needs no duplicate.
   await waitFor(() => expect(screen.queryAllByText(outcome).length + useToasts.getState().toasts.filter(toast => toast.text === outcome).length).toBe(1));
   // One check: the conversation, then the message's own status when the conversation no longer holds it.
@@ -420,8 +420,8 @@ test(`withdrawal uses the common recovery rule (${read})`, async () => {
   expect(document.querySelector('[data-coordinator-row-control] [data-coordinator-withdraw]')).not.toBeNull();
   if (read === 'queued') {
     expect(useToasts.getState().toasts.filter(toast => toast.text === '取り消せませんでした。')).toHaveLength(1);
-    expect(screen.queryByText('取り消せたか分かりません。')).toBeNull();
-    expect(screen.getByRole('button', { name: '今すぐ送る' })).toBeTruthy();
+    expect(screen.queryByText('取り消し結果を確認できません。')).toBeNull();
+    expect(screen.getByRole('button', { name: '今すぐ送信' })).toBeTruthy();
   }
 });
 

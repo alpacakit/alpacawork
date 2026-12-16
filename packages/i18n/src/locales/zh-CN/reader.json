@@ -23,11 +23,11 @@
     "effort": "推理强度",
     "elapsed": "运行时间",
     "tokens": "令牌",
-    "checksEmpty": "尚无检查查看过此成果的版本",
+    "checksEmpty": "尚无检查验证过此成果的版本",
     "addressedByNg": "修正此 NG 后的版本",
     "nextChecked": "下一次检查的版本",
     "evidence": "依据",
-    "inspectedVersion": "查看的版本",
+    "inspectedVersion": "检查版本",
     "verdictOk": "OK",
     "verdictNg": "NG",
     "restart": "从这里重做",
@@ -345,7 +345,7 @@
     "copy": "复制",
     "empty": {
       "unassigned": {
-        "next": "从输入框发送你希望此任务完成的事，就会开始。",
+        "next": "从输入框发送请求即可开始此任务。",
         "title": "尚未开始"
       }
     },
@@ -460,8 +460,8 @@
     "writeAfterOther": "在“其他”后面写下指示"
   },
   "taskActions": {
-    "continue": "追加指示",
-    "continueHint": "把 {{id}} 放入输入框。写下指示并发送后，这个任务会接着之前的进度继续"
+    "continue": "继续指示",
+    "continueHint": "将 {{id}} 添加到输入框。输入指示并发送后，此任务将从上次进度继续"
   },
   "turns": {
     "after": {
@@ -505,9 +505,9 @@
       "follows": "由全局检查 {{check}} 创建",
       "heading": "检查清单",
       "how": {
-        "review": "由另一个 AI 审查",
-        "self": "由执行的 AI 自行确认",
-        "test": "运行测试"
+        "review": "其他 AI 审查",
+        "self": "执行 AI 自检",
+        "test": "测试运行"
       },
       "howHere": "在本项目中：{{how}}",
       "howHereCommand": "在本项目中，用以下命令检查",
@@ -519,7 +519,7 @@
       "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
       "passedBefore": "本次请求之前已通过（{{n}} 项）",
-      "reasonLabel": "不适用的原因",
+      "reasonLabel": "不适用原因",
       "source": {
         "catalog": "检查列表中的 {{check}}",
         "global": "检查列表中的 {{check}}（全局）",
@@ -555,7 +555,7 @@
         "skillsNoneInPart": "已读取的部分记录中没有",
         "skillsPartial": "仅依据部分记录",
         "skillsPending": "没有记录",
-        "skillsUntracked": "此 AI 的记录无法得知",
+        "skillsUntracked": "此 AI 记录未提供",
         "skillsEarlier": "已在本对话的先前执行中读取：{{skills}}",
         "unread": "无法加载补充经过记录（检查结果仍正常显示）",
         "unreadBody": "无法加载全文",
@@ -614,7 +614,7 @@
       "all": "全部显示",
       "clear": "恢复全部显示",
       "jobs": "仅请求和结果",
-      "label": "显示内容"
+      "label": "显示范围"
     },
     "flow": {
       "again": "再次请求",
@@ -625,11 +625,11 @@
       "conversation": "会话",
       "decision": "决定",
       "gap": "{{duration}}后",
-      "handoff": "用来开始新会话的报告：{{title}}",
+      "handoff": "交接报告：{{title}}",
       "handoffFrom": "继续处理{{name}}的报告",
       "held": "暂缓",
       "judgedBy": "{{judge}}：{{result}}",
-      "member": "工作者 {{number}}",
+      "member": "成员 {{number}}",
       "nextTurn": "后续见下次请求",
       "now": "现在",
       "participants": "参与者",
@@ -673,11 +673,11 @@
       "jobs_other": "（{{count}} 项请求）"
     },
     "live": {
-      "asked": "受托内容",
+      "asked": "请求",
       "askedAgain": "修改请求",
-      "exchanges": "本轮工作的往来经过",
-      "flow": "自 {{at}} 的请求以来的全部工作",
-      "reported": "{{at}} 已报告"
+      "exchanges": "交互记录",
+      "flow": "自 {{at}} 请求以来的记录",
+      "reported": "{{at}} 报告"
     },
     "moreSeats_other": "显示其他智能体（{{count}}）",
     "noted": "：{{note}}",
@@ -771,10 +771,10 @@
     },
     "skills": "技能",
     "slip": {
-      "answer": "回答已转交给 {{task}}",
-      "ownAnswer": "回答已转交给负责人",
-      "ownTo": "委托已转交给负责人",
-      "to": "委托已转交给 {{task}}"
+      "answer": "回答已发送给 {{task}}",
+      "ownAnswer": "回答已发送给负责人",
+      "ownTo": "请求已发送给负责人",
+      "to": "请求已发送给 {{task}}"
     },
     "stats": {
       "cacheRead": "缓存读取",
@@ -791,7 +791,7 @@
       "roleRuns_other": "{{role}} · 运行 {{count}} 次",
       "runsTimes_other": "运行 {{count}} 次",
       "self": "仅此任务",
-      "subtree": "包括下级任务",
+      "subtree": "包含子任务",
       "times_other": "{{count}} 次",
       "title": "统计",
       "tokens": "{{tokens}} 令牌",

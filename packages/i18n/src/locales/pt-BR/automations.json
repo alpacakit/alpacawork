@@ -133,15 +133,15 @@
   },
   "empty": {
     "title": "Ainda não há automações",
-    "lead": "Escreva no campo de entrada o que você quer automatizar e envie. Você pode acionar por agenda, eventos de tarefas ou chamadas externas.",
+    "lead": "Descreva a automação no campo de entrada e envie. Você pode acioná-la por agenda, eventos de tarefas ou chamadas externas.",
     "create": "Criar automação",
-    "examplesTitle": "Exemplos para testar",
+    "examplesTitle": "Exemplos",
     "examples": {
       "schedule": "Toda segunda às 9h, resuma as tarefas em andamento",
       "state": "Quando uma tarefa for concluída, envie o resultado para o Slack",
       "signal": "Quando chegar uma falha de CI, crie uma tarefa para investigar a causa"
     },
-    "customTitle": "Você ainda não criou automações"
+    "customTitle": "Ainda não há automações personalizadas"
   },
   "field": {
     "by": "De",
@@ -228,13 +228,13 @@
     "daySkipped_other": "{{count}} ignoradas",
     "nextAt": "Próxima: {{time}}",
     "lastArrivedAt": "Último recebimento: {{time}}",
-    "notArrived": "Nenhuma chamada recebida",
+    "notArrived": "Sem recebimentos",
     "col": {
       "trigger": "Gatilho",
       "action": "Ação",
       "condition": "Condição",
       "recent": "Últimas 24 horas",
-      "when": "Quando",
+      "when": "Programação",
       "next": "Próxima execução",
       "change": "Mudança",
       "hook": "Origem",
@@ -258,11 +258,11 @@
   },
   "operation": {
     "ask": "Executou {{model}}: {{answer}}",
-    "comment": "Escreveu uma nota em {{task}}",
-    "commentNew": "Escrever uma nota na tarefa criada",
+    "comment": "Adicionou uma nota em {{task}}",
+    "commentNew": "Adicionar uma nota à nova tarefa",
     "create": "Criou a tarefa {{task}}",
     "createAsk": "Criou a tarefa {{task}} e atribuiu a {{ai}}",
-    "createAskDefault": "Criou a tarefa {{task}} e pediu à IA",
+    "createAskDefault": "Criou a tarefa {{task}} e atribuiu à IA",
     "createFailed": "Não foi possível criar a tarefa “{{title}}”",
     "disable": "Desligou esta automação",
     "other": "{{name}}",
@@ -278,17 +278,17 @@
     "stop": "Interrompeu a tarefa {{task}}",
     "stopFailed": "Não foi possível interromper a tarefa {{task}}",
     "stopNewFailed": "Não foi possível interromper a nova tarefa",
-    "wouldComment": "Escrever uma nota em {{task}}",
+    "wouldComment": "Adicionar uma nota em {{task}}",
     "wouldCreate": "Criar a tarefa “{{title}}”",
     "wouldCreateAsk": "Criar a tarefa “{{title}}” e atribuir a {{ai}}",
-    "wouldCreateAskDefault": "Criar a tarefa “{{title}}” e pedir à IA",
+    "wouldCreateAskDefault": "Criar a tarefa “{{title}}” e atribuir à IA",
     "wouldRequest": "Enviar uma solicitação para {{task}}",
     "wouldRequestAi": "Enviar uma solicitação para {{task}} ({{ai}})",
-    "wouldRequestNew": "Pedir à IA para trabalhar na tarefa criada",
-    "wouldRequestNewAi": "Atribuir a tarefa criada a {{ai}}",
+    "wouldRequestNew": "Atribuir a nova tarefa à IA",
+    "wouldRequestNewAi": "Atribuir a nova tarefa a {{ai}}",
     "wouldSend": "Enviar para {{host}}",
     "wouldStop": "Interromper a tarefa {{task}}",
-    "wouldStopNew": "Interromper a tarefa criada"
+    "wouldStopNew": "Interromper a nova tarefa"
   },
   "origin": {
     "chip": "Auto",
@@ -316,7 +316,7 @@
     "note": "Nota: {{text}}",
     "ok": "Sem apontamentos",
     "open": "Ver detalhes",
-    "running": "A IA está revisando…",
+    "running": "Revisão de IA em andamento…",
     "unavailable": "Não foi possível revisar (a IA não pôde executar)",
     "noRequiredFixes": "Não há correções obrigatórias"
   },
@@ -325,7 +325,7 @@
     "detailFailed": "Não foi possível carregar os detalhes desta execução",
     "didFor": "Ações",
     "didNothing": "Nada",
-    "empty": "Ainda não foi executada",
+    "empty": "Nenhuma execução",
     "error": "Erro",
     "failed": "Não foi possível carregar o histórico",
     "folded_many": " ({{count}} vezes)",
@@ -503,8 +503,8 @@
     "run": "Quando {{who}} {{to}}",
     "runWho": {
       "ai": "uma execução de IA",
-      "owner": "a execução da IA responsável",
-      "member": "a execução de uma IA da equipe"
+      "owner": "a execução de IA do responsável",
+      "member": "a execução de IA de um membro"
     },
     "runState": {
       "running": "começa",
@@ -515,8 +515,8 @@
     "role": {
       "user": "Você",
       "coordinator": "Coordenador",
-      "owner": "IA responsável",
-      "member": "IA da equipe"
+      "owner": "Responsável",
+      "member": "Membro"
     },
     "signalHttp": "Externa (HTTP)",
     "signalCli": "Externa (CLI)",
@@ -534,7 +534,7 @@
     "effectsJoin": ", ",
     "fullText": "Ver texto completo",
     "hideText": "Ocultar texto completo",
-    "intent": "O que vai acontecer",
+    "intent": "Ações previstas",
     "missing": "Falta configurar um destino.",
     "newVersion": "Você vai testar a nova versão. A versão atual fica ativa até a troca.",
     "noCondition": "Este evento inicia a automação",
@@ -549,12 +549,12 @@
     "scheduleNow": "O teste será executado uma vez agora, antes do horário agendado.",
     "startFailed": "Não foi possível iniciar o teste.",
     "title": "Testar “{{name}}”",
-    "which": "Qual evento você quer usar no teste?",
-    "willAsk": "criar tarefas e pedir à IA · {{number}}",
-    "willComment": "comentar em uma tarefa",
+    "which": "Evento de teste",
+    "willAsk": "criar tarefas e atribuir à IA · {{number}}",
+    "willComment": "adicionar uma nota a uma tarefa",
     "willCreate": "criar tarefas · {{number}}",
     "willDisable": "desativar a automação",
-    "willRequest": "pedir à IA em tarefas existentes · {{number}}",
+    "willRequest": "solicitar em tarefas existentes · {{number}}",
     "willStop": "interromper tarefas · {{number}}",
     "willWriteFolder": "gravar na pasta da automação ({{path}})",
     "willSend": "enviar para {{names}}",
@@ -582,13 +582,13 @@
   },
   "builtin": {
     "savedBy": "Salva pelo alpacawork",
-    "badge": "Inclusa",
-    "about": "Esta automação vem com o alpacawork.",
-    "notice": "O alpacawork adicionou uma automação integrada que conta regras recorrentes nas instruções e propõe adicioná-las como regras do projeto quando chegam a 3 ocorrências.",
-    "dismiss": "Entendi",
+    "badge": "Integrada",
+    "about": "Esta automação está integrada ao alpacawork.",
+    "notice": "O alpacawork adicionou uma automação integrada que conta regras recorrentes nas instruções e propõe adicioná-las como regras do projeto quando atingem 3 ocorrências.",
+    "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
     "installClaude": "Instale o Claude e depois ative esta automação.",
-    "instructionLessonsAbout": "Vem inclusa com o alpacawork. Quando uma pessoa ou o coordenador envia uma instrução com 30 caracteres ou mais, a IA extrai regras reutilizáveis e soma a contagem em rules.json na pasta de memória da automação. Quando uma regra chega a 3 ocorrências, cria uma tarefa para propô-la como regra do projeto. Quando rules.json ultrapassa 60.000 bytes, as regras que estão há mais tempo sem ser contadas são removidas."
+    "instructionLessonsAbout": "Automação integrada ao alpacawork. Quando um usuário ou o coordenador envia uma instrução com 30 caracteres ou mais, a IA extrai regras reutilizáveis e registra a contagem em rules.json na pasta de memória da automação. Quando uma regra atinge 3 ocorrências, cria uma tarefa para propô-la como regra do projeto. Quando rules.json ultrapassa 60.000 bytes, as regras menos recentes são removidas."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",

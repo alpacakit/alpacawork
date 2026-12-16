@@ -169,7 +169,7 @@ test("an embed that cannot be read says so under its caption", async () => {
   const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} caption="Phone layout" size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({ error: { code: "internal", message: "boom", retry: "later" } }, 500));
-  await view.findByText("Couldn't load the deliverable");
+  await view.findByText("Could not load the deliverable");
   expect(view.getByText("Phone layout")).toBeTruthy();
   expect(view.getByRole("button")).toBeTruthy();
 });
@@ -190,7 +190,7 @@ test("a comparison that cannot be read keeps the cited version in view", async (
     request("from")!.answer({ error: { code: "internal", message: "boom", retry: "later" } }, 500);
     request("checks")!.answer({ id: "D1", items: [] });
   });
-  await view.findByText("Couldn't load the comparison with version 2");
+  await view.findByText("Could not load the comparison with version 2");
   expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
 });
 

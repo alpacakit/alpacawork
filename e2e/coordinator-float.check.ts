@@ -50,9 +50,9 @@ test('folded, what stands over the foot is placed at the foot at once and comes 
   await writeCoordinator(page);
   const gate = join(runtime.root, 'answer-now');
   await page.keyboard.insertText(`wait:${gate}`); await page.keyboard.press('ControlOrMeta+Enter');
-  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working on it');
+  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working…');
   await open(page, runtime, '?agent=1&task=T112');
-  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working on it');
+  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working…');
   // What it says pulses while it works, so only the moves of the surfaces themselves are waited for.
   const still = (css: string) => expect.poll(() => page.locator(css).evaluate(el => el.getAnimations().every(move => move.playState === 'finished'))).toBe(true);
   await page.locator('[data-coordinator-pill]').click();

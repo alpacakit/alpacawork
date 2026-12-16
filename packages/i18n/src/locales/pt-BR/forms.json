@@ -5,9 +5,9 @@
     },
     "none": "Nenhum",
     "problem": {
-      "invalid_value": "O valor anterior de {{row}}, {{previous}}, não está mais disponível. Escolha de novo",
+      "invalid_value": "O valor anterior de {{row}}, {{previous}}, não está mais disponível. Escolha novamente",
       "null_required": "{{row}} não pode mais ficar como Nenhum. Escolha um valor",
-      "removed": "{{row}} (antes {{previous}}) saiu das configurações, por isso esta conversa não pode continuar. {{next}}",
+      "removed": "{{row}} (antes {{previous}}) foi removido das configurações, por isso esta conversa não pode continuar. {{next}}",
       "unused": "{{row}} (antes {{previous}}) não é mais usado pelas opções de inicialização, por isso esta conversa não pode continuar. {{next}}"
     }
   },
@@ -31,13 +31,13 @@
     "creating": "Criando…",
     "empty": "Nenhuma pasta",
     "example": "ex.: {{path}}",
-    "inside": "Pastas aqui dentro",
+    "inside": "Subpastas",
     "made": "Esta é uma pasta recém-criada.",
     "make": "Criar uma nova pasta",
     "name": "Nome da nova pasta",
     "offered": "Pastas sugeridas",
     "openExisting": "Abrir essa pasta",
-    "path": "Onde você está",
+    "path": "Caminho atual",
     "placeholder": "Nome da pasta",
     "problem": {
       "dots": "O nome não pode ser \".\" nem \"..\".",
@@ -57,7 +57,7 @@
     "cancel": "Cancelar"
   },
   "moveForm": {
-    "adopt": "Usar a versão mais recente e escolher de novo",
+    "adopt": "Usar a versão mais recente e escolher novamente",
     "changedElsewhere": "A tarefa pai mudou em outro lugar depois que este formulário foi aberto (antes: {{opened}}, agora: {{current}}). Não é possível mover assim.",
     "note": "A tarefa mantém o ID, a pasta e as execuções, e o trabalho em andamento não para. Os próximos relatórios vão para a nova tarefa pai",
     "parent": "Nova tarefa pai",
@@ -82,9 +82,9 @@
   "reportForm": {
     "approveDescription": "Resultado revisado.",
     "approveTitle": "Concluída",
-    "chooseAgain": "A tarefa mudou. Escolha o status de novo",
+    "chooseAgain": "A tarefa mudou. Escolha o status novamente",
     "heading": "Mudar o status de {{id}}",
-    "holdDescription": "Cuidar disso depois.",
+    "holdDescription": "Adiada temporariamente.",
     "holdTitle": "Adiada",
     "reportDescription": "Descrição no Histórico",
     "reportDescriptionHint": "Detalhes e imagens em Markdown",
@@ -110,7 +110,7 @@
     "newPerson": "Novo agente",
     "noProfiles": "Nenhum agente está ativado. Instale uma IA e faça login nela; depois, ative-a em Configurações → IA",
     "promote": "{{name}} assume a tarefa",
-    "replaceNote": "{{name}} deixa de ser responsável e fica no Histórico, sem virar membro",
+    "replaceNote": "{{name}} deixa de ser responsável e fica no Histórico, sem se tornar membro",
     "taskUnavailable": "Esta tarefa não está mais disponível. Este formulário foi fechado.",
     "type": "Perfil de inicialização"
   },
@@ -127,7 +127,7 @@
     "operationUnconfirmed": "Não foi possível confirmar o resultado. O reenvio usa o mesmo ID: se a operação ainda não chegou, ela é executada agora; uma operação já recebida não é executada duas vezes.",
     "readLatest": "Ler a versão mais recente",
     "unconfirmed": "Não foi possível confirmar se foi enviado. O reenvio está pausado para evitar duplicatas. Feche mantendo o que você digitou e depois verifique o conteúdo mais recente ou os registros de execução.",
-    "unproven": "Enviar de novo poderia executar a operação duas vezes, por isso ela não será enviada. Copie o que precisar e continue em uma nova aba."
+    "unproven": "Reenviar poderia executar a operação duas vezes, por isso ela não será enviada. Copie o que precisar e continue em uma nova aba."
   },
   "writeResult": {
     "confirmed": "{{subject}}: a operação foi concluída."

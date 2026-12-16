@@ -140,7 +140,7 @@ test("an operation's target is said in the person's words: a destination by name
       { ordinal: 2, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "done", name: "tasks.comment", target: { task: "preview-1" }, input: {}, replaced: true, result: null, code: null, usage: null },
       { ordinal: 3, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "failed", name: "destinations.send", target: { name: "ledger", host: "hooks.receiver.test" }, input: {}, replaced: false, result: { status: 500 }, code: "temporary", usage: null },
     ] } as never, null);
-  expect(run.operations.map(operation => operationText(t, operation))).toEqual(["Read status (status.example.com)", "Write a note on the task it makes",
+  expect(run.operations.map(operation => operationText(t, operation))).toEqual(["Read status (status.example.com)", "Add a note to the new task",
     "Could not send to ledger (hooks.receiver.test): The destination answered 500"]);
   const { reasonText } = await import("../src/features/automations/words");
   expect(reasonText(t, run)).toBe("The destination answered 500");
@@ -171,16 +171,16 @@ test("task write operations render human-readable text for live, preview, and fa
   ];
   const lines = cases.map(op => operationText(t, op, facts));
   expect(lines).toEqual([
-    "Create task “Audit” and ask AI",
-    "Created task T4 and asked AI",
-    "Assign the task it makes to sol(high)",
+    "Create task “Audit” and assign to AI",
+    "Created task T4 and assigned to AI",
+    "Assign the new task to sol(high)",
     "Send a request to T7",
     "Sent a request to T7 (sol(high))",
-    "Couldn’t send a request to T7: The task couldn’t accept this action in its current state",
-    "Stop the task it makes",
+    "Could not send a request to T7: The task could not accept this action in its current state",
+    "Stop the new task",
     "Stop task T7",
     "Stopped task T7",
-    "Couldn’t stop task T7: The task couldn’t accept this action in its current state",
+    "Could not stop task T7: The task could not accept this action in its current state",
   ]);
   for (const line of lines) {
     expect(line).not.toMatch(/tasks\.(create|createAndRequest|request|stop)/);

@@ -14,12 +14,12 @@
     "closed": "教程已结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",
     "closedPhone": "教程已结束。",
     "confirmExitDescription": "结束后，仍可在{{settings}} → {{tab}}的“{{guide}}”中从头再次显示。",
-    "confirmExitTitle": "要结束教程吗？",
+    "confirmExitTitle": "结束教程？",
     "continue": "继续",
     "end": "结束",
     "example": "这是体验 alpacawork 完整流程的演示。\n请制作一个用两种字体显示 \"Hello\" 的 HTML，然后问我哪一种更好。",
     "moreExample": "请再做一个版本，方便我比较。",
-    "next": "知道了",
+    "next": "下一步",
     "openNotifications": "打开通知设置",
     "openSteps": "打开步骤",
     "over": "教程到此结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",
@@ -35,7 +35,7 @@
       "detail": "在这个面板中，<b>你可以查看每个任务的进度和结果。</b>",
       "label": "这个标签告诉 AI <b>你说的是哪个任务或项目</b>。去掉它，AI 也会根据对话判断。试着去掉它再发送请求。",
       "more": "看过报告后，<b>也可以继续提要求。</b>试着让它再做一个版本来比较。",
-      "openRow": "<b>点这一行会打开任务详情。</b>试着打开看看。",
+      "openRow": "<b>点击此行将打开任务详情。</b>试着打开。",
       "phone": "<b>也推荐用手机来使用。</b>在哪里都能发送指示，回答提问只需选好后滑动。步骤在{{settings}}的“{{apps}}”里。",
       "phoneGrip": "上下拖动把手，可以改变高度。",
       "phoneNotify": "这部手机的通知已关闭。开启后，收到提问或报告时会通知你。",
@@ -125,8 +125,8 @@
       }
     },
     "running": "运行中",
-    "runningRuns_one": "{{count}} 个智能体运行中（含下级任务）",
-    "runningRuns_other": "{{count}} 个智能体运行中（含下级任务）",
+    "runningRuns_one": "{{count}} 个智能体运行中（含子任务）",
+    "runningRuns_other": "{{count}} 个智能体运行中（含子任务）",
     "tip": {
       "elapsed": "已用时间",
       "report": "预计报告时间"
@@ -135,7 +135,7 @@
       "cache": "缓存（再次读取的上下文）",
       "cacheRead": "读取",
       "cacheWrite": "写入",
-      "heading": "已用令牌（含下级任务）",
+      "heading": "已用令牌（含子任务）",
       "input": "输入",
       "output": "输出",
       "scope": "仅计已结束的运行。",
@@ -159,7 +159,7 @@
       "minutes_other": "{{count}} 分钟",
       "own": "仅此任务",
       "separator": "，",
-      "subtree": "含下级任务"
+      "subtree": "含子任务"
     }
   },
   "welcome": {

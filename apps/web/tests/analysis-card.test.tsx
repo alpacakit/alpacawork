@@ -47,7 +47,7 @@ test("a card uses measured totals and the most-used model across efforts", () =>
   expect(facts.grass.length).toBeLessThanOrEqual(13);
   const input = cardInput(facts, { ...CARD_DEFAULT, numbers: ["finished", "share", "runMs", "prs"] });
   expect(input.hero).toMatchObject({ label: "トークン", figure: { value: "12.4", unit: "億" } });
-  expect(input.rest.map(entry => `${entry.label} ${entry.figure.value}${entry.figure.unit}`)).toEqual(["終わったタスク 1,328件", "手直しなしで完了 75%", "AI の実行時間 147時間"]);
+  expect(input.rest.map(entry => `${entry.label} ${entry.figure.value}${entry.figure.unit}`)).toEqual(["終了したタスク 1,328件", "修正なしで完了 75%", "AI の実行時間 147時間"]);
   expect(cardFileName(facts)).toBe("alpacawork-2026-11-19_2026-11-25.png");
 });
 

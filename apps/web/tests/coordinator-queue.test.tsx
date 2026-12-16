@@ -261,7 +261,7 @@ test('queue the same close icon uses the common cancellation during grace and re
 test('queue uncertain local sends keep the shared outcome wording and underline actions', () => {
   const { id } = localQueue(); const attempt = begin('/fixture', id)!; attempt.check(); attempt.finish();
   sharedQueue(); const row = screen.getByText('Local words').closest('li')!;
-  expect(within(row).getByRole('alert').textContent).toContain('Couldn\'t confirm whether it arrived.');
+  expect(within(row).getByRole('alert').textContent).toContain('Could not confirm whether it arrived.');
   const resend = row.querySelector('[data-coordinator-resend]')!;
   expect(resend.classList.contains('underline')).toBe(true);
   expect(within(row).getByRole('button', { name: 'Send again' })).toBeTruthy();
@@ -292,14 +292,14 @@ test(`queue owns the only cancellation control for ${kind} while retaining its s
   sharedQueue();
   const row = document.querySelector(`[data-coordinator-waiting="${id}"]`)! as HTMLElement;
   // In its grace a waiting message says nothing of itself; the others keep their status.
-  const expected = { localUnknown: 'Couldn\'t confirm whether it arrived.', serverWithdrawUnknown: 'Couldn\'t confirm whether it was cancelled.', grace: null,
+  const expected = { localUnknown: 'Could not confirm whether it arrived.', serverWithdrawUnknown: 'Could not confirm whether it was cancelled.', grace: null,
     localSending: null, serverWithdrawing: 'Cancelling…', serverSending: 'Sending…' }[kind];
   if (expected) expect(row.textContent).toContain(expected);
   else expect(row.textContent).not.toContain('Waiting');
   if (kind === 'serverWithdrawUnknown') {
     expect(row.querySelector('[data-coordinator-row-control] [data-coordinator-withdraw]')).not.toBeNull();
     expect(row.querySelector('[data-coordinator-row-control] [role=status]')).toBeNull();
-    expect(row.querySelector('[role=alert]')?.textContent).toBe('Couldn\'t confirm whether it was cancelled.');
+    expect(row.querySelector('[role=alert]')?.textContent).toBe('Could not confirm whether it was cancelled.');
     expect(row.querySelector('[role=alert] button')).toBeNull();
   }
   const controls = row.querySelectorAll('[data-coordinator-withdraw], [data-coordinator-cancel-unsent]');

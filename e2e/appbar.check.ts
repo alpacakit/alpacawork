@@ -183,9 +183,9 @@ test.describe("phone", () => {
     await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "claude", model: null }], agents: [ok("claude"), ok("codex")] } }));
     await page.goto(runtime.origin);
     await page.locator("header [data-limits-trigger]").tap();
-    await page.getByRole("button", { name: "Open “AI for tasks” in settings" }).tap();
+    await page.getByRole("button", { name: "Open “Task execution AI” in settings" }).tap();
     await expect(page.locator("[data-limits-menu]")).toHaveCount(0);
-    const heading = page.getByRole("dialog").getByRole("heading", { name: "AI for tasks", exact: true });
+    const heading = page.getByRole("dialog").getByRole("heading", { name: "Task execution AI", exact: true });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
   });
