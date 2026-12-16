@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -11,17 +11,7 @@ import {
   BALLOON_SECONDARY,
   BalloonSurface,
   GuideRing,
-  boxOf,
-  bringIn,
-  keepRoom,
-  movesOf,
-  outOfPane,
-  placeBalloon,
-  samePlaced,
-  seenBoxOf,
-  shownPart,
-  shownParts,
-  type Placed,
+  useBalloonPlacement,
 } from "@/features/guide/balloon-frame";
 import { PARTS, type GuideAlign, type GuideSide } from "@/features/guide/guide-definition";
 import { cn } from "@/lib/utils";
@@ -99,63 +89,26 @@ export function AutomationGuide({ hasExamples, hasRows, onClose }: { hasExamples
   const step = steps[Math.min(index, steps.length - 1)]!;
   const isLast = index >= steps.length - 1;
   const balloon = useRef<HTMLDivElement>(null);
-  const [placement, setPlacement] = useState<(Placed & { step: string }) | null>(null);
-  const placed = placement && placement.step === step.id ? placement : null;
   const blockedByDialog = !!dialog && dialog.kind !== "input";
 
   useEffect(() => {
+    if (blockedByDialog) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     addEventListener("keydown", onKeyDown);
     return () => removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [blockedByDialog, onClose]);
 
-  useLayoutEffect(() => {
-    if (blockedByDialog) { setPlacement(null); return; }
-    let last: Placed | null | undefined;
-    let settled = false;
-    let roomed: HTMLElement | null = null;
-    let over = false;
-    const update = () => {
-      if (over) return;
-      let target = shownPart(step.selector);
-      const moves = target ? movesOf(target) : [];
-      if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
-      if (!settled) {
-        const away = outOfPane(step.selector);
-        if (away) { bringIn(away); target = shownPart(step.selector); }
-        settled = !!away || !!target;
-      }
-      const own = balloon.current?.getBoundingClientRect();
-      const clear = target ? (step.clear ?? []).flatMap(selector => {
-        const holder = target.closest(selector);
-        return (holder ? [holder] : shownParts(selector)).map(boxOf);
-      }) : [];
-      const seen = target ? seenBoxOf(target) : null;
-      const next = seen && own
-        ? { ...placeBalloon(seen, { width: own.width, height: own.height }, { width: innerWidth, height: innerHeight }, step.side, step.align, clear), target: seen }
-        : null;
-      if (!samePlaced(last, next)) {
-        last = next;
-        setPlacement(next && { ...next, step: step.id });
-      }
-      roomed = keepRoom(roomed, next && own ? own : null);
-    };
-    update();
-    const timer = setInterval(update, 250);
-    addEventListener("resize", update);
-    addEventListener("scroll", update, true);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      over = true;
-      clearInterval(timer);
-      removeEventListener("resize", update);
-      removeEventListener("scroll", update, true);
-      document.removeEventListener("visibilitychange", update);
-      keepRoom(roomed, null);
-    };
-  }, [blockedByDialog, step.id, step.selector, step.side, step.align]);
+  const placed = useBalloonPlacement({
+    balloonRef: balloon,
+    active: !blockedByDialog,
+    stepId: step.id,
+    selector: step.selector,
+    side: step.side,
+    align: step.align,
+    clear: step.clear,
+  });
 
   if (blockedByDialog) return null;
 

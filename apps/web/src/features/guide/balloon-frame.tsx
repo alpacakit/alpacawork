@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { clipFramedBox, duration, easing, type BoxRect } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { GuideAlign, GuideSide } from "./guide-definition";
@@ -255,6 +255,102 @@ export function keepRoom(before: HTMLElement | null, balloon: DOMRect | null): H
 /** The room a box needs at its end for what a balloon over it covers to be scrolled clear: from the balloon's top to the box's foot. */
 export const roomUnder = (box: Pick<DOMRect, "top" | "bottom">, balloon: Pick<DOMRect, "top" | "bottom">) =>
   balloon.bottom > box.top && balloon.top < box.bottom ? Math.round(box.bottom - balloon.top) : 0;
+
+/**
+ * Tracks a target element matching `selector`, scrolls it into view once if outside its scroll pane,
+ * places the balloon clear of `clear` selectors, reserves scroll room under the balloon, and keeps following
+ * layout, scroll, resize, and animations until unmounted or paused.
+ */
+export function useBalloonPlacement({
+  balloonRef,
+  active,
+  stepId,
+  selector,
+  side = "top",
+  align,
+  clear,
+  reach = 0,
+  isPaused,
+  onMeasured,
+}: {
+  balloonRef: RefObject<HTMLDivElement | null>;
+  active: boolean;
+  stepId: string | null;
+  selector: string | null;
+  side?: GuideSide;
+  align?: GuideAlign;
+  clear?: readonly string[];
+  reach?: number;
+  isPaused?: () => boolean;
+  onMeasured?: (placed: Placed | null, stepId: string | null) => void;
+}): Placed | null {
+  const [placement, setPlacement] = useState<(Placed & { step: string }) | null>(null);
+  const latest = useRef({ clear, reach, isPaused, onMeasured });
+  latest.current = { clear, reach, isPaused, onMeasured };
+
+  useLayoutEffect(() => {
+    if (!active || !selector || !stepId) {
+      setPlacement(null);
+      latest.current.onMeasured?.(null, null);
+      return;
+    }
+    // Not looked at yet for this step: its first look is always kept, so a step whose part is not on the screen never
+    // stands where the step before it stood.
+    let last: Placed | null | undefined;
+    // A part not wholly in its pane is brought into view once, when its step begins and the part is there; after that
+    // the person scrolls.
+    let settled = false;
+    // The box the balloon stands over and scrolls (keepRoom).
+    let roomed: HTMLElement | null = null;
+    let over = false;
+    const update = () => {
+      if (over || latest.current.isPaused?.()) return;
+      let target = shownPart(selector);
+      const moves = target ? movesOf(target) : [];
+      if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
+      if (!settled) {
+        const away = outOfPane(selector);
+        if (away) { bringIn(away); target = shownPart(selector); }
+        settled = !!away || !!target;
+      }
+      const own = balloonRef.current?.getBoundingClientRect();
+      // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
+      const clearBoxes = target ? (latest.current.clear ?? []).flatMap(item => {
+        const holder = target.closest(item);
+        return (holder ? [holder] : shownParts(item)).map(boxOf);
+      }) : [];
+      const seen = target ? seenBoxOf(target) : null;
+      const extra = latest.current.reach ?? 0;
+      const box = seen && extra > 0 ? { ...seen, top: seen.top - extra, height: seen.height + 2 * extra } : seen;
+      const next = seen && box && own
+        ? { ...placeBalloon(box, { width: own.width, height: own.height }, { width: innerWidth, height: innerHeight }, side, align, clearBoxes), target: seen }
+        : null;
+      if (!samePlaced(last, next)) {
+        last = next;
+        setPlacement(next && { ...next, step: stepId });
+      }
+      latest.current.onMeasured?.(next, next ? stepId : null);
+      roomed = keepRoom(roomed, next && own ? own : null);
+    };
+    update();
+    // A part comes and goes with the data, and moves with layout and motion no event reports, so it is looked at again
+    // a few times a second too.
+    const timer = setInterval(update, 250);
+    addEventListener("resize", update);
+    addEventListener("scroll", update, true);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      over = true;
+      clearInterval(timer);
+      removeEventListener("resize", update);
+      removeEventListener("scroll", update, true);
+      document.removeEventListener("visibilitychange", update);
+      keepRoom(roomed, null);
+    };
+  }, [active, balloonRef, stepId, selector, side, align]);
+
+  return placement && placement.step === stepId ? placement : null;
+}
 
 /** The quiet highlight ring around the active guide target, animated smoothly when moving between targets. */
 export function GuideRing({ target }: { target: Box | null }) {

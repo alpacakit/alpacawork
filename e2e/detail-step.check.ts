@@ -280,7 +280,7 @@ test('viewing steps preserve the explicit task/answer draft and reply metadata w
       { type: 'answerLabel', attrs: { task: 'T111', question: 'Ldraft', n: '1', name: 'Keep this choice', answer: 'Option1' } },
       { type: 'text', text: ' Keep this unsent message.' },
     ] }] };
-    sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries: {
+    sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries: {
       [JSON.stringify([root, 'coordinator', conversationId])]: { status: 'editing', values: {
         doc: JSON.stringify(doc), requestId: 'retained-request', context: 'T112', replyTo: 'retained-reply',
       } },
@@ -293,7 +293,7 @@ test('viewing steps preserve the explicit task/answer draft and reply metadata w
   const field = page.locator('[data-one-input]');
   await expect(field).toContainText('Keep this unsent message.');
   const kept = async () => page.evaluate(() => {
-    const entries = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries;
+    const entries = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries;
     const values = (Object.values(entries) as { values: Record<string, string> }[]).find(entry => entry.values.requestId === 'retained-request')!.values;
     const doc = JSON.parse(values.doc!);
     // The automatic viewing badge may be replaced; explicit content must survive unchanged.

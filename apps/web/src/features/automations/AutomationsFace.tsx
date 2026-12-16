@@ -65,22 +65,20 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
     className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
     <div className="max-w-[1180px] pb-32">
       {place.tab === "runs"
-        ? <AllRuns place={place} layout={layout} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />
-        : <AutomationDirectory place={place} layout={layout} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />}
+        ? <AllRuns place={place} layout={layout} empty={empty} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />
+        : <AutomationDirectory place={place} layout={layout} empty={empty} noCustom={noCustom} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />}
     </div>
     {guideOpen && <AutomationGuide hasExamples={hasExamples} hasRows={hasRows} onClose={() => setGuideOpen(false)} />}
   </section>;
 }
 
-function AutomationDirectory({ place, layout, inlineSearch, compact, onStartGuide }: {
-  place: AutomationsPlace; layout: Layout; inlineSearch: boolean; compact: boolean; onStartGuide: () => void;
+function AutomationDirectory({ place, layout, empty, noCustom, inlineSearch, compact, onStartGuide }: {
+  place: AutomationsPlace; layout: Layout; empty: boolean; noCustom: boolean; inlineSearch: boolean; compact: boolean; onStartGuide: () => void;
 }) {
   const { t } = useTranslation("automations");
   const { automations, failed, retry, groups, facts, shown, query } = layout;
   const selected = useViewStore(state => state.automation?.id ?? null);
   const section = place.trigger;
-  const empty = automations && !automations.length;
-  const noCustom = !!automations && !empty && !automations.some(automation => !automation.builtin);
   return <div data-automation-table>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
     {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} onStartGuide={onStartGuide} />}
@@ -245,8 +243,8 @@ function RecentRuns({ automation, signal }: { automation: ListedAutomation; sign
   </span>;
 }
 
-function AllRuns({ place, layout, inlineSearch, compact, onStartGuide }: {
-  place: AutomationsPlace; layout: Layout; inlineSearch: boolean; compact: boolean; onStartGuide: () => void;
+function AllRuns({ place, layout, empty, inlineSearch, compact, onStartGuide }: {
+  place: AutomationsPlace; layout: Layout; empty: boolean; inlineSearch: boolean; compact: boolean; onStartGuide: () => void;
 }) {
   const { t } = useTranslation("automations");
   const { automations, facts, shown, query, failed, retry } = layout;
@@ -257,7 +255,6 @@ function AllRuns({ place, layout, inlineSearch, compact, onStartGuide }: {
   const runs = useAllRuns(project, ids, !!automations);
   const all = runs.data?.filter(run => named.has(run.automationId));
   const filtered = all?.filter(run => matchesResult(run, place.result));
-  const empty = automations && !automations.length;
   return <div data-automation-runs-all>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} runs={all}
       count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} inlineSearch={inlineSearch} onStartGuide={onStartGuide} />}

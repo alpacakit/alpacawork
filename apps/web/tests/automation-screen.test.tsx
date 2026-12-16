@@ -5,6 +5,7 @@ import { ApiError } from "../src/data/client";
 import { api } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
 import { formatLogTime } from "../src/domain/time";
+import { useDialogStore } from "../src/state/dialog-store";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
@@ -18,7 +19,7 @@ import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serve
 import { at, logEntry, project, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); useDialogStore.setState(useDialogStore.getInitialState()); });
 const text = (selector: string) => document.querySelector(selector)?.textContent ?? null;
 const rows = (group: string) => [...document.querySelectorAll(`[data-automation-group="${group}"] [data-automation-row]`)].map(row => row.getAttribute("data-automation-row"));
 
@@ -1054,6 +1055,13 @@ test("top-bar help menu starts the opt-in guide (switching from history to list)
 
   fireEvent.click(document.querySelector("[data-automation-help-menu] [data-automation-guide-start]")!);
   expect(useViewStore.getState().automations?.tab).toBe("list");
+  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
+
+  // While a modal dialog covers the view, Escape closes only the dialog, not the paused guide underneath.
+  act(() => useDialogStore.getState().open("settings"));
+  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+  fireEvent.keyDown(window, { key: "Escape" });
+  act(() => useDialogStore.getState().close());
   expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
 
   fireEvent.keyDown(window, { key: "Escape" });

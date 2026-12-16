@@ -17,20 +17,12 @@ import {
   BALLOON_SECONDARY,
   BalloonSurface,
   GuideRing,
-  boxOf,
-  bringIn,
   bringInAt,
   frontPart,
-  keepRoom,
-  movesOf,
-  outOfPane,
   placeBalloon,
   roomUnder,
-  samePlaced,
-  seenBoxOf,
   seenPart,
-  shownPart,
-  shownParts,
+  useBalloonPlacement,
   type Placed,
 } from "./balloon-frame";
 import { closeGuide, going, guideStages, moveGuide, putAway, type GoingStage } from "./guide-state";
@@ -100,9 +92,9 @@ export function GuideBalloon() {
 
 export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: GoingStage }) {
   const reads = useMemo(() => new Set(stepsLeft(screen, stage.seen).flatMap(entry => entry.reads ?? [])), [screen, stage]);
-  const [placement, setPlaced] = useState<(Placed & { step: string; restoreFocus: boolean }) | null>(null);
-  const { entry, again, acknowledge, facts } = useGuide(screen, stage, reads, placement?.step ?? null);
-  const placed = placement && placement.step === entry?.id ? placement : null;
+  const [shownStep, setShownStep] = useState<string | null>(null);
+  const [restoreTick, setRestoreTick] = useState(0);
+  const { entry, again, acknowledge, facts } = useGuide(screen, stage, reads, shownStep);
   const dialog = useDialogStore((state) => state.dialog);
   const part = entry?.part && !(dialog && dialog.kind !== "input") ? PARTS[entry.part] : null;
   const balloon = useRef<HTMLDivElement>(null);
@@ -111,70 +103,33 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
   const covered = useRef(false);
   // Keep the balloon in place behind its own dialog, which makes the target temporarily unavailable to hit testing.
   useLayoutEffect(() => { covered.current = confirmExit; }, [confirmExit]);
+  // While the step's motion plays (useShowStep), the balloon and its ring stay where they stood.
+  const showingRef = useRef<{ current: boolean }>({ current: false });
+  const clearSelectors = useMemo(() => (entry?.clear ?? []).map(name => PARTS[name]), [entry?.clear]);
+  const placed = useBalloonPlacement({
+    balloonRef: balloon,
+    active: !!part && !!entry,
+    stepId: entry?.id ?? null,
+    selector: part,
+    side: entry?.side ?? "top",
+    align: entry?.align,
+    clear: clearSelectors,
+    reach: entry?.show ? showHowReach(entry.show) : 0,
+    isPaused: () => showingRef.current.current || covered.current,
+    onMeasured: (next, measuredStep) => {
+      setShownStep(measuredStep);
+      if (next !== null && returnToGuide.current) setRestoreTick(tick => tick + 1);
+    },
+  });
+  showingRef.current = useShowStep(entry ?? null, placed !== null && !confirmExit);
   // Return focus only after the position check has found a visible target since the dialog closed.
   useLayoutEffect(() => {
-    if (!placed?.restoreFocus || !returnToGuide.current || confirmExit) return;
+    if (!placed || !returnToGuide.current || confirmExit) return;
     const close = balloon.current?.querySelector<HTMLButtonElement>("[data-guide-close]");
     if (!close) return;
     returnToGuide.current = false;
     giveFocusBack([close]);
-  }, [confirmExit, placed]);
-  // While the step's motion plays (useShowStep), the balloon and its ring stay where they stood.
-  const showing = useShowStep(entry ?? null, placed !== null && !confirmExit);
-  useLayoutEffect(() => {
-    if (!part || !entry) { setPlaced(null); return; }
-    // Not looked at yet for this step: its first look is always kept, so a step whose part is not on the screen never
-    // stands where the step before it stood.
-    let last: Placed | null | undefined;
-    // A part not wholly in its pane is brought into view once, when its step begins and the part is there; after that
-    // the person scrolls.
-    let settled = false;
-    // The box the balloon stands over and scrolls (its room, below).
-    let roomed: HTMLElement | null = null;
-    // A part still on its way in (the sheet rising) is stood beside once it rests.
-    let over = false;
-    const update = () => {
-      if (showing.current || covered.current || over) return;
-      let target = shownPart(part);
-      const moves = target ? movesOf(target) : [];
-      if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
-      if (!settled) {
-        const away = outOfPane(part);
-        if (away) { bringIn(away); target = shownPart(part); }
-        settled = !!away || !!target;
-      }
-      const own = balloon.current?.getBoundingClientRect();
-      // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
-      const clear = target ? (entry.clear ?? []).flatMap(name => {
-        const holder = target.closest(PARTS[name]);
-        return (holder ? [holder] : shownParts(PARTS[name])).map(boxOf);
-      }) : [];
-      // It stands clear of all the step's motion may take its part through (as far as the sheet grows or shrinks), its
-      // ring on the part.
-      const seen = target ? seenBoxOf(target) : null, reach = entry.show ? showHowReach(entry.show) : 0;
-      const next = seen && own ? { ...placeBalloon({ ...seen, top: seen.top - reach, height: seen.height + 2 * reach }, { width: own.width, height: own.height },
-        { width: innerWidth, height: innerHeight }, entry.side ?? "top", entry.align, clear), target: seen } : null;
-      const restoreFocus = next !== null && returnToGuide.current;
-      if (!samePlaced(last, next) || restoreFocus) {
-        last = next;
-        setPlaced(next && { ...next, step: entry.id, restoreFocus });
-      }
-      roomed = keepRoom(roomed, next && own ? own : null);
-    };
-    update();
-    // A part comes and goes with the data, and moves with layout and motion no event reports, so it is looked at again
-    // a few times a second too.
-    const timer = setInterval(update, 250);
-    addEventListener("resize", update);
-    addEventListener("scroll", update, true);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      over = true;
-      clearInterval(timer); removeEventListener("resize", update); removeEventListener("scroll", update, true);
-      document.removeEventListener("visibilitychange", update);
-      keepRoom(roomed, null);
-    };
-  }, [part, entry?.id, entry?.side, entry?.align]);
+  }, [confirmExit, placed, restoreTick]);
   const ringTarget = entry && part && placed ? placed.target : null;
   return createPortal(<>
     {entry && part && <>

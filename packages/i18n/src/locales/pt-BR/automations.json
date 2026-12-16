@@ -344,7 +344,7 @@
     "outputHide": "Ocultar final da saída",
     "pending_many": "{{count}} chamadas externas aguardando para executar juntas uma vez",
     "pending_one": "{{count}} chamada externa aguardando para executar quando estiver pronta",
-    "pending_other": "{{count}} chamadas externas aguardando para executar juntas uma vez",
+    "pending_other": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
     "reason": {
       "aborted": "A operação foi cancelada",
       "ai_unavailable": "A IA atribuída não estava disponível (Configurações → IA)",
@@ -726,8 +726,8 @@
       "create": "<b>Crie automações em linguagem natural pelo campo de entrada.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
       "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo para você ajustar e enviar.",
       "filters": "<b>Alterne entre Lista e Histórico e use os filtros.</b> Filtre por gatilho, condição ou ação e acompanhe os resultados no Histórico.",
-      "control": "<b>Ative ou desative automações com segurança pelo interruptor.</b> Abra uma linha para ver Visão geral, Código, Teste e Histórico. Rascunhos e novas versões são revisados nos detalhes antes de ativar.",
-      "safeStart": "<b>Revise as automações antes de ativá-las.</b> Novas automações começam como rascunho para você conferir os detalhes e fazer um teste antes de ativar."
+      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Visão geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
+      "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
     }
   }
 }

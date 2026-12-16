@@ -31,7 +31,7 @@ test.use({ autoSwipe: true });
 test.setTimeout(60000);
 const shown = (page: Page) => page.locator('aside[data-reader-mode] header [data-reader-task-id]');
 const field = (page: Page) => page.locator('[data-one-input]');
-const entries = (page: Page): Promise<Record<string, StoredEntry>> => page.evaluate(() => JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries);
+const entries = (page: Page): Promise<Record<string, StoredEntry>> => page.evaluate(() => JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries);
 const inputKey = (runtime: Runtime, id: string) => JSON.stringify([runtime.root, 'coordinator', id]);
 /**
  * In the sample's project, a Task the user asked for whose responsible, at work, asks them a question (seedQuestion; a
@@ -115,13 +115,13 @@ test('saved ask reply loss followed by another browser cancellation settles the 
     } finally { await otherContext.close(); }
     // Withdrawn is settled: serve had it. Nothing is left to resend, and the next message is not held.
     await expect(page.locator('[data-coordinator-local]')).toHaveCount(0);
-    const draft = await page.evaluate(() => Object.keys(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries).filter(key => key.includes('send:')));
+    const draft = await page.evaluate(() => Object.keys(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries).filter(key => key.includes('send:')));
     // An untouched input takes the cancelled answer back immediately, under a fresh ID.
     expect(draft).toHaveLength(0);
     // Restored words can paint an inline Task label; its visible text is in the editor's label layer.
     await expect.poll(() => field(page).evaluate(node => (node as HTMLElement & { editor: { getText(): string } }).editor.getText())).toContain(`Fix the flow for ${task.id}`);
     await expect(page.locator('[data-toast]').getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
-    const remaining = await page.evaluate(() => Object.keys(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries).filter(key => key.includes('send:')));
+    const remaining = await page.evaluate(() => Object.keys(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries).filter(key => key.includes('send:')));
     expect(remaining).toEqual([]);
     await field(page).fill('Next instruction'); await expect(page.locator('[data-ask-send]')).toBeEnabled();
     expect(bodies).toHaveLength(1);

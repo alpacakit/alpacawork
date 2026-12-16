@@ -106,8 +106,8 @@ test('close, remount and a draft-store reload preserve document JSON and request
   act(() => current().commands.setContent(textDocument('Retain after reload')));
   const key = input.key, saved = input.entry.values;
   view.unmount();
-  expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries[key].values.doc).toBe(saved.doc);
-  useDraftStore.setState({ entries: JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries });
+  expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries[key].values.doc).toBe(saved.doc);
+  useDraftStore.setState({ entries: JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries });
   mount();
   expect(current().getText()).toBe('Retain after reload');
   expect(input.entry.values.requestId).toBe(saved.requestId);
