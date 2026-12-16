@@ -227,7 +227,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
         />
         {openSections.review && (
           <>
-            <AutomationAttentionRows />
+            <AutomationAttentionRows stacked={stacked} />
             {waitingCount === 0 ? (
               <p className="m-0 py-(--inbox-sp-3) pl-list-text text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
                 {tt("home.turnNone")}

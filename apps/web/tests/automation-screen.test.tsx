@@ -5,7 +5,7 @@ import { ApiError } from "../src/data/client";
 import { api } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
 import { formatLogTime } from "../src/domain/time";
-import { useViewStore } from "../src/state/view-store";
+import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
@@ -672,7 +672,7 @@ test("automation list and detail window display cumulative calls, execution time
   expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("12 runs");
   expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("3 min");
   expect(text("[data-automation-row='A1'] [data-automation-row-stats]")).toContain("125k");
-  expect(text("[data-automation-row='A2'] [data-automation-row-stats]")).toBe("—");
+  expect(document.querySelector("[data-automation-row='A2'] [data-automation-row-stats]")).toBeNull();
   unmount();
 
   render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="embedded" /></TestWorkspace>);
@@ -807,4 +807,25 @@ test("AutomationWindow keeps status, scope, and builtin tags under the title so 
   expect(meta.querySelector('[data-automation-status="on"]')).not.toBeNull();
   expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
   expect(meta.querySelector('[data-automation-mark="builtin"]')).not.toBeNull();
+});
+
+test("home attention row follows the list's stacked width tier and compact list links detail to aria-describedby", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine, failing]));
+  const first = render(<TestWorkspace data={data}><AutomationAttentionRows stacked /></TestWorkspace>);
+  expect(document.querySelector('[data-home-automation="A7"] [data-row-lines]')).not.toBeNull();
+  first.unmount();
+
+  const second = render(<TestWorkspace data={data}><AutomationAttentionRows stacked={false} /></TestWorkspace>);
+  expect(document.querySelector('[data-home-automation="A7"] [data-row-lines]')).toBeNull();
+  second.unmount();
+
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY }));
+  useViewStore.getState().showAutomations({ tab: "list" });
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+  const button = document.querySelector<HTMLButtonElement>('[data-automation-row="A7"] [data-automation-open="A7"]')!;
+  const detail = document.querySelector<HTMLElement>('[data-automation-row="A7"] [data-row-detail]')!;
+  expect(detail.id).toBeTruthy();
+  expect(button.getAttribute("aria-describedby")?.split(" ")).toContain(detail.id);
 });

@@ -6,7 +6,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Seg } from "@/components/ui/tabs";
 import { moveMenuFocus } from "@/features/chrome/menu-move";
 import { SearchField } from "@/features/chrome/SearchField";
-import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { filterChoice, matchesAutomation, matchesResult, type AutomationFacts } from "./filters";
@@ -24,13 +23,16 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   const [open, setOpen] = useState(false);
   const selected = choices.find(choice => choice.value === current);
   const state = stage === "from" || stage === "to";
+  const hasValue = !!selected && selected.value !== "";
+  // Keep the stage label when unselected, when a non-empty default narrows the list (e.g. Result: Ran), or when "All" alone would be ambiguous.
+  const showLabel = !active || selected?.value === "all";
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
       data-automation-filter={stage}
       className={cn("relative inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors narrow:h-8 narrow:after:absolute narrow:after:-inset-y-1.5 narrow:after:inset-x-0 narrow:after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active ? "border-lit-line bg-tab-shown font-medium text-ink" : "border-line bg-field text-muted hover:bg-row-hover hover:text-ink")}>
-      <span className={active ? "narrow:hidden" : undefined}>{label}</span>
-      {selected && <span className={cn("text-ink", active ? "font-semibold" : "narrow:hidden")}>{selected.name}</span>}
+      {showLabel && <span>{label}</span>}
+      {hasValue && <span className={active ? "font-semibold text-ink" : "font-medium text-ink"}>{selected.name}</span>}
       <Icon name="down" aria-hidden className="size-3 opacity-70" />
     </PopoverTrigger>
     <PopoverContent role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
@@ -60,8 +62,6 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
 }) {
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
-  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
-  const more = useScrollMore(strip);
   const isRuns = place.tab === "runs";
   const filtering = isFiltering(place, query);
   const all = t("filter.all");
@@ -134,19 +134,18 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
       className="h-7 w-60 min-w-44 shrink gap-1.5 border-line bg-field px-2 narrow:h-8 narrow:w-full"
     />
   );
-  return <div data-automation-filters className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-rule pb-2.5 narrow:flex-col narrow:items-stretch narrow:gap-y-1.5">
-    <div className="flex flex-none items-center justify-between">
+  return <div data-automation-filters className="mb-2 flex min-w-0 flex-col gap-y-2 border-b border-rule pb-2.5 narrow:gap-y-1.5">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
       <Seg label={t("list.views")} value={isRuns ? "runs" : "list"}
         items={[["list", t("list.tabList")], ["runs", t("reader:entries.history")]]} onChange={showAutomationsTab} />
-      {narrow && summary}
-    </div>
-    {/* Negative outer margin + matching inner padding keep triggers' after:-inset-y-1.5 touch zones from clipping on overflow-x-auto without adding vertical height. */}
-    <div ref={setStrip} data-more={more} className={cn("min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] narrow:-my-1.5 not-narrow:border-s not-narrow:border-rule not-narrow:ps-2.5", inlineSearch && "not-narrow:min-w-56")}>
-      <div className="flex w-max items-center gap-1.5 py-0.5 narrow:py-1.5">
-        {trigger}{!narrow && refinement}{condition}{action}{result}
+      <div className="ms-auto flex min-w-0 items-center gap-x-2.5">
+        {!narrow && search}
+        {summary}
       </div>
     </div>
-    {narrow ? (refinement || schedule || search) && <div className="flex min-w-0 flex-wrap items-center gap-1.5">{refinement}{schedule}{search}</div>
-      : <>{schedule}{search}{summary}</>}
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {trigger}{refinement}{condition}{action}{result}{schedule}
+    </div>
+    {narrow && search}
   </div>;
 }

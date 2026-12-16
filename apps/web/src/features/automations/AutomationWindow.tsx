@@ -411,7 +411,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
     { key: "run", title: t("about.run"), icon: "play", content: <>
       <ProgramText doc={docs.run} />
       {renderPills(ai.run)}
-      {direct && <SummaryGrid className="mb-0 mt-2 border-t border-rule pt-2 text-sm"><DirectEffects version={version} /></SummaryGrid>}
+      {direct && <SummaryGrid stackOnNarrow className="mb-0 mt-2 border-t border-rule pt-2 text-sm"><DirectEffects version={version} /></SummaryGrid>}
     </> },
     ...(!destinationsAbove && facts.outside.length ? [{ key: "destinations", title: t("about.destinations"), icon: "arrowRight" as const,
       content: <DestinationRows automation={automation} names={facts.outside} /> }] : []),
@@ -544,7 +544,7 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
     <DisclosureBody open={open} release>
       {specs.map(({ doc, title }) => <section key={title} className="mt-1">
         {specs.length > 1 && <h4 className="m-0 text-sm font-medium">{title}</h4>}
-        <SummaryGrid className="my-1 text-sm">
+        <SummaryGrid stackOnNarrow className="my-1 text-sm">
           {doc.params.length > 0 && <Fact name={t("about.takes")}>{doc.params.map(param => plain(param.text)).join(t("join"))}</Fact>}
           {doc.returns && <Fact name={t("about.returns")}>{plain(doc.returns)}</Fact>}
           {doc.throws.length > 0 && <Fact name={t("about.throws")}>{doc.throws.map(plain).join(t("join"))}</Fact>}

@@ -19,10 +19,11 @@ import { openAutomation, openAutomationsList } from "./open";
  */
 export const useHomeAttention = () => (useAutomationsAttention().length > 0 ? 1 : 0);
 
-export function AutomationAttentionRows() {
+export function AutomationAttentionRows({ stacked }: { stacked?: boolean } = {}) {
   const { t } = useTranslation("automations");
   const { automations, failed: readError, retry } = useAutomationsInView();
   const narrow = useNarrow();
+  const useStacked = stacked ?? narrow;
   const open = useViewStore(state => state.automation?.id ?? null);
   if (!automations) {
     const lazyFailure = lazyModuleFailure(readError);
@@ -50,8 +51,8 @@ export function AutomationAttentionRows() {
     const status = showingAttention && <AttentionLabel attention={attention} />;
     return <ul data-home-automations className="m-0 list-none p-0">
       <li data-home-automation={automation.id} className={cn("relative border-b border-rule",
-        current ? "bg-row-picked" : "bg-bg hover:bg-row-hover", narrow && "py-1")}>
-        {narrow ? <RowLines
+        current ? "bg-row-picked" : "bg-bg hover:bg-row-hover", useStacked && "py-1")}>
+        {useStacked ? <RowLines
           title={(content, layout, describedBy) => <button type="button" aria-current={current ? "true" : undefined} aria-describedby={describedBy}
             {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn(layout, ROW_COVER)}>

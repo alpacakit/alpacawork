@@ -17,6 +17,8 @@ export function RowLines({ title, name, detail, label, marks, children }: {
   children: ReactNode;
 }) {
   const meta = useId();
+  const detailId = useId();
+  const describedBy = detail ? `${meta} ${detailId}` : meta;
   return <div data-row-lines className="relative grid min-w-0 flex-1 grid-cols-[var(--spacing-list-lead)_auto_minmax(0,1fr)] items-baseline py-0.5 pr-3">
     {title(<>
       {label}
@@ -26,11 +28,11 @@ export function RowLines({ title, name, detail, label, marks, children }: {
       </span>}
       <span data-row-title-line className="col-start-3 row-start-2 mt-px flex min-w-0">{name}</span>
     </>,
-      "col-span-3 col-start-1 row-span-2 row-start-2 grid min-w-0 grid-cols-subgrid grid-rows-subgrid items-baseline text-left", meta)}
+      "col-span-3 col-start-1 row-span-2 row-start-2 grid min-w-0 grid-cols-subgrid grid-rows-subgrid items-baseline text-left", describedBy)}
     <span id={meta} data-row-meta className={cn("col-start-3 row-start-2", ROW_META_LINE, TONE.aside)}>
       {children}
     </span>
-    {detail && <span data-row-detail className="col-start-3 row-start-4 mt-0.5 flex min-w-0 items-baseline text-xs text-muted">{detail}</span>}
+    {detail && <span id={detailId} data-row-detail className="col-start-3 row-start-4 mt-0.5 flex min-w-0 items-baseline text-xs text-muted">{detail}</span>}
   </div>;
 }
 

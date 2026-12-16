@@ -7,6 +7,7 @@ import { ExampleList } from "@/components/ui/example-list";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskId } from "@/components/ui/task-id";
+import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { formatClock, formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
@@ -35,42 +36,38 @@ const automationCalendarSurface = defineLazySurface(
 );
 const AutomationCalendar = automationCalendarSurface.Surface;
 const AUTOMATION_GROUP_MARK = { attention: SECTION_MARK.error, on: SECTION_MARK.working, rest: SECTION_MARK.muted };
-const LIST_COLUMNS = "grid-cols-[minmax(0,2.8fr)_minmax(0,1.7fr)_minmax(0,1.6fr)_minmax(0,1.5fr)_minmax(0,1.8fr)]";
-const CONDITION_COLUMNS = "grid-cols-[minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,2.4fr)_minmax(0,1.4fr)_minmax(0,1.8fr)]";
-const RUN_COLUMNS = "grid-cols-[3rem_minmax(0,2.6fr)_3.5rem_minmax(0,5fr)]";
-const CELL = "min-w-0 truncate text-sm text-muted";
+const RUN_COLUMNS = "grid-cols-[3rem_minmax(0,3.2fr)_3.5rem_minmax(0,4.2fr)]";
+type FaceWidth = "compact" | "medium" | "wide";
+const faceWidth = (width: number): FaceWidth => (width < 544 ? "compact" : width < 704 ? "medium" : "wide");
 type Layout = ReturnType<typeof useAutomationListLayout>;
 
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
   const { t } = useTranslation("automations");
   const layout = useAutomationListLayout(place);
-  return <section data-automations data-list-scroll aria-label={t("list.title")}
+  const narrow = useNarrow();
+  const paneRef = useRef<HTMLElement>(null);
+  const width = useWidthBucket(paneRef, faceWidth, { initialWidth: narrow ? 360 : 960, ignoreZero: true });
+  return <section ref={paneRef} data-automations data-list-scroll aria-label={t("list.title")}
     className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
     <div className="max-w-[1180px] pb-32">
       {place.tab === "runs"
-        ? <AllRuns place={place} layout={layout} inlineSearch={inlineSearch} />
-        : <AutomationDirectory place={place} layout={layout} inlineSearch={inlineSearch} />}
+        ? <AllRuns place={place} layout={layout} inlineSearch={inlineSearch} wide={width === "wide"} />
+        : <AutomationDirectory place={place} layout={layout} inlineSearch={inlineSearch} compact={width === "compact"} />}
     </div>
   </section>;
 }
 
 function Columns({ grid, labels }: { grid: string; labels: string[] }) {
-  return <div aria-hidden className={cn("grid gap-x-4 border-b border-rule pb-1.5 pr-2 pl-list-text text-xs text-muted narrow:hidden", grid)}>
+  return <div aria-hidden className={cn("grid gap-x-4 border-b border-rule pb-1.5 pr-2 pl-list-text text-xs text-muted", grid)}>
     {labels.map((label, index) => <span key={index} className="truncate">{label}</span>)}
   </div>;
 }
 
-function AutomationDirectory({ place, layout, inlineSearch }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean }) {
+function AutomationDirectory({ place, layout, inlineSearch, compact }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean; compact: boolean }) {
   const { t } = useTranslation("automations");
   const { automations, failed, retry, groups, facts, shown, query } = layout;
   const selected = useViewStore(state => state.automation?.id ?? null);
   const section = place.trigger;
-  const grid = section === "state" || section === "message" || section === "run" ? CONDITION_COLUMNS : LIST_COLUMNS;
-  const labels = section === "schedule" ? [t("list.col.when"), t("list.col.next")]
-    : section === "state" ? [t("list.col.change"), t("list.col.condition")]
-    : section === "signal" ? [t("list.col.hook"), t("list.col.lastArrived")]
-    : section === "message" || section === "run" ? [t("list.col.trigger"), t("list.col.condition")]
-    : [t("list.col.trigger"), t("list.col.action")];
   const empty = automations && !automations.length;
   const noCustom = !!automations && !empty && !automations.some(automation => !automation.builtin);
   return <div data-automation-table>
@@ -82,13 +79,12 @@ function AutomationDirectory({ place, layout, inlineSearch }: { place: Automatio
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : place.tab === "calendar" ? <AutomationCalendar scheduled={shown} /> : <>
-        <Columns grid={grid} labels={[t("list.colName"), ...labels, t("list.col.recent"), t("list.col.stats")]} />
         {groups.map(({ group, rows, open }, at) =>
           <section key={group} data-automation-group={group}>
             <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
               mark={AUTOMATION_GROUP_MARK[group]} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
             {open && <ul className="m-0 list-none p-0">
-              {rows.map(item => <AutomationRow key={item.automation.id} item={item} trigger={section} grid={grid} open={item.automation.id === selected} />)}
+              {rows.map(item => <AutomationRow key={item.automation.id} item={item} trigger={section} compact={compact} open={item.automation.id === selected} />)}
             </ul>}
           </section>)}
         {noCustom && !isFiltering(place, query) && <AutomationsEmpty compact />}
@@ -127,7 +123,7 @@ function BuiltinNotice() {
       run: () => { void save("automations.builtinNoticeSeen", true); } }} />;
 }
 
-function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; trigger: AutomationsPlace["trigger"]; open: boolean; grid: string }) {
+function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts; trigger: AutomationsPlace["trigger"]; open: boolean; compact: boolean }) {
   const { t, i18n } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
   const { automation } = item;
@@ -149,7 +145,7 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const second = trigger === "schedule" ? next
     : trigger === "signal" ? last ?? t("list.notArrived")
     : trigger ? condition : action;
-  const smallSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
+  const labeledSecond = trigger === "schedule" ? next && t("list.nextAt", { time: next })
     : trigger === "signal" && last ? t("list.lastArrivedAt", { time: last }) : second;
   const stats = automation.stats;
   const statsParts = stats && (stats.calls > 0 || stats.durationMs > 0 || stats.tokens > 0)
@@ -163,7 +159,8 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
         `${t("stats.tokens")}${t("colon")}${stats.tokens > 0 ? tokenText(stats.tokens) : "—"}`,
       ].join(t("join"))
     : undefined;
-  const smallFacts = [first, smallSecond, statsText].filter(Boolean).join(t("join"));
+  const factsLine = [first, labeledSecond].filter(Boolean).join(t("join"));
+  const compactFacts = [factsLine, statsText].filter(Boolean).join(t("join"));
   const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
     data-automation-open={automation.id} aria-describedby={describedBy} onClick={() => openAutomation(automation.id)}
     className={cn(layout, ROW_COVER)}>
@@ -174,26 +171,29 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const marks = <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} showingAttention /></>;
   const recent = <RecentRuns automation={automation} signal={trigger === "signal"} />;
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
-    className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked narrow:py-1">
-    {narrow ? <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}
-      detail={<span className="truncate">{smallFacts}</span>}>
-      {scope}{id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"​"}</span>{recent}
-    </RowLines> : <div className={cn("grid h-8 items-center gap-x-4 pr-2 pl-list-text", grid)}>
-      <div className="flex min-w-0 items-baseline gap-1.5">
-        {press(<>{scope}{id}<span dir="auto" className="min-w-0 truncate">{automation.name}</span></>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
-        {marks}
+    className={cn("relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked", compact && "py-1")}>
+    {compact ? <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}
+      detail={compactFacts && <span className="truncate">{compactFacts}</span>}>
+      {scope}{id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{recent}
+    </RowLines> : <div className="flex flex-col gap-0.5 py-2 pr-2 pl-list-text">
+      <div className="flex min-w-0 items-baseline justify-between gap-x-4">
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          {press(<>{scope}{id}<span dir="auto" className="min-w-0 truncate text-ink">{automation.name}</span></>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
+          {marks}
+        </div>
+        {recent}
       </div>
-      <span className={CELL} title={first}>{first}</span>
-      <span className={CELL} title={second ?? undefined}>{second ?? "—"}</span>
-      {recent}
-      <span data-automation-row-stats className={cn(CELL, "tabular-nums")} title={statsTitle}>{statsText || "—"}</span>
+      {(factsLine || statsText) && <div className="flex min-w-0 items-baseline justify-between gap-x-4 text-xs text-muted">
+        <span className="min-w-0 truncate" title={factsLine || undefined}>{factsLine}</span>
+        {statsText && <span data-automation-row-stats className="flex-none whitespace-nowrap tabular-nums" title={statsTitle}>{statsText}</span>}
+      </div>}
     </div>}
   </li>;
 }
 
 function RecentRuns({ automation, signal }: { automation: ListedAutomation; signal: boolean }) {
   const { t } = useTranslation("automations");
-  const attention = automationAttention(automation);
+  const attention = !signal ? automationAttention(automation) : null;
   const day = automation.day;
   const dayParts: { text: string; failed?: boolean }[] = [];
   if (day) {
@@ -203,14 +203,15 @@ function RecentRuns({ automation, signal }: { automation: ListedAutomation; sign
     if (day.tasks) dayParts.push({ text: t("list.dayTasks", { count: day.tasks }) });
     if (day.skipped) dayParts.push({ text: t("list.daySkipped", { count: day.skipped }) });
   }
+  if (!attention?.band && !dayParts.length) return null;
   const join = t("join");
-  return <span data-automation-last className={cn(CELL, "tabular-nums narrow:text-xs")} title={dayParts.map(part => part.text).join(join) || undefined}>
-    {!signal && attention?.band ? <AttentionLabel attention={attention} /> : !dayParts.length ? "—" : dayParts.map(({ text, failed }, index) =>
+  return <span data-automation-last className="flex-none whitespace-nowrap text-xs text-muted tabular-nums" title={dayParts.map(part => part.text).join(join) || undefined}>
+    {attention?.band ? <AttentionLabel attention={attention} /> : dayParts.map(({ text, failed }, index) =>
       <Fragment key={index}>{index > 0 && join}{failed ? <span className="font-semibold text-error">{text}</span> : text}</Fragment>)}
   </span>;
 }
 
-function AllRuns({ place, layout, inlineSearch }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean }) {
+function AllRuns({ place, layout, inlineSearch, wide }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean; wide: boolean }) {
   const { t } = useTranslation("automations");
   const { automations, facts, shown, query, failed, retry } = layout;
   const project = useViewStore(state => state.project);
@@ -231,23 +232,22 @@ function AllRuns({ place, layout, inlineSearch }: { place: AutomationsPlace; lay
       : !filtered.length ? <Message tone="empty" size="region" title={t(all?.length || isFiltering(place, query) ? "runs.emptyFiltered" : "runs.empty")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : <>
-        <Columns grid={RUN_COLUMNS} labels={[t("runs.col.time"), t("list.colName"), t("filter.stage.result"), t("runs.col.body")]} />
+        {wide && <Columns grid={RUN_COLUMNS} labels={[t("runs.col.time"), t("list.colName"), t("filter.stage.result"), t("runs.col.body")]} />}
         <RunDays runs={filtered} directory row={run => {
           const automation = named.get(run.automationId);
-          return automation && <AllRunsLine run={run} automation={automation} />;
+          return automation && <AllRunsLine run={run} automation={automation} wide={wide} />;
         }} />
       </>}
   </div>;
 }
 
-function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomation }) {
+function AllRunsLine({ run, automation, wide }: { run: Run; automation: ListedAutomation; wide: boolean }) {
   const { t } = useTranslation("automations");
-  const narrow = useNarrow();
   const body = runLine(t, run);
   const folded = run.folded && run.state !== "skipped" ? t("runs.folded", { count: run.folded + 1 }) : "";
   const line = (body ?? "") + folded;
   const outcome = run.kind === "trial" && run.state !== "failed" ? t("origin.trial") : outcomeWord(t, run);
-  if (narrow) {
+  if (!wide) {
     const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
       aria-describedby={describedBy} onClick={() => openAutomation(run.automationId, "log", run.number)}
       className={cn(layout, ROW_COVER)}>
