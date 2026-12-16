@@ -350,3 +350,65 @@ test('active Run polling notices activity and unwatched work, execution tails an
   assert.equal(worker.healthy, false);
   await assert.rejects(worker.observeTask('T1'), /closing/);
 });
+
+test('late observations for unwatched Runs drop their runFileVersions and activity keys at the thread boundary', async t => {
+  const observations: WorkspaceFileObservation[] = [];
+  const worker = new FixtureWorker();
+  const thread = WorkspaceFileThread.start('/fixture', value => observations.push(value), () => {
+    queueMicrotask(() => worker.ready());
+    return worker;
+  });
+  t.after(() => thread.close());
+  await thread.initialized;
+
+  thread.observeRuns([
+    { id: 'R1' as RunId, task: 'T1', state: 'running' },
+    { id: 'R2' as RunId, task: 'T1', state: 'running' },
+  ]);
+  thread.updateRuns({ upsert: [], remove: ['R1' as RunId] });
+  observations.length = 0;
+
+  worker.emit('message', {
+    kind: 'observation',
+    observation: {
+      fileVersions: [{ task: 'T1', version: 'task-v1' }],
+      runFileVersions: [
+        { run: 'R1' as RunId, version: 'late-r1' },
+        { run: 'R2' as RunId, version: 'live-r2' },
+      ],
+      keys: [
+        { kind: 'activity', id: 'R1' },
+        { kind: 'activity', id: 'R2' },
+        { kind: 'files', id: 'T1' },
+      ],
+      paths: [],
+      repair: false,
+      healthy: true,
+      faults: [],
+    },
+  } satisfies FileWorkerMessage);
+
+  assert.equal(observations.length, 1);
+  assert.deepEqual(observations[0]!.runFileVersions, [{ run: 'R2' as RunId, version: 'live-r2' }]);
+  assert.deepEqual(observations[0]!.keys, [{ kind: 'activity', id: 'R2' }, { kind: 'files', id: 'T1' }]);
+  assert.deepEqual(observations[0]!.fileVersions, [{ task: 'T1', version: 'task-v1' }]);
+
+  thread.observeRuns([]);
+  observations.length = 0;
+  worker.emit('message', {
+    kind: 'observation',
+    observation: {
+      fileVersions: [],
+      runFileVersions: [{ run: 'R2' as RunId, version: 'late-r2' }],
+      keys: [{ kind: 'activity', id: 'R2' }],
+      paths: [],
+      repair: false,
+      healthy: true,
+      faults: [],
+    },
+  } satisfies FileWorkerMessage);
+
+  assert.equal(observations.length, 1);
+  assert.deepEqual(observations[0]!.runFileVersions, []);
+  assert.deepEqual(observations[0]!.keys, []);
+});

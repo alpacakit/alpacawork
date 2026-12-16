@@ -89,7 +89,10 @@ export class WorkspaceFileThread {
         else request?.resolve(message.listing);
       } else if (!this.stopping && message.kind === 'observation') {
         this.complete = message.observation.healthy;
-        this.observed({ ...message.observation, healthy: message.observation.healthy && (!this.everReady || session.initialized) });
+        const runFileVersions = message.observation.runFileVersions.filter(entry => this.runs.has(entry.run));
+        const keys = message.observation.keys.filter(key => key.kind !== 'activity' || this.runs.has(key.id as RunId));
+        this.observed({ ...message.observation, runFileVersions, keys,
+          healthy: message.observation.healthy && (!this.everReady || session.initialized) });
       } else if (!this.stopping && message.kind === 'ready') {
         this.restore(session);
       } else if (message.kind === 'failed') {
