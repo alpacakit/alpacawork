@@ -285,7 +285,7 @@
     "consecutive_failures": "3 回連続で失敗しました。",
     "program_contract_changed": "alpacawork の更新により、この版は実行できなくなりました。",
     "withDetail": "{{reason}}{{detail}}",
-    "builtinAiUnavailable": "この内蔵自動化を実行するには Claude の設定が必要です。"
+    "builtinAiUnavailable": "指示からルールを抽出するには Claude が必要です。"
   },
   "review": {
     "close": "閉じる",
@@ -537,11 +537,11 @@
     "savedBy": "alpacawork が保存",
     "badge": "内蔵",
     "about": "alpacawork に内蔵されている自動化です。",
-    "notice": "内蔵の自動化「指示から再利用可能なルールを抽出」を追加しました。繰り返し現れるルールを数え、3 回に達するとプロジェクトの方針として提案します。",
+    "notice": "内蔵の自動化「繰り返される指示からルールを提案」を追加しました。繰り返し現れるルールを数え、3 回に達するとプロジェクト方針やチェックリストへの追加を提案します。",
     "dismiss": "閉じる",
     "changed": "コードを変更したため、alpacawork を更新してもこの自動化は上書きされません。初期状態に戻すには、版の一覧から alpacawork が保存した版を選択してください。",
     "installClaude": "Claude を設定してから有効にしてください。",
-    "instructionLessonsAbout": "alpacawork に内蔵されている自動化です。送信された指示から再利用可能なルールを AI が抽出し、3 回以上繰り返し現れたルールをプロジェクトの方針として提案するタスクを作成します。"
+    "instructionLessonsAbout": "繰り返される指示からルールを見つけ、プロジェクト方針やチェックリストへの追加を提案する内蔵の自動化です。"
   },
   "home": {
     "failedCount_other": "失敗 {{count}}",

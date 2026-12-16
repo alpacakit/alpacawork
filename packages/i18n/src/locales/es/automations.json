@@ -307,7 +307,7 @@
     "consecutive_failures": "Falló 3 veces seguidas.",
     "program_contract_changed": "Esta versión ya no puede ejecutarse tras una actualización de alpacawork.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "Es necesario configurar Claude para ejecutar esta automatización integrada."
+    "builtinAiUnavailable": "Se necesita Claude para extraer reglas de las instrucciones."
   },
   "review": {
     "close": "Cerrar",
@@ -583,11 +583,11 @@
     "savedBy": "Guardada por alpacawork",
     "badge": "Integrada",
     "about": "Esta automatización está integrada en alpacawork.",
-    "notice": "alpacawork añadió la automatización integrada «Extraer reglas reutilizables de las instrucciones». Cuenta las reglas recurrentes en las instrucciones y propone añadirlas como política del proyecto cuando llegan a 3 apariciones.",
+    "notice": "Se añadió la automatización integrada «Proponer reglas de instrucciones repetidas». Cuenta las reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobaciones cuando llegan a 3 apariciones.",
     "dismiss": "Cerrar",
     "changed": "Las actualizaciones conservan tus cambios. Para volver al contenido anterior, restaura una versión guardada por alpacawork.",
     "installClaude": "Configura Claude y luego activa esta automatización.",
-    "instructionLessonsAbout": "Automatización integrada en alpacawork. La IA extrae reglas reutilizables de las instrucciones enviadas y crea una tarea para proponerlas como política del proyecto cuando una regla aparece 3 veces."
+    "instructionLessonsAbout": "Automatización integrada que detecta reglas recurrentes en las instrucciones y propone añadirlas a la política del proyecto o a la lista de comprobaciones."
   },
   "home": {
     "failedCount_many": "{{count}} fallidas",

@@ -10,6 +10,7 @@ import {
   automationEvents, automationOperations,
 } from '@alpacawork/contract/automation-program';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
+import { uiLocales } from '@alpacawork/core/ui-language';
 import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
 import { prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
@@ -41,7 +42,7 @@ test('the distributed examples and built-in program pass the save checks', t => 
   });
   const mainFiles = [
     ...exampleMainFiles,
-    ...(['en', 'ja'] as const).map(locale => {
+    ...uiLocales.map(locale => {
       const { files } = instructionLessons(locale);
       const preparedBuiltin = prepareAutomationVersion(root, files);
       assert.deepEqual(preparedBuiltin.config.on, {

@@ -88,7 +88,9 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
   // 4. Propose a task only for kept rules that reached 3 occurrences and were not asked yet.
   const ripe = fitted.rules.filter(r => r.count >= 3 && r.askedIn === null);
-  if (ripe.length === 0) return { summary: words.counted.replace('{count}', String(counted)) };
+  if (ripe.length === 0) {
+    return { summary: counted === 1 ? words.countedOne : words.counted.replace('{count}', String(counted)) };
+  }
   const { taskId } = await aw.tasks.createAndRequest({
     title: words.title,
     instruction: words.instruction,

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { stringify } from 'yaml';
 import { automationProgramPreviewResultSchema } from '@alpacawork/contract/automation-program';
+import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
+import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
   saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
@@ -101,14 +103,30 @@ console.log('2.1.330 (Claude Code)');
   install();
   assert.equal(findGlobal().hash, active.hash);
 
-  // System updates keep an enabled program enabled and switch its live version.
+  // System updates follow UI display language (`language`) across all locales and ignore `ai.language`.
   const person = createPersonSettings(flow.root);
-  await person.set('ai.language', 'ja', person.get().revision);
+  await person.set('ai.language', 'ja-JP', person.get().revision);
+  install();
+  assert.equal(findGlobal().name, instructionLessonsWords.en.name, 'Changing ai.language does not change built-in display language');
+  const enLocaleJson = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/src/locales/en/automations.json'), 'utf8'));
+  assert.ok(enLocaleJson.builtin.notice.includes(instructionLessonsWords.en.name), 'builtin.notice in en should include built-in name');
+
+  let previousLatest = active.latest;
+  for (const locale of uiLocales.filter(item => item !== 'en')) {
+    await person.set('language', locale, person.get().revision);
+    install();
+    const updated = findGlobal();
+    assert.notEqual(updated.latest, previousLatest);
+    assert.equal(updated.live, updated.latest);
+    assert.equal(updated.name, instructionLessonsWords[locale].name);
+    const localeJson = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/src/locales', locale, 'automations.json'), 'utf8'));
+    assert.ok(localeJson.builtin.notice.includes(updated.name), `builtin.notice in ${locale} should include built-in name`);
+    previousLatest = updated.latest;
+  }
+  await person.set('language', 'ja', person.get().revision);
   install();
   const localized = findGlobal();
-  assert.notEqual(localized.latest, active.latest);
-  assert.equal(localized.live, localized.latest);
-  assert.equal(localized.name, '指示から再利用可能なルールを抽出');
+  assert.equal(localized.name, instructionLessonsWords.ja.name);
 
   configure(false);
   install();
@@ -132,9 +150,10 @@ console.log('2.1.330 (Claude Code)');
     assert.throws(() => bundleLifecycle(db, flow.root, enabled, { kind: 'deleted' }, human, now), /built-in automation/);
     bundleLifecycle(db, flow.root, enabled, { kind: 'disabled' }, human, now);
   }));
-  await person.set('ai.language', 'en', person.get().revision);
+  await person.set('language', 'en', person.get().revision);
   install();
   assert.notEqual(findGlobal().latest, localized.latest);
+  assert.equal(findGlobal().name, instructionLessonsWords.en.name);
   assert.equal(findGlobal().enabled, false, 'Disabled state is preserved across updates');
 
   // Re-enable, then edit as a user; subsequent reinstall does not overwrite user edits.
@@ -146,7 +165,7 @@ console.log('2.1.330 (Claude Code)');
     saveBundleAutomation(db, findGlobal(), prepareAutomationVersion(flow.root, files), human, now.toISOString());
   }));
   const custom = findGlobal();
-  await person.set('ai.language', 'ja', person.get().revision);
+  await person.set('language', 'ja', person.get().revision);
   install();
   assert.equal(findGlobal().latest, custom.latest, 'User edits are preserved');
   assert.equal(findGlobal().live, custom.live);
@@ -243,7 +262,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   assert.equal([...ruleInstruction].length, 35);
   const r1 = await runInstruction(tasks[0]!, 'msg-1', ruleInstruction, { role: 'coordinator' });
   assert.equal(r1.run.state, 'done');
-  assert.equal(r1.run.summary, 'Counted 1 rule(s).');
+  assert.equal(r1.run.summary, 'Counted 1 rule occurrence.');
   assert.equal(proposalTasks().length, 0);
   const after1 = readRules();
   assert.ok(after1.content !== null && after1.digest !== null);
@@ -255,7 +274,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   const dupInstruction = 'DUP_RULE:Write code and comments in EN!';
   const r2 = await runInstruction(tasks[1]!, 'msg-2', dupInstruction);
   assert.equal(r2.run.state, 'done');
-  assert.equal(r2.run.summary, 'Counted 1 rule(s).');
+  assert.equal(r2.run.summary, 'Counted 1 rule occurrence.');
   assert.equal(proposalTasks().length, 0);
   const after2 = readRules();
   assert.deepEqual(JSON.parse(after2.content!), [
@@ -311,7 +330,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   const created = proposalTasks();
   assert.equal(created.length, 1);
   assert.equal(created[0]!.user_requested, 1, 'Proposal task must use awaitReview: true');
-  assert.equal(r4.run.summary, `Asked in ${created[0]!.external_id}.`);
+  assert.equal(r4.run.summary, `Created proposal task ${created[0]!.external_id}.`);
   const after4 = readRules();
   assert.deepEqual(JSON.parse(after4.content!), [
     {
