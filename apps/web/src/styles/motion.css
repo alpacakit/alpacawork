@@ -162,14 +162,11 @@
   }
   @keyframes motion-spin { to { transform: rotate(1turn); } }
 
-  /* The progress line: a segment runs across again and again; going live fills it and lets it go. */
+  /* The progress line: a segment runs across again and again; a wait over fills it and lets it go. */
   --animate-progress-flow: progress-flow 1.4s var(--ease-in-out) infinite;
   --animate-progress-fill: progress-fill 520ms var(--ease-out) both;
   @keyframes progress-flow { from { translate: -100% 0; } to { translate: 250% 0; } }
   @keyframes progress-fill { from { scale: 0.4 1; } 55% { scale: 1 1; opacity: 1; } to { scale: 1 1; opacity: 0; } }
-  /* A place's line, its read over: it fades where it stands. */
-  --animate-progress-leave: progress-leave var(--motion-base) var(--ease-in) both;
-  @keyframes progress-leave { to { opacity: 0; } }
 }
 
 @media (prefers-reduced-motion: reduce) {
