@@ -50,7 +50,7 @@ alpacawork automation preview --automation "$AUTOMATION_ID" --run --event "$EVEN
 
 ## 5. テストとして 1 回実行する
 
-手順 4 で成功したプレビューの `preview.hash` を渡すと、テスト（`mode: 'trial'`）として 1 回だけ実際に実行されます。画面の「実行」と同じ動作で、タスクの作成・依頼・コメント・送信先への送信も実際に動きます。
+手順 4 で成功したプレビューの `preview.hash` を渡すと、テスト（`mode: 'trial'`）として 1 回だけ実際に実行されます。プレビュー時のイベントは `preview.hash` に紐づくため、`--event` の再指定は不要です（`--run` なしのプレビューでも実行できますが、予定の処理を確認するため手順 4 で `--run` を付けます）。画面の「実行」と同じ動作で、タスクの作成・依頼・コメント・送信先への送信も実際に動きます。
 
 ```sh
 PREVIEW_HASH=ここにpreview.hashを入れる
@@ -90,7 +90,7 @@ alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HAS
 
 ### 既存のソースを手元に取り出す
 
-取り出し先には空のフォルダ（まだファイルがないフォルダ）を指定します。すでにファイルがあると `conflict` で失敗します。
+書き出すパスが既存のファイルと重なると `conflict` で失敗するため、取り出し先には空のフォルダを指定します。
 
 ```sh
 alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-pull

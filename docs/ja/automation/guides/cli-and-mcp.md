@@ -23,7 +23,7 @@ alpacawork automation signal --automation A3 \
 | `--data` | 任意 | 渡す JSON（64 KiB まで、入れ子 8 段まで）。省略時は `null` |
 
 - 成功時は標準出力に JSON を返します（形式と実行回の追跡は [受付結果と対応する回の追跡](external-calls.md#受付結果と対応する回の追跡) にあります）。終了コード `0` でも `receipt.status` が `skipped` の場合は処理がスキップされています。
-- 重複照合と 1 分の受付上限は [受信 Webhook](incoming-webhook.md#重複防止と上限) と共有されます。`--key` を省略すると `--op-id`（省略時は自動生成 UUID）が重複判定に使われ、`event.items[].key` は `null` になります。
+- 重複照合と受付上限は全経路で共有されます（保持期間や上限は [重複防止と受付記録の保持](external-calls.md#重複防止と受付記録の保持)）。`--key` を省略すると `--op-id`（省略時は自動生成 UUID）が重複判定に使われ、`event.items[].key` は `null` になります。
 - エラー時は終了コードが `0` 以外になり、標準エラーに JSON が出ます。`error.retry` の意味は [エラー出力と error.retry](../reference/cli.md#エラー出力と-errorretry) にあります。
 - あなた・コーディネーター・同じプロジェクトのタスク AI が送信できます（自動化が作ったタスクの AI は不可）。
 
@@ -52,7 +52,11 @@ alpacawork automation run now --automation A2
 alpacawork automation run now --automation A3 --event-file ./event.json
 ```
 
-出力は `{ automation, run }` です（オプションの詳細は [CLI コマンド](../reference/cli.md#テスト実行履歴) にあります）。
+出力は受け付けた回の `{ automation, run }` です。上限などにより `run.state` が `skipped` で返ることがあり、実行が始まった回の完了は `run.number` を `alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"` へ渡して確認します。
+
+- 無効または削除済みの自動化は `conflict` になります。
+- `schedule` 以外のトリガーで `--event` も `--event-file` も省略すると入力エラー（`invalid_input`）になります。`--event-file` に渡す JSON の形式は [トリガーと event](../reference/triggers.md) にあります。
+- オプションの詳細は [CLI コマンド](../reference/cli.md#テスト実行履歴) にあります。
 
 ## MCP からの実行
 

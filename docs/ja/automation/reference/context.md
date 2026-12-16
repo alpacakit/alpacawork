@@ -36,10 +36,10 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 
 | 項目 | 型 | 省略時 | 説明 |
 | --- | --- | --- | --- |
-| `timeoutMs` | `number` | その場所の残り時間（`tasks.wait` のみ必須） | 呼び出しの制限時間（ミリ秒）。過ぎると `timeout` |
+| `timeoutMs` | `number` | その段階の残り時間（`tasks.wait` のみ必須） | 呼び出しの制限時間（正の有限数、ミリ秒）。過ぎると `timeout` |
 | `abortSignal` | `AbortSignal` | 自動化が止められたときに自動中断 | 中断すると `aborted` |
 
-- `tasks.wait`・`agent.run`・`coordinator.run` で `timeoutMs` が残り時間より長い場合や、`agent.run`・`coordinator.run` で `timeoutMs` を省略した場合は、残り時間の 5 秒前に `timeout` になります（`catch` して結果を返せます）。
+- `tasks.wait`・`agent.run`・`coordinator.run` の実際の打ち切り時間は、指定した `timeoutMs` と「その段階の残り時間から 5 秒を引いた値」の短い方です（たとえば残り 10 秒のときに `timeoutMs: 8000` を渡しても 5 秒で打ち切ります）。`timeoutMs` を省略した `agent.run`・`coordinator.run` も残り時間の 5 秒前で打ち切られ、`catch` して結果を返せます。その他の操作は `timeoutMs` と段階の残り時間の短い方です。
 - `agent.run`・`coordinator.run` で AI 実行枠の空きを待つ時間は、1 回の呼び出し全体で合計最大 60 秒です（超えると `timeout`）。`timeoutMs` 省略時は枠待ち時間を残り時間に数えず、明示時は枠待ち時間も含めて `timeoutMs` で打ち切ります。
 
 ## 操作一覧
@@ -210,7 +210,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 ### `agent.run`
 
-タスクを作らずに AI を 1 回動かし、返答まで待ちます。alpacawork に対する書く操作はすべて拒否され、`coordinator.md` やプロジェクト方針は読みません。`condition`・`run` の両方で使えます。呼び出しごとに `limits.aiCallsPerDay`（既定 20）を 1 消費するため、`perDay` を大きくするときはあわせて設定します。使い分けは [AI に仕事を任せる](../guides/ai-delegation.md) にあります。
+タスクを作らずに AI を 1 回動かし、返答まで待ちます。alpacawork に対する書く操作はすべて拒否され、`coordinator.md` やプロジェクト方針は読みません。`condition`・`run` の両方で使えます。呼び出しごとに [`config.limits`](program.md#configlimits) の `aiCallsPerDay`（既定 20）を 1 消費するため、`perDay` を大きくするときはあわせて設定します。使い分けは [AI に仕事を任せる](../guides/ai-delegation.md) にあります。
 
 | 入力項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |

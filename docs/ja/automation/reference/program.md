@@ -68,15 +68,15 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ### `config.limits`
 
-| 項目 | 型 | 既定値 | 範囲・仕様 |
-| --- | --- | --- | --- |
-| `perDay` | `number` | 必須 | 1 日の実行回数上限（整数 `1`〜`200`）。`agent.run`・`coordinator.run` を使う場合は `aiCallsPerDay` もあわせて調整する |
-| `cooldownMinutes` | `number` | `0` | 次の実行まで空ける間隔（整数 `0`〜`1440` 分） |
-| `waitForPrevious` | `boolean` | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、`coordinator.run` で依頼したタスクを含む）が `todo`・`doing`・`error`・保留の間、次の回を見合わせるか |
-| `until` | `string` | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
-| `timeoutMinutes` | `number` | `10` | `run` の実行時間上限（整数 `1`〜`60` 分） |
-| `aiCallsPerDay` | `number` | `20` | 1 日に `agent.run` と `coordinator.run` を呼べる合計回数（整数 `1`〜`200`） |
-| `tasksPerRun` | `number` | `0` | 1 回に作成・依頼できるタスク数（整数 `0`〜`5`）。新規作成して依頼しても既存タスクへ依頼しても 1 件。`coordinator.run` の分も含む |
+| 項目 | 型 | 必須 | 既定値 | 範囲・仕様 |
+| --- | --- | --- | --- | --- |
+| `perDay` | `number` | 必須 | — | 1 日の実行回数上限（整数 `1`〜`200`）。`agent.run`・`coordinator.run` を使う場合は `aiCallsPerDay` もあわせて調整する |
+| `cooldownMinutes` | `number` | 任意 | `0` | 次の実行まで空ける間隔（整数 `0`〜`1440` 分） |
+| `waitForPrevious` | `boolean` | 任意 | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、`coordinator.run` で依頼したタスクを含む）が `todo`・`doing`・`error`・保留の間、次の回を見合わせるか |
+| `until` | `string` | 任意 | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
+| `timeoutMinutes` | `number` | 任意 | `10` | `run` の実行時間上限（整数 `1`〜`60` 分） |
+| `aiCallsPerDay` | `number` | 任意 | `20` | 1 日に `agent.run` と `coordinator.run` を呼べる合計回数（整数 `1`〜`200`） |
+| `tasksPerRun` | `number` | 任意 | `0` | 1 回に作成・依頼できるタスク数（整数 `0`〜`5`）。新規作成して依頼しても既存タスクへ依頼しても 1 件。`coordinator.run` の分も含む |
 
 - `where.includeAutomated: true` を指定する場合、`tasksPerRun` は `0` のみ許可されます（無限ループ防止）。
 - 既存タスクへ `tasks.request` で依頼するだけの自動化や、`coordinator.run` でタスクを作らせる自動化でも `tasksPerRun` に `1` 以上が必要です。

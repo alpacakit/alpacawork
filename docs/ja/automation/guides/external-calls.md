@@ -29,13 +29,13 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
    - 受信 URL を知っていれば接続先から呼び出せるため、CI にはシークレットとして渡します。
    - 重複防止キー（`Idempotency-Key`・`--key`・`key`）には、出来事ごとに一意で再送時に変わらない値を指定します。
    - GitHub Actions でジョブの再実行を新しい呼び出しにしたい場合は `${{ github.run_id }}-${{ github.run_attempt }}` を使います（`github.run_id` だけだと再実行で同じ値になります）。
-5. 応答の `receipt.status` を確認し、実行結果を追跡します（[受付結果と対応する回の追跡](#受付結果と対応する回の追跡)）。
+5. 応答の受付結果を確認し、実行結果を追跡します（[受付結果と対応する回の追跡](#受付結果と対応する回の追跡)）。
 
 `limits`（1 日の上限や前の回からの間隔など）の設定により、外部呼び出しも待機またはスキップになります（[config.limits](../reference/program.md#configlimits)）。
 
 ## 受付結果と対応する回の追跡
 
-受信 Webhook（HTTP `202` / `200`）、CLI の `automation signal`、SDK の `automations.signal` / `sendHook` は、共通の形式で受付結果を返します。
+受信 Webhook（HTTP `202` / `200`）、CLI の `automation signal`、SDK の `automations.signal` は、次の共通形式で受付結果を返します。SDK の `sendHook` は `{ automationEnabled, result }` で包んで返すため、`automationEnabled` が `true` のときに `result.receipt` を読みます（無効なときは `automationEnabled: false`・`result: null` です）。
 
 ```json
 {
@@ -71,12 +71,25 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 ### CLI での履歴の確認
 
+一覧から対応する行を見つけ、その `number` を `RUN_NUMBER` に入れて詳細を読みます。
+
 ```sh
 AUTOMATION_ID=A3
 alpacawork automation run list --automation "$AUTOMATION_ID" --limit 20
-alpacawork automation run get --automation "$AUTOMATION_ID" --number 1
+RUN_NUMBER=一覧で見つけた行のnumberを入れる
+alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
 ```
 
 - `runs[]` や `run` の `state` と `finishedAt` で進行状況を確認します。終了すると `finishedAt` に時刻が入ります。`state` の値と意味は [実行の状態（AutomationRunState）](../sdk/reference.md#実行の状態automationrunstate) にあります。
 - `run` の要約は `summary`、詳細な報告は `run get` の `run.report`、失敗の詳細は `error`・`reasonKind`・`reason` に入ります。
 - オプションと出力の詳細は [CLI コマンド](../reference/cli.md#テスト実行履歴)、Node.js からの取得は [SDK のはじめ方（例 2）](../sdk/README.md#例-2-自動化を呼び出して結果を読む) にあります。
+
+## 重複防止と受付記録の保持
+
+受信 Webhook・CLI（`automation signal`）・MCP・SDK（`automations.signal` / `sendHook`）で共通のルールです。
+
+- 受付記録の保持期間: 対応する実行回の終了から 7 日を過ぎた受付記録は自動で削除されます。サーバーをバックアップから復元したときも受付記録は引き継がれません。
+- 同じキーでの再送: 同じ自動化の受付記録に同じキーと同じ JSON があると、受信 Webhook・CLI・MCP・SDK をまたいでも前の受付結果が `duplicate: true` で返り、二重に実行されません。同じキーに異なる JSON を送ると競合エラー（`idempotency_conflict` / SDK は `conflict`）になります。
+- JSON の同一判定: 解析した JSON の値で照合します。文字列外の空白やオブジェクトのキー順は区別せず、配列の要素順や文字列内の空白は区別します。
+- 受付レート上限: すべての経路で共有され、自動化ごとに 1 分 12 件、サーバー全体で 1 分 60 件までです（再送も含みます）。
+- 受付記録の容量上限: 自動化ごとに 2,048 件、サーバー全体で 32,768 件までです。達すると新しい呼び出しは受け付けられません（HTTP `409` `busy` / CLI・MCP は `busy` / SDK は `temporary`）。

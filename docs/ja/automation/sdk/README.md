@@ -16,7 +16,7 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 ## 接続の入口と権限
 
-入口は 2 つあります。実行結果の読み取りやタスク操作も行うなら `AlpacaworkClient`、発行済みの受信 URL へ送るだけなら `sendHook` を選びます。
+入口は 2 つあります。呼んだ後に結果まで読む場合やタスク操作も行う場合は `AlpacaworkClient`、発行済みの受信 URL へ送るだけなら `sendHook` を選びます。
 
 | 入口 | 使う場面 | 必要な情報 | できること |
 | --- | --- | --- | --- |
@@ -98,8 +98,8 @@ import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
 const aw = new AlpacaworkClient({ server: 'http://127.0.0.1:5499' });
 const automationId = process.env.AUTOMATION_ID ?? 'A3';
 
-// 1. 自動化を呼び出す（同じ出来事を再送するときも同じ key を使う）
-const key = 'build-42';
+// 1. 自動化を呼び出す（新しい出来事ごとに key を変える。同じ出来事の再送は同じ key を使う）
+const key = process.env.DELIVERY_KEY ?? 'build-42';
 const sent = await aw.automations.signal({
   automationId,
   key,
@@ -114,6 +114,7 @@ if (sent.receipt.status === 'skipped') {
 // 2. 対応する回を探す（最大 5 ページまで新しい順にたどる）
 let runNumber: number | null = null;
 let cursor: string | undefined;
+let reachedPageLimit = false;
 
 for (let page = 0; page < 5 && runNumber === null; page++) {
   const { runs, nextCursor } = await aw.automations.runs.list({
@@ -135,16 +136,22 @@ for (let page = 0; page < 5 && runNumber === null; page++) {
     }
   }
 
-  if (nextCursor === null) break;
+  if (runNumber !== null || nextCursor === null) break;
   cursor = nextCursor;
+  if (page === 4) reachedPageLimit = true;
 }
 
 if (runNumber === null) {
-  console.error('履歴に対応する回が見つかりませんでした（スキップまとめや 20 件超過の可能性）');
+  console.error(
+    reachedPageLimit
+      ? '最新 5 ページの範囲に対応する回が見つかりませんでした（ページ上限に達しました）'
+      : '履歴に対応する回が見つかりませんでした（スキップまとめや 20 件超過の可能性）',
+  );
   process.exit(1);
 }
 
-// 3. 終了するまで待ち、結果を読む
+// 3. 終了するまで待ち、結果を読む（待機中のまま長引いたときに備えて待ち期限を設ける）
+const waitDeadline = Date.now() + 10 * 60_000;
 for (;;) {
   const { run } = await aw.automations.runs.get({ automationId, runNumber });
   if (run.finishedAt !== null) {
@@ -153,6 +160,10 @@ for (;;) {
       reasonKind: run.reasonKind, reason: run.reason, error: run.error,
     });
     break;
+  }
+  if (Date.now() >= waitDeadline) {
+    console.error(`回 #${runNumber} が 10 分以内に終わりませんでした（現在の状態: ${run.state}）`);
+    process.exit(1);
   }
   await new Promise(resolve => setTimeout(resolve, 2000));
 }

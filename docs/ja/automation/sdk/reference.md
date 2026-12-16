@@ -94,6 +94,9 @@
 
 有効な `signal` 自動化へ呼び出しを送信します。`alpacawork automation signal` と同じ操作です。
 
+- 対象の自動化が無効・削除済み、または稼働中の版のトリガーが `signal` でない場合は `conflict` を投げます。
+- 受付記録に残っている同じ `key` に異なる `data` を渡した場合も `conflict` を投げます（重複照合と保持期間のルールは [重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持) にあります）。
+
 #### 入力（`AutomationSignalInput`）
 
 | 項目 | 型 | 必須 | 説明 |
@@ -117,10 +120,11 @@
 
 | メソッド | 入力 | 戻り値 |
 | --- | --- | --- |
-| `automations.runs.list` | `{ automationId?, taskId?, projectId?, limit?, cursor? }`（すべて任意、`limit` は 1〜200・既定 50） | `{ runs: AutomationRunSummary[]; nextCursor: string \| null }` |
+| `automations.runs.list` | `{ automationId?: string; taskId?: string; projectId?: string; limit?: number; cursor?: string }`（すべて任意。`limit` は整数 1〜200・既定 50） | `{ runs: AutomationRunSummary[]; nextCursor: string \| null }` |
 | `automations.runs.get` | `{ automationId: string; runNumber: number }` | `{ run: AutomationRun; event: AutomationEvent \| null }` |
 
-`runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
+- `runs.list` は新しい順（`at` 降順、同じ時刻は `number` 降順）で返します。次ページを読むときは前の戻り値の `nextCursor` を `cursor` に渡します（不正な `cursor` は `invalid`）。
+- `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
 
@@ -137,7 +141,7 @@
 | `at`・`lastAt` | `string` | 受付または最初の発生時刻と、最新のまとめ時刻（ISO 8601、UTC） |
 | `startedAt`・`phaseStartedAt`・`runStartedAt`・`finishedAt` | `string \| null` | 実行開始時刻・現在段階の開始時刻・`run` 開始時刻・終了時刻（未開始・未終了なら `null`） |
 | `count` | `number` | まとまった回数（通常 `1`、同じ理由のスキップなどがまとまると増える） |
-| `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` の理由の種類と説明 |
+| `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped`・`failed` および停止処理中（`state: 'running'`・`phase: 'stopping'`）の理由の種類と説明 |
 | `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
 | `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と通知フラグ |
 | `error` | `AutomationRunError \| null` | `failed` 時の詳細（`code`・`message`・`file`・`line`） |
@@ -151,8 +155,25 @@
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `report` | `string \| null` | `done` のときに `run` が返した詳細な報告 |
-| `operations` | `AutomationRunOperation[]` | 各操作の記録（`ordinal`・`name`・`outcome` [`'running' \| 'done' \| 'failed'`]・`code`・`target`・`input`・`result`・`replaced`・`at`・`durationMs`・`taskState`・`usage` [`{ model, costUsd, inputTokens, outputTokens } \| null`]） |
+| `operations` | `AutomationRunOperation[]` | 各操作の記録（下表） |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
+
+#### `AutomationRunOperation`（`operations` の各要素）
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `ordinal` | `number` | この回の中での操作の通し番号 |
+| `name` | `string` | 操作名（例 `'tasks.createAndRequest'`・`'agent.run'`） |
+| `outcome` | `'running' \| 'done' \| 'failed'` | 操作の結果 |
+| `code` | `AutomationOperationCode \| null` | 失敗時のエラーコード（`AlpacaworkError` の 9 種類に加えて `'ai_unavailable'`・`'destination_missing'`）。失敗以外は `null` |
+| `target` | [`Json`](../reference/program.md#json) \| `null` | 操作対象の要約（タスク ID や送信先名など）。対象がない・未記録のときは `null` |
+| `input` | [`Json`](../reference/program.md#json) | 操作に渡した入力の要約（入力なし・未記録のときは `null`） |
+| `result` | [`Json`](../reference/program.md#json) \| `null` | 操作の戻り値の要約（実行中・失敗・未記録のときは `null`） |
+| `replaced` | `boolean` | プレビューで実操作の代わりに仮の結果を返したか（`runs.get` では通常 `false`） |
+| `at` | `string` | 操作の開始時刻（ISO 8601、UTC） |
+| `durationMs` | `number \| null` | 所要時間（ミリ秒）。実行中または未記録のときは `null` |
+| `taskState` | `TaskState \| null` | タスクの書く操作が対象にしたタスクの現在の状態（`TaskBaseState` に `'held'` を含む）。タスクの書く操作以外や削除済みのときは `null` |
+| `usage` | `{ model: string \| null; costUsd: number \| null; inputTokens: number \| null; outputTokens: number \| null } \| null` | AI 呼び出し（`agent.run`・`coordinator.run`）の使用量。AI 呼び出し以外は `null`、各項目も未取得のときは `null` |
 
 #### 実行の状態（`AutomationRunState`）
 
@@ -268,7 +289,8 @@ OP_ID=ここにerror.opIdを入れる
 alpacawork --server "$SERVER" operation get --op-id "$OP_ID"
 ```
 
-- `automations.signal`・`sendHook`（`key` または `opId` を使う）: 受付記録の保持期間（対応する回の終了から 7 日以内、リストア前）に同じ `key` と同じ `data` で送り直すと前の受付結果が返ります（`duplicate: true`）。`automations.signal` で `key` を省略した場合は同じ `opId` と同じ `data` が使われます。保持期間後やリストア後は先に `automations.runs.list` で確認します。
+- `automations.signal`: `key` を指定した場合は同じ `key` と同じ `data`、`key` を省略した場合は同じ `opId` と同じ `data` で送り直します（受付記録の保持期間や照合条件は [重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持) にあります）。保持期間後やリストア後は先に `automations.runs.list` で確認します。
+- `sendHook`: `opId` は使わないため、同じ `url`・`key`・`data` で送り直します（失敗時の `unknown_result` の扱いは [`sendHook(input, options?)`](#sendhookinput-options) にあります）。
 - `automations.runs.stop`: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。
 
 ## 実行環境による権限の違い

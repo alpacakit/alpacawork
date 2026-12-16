@@ -17,7 +17,7 @@
 | `automation types` | `--dir <path>`（必須） | 人・コーディネーター・AI | `{ directory, files }` | 型定義（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と `examples/` を書き出す |
 | `automation new` | `--name <name>`・`--dir <path>`（必須）・`--under <projectId>` | 人・コーディネーター | `{ automation, saved }` | 新しい自動化を下書きとして保存する（`--under` 省略時は全プロジェクト向け） |
 | `automation save` | `--automation <id>`・`--expected-hash <hash>`・`--dir <path>`（必須） | 人・コーディネーター | `{ automation, saved }` | 新しい版を保存する |
-| `automation pull` | `--automation <id>`・`--dir <path>`（必須）・`--version <digest>` | 人・コーディネーター・AI | `{ digest, directory, files }` | 指定した版（省略時は最新版）のソースと型定義を空フォルダへ書き出す |
+| `automation pull` | `--automation <id>`・`--dir <path>`（必須）・`--version <digest>` | 人・コーディネーター・AI | `{ digest, directory, files }` | 指定した版（省略時は最新版）のソースと型定義を書き出す（書き出すパスが既存ファイルと重なると `conflict`） |
 | `automation get` | `--automation <id>` | 人・コーディネーター・AI | `{ automation }` | 自動化の最新版・稼働版・AI レビュー状態・`hash` を取得する |
 | `automation list` | `--under <projectId>` | 人・コーディネーター・AI | `{ automations }` | 自動化の一覧を取得する |
 | `automation versions` | `--automation <id>` | 人・コーディネーター・AI | `{ versions }` | 保存済みの版一覧を取得する |
@@ -34,9 +34,9 @@
 | コマンド | 主なオプション | 実行できる主体 | 成功時の主な JSON | 説明 |
 | --- | --- | --- | --- | --- |
 | `automation preview` | `--automation <id>`・`--under <projectId>`・`--dir <path>`・`--files <json>`・`--run`・`--event <ref>`・`--event-file <path>` | 人・コーディネーター・AI | `{ events, preview }` | 候補イベントの一覧取得（`preview: null`）、または `condition`（`--run` 指定時は `run` も）をプレビューする |
-| `automation try` | `--automation <id>`・`--preview-hash <hash>`・`--event <ref>`・`--event-file <path>` | 人 | `{ automation, run }` | 確認済みのプレビューを使ってテストとして 1 回実行する |
+| `automation try` | `--automation <id>`・`--preview-hash <hash>`・`--event <ref>`・`--event-file <path>` | 人 | `{ automation, run }` | 確認済みのプレビューを使ってテストとして 1 回実行する（`--event`・`--event-file` は省略可。省略時はプレビュー時のイベントを使い、指定時は一致しないと `conflict`。「`--run` なし」で `condition` を通したプレビューの `hash` も可） |
 | `automation run now` | `--automation <id>`・`--event <ref>`・`--event-file <path>` | 人 | `{ automation, run }` | 有効な自動化を上限の範囲内で今すぐ 1 回実行する |
-| `automation run list` | `--automation <id>`・`--task <taskId>`・`--under <projectId>`・`--limit <1..200>`・`--cursor <token>`・`--before <number>` | 人・コーディネーター・AI | `{ runs, nextCursor }` | 実行履歴を新しい順に取得する（既定 `limit` 50） |
+| `automation run list` | `--automation <id>`・`--task <taskId>`・`--under <projectId>`・`--limit <1..200>`・`--cursor <token>`・`--before <number>` | 人・コーディネーター・AI | `{ runs, nextCursor }` | 実行履歴を新しい順に取得する（既定 `limit` 50。`--before` は `--automation` が必須で `--cursor` と併用不可） |
 | `automation run get` | `--automation <id>`・`--number <n>` | 人・コーディネーター・AI | `{ run, event }` | 1 回分の実行詳細とイベントを取得する |
 | `automation run stop` | `--automation <id>`・`--number <n>`・`--expected-run-version <v>` | 人・コーディネーター | `{ automation, run }` | 待機中または実行中の回を中止する |
 | `automation signal` | `--automation <id>`・`--key <1..512文字>`・`--data <json>` | 人・コーディネーター・AI | `{ automation, receipt, duplicate }` | 有効な `signal` 自動化を呼び出す（自動化が作ったタスクの AI は不可） |
@@ -46,7 +46,7 @@
 
 | コマンド | 主なオプション | 実行できる主体 | 成功時の主な JSON | 説明 |
 | --- | --- | --- | --- | --- |
-| `automation destination set` | `--under <projectId>`・`--name <name>`・`--url <https>`・`--header <name: value>`・`--signing-key <whsec_...>`・`--source-request <id>` | 人（`--source-request` は画面のコーディネーター） | `{ destinations }` | プロジェクトの送信先を登録・更新する |
+| `automation destination set` | `--under <projectId>`・`--name <name>`・`--url <https>`・`--header <name: value>`・`--signing-key <whsec_...>`・`--source-request <id>` | 人（`--source-request` は画面のコーディネーター） | `{ destinations }` | プロジェクトの送信先を登録・更新する（`--url` と `--source-request` はどちらか一方のみ必須） |
 | `automation destination list` | `--under <projectId>` | 人・コーディネーター・AI | `{ destinations }` | 登録済みの送信先一覧（公開ホストのみ）を取得する |
 | `automation hook new` | `--automation <id>`・`--expected-hash <hash>` | 人・コーディネーター | `{ automation }` | `signal` 自動化の受信 URL を作成する |
 | `automation hook get` | `--automation <id>` | 人 | `{ url }` | 受信 URL を取得する |

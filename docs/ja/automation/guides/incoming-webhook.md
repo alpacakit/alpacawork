@@ -32,14 +32,19 @@ code=$(curl -sS --max-time 30 -o "$reply" -w '%{http_code}' \
   -H 'Content-Type: application/json' -H "Idempotency-Key: $DELIVERY_ID" \
   --data-binary "$data" "$ALPACAWORK_WEBHOOK_URL")
 case "$code" in
-  200|202) jq -e '.receipt.status | . == "accepted" or . == "coalesced"' "$reply" >/dev/null && exit 0 ;;
+  200|202)
+    if jq -e '.receipt.status | . == "accepted" or . == "coalesced"' "$reply" >/dev/null; then
+      cat "$reply"
+      exit 0
+    fi
+    ;;
 esac
 printf 'Webhook HTTP %s\n' "$code" >&2
 cat "$reply" >&2
 exit 1
 ```
 
-`curl --fail-with-body` だけでは、`204`（自動化が無効）や `receipt.status: "skipped"` の `200`・`202` でも終了コード `0` になるため、この例のようにステータスコードと `receipt.status` の両方を確認します。応答の形式と対応する実行回の探し方は [受付結果と対応する回の追跡](external-calls.md#受付結果と対応する回の追跡) にあります。
+`curl --fail-with-body` だけでは、`204`（自動化が無効）や `receipt.status: "skipped"` の `200`・`202` でも終了コード `0` になるため、この例のようにステータスコードと `receipt.status` の両方を確認します。成功時は受付結果の JSON（`receipt.id` を含む）が標準出力に出るため、そのまま回の照合に使えます（応答の形式と対応する実行回の探し方は [受付結果と対応する回の追跡](external-calls.md#受付結果と対応する回の追跡) にあります）。
 
 ## リクエスト仕様
 
@@ -47,13 +52,13 @@ exit 1
 - 送信された生本文と、解析後に JSON にしたときのサイズは、それぞれ 64 KiB（65,536 バイト）までです。オブジェクト・配列の入れ子は最上位を 1 として 8 段までです。
 - 受信 URL のトークンで識別するため、API キーや署名ヘッダーは不要です。Standard Webhooks や送信元サービスの署名は検証しません。
 
-## 重複防止と上限
+## 重複防止ヘッダーと上限
+
+受付記録の保持期間・JSON の同一判定・レート上限と容量上限は全経路で共通です（[重複防止と受付記録の保持](external-calls.md#重複防止と受付記録の保持)）。受信 Webhook では次のヘッダーとステータスで扱います。
 
 - 重複防止ヘッダー: `Idempotency-Key` を優先し、なければ `webhook-id` を使います。前後の空白を除いて 1〜512 文字の値を 1 つ渡します。両方省略すると受信ごとに新しいキーが付き、`event.items[].key` は `null` になります。
-- 受付記録の照合と保持: 対応する回の終了から 7 日を過ぎた受付記録は自動で削除されます。同じ自動化の受付記録に同じキーと同じ JSON が見つかると、CLI・受信 URL・MCP をまたいでも前の受付結果が返ります（受信 URL は `200`、`duplicate: true`）。
-- JSON の同一判定: 解析した JSON の値で照合します。文字列外の空白やオブジェクトのキー順は区別せず、配列の要素順や文字列内の空白は区別します。同じキーに異なる JSON を送ると `409`（`idempotency_conflict`）になります。
-- 受付レート上限: 受信 URL と `automation signal` で共有され、自動化ごとに 1 分 12 件、サーバー全体で 1 分 60 件までです（再送も含みます）。
-- 受付記録の容量上限: 自動化ごとに 2,048 件、サーバー全体で 32,768 件までです。達すると新しい呼び出しは `409`（`busy`）になります。
+- 重複一致の応答: 前の受付結果が HTTP `200`（`duplicate: true`）で返ります。同じキーに異なる JSON を送ると `409`（`idempotency_conflict`）になります。
+- 上限超過の応答: 1 分の受付上限に達すると `429`（`Retry-After: 60`）、受付記録の容量上限に達すると `409`（`busy`）になります。
 
 ## HTTP ステータスコード
 
@@ -71,7 +76,7 @@ exit 1
 | `429` | 1 分の受付上限に達した（`Retry-After: 60`、空の本文） | 60 秒待ってから同じキーと同じ本文で再送する |
 | `503` | メンテナンス中や一時障害 | 時間をおいて同じキーと同じ本文で再送する |
 
-応答が返らず受付を確認できない場合は、時間をおいて同じ受信 URL に同じ `Idempotency-Key` と同じ JSON を再送します。受付記録が残っていれば `200`・`duplicate: true` が返り、二重に実行されません（キー未指定や 7 日経過後は重複を防げません）。
+応答が返らず受付を確認できない場合は、時間をおいて同じ受信 URL に同じ `Idempotency-Key` と同じ JSON を再送します。保持条件と重複判定の詳細は [重複防止と受付記録の保持](external-calls.md#重複防止と受付記録の保持) にあります。
 
 同じキーで異なる本文を送ったときの `409` の本文例です（`error.retry` の意味は [CLI コマンド](../reference/cli.md#エラー出力と-errorretry) にあります）。
 
