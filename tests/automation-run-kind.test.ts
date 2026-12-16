@@ -279,6 +279,7 @@ test('control migration preserves existing Runs and relations, restores indexes 
     const { automation: _missingAutomation, ...noAutomation } = validAutomation;
     const { kind: _missingKind, ...noKindAutomation } = validAutomation.automation;
     const { deadlineAt: _missingDeadline, ...noDeadlineAutomation } = validAutomation.automation;
+    const { operationId: _missingOperation, ...noOperationAutomation } = validAutomation.automation;
     const invalidVariants = [
       { ...validAutomation, id: 'R4', task: 'T3' },
       { ...validAutomation, id: 'R5', requestId: 'req-task-1' },
@@ -293,6 +294,11 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, id: 'R14', automation: noKindAutomation },
       { ...validAutomation, id: 'R15', automation: noDeadlineAutomation },
       { ...validAutomation, id: 'R16', automation: { ...validAutomation.automation, deadlineAt: '' } },
+      { ...validAutomation, automation: { ...validAutomation.automation, kind: null } },
+      { ...validAutomation, automation: { ...validAutomation.automation, kind: 1 } },
+      { ...validAutomation, automation: { ...validAutomation.automation, deadlineAt: 1 } },
+      { ...validAutomation, automation: { ...validAutomation.automation, operationId: 1 } },
+      { ...validAutomation, automation: noOperationAutomation },
       // Neither runNumber nor previewId (both with automationId null and non-null).
       { ...validAutomation, id: 'R23', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: null } },
       { ...validAutomation, id: 'R24', automation: { ...validAutomation.automation, automationId: 'A1', runNumber: null, previewId: null } },
@@ -320,8 +326,8 @@ test('control migration preserves existing Runs and relations, restores indexes 
     ];
     for (const [index, bad] of invalidVariants.entries()) {
       assert.throws(
-        () => verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (?, ?, ?)').run(40 + index, JSON.stringify(bad), 'bad'),
-        /CHECK constraint failed|run (request|resume|conversation) witness mismatch/,
+        () => verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (?, ?, ?)').run(40 + index, JSON.stringify({ ...bad, id: `R${40 + index}` }), 'bad'),
+        /CHECK constraint failed|run (request|resume) witness mismatch/,
         `invalid variant #${index} must be rejected by DB constraints/triggers`,
       );
     }
@@ -351,6 +357,13 @@ test('control migration preserves existing Runs and relations, restores indexes 
       () => verify.prepare("UPDATE runs SET record = json_set(record, '$.created_at', '2026-12-14T00:00:00.000Z') WHERE id = 3").run(),
       /run ownership is immutable/,
     );
+
+    for (const [path, value] of [['$.automation.awaitReview', 1], ['$.automation.triggerTaskId', 'T3']] as const) {
+      assert.throws(
+        () => verify.prepare('UPDATE runs SET record=json_set(record, ?, ?) WHERE id=3').run(path, value),
+        /run ownership is immutable/,
+      );
+    }
 
     // Contract schema accepts saved run, saved preview, and unsaved preview, and rejects forbidden combinations.
     assert.equal(automationRunRecordSchema.safeParse(validAutomation).success, true);
@@ -639,56 +652,59 @@ test('a CLI call from an automation Run conversation with the Run mark stripped 
   }, 'fake automation agent exits after gate release');
 });
 
-test('migrateDatabase verifies PRAGMA foreign_keys=OFF took effect and reports truthfully if post-migration FK check fails', () => {
-  const migrations = packagedMigrationFiles('control');
-  const baseline = migrations[0]!;
-  const seedBaseline = (db: DatabaseSync) => {
-    db.exec('PRAGMA foreign_keys = ON');
-    db.exec(standardMigrationHistorySQL('control'));
-    for (const statement of baseline.sql) db.exec(statement);
-    db.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (1, ?, ?, ?)')
-      .run(baseline.hash, baseline.folderMillis, baseline.name);
-  };
-
-  // 1. Inside an active transaction, SQLite silently ignores PRAGMA foreign_keys=OFF; migrateDatabase must abort before migrating.
-  const locked = new DatabaseSync(':memory:');
+test('migration rolls back schema, data, reader marker and history if its foreign key check fails', t => {
+  const root = tempRoot(t, 'aw-atomic-migration-');
+  const filename = join(root, 'control.sqlite');
+  const baseline = packagedMigrationFiles('control')[0]!;
+  const snapshot = (db: DatabaseSync) => ({
+    schema: db.prepare('SELECT name, sql FROM sqlite_schema ORDER BY name').all(),
+    operations: db.prepare('SELECT * FROM automation_operations').all(),
+    placements: db.prepare('SELECT * FROM placements').all(),
+    history: db.prepare('SELECT * FROM __drizzle_migrations ORDER BY id').all(),
+    version: db.prepare('PRAGMA user_version').get(),
+  });
+  const db = new DatabaseSync(filename);
+  let before: ReturnType<typeof snapshot>;
   try {
-    seedBaseline(locked);
-    locked.exec('BEGIN');
+    for (const statement of baseline.sql) db.exec(statement);
+    db.exec(standardMigrationHistorySQL('control'));
+    db.prepare('INSERT INTO __drizzle_migrations(hash, created_at, name) VALUES (?, ?, ?)')
+      .run(baseline.hash, baseline.folderMillis, baseline.name);
+    db.exec(`
+      INSERT INTO agents(id, created_at) VALUES ('agent', '2026-12-15T00:00:00.000Z');
+      INSERT INTO automation_operations(id,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES ('old-op',1,'ai.ask','2026-12-15T00:00:00.000Z','2026-12-15','2026-12-15','done');
+      CREATE TRIGGER break_fk_during_migration AFTER UPDATE OF name ON automation_operations
+      BEGIN
+        INSERT INTO placements(id, task_id, agent_id, profile_key, responsible, started_at, revision)
+          VALUES ('seat', 'T999', 'agent', 'codex', 1, '2026-12-15T00:00:00.000Z', 1);
+        UPDATE automation_operations SET ordinal=2 WHERE id=NEW.id;
+      END;
+    `);
+    before = snapshot(db);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    db.exec('BEGIN');
+    try {
+      assert.throws(() => migrateDatabase(drizzle({ client: db }), 'control'), /active transaction/);
+      assert.equal(db.isTransaction, true);
+    } finally {
+      db.exec('ROLLBACK');
+    }
     assert.throws(
-      () => migrateDatabase(drizzle({ client: locked }), 'control'),
-      (error: unknown) => {
-        const problem = error as { message?: string; reason?: { kind?: string } };
-        return problem.reason?.kind === 'database_migration_failed_existing_database_preserved'
-          && Boolean(problem.message?.includes('Could not disable foreign keys before migration'));
-      },
+      () => migrateDatabase(drizzle({ client: db }), 'control'),
+      { message: /foreign key check.*existing database is preserved/, reason: { kind: 'database_migration_failed_existing_database_preserved' } },
     );
-    assert.equal(Number(locked.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n), 1, 'no migration ran');
-    locked.exec('ROLLBACK');
+    assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1);
   } finally {
-    locked.close();
+    db.close();
   }
 
-  // 2. If a pre-existing FK violation surfaces after migration commits, error must NOT claim existing database is preserved.
-  const broken = new DatabaseSync(':memory:');
+  const reopened = new DatabaseSync(filename, { readOnly: true });
   try {
-    seedBaseline(broken);
-    broken.exec('PRAGMA foreign_keys = OFF');
-    broken.prepare("INSERT INTO agents(id, created_at) VALUES ('A-orphan', '2026-12-15T00:00:00.000Z')").run();
-    broken.prepare(`INSERT INTO placements(id, task_id, agent_id, profile_key, responsible, started_at, revision)
-      VALUES ('P-broken', 'T999', 'A-orphan', 'codex', 1, '2026-12-15T00:00:00.000Z', 1)`).run();
-    broken.exec('PRAGMA foreign_keys = ON');
-    assert.throws(
-      () => migrateDatabase(drizzle({ client: broken }), 'control'),
-      (error: unknown) => {
-        const problem = error as { message?: string; reason?: { kind?: string } };
-        return Boolean(problem.message?.includes('database was modified'))
-          && !problem.message?.includes('existing database is preserved')
-          && problem.reason?.kind !== 'database_migration_failed_existing_database_preserved';
-      },
-    );
+    assert.deepEqual(snapshot(reopened), before);
+    assert.deepEqual(reopened.prepare('PRAGMA foreign_key_check').all(), []);
   } finally {
-    broken.close();
+    reopened.close();
   }
 });
 

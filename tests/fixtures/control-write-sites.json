@@ -407,7 +407,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "DELETE FROM automation_task_inputs WHERE saved_at<? RETURNING task_id",
+    "sql": "UPDATE automation_task_inputs SET data = NULL WHERE saved_at<? AND data IS NOT NULL RETURNING task_id",
     "table": "automation_task_inputs",
     "line": 388,
     "status": "touch"
@@ -442,7 +442,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "DELETE FROM automation_task_inputs WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING task_id",
+    "sql": "UPDATE automation_task_inputs SET data = NULL WHERE rowid IN (SELECT value FROM json_each(?)) AND data IS NOT NULL RETURNING task_id",
     "table": "automation_task_inputs",
     "line": 422,
     "status": "storage-cap"

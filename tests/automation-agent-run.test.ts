@@ -485,7 +485,7 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     const indexes = migrated.prepare(
       `SELECT name, sql FROM sqlite_master WHERE type='index' AND name IN (
         'automation_ai_cost',
-        'automation_ai_local_day',
+        'automation_operations_local_day',
         'automation_task_origin',
         'task_log_automation_run',
         'requests_automation_run',
@@ -495,9 +495,11 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     assert.equal(indexes.length, 6);
     assert.deepEqual(migrated.prepare('PRAGMA integrity_check').all().map(r => r.integrity_check), ['ok']);
     assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(), []);
-    for (const idx of indexes.filter(row => row.name === 'automation_ai_cost' || row.name === 'automation_ai_local_day')) {
-      assert.match(idx.sql, /"?name"? IN \('agent\.run',\s*'coordinator\.run'\)/);
-    }
+    assert.match(indexes.find(row => row.name === 'automation_ai_cost')!.sql, /"?name"? IN \('agent\.run',\s*'coordinator\.run'\)/);
+    assert.match(
+      indexes.find(row => row.name === 'automation_operations_local_day')!.sql,
+      /\bWHERE\s+"?preview_id"?\s+IS\s+NULL\s+AND\s+"?trial"?\s*=\s*0\s*$/i,
+    );
     for (const idx of indexes.filter(row => row.name === 'requests_automation_run' || row.name === 'requests_automation_actor_run')) {
       assert.match(idx.sql, /"task_id",\s*"submitted_at"/);
     }
