@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { Tip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
 import { RowTokenSpeed, RunFigures, TimeRoom } from "./token-speed";
+import { MadeByMark } from "./MadeByMark";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
@@ -291,10 +292,9 @@ export function RowEnd({ task, progress, id, timeApart, stacked }: {
     {progress && <RowChildren progress={progress} word={stopped} stacked={stacked} />}
     <WaitedNote waited={waited} />
     <StatusNotes task={task} className={stacked ? "shrink" : undefined} />
-    {stacked && <>
-      <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>
-      <ReportTime task={task} />
-    </>}
+    {stacked && <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>}
+    <MadeByMark task={task} />
+    {stacked && <ReportTime task={task} />}
     <RunningRuns task={task} stacked={stacked} />
     {!timeApart && <TimeSlot task={task}><StatusTime task={task} /></TimeSlot>}
   </>;

@@ -107,6 +107,8 @@
   --sent-back: oklch(49.5% 0.155 52);
   --changed: oklch(50% 0.2 290);
   --new: var(--changed);
+  /* Tasks created by an automation: a cool teal distinct from working blue, done green, turn orange and unread violet. */
+  --auto: oklch(44% 0.095 195);
   --option-param: oklch(48% 0.19 265);
   --warn: var(--error);
   /* Who a History row was between (ReportFeed's PartyTag): you and the Coordinator by hues no state colour takes; a member
@@ -191,6 +193,8 @@
   /* How strongly a row's badge (below, @theme) lays its ground: dark, where a thin tint all but vanishes, a step more. */
   --badge-strength: 6%;
   --turn-badge-strength: 8%;
+  --auto-badge-strength: 11%;
+  --auto-badge-line-strength: 26%;
   --verdict-wash-strength: 8%;
   --verdict-wash-hover-strength: 12%;
   --verdict-line-strength: 35%;
@@ -215,6 +219,8 @@
   --mention: color-mix(in oklch, var(--changed) 9%, var(--bg));
   --badge-strength: 9%;
   --turn-badge-strength: 14%;
+  --auto-badge-strength: 14%;
+  --auto-badge-line-strength: 30%;
   --verdict-wash-strength: 14%;
   --verdict-wash-hover-strength: 20%;
   --verdict-line-strength: 45%;
@@ -231,6 +237,7 @@
   --sent-back: oklch(78% 0.13 70);
   --changed: oklch(74% 0.12 290);
   --new: var(--changed);
+  --auto: oklch(76% 0.095 192);
   --option-param: oklch(78% 0.12 265);
   --warn: var(--error);
   --party-you: oklch(80% 0.08 195);
@@ -313,6 +320,11 @@
   --color-todo: var(--todo);
   --color-new: var(--new);
   --color-changed: var(--changed);
+  --color-auto: var(--auto);
+  --color-auto-badge: color-mix(in oklab, var(--auto) var(--auto-badge-strength), transparent);
+  --color-auto-badge-line: color-mix(in oklab, var(--auto) var(--auto-badge-line-strength), transparent);
+  --color-trial-badge: color-mix(in oklab, var(--new) var(--auto-badge-strength), transparent);
+  --color-trial-badge-line: color-mix(in oklab, var(--new) var(--auto-badge-line-strength), transparent);
   /* Editable selection references in launch options; system references stay soft. */
   --color-option-param: var(--option-param);
   --color-warn: var(--warn);

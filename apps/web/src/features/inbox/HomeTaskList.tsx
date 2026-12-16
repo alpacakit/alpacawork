@@ -15,7 +15,6 @@ import type { TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
-import { MadeByMark } from "@/features/tree/MadeByMark";
 import { ROW_CONTROLS } from "@/features/tree/row-press";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { ReportTime, RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
@@ -412,7 +411,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
     <TaskLine
       task={task}
       over={<SentArc task={task} say={!stacked} />}
-      marks={<><RowProjectTile project={task.projectId} /><MadeByMark task={task} /></>}
+      marks={<RowProjectTile project={task.projectId} />}
       end={<RowEnd id={endId} task={task} progress={progress} stacked={stacked} timeApart={timeApart} />}
       stacked={stacked ? {
         unread,

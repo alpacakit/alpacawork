@@ -318,3 +318,37 @@ test("at the limit the brief says only why your turn came; a question is its lin
   expect(asks.textContent).toBe(`${i18n.t("ui:turn.question")}${question}`);
   expect(asked.querySelector("[data-turn-reason]")).toBeNull();
 });
+
+test("automation-created rows show a play-marked badge in the row's trailing metadata on wide and stacked widths, and clicking it opens the task", () => {
+  const createdBy = (automationId: string, name: string, trial?: true) => logEntry({
+    kind: "created",
+    actor: { kind: "automation", automationId, revision: 1, runNumber: 1 },
+    origin: { automationId, revision: 1, runNumber: 1, name, ...(trial ? { trial } : {}) },
+  });
+  const auto = taskFixture({ id: "T2", title: "Automated check", state: "waiting", ball: review("L2", at),
+    log: [createdBy("A12", "Daily check"), reported] });
+  const trial = taskFixture({ id: "T3", title: "Trial run", state: "waiting", ball: review("L3", at),
+    log: [createdBy("A18", "Draft notes", true), reported] });
+  const manual = taskFixture({ id: "T4", title: "Manual task", state: "waiting", ball: review("L4", at),
+    log: [logEntry({ kind: "created" }), reported] });
+  const screenful = screenData(tree({
+    tasks: [auto, trial, manual],
+    home: homeFixture([{ taskId: "T2", section: "review" }, { taskId: "T3", section: "review" }, { taskId: "T4", section: "review" }]),
+  }));
+
+  const wide = render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
+  const wideAuto = wide.container.querySelector('[data-row="T2"] [data-row-end] [data-made-by="A12"]')!;
+  const wideTrial = wide.container.querySelector('[data-row="T3"] [data-row-end] [data-made-by="A18"][data-made-by-trial]')!;
+  expect(wideAuto).toBeTruthy();
+  expect(wideAuto.querySelector('[data-icon="play"]')).toBeTruthy();
+  expect(wideTrial).toBeTruthy();
+  expect(wide.container.querySelector('[data-row="T4"] [data-made-by]')).toBeNull();
+  fireEvent.click(wideAuto);
+  expect(useViewStore.getState()).toMatchObject({ selected: "T2", reader: { open: true } });
+  wide.unmount();
+
+  const stacked = render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" widthTier="stacked" /></TestWorkspace>);
+  expect(stacked.container.querySelector('[data-row="T2"] [data-row-meta] [data-made-by="A12"]')).toBeTruthy();
+  expect(stacked.container.querySelector('[data-row="T3"] [data-row-meta] [data-made-by="A18"][data-made-by-trial]')).toBeTruthy();
+  expect(stacked.container.querySelector('[data-row="T4"] [data-made-by]')).toBeNull();
+});
