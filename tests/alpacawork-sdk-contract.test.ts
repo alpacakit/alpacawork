@@ -41,7 +41,7 @@ const version = {
 
 const view = {
   builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest, enabled: true, disabledReason: null,
-  latest: version, live: version, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null,
+  latest: version, live: version, lastEnabledDigest: digest, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null,
   day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 },
   week: { matched: 0, started: 0, done: 0, skipped: 0, failed: 0, stopped: 0, busiestDay: 0, skippedBy: [], operations: [] },
   stats: null, hook: { exists: false }, pendingSignal: null,

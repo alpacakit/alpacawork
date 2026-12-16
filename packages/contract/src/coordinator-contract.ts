@@ -49,8 +49,8 @@ export type CoordinatorAnswers = z.infer<typeof coordinatorAnswersInputSchema>;
 export const coordinatorMessageSchema = z.object({
   context: taskIdSchema.nullable(),
   /**
-   * The automation the message is about, apart from its Tasks: its badge, an automation's number or `new` for one to
-   * create. The server compares it with what the coordinator saved from this message, never refusing the save.
+   * The automation the message is about, apart from its Tasks: its badge (an automation's number).
+   * The server compares it with what the coordinator saved from this message, never refusing the save.
    */
   automation: automationBadgeTargetSchema.optional(),
   skills: z.array(z.string().min(1).max(256)).max(128).optional(),

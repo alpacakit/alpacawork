@@ -36,6 +36,6 @@ export function RowLines({ title, name, detail, label, marks, children }: {
   </div>;
 }
 
-export function RowLineTitle({ muted, className, children }: { muted?: boolean; className?: string; children: ReactNode }) {
-  return <span data-row-title dir="auto" className={cn("min-w-0 flex-1 text-base", className ?? "truncate", muted ? "text-muted" : "text-ink")}>{children}</span>;
+export function RowLineTitle({ muted, lines = 1, className, children }: { muted?: boolean; lines?: 1 | 2; className?: string; children: ReactNode }) {
+  return <span data-row-title dir="auto" className={cn("min-w-0 flex-1 text-base", lines === 2 ? "line-clamp-2" : "truncate", className, muted ? "text-muted" : "text-ink")}>{children}</span>;
 }

@@ -47,16 +47,16 @@
     "coordinatorNote": "Lee las notas y mensajes del coordinador, y crea y solicita tareas como coordinador (eligiendo entre los agentes de IA habilitados).",
     "destinationsMissing": "Configura el destino para poder activarla.",
     "diff": "Ver cambios",
-    "direct": "Directo",
+    "direct": "Operaciones directas",
     "directNote": "Las operaciones que el programa realiza directamente no se pueden detener.",
     "discard": "Descartar versión nueva",
     "instruction": "Instrucción: {{text}}",
     "intentNothing": "No crea tareas ni realiza envíos externos",
-    "madeByAsk": "Tu solicitud: «{{words}}»",
+    "madeByAsk": "Solicitado por: «{{words}}»",
     "readRuns": "Ver historial",
-    "review": "Revisión",
+    "review": "Revisión de IA",
     "switchVersion": "Cambiar a la versión nueva",
-    "tried": "Prueba",
+    "tried": "Resultado de prueba",
     "turnOn": "Activar",
     "updateProgram": "Pide al coordinador que la actualice y luego activa la versión nueva."
   },
@@ -78,14 +78,14 @@
     "today": "Hoy",
     "truncated": "Hay ejecuciones ocultas. Elige un período más corto.",
     "week": "Semana",
-    "scopeWithInactive": "Mostrando {{active}} automatización(es) programada(s) activa(s) ({{inactive}} borrador/desactivada excluida)",
-    "scope": "Mostrando {{active}} automatización(es) programada(s) activa(s)"
+    "scopeWithInactive": "Automatizaciones programadas activas: {{active}} ({{inactive}} en borrador o desactivadas excluidas)",
+    "scope": "Automatizaciones programadas activas: {{active}}"
   },
   "code": {
     "compareLive": "Comparar con la versión en uso",
     "entry": "principal",
     "failed": "No se pudieron cargar los archivos",
-    "noDiff": "No hay cambios en el código.",
+    "noDiff": "Sin cambios en el código",
     "running": "En uso",
     "timeLimit": "Límite de tiempo: {{duration}}",
     "versionNumber": "Versión {{number}}",
@@ -133,13 +133,12 @@
   },
   "empty": {
     "title": "Aún no hay automatizaciones",
-    "lead": "Describe la automatización en el campo de entrada y envíala. Puedes activarla por horario, eventos de tareas o llamadas externas.",
-    "create": "Crear automatización",
+    "lead": "Describe lo que quieres automatizar en el campo inferior. Las automatizaciones pueden ejecutarse por horario, eventos de tareas o llamadas externas.",
     "examplesTitle": "Ejemplos",
     "examples": {
-      "schedule": "Cada lunes a las 9:00, resume las tareas en curso",
-      "state": "Cuando una tarea se complete, envía el resultado a Slack",
-      "signal": "Cuando llegue un fallo de CI, crea una tarea para investigar la causa"
+      "schedule": "Crea una automatización para resumir las tareas en curso cada lunes a las 9:00",
+      "state": "Crea una automatización para publicar el resultado en Slack cuando termine una tarea",
+      "signal": "Crea una automatización para investigar la causa cuando llegue un fallo de CI"
     },
     "customTitle": "Aún no hay automatizaciones personalizadas"
   },
@@ -166,7 +165,7 @@
     "rest": "Borradores y desactivadas"
   },
   "hook": {
-    "cli": "También puedes llamarla por CLI desde este PC ({{command}}).",
+    "cli": "También puedes activarla por CLI desde este equipo ({{command}}).",
     "copy": "Copiar URL de recepción",
     "example": "Ejemplo de llamada (la URL se lee desde un secreto)",
     "exampleCopy": "Copiar ejemplo de llamada",
@@ -308,7 +307,7 @@
     "consecutive_failures": "Falló 3 veces seguidas.",
     "program_contract_changed": "Esta versión ya no puede ejecutarse tras una actualización de alpacawork.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "Se necesita Claude para identificar instrucciones reutilizables."
+    "builtinAiUnavailable": "Es necesario configurar Claude para ejecutar esta automatización integrada."
   },
   "review": {
     "close": "Cerrar",
@@ -356,7 +355,7 @@
       "cooldown": "Demasiado pronto tras la ejecución anterior",
       "daily_limit": "Se alcanzó el límite diario",
       "definition_changed": "Se modificó la automatización",
-      "destination_missing": "Falta configurar un destino.",
+      "destination_missing": "Falta configurar un destino",
       "error": "El programa se detuvo con un error",
       "forbidden": "La operación no estaba permitida",
       "internal_error": "No se pudo crear la tarea por un error interno",
@@ -377,7 +376,7 @@
       "program_no_result": "El programa terminó sin devolver resultado",
       "program_start_failed": "No se pudo iniciar el programa",
       "program_timeout": "Se detuvo al alcanzar el límite de tiempo",
-      "program_unavailable": "Este PC no pudo ejecutar el programa",
+      "program_unavailable": "Este equipo no pudo ejecutar el programa",
       "review_unavailable": "No se pudo completar la revisión de IA",
       "run_cancelled": "Se detuvo por desactivación, cambio o cancelación",
       "schedule_expired": "Ya había pasado la hora prevista",
@@ -462,7 +461,7 @@
       "question": "pregunta",
       "report": "informe",
       "send_back": "devolución",
-      "instruction": "Instrucción"
+      "instruction": "instrucción"
     },
     "message": {
       "ai": {
@@ -537,9 +536,9 @@
     "intent": "Acciones previstas",
     "missing": "Falta configurar un destino.",
     "newVersion": "Probarás la versión nueva. La versión actual sigue activa hasta que cambies.",
-    "noCondition": "Este evento inicia la automatización",
+    "noCondition": "Sin condición (se ejecuta con este evento)",
     "noEvent": "No hay eventos coincidentes en los últimos 7 días.",
-    "nothing": "No se ejecutará nada",
+    "nothing": "No hay acciones previstas",
     "open": "Probar",
     "pass": "Se cumple la condición ({{reason}})",
     "passes": "Condición",
@@ -558,7 +557,7 @@
     "willStop": "detener tareas · {{number}}",
     "willWriteFolder": "escribir en la carpeta de la automatización ({{path}})",
     "willSend": "enviar a {{names}}",
-    "write": "Introducir datos manualmente",
+    "write": "Introducir JSON manualmente",
     "writeLabel": "Datos de prueba (JSON)"
   },
   "weekday": {
@@ -588,7 +587,7 @@
     "dismiss": "Cerrar",
     "changed": "Las actualizaciones conservan tus cambios. Para volver al contenido anterior, restaura una versión guardada por alpacawork.",
     "installClaude": "Instala Claude y luego activa esta automatización.",
-    "instructionLessonsAbout": "Automatización integrada en alpacawork. Cuando un usuario o el coordinador envía una instrucción de 30 caracteres o más, la IA extrae reglas reutilizables y registra sus recuentos en rules.json dentro de la carpeta de memoria de la automatización. Cuando una regla alcanza 3 apariciones, crea una tarea para proponerla como regla del proyecto. Si rules.json supera los 60,000 bytes, se eliminan las reglas menos recientes."
+    "instructionLessonsAbout": "Automatización integrada en alpacawork. La IA extrae reglas reutilizables de las instrucciones enviadas y crea una tarea para proponerlas como política del proyecto cuando una regla aparece 3 veces."
   },
   "home": {
     "failedCount_many": "{{count}} fallidas",
@@ -699,11 +698,11 @@
     "otherRuns_one": "Ejecución de esta automatización en {{task}} ({{count}})",
     "otherRuns_other": "Ejecuciones de esta automatización en {{task}} ({{count}})",
     "tune": "Ajustar {{id}}",
-    "openDetails": "Abrir detalles de {{id}} ↗",
+    "openDetails": "Abrir detalles de {{id}}",
     "summary": "Resumen",
     "noRun": "Esta automatización aún no se ha ejecutado en {{task}}.",
     "stepEvent": "1. Evento",
-    "stepTrigger": "2. Disparador",
+    "stepTrigger": "2. Condición",
     "stepRun": "3. Ejecución"
   }
 }

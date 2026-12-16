@@ -649,6 +649,14 @@ test('needsBeforeEnable and typed review refusal stay consistent across list and
   const v2Saved = await okFixture.save(v1, summaryBundle(schedule, 'v2'));
   const pausedWithNewer = await okFixture.edit('disable', { automation: v2Saved.id });
   assert.equal(pausedWithNewer.needsBeforeEnable, true);
-  const okListed = await okFixture.request('list', undefined, { under: okFixture.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
-  assert.equal(okListed.automations.find(entry => entry.id === pausedWithNewer.id)?.needsBeforeEnable, true);
+  assert.equal(pausedWithNewer.awaitingEnable, true);
+  assert.equal(pausedWithNewer.lastEnabledDigest, v1.latest.digest);
+  assert.equal(pausedWithNewer.attention.some(item => item.kind === 'awaiting_enable'), false);
+  const okListed = await okFixture.request('list', undefined, { under: okFixture.project }) as {
+    automations: Array<{ id: string; needsBeforeEnable: boolean; awaitingEnable: boolean; attention: Array<{ kind: string }> }>;
+  };
+  const listedPaused = okListed.automations.find(entry => entry.id === pausedWithNewer.id);
+  assert.equal(listedPaused?.needsBeforeEnable, true);
+  assert.equal(listedPaused?.awaitingEnable, true);
+  assert.equal(listedPaused?.attention.some(item => item.kind === 'awaiting_enable'), false);
 });

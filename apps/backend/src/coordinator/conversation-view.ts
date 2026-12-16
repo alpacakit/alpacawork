@@ -170,7 +170,7 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     }
   }
   // A badge's automation is named as it is called now; the message's words carry only its number.
-  const badges = [...new Set(last.flatMap(({ run }) => run.message.automation && run.message.automation !== 'new' ? [run.message.automation] : []))];
+  const badges = [...new Set(last.flatMap(({ run }) => run.message.automation ? [run.message.automation] : []))];
   const automationNames = new Map(badges.length ? db.prepare(`SELECT external_id,name FROM automations
     WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(badges)).map(row => [String(row.external_id), String(row.name)]) : []);
   return last.map(({ request, run, row }) => {

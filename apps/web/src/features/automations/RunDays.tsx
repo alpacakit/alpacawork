@@ -1,8 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DayHead, HISTORY_BLEED } from "@/features/reader/DayHead";
+import { DayHead, DayWords, HISTORY_BLEED } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
-import { dayHeading } from "@/domain/day-clock";
 import { sameCalendarDay } from "@/domain/time";
 import { useNow } from "@/state/clock";
 import type { Run } from "./shape";
@@ -10,7 +9,6 @@ import { dayCounts } from "./words";
 
 export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (run: Run) => ReactNode; directory?: boolean }) {
   const { t } = useTranslation("automations");
-  const { t: people, i18n } = useTranslation("people");
   const today = useNow();
   const days: { at: number; runs: Run[] }[] = [];
   for (const run of runs) {
@@ -35,14 +33,10 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
           <span className={part.error ? "font-semibold text-error" : undefined}>{part.text}</span>
         </Fragment>)}
       </span>;
-      const heading = directory ? dayHeading(day.at, today, people, i18n.language) : null;
-      const headingName = heading ? (sameCalendarDay(day.at, today) ? people("day.today") : heading.name) : null;
       return <section key={day.at} data-day={directory ? undefined : day.at} className={directory ? "mt-3 first:mt-0" : undefined}>
-        {heading ? <h3 data-automation-run-day={day.at}
+        {directory ? <h3 data-automation-run-day={day.at}
           className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 border-b border-rule py-1.5 pr-2 pl-list-text text-xs tabular-nums">
-          {headingName && <span className="font-semibold text-ink">{headingName}</span>}
-          <span className={headingName ? "text-muted" : "font-semibold text-ink"}>{heading.date}</span>
-          {summary}
+          <DayWords at={day.at} today={today}>{summary}</DayWords>
         </h3>
           : <DayHead at={day.at} today={today}>{summary}</DayHead>}
         <ul className="isolate m-0 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>

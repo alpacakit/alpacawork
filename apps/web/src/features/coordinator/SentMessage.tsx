@@ -62,12 +62,11 @@ const LabelPlace = ({ children }: { children: ReactNode }) => <span className={l
 
 /** An automation's badge in a sent message reads as it did in the input. */
 const SentAutomation = ({ id, name }: { id: string; name: string }) => <LabelPlace>
-  <span data-label="automation" data-automation={id} title={id === 'new' ? undefined : `${id} ${name}`.trim()}
+  <span data-label="automation" data-automation={id} title={`${id} ${name}`.trim()}
     className={`${badgeClass} max-w-44 bg-hover text-muted`}><AutomationLabelText id={id} name={name} /></span></LabelPlace>;
 
-/** `automation`: the message's badge. A new automation's has no words of its own, so it is drawn first. */
-export function SentMessage({ parts, automation }: { parts: readonly MessagePart[]; automation?: string }) {
-  return <span className="whitespace-pre-wrap">{automation === 'new' && <SentAutomation id="new" name="" />}{parts.map((part, at) => {
+export function SentMessage({ parts }: { parts: readonly MessagePart[] }) {
+  return <span className="whitespace-pre-wrap">{parts.map((part, at) => {
     const token = part.text;
     if (part.kind === 'automation') return <SentAutomation key={at} id={part.id!} name={part.title ?? ''} />;
     if (part.kind === 'task') return <LabelPlace key={at}><SentTaskLabel id={part.id!} title={part.title} token={token} /></LabelPlace>;

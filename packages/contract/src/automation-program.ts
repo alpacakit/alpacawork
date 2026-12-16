@@ -1205,7 +1205,7 @@ export const automationStatsSchema = z.strictObject({
 export const automationProgramViewSchema = z.strictObject({
   builtin: name.nullable(),
   id: automationIdSchema, project: taskIdSchema.nullable(), name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
-  latest: automationVersionSchema, live: automationVersionSchema.nullable(), awaitingEnable: z.boolean(),
+  latest: automationVersionSchema, live: automationVersionSchema.nullable(), lastEnabledDigest: digestSchema.nullable(), awaitingEnable: z.boolean(),
   everEnabled: z.boolean(), needsBeforeEnable: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema, stats: automationStatsSchema.nullable(),
   hook: z.strictObject({ exists: z.boolean() }), pendingSignal: z.strictObject({ count: positive, firstAt: date, lastAt: date }).nullable(),
   lastRun: lastRunSchema.extend({ event: automationEventReferenceSchema }).nullable(), attention: automationAttentionSchema,

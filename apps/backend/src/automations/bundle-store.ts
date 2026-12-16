@@ -298,6 +298,12 @@ export function bundleDestinationReadiness(db: DatabaseSync, root: string, proje
   return { outside, missingDestinations: outside.filter(row => !row.ready).map(row => row.name) };
 }
 
+export function bundleMissingDestinations(db: DatabaseSync, root: string, project: string | null, names: readonly string[]): string[] {
+  if (!names.length) return [];
+  if (project === null) return [...names];
+  return bundleDestinationReadiness(db, root, project, names).missingDestinations;
+}
+
 function bundleWhen(config: AutomationConfig, filter: string | null) {
   return { event: config.on.event, where: config.on.where ?? null, textKey: automationEvents[config.on.event].textKey, filter };
 }
@@ -312,14 +318,17 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
   }));
 }
 
+function isReviewPending(review: { state: string; acknowledged?: unknown }): boolean {
+  return review.state === 'running' || (review.state !== 'ok' && !review.acknowledged);
+}
+
 /** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, or missing destinations). */
 export function bundleNeedsBeforeEnable(options: {
   latestEverEnabled: boolean;
   review: { state: string; acknowledged?: unknown };
   missingDestinations: readonly string[];
 }): boolean {
-  const reviewPending = options.review.state === 'running' || (options.review.state !== 'ok' && !options.review.acknowledged);
-  return !options.latestEverEnabled || reviewPending || options.missingDestinations.length > 0;
+  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0;
 }
 
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
@@ -453,17 +462,15 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       } else {
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }
-      const { missingDestinations } = automation.projectUuid === null
-        ? { missingDestinations: [...(version.config.uses?.destinations ?? [])] }
-        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
+      const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
-      const needsAcknowledge = version.review.state !== 'ok' && !version.review.acknowledged;
-      if (version.review.state === 'running' || (needsAcknowledge && !command.acknowledge))
+      const reviewPending = isReviewPending(version.review);
+      if (version.review.state === 'running' || (reviewPending && !command.acknowledge))
         throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling',
           undefined, { reason: { kind: 'automation_review_unacknowledged' } });
-      if (needsAcknowledge) {
+      if (reviewPending) {
         acknowledgement = { by: actor, at, reviewAt: version.review.at };
         updateBundleReview(db, automation, automation.latest, { ...version.review, acknowledged: { by: actor, at } });
       }

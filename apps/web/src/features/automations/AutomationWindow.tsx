@@ -351,13 +351,19 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const block = missing ? t("band.destinationsMissing") : review.state === "running" ? t("review.running") : null;
   // While a destination is being entered, a phone shows its form in place of turning on, which waits for it.
   const [entering, setEntering] = useState(0);
+  const [diff, setDiff] = useState(false);
   const enter = useCallback((open: boolean) => setEntering(count => count + (open ? 1 : -1)), []);
+  const diffBase = automation.awaitingEnable ? (automation.live?.digest ?? automation.lastEnabledDigest) : null;
+  const canDiff = Boolean(diffBase && diffBase !== latest.digest);
   const enable = <div className={entering > 0 ? "narrow:hidden" : undefined}>
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
-    <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
-      onClick={() => act.mutate({ act: "enable", automation, acknowledge: toRead })}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
+        onClick={() => act.mutate({ act: "enable", automation, acknowledge: toRead })}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
+      {canDiff && <Button variant="outline" data-automation-diff aria-expanded={diff} className={BAND_BUTTON} onClick={() => setDiff(!diff)}>{t("band.diff")}</Button>}
+    </div>
   </div>;
-  return <div><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
+  return <div><BandFrame data-automation-band="before-on" sticky={diff} title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
     <SummaryGrid stackOnNarrow className="my-2 text-sm">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
@@ -367,6 +373,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}
     </SummaryGrid>
     {enable}
+    {canDiff && diffBase && <DisclosureBody open={diff} release><VersionDiff id={automation.id} before={diffBase} after={latest.digest} /></DisclosureBody>}
   </BandFrame></div>;
 }
 

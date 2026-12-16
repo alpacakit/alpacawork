@@ -253,24 +253,24 @@ export function replyInDraft(reply: { id: string; answeredAt: string }) {
 }
 
 /**
- * The one way the screen says which automation the input is about: an automation opened (`{ id, name }`), or `'new'`
- * for one to ask for. Its badge goes in at the input's start (see `badged`). An opening fills only an input with
- * nothing of the person's in it and leaves focus where it is; a press for that automation (`pressed`: "ask to create",
- * or asking about the one open) puts its badge in place of another even beside their words, and brings the input up
- * with focus. False when the input cannot be written to now (sending, voice).
+ * The one way the screen says which automation the input is about: an automation opened (`{ id, name }`). Its badge
+ * goes in at the input's start (see `badged`). An opening fills only an input with nothing of the person's in it and
+ * leaves focus where it is; a press for that automation (`pressed`: asking about the one open) puts its badge in place
+ * of another even beside their words, and brings the input up with focus. False when the input cannot be written to now
+ * (sending, voice).
  */
-export function automationInDraft(target: { id: string; name: string } | 'new', { pressed = false }: { pressed?: boolean } = {}): boolean {
+export function automationInDraft(target: { id: string; name: string }, { pressed = false }: { pressed?: boolean } = {}): boolean {
   const { root, conversation } = useConversation.getState();
   const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
   if (!writableEntry(key)) return false;
-  const badge: AutomationBadge = target === 'new' ? { id: 'new', name: '' } : { id: target.id as AutomationBadge['id'], name: target.name };
+  const badge: AutomationBadge = { id: target.id as AutomationBadge['id'], name: target.name };
   mutateInput(key, values => badged(values, badge, pressed));
-  if (pressed) focusCoordinator(target === 'new' ? true : { automation: target.id });
+  if (pressed) focusCoordinator({ automation: target.id });
   return true;
 }
 /**
- * The screen shows no automation but `kept` (its ID, `'new'` for the page asking for one, null for none): a draft
- * holding only another's badge empties, whenever and by whatever page that badge was put in.
+ * The screen shows no automation but `kept` (its ID, or null for none): a draft holding only another's badge empties,
+ * whenever and by whatever page that badge was put in.
  */
 export function automationLeftDraft(kept: string | null) {
   const { root, conversation } = useConversation.getState();

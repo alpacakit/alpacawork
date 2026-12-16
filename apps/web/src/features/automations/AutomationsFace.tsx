@@ -13,7 +13,7 @@ import { formatClock, formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
-import { automationInDraft, exampleInDraft } from "@/features/coordinator/editor/draft";
+import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
@@ -97,12 +97,10 @@ function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
   });
   return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", compact ? "mt-6 pt-2" : "py-4")}>
     <Message tone="empty" size="region" icon="activity"
-      title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")}
-      action={{ label: t("empty.create"), disabled: writeDisabled, data: { "data-automation-empty-create": "" },
-        run: () => { automationInDraft("new", { pressed: true }); } }} />
+      title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")} />
     {!writeDisabled && <div className="mt-2 w-full text-start">
       <p className="m-0 mb-2 text-xs font-medium text-muted">{t("empty.examplesTitle")}</p>
-      <ExampleList examples={examples} onPick={words => { automationInDraft("new", { pressed: true }); exampleInDraft(words); }} />
+      <ExampleList examples={examples} onPick={exampleInDraft} />
     </div>}
   </div>;
 }
@@ -172,7 +170,7 @@ function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts
     className={cn("relative flex items-center border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked",
       compact ? "py-1 pr-3" : "gap-4 py-2 pr-2 pl-list-text")}>
     {compact ? <>
-      <RowLines title={press} name={<RowLineTitle className="line-clamp-2">{automation.name}</RowLineTitle>}
+      <RowLines title={press} name={<RowLineTitle lines={2}>{automation.name}</RowLineTitle>}
         detail={compactFacts && <span className="truncate">{compactFacts}</span>}>
         {scope}{id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{recent}
       </RowLines>
@@ -274,14 +272,12 @@ function AllRunsLine({ run, automation, compact }: { run: Run; automation: Liste
     className="relative flex flex-col gap-0.5 border-b border-rule py-2 pr-2 pl-list-text hover:bg-row-hover">
     <div className="flex min-w-0 items-baseline justify-between gap-x-4">
       {press(<>
+        <span className="flex-none text-xs text-muted tabular-nums">{formatClock(run.at)}</span>
         <AutomationScopeTile project={automation.project} />
         <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />
         <span dir="auto" className="min-w-0 truncate text-ink">{automation.name}</span>
       </>, "flex min-w-0 items-baseline gap-1.5 text-start text-base")}
-      <span className="flex flex-none items-baseline gap-2.5 whitespace-nowrap text-xs tabular-nums">
-        <span className={tone}>{outcome}</span>
-        <span className="text-muted">{formatClock(run.at)}</span>
-      </span>
+      <span className={cn("flex-none whitespace-nowrap text-xs tabular-nums", tone)}>{outcome}</span>
     </div>
     {(line || run.tasks.length > 0) && <div className="flex min-w-0 items-baseline justify-between gap-x-4 text-xs text-muted">
       <span className={cn("min-w-0 truncate", run.state === "skipped" && "text-soft")} title={line || undefined}>{line}</span>

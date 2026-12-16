@@ -61,7 +61,7 @@ function Message({ turn, open, skills, mark, fold }: { turn: SentTurn; open: Ope
     <MessageHead turn={turn} mark={mark} more={fold} />
     {/* Your words stand on the app's ground. Not --bg: inside the screen it is the surface's own colour (inbox/system.css). */}
     <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-md bg-(--app-bg) px-2.5 py-1.5", HELD)}>
-      {(turn.ask || turn.replyTo || turn.automation === 'new') && <p {...copy.props} data-sent-message className="m-0 whitespace-pre-wrap">{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} automation={turn.automation} /></p>}
+      {(turn.ask || turn.replyTo) && <p {...copy.props} data-sent-message className="m-0 whitespace-pre-wrap">{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
   </div>;
@@ -137,7 +137,7 @@ const HELD = "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:n
 function FoldedMessage({ turn, skills }: { turn: SentTurn; skills: readonly { name: string }[] }) {
   const parts = useMessageParts(turn.ask, skills, turn);
   const copy = useMessageCopy(parts);
-  return <p {...copy.props} data-sent-message className={cn("m-0 line-clamp-2 rounded-sm text-ink", HELD)}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} automation={turn.automation} /></p>;
+  return <p {...copy.props} data-sent-message className={cn("m-0 line-clamp-2 rounded-sm text-ink", HELD)}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>;
 }
 
 /** A folded exchange sent with files and no words: their names stand where the words would, so its answer is not read as yours. */

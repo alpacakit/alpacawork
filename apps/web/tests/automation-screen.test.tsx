@@ -521,14 +521,14 @@ test("dayCounts separates outcomes into mutually exclusive buckets including fol
   expect(counts).toEqual({ done: 1, failed: 1, running: 0, waiting: 1, stopped: 0, trial: 1, skipped: 4 });
 });
 
-test("empty or builtin-only automation list offers direct create and example prompts", () => {
+test("empty or builtin-only automation list offers natural-language examples without a create badge button", () => {
   const data = screenData();
   seedAutomations(data, listOf([]));
   useViewStore.getState().showAutomations({ tab: "list" });
   const { unmount } = render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
   expect(document.querySelector("[data-automation-filters]")).toBeNull();
   expect(text("[data-automation-empty]")).toContain("No automations yet");
-  expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-empty-create]")).toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
   unmount();
 
@@ -538,7 +538,7 @@ test("empty or builtin-only automation list offers direct create and example pro
   expect(document.querySelector("[data-automation-row='A1']")).not.toBeNull();
   expect(text("[data-automation-empty]")).toContain("No custom automations yet");
   expect(text("[data-automation-empty]")).not.toContain("No automations yet");
-  expect(document.querySelector("[data-automation-empty-create]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-empty-create]")).toBeNull();
   expect(document.querySelectorAll("[data-warm-example]")).toHaveLength(3);
 });
 
@@ -587,7 +587,7 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   opened("A1");
   windowOn(data, "A1");
 
-  expect(text("[data-automation-about]")).toContain("records their counts in rules.json");
+  expect(text("[data-automation-about]")).toContain("AI extracts reusable rules from sent instructions");
   expect(text('[data-automation-stage="condition"]')).toContain("haiku(low)");
   expect(text('[data-automation-stage="condition"]')).not.toContain("opus(low)");
   expect(text('[data-automation-stage="run"]')).toContain("opus(low)");
@@ -943,4 +943,24 @@ test("all-runs desktop view renders each run with automation metadata, summary, 
   expect(row.textContent).toContain("Morning");
   expect(row.textContent).toContain("Completed morning digest");
   expect(document.querySelector("[data-automation-runs-all] table")).toBeNull();
+});
+
+test("paused automation with a newer unenabled version shows the new-version before-on title and diff button", async () => {
+  const prevDigest = "sha256:" + "1".repeat(64);
+  const nextDigest = "sha256:" + "2".repeat(64);
+  const pausedNewer = automation({
+    id: "A9", name: "Paused update", enabled: false, everEnabled: true, live: null,
+    latest: version({ digest: nextDigest }), lastEnabledDigest: prevDigest,
+    awaitingEnable: true, needsBeforeEnable: true,
+  });
+  const data = screenData();
+  seedAutomations(data, listOf([pausedNewer]));
+  opened("A9");
+  windowOn(data, "A9");
+
+  expect(document.querySelector('[data-automation-meta] [data-automation-mark="awaiting"]')).not.toBeNull();
+  fireEvent.click(document.querySelector("[data-automation-toggle]")!);
+  await waitFor(() => expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull());
+  expect(text('[data-automation-band="before-on"]')).toContain("Before turning on the new version");
+  expect(document.querySelector('[data-automation-band="before-on"] [data-automation-diff]')).not.toBeNull();
 });

@@ -19,8 +19,8 @@ export const AutomationResults = memo(function AutomationResults({ turn, joined 
     ...joined.flatMap(item => (item.result?.automations ?? []).map(change => ({ change, badge: item.automation }))),
   ];
   if (!lines.length) return null;
-  const other = (change: Change, badge: string | undefined) => change.badgeMatch !== "mismatch" ? null
-    : badge === "new" ? t("coordinatorCard.automationResult.notNew") : t("coordinatorCard.automationResult.notBadge", { id: badge });
+  const other = (change: Change, badge: string | undefined) => change.badgeMatch !== "mismatch" || !badge ? null
+    : t("coordinatorCard.automationResult.notBadge", { id: badge });
   return <ul data-coordinator-automations className="m-0 mt-type-close list-none p-0 text-xs text-muted">
     {lines.map(({ change, badge }) => {
       const note = other(change, badge);
