@@ -9,7 +9,7 @@
     "run": "Ejecución",
     "takes": "Recibe",
     "throws": "Falla cuando",
-    "trigger": "Condición",
+    "condition": "Condición",
     "when": "Disparador",
     "specs": "Entradas y salidas",
     "cliDetails": "Instrucciones para la CLI",
@@ -703,7 +703,7 @@
     "summary": "Resumen",
     "noRun": "Esta automatización aún no se ha ejecutado en {{task}}.",
     "stepEvent": "1. Evento",
-    "stepTrigger": "2. Disparador",
+    "stepCondition": "2. Condición",
     "stepRun": "3. Ejecución"
   }
 }

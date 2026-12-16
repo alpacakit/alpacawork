@@ -21,7 +21,7 @@ export const automationFolderFilePathSchema = z.string().min(1).max(1024).regex(
   'Use a relative text file path up to three segments deep',
 );
 
-export const AUTOMATION_SDK_CONTRACT_VERSION = 3;
+export const AUTOMATION_SDK_CONTRACT_VERSION = 4;
 export const AUTOMATION_DESTINATION_MAX_CHARS = 8192;
 
 const declarationTypeRegistry = z.registry<{ typeName: string }>();
@@ -443,7 +443,7 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   until: z.iso.date().optional()
     .describe('Inclusive stop date in YYYY-MM-DD evaluated in the automation timezone (defaults to no end date).'),
   timeoutMinutes: z.number().int().min(1).max(AUTOMATION_MAX_PHASE_MINUTES).optional()
-    .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; trigger() always has 60 seconds).'),
+    .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; condition() always has 60 seconds).'),
   aiCallsPerDay: z.number().int().min(1).max(200).optional()
     .describe('Maximum live agent.run and coordinator.run calls per day for this automation (1 to 200; defaults to 20).'),
   tasksPerRun: z.number().int().min(0).max(5).optional()
@@ -971,12 +971,12 @@ export const automationOperationErrorCodes = [
 ] as const;
 const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable', 'destination_missing']);
 export type AutomationOperationRecordCode = z.infer<typeof operationRecordCode>;
-export const automationTriggerResultSchema = z.strictObject({
+export const automationConditionResultSchema = z.strictObject({
   run: z.boolean().describe('Whether to proceed to run().'),
   reason: line.describe('Single-line explanation recorded in run history (up to 300 characters).'),
   data: jsonBytes(16_384).optional()
-    .describe('Optional JSON value passed to run() as triggerData (up to 16 KiB; defaults to null in run()).'),
-}).describe('Decision returned by trigger().');
+    .describe('Optional JSON value passed to run() as conditionData (up to 16 KiB; defaults to null in run()).'),
+}).describe('Decision returned by condition().');
 export const automationRunResultSchema = z.strictObject({
   summary: line.describe('Single-line summary shown in run history (up to 300 characters).'),
   report: bytes(16_384).optional().describe('Optional detailed report body (up to 16,384 UTF-8 bytes; defaults to none).'),
@@ -986,7 +986,7 @@ export const automationRunResultSchema = z.strictObject({
 export const automationDeclarationDocs = {
   AutomationEvent: 'Union of all automation trigger events.',
   AutomationOperation: 'Operation names supported by the automation context.',
-  AutomationErrorCode: 'Error codes reported on AlpacaworkError (uncaught "limit" skips in trigger or stops in run without failing).',
+  AutomationErrorCode: 'Error codes reported on AlpacaworkError (uncaught "limit" skips in condition or stops in run without failing).',
   AlpacaworkError: {
     description: 'Error thrown when an automation operation fails or is rejected.',
     fields: {
@@ -1014,7 +1014,7 @@ export const automationDeclarationDocs = {
   context: {
     z: 'Build a Zod schema for a structured AI answer.',
     groups: {
-      trigger: {
+      condition: {
         tasks: 'Read-only task operations.',
         runs: 'Read-only AI run operations.',
         agent: 'Answer-only AI run operations.',
@@ -1033,19 +1033,19 @@ export const automationDeclarationDocs = {
         automation: 'Operations on this automation itself.',
       },
     },
-    triggerFields: {
-      abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds the 60-second trigger timeout.',
+    conditionFields: {
+      abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds the 60-second condition timeout.',
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
     runFields: {
-      triggerData: 'JSON value returned as trigger().data, or null if trigger() was omitted or returned no data.',
+      conditionData: 'JSON value returned as condition().data, or null if condition() was omitted or returned no data.',
       abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds limits.timeoutMinutes.',
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
   },
-  TriggerContext: 'Read and folder operations and execution metadata passed as the second argument to trigger().',
+  ConditionContext: 'Read and folder operations and execution metadata passed as the second argument to condition().',
   RunContext: 'Read/write operations and execution metadata passed as the second argument to run().',
-  TriggerHandler: 'Function signature for the optional trigger export.',
+  ConditionHandler: 'Function signature for the optional condition export.',
   RunHandler: 'Function signature for the required run export.',
 } as const;
 
@@ -1057,9 +1057,9 @@ export const automationProgramDocSchema = z.strictObject({
   summary: text(80), body: z.string(), params: z.array(z.strictObject({ name: z.string(), text: z.string() })),
   returns: z.string().nullable(), throws: z.array(z.string()),
 });
-export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, trigger: automationProgramDocSchema.nullable() });
+export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, condition: automationProgramDocSchema.nullable() });
 export const automationOutsideEffectKindSchema = z.enum(['file', 'network', 'process', 'other']);
-export const automationAiUseSchema = z.enum(['agent.run', 'trigger.agent.run', 'run.agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
+export const automationAiUseSchema = z.enum(['agent.run', 'condition.agent.run', 'run.agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
 export const automationReviewResultSchema = z.strictObject({
   state: z.enum(['ok', 'fix', 'unavailable', 'running']),
   findings: z.array(z.strictObject({ level: z.enum(['must', 'note']), file: z.string(), line: positive, title: line, text: z.string(),
@@ -1102,7 +1102,7 @@ export const automationProgramPreviewSchema = z.strictObject({
   hash: digestSchema, at: date, by: z.unknown(),
   trial: z.literal(true).optional(),
   event: automationEventReferenceSchema, ran: z.boolean(),
-  trigger: automationTriggerResultSchema.omit({ data: true }).nullable(),
+  condition: automationConditionResultSchema.omit({ data: true }).nullable(),
   operations: z.array(automationPreviewOperationSchema), outcome: automationProgramOutcomeSchema,
 });
 const automationPreviewIntentSchema = automationPreviewOperationSchema.pick({ name: true, code: true, outcome: true }).extend({
@@ -1115,7 +1115,7 @@ const automationPreviewIntentSchema = automationPreviewOperationSchema.pick({ na
   httpStatus: z.number().nullable(),
 });
 export const automationSavedPreviewSchema = z.strictObject({ intents: z.array(automationPreviewIntentSchema) });
-export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, ran: true, trigger: true }).extend({
+export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, ran: true, condition: true }).extend({
   intents: z.array(automationPreviewIntentSchema.extend({ request: z.boolean().nullable() })),
   judgments: z.array(automationPreviewOperationSchema.pick({ result: true, usage: true }).extend({ durationMs: count.nullable() })),
   outcome: automationProgramOutcomeSchema.pick({ state: true, summary: true }).extend({
@@ -1164,12 +1164,12 @@ export function isAutomationBundlePath(path: string): boolean {
 export const automationProgramRunSchema = z.strictObject({
   number: positive, version: positive, digest: digestSchema, activationRevision: positive.nullable(),
   event: automationEventReferenceSchema,
-  mode: z.enum(['live','trial','preview']),
+  mode: z.enum(['live','trial']),
   state: z.enum(['waiting','running','done','skipped','failed','stopped']),
-  phase: z.enum(['trigger','run','stopping']).nullable(), at: date, lastAt: date, startedAt: date.nullable(),
+  phase: z.enum(['condition','run','stopping']).nullable(), at: date, lastAt: date, startedAt: date.nullable(),
   phaseStartedAt: date.nullable(), runStartedAt: date.nullable(), finishedAt: date.nullable(), count: positive,
   reasonKind: z.string().nullable(), reason: z.string().nullable(),
-  trigger: automationTriggerResultSchema.omit({ data: true }).nullable(),
+  condition: automationConditionResultSchema.omit({ data: true }).nullable(),
   summary: z.string().nullable(), report: z.string().nullable(), notify: z.boolean(), error: automationProgramErrorSchema.nullable(),
   operations: z.array(automationPreviewOperationSchema.extend({
     ordinal: positive, at: date, durationMs: count.nullable(),

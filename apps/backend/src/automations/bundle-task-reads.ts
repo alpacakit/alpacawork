@@ -33,8 +33,6 @@ import { readPreviewRun, readPreviewTask, readPreviewTaskOverlay } from './bundl
 import { authorizePreviewRead, findBundleProject, publicOrigin, type BundleProjectRef } from './bundle-run-scope.js';
 import { automationLocalDay } from './bundle-store.js';
 
-export { readPreviewTaskOverlay, type PreviewTaskOverlay } from './bundle-preview.js';
-
 function isoDate(value: unknown): string {
   return new Date(String(value)).toISOString();
 }
@@ -103,8 +101,7 @@ function taskSkills(db: DatabaseSync, taskId: string): SdkTaskDetail['skills'] {
 function latestCompletionReport(log: readonly TaskLog[]): SdkTaskDetail['report'] {
   for (let index = log.length - 1; index >= 0; index--) {
     const entry = log[index]!;
-    if (isReviewMark(entry) || (entry.kind === 'reported' && entry.toState === 'done' &&
-      (entry.stage?.action === 'report_done' || entry.stage === undefined))) {
+    if (isReviewMark(entry) || (entry.kind === 'reported' && entry.toState === 'done' && entry.stage?.action === 'report_done')) {
       return {
         at: new Date(entry.at).toISOString(),
         title: entry.title ?? '',

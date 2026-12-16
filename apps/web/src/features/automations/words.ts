@@ -154,11 +154,11 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
- * The AI rows split by stage: `trigger.agent.run` models belong under Condition, `run`-stage AI calls
+ * The AI rows split by stage: `condition.agent.run` models belong under Condition, `run`-stage AI calls
  * (`tasks.create` or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
  * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
  */
-export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[]; other: string[] } {
+export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[]; other: string[] } {
   const condition: string[] = [];
   const run: string[] = [];
   const other: string[] = [];
@@ -187,14 +187,14 @@ export function builtinAbout(t: T, builtin: string): string {
 export const usd = (value: number) => value >= 1 ? value.toFixed(2).replace(/\.00$/, "") : value >= 0.01 ? value.toFixed(2) : value.toPrecision(1);
 
 /**
- * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `trigger` said, or the
+ * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `condition` said, or the
  * limit it met), what it is waiting for, or why it failed. Null when there is nothing more to say.
  */
-export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "reasonKind" | "reasonText" | "error" | "folded" | "httpStatus">): string | null {
+export function runLine(t: T, run: Pick<Run, "state" | "summary" | "condition" | "reasonKind" | "reasonText" | "error" | "folded" | "httpStatus">): string | null {
   const folded = run.folded ? t("runs.folded", { count: run.folded + 1 }) : "";
   if (run.state === "done" || run.state === "stopped" && run.summary) return run.summary;
   if (run.state === "skipped") {
-    const why = run.trigger && !run.trigger.run ? t("runs.rejected", { reason: run.trigger.reason }) : reasonText(t, run);
+    const why = run.condition && !run.condition.run ? t("runs.rejected", { reason: run.condition.reason }) : reasonText(t, run);
     return why && `${why}${folded}`;
   }
   if (run.state === "waiting") return !run.reasonKind || run.reasonKind === "previous_run_active"
@@ -225,7 +225,6 @@ export function reasonWords(t: T, kind: string): string | null {
   switch (kind) {
     case "destination_missing": return t("runs.reason.destination_missing");
     case "timeout": return t("runs.reason.program_timeout");
-    case "program_wait_expired": return t("runs.reason.start_wait_expired");
     case "unavailable": return t("runs.reason.ai_unavailable");
     case "skipped": return t("runs.state.skipped");
     default: return knownWords(t, `runs.reason.${kind}`);
@@ -312,8 +311,7 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   }
   if (operation.name === "agent.run" || operation.name === "coordinator.run") {
     const answer = typeof result.reason === "string" ? result.reason
-      : typeof result.reply === "string" ? result.reply
-      : typeof result.answer === "string" ? result.answer : "";
+      : typeof result.reply === "string" ? result.reply : "";
     return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
   }
   if (operation.name === "destinations.send")

@@ -817,7 +817,7 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   assert.equal(trialPreview.intents[0]?.name, 'coordinator.run');
   assert.equal(trialPreview.intents[0]?.input.instruction, 'Trial coordinator plan');
 
-  // 2. Without uses.coordinator -> forbidden; in trigger phase -> forbidden; global missing projectId -> invalid
+  // 2. Without uses.coordinator -> forbidden; in condition phase -> forbidden; global missing projectId -> invalid
   const guardFile = join(f.root, 'guard-result.json');
   const rawGuardPreview = await f.post('automation/preview', {
     under: f.project,
@@ -828,10 +828,10 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
       source: `
         import { writeFileSync } from 'node:fs';
         export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5, tasksPerRun: 2 } })};
-        /** Check trigger lacks coordinator.run and run checks uses.coordinator. */
-        export async function trigger(_event, context) {
-          const triggerHasCoordinatorRun = typeof context.coordinator?.run;
-          writeFileSync(${JSON.stringify(guardFile)}, JSON.stringify({ triggerHasCoordinatorRun }));
+        /** Check condition lacks coordinator.run and run checks uses.coordinator. */
+        export async function condition(_event, context) {
+          const conditionHasCoordinatorRun = typeof context.coordinator?.run;
+          writeFileSync(${JSON.stringify(guardFile)}, JSON.stringify({ conditionHasCoordinatorRun }));
           return { run: true, reason: 'go' };
         }
         /** Check missing uses.coordinator in run. */
@@ -849,7 +849,7 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   const guardPreview = automationProgramPreviewSchema.parse(rawGuardPreview.preview);
   assert.equal(guardPreview.outcome.state, 'done', JSON.stringify(guardPreview));
   assert.deepEqual(JSON.parse(readFileSync(guardFile, 'utf8')), {
-    triggerHasCoordinatorRun: 'undefined',
+    conditionHasCoordinatorRun: 'undefined',
     runErr: 'forbidden',
   });
 

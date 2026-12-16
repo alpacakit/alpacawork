@@ -3,7 +3,7 @@ import { automationEventKindSchema, automationEventReferenceSchema, automationPr
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
- * its entry exports `config` (values the server reads before running anything), an optional `trigger` and `run`, each
+ * its entry exports `config` (values the server reads before running anything), an optional `condition` and `run`, each
  * described by its JSDoc. The server turns `config` into the facts the screen shows (`Facts`) and the JSDoc into words
  * (`Docs`); the screen draws them and never works out on its own what may be done or what a sentence says.
  *
@@ -23,7 +23,7 @@ export type Doc = z.infer<typeof docSchema>;
 
 /** The four lines of facts the server makes from `config`: when, the limits, the AI it may use, where it may send. */
 export const factsSchema = z.object({
-  /** The kind of event and how it is narrowed (`textKey` picks the words), and the first line of `trigger`, if any. */
+  /** The kind of event and how it is narrowed (`textKey` picks the words), and the first line of `condition`, if any. */
   when: z.object({ event: automationEventKindSchema, where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
@@ -77,7 +77,7 @@ export const versionSchema = z.object({
   /** Who saved it, and from what: a person, or the coordinator asked in these words (`request`). */
   savedBy: z.object({ kind: z.enum(["person", "coordinator", "agent", "system"]), name: z.string().nullable(), request: z.string().nullable() }),
   files: z.array(z.object({ path: z.string(), bytes: z.number() })),
-  facts: factsSchema, docs: z.object({ run: docSchema, trigger: docSchema.nullable() }),
+  facts: factsSchema, docs: z.object({ run: docSchema, condition: docSchema.nullable() }),
   /** The `node:` parts it uses, and what it does that does not go through alpacawork (files, the network, other programs). */
   parts: z.array(z.string()), missingDestinations: z.array(z.string()).optional(), direct: z.array(z.object({ kind: z.enum(["file", "network", "process", "other"]), text: z.string() })).nullable(),
   review: reviewSchema, preview: z.object({ intents: z.array(operationSchema) }).nullable(),
@@ -88,12 +88,12 @@ export type Version = z.infer<typeof versionSchema>;
 export const runStateSchema = z.enum(["waiting", "skipped", "running", "done", "failed", "stopped"]);
 export type RunState = z.infer<typeof runStateSchema>;
 
-/** One run, as listed: its event, how far it went, what `trigger` said, the line `run` returned or why it failed. */
+/** One run, as listed: its event, how far it went, what `condition` said, the line `run` returned or why it failed. */
 export const runSchema = z.object({
-  automationId: z.string(), number: z.number(), version: z.number(), at, lastAt: at.optional(),
-  kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["trigger", "run", "stopping"]).nullable(),
+  automationId: z.string(), number: z.number(), version: z.number(), at, lastAt: at,
+  kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["condition", "run", "stopping"]).nullable(),
   event: eventSchema, digest: z.string(),
-  trigger: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
+  condition: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
   summary: z.string().nullable(), notify: z.boolean(),
   /** Why it was skipped or failed: a kind the screen has words for, and the server's own sentence. */
   reasonKind: z.string().nullable(), reasonText: z.string().nullable(),
@@ -103,7 +103,7 @@ export const runSchema = z.object({
   /** The tasks it made (from their origin), each with its state as the run last read it. */
   tasks: z.array(z.object({ id: z.string(), title: z.string(), state: z.string().nullable() })),
   /** The status a destination answered with when a send or a read did not go through. */
-  httpStatus: z.number().nullable().optional(),
+  httpStatus: z.number().nullable(),
   /** Skipped runs folded into this one (the same reason, one after another). */
   folded: z.number().optional(),
 });
@@ -156,8 +156,8 @@ export const automationSchema = z.object({
   /** The next times it runs by the clock (on), or would (off). */
   next: z.array(at),
   attention: z.array(attentionSchema),
-  day: daySchema.nullable().optional(),
-  week: weekSchema.nullable(),
+  day: daySchema,
+  week: weekSchema,
   stats: statsSchema.nullable(),
 });
 export type Automation = z.infer<typeof automationSchema>;

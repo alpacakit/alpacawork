@@ -30,7 +30,7 @@
 責任者の AI の実行が失敗したときに、そのタスクへコメントを記録する自動化の例です。
 
 ```ts
-import type { Config, RunHandler, TriggerHandler } from 'alpacawork';
+import type { Config, RunHandler, ConditionHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'run.state_changed', where: { to: 'failed', role: 'owner' } },
@@ -53,33 +53,33 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 | 名前 | 必須 | 役割 |
 | --- | --- | --- |
 | `config` | 必須 | トリガー・上限・利用対象をリテラルで定義する |
-| `trigger` | 任意 | 発生したイベントを判定し、`run` へ進むかを決める関数 |
+| `condition` | 任意 | 発生したイベントを判定し、`run` へ進むかを決める関数 |
 | `run` | 必須 | 自動化の本処理を行う関数 |
 
-`config.on.event` で選ぶきっかけの種類が「トリガー」、追加の条件で絞り込む関数が `trigger` です。`trigger` と `run` の直前には JSDoc の要約（1〜80字、日本語も可）が必要です。この要約は「概要」タブに表示されます。
+`config.on.event` で選ぶきっかけの種類が「トリガー」、追加の条件で絞り込む関数が `condition` です。`condition` と `run` の直前には JSDoc の要約（1〜80字、日本語も可）が必要です。この要約は「概要」タブに表示されます。
 
-`trigger` と `run` は、いずれも `(event, aw)` を受け取ります。
+`condition` と `run` は、いずれも `(event, aw)` を受け取ります。
 
 - `event` は発生したイベントの内容です。項目はトリガーごとに決まっています。
-- `aw`（第2引数のコンテキスト。型は `TriggerContext`・`RunContext`）は、タスクの作成・依頼・参照、AI の実行（`agent.run`・`coordinator.run`）、記憶フォルダの読み書き、登録済みの外部 HTTPS URL（送信先）への送信などを行う操作オブジェクトです（[context の操作](context.md)）。タスクや Run の操作は外部 SDK（`AlpacaworkClient`）と基本の形が共通です（[違いの一覧](sdk.md#自動化の中contextとの違い)）。
+- `aw`（第2引数のコンテキスト。型は `ConditionContext`・`RunContext`）は、タスクの作成・依頼・参照、AI の実行（`agent.run`・`coordinator.run`）、記憶フォルダの読み書き、登録済みの外部 HTTPS URL（送信先）への送信などを行う操作オブジェクトです（[context の操作](context.md)）。タスクや Run の操作は外部 SDK（`AlpacaworkClient`）と基本の形が共通です（[違いの一覧](sdk.md#自動化の中contextとの違い)）。
 
-`run` に `RunHandler<typeof config>` を指定すると、`event` がそのトリガーの型に絞り込まれます。`trigger` には `TriggerHandler<typeof config>` を指定します。
+`run` に `RunHandler<typeof config>` を指定すると、`event` がそのトリガーの型に絞り込まれます。`condition` には `ConditionHandler<typeof config>` を指定します。
 
-### trigger による絞り込み
+### condition による絞り込み
 
-`config.on.where` で表現できない条件は `trigger` で判定します。`trigger` 内では読み込み操作（`tasks.get`・`tasks.list`・`tasks.wait`・`runs.get`・`coordinator.getContext`・`automation.get`・`destinations.get`）、`agent.run`、記憶フォルダ（`folder.*`）の読み書きが使え、60秒で打ち切られます（`agent.run` の AI 実行枠の空き待ち時間は数えません）。タスクへの書き込み操作・`coordinator.run`・`destinations.send`・`automation.disable` は `run` のみで使えます。
+`config.on.where` で表現できない条件は `condition` で判定します。`condition` 内では読み込み操作（`tasks.get`・`tasks.list`・`tasks.wait`・`runs.get`・`coordinator.getContext`・`automation.get`・`destinations.get`）、`agent.run`、記憶フォルダ（`folder.*`）の読み書きが使え、60秒で打ち切られます（`agent.run` の AI 実行枠の空き待ち時間は数えません）。タスクへの書き込み操作・`coordinator.run`・`destinations.send`・`automation.disable` は `run` のみで使えます。
 
 [プログラムの構造](#プログラムの構造) の例に追加し、時間切れ（`timeout`）の場合のみ `run` へ進む例です。`event.run` の項目は [AI の実行](triggers.md#ai-の実行runstate_changed) にあります。
 
 ```ts
 /** Continue only when the failure reason is a timeout. */
-export const trigger: TriggerHandler<typeof config> = event => {
+export const condition: ConditionHandler<typeof config> = event => {
   const timedOut = event.run.reason === 'timeout';
   return { run: timedOut, reason: timedOut ? 'Timed out.' : 'Other failure.' };
 };
 ```
 
-`trigger` の戻り値です。
+`condition` の戻り値です。
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
@@ -87,7 +87,7 @@ export const trigger: TriggerHandler<typeof config> = event => {
 | `reason` | `string` | 必須 | 履歴に表示する1行の理由（300字まで） |
 | `data` | [`Json`](#json) | `null` | `run` へ渡す JSON 値 |
 
-`data` は `run` 内で `aw.triggerData` として参照できます。
+`data` は `run` 内で `aw.conditionData` として参照できます。
 
 #### Json
 
@@ -201,7 +201,7 @@ uses: {
    alpacawork automation preview --automation A1
    ```
    候補がない場合は、`event` の JSON をファイルに書き、手順5で `--event <ref>` の代わりに `--event-file <ファイル>` を渡します。形式は、[トリガーと event](triggers.md) の各トリガー節にある「event の例」と同じです。タスクの ID は実在するものを指定します。自動化がプロジェクトに属する場合は、そのプロジェクトのタスクを指定します。
-5. 候補の `ref` を選んでプレビューを実行し、このプレビュー結果を指す値（`preview.hash`）を控えます。`--run` を付けると `run` までプレビューします。`--run` を省略すると `run` は呼ばれません。`trigger` が `run: false` を返した場合は、`--run` を付けても `run` へ進みません。定期実行では `--event` なしで次の予定が使われます。
+5. 候補の `ref` を選んでプレビューを実行し、このプレビュー結果を指す値（`preview.hash`）を控えます。`--run` を付けると `run` までプレビューします。`--run` を省略すると `run` は呼ばれません。`condition` が `run: false` を返した場合は、`--run` を付けても `run` へ進みません。定期実行では `--event` なしで次の予定が使われます。
    ```sh
    alpacawork automation preview --automation A1 --run --event <ref>
    ```
@@ -224,6 +224,17 @@ uses: {
   ```
 - `new` の `--under` を省略すると、どのプロジェクトにも属さない自動化になります。送信先は使えません。
 
+## 以前の版で保存した自動化を直す
+
+以前の版では、イベントを判定する関数の名前が `trigger` でした。現在は `condition` に変わっており、以前の名前で保存した版は有効化しても動きません。手元の自動化は次のように書き換えて、保存し直してから有効にします。
+
+- `export const trigger` を `export const condition` にします。
+- 型の `TriggerHandler` を `ConditionHandler`、`TriggerContext` を `ConditionContext` にします。
+- `run` の中で受け取る `aw.triggerData` を `aw.conditionData` にします。
+- `main.ts` の JSDoc に `@triggerDescription` を書いていた場合は `@conditionDescription` にします。
+
+書き換えたフォルダを `alpacawork automation save --automation <ID> --expected-hash <値> --dir <フォルダ>` で保存し、`alpacawork automation enable --automation <ID> --expected-hash <値>` で有効にします。`alpacawork automation types --dir <フォルダ>` で最新の型定義と例を書き出して確認できます。組み込みの自動化は、変更していなければ alpacawork の更新後に新しい版へ自動で入れ替わります。変更した場合は版の一覧から alpacawork が保存した版を選んで戻します。
+
 ## 実行履歴の確認
 
 実行結果は、自動化の「履歴」タブに一覧表示されます。
@@ -231,8 +242,8 @@ uses: {
 | 結果 | 意味 |
 | --- | --- |
 | 完了 | `run` が最後まで成功した |
-| スキップ | `trigger` が `run: false` を返した、または上限・間隔・前の回のタスク待機に該当した |
+| スキップ | `condition` が `run: false` を返した、または上限・間隔・前の回のタスク待機に該当した |
 | 中止 | 手動で中止した、または実行中に上限へ達した |
 | 失敗 | プログラムや操作がエラーで終了した、または時間切れになった |
 
-無効な状態から有効にした後の実行のうち、テスト・スキップ・中止を除いた直近3回がすべて未解消の失敗なら、自動で無効になります。同じプロジェクトで後の回が成功するか、`trigger` の正常な判定を経てスキップされると、そのプロジェクトでの `trigger` の失敗が解消されます。履歴で原因を確認して修正してから、有効にし直します。
+無効な状態から有効にした後の実行のうち、テスト・スキップ・中止を除いた直近3回がすべて未解消の失敗なら、自動で無効になります。同じプロジェクトで後の回が成功するか、`condition` の正常な判定を経てスキップされると、そのプロジェクトでの `condition` の失敗が解消されます。履歴で原因を確認して修正してから、有効にし直します。

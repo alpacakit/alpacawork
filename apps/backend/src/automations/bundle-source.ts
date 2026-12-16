@@ -27,7 +27,7 @@ type Expression = Extract<Statement, { type: 'ExpressionStatement' }>['expressio
 type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
-type AiUse = 'trigger.agent.run' | 'run.agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
+type AiUse = 'condition.agent.run' | 'run.agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
 export type RecordedAiUses = { named: Record<string, AiUse[]>; default: AiUse[] };
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
@@ -407,7 +407,7 @@ function callsGlobalFetch(program: Script['program']): boolean {
   return calls.some(isGlobal);
 }
 
-function recordedAiUses(fn: FunctionNode, phase: 'trigger' | 'run'): Array<{ name: string | null; use: AiUse }> {
+function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ name: string | null; use: AiUse }> {
   const param = fn.params[1];
   if (param?.type !== 'Identifier') return [];
   const contextParam = param.name;
@@ -509,22 +509,22 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
   for (const module of modules.values()) validateImports(module, paths, parts);
 
   const main = modules.get(entry), lines = new Map<string, number>();
-  let config: unknown, run: BundleDoc | null = null, trigger: BundleDoc | null = null;
+  let config: unknown, run: BundleDoc | null = null, condition: BundleDoc | null = null;
   let configPath: string = entry, configStart = 1, configRead = false;
   if (!paths.has(entry)) report(entry)('', 1, 'Add main.ts as the bundle entry');
   if (main) {
     const names = new Map([...modules].map(([path, module]) => [path, moduleNames(module)]));
     const moduleNamesAtMain = names.get(entry)!;
     for (const item of moduleNamesAtMain.starExports)
-      main.report('exports', lineOf(item.anchor), 'Export config, trigger and run by name');
+      main.report('exports', lineOf(item.anchor), 'Export config, condition and run by name');
     for (const item of moduleNamesAtMain.exports) {
-      if (item.name !== 'config' && item.name !== 'run' && item.name !== 'trigger')
-        main.report('exports', lineOf(item.anchor), 'Export only config, trigger and run from main.ts');
+      if (item.name !== 'config' && item.name !== 'run' && item.name !== 'condition')
+        main.report('exports', lineOf(item.anchor), 'Export only config, condition and run from main.ts');
     }
-    for (const name of ['config', 'trigger', 'run'] as const) {
+    for (const name of ['config', 'condition', 'run'] as const) {
       const item = moduleNamesAtMain.exports.find(candidate => candidate.name === name);
       if (!item) {
-        if (name !== 'trigger') main.report(name, 1, `Export ${name} from main.ts`);
+        if (name !== 'condition') main.report(name, 1, `Export ${name} from main.ts`);
         continue;
       }
       const source = findBinding(modules, names, main, item);
@@ -557,7 +557,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
       }
       const doc = readDoc(source.module, binding.anchor, name);
       if (name === 'run') run = doc;
-      else trigger = doc;
+      else condition = doc;
     }
   }
   const configLine: ConfigLine = path => {
@@ -576,5 +576,5 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
     named: Object.fromEntries([...namedAiUses].map(([name, uses]) => [name, [...uses].sort()])),
     default: [...defaultAiUses].sort(),
   };
-  return { config, configPath, configLine, docs: { run, trigger }, parts: [...parts].sort(), directFetch, aiUses };
+  return { config, configPath, configLine, docs: { run, condition }, parts: [...parts].sort(), directFetch, aiUses };
 }

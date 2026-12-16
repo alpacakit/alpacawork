@@ -1,6 +1,6 @@
 const en = {
   name: 'Extract reusable rules from instructions',
-  trigger: 'Check whether an instruction is long enough to hold a rule.',
+  condition: 'Check whether an instruction is long enough to hold a rule.',
   run: 'Record rules in memory and propose a task once a rule reaches three counts.',
   longEnough: 'Long enough to hold a rule.',
   tooShort: 'The instruction is too short to hold a rule.',
@@ -17,7 +17,7 @@ const en = {
 
 const ja: typeof en = {
   name: '指示から再利用可能なルールを抽出',
-  trigger: '指示がルールを含みうる長さか確認します。',
+  condition: '指示がルールを含みうる長さか確認します。',
   run: '指示からルールを抽出して記録・カウントし、3 回に達したルールについて、提案タスクを作成します。',
   longEnough: 'ルールを含みうる長さがあります。',
   tooShort: '指示が短いためスキップしました。',

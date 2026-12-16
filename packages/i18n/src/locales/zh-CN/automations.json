@@ -7,7 +7,7 @@
     "run": "执行",
     "takes": "接收",
     "throws": "失败时",
-    "trigger": "条件",
+    "condition": "条件",
     "when": "触发器",
     "specs": "输入和输出",
     "cliDetails": "CLI 调用方法",
@@ -643,7 +643,7 @@
     "summary": "概览",
     "noRun": "此自动化尚未在 {{task}} 上运行。",
     "stepEvent": "1. 触发事件",
-    "stepTrigger": "2. 条件判定",
+    "stepCondition": "2. 条件判定",
     "stepRun": "3. 执行内容"
   }
 }

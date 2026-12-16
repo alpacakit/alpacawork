@@ -50,7 +50,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const preview = choice ? read.data?.preview : null;
   const expired = !!preview && expiredHashes.has(preview.hash);
   const shown = !expired && !read.error ? preview ?? null : null;
-  const declined = shown?.trigger?.run === false;
+  const declined = shown?.condition?.run === false;
   const failed = shown?.outcome.state === "failed";
   const missing = latest.missingDestinations?.length || facts.outside.some(destination => !destination.ready);
   const directEffects = read.data?.trial.directEffects ?? candidates.data?.trial.directEffects;
@@ -115,8 +115,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
         {waiting && <PendingRegion pending shape="rows" />}
         {shown && <SummaryGrid data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
-          <Fact name={t("try.passes")}>{shown.trigger
-            ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.trigger.reason })
+          <Fact name={t("try.passes")}>{shown.condition
+            ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })
             : failed ? t("try.previewFailed") : t("try.noCondition")}</Fact>
           <Fact name={t("try.intent")}>{declined ? t("try.nothing") : failed
             ? <span className="text-error">{previewFailure(t, shown)}</span>

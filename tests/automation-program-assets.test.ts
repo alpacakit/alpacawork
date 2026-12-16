@@ -95,10 +95,10 @@ test('the distributed examples and built-in program pass the save checks', t => 
   const folderCheckDir = join(root, 'folder-check');
   mkdirSync(folderCheckDir);
   writeFileSync(join(folderCheckDir, 'main.ts'), `
-    import type { TriggerContext, AutomationEvent } from 'alpacawork';
+    import type { ConditionContext, AutomationEvent } from 'alpacawork';
     export const config = { on: { event: 'schedule', where: { cron: '0 3 * * *' } }, limits: { perDay: 5 } } as const;
     /** Verify folder and automation.get declarations accept omitted and explicit projectId. */
-    export async function trigger(_event: AutomationEvent, context: TriggerContext) {
+    export async function condition(_event: AutomationEvent, context: ConditionContext) {
       await context.automation.get();
       await context.folder.list();
       await context.folder.list({ projectId: 'P1' });

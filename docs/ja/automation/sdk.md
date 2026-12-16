@@ -26,7 +26,7 @@ SDK がサーバーへ送る実行元の印は、alpacawork が Run へ渡す環
 
 ### 自動化の中（context）との違い
 
-自動化プログラム（`main.ts`）の中では `@alpacakit/alpacawork-sdk` を `import` せず、`trigger`・`run` の第2引数（[context の操作](context.md)）を使います。タスク・Run・コーディネーターの操作は基本の名前と戻り値が共通ですが、次の点が異なります。
+自動化プログラム（`main.ts`）の中では `@alpacakit/alpacawork-sdk` を `import` せず、`condition`・`run` の第2引数（[context の操作](context.md)）を使います。タスク・Run・コーディネーターの操作は基本の名前と戻り値が共通ですが、次の点が異なります。
 
 | 点 | 自動化の中（`context`） | 外部 SDK（`AlpacaworkClient`） |
 | --- | --- | --- |
@@ -455,11 +455,11 @@ const { run, event } = await aw.automations.runs.get({ automationId: 'A1', runNu
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `number`・`version` | `number` | 実行番号と版番号（`automations.runs.stop` の `expectedRunVersion` に渡す） |
-| `state`・`phase` | `AutomationRunState` / `'trigger' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
+| `state`・`phase` | `AutomationRunState` / `'condition' \| 'run' \| 'stopping' \| null` | 実行の状態と現在の段階 |
 | `finishedAt` | `string \| null` | 終了時刻。終了していなければ `null` |
 | `summary`・`report` | `string \| null` | `done` のときに `run` が返した要約と詳細な報告 |
 | `reasonKind`・`reason` | `string \| null` | `skipped`・`stopped` の理由の種類と説明（`failed` 時も入る） |
-| `trigger` | `{ run: boolean; reason: string } \| null` | `trigger` 関数の判定結果 |
+| `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
 | `error` | `AutomationRunError \| null` | `failed` のときの詳細（`code`・`message`・`file`・`line`） |
 | `operations` | `AutomationRunOperation[]` | 各操作の記録 |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
@@ -473,7 +473,7 @@ const { run, event } = await aw.automations.runs.get({ automationId: 'A1', runNu
 | `waiting` | 待機中 |
 | `running` | 実行中 |
 | `done` | 完了（`run` が正常に終了した。自動化が作成したタスクの成否は含まない） |
-| `skipped` | スキップ（`trigger` が `run: false` を返した、上限に該当した、または動き出す前に中止した） |
+| `skipped` | スキップ（`condition` が `run: false` を返した、上限に該当した、または動き出す前に中止した） |
 | `failed` | 失敗（プログラムの例外、操作エラー、起動失敗、時間切れなどで終了した） |
 | `stopped` | 中止（`run` の実行中に中止した、または操作上限に達した） |
 

@@ -138,7 +138,7 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const upcoming = useUpcoming(automation, trigger === "schedule" && automation.enabled);
   const now = useNow();
   const next = upcoming ? nextText(t, upcoming, new Date(now), i18n.language) : null;
-  const arrivals = [automation.pendingSignal?.lastAt, automation.lastRun?.lastAt ?? automation.lastRun?.at];
+  const arrivals = [automation.pendingSignal?.lastAt, automation.lastRun?.lastAt];
   const lastAt = arrivals.reduce<string | undefined>((newest, at) => at && (!newest || at > newest) ? at : newest, undefined);
   const last = lastAt ? formatLogTime(lastAt, i18n.language) : null;
   const condition = item.notes.join(t("join")) || (item.withCondition ? t("filter.condition.with") : null);
@@ -198,13 +198,11 @@ function RecentRuns({ automation, signal }: { automation: ListedAutomation; sign
   const attention = automationAttention(automation);
   const day = automation.day;
   const dayParts: { text: string; failed?: boolean }[] = [];
-  if (day) {
-    if (signal && day.arrivals) dayParts.push({ text: t("list.runs", { count: day.arrivals }) });
-    if (!signal && day.done) dayParts.push({ text: t("list.dayDone", { count: day.done }) });
-    if (day.failed) dayParts.push({ text: t("runs.dayFailed", { count: day.failed }), failed: true });
-    if (day.tasks) dayParts.push({ text: t("list.dayTasks", { count: day.tasks }) });
-    if (day.skipped) dayParts.push({ text: t("list.daySkipped", { count: day.skipped }) });
-  }
+  if (signal && day.arrivals) dayParts.push({ text: t("list.runs", { count: day.arrivals }) });
+  if (!signal && day.done) dayParts.push({ text: t("list.dayDone", { count: day.done }) });
+  if (day.failed) dayParts.push({ text: t("runs.dayFailed", { count: day.failed }), failed: true });
+  if (day.tasks) dayParts.push({ text: t("list.dayTasks", { count: day.tasks }) });
+  if (day.skipped) dayParts.push({ text: t("list.daySkipped", { count: day.skipped }) });
   const join = t("join");
   return <span data-automation-last className={cn(CELL, "tabular-nums narrow:text-xs")} title={dayParts.map(part => part.text).join(join) || undefined}>
     {!signal && attention?.band ? <AttentionLabel attention={attention} /> : !dayParts.length ? "—" : dayParts.map(({ text, failed }, index) =>

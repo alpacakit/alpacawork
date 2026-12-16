@@ -617,9 +617,9 @@ export type AutomationRun = {
   digest: string;
   activationRevision: number | null;
   event: AutomationEventReference;
-  mode: "live" | "trial" | "preview";
+  mode: "live" | "trial";
   state: AutomationRunState;
-  phase: "trigger" | "run" | "stopping" | null;
+  phase: "condition" | "run" | "stopping" | null;
   at: string;
   lastAt: string;
   startedAt: string | null;
@@ -629,7 +629,7 @@ export type AutomationRun = {
   count: number;
   reasonKind: string | null;
   reason: string | null;
-  trigger: 
+  condition: 
     | {
         /** Whether to proceed to run(). */
         run: boolean;
@@ -655,9 +655,9 @@ export type AutomationRunSummary = {
   digest: string;
   activationRevision: number | null;
   event: AutomationEventReference;
-  mode: "live" | "trial" | "preview";
+  mode: "live" | "trial";
   state: AutomationRunState;
-  phase: "trigger" | "run" | "stopping" | null;
+  phase: "condition" | "run" | "stopping" | null;
   at: string;
   lastAt: string;
   startedAt: string | null;
@@ -667,7 +667,7 @@ export type AutomationRunSummary = {
   count: number;
   reasonKind: string | null;
   reason: string | null;
-  trigger: 
+  condition: 
     | {
         /** Whether to proceed to run(). */
         run: boolean;
@@ -2889,7 +2889,7 @@ export const automationShapes = {
       "count",
       "reasonKind",
       "reason",
-      "trigger",
+      "condition",
       "summary",
       "report",
       "notify",
@@ -2925,8 +2925,7 @@ export const automationShapes = {
         "type": "enum",
         "values": [
           "live",
-          "trial",
-          "preview"
+          "trial"
         ]
       },
       "state": {
@@ -2938,7 +2937,7 @@ export const automationShapes = {
           {
             "type": "enum",
             "values": [
-              "trigger",
+              "condition",
               "run",
               "stopping"
             ]
@@ -3023,7 +3022,7 @@ export const automationShapes = {
           }
         ]
       },
-      "trigger": {
+      "condition": {
         "type": "union",
         "options": [
           {
@@ -3132,7 +3131,7 @@ export const automationShapes = {
       "count",
       "reasonKind",
       "reason",
-      "trigger",
+      "condition",
       "summary",
       "notify",
       "error",
@@ -3168,8 +3167,7 @@ export const automationShapes = {
         "type": "enum",
         "values": [
           "live",
-          "trial",
-          "preview"
+          "trial"
         ]
       },
       "state": {
@@ -3181,7 +3179,7 @@ export const automationShapes = {
           {
             "type": "enum",
             "values": [
-              "trigger",
+              "condition",
               "run",
               "stopping"
             ]
@@ -3266,7 +3264,7 @@ export const automationShapes = {
           }
         ]
       },
-      "trigger": {
+      "condition": {
         "type": "union",
         "options": [
           {
