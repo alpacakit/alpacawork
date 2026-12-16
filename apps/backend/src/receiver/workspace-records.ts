@@ -404,6 +404,7 @@ export function historyBundle(records: RecordsReader, id: TaskId): HistoryBundle
 const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
+const screenMessages = new WeakMap<Readonly<Record<string, unknown>>, Readonly<{ at: string; text: string }>>();
 const closingReturnStatements = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
 const closingReturnForTaskStatements = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
 function closingReturnStatement(db: DatabaseSync) {
@@ -1720,7 +1721,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   screenMessage(id: string) {
     const row = this.coordinatorRequests.get(id);
     if (!row || row.coordinator_turn_no == null || row.delivery_state === 'aborted') return undefined;
-    return { at: String(row.submitted_at), text: String(row.body) };
+    let message = screenMessages.get(row);
+    if (!message) {
+      message = Object.freeze({ at: String(row.submitted_at), text: String(row.body) });
+      screenMessages.set(row, message);
+    }
+    return message;
   }
   coordinatorTrials(message: string) {
     return this.residentValues('runByRequest', message).flatMap(id => {

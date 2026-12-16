@@ -79,6 +79,107 @@ export function turnMaterial(bundle: Pick<TaskBundle, 'task' | 'runs' | 'request
 }
 export type TurnMaterial = ReturnType<typeof turnMaterial>;
 
+/** Pure list of IDs defined by one Task's material (Runs, Requests, and log entries). */
+export function turnDefines(material: TurnMaterial): readonly string[] {
+  const ids = new Set<string>();
+  for (const run of material.runs) ids.add(run.id);
+  for (const request of material.requests) ids.add(request.id);
+  for (const log of material.logs) ids.add(log.id);
+  return [...ids];
+}
+
+/** Pure list of IDs referenced by one Task's material during attribution. */
+export function turnReferences(material: TurnMaterial): readonly string[] {
+  const ids = new Set<string>();
+  for (const run of material.runs) {
+    ids.add(run.requestId);
+    if (run.caller) ids.add(run.caller);
+    if (run.into) ids.add(run.into);
+  }
+  for (const request of material.requests) {
+    const message = isMessage(request.author);
+    if (message) ids.add(message);
+  }
+  for (const log of material.logs) {
+    if (log.message) ids.add(log.message);
+    if (log.runId) ids.add(log.runId);
+  }
+  for (const row of material.returns) {
+    if (row.requestId) ids.add(row.requestId);
+    if (row.causeLogId) ids.add(row.causeLogId);
+    if (row.boundaryRunId) ids.add(row.boundaryRunId);
+    for (const wake of row.receivedBy) ids.add(wake);
+  }
+  for (const decision of material.decisions) {
+    if (decision.fact.subjectRun) ids.add(decision.fact.subjectRun);
+    if (decision.fact.subjectRequest) ids.add(decision.fact.subjectRequest);
+    if (decision.fact.subjectLog) ids.add(decision.fact.subjectLog);
+    if (decision.answer?.run) ids.add(decision.answer.run);
+  }
+  for (const dialogue of material.dialogues) ids.add(dialogue.messageId);
+  return [...ids];
+}
+
+/** Pure list of screen message IDs directly linked by one Task's material (expansion seeds). */
+export function turnMessages(material: TurnMaterial): readonly string[] {
+  const ids = new Set<string>();
+  for (const request of material.requests) {
+    const message = isMessage(request.author);
+    if (message) ids.add(message);
+  }
+  for (const log of material.logs) {
+    if (log.kind === 'answered' && log.message) ids.add(log.message);
+  }
+  for (const dialogue of material.dialogues) ids.add(dialogue.messageId);
+  return [...ids];
+}
+
+export type ScreenMessageTrial = {
+  readonly message: string;
+  readonly run: TurnRun;
+  readonly linkedMessages: readonly string[];
+};
+
+/**
+ * Single Owner of walking screen messages through coordinator execution trials, joined carriers
+ * (`into` -> `coordinatorRequestOfRun`), and `joinedMessages`. Both `turnIndex` and cluster
+ * partitioning use this expansion path so they stay closed over the exact same edges.
+ */
+export function* expandScreenMessages(
+  records: RecordsReader,
+  seeds: Iterable<string>,
+  onMessage?: (id: string) => void,
+): Generator<ScreenMessageTrial, void, void> {
+  const screenTrials = (id: string) => {
+    if (records.coordinatorTrials) return records.coordinatorTrials(id);
+    const execution = records.coordinatorRun(id)?.execution;
+    return execution ? [execution] : [];
+  };
+  const pending = [...seeds];
+  const seen = new Set<string>();
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    onMessage?.(id);
+    for (const run of screenTrials(id)) {
+      const linkedMessages: string[] = [];
+      if (run.state === 'joined' && run.into) {
+        const carrier = records.coordinatorRequestOfRun?.(run.into);
+        if (carrier) {
+          linkedMessages.push(carrier);
+          pending.push(carrier);
+        }
+      }
+      for (const joined of records.joinedMessages(run.id)) {
+        linkedMessages.push(joined);
+        pending.push(joined);
+      }
+      yield { message: id, run, linkedMessages };
+    }
+  }
+}
+
 function combine(links: readonly Link[], basis: AnalysisTurnLink): Link {
   if (!links.length) return unknown;
   return { origins: [...new Set(links.flatMap(link => link.origins))].sort(), basis,
@@ -91,6 +192,8 @@ export const attribution = (link: Link) =>
 /**
  * Canonical analysis attribution. A Request, an input taken into a Run, or a delivered return is an edge.
  * Timestamps only limit which recorded receipts a Run could have seen when it wrote a record.
+ * When adding any new lookup target here, update `turnDefines`, `turnReferences`, `turnMessages`, and
+ * `expandScreenMessages` so cluster partitioning stays closed over every lookup.
  */
 export function* turnIndex(records: RecordsReader, materials: readonly TurnMaterial[], visibleMessage: (id: string) => boolean) {
   const requests = new Map<string, TurnRequest>(), logs = new Map<string, TurnLog>();
@@ -159,26 +262,13 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
     }
   }
   // Include every execution trial of linked screen messages. A taken, unlinked message can still make their Run shared.
-  const screenTrials = (id: string) => records.coordinatorTrials?.(id) ??
-    (records.coordinatorRun(id)?.execution ? [records.coordinatorRun(id)!.execution!] : []);
-  const pending = [...messageTasks.keys()];
-  const seenMessages = new Set<string>();
-  while (pending.length) {
-    const id = pending.pop()!;
-    if (seenMessages.has(id)) continue;
-    seenMessages.add(id);
+  for (const { run } of expandScreenMessages(records, messageTasks.keys(), id => {
     const message = records.screenMessage?.(id);
     if (message) messages.set(id, { id, at: message.at, kind: 'message',
       text: messageTasks.has(id) && visibleMessage(id) ? message.text : null });
-    for (const run of screenTrials(id)) {
-      addRun(runFacts(run));
-      if (run.state === 'joined' && run.into) {
-        const carrier = records.coordinatorRequestOfRun?.(run.into);
-        if (carrier) pending.push(carrier);
-      }
-      for (const joined of records.joinedMessages(run.id)) pending.push(joined);
-      yield;
-    }
+  })) {
+    addRun(runFacts(run));
+    yield;
   }
   for (const [id, message] of messages) {
     const turn = newTurn(message);

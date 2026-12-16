@@ -9,12 +9,14 @@ import type { Tally } from '../agents/adapters/tally.js';
 import { tokenTotal } from '../receiver/history-turn-work.js';
 import { excerpt, reportWords } from '../receiver/history-turn-words.js';
 import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
+import { observeRecords, readsUnchanged, type ObservedRead } from '../receiver/observed-reads.js';
 import { calendar, inDays, makeHead } from './calendar.js';
 import { pageBytes, pageOf } from './paging.js';
 import { median } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
-import { Slices } from './slices.js';
-import { attribution, turnIndex, turnMaterial, type LinkedRun, type Turn, type TurnIndex, type TurnMaterial } from './turns.js';
+import { Kept, Slices } from './slices.js';
+import { attribution, expandScreenMessages, turnDefines, turnIndex, turnMaterial, turnMessages, turnReferences,
+  type LinkedRun, type Turn, type TurnIndex, type TurnMaterial } from './turns.js';
 import { matchesUsage, modelKeyOf, tallyGroups, usageGroup, usageIdentity } from './usage-axes.js';
 
 const takenCounts = (): AnalysisTurnCounts['taken'] =>
@@ -283,71 +285,316 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
 
 const signature = (keys: readonly string[]) => createHash('sha256').update(JSON.stringify(keys)).digest('base64url');
 
-/** Reuse the causal index across reads of one published snapshot and authorization scope. */
 const analysisParts = new Set(['taskLog', 'runs', 'requests', 'returns', 'dialogues', 'answerTexts'] as const);
+const SCOPES_KEPT = 4;
+const emptyVisibility: readonly (readonly [string, boolean])[] = Object.freeze([]);
 
+type MaterialEntry = {
+  readonly material: TurnMaterial;
+  readonly defines: readonly string[];
+  readonly references: readonly string[];
+  readonly messages: readonly string[];
+};
+
+type CompletedCluster = {
+  readonly index: TurnIndex;
+  readonly reads: readonly ObservedRead[];
+  readonly visibility: readonly (readonly [messageId: string, visible: boolean])[];
+  readonly pv: number;
+};
+
+export type AnalysisTurnReaderHooks = {
+  onPartition?: (pv: number, stage: 'owners' | 'expand') => void | Promise<void>;
+  onClusterBuild?: (pv: number, tasks: readonly string[]) => void | Promise<void>;
+  onClusterResolved?: (pv: number, tasks: readonly string[], index: TurnIndex, reused: boolean) => void;
+};
+
+function clusterKeyOf(materials: readonly TurnMaterial[]): string {
+  if (materials.length === 1) return materials[0]!.task;
+  return materials.map(material => material.task).join('\0');
+}
+
+function mergeIndexes(parts: readonly TurnIndex[]): TurnIndex {
+  if (parts.length === 0) return { turns: new Map(), runs: [], returns: new Map() };
+  if (parts.length === 1) return parts[0]!;
+  const turns = new Map<string, Turn>();
+  const runs: LinkedRun[] = [];
+  const returns = new Map<string, TurnIndex['returns'] extends Map<string, infer V> ? V : never>();
+  for (const part of parts) {
+    for (const [id, turn] of part.turns) turns.set(id, turn);
+    for (const run of part.runs) runs.push(run);
+    for (const [id, list] of part.returns) returns.set(id, list);
+  }
+  return { turns, runs, returns };
+}
+
+function scopeSetup(records: RecordsReader, input: AnalysisTurnsInput, ownProject: string | null) {
+  const project = analysisProject(input.project, ownProject);
+  const allows = matchingProject(id => {
+    const meta = records.summary(id);
+    return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
+  }, project, ownProject);
+  const isTask = (id: string) => {
+    const meta = records.summary(id);
+    return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
+  };
+  if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
+  if (input.task && !allows(records.projectOf(input.task)))
+    throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope');
+  const scope = input.task ? new Set(input.scope === 'subtree' ? [input.task, ...records.subtree(input.task)] : [input.task]) : null;
+  const includes = (id: string) => scope === null || scope.has(id);
+  return { project, allows, isTask, includes };
+}
+
+function answerTurns(
+  records: RecordsReader, index: TurnIndex, input: AnalysisTurnsInput, project: string | null, ownProject: string | null,
+  includes: (task: string) => boolean, timeZone: string, models: ReadonlyMap<string, string>,
+  tallies: ReadonlyMap<string, Tally>, slices: Slices,
+): AnalysisTurnsView | Promise<AnalysisTurnsView> {
+  const now = Date.now();
+  const { turn: id, job, ...selection } = input;
+  if (id) {
+    const turn = index.turns.get(id);
+    if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope');
+    return detail(index, turn, { ...selection, turn: id, job }, includes, models, now, records);
+  }
+  return list(index, selection, includes, project, ownProject, input.timeZone ?? timeZone, records, now, models, tallies, slices);
+}
+
+/** Reference whole-scope turn read without cluster reuse, used to check cluster equivalence. */
+export async function readFullAnalysisTurns(
+  frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
+  models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>,
+): Promise<AnalysisTurnsView> {
+  const { records } = frame, slices = new Slices(20);
+  const { project, allows, isTask, includes } = scopeSetup(records, input, ownProject);
+  const materials: TurnMaterial[] = [];
+  for (const id of records.taskIds()) {
+    if (isTask(id) && allows(records.projectOf(id))) {
+      materials.push(turnMaterial(records.recordParts(id, analysisParts)!));
+      if (slices.due) await slices.pause();
+    }
+  }
+  const visibleMessage = (id: string) =>
+    records.messageTasks(id).every(task => allows(records.projectOf(task)));
+  const index = await slices.finish(turnIndex(records, materials, visibleMessage));
+  return answerTurns(records, index, input, project, ownProject, includes, timeZone, models, tallies, slices);
+}
+
+/**
+ * Builds and caches turn attribution by connected task cluster so a write rebuilds only affected clusters.
+ * `snapshots` shares in-flight builds and merged indexes within one published snapshot and scope;
+ * `completed` reuses verified cluster indexes across snapshots and scopes.
+ */
 export class AnalysisTurnReader {
-  private readonly frozenMaterials = new WeakMap<object, TurnMaterial>();
-  private material(records: RecordsReader, id: string): TurnMaterial {
-    const version = records.frozenVersion(id);
+  private generation: string | undefined;
+  private readonly materials = new WeakMap<object, MaterialEntry>();
+  private readonly completed = new Map<string, CompletedCluster>();
+  private readonly recentScopes = new Kept<string, { pv: number; keys: ReadonlySet<string> }>(SCOPES_KEPT);
+  /** In-flight build sharing and merged indexes per published snapshot and scope. */
+  private readonly snapshots = new WeakMap<RecordsReader, Kept<string, Promise<TurnIndex>>>();
+
+  constructor(private readonly hooks?: AnalysisTurnReaderHooks) {}
+
+  private material(records: RecordsReader, id: string): MaterialEntry {
+    const version = records.recordVersion(id);
     if (version) {
-      const held = this.frozenMaterials.get(version);
+      const held = this.materials.get(version);
       if (held) return held;
     }
     const bundle = records.recordParts(id, analysisParts);
-    const facts = turnMaterial(bundle!);
-    if (version) this.frozenMaterials.set(version, facts);
-    return facts;
+    const material = turnMaterial(bundle!);
+    const entry: MaterialEntry = {
+      material,
+      defines: turnDefines(material),
+      references: turnReferences(material),
+      messages: turnMessages(material),
+    };
+    if (version) this.materials.set(version, entry);
+    return entry;
   }
 
-  private readonly snapshots = new WeakMap<RecordsReader, Map<string, Promise<TurnIndex>>>();
+  private matchesCluster(
+    entry: CompletedCluster, records: RecordsReader, isVisible: (id: string) => boolean,
+  ): boolean {
+    if (!readsUnchanged(records, entry.reads)) return false;
+    for (const [id, visible] of entry.visibility) {
+      if (isVisible(id) !== visible) return false;
+    }
+    return true;
+  }
+
+  private pruneCompleted(): void {
+    const alive = new Set<string>();
+    for (const scope of this.recentScopes.values()) {
+      for (const key of scope.keys) alive.add(key);
+    }
+    for (const key of this.completed.keys()) {
+      if (!alive.has(key)) this.completed.delete(key);
+    }
+  }
+
+  private async buildScopedIndex(
+    generation: string, records: RecordsReader, scopeKey: string,
+    isTask: (id: string) => boolean, allows: (project: string) => boolean, slices: Slices,
+  ): Promise<TurnIndex> {
+    const entries: MaterialEntry[] = [];
+    for (const id of records.taskIds()) {
+      if (isTask(id) && allows(records.projectOf(id))) {
+        entries.push(this.material(records, id));
+        if (slices.due) await slices.pause();
+      }
+    }
+    // Union-find over in-scope tasks and unowned referenced IDs; built fresh per read so concurrent reads never interfere.
+    const parent = new Map<string, string>();
+    const rank = new Map<string, number>();
+    const find = (id: string): string => {
+      let root = id;
+      while (true) {
+        const up = parent.get(root);
+        if (up === undefined || up === root) break;
+        root = up;
+      }
+      let cur = id;
+      while (cur !== root) {
+        const next = parent.get(cur)!;
+        parent.set(cur, root);
+        cur = next;
+      }
+      return root;
+    };
+    const union = (a: string, b: string) => {
+      const ra = find(a), rb = find(b);
+      if (ra === rb) return;
+      const rankA = rank.get(ra) ?? 0, rankB = rank.get(rb) ?? 0;
+      if (rankA < rankB) parent.set(ra, rb);
+      else if (rankA > rankB) parent.set(rb, ra);
+      else { parent.set(rb, ra); rank.set(ra, rankA + 1); }
+    };
+
+    const owner = new Map<string, string>();
+    for (const entry of entries) {
+      const task = entry.material.task;
+      for (const id of entry.defines) {
+        const existing = owner.get(id);
+        if (existing === undefined) owner.set(id, task);
+        else if (existing !== task) union(existing, task);
+      }
+      if (slices.due) await slices.pause();
+    }
+    if (this.hooks?.onPartition) await this.hooks.onPartition(records.pv, 'owners');
+
+    const node = (id: string) => owner.get(id) ?? id;
+    const seedMessages = new Set<string>();
+    for (const entry of entries) {
+      const task = entry.material.task;
+      for (const ref of entry.references) union(task, node(ref));
+      for (const message of entry.messages) seedMessages.add(message);
+      if (slices.due) await slices.pause();
+    }
+    for (const { message, run, linkedMessages } of expandScreenMessages(records, seedMessages)) {
+      const origin = node(message);
+      union(origin, node(run.id));
+      union(origin, node(run.requestId));
+      if (run.caller?.run) union(origin, node(run.caller.run));
+      if (run.into) union(origin, node(run.into));
+      for (const linked of linkedMessages) union(origin, node(linked));
+      if (slices.due) await slices.pause();
+    }
+    if (this.hooks?.onPartition) await this.hooks.onPartition(records.pv, 'expand');
+
+    // Preserve `records.taskIds()` order within every cluster so tie-breaking matches full-scope `turnIndex`.
+    const groups = new Map<string, TurnMaterial[]>();
+    for (const entry of entries) {
+      const root = find(entry.material.task);
+      let group = groups.get(root);
+      if (!group) groups.set(root, group = []);
+      group.push(entry.material);
+    }
+
+    const isVisible = (id: string) =>
+      records.messageTasks(id).every(task => allows(records.projectOf(task)));
+
+    const clusterIndexes: TurnIndex[] = [];
+    const clusterKeys = new Set<string>();
+    const built: [string, CompletedCluster][] = [];
+
+    for (const clusterMaterials of groups.values()) {
+      const key = clusterKeyOf(clusterMaterials);
+      clusterKeys.add(key);
+      const tasks = this.hooks ? clusterMaterials.map(material => material.task) : null;
+      const held = this.generation === generation ? this.completed.get(key) : undefined;
+      if (held && this.matchesCluster(held, records, isVisible)) {
+        clusterIndexes.push(held.index);
+        if (tasks) this.hooks!.onClusterResolved?.(records.pv, tasks, held.index, true);
+        if (slices.due) await slices.pause();
+        continue;
+      }
+      if (tasks && this.hooks!.onClusterBuild) await this.hooks!.onClusterBuild(records.pv, tasks);
+      const observed = observeRecords(records);
+      let cacheable = true;
+      for (const material of clusterMaterials) {
+        const version = records.recordVersion(material.task);
+        if (version === undefined) cacheable = false;
+        else observed.remember('recordVersion', [material.task], version);
+      }
+      const visibility = new Map<string, boolean>();
+      const visibleMessage = (id: string) => {
+        let shown = visibility.get(id);
+        if (shown === undefined) {
+          shown = isVisible(id);
+          visibility.set(id, shown);
+        }
+        return shown;
+      };
+      const index = await slices.finish(turnIndex(observed.reader, clusterMaterials, visibleMessage));
+      clusterIndexes.push(index);
+      if (tasks) this.hooks!.onClusterResolved?.(records.pv, tasks, index, false);
+      if (cacheable) {
+        built.push([key, {
+          index,
+          reads: observed.reads,
+          visibility: visibility.size ? [...visibility] : emptyVisibility,
+          pv: records.pv,
+        }]);
+      }
+    }
+
+    if (this.generation === generation) {
+      for (const [key, candidate] of built) {
+        const current = this.completed.get(key);
+        if (!current || candidate.pv >= current.pv) this.completed.set(key, candidate);
+      }
+      const priorScope = this.recentScopes.get(scopeKey);
+      if (!priorScope || records.pv >= priorScope.pv) {
+        this.recentScopes.set(scopeKey, { pv: records.pv, keys: clusterKeys });
+      }
+      this.pruneCompleted();
+    }
+
+    return mergeIndexes(clusterIndexes);
+  }
 
   async read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
     models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>): Promise<AnalysisTurnsView> {
+    if (this.generation !== frame.generation) {
+      this.generation = frame.generation;
+      this.completed.clear();
+      this.recentScopes.clear();
+    }
     const { records } = frame, slices = new Slices(20);
-    const project = analysisProject(input.project, ownProject);
-    const allows = matchingProject(id => {
-      const meta = records.summary(id);
-      return meta && { kind: meta.kind, lifecycle: meta.lifecycle, parent: meta.parentId };
-    }, project, ownProject);
-    const isTask = (id: string) => {
-      const meta = records.summary(id);
-      return meta?.kind === 'task' && meta.lifecycle !== 'deleted';
-    };
-    if (input.task && !isTask(input.task)) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist in the analysis scope');
-    if (input.task && !allows(records.projectOf(input.task)))
-      throw new Problem(PROBLEM_CODE.forbidden, 'Task is outside the analysis scope');
-    const scope = input.task ? new Set(input.scope === 'subtree' ? [input.task, ...records.subtree(input.task)] : [input.task]) : null;
-    const includes = (id: string) => scope === null || scope.has(id);
+    const { project, allows, isTask, includes } = scopeSetup(records, input, ownProject);
     const key = JSON.stringify([project, ownProject]);
     let cache = this.snapshots.get(records);
-    if (!cache) this.snapshots.set(records, cache = new Map());
+    if (!cache) this.snapshots.set(records, cache = new Kept(SCOPES_KEPT));
     let reading = cache.get(key);
     if (!reading) {
-      reading = (async () => {
-        const materials: TurnMaterial[] = [];
-        for (const id of records.taskIds()) {
-          if (isTask(id) && allows(records.projectOf(id))) {
-            materials.push(this.material(records, id));
-            if (slices.due) await slices.pause();
-          }
-        }
-        const visibleMessage = (id: string) =>
-          records.messageTasks(id).every(task => allows(records.projectOf(task)));
-        return slices.finish(turnIndex(records, materials, visibleMessage));
-      })();
+      reading = this.buildScopedIndex(frame.generation, records, key, isTask, allows, slices);
       cache.set(key, reading);
     }
     let index: TurnIndex;
     try { index = await reading; }
     catch (error) { if (cache.get(key) === reading) cache.delete(key); throw error; }
-    const now = Date.now();
-    const { turn: id, job, ...selection } = input;
-    if (id) {
-      const turn = index.turns.get(id);
-      if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope');
-      return detail(index, turn, { ...selection, turn: id, job }, includes, models, now, records);
-    }
-    return list(index, selection, includes, project, ownProject, input.timeZone ?? timeZone, records, now, models, tallies, slices);
+    return answerTurns(records, index, input, project, ownProject, includes, timeZone, models, tallies, slices);
   }
 }
