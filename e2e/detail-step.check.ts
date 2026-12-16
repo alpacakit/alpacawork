@@ -290,6 +290,24 @@ test.describe('summary tab on a phone', () => {
     await shown(page, 'T112');
     await expect(summary).toHaveAttribute('aria-current', 'page');
   });
+
+  test('is what closing a tab opened from it comes back to, after the next task opens', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await page.locator('[data-read="T112"]:visible').first().click();
+    await shown(page, 'T112');
+    const summary = reader(page).locator('[data-phone-switch]');
+    await summary.click();
+    await reader(page).locator('[data-inbox-widget="context"]').click();
+    const context = reader(page).locator('[data-task-about]');
+    await expect(context).toBeVisible();
+    const order = await ids(page);
+    await next(page).click();
+    await shown(page, order[order.indexOf('T112') + 1]!);
+    await expect(context).toBeVisible();
+    await reader(page).locator('[data-inbox-tab="page"] [data-inbox-tab-close]').click();
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
+  });
 });
 
 test.use({ isolated: true });

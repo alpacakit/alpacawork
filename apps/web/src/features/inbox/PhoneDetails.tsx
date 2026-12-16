@@ -26,7 +26,7 @@ export function usePhoneReaderInline(): ReaderInline {
   const open = useViewStore(state => state.reader.open);
   const pane = useViewStore(state => state.reader.pane);
   const target = useViewStore(state => state.view);
-  // Kept when another task opens (view-store's `keptSummary`); an item tab open over it is shown instead.
+  // Kept when another task opens (view-store's `keptSummary`); a tab opened over it is shown instead, and closing it comes back here.
   const summary = useViewStore(state => state.reader.summary);
   const foldFlow = useRef<HTMLDivElement>(null);
   const activeTab = useMemo(() => tabFromView(selected ?? undefined, pane, target), [selected, pane, target]);
