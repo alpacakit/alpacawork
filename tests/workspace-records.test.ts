@@ -3,11 +3,11 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { parse, stringify } from 'yaml';
-import { runFolder } from '@alpacawork/contract/run';
+import { runFolder, runNumber } from '@alpacawork/contract/run';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, openControlDatabase, openReadPointObserver, openServerWriter, recordSequence, type ChangeKey } from '@alpacawork/db';
+import { ChangeLog, ControlStore, controlDatabasePath, keepControlChanges, keepControlTables, keptTaskOf, openControlDatabase, openReadPointObserver, openServerWriter, pruneKeptTasks, recordSequence, type ChangeKey } from '@alpacawork/db';
 import { productWrite } from './helpers/product-write.ts';
 import { constants, DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SCHEMA, historyCursor } from '@alpacawork/contract';
@@ -1616,4 +1616,107 @@ test('changesSince falls back to record-rows-missing when rows after resolvedCha
   store.write(db => db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(intact.sequence));
   const pruned = before.changesSince(h.db, observer.marks());
   assert.deepEqual(pruned, { kind: 'undescribed', reason: 'record-rows-missing' });
+});
+
+test('finished automation Runs leave no resident record, owner identity, or input edges across delta, prune, and full reload', t => {
+  const h = fixture(t);
+  const closeWriter = openServerWriter(h.root);
+  const control = new ControlStore(h.root);
+  const runStore = new RunStore(h.root, { busyTimeoutMs: 1000 });
+  const observer = openReadPointObserver(h.root);
+  let resident: DatabaseWorkspaceRecords | undefined;
+  const releaseKept = keepControlTables(h.root, task => task === null || resident?.residentTaskRecords(task) !== undefined);
+  t.after(() => {
+    releaseKept();
+    observer.close();
+    runStore.close();
+    control.close();
+    closeWriter();
+  });
+
+  const convId = '00000000-0000-4000-8000-000000000099';
+  const coordReqId = 'screen-filter-coord-req';
+  const taskRunId = 'R4';
+  const coordRunId = 'R99';
+  control.write(db => {
+    db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(convId, at);
+    db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+      VALUES (?,?,'new','Coordinator message','instruction','{"kind":"human"}',?,'queued',1)`).run(coordReqId, convId, at);
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (99,?,'Coordinator prompt')")
+      .run(JSON.stringify(coordinatorRecord(coordRunId, { requestId: coordReqId, conversationId: convId })));
+    db.prepare("INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (4,'screen-task-att','{}')").run();
+    db.prepare("INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES ('screen-task-inp','screen-task-att',4,'d-task','taken',1)").run();
+    db.prepare("INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (99,'screen-coord-att','{}')").run();
+    db.prepare("INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES ('screen-coord-inp','screen-coord-att',99,'d-coord','taken',1)").run();
+  });
+
+  resident = emptyWorkspaceRecords(h.root).load(h.db, pv(1), observer.marks());
+  const autoRun = runStore.write(tx => tx.createAutomationRun({
+    agent: 'codex',
+    session: null,
+    launch: tx.runtimeGet(taskRunId)!.launch,
+    automation: {
+      kind: 'agent',
+      automationId: 'A1',
+      runNumber: 1,
+      previewId: null,
+      operationId: 'op-1',
+      projectId: 'P1',
+      deadlineAt: '2026-12-31T00:00:00.000Z',
+    },
+  }, 'Automation prompt'));
+  const autoRunNo = runNumber(autoRun.id);
+  const autoAttId = 'screen-auto-att';
+  const autoInpId = 'screen-auto-inp';
+  control.write(db => {
+    db.prepare('INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (?,?,?)').run(autoRunNo, autoAttId, '{}');
+    db.prepare("INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES (?,?,?,'d-auto','taken',1)")
+      .run(autoInpId, autoAttId, autoRunNo);
+  });
+  runStore.write(tx => {
+    const running = { ...tx.runtimeGet(autoRun.id)!, state: 'running' as const, started_at: at };
+    tx.update(running);
+    tx.finish({ ...running, state: 'succeeded', ended_at: '2026-11-16T00:01:00.000Z' }, { state: 'present', text: 'Done' });
+  });
+
+  const changes = resident.changesSince(h.db, observer.marks());
+  assert.equal(changes.kind, 'described');
+  const advanced = resident.advance(h.db, [
+    { kind: 'run', id: autoRun.id },
+    { kind: 'attempt', id: autoAttId },
+    { kind: 'input', id: autoInpId },
+  ], pv(2), [], { changes, marks: observer.marks() });
+  resident = advanced.next;
+  pruneKeptTasks(h.root);
+
+  const assertCleanOfAutomation = (records: DatabaseWorkspaceRecords, phase: string) => {
+    const nullKept = keptTaskOf<{ records: Map<unknown, unknown> }>(h.root, null, 'run_records', () => ({ records: new Map() }))!;
+    assert.equal(nullKept.records.has(autoRunNo), false, `${phase}: automation Run must not enter null kept-table cache`);
+    assert.equal(nullKept.records.has(99), true, `${phase}: coordinator Run stays in null kept-table cache`);
+    assert.equal(runStore.runtimeDecidingGet(autoRun.id), null, `${phase}: runtimeDecidingGet excludes automation Runs`);
+    assert.equal(nullKept.records.has(autoRunNo), false, `${phase}: runtimeDecidingGet must not cache automation Runs`);
+    assert.equal(records.run(autoRun.id), undefined, `${phase}: automation Run excluded from records.run`);
+    assert.equal(records['runs'].get(autoRun.id), undefined, `${phase}: automation Run excluded from resident runs map`);
+    assert.ok(records.run(taskRunId), `${phase}: Task Run remains resident`);
+    assert.ok(records['runs'].get(coordRunId), `${phase}: coordinator Run remains resident`);
+    assert.ok(records.coordinatorRun(coordReqId), `${phase}: coordinator Run remains queryable by message`);
+    assert.equal(records['identities'].get(`run:${autoRun.id}`), undefined, `${phase}: automation run identity not retained`);
+    assert.equal(records['identities'].get(`attempt:${autoAttId}`), undefined, `${phase}: automation attempt identity not retained`);
+    assert.equal(records['identities'].get(`input:${autoInpId}`), undefined, `${phase}: automation input identity not retained`);
+    assert.ok(records['identities'].get(`run:${taskRunId}`), `${phase}: Task Run identity retained`);
+    assert.ok(records['identities'].get(`run:${coordRunId}`), `${phase}: coordinator Run identity retained`);
+    assert.ok(records['identities'].get('attempt:screen-coord-att'), `${phase}: coordinator attempt identity retained`);
+    assert.ok(records['identities'].get('input:screen-coord-inp'), `${phase}: coordinator input identity retained`);
+    assert.equal(records['inputEdges'].get(autoInpId), undefined, `${phase}: automation inputEdges not retained`);
+    assert.deepEqual([...records['relations'].inputsByAttempt.values(autoAttId)], [], `${phase}: automation inputsByAttempt empty`);
+    assert.ok(records['inputEdges'].get('screen-coord-inp'), `${phase}: coordinator inputEdges retained`);
+    assert.deepEqual([...records['relations'].inputsByAttempt.values('screen-coord-att')], ['screen-coord-inp'], `${phase}: coordinator inputsByAttempt retained`);
+  };
+
+  assertCleanOfAutomation(resident, 'after delta + prune');
+
+  const reloaded = emptyWorkspaceRecords(h.root).load(h.db, pv(3), observer.marks());
+  resident = reloaded;
+  pruneKeptTasks(h.root);
+  assertCleanOfAutomation(reloaded, 'after full reload + prune');
 });

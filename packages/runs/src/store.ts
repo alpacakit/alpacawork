@@ -9,7 +9,7 @@ import { addAutomationStats, controlDatabasePath, currentControlConnection, inTr
   touch, type DatabaseOptions, type TransactionBegin } from '@alpacawork/db';
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, automationRunCwd, automationRunRecordSchema, coordinatorRunRecordSchema,
   isAutomationRun, isCoordinatorRun, runFolder, runNumber, runRecordSchema, runtimeRunRecordSchema,
-  type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord } from '@alpacawork/contract/run';
+  type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord, type ScreenRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE, actorSchema, requestPurposeSchema, type DeliveryState, type RequestMode } from '@alpacawork/contract/control';
 import { isSeatContinuation, runUsage, runUsageMs, runUsageSource, runUsageTokens, totalTokenCounters, type AiRow, type AiStackPrefix } from '@alpacawork/contract';
@@ -152,7 +152,7 @@ export class RunStore {
   getMany(ids: readonly RunId[]): Map<RunId, RunRecord> { return this.at(() => this.reads.getMany(ids)); }
   /** Any Run, the coordinator's too: for the execution layer only. */
   runtimeGet(id: RunId): RuntimeRunRecord | null { return this.at(() => this.reads.runtimeGet(id)); }
-  runtimeDecidingGet(id: RunId): RuntimeRunRecord | null { return this.at(() => this.reads.runtimeDecidingGet(id)); }
+  runtimeDecidingGet(id: RunId): ScreenRunRecord | null { return this.at(() => this.reads.runtimeDecidingGet(id)); }
   getText(id: RunId) { return this.at(() => this.storeReads.text(id)); }
   getFileText(id: RunId, kind: 'prompt' | 'result') { return this.at(() => this.storeReads.fileText(id, kind)); }
   resultHeads(ids: readonly RunId[], length: number) { return this.at(() => this.storeReads.resultHeads(ids, length)); }

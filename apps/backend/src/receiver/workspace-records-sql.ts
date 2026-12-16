@@ -1,6 +1,7 @@
 /** Key identity reads at the caller's SQLite read point; old identities are retained by WorkspaceRecords. */
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { ChangeKey } from '@alpacawork/db';
+import { SCREEN_RUN_SQL, screenRunSql } from '@alpacawork/runs';
 import type { DatabaseChangeKind, KeyOwner, OwnerLookup, TaskBundle, TaskId } from './projection-contract.js';
 const text = (value: unknown) => value == null ? null : String(value);
 const runNumber = (id: string) => /^R?\d+$/.test(id) ? Number(id.replace(/^R/, '')) : null;
@@ -15,13 +16,15 @@ const request = single((db, id) => {
   const row = db.prepare('SELECT task_id,conversation_id FROM requests WHERE id=?').get(id);
   return row ? { task: text(row.task_id), coordinator: row.task_id == null ? id : null } : undefined;
 });
+const runOwnerFromRow = (row: Record<string, SQLOutputValue>): KeyOwner =>
+  ({ task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null });
 const run = single((db, id) => {
-  const row = db.prepare('SELECT task_id,conversation_id,request_id FROM runs WHERE id=?').get(runNumber(id));
-  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
+  const row = db.prepare(`SELECT task_id,conversation_id,request_id FROM runs WHERE id=? AND ${SCREEN_RUN_SQL}`).get(runNumber(id));
+  return row ? runOwnerFromRow(row) : undefined;
 });
 const attempt = single((db, id) => {
-  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.attempt_id=?`).get(id);
-  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : run(db, [id]).get(id);
+  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.attempt_id=? AND ${screenRunSql('r')}`).get(id);
+  return row ? runOwnerFromRow(row) : run(db, [id]).get(id);
 });
 const returnOwner = single((db, id) => {
   const row = db.prepare('SELECT to_task_id FROM returns WHERE id=?').get(id);
@@ -44,8 +47,8 @@ export const ownerLookup: OwnerLookup = {
   decision: byTaskColumn('result_decisions'), placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,
   input: single((db, id) => {
     const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
-      JOIN runs r ON r.id=a.run_no WHERE i.input_id=?`).get(id);
-    return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
+      JOIN runs r ON r.id=a.run_no WHERE i.input_id=? AND ${screenRunSql('r')}`).get(id);
+    return row ? runOwnerFromRow(row) : undefined;
   }),
   return: returnOwner, resolution: returnOwner,
   delivery: (db, ids) => new Map(ids.flatMap(id => {
@@ -679,8 +682,8 @@ export function coordinatorIdentityKeys(db: DatabaseSync): ChangeKey[] {
   return sources.flatMap(([kind, sql]) => db.prepare(sql).all().map(row => ({ kind, id: String(row.id) })));
 }
 export function inputInstruction(db: DatabaseSync, id: string): KeyOwner | undefined {
-  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN runs r ON r.id=i.instruction_run_no WHERE i.input_id=?`).get(id);
-  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
+  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN runs r ON r.id=i.instruction_run_no WHERE i.input_id=? AND ${screenRunSql('r')}`).get(id);
+  return row ? runOwnerFromRow(row) : undefined;
 }
 export function readPoint<T>(db: DatabaseSync, read: () => T): T {
   if (db.isTransaction) return read();

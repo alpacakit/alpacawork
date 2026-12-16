@@ -419,6 +419,10 @@ export const isCoordinatorRun = <T extends { role: RunRole }>(run: T): run is Na
   run.role === RUN_ROLE.coordinator;
 export const isAutomationRun = <T extends { role: RunRole }>(run: T): run is NarrowRole<T, 'automation'> =>
   run.role === RUN_ROLE.automation;
+/** Task and coordinator Runs appear in screen records; automation Runs do not. */
+export type ScreenRunRecord = RunRecord | CoordinatorRunRecord;
+export const isScreenRun = <T extends { role: RunRole }>(run: T): run is NarrowRole<T, TaskRunRole | 'coordinator'> =>
+  isTaskRun(run) || isCoordinatorRun(run);
 
 /** The HTTP response to stopping Runs. */
 export const stopResponseSchema = z.object({

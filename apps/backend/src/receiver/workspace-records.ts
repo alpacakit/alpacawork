@@ -24,7 +24,7 @@ import { carrierOf, isCoordinatorRun, isTaskRun, RUN_FILES, runFolder, runNumber
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ReadPointMarks, ReadPointObserver, WriteMark } from '@alpacawork/db';
-import { RunStore, parseStoredPlacement, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
+import { RunStore, SCREEN_RUN_SQL, parseStoredPlacement, screenRunSql, unclosedSent, type ResetPosition, type StoredRequest, type StoredRequestFacts } from '@alpacawork/runs';
 import { controlSchemaFingerprint, readControlDatabase, recordSequence, sameWriteMark, shippedControlSchemaFingerprint } from '@alpacawork/db';
 import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
@@ -371,13 +371,10 @@ function classifyEdge(index: IndexName) {
   if (!relation) throw new Error(`Missing record classification for ${index}`);
   return relation;
 }
-/** The single screen-record inclusion rule: Task and coordinator Runs appear in WorkspaceRecords; automation Runs do not. */
-const SCREEN_RUN_SQL = 'task_id IS NOT NULL OR conversation_id IS NOT NULL';
-const isScreenRun = (run: RuntimeRunRecord): boolean => isTaskRun(run) || isCoordinatorRun(run);
 function readRun(db: DatabaseSync, store: RunStore, id: RunId, files: (run: RuntimeRunRecord) => RunFileRecord,
   fileStat: (run: RuntimeRunRecord) => string | null): RunFact | undefined {
   const record = store.runtimeDecidingGet(id);
-  if (!record || !isScreenRun(record)) return undefined;
+  if (!record) return undefined;
   const row = db.prepare(`SELECT result_state,typeof(result) AS result_type,
     CASE WHEN typeof(result)='text' THEN substr(result,1,?) END AS head
     FROM runs WHERE id=?`).get(RESULT_HEAD_LENGTH, runNumber(id))!;
@@ -1162,7 +1159,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private *readInputSteps(db: DatabaseSync, ids?: readonly string[]): RecordWork<void> {
     const rows = db.prepare(`SELECT i.input_id,i.attempt_id,i.instruction_run_no,r.task_id FROM run_inputs i
       JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no
-      ${ids === undefined ? '' : 'WHERE i.input_id IN (SELECT value FROM json_each(?))'}`).iterate(...ids === undefined ? [] : [JSON.stringify(ids)]);
+      WHERE ${screenRunSql('r')}${ids === undefined ? '' : ' AND i.input_id IN (SELECT value FROM json_each(?))'}`).iterate(...ids === undefined ? [] : [JSON.stringify(ids)]);
     const missing = new Set(ids);
     for (const row of rows) {
       yield;

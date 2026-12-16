@@ -17,8 +17,8 @@ import type { ProblemReason } from '@alpacawork/core';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, deepFreeze, storedJsonDecoder, storedTextDigest } from '@alpacawork/core';
 import { keptTaskOf, controlRoot } from '@alpacawork/db';
-import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, isTaskRun, runIdOf, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
-  type CoordinatorRunRecord, type RunResultState, type ReadRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { RUN_ENDED_STATES, RUN_STATE, coordinatorRunRecordSchema, isScreenRun, isTaskRun, runIdOf, runNumber, runRecordSchema, runResultStateSchema, runtimeRunRecordSchema,
+  type CoordinatorRunRecord, type RunResultState, type ReadRunRecord, type RunRecord, type RuntimeRunRecord, type ScreenRunRecord } from '@alpacawork/contract/run';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import { DELIVERY_STATE, actorSchema, deliveryStateSchema, requestModeSchema, requestPurposeSchema,
@@ -35,6 +35,12 @@ export const UNSETTLED_INPUTS_SQL = sqlList(UNSETTLED_INPUT_STATES);
 export const AWAITING_RECEIPT_SQL = sqlList(AWAITING_RECEIPT_STATES);
 /** The one SQL form of a Task's Run (`RunRecord`): every Task-side Run read leaves the coordinator's Runs out by it. */
 const TASK_RUN_SQL = 'task_id IS NOT NULL';
+/** The one SQL form of `isScreenRun`: Task and coordinator Runs belong to screen records; automation Runs do not. */
+export const screenRunSql = (alias = ''): string => {
+  const prefix = alias ? `${alias}.` : '';
+  return `(${prefix}task_id IS NOT NULL OR ${prefix}conversation_id IS NOT NULL)`;
+};
+export const SCREEN_RUN_SQL = screenRunSql();
 /** The one SQL form of a Request to a Task: every Task-side Request read leaves the coordinator conversation's out by it. */
 const TASK_REQUEST_SQL = 'task_id IS NOT NULL';
 /**
@@ -227,7 +233,9 @@ function decidingRuntimeRecord(root: string): (row: Record<string, unknown>) => 
     if (!kept) return parseRuntimeRow(row);
     const known = kept.records.get(row.id), digest = storedTextDigest(String(row.record));
     if (known?.digest === digest) return known.record;
-    const record = deepFreeze(holdLaunch(kept.launches, parseRuntimeRow(row)));
+    const parsed = parseRuntimeRow(row);
+    if (!isScreenRun(parsed)) return parsed;
+    const record = deepFreeze(holdLaunch(kept.launches, parsed));
     if (known) releaseLaunch(kept.launches, known.record);
     kept.records.set(row.id, { digest, record });
     return record;
@@ -486,10 +494,12 @@ export function transactionReads(connection: () => DatabaseSync, root: string) {
       const row = runRow(connection(), id);
       return row ? parseRuntimeRow(row) : null;
     },
-    /** Read-only consumers share decoding with task decisions; execution reads still receive detached values. */
-    runtimeDecidingGet(id: RunId): RuntimeRunRecord | null {
-      const row = runRow(connection(), id);
-      return row ? decidingRuntimeRecord(root)(row) : null;
+    /** Screen-resident Runs (Task or coordinator) share decoding with task decisions; execution reads use `runtimeGet`. */
+    runtimeDecidingGet(id: RunId): ScreenRunRecord | null {
+      const row = runRow(connection(), id, SCREEN_RUN_SQL);
+      if (!row) return null;
+      const record = decidingRuntimeRecord(root)(row);
+      return isScreenRun(record) ? record : null;
     },
     /** One project's Task Runs, or the whole workspace's. */
     all(project?: string, taskIds?: readonly string[]): RunRecord[] { return taskRunRows(connection(), project, taskIds).map(parseRow); },
