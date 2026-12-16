@@ -33,7 +33,7 @@ import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reade
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
-import { clearFocusedRun, useFocusedRun } from "./open";
+import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
@@ -56,6 +56,7 @@ import { SheetClose } from "@/features/reader/TaskActions";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark, REF_TOUCH } from "./AutomationMark";
+import { AutomationToggle, missingDestination, needsBefore, reviewToRead } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 
@@ -113,7 +114,13 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
   const body = useRef<HTMLDivElement>(null);
   const [focusDestination, setFocusDestination] = useState(false);
   const pressed = useViewStore(readerOpenedByPress);
+  const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
   useEffect(() => { if (pressed) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed]);
+  useEffect(() => {
+    if (!focusBeforeOn) return;
+    setReading(automation.latest.digest);
+    clearFocusBeforeOn();
+  }, [focusBeforeOn, automation.latest.digest]);
   const read = () => {
     useViewStore.getState().setAutomationPane("about");
     setReading(automation.latest.digest);
@@ -135,10 +142,10 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
   return <>
     <div data-head-title className={`relative -mx-4 mb-3 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
       <ReaderTitle id={automation.id} title={automation.name} titleRef={title} />
-      <AutomationMetaTags automation={automation} />
+      <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read} />
       <PaneTabs pane={pane} />
     </div>
-    <AutomationActions automation={automation} phone={phone} beforeOn={beforeOn} onRead={read} onTry={() => setTrying(true)} />
+    <AutomationActions phone={phone} onTry={() => setTrying(true)} />
     <div ref={body} className={COLUMN.body}>
       {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} />}
@@ -156,12 +163,18 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
   </>;
 }
 
-function AutomationMetaTags({ automation }: { automation: Automation }) {
+function AutomationMetaTags({ automation, beforeOn, onRead }: { automation: Automation; beforeOn: boolean; onRead: () => void }) {
   const { t } = useTranslation("automations");
+  const showAwaiting = !beforeOn && automation.awaitingEnable;
+  const hasSecondaryTags = showAwaiting || automation.project === null || Boolean(automation.builtin);
   return <div data-automation-meta className="mb-2 flex flex-wrap items-center gap-1.5">
-    {automation.enabled && !automation.awaitingEnable
-      ? <Tag data-automation-status="on" className="text-ink"><i aria-hidden="true" className="size-1.5 rounded-full bg-working" />{t("group.on")}</Tag>
-      : <AutomationMark automation={automation} />}
+    {beforeOn
+      ? <AutomationMark automation={automation} />
+      : <>
+        <AutomationToggle automation={automation} variant="detail" needsBeforeOn={needsBefore(automation.latest, automation.live)} onNeedSetup={onRead} />
+        {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-rule" />}
+        {showAwaiting && <Tag data-automation-mark="awaiting">{t("mark.awaiting")}</Tag>}
+      </>}
     {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
     {automation.builtin && <BuiltinMark />}
   </div>;
@@ -181,37 +194,14 @@ function PaneTabs({ pane }: { pane: AutomationPane }) {
   </div>;
 }
 
-/** Whether a version's AI's look found something the person has not said they read. */
-const reviewToRead = (version: Version) => version.review.state !== "ok" && !version.review.acknowledged;
-/** A destination it sends to that is not entered yet: it cannot be turned on until it is. */
-const missingDestination = (version: Version) => (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
-/** Whether turning a version on waits for what the before-on band shows: an unread review, a missing destination, or newly requested coordinator access. */
-const needsBefore = (version: Version, live?: Version | null) =>
-  reviewToRead(version) || missingDestination(version) || Boolean(version.facts.coordinator) && !live?.facts.coordinator;
-
-function AutomationActions({ automation, phone, beforeOn, onRead, onTry }: {
-  automation: Automation; phone: boolean; beforeOn: boolean; onRead: () => void; onTry: () => void;
-}) {
+function AutomationActions({ phone, onTry }: { phone: boolean; onTry: () => void }) {
   const { t } = useTranslation("automations");
   const slot = useTaskActionSlot(state => state.element);
   const labels = useTaskActionSlot(state => state.labels) && !phone;
   const folded = !useTaskActionSlot(state => state.inThread);
   const tool = cn(useRowTool(), !labels && markTool);
-  const act = useAutomationAct();
-  const disabled = useWriteDisabled();
-  const on = automation.enabled;
-  const label = t(on ? "actions.disable" : "band.turnOn");
   const tryLabel = t("try.open");
   return slot && createPortal(<>
-    {(on || !beforeOn && !automation.awaitingEnable) && <button type="button" data-automation-toggle aria-label={label} title={label}
-      disabled={disabled || act.isPending} className={tool} onClick={event => {
-        event.stopPropagation();
-        if (!on && needsBefore(automation.latest, automation.live)) onRead();
-        else act.mutate({ act: on ? "disable" : "enable", automation });
-      }}>
-      <Icon name={on ? "pause" : "play"} className="size-4 flex-none" />
-      {labels && <span>{label}</span>}
-    </button>}
     <button type="button" data-automation-try aria-label={tryLabel} title={tryLabel} className={tool}
       onClick={event => { event.stopPropagation(); onTry(); }}>
       <Icon name="preview" className="size-4 flex-none" />

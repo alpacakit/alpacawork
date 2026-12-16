@@ -438,9 +438,10 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
-      if (version.review.state === 'running' || (version.review.state !== 'ok' && !command.acknowledge))
+      const needsAcknowledge = version.review.state !== 'ok' && !version.review.acknowledged;
+      if (version.review.state === 'running' || (needsAcknowledge && !command.acknowledge))
         throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling');
-      if (version.review.state !== 'ok') {
+      if (needsAcknowledge) {
         acknowledgement = { by: actor, at, reviewAt: version.review.at };
         updateBundleReview(db, automation, automation.latest, { ...version.review, acknowledged: { by: actor, at } });
       }

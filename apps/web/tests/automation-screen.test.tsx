@@ -829,3 +829,101 @@ test("home attention row follows the list's stacked width tier and compact list 
   expect(detail.id).toBeTruthy();
   expect(button.getAttribute("aria-describedby")?.split(" ")).toContain(detail.id);
 });
+
+test("list rows toggle on/off without opening detail, omit switches for drafts, and disable when AI is unavailable", async () => {
+  const paused = automation({ id: "A4", name: "Paused job", enabled: false, everEnabled: true, live: null });
+  const unavailable = automation({ id: "A5", name: "Builtin off", enabled: false, everEnabled: false, live: null, builtin: "extract-rules", disabledReason: "ai_unavailable" });
+  const data = screenData();
+  seedAutomations(data, listOf([fine, paused, draft, unavailable]));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    return new Promise(() => {});
+  });
+  useViewStore.getState().showAutomations({ tab: "list" });
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+
+  expect(document.querySelector('[data-automation-row-toggle="A9"]')).toBeNull();
+  expect(document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A5"]')?.disabled).toBe(true);
+
+  const onSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A2"]')!;
+  expect(onSwitch.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(onSwitch);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A2" }));
+  expect(useViewStore.getState().automation).toBeNull();
+
+  const offSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A4"]')!;
+  expect(offSwitch.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(offSwitch);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A4", expectedHash: paused.hash }));
+  expect(useViewStore.getState().automation).toBeNull();
+});
+
+test("enabling from a list row opens the before-on band when the server reports missing destinations or unread review", async () => {
+  const needsSetup = automation({
+    id: "A6", name: "Needs setup", enabled: false, everEnabled: true, live: null,
+    latest: version({ missingDestinations: ["slack"], facts: { ...version().facts, outside: [{ name: "slack", host: null, ready: false }] } }),
+  });
+  const data = screenData();
+  seedAutomations(data, listOf([needsSetup]));
+  // Clear cached detail so the list row hits the server refusal path directly.
+  queryClient.removeQueries({ queryKey: ["automation", data.info.root, "A6"] });
+  vi.spyOn(api, "request").mockImplementation(async (path: string) => {
+    if (path.includes("automation/enable")) {
+      throw new ApiError("Missing destinations", "invalid_input", "fix", undefined, [], { kind: "automation_destination_missing", names: ["slack"] } as never);
+    }
+    return new Promise(() => {});
+  });
+  useViewStore.getState().showAutomations({ tab: "list" });
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+
+  fireEvent.click(document.querySelector('[data-automation-row-toggle="A6"]')!);
+  await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id: "A6", pane: "about" }));
+
+  seedOne(data, needsSetup);
+  windowOn(data, "A6");
+  await waitFor(() => expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull());
+});
+
+test("detail meta row integrates the toggle switch alongside awaiting tag and removes the duplicate bottom toggle button", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const awaiting = automation({ id: "A3", name: "Waiting update", latest, live, enabled: true, awaitingEnable: true, project: null });
+  const data = screenData();
+  seedAutomations(data, listOf([awaiting]));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    return new Promise(() => {});
+  });
+
+  opened("A3");
+  windowOn(data, "A3");
+  const meta = document.querySelector("[data-head-title] [data-automation-meta]")!;
+  const toggle = meta.querySelector<HTMLButtonElement>("[data-automation-toggle]")!;
+  expect(toggle).not.toBeNull();
+  expect(toggle.getAttribute("role")).toBe("switch");
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  expect(meta.querySelector('[data-automation-mark="awaiting"]')).not.toBeNull();
+  expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
+  expect(document.querySelectorAll("[data-automation-toggle]")).toHaveLength(1);
+  expect(document.querySelector("[data-automation-try]")).not.toBeNull();
+
+  fireEvent.click(toggle);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A3" }));
+});
+
+test("all-runs desktop view uses the unified two-line layout without the four-column table header", () => {
+  const data = screenData();
+  const sampleRun = run(1, { automationId: fine.id, state: "done", summary: "Completed morning digest" });
+  seedAutomations(data, listOf([fine]), { [fine.id]: [sampleRun] });
+  queryClient.setQueryData(["automation-runs", data.info.root, "all", null, null, data.info.automationsVersion, ""], [sampleRun]);
+  useViewStore.getState().showAutomations({ tab: "runs" });
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "runs" }} /></TestWorkspace>);
+
+  const row = document.querySelector('[data-automation-run="A2:1"]')!;
+  expect(row).not.toBeNull();
+  expect(row.className).not.toContain("grid-cols-");
+  expect(row.textContent).toContain("Morning");
+  expect(row.textContent).toContain("Completed morning digest");
+});

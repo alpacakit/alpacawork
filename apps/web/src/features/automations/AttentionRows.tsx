@@ -5,7 +5,7 @@ import { TaskId } from "@/components/ui/task-id";
 import { lazyModuleFailure } from "@/lib/lazy-module";
 import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
-import { useNarrow, useViewStore } from "@/state/view-store";
+import { useViewStore } from "@/state/view-store";
 import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { automationAttention } from "./attention";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
@@ -19,11 +19,9 @@ import { openAutomation, openAutomationsList } from "./open";
  */
 export const useHomeAttention = () => (useAutomationsAttention().length > 0 ? 1 : 0);
 
-export function AutomationAttentionRows({ stacked }: { stacked?: boolean } = {}) {
+export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean } = {}) {
   const { t } = useTranslation("automations");
   const { automations, failed: readError, retry } = useAutomationsInView();
-  const narrow = useNarrow();
-  const useStacked = stacked ?? narrow;
   const open = useViewStore(state => state.automation?.id ?? null);
   if (!automations) {
     const lazyFailure = lazyModuleFailure(readError);
@@ -51,8 +49,8 @@ export function AutomationAttentionRows({ stacked }: { stacked?: boolean } = {})
     const status = showingAttention && <AttentionLabel attention={attention} />;
     return <ul data-home-automations className="m-0 list-none p-0">
       <li data-home-automation={automation.id} className={cn("relative border-b border-rule",
-        current ? "bg-row-picked" : "bg-bg hover:bg-row-hover", useStacked && "py-1")}>
-        {useStacked ? <RowLines
+        current ? "bg-row-picked" : "bg-bg hover:bg-row-hover", stacked && "py-1")}>
+        {stacked ? <RowLines
           title={(content, layout, describedBy) => <button type="button" aria-current={current ? "true" : undefined} aria-describedby={describedBy}
             {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn(layout, ROW_COVER)}>

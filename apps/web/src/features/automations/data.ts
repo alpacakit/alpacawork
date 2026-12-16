@@ -161,7 +161,7 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({ meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, acknowledge }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash" | "live">; acknowledge?: boolean }) => {
+  }, mutationFn: async ({ act, automation, acknowledge }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean }) => {
     const body = act === "disable" ? { automation: automation.id }
       : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {}, ...acknowledge ? { acknowledgeReview: true } : {} };
     const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), automationProgramViewResultSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
