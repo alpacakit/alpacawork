@@ -1,4 +1,5 @@
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { restingHeight, useScreenHeight } from "@/components/ui/bottom-sheet";
 import { useWaited } from "@/components/ui/loadable";
 import { Bar as SkeletonBar, RegionSkeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,6 +15,7 @@ import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { COORDINATOR_VIEWPORT_FADE, COORDINATOR_VIEWPORT_FOOT, CoordinatorCard } from "@/features/coordinator/CoordinatorCard";
 import { COORDINATOR_CAPSULE_FRAME } from "@/features/coordinator/CoordinatorCapsule";
 import { COORDINATOR_PILL_FRAME } from "@/features/coordinator/LastWords";
+import { useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { useInboxPage, usePageFlag } from "@/features/inbox/inbox-page";
 import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
@@ -23,6 +25,7 @@ import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
 import { barVars, useBar, useBarAutoHide } from "@/state/bar";
+import { sheetShare } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
 import { awaitedTask, isSearchShown, shownInReader, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
@@ -61,11 +64,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </> : waited ? <>
         <BarRoom />
         <RegionSkeleton shape={listTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />
-        {reader && <div className="fixed inset-x-0 bottom-0 z-(--layer-reader) h-[67dvh]">
-          <div data-phone-sheet-skeleton className={readerBox("sheet")}>
-            <RegionSkeleton shape="sheetReader" className="flex min-h-0 flex-1 flex-col" />
-          </div>
-        </div>}
+        {reader && <PhoneSheetSkeleton whole={!!whole} />}
       </> : null}
     </main>
     {dialogs}
@@ -78,6 +77,24 @@ const PhoneReader = memo(function PhoneReader() {
   const inline = usePhoneReaderInline();
   return <Reader mode="sheet" inline={inline} />;
 });
+
+/** Bottom sheet placeholder sized by the same restingHeight + sheetShare rule as TaskSheet. */
+function PhoneSheetSkeleton({ whole }: { whole: boolean }) {
+  const share = useDeviceValue(sheetShare);
+  const screen = useScreenHeight();
+  const sheetHeight = restingHeight(share, whole, screen);
+  return (
+    <div
+      data-whole={whole || undefined}
+      className="fixed inset-x-0 bottom-0 z-(--layer-reader)"
+      style={sheetHeight !== null ? { height: `${sheetHeight}px` } : undefined}
+    >
+      <div data-phone-sheet-skeleton className={readerBox("sheet")}>
+        <RegionSkeleton shape="sheetReader" className="flex min-h-0 flex-1 flex-col" />
+      </div>
+    </div>
+  );
+}
 
 const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolean }) {
   const [menu, setMenu] = useState(false);

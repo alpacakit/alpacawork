@@ -323,13 +323,13 @@ const SHAPES = {
       <Bar className="h-3.5 w-56" />
     </div>
   </div>,
-  // Phone bottom sheet before a URL-addressed task is known: grip, 44px header, title, 44px unified tab strip, reports.
+  // Phone bottom sheet before a URL-addressed task is known: grip, 44px header (+1px hairline), title, 44px unified tab strip, reports.
   sheetReader: () => <>
     <div className="flex h-3 flex-none items-end justify-center">
       <Bar className="h-1 w-9 rounded-sm" />
     </div>
-    <div className="flex-none px-3">
-      <div className="flex min-h-11 items-center gap-2 border-b border-transparent">
+    <div className="flex-none border-b border-transparent px-3">
+      <div className="flex min-h-11 items-center gap-2">
         <Bar className="h-3.5 w-12" />
         <Bar className="size-4 rounded-xs" />
         <div className="ml-auto flex items-center gap-3">
@@ -339,7 +339,11 @@ const SHAPES = {
           <Bar className="size-4 rounded-xs" />
         </div>
       </div>
-      <div className="mb-1 flex h-(--app-text-lg--line-height) items-center"><Bar className="h-5 w-4/5" /></div>
+    </div>
+    <div className="flex-none px-3">
+      <div className="mb-1 flex h-[calc(var(--app-text-lg)*var(--app-text-lg--line-height))] items-center">
+        <Bar className="h-5 w-4/5" />
+      </div>
       <div data-phone-nav>
         <div className="flex min-h-(--inbox-bar-h) items-center gap-(--inbox-sp-2)">
           <div className="flex h-(--inbox-sp-8) items-center gap-(--inbox-sp-1) px-(--inbox-sp-2)">
