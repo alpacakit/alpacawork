@@ -117,6 +117,9 @@ type InboxState = {
   /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
   sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
   setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
+  /** The latest overview turn jump into History's center column, as a fresh nonce for the same turn to light again. */
+  turnJump: { taskId: string; turnKey: string; nonce: number } | null;
+  jumpToTurn: (taskId: string, turnKey: string) => void;
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
@@ -157,6 +160,11 @@ export const useInboxStore = create<InboxState>((set) => ({
   setSourceCheck: (taskId, source) =>
     set((state) => ({
       sourceCheckByTask: { ...state.sourceCheckByTask, [taskId]: source },
+    })),
+  turnJump: null,
+  jumpToTurn: (taskId, turnKey) =>
+    set((state) => ({
+      turnJump: { taskId, turnKey, nonce: (state.turnJump?.nonce ?? 0) + 1 },
     })),
 }));
 

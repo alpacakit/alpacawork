@@ -622,6 +622,27 @@
         "migration": "Traída de las condiciones de finalización",
         "result": "Informado por la IA",
         "test": "Ejecutó la prueba"
+      },
+      "turnView": {
+        "thisTurn": "Este turno ({{n}})",
+        "okThisTurn": "Aprobadas en este turno ({{n}})",
+        "targetSection": "↻ Resolver / revisar ({{n}})",
+        "addedSection": "+ Añadidas ({{n}})",
+        "showMore": "Mostrar {{n}} más",
+        "collapse": "Mostrar menos",
+        "resolved": "Resueltas {{n}}",
+        "toResolve": "Por resolver {{n}}",
+        "newCount": "Nuevas {{n}}",
+        "tagNgOk": "Corregida",
+        "tagNgTimesOk": "Corregida ×{{n}}",
+        "tagNgNth": "Fallo n.º {{n}}",
+        "tagRecheck": "Revisar",
+        "turnLabel": "Turno {{n}} ({{k}})",
+        "currentTurn": "En curso",
+        "view": "Ver",
+        "loadOlder": "Cargar turnos anteriores",
+        "earlier": "Aprobadas anteriormente ({{n}})",
+        "openCheck": "Abrir detalles de {{id}}"
       }
     },
     "close": "Cerrar",
