@@ -248,7 +248,7 @@
     "child-working": "子タスクのみ稼働",
     "held": "保留",
     "idle": "未稼働",
-    "member-working": "メンバーのみ稼働",
+    "member-working": "作業者のみ稼働",
     "owner-working": "責任者が稼働",
     "queued": "順番待ち",
     "waiting-answer": "回答待ち",
@@ -270,8 +270,8 @@
   },
   "range": "{{from}}〜{{to}}",
   "role": {
-    "member": "メンバー",
-    "owner": "担当"
+    "member": "作業者",
+    "owner": "責任者"
   },
   "rule": {
     "failed-run": "失敗した実行",

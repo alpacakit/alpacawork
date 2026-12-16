@@ -295,7 +295,7 @@
     "from": "from {{time}}",
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
-    "heavy": "Top load",
+    "heavy": "Load breakdown",
     "lineCpu": "CPU · 90% line",
     "lineMemory": "Memory free · 10% line",
     "loadError": "Could not read this machine's status.",
@@ -380,7 +380,7 @@
     "apps": {
       "askBody": "On the PC that runs alpacawork, open an AI agent such as Claude Code or Codex in a terminal and paste this instruction (written for Tailscale). It prepares the HTTPS URL to open on your phone.",
       "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill’s setup guide (references/setup.md: “Connect”, and the part for this PC’s OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
-      "askReady": "Proceed to step 3.",
+      "askReady": "The connection is ready. Proceed to step 3.",
       "askTitle": "Ask an AI on your PC to set up the connection",
       "checking": "Checking the configured URL…",
       "copyPrompt": "Copy the instruction",

@@ -478,7 +478,7 @@
   },
   "taskActions": {
     "continue": "Continue",
-    "continueHint": "Add {{id}} to the input box. Send instructions to resume this task from its previous progress"
+    "continueHint": "Add {{id}} to the input box. Send instructions to continue this task from where it stopped"
   },
   "turns": {
     "after": {
@@ -775,9 +775,9 @@
         "out": "Reported to {{who}}"
       },
       "request": {
-        "between": "{{from}} requested {{who}}",
+        "between": "Request from {{from}} to {{who}}",
         "in": "Request from {{who}}",
-        "out": "Requested {{who}}"
+        "out": "Request to {{who}}"
       },
       "verdict": {
         "between": "{{who}}'s result <b>{{took}}</b> by {{from}}",
@@ -854,7 +854,7 @@
     },
     "took": {
       "adopted": "adopted",
-      "continue": "continued",
+      "continue": "requested continuation",
       "dropped": "set aside",
       "fix": "sent back",
       "later": "held the decision",

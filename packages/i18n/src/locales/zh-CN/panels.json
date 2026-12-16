@@ -290,7 +290,7 @@
     "from": "自 {{time}} 起",
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
-    "heavy": "当前占用最高",
+    "heavy": "负载明细",
     "lineCpu": "CPU · 90% 线",
     "lineMemory": "可用内存 · 10% 线",
     "loadError": "无法读取主机状态。",

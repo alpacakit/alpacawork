@@ -550,7 +550,7 @@
     "startFailed": "Não foi possível iniciar o teste.",
     "title": "Testar “{{name}}”",
     "which": "Evento de teste",
-    "willAsk": "criar tarefas e solicitar à IA · {{number}}",
+    "willAsk": "criar tarefas e atribuir à IA · {{number}}",
     "willComment": "adicionar uma nota a uma tarefa",
     "willCreate": "criar tarefas · {{number}}",
     "willDisable": "desativar a automação",

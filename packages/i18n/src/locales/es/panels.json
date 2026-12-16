@@ -300,7 +300,7 @@
     "from": "desde {{time}}",
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
-    "heavy": "Mayor carga",
+    "heavy": "Desglose de carga",
     "lineCpu": "CPU · línea del 90%",
     "lineMemory": "Memoria libre · línea del 10%",
     "loadError": "No se pudo leer el estado de este equipo.",

@@ -458,7 +458,7 @@
     "runWho": {
       "ai": "AI の実行",
       "owner": "責任者の AI の実行",
-      "member": "メンバーの AI の実行"
+      "member": "作業者の AI の実行"
     },
     "runState": {
       "running": "開始した",
@@ -470,7 +470,7 @@
       "user": "あなた",
       "coordinator": "コーディネーター",
       "owner": "責任者",
-      "member": "メンバー"
+      "member": "作業者"
     },
     "signalHttp": "外部呼び出し（HTTP）",
     "signalCli": "外部呼び出し（CLI）",
@@ -588,7 +588,7 @@
       "human": "あなた",
       "ai": "AI",
       "owner": "責任者",
-      "member": "メンバー"
+      "member": "作業者"
     },
     "condition": {
       "with": "条件あり",
