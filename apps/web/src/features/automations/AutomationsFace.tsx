@@ -174,7 +174,7 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const marks = <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} showingAttention /></>;
   const recent = <RecentRuns automation={automation} signal={trigger === "signal"} />;
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
-    className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked">
+    className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked narrow:py-1">
     {narrow ? <RowLines title={press} name={<span className="flex min-w-0 flex-1 flex-col">
       <RowLineTitle>{automation.name}</RowLineTitle>
       <span className="mt-0.5 truncate text-xs text-muted">{smallFacts}</span>
@@ -244,21 +244,40 @@ function AllRuns({ place, layout, inlineSearch }: { place: AutomationsPlace; lay
 
 function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomation }) {
   const { t } = useTranslation("automations");
+  const narrow = useNarrow();
   const body = runLine(t, run);
   const folded = run.folded && run.state !== "skipped" ? t("runs.folded", { count: run.folded + 1 }) : "";
   const line = (body ?? "") + folded;
   const outcome = run.kind === "trial" && run.state !== "failed" ? t("origin.trial") : outcomeWord(t, run);
+  if (narrow) {
+    return <li data-automation-run={`${run.automationId}:${run.number}`}
+      className="relative border-b border-rule py-2 hover:bg-row-hover">
+      <div className="flex min-w-0 items-baseline gap-1.5 text-xs tabular-nums">
+        <span className="flex-none text-muted">{formatClock(run.at)}</span>
+        <AutomationScopeTile project={automation.project} />
+        <TaskId id={automation.id} className="flex-none text-muted" />
+        <span className={cn("ms-auto flex-none whitespace-nowrap", run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted")}>{outcome}</span>
+      </div>
+      <button type="button" onClick={() => openAutomation(run.automationId, "log", run.number)}
+        className={cn("mt-0.5 block w-full min-w-0 truncate text-start text-base text-ink", ROW_COVER)}>
+        <span dir="auto">{automation.name}</span>
+      </button>
+      {(line || run.tasks.length > 0) && <div className={cn("mt-0.5 flex min-w-0 items-baseline text-xs", run.state === "skipped" ? "text-soft" : "text-muted")}>
+        <span className="min-w-0 truncate" title={line || undefined}>{line}</span>
+        {run.tasks.length > 0 && <span className="min-w-0 max-w-1/2 shrink-0 truncate"><RunTasks run={run} inline /></span>}
+      </div>}
+    </li>;
+  }
   return <li data-automation-run={`${run.automationId}:${run.number}`}
-    className={cn("relative grid h-8 items-center gap-x-4 border-b border-rule pr-2 pl-list-text text-sm hover:bg-row-hover",
-      RUN_COLUMNS, "narrow:h-auto narrow:min-h-11 narrow:grid-cols-[auto_minmax(0,1fr)_auto] narrow:content-center narrow:gap-x-1.5 narrow:py-1")}>
+    className={cn("relative grid h-8 items-center gap-x-4 border-b border-rule pr-2 pl-list-text text-sm hover:bg-row-hover", RUN_COLUMNS)}>
     <span className="tabular-nums text-muted">{formatClock(run.at)}</span>
     <button type="button" onClick={() => openAutomation(run.automationId, "log", run.number)}
-      className={cn("flex min-w-0 items-baseline gap-1.5 text-start text-base narrow:text-sm", ROW_COVER)}>
+      className={cn("flex min-w-0 items-baseline gap-1.5 text-start text-base", ROW_COVER)}>
       <AutomationScopeTile project={automation.project} />
       <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />
       <span className="truncate" dir="auto">{automation.name}</span></button>
-    <span className={cn("truncate narrow:text-xs", run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted")}>{outcome}</span>
-    <span className={cn("flex min-w-0 items-baseline narrow:col-span-3", run.state === "skipped" && "text-muted")}>
+    <span className={cn("truncate", run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted")}>{outcome}</span>
+    <span className={cn("flex min-w-0 items-baseline", run.state === "skipped" && "text-muted")}>
       <span className="truncate" title={line || undefined}>{line}</span>
       {run.tasks.length > 0 && <span className="min-w-0 max-w-1/2 shrink-0 truncate"><RunTasks run={run} inline /></span>}
     </span>

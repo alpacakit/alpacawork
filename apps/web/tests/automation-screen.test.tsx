@@ -791,3 +791,20 @@ test("BeforeOnBand shows coordinator access when uses.coordinator is declared an
   fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).not.toBeNull();
 });
+
+test("AutomationWindow keeps status, scope, and builtin tags under the title so the header stays uncrowded", () => {
+  const globalBuiltin = automation({ id: "A1", name: "Extract rules", project: null, builtin: "extract-rules", enabled: true });
+  const data = screenData();
+  seedAutomations(data, listOf([globalBuiltin]));
+
+  opened("A1");
+  windowOn(data, "A1");
+  const headerId = document.querySelector("[data-automation-id]")!;
+  expect(headerId.querySelector("[data-insert]")).not.toBeNull();
+  expect(headerId.querySelector("[data-automation-mark], [data-automation-status]")).toBeNull();
+
+  const meta = document.querySelector("[data-head-title] [data-automation-meta]")!;
+  expect(meta.querySelector('[data-automation-status="on"]')).not.toBeNull();
+  expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
+  expect(meta.querySelector('[data-automation-mark="builtin"]')).not.toBeNull();
+});

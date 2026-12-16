@@ -19,6 +19,7 @@ import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
+import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import { useWriteDisabled } from "@/data/queries";
 import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
 import { closeReaderStep } from "@/state/history-step";
@@ -54,7 +55,7 @@ import { SourceCode } from "@/features/reader/CodeBlock";
 import { SheetClose } from "@/features/reader/TaskActions";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
-import { AutomationMark, AutomationScopeTile, BuiltinMark } from "./AutomationMark";
+import { AutomationMark, AutomationScopeTile, BuiltinMark, REF_TOUCH } from "./AutomationMark";
 import { RunDays } from "./RunDays";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 
@@ -64,27 +65,30 @@ export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode })
   const { automation, read } = useShownAutomation(id);
   const sheet = useSheetControl();
   const { navigation } = useAutomationListLayout();
+  const header = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const area = content.current;
+    const headerEl = header.current;
+    if (!area || !headerEl) return;
+    syncScrolled(headerEl, area.scrollTop);
+    return watchScrollEdge(area, headerEl);
+  }, [id, pane]);
   useStickyHeads(content);
   const group = automation ? groupOf(automation) : null;
   useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? keepFocusInside : undefined} className={readerBox(mode)}>
     <StandingGrip />
-    <header {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent`}>
+    <header ref={header} {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-rule`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
-        <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-2 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
+        <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
           {automation && <AutomationScopeTile project={automation.project} />}
           <div className={`flex flex-none items-center gap-0.5 narrow:gap-0 ${HEAD_ROW}`}>
             <TaskId id={id} />
             <InsertButton id={id} disabled={!automation}
               onInsert={() => automation ? automationInDraft({ id, name: automation.name }, { pressed: true }) : false} />
           </div>
-          {automation?.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
-          {automation?.builtin && <BuiltinMark />}
-          {automation && (automation.enabled && !automation.awaitingEnable
-            ? <Tag data-automation-status="on">{t("group.on")}</Tag>
-            : <AutomationMark automation={automation} />)}
         </span>
         {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
@@ -129,8 +133,9 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
   const beforeOn = (reading === automation.latest.digest && needsBefore(automation.latest, automation.live)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const attention = automationAttention(automation);
   return <>
-    <div data-head-title className={`relative -mx-4 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
+    <div data-head-title className={`relative -mx-4 mb-3 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
       <ReaderTitle id={automation.id} title={automation.name} titleRef={title} />
+      <AutomationMetaTags automation={automation} />
       <PaneTabs pane={pane} />
     </div>
     <AutomationActions automation={automation} phone={phone} beforeOn={beforeOn} onRead={read} onTry={() => setTrying(true)} />
@@ -149,6 +154,17 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
       onSettings={() => { setTrying(false); read(); setFocusDestination(true); }}
       onTried={() => { setTrying(false); useViewStore.getState().setAutomationPane("log"); }} />}
   </>;
+}
+
+function AutomationMetaTags({ automation }: { automation: Automation }) {
+  const { t } = useTranslation("automations");
+  return <div data-automation-meta className="mb-2 flex flex-wrap items-center gap-1.5">
+    {automation.enabled && !automation.awaitingEnable
+      ? <Tag data-automation-status="on" className="text-ink"><i aria-hidden="true" className="size-1.5 rounded-full bg-working" />{t("group.on")}</Tag>
+      : <AutomationMark automation={automation} />}
+    {automation.project === null && <Tag data-automation-mark="global">{t("scope.global")}</Tag>}
+    {automation.builtin && <BuiltinMark />}
+  </div>;
 }
 
 const PANES = { about: "file", log: "history", code: "code" } as const;
@@ -227,9 +243,9 @@ const BAND_BUTTON = "narrow:min-h-11";
 function BandFrame({ title, action, sticky, children, ...data }: {
   title: ReactNode; action?: ReactNode; sticky?: boolean; children: ReactNode; [data: `data-${string}`]: unknown;
 }) {
-  return <ReaderCardFrame {...data} waiting className="mb-4 p-3 narrow:p-2.5">
-    <div data-automation-band-head className={cn("mb-1.5 flex flex-wrap items-center justify-between gap-2",
-      sticky && "sticky top-0 z-10 -mx-3 rounded-t-md bg-question-wait px-3 py-1.5 narrow:-mx-2.5 narrow:px-2.5")}>
+  return <ReaderCardFrame {...data} waiting className="mb-4 p-3">
+    <div data-automation-band-head className={cn("mb-2 flex flex-wrap items-center justify-between gap-2",
+      sticky && "sticky top-0 z-10 -mx-3 rounded-t-md bg-question-wait px-3 py-1.5")}>
       <h3 className="m-0 text-sm font-semibold text-ink">{title}</h3>
       {action}
     </div>
@@ -256,7 +272,7 @@ function FailedBand({ automation, attention }: {
   const detailSentence = why ? failureSentence(why, t("sentenceEnd")) : null;
   const description = reason && detailSentence ? t("reason.withDetail", { reason, detail: detailSentence }) : reason ?? detailSentence;
   return <Message data-automation-band="failed" data-automation-attention={band.label} tone={band.tone} icon={band.icon} size="band"
-    className="mb-4 items-start narrow:flex-col narrow:items-stretch narrow:[&>*]:basis-auto narrow:[&>[data-message-actions]]:ps-6.5"
+    className="mb-4 items-start"
     title={<><strong className="font-semibold">{t(band.label)}</strong>{t("join")}
       <time dateTime={attention.at} className="text-xs tabular-nums text-muted">{formatLogTime(attention.at, i18n.language)}</time></>}
     description={<>
@@ -353,7 +369,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   </div>;
   return <div><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
-    <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-1">
+    <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-0.5 [&>dt]:narrow:text-xs [&>dt]:narrow:font-medium [&>dd:not(:last-child)]:narrow:mb-2">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
       {(!missing || review.findings.some(finding => finding.level === "must")) && review.state !== "running" && <Fact name={t("band.review")}><ReviewSummary review={review} /></Fact>}
       {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
@@ -381,7 +397,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
 
   const stages: { key: string; title: string; icon: IconName; action?: ReactNode; content: ReactNode }[] = [
     { key: "start", title: t("about.when"), icon: "activity",
-      action: isSignal && <Button variant="ref" data-automation-senders aria-expanded={senders} className="text-xs narrow:min-h-8"
+      action: isSignal && <Button variant="ref" data-automation-senders aria-expanded={senders} className={cn("text-xs", REF_TOUCH)}
         onClick={() => setSenders(!senders)}>{t(automation.hook.exists ? "about.hookDetails" : "about.cliDetails")}</Button>,
       content: <>
         <p className="m-0 font-medium">{whenText(t, facts.when, facts.limits.timezone)}</p>
@@ -408,7 +424,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
     <ol data-automation-flow role="list" className="m-0 list-none p-0">
       {stages.map(({ key, icon, title, action, content }, index) => <li key={key} data-automation-stage={key}>
         {index > 0 && <Icon name="arrowDown" aria-hidden="true" className="mx-auto block h-[18px] w-4 text-soft" />}
-        <ReaderCardFrame className={cn("border border-line p-3 text-sm narrow:p-2.5", key === "start" && "bg-hover/50")}>
+        <ReaderCardFrame className={cn("border border-line p-3 text-sm", key === "start" && "bg-hover/50")}>
           <div className="mb-1 flex min-h-5 flex-wrap items-center justify-between gap-x-2">
             <h3 className="m-0 flex items-center gap-1.5 text-xs font-semibold"><Icon name={icon} className="size-3.5 text-muted" />{title}</h3>
             {action}
@@ -442,7 +458,7 @@ function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
   const { t } = useTranslation("automations");
   const { t: treeT } = useTranslation("tree");
   if (!stats) return null;
-  return <dl data-automation-stats className="m-0 mt-3 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-rule pt-3">
+  return <dl data-automation-stats className="m-0 mt-4 grid grid-cols-3 gap-x-4 gap-y-2 border-t border-rule pt-3">
     <div className="min-w-0">
       <dt className="text-xs text-muted">{t("stats.calls")}</dt>
       <dd data-automation-stat="calls" className="m-0 mt-0.5 text-sm font-semibold text-ink tabular-nums">
@@ -469,7 +485,7 @@ function MadeTasksSection({ automationId }: { automationId: string }) {
   const tasks = useMadeTasksByAutomation(automationId);
   if (!tasks.length) return null;
   const shown = tasks.slice(0, 5);
-  return <section data-automation-made-tasks className="mt-3 border-t border-rule pt-3">
+  return <section data-automation-made-tasks className="mt-4 border-t border-rule pt-3">
     <h3 className="m-0 mb-1.5 text-xs font-semibold text-muted">{t("about.madeTasks", { count: tasks.length })}</h3>
     <ul className="m-0 list-none p-0">
       {shown.map(task => <MadeTaskItem key={task.id} id={task.id} title={task.title} state={task.state} />)}
@@ -598,8 +614,9 @@ function CodePane({ automation }: { automation: Automation }) {
   return <div data-automation-code>
     {versions.error ? <ReadFailure what={t("code.versionsFailed")} error={versions.error} retry={() => versions.refetch()} />
       : !versions.data ? <PendingRegion pending shape="rows" />
-      : <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest} className="min-w-0 max-w-full text-sm narrow:text-base"
+      : <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest}
+          className="min-w-0 max-w-full text-sm narrow:min-h-10 narrow:w-full narrow:text-sm"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
             const status = each.digest === live?.digest ? "live" : automation.awaitingEnable && each.digest === latest.digest ? "pending" : undefined;
@@ -610,11 +627,13 @@ function CodePane({ automation }: { automation: Automation }) {
             return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
           })}
         </NativeSelect>
-        {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
-          className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
-        {shown && <span className="ms-auto narrow:ms-0 text-xs text-muted tabular-nums whitespace-nowrap">
-          {t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}
-        </span>}
+        {(baseline || shown) && <div className="contents narrow:flex narrow:w-full narrow:items-center narrow:justify-between narrow:gap-2">
+          {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
+            className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
+          {shown && <span className={cn("ms-auto text-xs text-muted tabular-nums whitespace-nowrap", !baseline && "narrow:ms-0")}>
+            {t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}
+          </span>}
+        </div>}
       </div>}
     {baseline && <DisclosureBody open={compare} release>
       <div className="mb-3"><VersionDiff id={automation.id} before={baseline} after={digest} /></div>

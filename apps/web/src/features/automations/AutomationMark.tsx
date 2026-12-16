@@ -14,6 +14,9 @@ import type { Automation } from "./shape";
 /** Stretched row button overlay with inset focus ring, shared across automation list and home attention rows. */
 export const ROW_COVER = "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring";
 
+/** Expands a phone tap target around an inline `ref` button without inflating its visual line height. */
+export const REF_TOUCH = "relative narrow:after:absolute narrow:after:-inset-x-2 narrow:after:-inset-y-3 narrow:after:content-['']";
+
 /** Shows the owning project's tile (matching task rows) or a globe icon for a global automation. */
 export function AutomationScopeTile({ project }: { project: string | null }) {
   const { t } = useTranslation("automations");

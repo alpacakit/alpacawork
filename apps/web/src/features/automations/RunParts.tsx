@@ -63,13 +63,13 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
   const failed = run.state === "failed";
   return <li data-automation-run={run.number} data-run-state={run.state}
     className={cn(HISTORY_INSET, "border-b border-rule last:border-b-0 transition-colors hover:bg-row-pointed", autoOpen && "bg-row-picked/40 hover:bg-row-picked/50")}>
-    <div ref={headRef} className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[2.75rem_auto_minmax(0,1fr)] narrow:py-3">
-      <span className="tabular-nums text-muted">{formatClock(run.at)}</span>
+    <div ref={headRef} className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[auto_minmax(0,1fr)] narrow:gap-x-2 narrow:gap-y-0.5 narrow:py-2.5">
+      <span className="tabular-nums text-muted narrow:text-xs">{formatClock(run.at)}</span>
       <span className={cn("text-xs whitespace-nowrap", failed ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}
         {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
-      <span className={cn("min-w-0 [overflow-wrap:anywhere]", run.state === "skipped" && "text-muted")}>
+      <span className={cn("min-w-0 [overflow-wrap:anywhere] narrow:col-span-2", run.state === "skipped" && "text-muted")}>
         <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
-          className="text-start after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
+          className="block w-full text-start after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
           {line ?? t("runs.noLine")}</button>
         <RunTasks run={run} />
         {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
@@ -83,7 +83,7 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
 function StopRun({ automation, run }: { automation: string; run: Run }) {
   const { t } = useTranslation("automations");
   const stop = useRunStop();
-  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 ms-2 h-7 narrow:h-9"
+  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 mt-1.5 h-7 narrow:h-9"
     onClick={() => stop.mutate({ automation, run })}>{t("runs.stop")}</Button>;
 }
 
@@ -110,7 +110,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
     headline: runLine(t, run),
   });
   const asks = [...triggerAsks, ...runAsks];
-  return <SummaryGrid className="my-0 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
+  return <SummaryGrid className="my-0 text-sm narrow:grid-cols-1 narrow:gap-y-0.5 [&>dt]:narrow:text-xs [&>dt]:narrow:font-medium [&>dd:not(:last-child)]:narrow:mb-2">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
     {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
@@ -146,7 +146,7 @@ export function askText(t: ReturnType<typeof useTranslation<"automations">>["t"]
 }
 
 export function Fact({ name, children }: { name: string; children: ReactNode }) {
-  return <><dt className="text-muted">{name}</dt><dd className="m-0 min-w-0 [overflow-wrap:anywhere] narrow:mb-1.5">{children}</dd></>;
+  return <><dt className="text-muted">{name}</dt><dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd></>;
 }
 
 /**

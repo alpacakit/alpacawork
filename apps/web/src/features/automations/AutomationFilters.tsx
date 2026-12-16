@@ -27,8 +27,8 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
       data-automation-filter={stage}
-      className={cn("inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "border-accent/40 bg-tab-shown font-medium text-ink" : "border-rule bg-surface text-muted hover:bg-row-hover hover:text-ink")}>
+      className={cn("relative inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors narrow:h-8 narrow:after:absolute narrow:after:-inset-y-1.5 narrow:after:inset-x-0 narrow:after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "border-lit-line bg-tab-shown font-medium text-ink" : "border-line bg-field text-muted hover:bg-row-hover hover:text-ink")}>
       <span className={active ? "narrow:hidden" : undefined}>{label}</span>
       {selected && <span className={cn("text-ink", active ? "font-semibold" : "narrow:hidden")}>{selected.name}</span>}
       <Icon name="down" aria-hidden className="size-3 opacity-70" />
@@ -119,7 +119,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
       onChange={value => choose("by", value || undefined)} />;
   }
   const schedule = !isRuns && place.trigger === "schedule" && <Seg label={t("filter.scheduleView")}
-    className="ms-auto" value={place.tab === "calendar" ? "calendar" : "list"}
+    className="ms-auto narrow:ms-0" value={place.tab === "calendar" ? "calendar" : "list"}
     items={[["list", t("list.viewList")], ["calendar", t("calendar.title")]]}
     onChange={showAutomationsTab} />;
   const summary = <div className="flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
@@ -131,7 +131,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
     <SearchField
       scope="automations"
       compact
-      className="h-7 w-60 min-w-44 shrink gap-1.5 border-rule bg-surface px-2 narrow:w-full"
+      className="h-7 w-60 min-w-44 shrink gap-1.5 border-line bg-field px-2 narrow:h-8 narrow:w-full"
     />
   );
   return <div data-automation-filters className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-rule pb-2.5 narrow:flex-col narrow:items-stretch narrow:gap-y-1.5">
@@ -140,8 +140,8 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
         items={[["list", t("list.tabList")], ["runs", t("reader:entries.history")]]} onChange={showAutomationsTab} />
       {narrow && summary}
     </div>
-    <div ref={setStrip} data-more={more} className={cn("min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] not-narrow:border-s not-narrow:border-rule not-narrow:ps-2.5", inlineSearch && "not-narrow:min-w-56")}>
-      <div className="flex w-max items-center gap-1.5 py-0.5">
+    <div ref={setStrip} data-more={more} className={cn("min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] narrow:-my-1.5 not-narrow:border-s not-narrow:border-rule not-narrow:ps-2.5", inlineSearch && "not-narrow:min-w-56")}>
+      <div className="flex w-max items-center gap-1.5 py-0.5 narrow:py-1.5">
         {trigger}{!narrow && refinement}{condition}{action}{result}
       </div>
     </div>
