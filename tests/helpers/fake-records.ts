@@ -10,6 +10,7 @@ import type { StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/r
 import type { ProjectionVersion } from '@alpacawork/contract/control';
 import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import type { RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { messageRowOf } from '@alpacawork/backend/test-dist/receiver/record-queries.js';
 import { runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { record } from '../runs-fixtures.ts';
 
@@ -109,6 +110,10 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     historyReferrers: id => list(extras.historyReferrers, id),
     schemaUsers: id => list(extras.schemaUsers, id),
     fieldUsers: id => list(extras.fieldUsers, id),
+    coordinatorRequestOfRun: () => undefined,
+    screenMessage: () => undefined,
+    coordinatorTrials: () => [],
+    messageRow(id: string) { return messageRowOf(this, id); },
     coordinatorRun: () => undefined,
     catalog: () => new Map(),
     schemaOf: () => ({ fields: [], from: null }),

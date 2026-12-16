@@ -850,6 +850,7 @@ test('analysis links a child return to the original words and accounts for share
     words: 'Do the original work.', answer: null }] };
   class SharedMessageRecords extends FakeRecords {
     messageTasks(id?: string) { return id === 'screen-words' ? ['T2', 'T4'] : []; }
+    screenMessage(id: string) { return id === 'screen-words' ? { at: at(1), text: 'Do the original work.' } : undefined; }
   }
   const point = frame(new SharedMessageRecords([bundle('P1'), bundle('P2', 'P1'), widget, child, other]));
   const reader = new AnalysisTurnReader();

@@ -540,7 +540,7 @@ export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozen
   for (const request of coordinatorRequests) coordinatorRelations(request, gather);
   for (const run of coordinatorRuns) {
     for (const reader of [before, after]) {
-      const request = reader.coordinatorRequestOfRun?.(run);
+      const request = reader.coordinatorRequestOfRun(run);
       if (request) coordinatorRelations(request, gather);
       for (const message of reader.joinedMessages(run)) coordinatorRelations(message, gather);
     }
@@ -613,7 +613,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
         const owner = reader.runOwner(run);
         if (owner !== null) gather.addAll([owner, ...reader.ancestors(owner)], ['history']);
         else {
-          const request = reader.coordinatorRequestOfRun?.(run);
+          const request = reader.coordinatorRequestOfRun(run);
           if (request) coordinatorRelations(request, gather);
           for (const message of reader.joinedMessages(run)) coordinatorRelations(message, gather);
         }
