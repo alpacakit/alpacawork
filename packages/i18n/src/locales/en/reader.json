@@ -618,7 +618,7 @@
         "tagRecheck": "Recheck",
         "turnLabel": "Turn {{n}} ({{k}})",
         "turnLabelAt": "Turn · {{at}} ({{k}})",
-        "currentTurnLabel": "Current turn ({{k}})",
+        "currentTurnLabel": "Turn in progress ({{k}})",
         "currentTurn": "In progress",
         "goToHistory": "To history",
         "loadOlder": "Load older turns",

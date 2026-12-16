@@ -167,6 +167,28 @@ test("server TurnHead.to bounds each turn even with unloaded gaps between pages"
   expect(index.turns[0]!.checks!.total).toBe(0);
 });
 
+test("an earlier turn that is still live keeps its server TurnHead.to so a newer turn's checks do not leak into it", () => {
+  // T1's agent is still working (live: true) while T2 has already started at minute 60.
+  const pages = [historyPage({
+    T1: head(instant(0), instant(60), true),
+    T2: head(instant(60), null, true),
+  }, { key: "T2", head: head(instant(60), null, true), work: {} })];
+  const turns = turnBoundaries(pages);
+  expect(turns).toEqual([
+    { key: "T2", from: instant(60), to: null, live: true, number: 2 },
+    { key: "T1", from: instant(0), to: instant(60), live: true, number: 1 },
+  ]);
+  const items = [
+    item("t1Check", [added(instant(10)), sent("ng", instant(20))]),
+    item("t2AddedOk", [added(instant(70)), sent("ok", instant(80))]),
+  ];
+  const index = buildTurnCheckIndex(list(items), turns);
+  // T1's unresolved NG carries into T2 as a target, while T2's newly added OK belongs only to T2 (never T1).
+  expect(ids(index.turns[0]!.checks!.active)).toEqual(["t1Check", "t2AddedOk"]);
+  expect(ids(index.turns[0]!.checks!.added)).toEqual(["t2AddedOk"]);
+  expect(ids(index.turns[1]!.checks!.active)).toEqual(["t1Check"]);
+});
+
 test("the turn index pairs each boundary with its checks and collects items no loaded turn touched as earlier", () => {
   const pages = [historyPage({
     T1: head(instant(0), instant(60)),

@@ -598,7 +598,7 @@
         "tagRecheck": "重新确认",
         "turnLabel": "第 {{n}} 回合 · {{k}} 项",
         "turnLabelAt": "{{at}} 回合 · {{k}} 项",
-        "currentTurnLabel": "当前回合 · {{k}} 项",
+        "currentTurnLabel": "进行中的回合 · {{k}} 项",
         "currentTurn": "进行中",
         "goToHistory": "前往历史",
         "loadOlder": "加载更早的回合",

@@ -12,6 +12,7 @@ import {
   ChecklistOf,
   buildTurnCheckIndex,
   selectInitialEntries,
+  turnHeadSpan,
   useTurnChecks,
   type IndexedTurn,
   type TurnBoundary,
@@ -395,9 +396,17 @@ function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, number> 
  * The checks of the live working turn: expanded on a computer, folded on a phone with up to two NG checks shown
  * right below the band. Hidden when the turn has no active checks.
  */
-export function WorkingTurnChecks({ from, onSelectItem }: { from: string | null; onSelectItem: (itemId: string) => void }) {
+export function WorkingTurnChecks({
+  from,
+  to = null,
+  onSelectItem,
+}: {
+  from: string | null;
+  to?: string | null;
+  onSelectItem: (itemId: string) => void;
+}) {
   const narrow = useNarrow();
-  const { checks } = useTurnChecks(from ? { from } : null);
+  const { checks } = useTurnChecks(from ? turnHeadSpan({ from, to }) : null);
   const fresh = useFreshChecks(checks);
   const [openState, setOpenState] = useState<{ from: string | null; open: boolean }>(() => ({ from, open: !narrow }));
   if (openState.from !== from) setOpenState({ from, open: !narrow });

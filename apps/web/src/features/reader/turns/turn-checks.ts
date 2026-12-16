@@ -232,8 +232,17 @@ export function selectInitialEntries(checks: TurnChecks, cap: number): InitialTu
 }
 
 /**
+ * The half-open checklist span `[from, to)` for a server `TurnHead` (open-ended only when `head.to === null`,
+ * independent of whether the turn is still live).
+ */
+export function turnHeadSpan(head: Pick<TurnHead, "from" | "to">): TurnCheckSpan {
+  return head.to === null ? { from: head.from } : { from: head.from, to: head.to, inclusive: false };
+}
+
+/**
  * One turn boundary drawn from History pages: its key, inclusive start, exclusive end from the server's `TurnHead.to`
- * (null for the newest or live turn), whether it is the live turn, and its 1-based number once every older turn is loaded.
+ * (null only when the server leaves the turn open-ended, independent of `live`), whether it is still live, and its
+ * 1-based number once every older turn is loaded.
  */
 export type TurnBoundary = {
   key: string;
@@ -258,9 +267,10 @@ export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): 
 }
 
 /**
- * The loaded History's turn boundaries, newest first, preserving each turn's server-provided end (`head.to`) so
- * gaps in loaded pages never merge an unloaded turn's events into an older turn. Numbers are assigned only once
- * all older pages are loaded (`!hasOlderTurns`), so loading older history never renumbers existing turns.
+ * The loaded History's turn boundaries, newest first, preserving each turn's server-provided end (`head.to`)
+ * regardless of `live` so neither unloaded page gaps nor an earlier still-working turn overlap into a newer turn.
+ * Numbers are assigned only once all older pages are loaded (`!hasOlderTurns`), so loading older history never
+ * renumbers existing turns.
  */
 export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined, hasOlderTurns = false): TurnBoundary[] {
   const heads = collectTurnHeads(pages);
@@ -273,7 +283,7 @@ export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined, has
     return {
       key,
       from: head.from,
-      to: isLive ? null : head.to,
+      to: head.to,
       live: isLive,
       number: hasOlderTurns ? null : ordered.length - at,
     };
@@ -285,12 +295,12 @@ export type TurnCheckIndex = { turns: IndexedTurn[]; earlier: Item[] };
 
 /**
  * Each loaded turn's checks, newest first, and the non-excluded items that appear in no loaded turn's active checks.
- * Every turn is read with its half-open span `[from, to)` from the server's `TurnHead.to` (the latest/live with no end).
+ * Every turn is read through `turnHeadSpan` using its server-provided `[from, to)` span.
  */
 export function buildTurnCheckIndex(list: TaskChecklistView, turns: readonly TurnBoundary[]): TurnCheckIndex {
   const indexed: IndexedTurn[] = turns.map(turn => ({
     ...turn,
-    checks: turnChecks(list, turn.to === null ? { from: turn.from } : { from: turn.from, to: turn.to, inclusive: false }),
+    checks: turnChecks(list, turnHeadSpan(turn)),
   }));
   const activeIds = new Set<string>();
   for (const turn of indexed) for (const entry of turn.checks?.active ?? []) activeIds.add(entry.item.id);

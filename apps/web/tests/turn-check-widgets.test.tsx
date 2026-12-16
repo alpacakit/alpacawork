@@ -232,3 +232,17 @@ test("working check highlight retriggers on consecutive verdicts and clears afte
     vi.useRealTimers();
   }
 });
+
+test("working turn checks respect a finite head.to when an earlier turn is still live", () => {
+  const list = checklist([
+    item("C1", "Earlier turn check", [added(t(5)), sent("ng", t(10))]),
+    item("C2", "Next turn check", [added(t(65)), sent("ok", t(70))]),
+  ]);
+  const { container } = render(wrap(
+    <ChecklistOf.Provider value={list}>
+      <WorkingTurnChecks from={t(0)} to={t(60)} onSelectItem={() => {}} />
+    </ChecklistOf.Provider>,
+  ));
+  expect(container.querySelector('[data-turn-check-row="C1"]')).not.toBeNull();
+  expect(container.querySelector('[data-turn-check-row="C2"]')).toBeNull();
+});

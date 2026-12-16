@@ -82,7 +82,7 @@ import { tokenText } from "@/domain/tokens";
 import { useNow } from "@/state/clock";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
-import { collectTurnHeads, turnBoundaries, useTurnChecks } from "./turns/turn-checks";
+import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HeldCheckCount, HeldCheckFold, PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, WorkingTurnChecks } from "./turns/TurnChecks";
@@ -949,7 +949,7 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnN
 
 /** A past turn with no result record still shows its checks at its foot when any check was active in its span. */
 function ResultlessTurnChecks({ taskId, head, turnNumber }: { taskId: string; head: TurnHead; turnNumber: number | null }) {
-  const { checks } = useTurnChecks({ from: head.from, ...(head.to === null ? {} : { to: head.to, inclusive: false }) });
+  const { checks } = useTurnChecks(turnHeadSpan(head));
   if (!checks || checks.total === 0) return null;
   return <div className={`relative ${ROW_ROOM} pl-(--gutter)`}>
     <div className={INSET}>
@@ -1759,7 +1759,7 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
       {more.length > 0 && <li className="border-t border-rule"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
     </ul>}</WorkingSection>
-    <WorkingTurnChecks from={head?.from ?? null} onSelectItem={id => openInboxCheck(task.id, id)} />
+    <WorkingTurnChecks from={head?.from ?? null} to={head?.to ?? null} onSelectItem={id => openInboxCheck(task.id, id)} />
     <LiveRest live={live} />
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
