@@ -149,6 +149,8 @@ export const automationSchema = z.object({
   awaitingEnable: z.boolean(),
   /** Whether it was ever on (a draft never was). */
   everEnabled: z.boolean(),
+  /** Whether turning the latest version on requires the before-on band (unenabled version, pending/unacknowledged review, or missing destinations). */
+  needsBeforeEnable: z.boolean(),
   hook: z.object({ exists: z.boolean() }),
   pendingSignal: z.object({ count: z.number(), firstAt: at, lastAt: at }).nullable(),
   lastRun: runSchema.pick({ number: true, state: true, at: true, lastAt: true, event: true, httpStatus: true })

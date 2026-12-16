@@ -26,6 +26,7 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   const hasValue = !!selected && selected.value !== "";
   // Keep the stage label when unselected, when a non-empty default narrows the list (e.g. Result: Ran), or when "All" alone would be ambiguous.
   const showLabel = !active || selected?.value === "all";
+  const hasHints = choices.some(choice => Boolean(choice.hint));
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger aria-label={selected ? `${title}: ${selected.name}` : title} aria-haspopup="menu"
       data-automation-filter={stage}
@@ -35,19 +36,22 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
       {hasValue && <span className={active ? "font-semibold text-ink" : "font-medium text-ink"}>{selected.name}</span>}
       <Icon name="down" aria-hidden className="size-3 opacity-70" />
     </PopoverTrigger>
-    <PopoverContent role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
-      className={cn("w-max p-1.5", state ? "min-w-48" : "min-w-64")}>
+    <PopoverContent align="start" collisionPadding={8} role="menu" aria-label={title} onKeyDown={moveMenuFocus} data-automation-filter-menu={stage}
+      className={cn("max-w-[calc(100vw-16px)] p-1.5", state ? "w-56" : "w-72")}>
       <div aria-hidden className={MENU_GROUP}>{title}</div>
       {choices.map(({ value, name, count, hint }) => <button key={value} type="button"
         role="menuitemradio" aria-checked={current === value} data-automation-filter-choice={value}
         disabled={count === 0 && current !== value && value !== "" && value !== "ran" && value !== "all"}
-        className={menuRow(current === value)} onClick={() => { onChange(value); setOpen(false); }}>
-        {/* If the hint needs a second line, leave it out of the visible row. */}
-        <span className="flex h-6 min-w-0 grow basis-auto flex-wrap items-start gap-x-3 overflow-hidden whitespace-nowrap">
-          <span className="flex h-full flex-none items-center">{name}{count !== undefined && <span className="ms-1.5 text-xs font-normal tabular-nums text-muted">{count}</span>}</span>
-          {hint && <span className="ms-auto flex h-full flex-none items-center text-xs font-normal text-muted">{hint}</span>}
+        className={cn(menuRow(current === value), "text-sm", hasHints && "items-start py-1.5 narrow:py-2")}
+        onClick={() => { onChange(value); setOpen(false); }}>
+        <MenuTick checked={current === value} className={hasHints ? "mt-0.5" : undefined} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="min-w-0 truncate">{name}</span>
+            {count !== undefined && <span className="ms-auto flex-none text-xs font-normal tabular-nums text-muted">{count}</span>}
+          </span>
+          {hint && <span className="text-xs font-normal text-muted">{hint}</span>}
         </span>
-        <MenuTick checked={current === value} />
       </button>)}
     </PopoverContent>
   </Popover>;
@@ -104,7 +108,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
   if (place.trigger === "state") refinement = <div className="flex flex-none items-center gap-0.5">
     {stateMenu("from")}<span aria-hidden className="text-sm text-muted">→</span>{stateMenu("to")}
   </div>;
-  if (place.trigger === "signal") refinement = <Seg label={t("list.col.hook")} value={place.hook ?? ""}
+  if (place.trigger === "signal") refinement = <Seg size="sm" label={t("list.col.hook")} value={place.hook ?? ""}
     items={[["", all], ...hooks.map(value => [value, `${value.toUpperCase()} ${countFor("hook", value)}`] as const)]}
     disabled={hooks.filter(value => value !== place.hook && !countFor("hook", value))}
     onChange={value => choose("hook", value || undefined)} />;
@@ -112,13 +116,13 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
     const isMessage = place.trigger === "message";
     const by = isMessage ? (["human", "ai"] as const) : (["owner", "member"] as const);
     const actors = by.map(value => ({ value, count: countFor("by", value) }));
-    refinement = <Seg label={t(isMessage ? "filter.by" : "filter.whose")} value={place.by ?? ""}
+    refinement = <Seg size="sm" label={t(isMessage ? "filter.by" : "filter.whose")} value={place.by ?? ""}
       items={[["", `${all} ${countFor("by", undefined)}`],
         ...actors.map(({ value, count }) => [value, `${t(`filter.actor.${value}`)} ${count}`] as const)]}
       disabled={actors.filter(({ value, count }) => value !== place.by && !count).map(({ value }) => value)}
       onChange={value => choose("by", value || undefined)} />;
   }
-  const schedule = !isRuns && place.trigger === "schedule" && <Seg label={t("filter.scheduleView")}
+  const schedule = !isRuns && place.trigger === "schedule" && <Seg size="sm" label={t("filter.scheduleView")}
     className="ms-auto narrow:ms-0" value={place.tab === "calendar" ? "calendar" : "list"}
     items={[["list", t("list.viewList")], ["calendar", t("calendar.title")]]}
     onChange={showAutomationsTab} />;

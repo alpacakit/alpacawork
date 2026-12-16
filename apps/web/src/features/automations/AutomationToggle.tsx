@@ -1,9 +1,8 @@
 import { useId } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/data/client";
-import { useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { useWriteDisabled } from "@/data/queries";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { useAutomationAct } from "./data";
@@ -22,37 +21,38 @@ export const needsBefore = (version: Version, live?: Version | null) =>
 /** Server refusals from `automation/enable` that mean the person must complete setup or acknowledge review in the before-on band. */
 function needsSetupBeforeEnable(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  if (error.reason?.kind === "automation_destination_missing") return true;
-  return error.code === "conflict" && error.message === "Acknowledge the review before enabling";
+  return error.reason?.kind === "automation_destination_missing"
+    || error.reason?.kind === "automation_review_unacknowledged";
 }
 
-type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "everEnabled" | "disabledReason">;
+type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "everEnabled" | "disabledReason" | "needsBeforeEnable">;
+
+/** Whether a directory row shows the inline on/off switch (never-enabled drafts activate through the before-on band instead). */
+export const canToggleInRow = (automation: Pick<Automation, "enabled" | "everEnabled" | "disabledReason">) =>
+  automation.enabled || automation.everEnabled || Boolean(automation.disabledReason);
 
 /**
  * Single owner of on/off toggling across the automation list (`row`) and detail meta row (`detail`).
  * Never-enabled drafts omit the row switch so first-time activation always goes through the before-on band;
- * if an already-enabled automation later needs setup or review before re-enabling, it opens the before-on band instead of toasting an error.
+ * whether enabling the latest version needs setup, review acknowledgement, or first-time confirmation of a newer version
+ * comes from the server's `needsBeforeEnable` flag (with typed error fallback if state changed concurrently).
  */
-export function AutomationToggle({ automation, variant, needsBeforeOn = false, onNeedSetup }: {
+export function AutomationToggle({ automation, variant, onNeedSetup }: {
   automation: ToggleableAutomation;
   variant: "row" | "detail";
-  needsBeforeOn?: boolean;
   onNeedSetup?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const switchId = useId();
-  const client = useQueryClient();
-  const root = useWorkspaceInfo(info => info.root);
   const writeDisabled = useWriteDisabled();
   const act = useAutomationAct({ errorToast: false });
 
   const on = automation.enabled;
-  const isDraft = !on && !automation.everEnabled && !automation.disabledReason;
-  if (variant === "row" && isDraft) return null;
+  if (variant === "row" && !canToggleInRow(automation)) return null;
 
   const unavailable = !on && automation.disabledReason === "ai_unavailable";
   const disabled = writeDisabled || act.isPending || unavailable;
-  const title = t(on ? "actions.disable" : "band.turnOn");
+  const title = unavailable ? t("reason.builtinAiUnavailable") : t(on ? "actions.disable" : "band.turnOn");
 
   const handleCheckedChange = (nextOn: boolean) => {
     if (nextOn === on) return;
@@ -66,16 +66,9 @@ export function AutomationToggle({ automation, variant, needsBeforeOn = false, o
       if (onNeedSetup) onNeedSetup();
       else openAutomationForEnable(automation.id);
     };
-    if (needsBeforeOn) {
+    if (automation.needsBeforeEnable) {
       routeToSetup();
       return;
-    }
-    if (variant === "row" && root) {
-      const cached = client.getQueriesData<Automation>({ queryKey: ["automation", root, automation.id] }).find(([, value]) => value)?.[1];
-      if (cached && needsBefore(cached.latest, cached.live)) {
-        routeToSetup();
-        return;
-      }
     }
     act.mutate({ act: "enable", automation }, {
       onError: error => {
@@ -97,6 +90,7 @@ export function AutomationToggle({ automation, variant, needsBeforeOn = false, o
       disabled={disabled}
       aria-label={automation.name}
       title={title}
+      // Keep the row's full-bleed ROW_COVER button from opening the detail panel when toggling inline.
       onClick={event => event.stopPropagation()}
       onCheckedChange={handleCheckedChange}
     />;
@@ -112,6 +106,7 @@ export function AutomationToggle({ automation, variant, needsBeforeOn = false, o
       disabled={disabled}
       aria-label={automation.name}
       title={title}
+      // Prevent clicks on the switch or its paired label from bubbling into ancestor click handlers.
       onClick={event => event.stopPropagation()}
       onCheckedChange={handleCheckedChange}
     />

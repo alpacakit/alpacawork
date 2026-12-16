@@ -32,10 +32,10 @@ export function RowLines({ title, name, detail, label, marks, children }: {
     <span id={meta} data-row-meta className={cn("col-start-3 row-start-2", ROW_META_LINE, TONE.aside)}>
       {children}
     </span>
-    {detail && <span id={detailId} data-row-detail className="col-start-3 row-start-4 mt-0.5 flex min-w-0 items-baseline text-xs text-muted">{detail}</span>}
+    {detail && <span id={detailId} data-row-detail className="col-start-3 row-start-4 mt-0.5 flex min-w-0 items-baseline gap-x-1.5 text-xs text-muted">{detail}</span>}
   </div>;
 }
 
-export function RowLineTitle({ muted, children }: { muted?: boolean; children: ReactNode }) {
-  return <span data-row-title dir="auto" className={cn("min-w-0 flex-1 truncate text-base", muted ? "text-muted" : "text-ink")}>{children}</span>;
+export function RowLineTitle({ muted, className, children }: { muted?: boolean; className?: string; children: ReactNode }) {
+  return <span data-row-title dir="auto" className={cn("min-w-0 flex-1 text-base", className ?? "truncate", muted ? "text-muted" : "text-ink")}>{children}</span>;
 }

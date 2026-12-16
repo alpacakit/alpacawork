@@ -575,7 +575,8 @@
       "write_requires_operation_id": "This write requires an operation ID",
       "automation_builtin_delete": "A built-in automation cannot be deleted. Turn it off instead.",
       "automation_tasks_per_run_limit": "This automation run reached its task limit ({{limit}}).",
-      "automation_builtin_ai_unavailable": "A configured task AI and Claude are required to judge instructions."
+      "automation_builtin_ai_unavailable": "A configured task AI and Claude are required to judge instructions.",
+      "automation_review_unacknowledged": "Review and acknowledge the findings before turning this automation on."
     },
     "retry": {
       "check": "Check whether the change was saved.",

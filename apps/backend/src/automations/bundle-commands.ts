@@ -258,7 +258,7 @@ export const bundleCommands = {
       const checkpoint = log && listCheckpoint(log, input.cursor, now);
       const ids = checkpoint?.ids;
       const automations = fits && ids?.length !== 0 ? listBundleAutomations(db, project, ids) : [];
-      const entries = bundleListEntries(db, automations, now, readScope);
+      const entries = bundleListEntries(db, root, automations, now, readScope);
       if (checkpoint && ids !== undefined) {
         const found = new Set(entries.map(entry => entry.id));
         return { automations: entries, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };

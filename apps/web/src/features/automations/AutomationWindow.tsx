@@ -137,7 +137,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
     });
     return () => cancelAnimationFrame(frame);
   }, [focusDestination, pane]);
-  const beforeOn = (reading === automation.latest.digest && needsBefore(automation.latest, automation.live)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
+  const beforeOn = (reading === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative -mx-4 mb-3 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
@@ -171,7 +171,7 @@ function AutomationMetaTags({ automation, beforeOn, onRead }: { automation: Auto
     {beforeOn
       ? <AutomationMark automation={automation} />
       : <>
-        <AutomationToggle automation={automation} variant="detail" needsBeforeOn={needsBefore(automation.latest, automation.live)} onNeedSetup={onRead} />
+        <AutomationToggle automation={automation} variant="detail" onNeedSetup={onRead} />
         {hasSecondaryTags && <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-rule" />}
         {showAwaiting && <Tag data-automation-mark="awaiting">{t("mark.awaiting")}</Tag>}
       </>}
@@ -415,7 +415,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
       {stages.map(({ key, icon, title, action, content }, index) => <li key={key} data-automation-stage={key}>
         {index > 0 && <Icon name="arrowDown" aria-hidden="true" className="mx-auto block h-[18px] w-4 text-soft" />}
         <ReaderCardFrame className={cn("border border-line p-3 text-sm", key === "start" && "bg-hover/50")}>
-          <div className="mb-1 flex min-h-5 flex-wrap items-center justify-between gap-x-2">
+          <div className="mb-1.5 flex min-h-5 flex-wrap items-center justify-between gap-x-2">
             <h3 className="m-0 flex items-center gap-1.5 text-xs font-semibold"><Icon name={icon} className="size-3.5 text-muted" />{title}</h3>
             {action}
           </div>
@@ -430,7 +430,7 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
     <AutomationStatsSection stats={automation.stats} />
     <section data-automation-limits className="mt-4 border-t border-rule pt-3">
       <h3 className="m-0 mb-2 text-xs font-semibold text-muted">{t("about.limits")}</h3>
-      <SummaryGrid className="my-0 grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm narrow:grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)]">
+      <SummaryGrid className="my-0 grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm narrow:grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)]">
         {limits.map(item => <Fact key={item.key} name={item.label}>
           {item.value}
           {item.key === "perDay" && busiest > 0 && busiest >= facts.limits.perDay * 0.8 &&
@@ -574,7 +574,7 @@ function LogPane({ automation }: { automation: Automation }) {
   }, [focused, runs.data]);
   return <div data-automation-runs>
     {automation.pendingSignal && <p data-automation-pending className="m-0 mb-2 text-sm text-muted">{t("runs.pending", { count: automation.pendingSignal.count })}</p>}
-    {runs.data && all.length > 0 && (skippedCount > 0 || failed.length > 0) && <Seg label={t("filter.stage.result")} value={effective}
+    {runs.data && all.length > 0 && (skippedCount > 0 || failed.length > 0) && <Seg size="sm" label={t("filter.stage.result")} value={effective}
       className="mb-2" onChange={setFilter}
       disabled={([["ran", ran.length], ["failed", failed.length]] as const).filter(([, n]) => n === 0).map(([k]) => k)}
       items={([["ran", sum(ran)], ["failed", sum(failed)], ["all", sum(all)]] as const).map(([key, count]) => [key, t("runs.filterCount", { label: t(`filter.result.${key}`), count })] as const)} />}

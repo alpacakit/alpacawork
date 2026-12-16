@@ -312,9 +312,24 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
   }));
 }
 
+/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, or missing destinations). */
+export function bundleNeedsBeforeEnable(options: {
+  latestEverEnabled: boolean;
+  review: { state: string; acknowledged?: unknown };
+  missingDestinations: readonly string[];
+}): boolean {
+  const reviewPending = options.review.state === 'running' || (options.review.state !== 'ok' && !options.review.acknowledged);
+  return !options.latestEverEnabled || reviewPending || options.missingDestinations.length > 0;
+}
+
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
-  const versions = new Map<string, Map<string, { savedAt: string; view: AutomationListEntry['latest'] }>>();
-  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
+  const versions = new Map<string, Map<string, {
+    savedAt: string;
+    review: AutomationVersion['review'];
+    destinations: string[];
+    view: AutomationListEntry['latest'];
+  }>>();
+  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,v.review,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
     json_type(v.docs,'$.trigger')='object' AS has_condition,
     json_array_length(v.ai_uses,'$.default')>0 AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
@@ -322,13 +337,19 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
   for (const row of rows) {
     const uuid = String(row.id);
     const config = JSON.parse(String(row.config)) as AutomationConfig & { timezone: string };
+    const destinations = [...(config.uses?.destinations ?? [])];
     const byDigest = versions.get(uuid) ?? new Map();
-    byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
-      when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
-      hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
-      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
-      hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
-    } });
+    byDigest.set(String(row.digest), {
+      savedAt: String(row.saved_at),
+      review: automationReviewResultSchema.parse(JSON.parse(String(row.review))),
+      destinations,
+      view: {
+        when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
+        hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
+        hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
+        hasDestinations: destinations.length > 0,
+      },
+    });
     versions.set(uuid, byDigest);
   }
   return versions;
@@ -440,7 +461,8 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
       const needsAcknowledge = version.review.state !== 'ok' && !version.review.acknowledged;
       if (version.review.state === 'running' || (needsAcknowledge && !command.acknowledge))
-        throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling');
+        throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling',
+          undefined, { reason: { kind: 'automation_review_unacknowledged' } });
       if (needsAcknowledge) {
         acknowledgement = { by: actor, at, reviewAt: version.review.at };
         updateBundleReview(db, automation, automation.latest, { ...version.review, acknowledged: { by: actor, at } });

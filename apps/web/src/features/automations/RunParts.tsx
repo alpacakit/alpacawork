@@ -38,9 +38,13 @@ function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolea
   </span>;
 }
 
+/** Text tone for a run's outcome word, shared by detail history rows and the all-runs directory. */
+export const runOutcomeTone = (run: Pick<Run, "state">) =>
+  run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted";
+
 /**
- * One run of the automation open, one line: its time, its outcome in a word (a failure in red), and its line (what it
- * did, why it was skipped or failed) with the tasks it made. Pressed, it opens what is kept of it under the line.
+ * One run of the automation open: time on the left, its line (and created tasks) aligned in the middle, and outcome
+ * on the right (matching the all-runs list). On narrow screens time and outcome sit on the top row above the full-width body.
  */
 export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
   const { t } = useTranslation("automations");
@@ -60,20 +64,19 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
     head.scrollIntoView?.({ block: "nearest" });
   }, [autoOpen]);
   const line = runLine(t, run);
-  const failed = run.state === "failed";
   return <li data-automation-run={run.number} data-run-state={run.state}
     className={cn(HISTORY_INSET, "border-b border-rule last:border-b-0 transition-colors hover:bg-row-pointed", autoOpen && "bg-row-picked/40 hover:bg-row-picked/50")}>
-    <div ref={headRef} className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[auto_minmax(0,1fr)] narrow:gap-x-2 narrow:gap-y-0.5 narrow:py-2.5">
-      <span className="tabular-nums text-muted narrow:text-xs">{formatClock(run.at)}</span>
-      <span className={cn("text-xs whitespace-nowrap", failed ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}
-        {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
-      <span className={cn("min-w-0 [overflow-wrap:anywhere] narrow:col-span-2", run.state === "skipped" && "text-muted")}>
+    <div ref={headRef} className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[auto_minmax(0,1fr)] narrow:gap-x-2 narrow:gap-y-0.5 narrow:py-2.5">
+      <span className="tabular-nums text-muted narrow:col-start-1 narrow:row-start-1 narrow:text-xs">{formatClock(run.at)}</span>
+      <span className={cn("min-w-0 [overflow-wrap:anywhere] narrow:col-span-2 narrow:row-start-2", run.state === "skipped" && "text-muted")}>
         <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
           className="block w-full text-start after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
           {line ?? t("runs.noLine")}</button>
         <RunTasks run={run} />
         {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
       </span>
+      <span className={cn("justify-self-end whitespace-nowrap text-xs narrow:col-start-2 narrow:row-start-1", runOutcomeTone(run))}>{outcomeWord(t, run)}
+        {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
     </div>
     <DisclosureBody open={open} release><RunOpened automation={automation} run={run} facts={facts} /></DisclosureBody>
   </li>;

@@ -19,14 +19,14 @@ import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, ROW_COVER } from "./AutomationMark";
-import { AutomationToggle } from "./AutomationToggle";
+import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
 import { useAllRuns, useUpcoming } from "./data";
 import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
 import { clearAutomationFilters, openAutomation } from "./open";
 import type { AutomationsPlace } from "./place";
 import { RunDays } from "./RunDays";
-import { RunTasks } from "./RunParts";
+import { RunTasks, runOutcomeTone } from "./RunParts";
 import type { ListedAutomation, Run } from "./shape";
 import { nextText, outcomeWord, runLine, runWeight, statsDurationText } from "./words";
 
@@ -39,8 +39,6 @@ const AutomationCalendar = automationCalendarSurface.Surface;
 const AUTOMATION_GROUP_MARK = { attention: SECTION_MARK.error, on: SECTION_MARK.working, rest: SECTION_MARK.muted };
 // Below 544px (phones and narrow split panes), both list and all-runs switch to the stacked RowLines layout shared with task lists.
 const isCompact = (width: number) => width < 544;
-const runOutcomeTone = (run: Pick<Run, "state">) =>
-  run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted";
 type Layout = ReturnType<typeof useAutomationListLayout>;
 
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
@@ -166,7 +164,7 @@ function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts
   const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
   const marks = <>{automation.builtin && <BuiltinMark />}<AutomationMark automation={automation} showingAttention /></>;
   const recent = <RecentRuns automation={automation} signal={trigger === "signal"} />;
-  const hasRowToggle = automation.enabled || automation.everEnabled || Boolean(automation.disabledReason);
+  const hasRowToggle = canToggleInRow(automation);
   const toggleRail = <div className={cn("flex w-8.5 flex-none items-center justify-end", hasRowToggle && "relative z-1")}>
     <AutomationToggle automation={automation} variant="row" />
   </div>;
@@ -174,7 +172,7 @@ function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts
     className={cn("relative flex items-center border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked",
       compact ? "py-1 pr-3" : "gap-4 py-2 pr-2 pl-list-text")}>
     {compact ? <>
-      <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}
+      <RowLines title={press} name={<RowLineTitle className="line-clamp-2">{automation.name}</RowLineTitle>}
         detail={compactFacts && <span className="truncate">{compactFacts}</span>}>
         {scope}{id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"\u200b"}</span>{recent}
       </RowLines>

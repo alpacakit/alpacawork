@@ -106,7 +106,7 @@ export default function AutomationCalendar({ scheduled }: { scheduled: Automatio
         </Button>
       </div>
       <h2 aria-live="polite" className="calendar-period m-0 text-base font-semibold tabular-nums">{period}</h2>
-      <Seg label={t("calendar.period")} value={month ? "month" : "range"}
+      <Seg size="sm" label={t("calendar.period")} value={month ? "month" : "range"}
         items={[["range", narrow ? t("calendar.day") : t("calendar.week")], ["month", t("calendar.month")]]}
         onChange={next => setMonth(next === "month")} />
     </div>

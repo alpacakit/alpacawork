@@ -844,7 +844,9 @@ test("list rows toggle on/off without opening detail, omit switches for drafts, 
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
 
   expect(document.querySelector('[data-automation-row-toggle="A9"]')).toBeNull();
-  expect(document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A5"]')?.disabled).toBe(true);
+  const unavailableSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A5"]')!;
+  expect(unavailableSwitch.disabled).toBe(true);
+  expect(unavailableSwitch.title).not.toBe(document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A4"]')!.title);
 
   const onSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A2"]')!;
   expect(onSwitch.getAttribute("aria-checked")).toBe("true");
@@ -859,30 +861,42 @@ test("list rows toggle on/off without opening detail, omit switches for drafts, 
   expect(useViewStore.getState().automation).toBeNull();
 });
 
-test("enabling from a list row opens the before-on band when the server reports missing destinations or unread review", async () => {
+test("enabling from a list row opens the before-on band from server needsBeforeEnable or typed refusal", async () => {
   const needsSetup = automation({
-    id: "A6", name: "Needs setup", enabled: false, everEnabled: true, live: null,
+    id: "A6", name: "Needs setup", enabled: false, everEnabled: true, live: null, needsBeforeEnable: true,
     latest: version({ missingDestinations: ["slack"], facts: { ...version().facts, outside: [{ name: "slack", host: null, ready: false }] } }),
   });
+  const staleFlag = automation({
+    id: "A8", name: "Stale list", enabled: false, everEnabled: true, live: null, needsBeforeEnable: false,
+    latest: version({ review: { state: "fix", findings: [], summary: "Check", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null } }),
+  });
   const data = screenData();
-  seedAutomations(data, listOf([needsSetup]));
-  // Clear cached detail so the list row hits the server refusal path directly.
-  queryClient.removeQueries({ queryKey: ["automation", data.info.root, "A6"] });
+  seedAutomations(data, listOf([needsSetup, staleFlag]));
+  const sent: string[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
+    sent.push(path);
     if (path.includes("automation/enable")) {
-      throw new ApiError("Missing destinations", "invalid_input", "fix", undefined, [], { kind: "automation_destination_missing", names: ["slack"] } as never);
+      throw new ApiError("Acknowledge the review", "conflict", "fix", undefined, [], { kind: "automation_review_unacknowledged" } as never);
     }
     return new Promise(() => {});
   });
   useViewStore.getState().showAutomations({ tab: "list" });
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
 
+  // Server needsBeforeEnable routes straight to the before-on band without calling automation/enable.
   fireEvent.click(document.querySelector('[data-automation-row-toggle="A6"]')!);
   await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id: "A6", pane: "about" }));
+  expect(sent.filter(path => path.includes("automation/enable"))).toHaveLength(0);
 
   seedOne(data, needsSetup);
   windowOn(data, "A6");
   await waitFor(() => expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull());
+
+  // If state changed concurrently after list load, a typed review refusal also routes to the before-on band.
+  useViewStore.getState().showAutomations({ tab: "list" });
+  fireEvent.click(document.querySelector('[data-automation-row-toggle="A8"]')!);
+  await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id: "A8", pane: "about" }));
+  expect(sent.filter(path => path.includes("automation/enable"))).toHaveLength(1);
 });
 
 test("detail meta row integrates the toggle switch alongside awaiting tag and removes the duplicate bottom toggle button", async () => {
@@ -913,7 +927,7 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A3" }));
 });
 
-test("all-runs desktop view uses the unified two-line layout without the four-column table header", () => {
+test("all-runs desktop view renders each run with automation metadata, summary, and single-line day heading", () => {
   const data = screenData();
   const sampleRun = run(1, { automationId: fine.id, state: "done", summary: "Completed morning digest" });
   seedAutomations(data, listOf([fine]), { [fine.id]: [sampleRun] });
@@ -921,9 +935,12 @@ test("all-runs desktop view uses the unified two-line layout without the four-co
   useViewStore.getState().showAutomations({ tab: "runs" });
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "runs" }} /></TestWorkspace>);
 
+  const dayHeading = document.querySelector("[data-automation-run-day]")!;
+  expect(dayHeading).not.toBeNull();
   const row = document.querySelector('[data-automation-run="A2:1"]')!;
   expect(row).not.toBeNull();
-  expect(row.className).not.toContain("grid-cols-");
+  expect(row.textContent).toContain("A2");
   expect(row.textContent).toContain("Morning");
   expect(row.textContent).toContain("Completed morning digest");
+  expect(document.querySelector("[data-automation-runs-all] table")).toBeNull();
 });
