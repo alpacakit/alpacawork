@@ -1,57 +1,55 @@
 # トリガーと event
 
-自動化を実行するきっかけの種類を「トリガー」と呼び、`config.on` に1つ指定します。条件に合うイベントが発生すると、自動化の実行候補になります。`condition` や `run` が呼ばれるときは、その内容が `event` として渡されます。
+自動化を実行するきっかけ（トリガー）の全 5 種類について、`config.on.where` で指定できる絞り込み条件と、`condition`・`run` に渡る `event` の全項目のリファレンスです。
 
 ## トリガー一覧
 
-トリガーは次の5種類です。
-
-| トリガー | `config.on.event` の値 | `where` で指定できる条件 |
+| トリガー | `config.on.event` | `where` で指定できる条件 |
 | --- | --- | --- |
-| [定期実行](#定期実行schedule) | `schedule` | cron の時刻指定 |
-| [状態変更](#状態変更taskstate_changed) | `task.state_changed` | 変更前後の状態・直接依頼か・使用スキル |
-| [指示・質問](#指示質問taskmessage) | `task.message` | 送り主・種類・役割・含む文字 |
-| [AI の実行](#ai-の実行runstate_changed) | `run.state_changed` | 変更後の状態・役割 |
+| [定期実行](#定期実行schedule) | `schedule` | cron 式（`cron`） |
+| [状態変更](#状態変更taskstate_changed) | `task.state_changed` | 変更前後の状態・直接依頼か・使用スキル・自動化起点をふくめるか |
+| [指示・質問](#指示質問taskmessage) | `task.message` | 送り主・種類・役割・含む文字列・自動化起点をふくめるか |
+| [AI の実行](#ai-の実行runstate_changed) | `run.state_changed` | 変更後の状態・役割・自動化起点をふくめるか |
 | [外部呼び出し](#外部呼び出しsignal) | `signal` | なし |
 
-自動化が作成したタスクでは、既定では実行候補になりません。状態変更は、自動化が状態を変更した場合も実行候補になりません。これらを含めるには `where` に `includeAutomated: true` を指定します。
+- タスクに関するトリガー（`task.state_changed`・`task.message`・`run.state_changed`）では、自動化が作成したタスクは既定で対象外です。`task.state_changed` では自動化が状態を変更した場合も既定で対象外です。これらを対象に含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
 
-## 共通の event 項目
+## 共通の型
 
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `kind` | `string` | トリガーの種類。`config.on.event` と同じ値 |
-| `ref` | `string` | イベントを指す ID。プレビューで対象を選ぶときに使う |
-| `at` | `string` | 発生時刻 |
-| `manual` | `boolean` | 自動で発生した場合は `false`、テストなどは `true` |
+### 共通の event 項目
 
-時刻の項目はすべて ISO 8601（UTC）の文字列です。
-
-## event.task の構造
-
-状態変更、指示・質問、AI の実行の `event` には、`task`（`EventTask`）が含まれます。
+すべてのトリガーの `event` に共通して含まれる項目です。時刻の項目はすべて ISO 8601（UTC）文字列です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `id` | `string` | タスクの ID（例 `T12`） |
+| `kind` | `string` | トリガーの種類（`config.on.event` と同じ値） |
+| `ref` | `string` | イベントを指す ID。プレビューでの対象指定に使う |
+| `at` | `string` | 発生時刻（ISO 8601、UTC） |
+| `manual` | `boolean` | 自動発生は `false`、テスト・手動実行は `true` |
+
+### `EventTask`（`event.task`）
+
+`task.state_changed`・`task.message`・`run.state_changed` の `event.task` の構造です。
+
+| 項目 | 型 | 説明 |
+| --- | --- | --- |
+| `id` | `string` | タスク ID（例 `'T12'`） |
 | `title` | `string` | タスクの現在のタイトル |
 | `state` | [`TaskBaseState`](#taskbasestate) | 発生時のタスクの状態 |
 | `userRequested` | `boolean` | あなたが直接依頼したタスクか（`awaitReview: true` で作成したタスクも `true`） |
 | `origin` | `AutomationOrigin \| null` | 作成した自動化。自動化以外なら `null` |
 
-`origin`（`AutomationOrigin`）の項目です。
+`AutomationOrigin` の項目です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `automationId` | `string` | 作成した自動化の ID（例 `A3`） |
+| `automationId` | `string` | 作成した自動化の ID（例 `'A3'`） |
 | `name` | `string` | 作成時の自動化の名前 |
 | `runNumber` | `number` | 作成した回の番号 |
 
-### TaskBaseState
+### `TaskBaseState`
 
-状態の表示名との対応です。
-
-| 値 | 状態の表示名 |
+| 値 | 画面の表示名 |
 | --- | --- |
 | `todo` | 未着手 |
 | `doing` | 作業中 |
@@ -60,13 +58,11 @@
 | `done` | 完了 |
 | `stopped` | 中止 |
 
-## 定期実行（schedule）
+---
 
-指定した時刻になると、実行候補になります。時刻は `config.timezone` を基準に計算します。
+## 定期実行（`schedule`）
 
-### config の例
-
-平日の朝9時に実行する例です。
+指定した時刻になると実行候補になります。時刻は `config.timezone` を基準に計算します。
 
 ```ts
 export const config = {
@@ -76,21 +72,19 @@ export const config = {
 } satisfies Config;
 ```
 
-### where
+### `where`
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `cron` | `string` | 必須 | 5項目の cron 式（分・時・日・月・曜日） |
+| `cron` | `string` | 必須 | 5 項目の cron 式（分・時・日・月・曜日） |
 
-### event
+### `event`
 
 [共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `scheduledAt` | `string` | 予定されていた時刻 |
-
-### event の例
+| `scheduledAt` | `string` | 予定されていた時刻（ISO 8601、UTC） |
 
 ```json
 {
@@ -102,13 +96,11 @@ export const config = {
 }
 ```
 
-## 状態変更（task.state_changed）
+---
 
-タスクの状態が変わると、実行候補になります。責任者が作った子タスクの状態変更でも起きます（あなたが直接依頼したタスクだけに絞るときは `where.userRequestedOnly: true` を使います）。タスクを後回しにする印（「保留」）の切り替えだけでは実行候補になりません。
+## 状態変更（`task.state_changed`）
 
-### config の例
-
-あなたが依頼したタスクが完了したときに実行する例です。
+タスクの状態が変わると実行候補になります。責任者が作成した子タスクの状態変更でも発生します（あなたが直接依頼したタスクに絞る場合は `where.userRequestedOnly: true` を使います）。保留の切り替えだけでは発生しません。
 
 ```ts
 export const config = {
@@ -120,34 +112,32 @@ export const config = {
 } satisfies Config;
 ```
 
-### where
+### `where`
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `from` | [`TaskBaseState`](#taskbasestate) か配列 | すべての状態 | 変更前の状態 |
-| `to` | [`TaskBaseState`](#taskbasestate) か配列 | 必須 | 変更後の状態 |
+| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態 |
+| `to` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | 必須 | 変更後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクのみに限定するか |
 | `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに限定する |
-| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクや、自動化が状態を変更した場合も含めるか |
+| `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクや自動化による状態変更も含めるか |
 
-`skills` を指定した場合は、AI が使ったスキルを発生から60秒以内に集計できた場合のみ、実行候補になります。
+- `skills` を指定した場合は、AI が使ったスキルを発生から 60 秒以内に集計できた場合のみ実行候補になります。
 
-### event
+### `event`
 
 [共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `task` | [`EventTask`](#eventtask-の構造) | 状態が変わったタスク |
+| `task` | [`EventTask`](#eventtaskeventtask) | 状態が変わったタスク |
 | `title` | `string` | 状態を変更した報告や操作のタイトル。なければタスクのタイトル |
 | `description` | `string` | その本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
 | `from` | [`TaskBaseState`](#taskbasestate) | 変更前の状態 |
 | `to` | [`TaskBaseState`](#taskbasestate) | 変更後の状態 |
 
-`event.description` には状態を変えた操作の本文が入ります（確認待ちを受け入れて `done` にした場合は受け入れ時のコメントで、未入力なら空文字 `""`、確認待ちなしで責任者が完了報告して `done` になった場合はその報告本文が 64 KiB まで入ります）。確認待ちの有無によらずタスクの結果（責任者の最後の報告）を読むときは、`aw.tasks.get({ taskId: event.task.id })` の `task.report` を使います。
-
-### event の例
+- `event.description` には状態を変えた操作の本文が入ります（確認待ちを受け入れて `done` にした場合は受け入れ時のコメントで、未入力なら空文字 `""`）。確認待ちの有無にかかわらず責任者の最後の報告を読むときは `aw.tasks.get({ taskId: event.task.id })` の `task.report` を使います。
 
 ```json
 {
@@ -170,13 +160,11 @@ export const config = {
 }
 ```
 
-## 指示・質問（task.message）
+---
 
-タスクに人や AI からメッセージが届くと、実行候補になります。通常のコメントでは実行候補になりません。
+## 指示・質問（`task.message`）
 
-### config の例
-
-AI から質問が届いたときに実行する例です。
+タスクに人や AI からメッセージが届くと実行候補になります。通常のコメントでは発生しません。
 
 ```ts
 export const config = {
@@ -185,17 +173,17 @@ export const config = {
 } satisfies Config;
 ```
 
-### where
+### `where`
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `by` | `'human' \| 'ai'` | 必須 | `human` はあなたとコーディネーター、`ai` はタスクの AI |
-| `type` | 値か配列 | すべての種類 | メッセージの種類 |
-| `role` | 値か配列 | どちらも | 送り主の役割 |
+| `type` | 値 \| 配列 | すべての種類 | メッセージの種類（下表） |
+| `role` | 値 \| 配列 | どちらも | 送り主の役割（下表） |
 | `contains` | `string` | 絞らない | タイトルか本文に含む文字列（大文字・小文字を区別） |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクのメッセージも含めるか |
 
-`by: 'human'` の値（`HumanMessageType` と `HumanMessageRole`）です。
+`by: 'human'` のときの `type`（`HumanMessageType`）と `role`（`HumanMessageRole`）です。
 
 | 項目 | 値 | 意味 |
 | --- | --- | --- |
@@ -206,7 +194,7 @@ export const config = {
 | `role` | `user` | あなた |
 | `role` | `coordinator` | コーディネーター |
 
-`by: 'ai'` の値（`AiMessageType` と `AiRole`）です。
+`by: 'ai'` のときの `type`（`AiMessageType`）と `role`（`AiRole`）です。
 
 | 項目 | 値 | 意味 |
 | --- | --- | --- |
@@ -216,23 +204,19 @@ export const config = {
 | `role` | `owner` | タスクの責任者 |
 | `role` | `member` | メンバーの AI |
 
-### event
+### `event`
 
 [共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `task` | [`EventTask`](#eventtask-の構造) | メッセージのタスク |
+| `task` | [`EventTask`](#eventtaskeventtask) | メッセージのタスク |
 | `title` | `string` | メッセージのタイトル。なければタスクのタイトル |
 | `description` | `string` | メッセージの本文 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
 | `by` | `'human' \| 'ai'` | `human` はあなたとコーディネーター、`ai` はタスクの AI |
 | `type` | `HumanMessageType \| AiMessageType` | メッセージの種類 |
 | `role` | `HumanMessageRole \| AiRole` | 送り主の役割 |
-
-`type` と `role` の値は、この節の `where` にある表と同じです。
-
-### event の例
 
 ```json
 {
@@ -256,15 +240,13 @@ export const config = {
 }
 ```
 
-## AI の実行（run.state_changed）
+---
+
+## AI の実行（`run.state_changed`）
 
 タスクの AI の実行が開始されたとき、または成功・失敗・停止で終了したときに実行候補になります。
 
-失敗時に[予備の AI](../projects.md#モデルを選ぶ)へ自動で引き継いだ場合、引き継ぎ前の失敗と引き継いだ実行の開始では実行候補になりません。引き継いだ実行が成功・失敗・停止で終了したときに実行候補になります。
-
-### config の例
-
-責任者の AI の実行が失敗したときに実行する例です。
+失敗時に[予備の AI](../../projects.md#モデルを選ぶ)へ自動で引き継いだ場合、引き継ぎ前の失敗と引き継いだ実行の開始では発生せず、引き継いだ実行の終了時に発生します。
 
 ```ts
 export const config = {
@@ -273,12 +255,12 @@ export const config = {
 } satisfies Config;
 ```
 
-### where
+### `where`
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `to` | `TaskRunState` か配列 | 必須 | 変更後の実行状態 |
-| `role` | `AiRole` か配列 | どちらも | 責任者かメンバーか |
+| `to` | `TaskRunState \| TaskRunState[]` | 必須 | 変更後の実行状態（下表） |
+| `role` | `AiRole \| AiRole[]` | どちらも | 責任者（`owner`）かメンバー（`member`）か |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクの実行も含めるか |
 
 `TaskRunState` の値です。
@@ -290,41 +272,33 @@ export const config = {
 | `failed` | 失敗した |
 | `stopped` | 停止された |
 
-`AiRole` は、タスクの責任者なら `owner`、メンバーの AI なら `member` です。
-
-### event
+### `event`
 
 [共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `task` | [`EventTask`](#eventtask-の構造) | 実行が発生したタスク |
+| `task` | [`EventTask`](#eventtaskeventtask) | 実行が発生したタスク |
 | `to` | `TaskRunState` | 変更後の実行状態 |
-| `title` | `string` | 開始時は依頼のタイトル（なければ依頼本文の1行目）、終了時は AI の最後の返答の1行目。1行目は120字まで |
-| `description` | `string` | 開始時は依頼本文、終了時は AI の最後の返答本文 |
+| `title` | `string` | 開始時は依頼のタイトル（なければ依頼本文の 1 行目）、終了時は AI の最後の返答の 1 行目（120 文字まで）。返答がなければ空文字 |
+| `description` | `string` | 開始時は依頼本文、終了時は AI の最後の返答本文。返答がなければ空文字 |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
-| `run` | `TaskRun` | 実行の詳細情報 |
-
-終了時に返答が残っていない場合、`title` と `description` は空文字です。
+| `run` | `TaskRun` | 実行の詳細情報（下表） |
 
 `event.run`（`TaskRun`）の項目です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `id` | `string` | 実行の ID（例 `R1`） |
-| `role` | `AiRole` | 責任者かメンバーか |
-| `agent` | `string` | AI エージェント名（例 `claude`） |
-| `model` | `string \| null` | 起動時に決まったモデル名（例 `opus`）。プロジェクト設定から選ばれた値も入る。モデル名なしで起動した場合は `null` |
+| `id` | `string` | 実行の ID（例 `'R1'`）。予備の AI へ引き継いだ場合も最初の ID のまま |
+| `role` | `'owner' \| 'member'` | 責任者かメンバーか |
+| `agent` | `string` | AI エージェント名（例 `'claude'`） |
+| `model` | `string \| null` | 起動時に決まったモデル名（例 `'opus'`）。モデル名なしで起動した場合は `null` |
 | `effort` | `string \| null` | 推論の強さ。未指定なら `null` |
-| `reason` | `RunFailureReason \| null` | 失敗理由。実際の失敗では必ず入り、失敗以外は `null` |
+| `reason` | `RunFailureReason \| null` | 失敗理由。実際の失敗では必ず入り、失敗以外は `null`（手動入力で `null` もあり得るため型は常に `null` を含む） |
 | `startedAt` | `string \| null` | 開始時刻。開始しなかった場合は `null` |
-| `endedAt` | `string \| null` | 終了時刻。実際の実行では開始イベントは `null`、終了イベントには入る。手動入力では `null` にもできる |
+| `endedAt` | `string \| null` | 終了時刻。開始イベントでは `null` |
 
-- 予備の AI に引き継いだ場合も、`id` は最初の実行の ID のままです。ほかの項目は、そのイベントが発生した回の値です。
-- `model` が `null` の場合、実際に使われたモデル名は `event` からは分かりません。
-- `reason` の型は、`where` で `to: 'failed'` に限定しても `null` を含みます。手動入力の `event` では `null` を指定できるためです。
-
-`reason`（`RunFailureReason`）の値です。
+`RunFailureReason` の値です。
 
 | 値 | 意味 |
 | --- | --- |
@@ -334,8 +308,6 @@ export const config = {
 | `launch` | AI を起動できなかった |
 | `conversation_busy` | 続けようとした AI との会話が別の実行で使用中だった |
 | `attachment_save` | 添付ファイルを保存できなかった |
-
-### event の例
 
 ```json
 {
@@ -367,15 +339,11 @@ export const config = {
 }
 ```
 
-## 外部呼び出し（signal）
+---
 
-SDK・CLI・HTTP の受信 URL・MCP から外部呼び出しを送信できます。受け付けた呼び出しは上限に従って実行されます。[前の回や間隔を待つ間](README.md#config-の項目)に受け付けた呼び出しは、1回の `event` にまとまります。
+## 外部呼び出し（`signal`）
 
-呼び出し方法とネットワーク要件は [外部からの実行](external-calls.md) にあります。
-
-### config の例
-
-外部呼び出しを受けたときに実行する例です。
+SDK・CLI・HTTP 受信 URL・MCP から外部呼び出しを送信すると実行候補になります。[前の回や間隔を待つ間](program.md#configlimits)に受け付けた呼び出しは 1 回の `event` にまとまります。呼び出し方法は [外部からの実行](../guides/external-calls.md) を参照してください。
 
 ```ts
 export const config = {
@@ -384,42 +352,38 @@ export const config = {
 } satisfies Config;
 ```
 
-### where
+### `where`
 
 絞り込み条件がないため、`where` は書きません。
 
-### event
+### `event`
 
 [共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `count` | `number` | まとまった呼び出しの件数 |
+| `count` | `number` | まとまった呼び出しの総件数 |
 | `firstAt` | `string` | 最初の呼び出しが届いた時刻 |
 | `lastAt` | `string` | 最後の呼び出しが届いた時刻 |
-| `items` | `SignalItem[]` | 届いた呼び出しの一覧（新しい順に20件まで） |
+| `items` | `SignalItem[]` | 届いた呼び出しの一覧（新しい順に 20 件まで） |
 
-`items` の各要素（`SignalItem`）の項目です。
+`SignalItem` の項目です。
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `at` | `string` | 届いた時刻 |
-| `by` | `SignalSender` | 呼び出し元 |
+| `by` | `SignalSender` | 呼び出し元（下表） |
 | `key` | `string \| null` | 重複防止キー。なければ `null` |
-| `data` | [`Json`](README.md#json) | `--data` や HTTP 本文の JSON（64 KiB まで） |
+| `data` | [`Json`](program.md#json) | 渡された JSON（64 KiB まで、入れ子 8 段まで） |
 
-`by`（`SignalSender`）の構造です。
+`SignalSender`（`by`）の構造です。
 
 | `by.kind` | 意味 | 追加項目 |
 | --- | --- | --- |
-| `human` | 人の権限で呼ばれた | なし |
+| `human` | 人の権限（通常の端末や CI の CLI など）で呼ばれた | なし |
 | `coordinator` | コーディネーターが呼んだ | なし |
 | `webhook` | HTTP の受信 URL で呼ばれた | なし |
-| `task` | タスクの AI が呼んだ | `taskId`（タスクの ID） |
-
-AI の実行や会話に紐づかない端末や CI から CLI で新しく送信すると、`by.kind` は `human` になります。
-
-### event の例
+| `task` | タスクの AI が呼んだ | `taskId: string`（タスクの ID） |
 
 ```json
 {
