@@ -17,9 +17,9 @@ export type AutomationTerminalOutcome =
 
 /** Authoritative terminal state/reason when an automation Run ends abnormally instead of entering `needs_review`. */
 export function automationTerminalFailure(run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'stop_requested' | 'automation'>,
-  nowMs: number, fallback: 'exit' | 'launch' | 'output'): AutomationTerminalOutcome {
+  nowMs: number, fallback: 'timeout' | 'exit' | 'launch' | 'output'): AutomationTerminalOutcome {
   if (run.stop_requested) return { state: 'cancelled', reason: 'stopped' };
-  if (automationDeadlineExceeded(run, nowMs)) return { state: 'failed', reason: 'timeout' };
+  if (fallback === 'timeout' || automationDeadlineExceeded(run, nowMs)) return { state: 'failed', reason: 'timeout' };
   return { state: 'failed', reason: fallback };
 }
 
@@ -27,11 +27,8 @@ export function automationTerminalFailure(run: Pick<AutomationRunRecord, 'state'
 export function settleStoppedOrExpiredQueuedAutomation(tx: RunTransaction, run: AutomationRunRecord,
   nowIso: string, nowMs: number, options?: { expired?: boolean }): boolean {
   if (run.state !== 'queued') return false;
-  const expired = Boolean(options?.expired) || automationDeadlineExceeded(run, nowMs);
-  if (!run.stop_requested && !expired) return false;
-  const outcome: AutomationTerminalOutcome = run.stop_requested
-    ? { state: 'cancelled', reason: 'stopped' }
-    : { state: 'failed', reason: 'timeout' };
+  if (!run.stop_requested && !options?.expired && !automationDeadlineExceeded(run, nowMs)) return false;
+  const outcome = automationTerminalFailure(run, nowMs, 'timeout');
   tx.update({ ...run, state: outcome.state, reason: outcome.reason, ended_at: run.ended_at ?? nowIso });
   return true;
 }
