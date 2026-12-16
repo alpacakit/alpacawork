@@ -17,7 +17,7 @@
     "madeTasks_many": "Tareas creadas ({{count}})",
     "madeTasks_one": "Tareas creadas ({{count}})",
     "madeTasks_other": "Tareas creadas ({{count}})",
-    "ai": "AI"
+    "ai": "IA"
   },
   "actions": {
     "disable": "Desactivar"
@@ -52,7 +52,7 @@
     "discard": "Descartar versión nueva",
     "instruction": "Instrucción: {{text}}",
     "intentNothing": "No crea tareas ni realiza envíos externos",
-    "madeByAsk": "Solicitado por: «{{words}}»",
+    "madeByAsk": "Solicitud: «{{words}}»",
     "readRuns": "Ver historial",
     "review": "Revisión de IA",
     "switchVersion": "Cambiar a la versión nueva",
@@ -583,10 +583,10 @@
     "savedBy": "Guardada por alpacawork",
     "badge": "Integrada",
     "about": "Esta automatización está integrada en alpacawork.",
-    "notice": "alpacawork añadió una automatización integrada que cuenta las reglas recurrentes en las instrucciones y propone añadirlas como reglas del proyecto cuando llegan a 3 apariciones.",
+    "notice": "alpacawork añadió la automatización integrada «Extraer reglas reutilizables de las instrucciones». Cuenta las reglas recurrentes en las instrucciones y propone añadirlas como política del proyecto cuando llegan a 3 apariciones.",
     "dismiss": "Cerrar",
     "changed": "Las actualizaciones conservan tus cambios. Para volver al contenido anterior, restaura una versión guardada por alpacawork.",
-    "installClaude": "Instala Claude y luego activa esta automatización.",
+    "installClaude": "Configura Claude y luego activa esta automatización.",
     "instructionLessonsAbout": "Automatización integrada en alpacawork. La IA extrae reglas reutilizables de las instrucciones enviadas y crea una tarea para proponerlas como política del proyecto cuando una regla aparece 3 veces."
   },
   "home": {

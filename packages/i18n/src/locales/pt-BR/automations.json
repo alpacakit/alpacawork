@@ -17,7 +17,7 @@
     "madeTasks_many": "Tarefas criadas ({{count}})",
     "madeTasks_one": "Tarefas criadas ({{count}})",
     "madeTasks_other": "Tarefas criadas ({{count}})",
-    "ai": "AI"
+    "ai": "IA"
   },
   "actions": {
     "disable": "Desligar"
@@ -52,7 +52,7 @@
     "discard": "Descartar nova versão",
     "instruction": "Instrução: {{text}}",
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
-    "madeByAsk": "Solicitado por: “{{words}}”",
+    "madeByAsk": "Pedido: “{{words}}”",
     "readRuns": "Ver histórico",
     "review": "Revisão de IA",
     "switchVersion": "Trocar para a nova versão",
@@ -78,8 +78,8 @@
     "today": "Hoje",
     "truncated": "Algumas execuções estão ocultas. Escolha um período mais curto.",
     "week": "Semana",
-    "scopeWithInactive": "Automações agendadas ativas: {{active}} ({{inactive}} em rascunho ou desativadas excluídas)",
-    "scope": "Automações agendadas ativas: {{active}}"
+    "scopeWithInactive": "Automações agendadas ligadas: {{active}} ({{inactive}} em rascunho ou desligadas excluídas)",
+    "scope": "Automações agendadas ligadas: {{active}}"
   },
   "code": {
     "compareLive": "Comparar com a versão em uso",
@@ -378,7 +378,7 @@
       "program_timeout": "Parada ao atingir o limite de tempo",
       "program_unavailable": "Esta máquina não conseguiu executar o programa",
       "review_unavailable": "Não foi possível concluir a revisão da IA",
-      "run_cancelled": "Parada por desativação, alteração ou cancelamento",
+      "run_cancelled": "Parada por desligamento, alteração ou cancelamento",
       "schedule_expired": "O horário previsto já havia passado",
       "signal_expired": "Expirou após aguardar 7 dias",
       "skill_usage_unavailable": "Não foi possível confirmar as skills usadas (a análise não terminou a tempo)",
@@ -552,7 +552,7 @@
     "willAsk": "criar tarefas e atribuir à IA · {{number}}",
     "willComment": "adicionar uma nota a uma tarefa",
     "willCreate": "criar tarefas · {{number}}",
-    "willDisable": "desativar a automação",
+    "willDisable": "desligar a automação",
     "willRequest": "solicitar em tarefas existentes · {{number}}",
     "willStop": "interromper tarefas · {{number}}",
     "willWriteFolder": "gravar na pasta da automação ({{path}})",
@@ -583,10 +583,10 @@
     "savedBy": "Salva pelo alpacawork",
     "badge": "Integrada",
     "about": "Esta automação está integrada ao alpacawork.",
-    "notice": "O alpacawork adicionou uma automação integrada que conta regras recorrentes nas instruções e propõe adicioná-las como regras do projeto quando atingem 3 ocorrências.",
+    "notice": "O alpacawork adicionou a automação integrada “Extrair regras reutilizáveis das instruções”. Ela conta regras recorrentes nas instruções e propõe adicioná-las como política do projeto quando atingem 3 ocorrências.",
     "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
-    "installClaude": "Instale o Claude e depois ative esta automação.",
+    "installClaude": "Configure o Claude e depois ligue esta automação.",
     "instructionLessonsAbout": "Automação integrada ao alpacawork. A IA extrai regras reutilizáveis das instruções enviadas e cria uma tarefa propondo-as como política do projeto quando uma regra aparece 3 vezes."
   },
   "home": {
