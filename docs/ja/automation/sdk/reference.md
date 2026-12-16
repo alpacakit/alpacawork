@@ -94,7 +94,7 @@
 
 有効な `signal` 自動化へ呼び出しを送信します。`alpacawork automation signal` と同じ操作です。
 
-- 対象の自動化が無効・削除済み、または稼働中の版のトリガーが `signal` でない場合は `conflict` を投げます。
+- 新規の呼び出しで、対象の自動化が無効・削除済み、または稼働中の版のトリガーが `signal` でない場合は `conflict` を投げます（すでに受付記録に残っている同じ `key` の再送は、稼働状態の検査より先に照合され、同じ `data` なら前の受付結果が返ります）。
 - 受付記録に残っている同じ `key` に異なる `data` を渡した場合も `conflict` を投げます（重複照合と保持期間のルールは [重複防止と受付記録の保持](../guides/external-calls.md#重複防止と受付記録の保持) にあります）。
 
 #### 入力（`AutomationSignalInput`）
@@ -123,7 +123,8 @@
 | `automations.runs.list` | `{ automationId?: string; taskId?: string; projectId?: string; limit?: number; cursor?: string }`（すべて任意。`limit` は整数 1〜200・既定 50） | `{ runs: AutomationRunSummary[]; nextCursor: string \| null }` |
 | `automations.runs.get` | `{ automationId: string; runNumber: number }` | `{ run: AutomationRun; event: AutomationEvent \| null }` |
 
-- `runs.list` は新しい順（`at` 降順、同じ時刻は `number` 降順）で返します。次ページを読むときは前の戻り値の `nextCursor` を `cursor` に渡します（不正な `cursor` は `invalid`）。
+- `runs.list` の並び順は `at` 降順です。同じ時刻のときは、`automationId` 指定時は `number` 降順、`automationId` 省略時は自動化番号（`A` に続く番号）の降順が先で、その中で `number` 降順になります。次ページを読むときは前の戻り値の `nextCursor` を `cursor` に渡します（不正な `cursor` は `invalid`）。
+- `runs.list` の絞り込み: `taskId` はそのタスクをきっかけに動いた本番（`mode: 'live'`）の回に絞ります。端末からの `projectId` 指定には、そのプロジェクト・配下のプロジェクト・全プロジェクト向けの自動化が含まれます。
 - `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
@@ -154,9 +155,12 @@
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `report` | `string \| null` | `done` のときに `run` が返した詳細な報告 |
+| `report` | `string \| null` | `done` のときにプログラム（`run`）が返した詳細な報告 |
 | `operations` | `AutomationRunOperation[]` | 各操作の記録（下表） |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
+
+- `run.report` には、自動化プログラムの `run` 自身が返した報告だけが入ります。タスクを作成・依頼する自動化では、AI の作業結果はタスク側（`task.report` や `runs.get`）に残るため、`automations.runs.list` の `tasks[].id`（または `operations` の対象タスク ID）から `aw.tasks.get({ taskId })`・`aw.runs.get({ runId })` で読みます。
+- 複数の外部呼び出しが 1 つの回にまとめられた（`coalesced`）場合も、`run` の実行は 1 回だけです。まとまった呼び出しを `event.items` として受け取ったその 1 回の実行が返した `report` が 1 つ入ります（呼び出しごとの個別 `report` には分かれません）。
 
 #### `AutomationRunOperation`（`operations` の各要素）
 
@@ -168,7 +172,7 @@
 | `code` | `AutomationOperationCode \| null` | 失敗時のエラーコード（`AlpacaworkError` の 9 種類に加えて `'ai_unavailable'`・`'destination_missing'`）。失敗以外は `null` |
 | `target` | [`Json`](../reference/program.md#json) \| `null` | 操作対象の要約（タスク ID や送信先名など）。対象がない・未記録のときは `null` |
 | `input` | [`Json`](../reference/program.md#json) | 操作に渡した入力の要約（入力なし・未記録のときは `null`） |
-| `result` | [`Json`](../reference/program.md#json) \| `null` | 操作の戻り値の要約（実行中・失敗・未記録のときは `null`） |
+| `result` | [`Json`](../reference/program.md#json) \| `null` | 操作の戻り値の要約。記録がなければ `null`（失敗した操作でも、送信先の応答ステータスや本文の要約などが入る場合がある） |
 | `replaced` | `boolean` | プレビューで実操作の代わりに仮の結果を返したか（`runs.get` では通常 `false`） |
 | `at` | `string` | 操作の開始時刻（ISO 8601、UTC） |
 | `durationMs` | `number \| null` | 所要時間（ミリ秒）。実行中または未記録のときは `null` |

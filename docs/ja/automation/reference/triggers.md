@@ -13,7 +13,8 @@
 | [外部呼び出し](#外部呼び出しsignal) | `signal` | なし |
 
 - プロジェクトの範囲: プロジェクトに属する自動化（画面でそのプロジェクトに作成、または CLI で `--under <projectId>` を指定）は、そのプロジェクトのイベントだけで動きます。`where` にプロジェクト ID を書く必要はありません。全プロジェクト向けの自動化（`--under` なし）は全プロジェクトのイベントが対象になります。
-- 自動化起点の除外: タスクに関するトリガー（`task.state_changed`・`task.message`・`run.state_changed`）では、自動化が作成したタスクは既定で対象外です。`task.state_changed` では自動化が状態を変更した場合も既定で対象外です。これらを対象に含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
+- 子タスクの扱い: タスクに関するトリガー（`task.state_changed`・`task.message`・`run.state_changed`）は、責任者が作成した子タスクでも発生します。`task.state_changed` であなたが直接依頼したタスクだけに絞る場合は `where.userRequestedOnly: true` を使います。
+- 自動化起点の除外: タスクに関するトリガーでは、既定（`where.includeAutomated: false`）で「自動化が作成したタスクに関するイベント」と「自動化自身が起こした状態変更・メッセージ（`task.state_changed`・`task.message`）」が対象外になります。これらを含めるには `where.includeAutomated: true` を指定します（この場合 `limits.tasksPerRun` は `0` のみ許可されます）。
 - `where` の配列指定の共通規則: 状態・役割・メッセージ種別・`skills` を配列で渡す場合、空配列と重複した値は指定できません。
 
 ## 共通の型
@@ -102,7 +103,7 @@ export const config = {
 
 ## 状態変更（`task.state_changed`）
 
-タスクの状態が変わると実行候補になります。責任者が作成した子タスクの状態変更でも発生します（あなたが直接依頼したタスクに絞る場合は `where.userRequestedOnly: true` を使います）。保留の切り替えだけでは発生しません。
+タスクの状態が変わると実行候補になります（子タスクを含む）。保留の切り替えだけでは発生しません。
 
 ```ts
 export const config = {
@@ -118,7 +119,7 @@ export const config = {
 
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態（`to` との組み合わせに実際に起こり得る遷移を少なくとも 1 つ含むこと） |
+| `from` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | すべての状態 | 変更前の状態（`to` との組み合わせに実際に起こり得る遷移を少なくとも 1 つ含むこと。同じ状態同士や `to: 'todo'` など起こり得ない組み合わせは登録・保存時に `invalid` で拒否される） |
 | `to` | [`TaskBaseState`](#taskbasestate) \| `TaskBaseState[]` | 必須 | 変更後の状態 |
 | `userRequestedOnly` | `boolean` | `false` | あなたが直接依頼したタスクのみに限定するか |
 | `skills` | `string[]` | 絞らない | いずれかのスキルを使ったタスクに限定する（空配列・重複不可。各名前は 1〜160 文字で、英数字と `_ . : / @ + -`・半角スペースのみ） |
@@ -202,7 +203,7 @@ export const config = {
 | `type` | `question` | 質問 |
 | `type` | `instruction` | 別の AI への指示 |
 | `role` | `owner` | タスクの責任者 |
-| `role` | `member` | メンバーの AI |
+| `role` | `member` | 作業者の AI |
 
 ### `event`
 
@@ -260,7 +261,7 @@ export const config = {
 | 項目 | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `to` | `TaskRunState \| TaskRunState[]` | 必須 | 変更後の実行状態（下表） |
-| `role` | `AiRole \| AiRole[]` | どちらも | 責任者（`owner`）かメンバー（`member`）か |
+| `role` | `AiRole \| AiRole[]` | どちらも | 責任者（`owner`）か作業者（`member`）か |
 | `includeAutomated` | `boolean` | `false` | 自動化が作成したタスクの実行も含めるか |
 
 `TaskRunState` の値です。
@@ -290,7 +291,7 @@ export const config = {
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `id` | `string` | 実行の ID（例 `'R1'`）。予備の AI へ引き継いだ場合も最初の ID のまま |
-| `role` | `'owner' \| 'member'` | 責任者かメンバーか |
+| `role` | `'owner' \| 'member'` | 責任者か作業者か |
 | `agent` | `string` | AI エージェント名（例 `'claude'`） |
 | `model` | `string \| null` | 起動時に決まったモデル名（例 `'opus'`）。モデル名なしで起動した場合は `null` |
 | `effort` | `string \| null` | 推論の強さ。未指定なら `null` |
@@ -356,7 +357,7 @@ export const config = {
 
 絞り込み条件がないため、`where` は書きません。
 
-### `event`
+### `event`（`SignalEvent`）
 
 [共通の event 項目](#共通の-event-項目)に加えて、次の項目があります。
 
@@ -374,7 +375,7 @@ export const config = {
 | `at` | `string` | 届いた時刻 |
 | `by` | `SignalSender` | 呼び出し元（下表） |
 | `key` | `string \| null` | 重複防止キー。なければ `null` |
-| `data` | [`Json`](program.md#json) | 渡された JSON（外部からの受付時は 64 KiB・入れ子 8 段まで。CLI の `--event-file` では `SignalEvent` の型で検証される） |
+| `data` | [`Json`](program.md#json) | 渡された JSON（外部からの受付時は 64 KiB・入れ子 8 段まで。CLI の `--event-file` ではこの `SignalEvent` の型で検証される） |
 
 `SignalSender`（`by`）の構造です。
 
@@ -404,3 +405,14 @@ export const config = {
   ]
 }
 ```
+
+---
+
+## `--event-file` と画面の手動入力の形式
+
+CLI の `--event-file`（`preview`・`try`・`run now`）と、画面のテスト実行にある「JSON を手動入力してテスト」では、入力する JSON の形が異なります。
+
+| 入力元 | 書く JSON の形 | 補足 |
+| --- | --- | --- |
+| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じ完全なオブジェクト | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。`manual` は読み込み時に自動で `true` に上書きされる。タスクのイベントでは `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
+| 画面の「JSON を手動入力してテスト」 | 画面があらかじめ補う項目を除いたデータ | `kind`・`ref`・`at`・`manual` は画面が自動で補う。`signal` では渡す `data` そのもの（例 `{"status": "failed"}`）、その他のトリガーでは初期表示されるひな形の各項目（タスクイベントなら実在する `task.id` など）を書き換える |

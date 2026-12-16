@@ -30,14 +30,14 @@ alpacawork automation new --under P1 --name "通知" --dir ./my-automation
 
 ## 4. 候補イベントを確認し、プレビューする
 
-定期実行以外の自動化は、まず `--event` なしで過去 7 日間の候補イベント（`ref`）を確認します（この段階ではプログラムは実行されません）。
+定期実行以外の自動化は、まず `--event` なしで過去 7 日間の候補イベントを確認します（この段階ではプログラムは実行されません）。出力の `events[]` の各要素にある `ref` を次の手順で使います。
 
 ```sh
 AUTOMATION_ID=A2
 alpacawork automation preview --automation "$AUTOMATION_ID"
 ```
 
-候補の `ref` を選んでプレビューを実行し、出力の `preview.hash` を控えます。`--run` を付けると `run` までプレビューし、省略すると `condition` だけ実行します（`condition` が `run: false` を返すと `--run` を付けても `run` は実行されません）。
+`events[]` から選んだ `ref` を `--event` に渡してプレビューを実行し、出力の `preview.hash` を控えます。`--run` を付けると `run` までプレビューし、省略すると `condition` だけ実行します（`condition` が `run: false` を返すと `--run` を付けても `run` は実行されません）。
 
 ```sh
 EVENT_REF=L123
@@ -45,7 +45,7 @@ alpacawork automation preview --automation "$AUTOMATION_ID" --run --event "$EVEN
 ```
 
 - 定期実行の場合: `--event` を省略すると次の予定時刻でプレビューします。
-- 過去 7 日に候補がない場合: `event` の JSON をファイルに書き、`--event` の代わりに `--event-file ./event.json` を渡します。形式は [トリガーと event](../reference/triggers.md) の各 JSON 例と同じです。タスクのイベントでは実在するタスク ID（プロジェクトに属する自動化ならそのプロジェクトのタスク）を指定します。
+- 過去 7 日に候補がない場合: `event` の JSON をファイルに書き、`--event` の代わりに `--event-file ./event.json` を渡します。書き方と画面の手動入力との違いは [--event-file と画面の手動入力の形式](../reference/triggers.md#--event-file-と画面の手動入力の形式) にあります。
 - プレビューとテストの挙動の違いは [プレビューとテストの違い](../reference/program.md#プレビューとテストの違い) にあります。
 
 ## 5. テストとして 1 回実行する

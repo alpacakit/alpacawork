@@ -14,7 +14,7 @@
 | 構造化出力（`schema`） | 対応（`aw.z` で型付き JSON を受ける） | なし | なし（`reply`・`taskIds`・`refusedByLimit` が返る） |
 | プレビュー時の動作 | 実際に AI が動く（プレビュー用 1 日上限 50 回） | 実行しない（仮 ID を返す） | AI を動かさず仮の結果を返す |
 
-- 「コーディネーターのメモや直近のあなたの発言を踏まえて判断したいが、タスクの作成条件や担当 AI はコードで固定したい」場合は、`aw.coordinator.getContext()` で読んだ内容を `agent.run` の `data` に渡し、返答を検証してからコード側で `tasks.createAndRequest` を呼びます（[見本 2](examples.md#見本-2-知らせを仕分けして必要なときだけタスクにする)）。
+- 「コーディネーターのメモや直近のあなたの発言を踏まえて判断したいが、タスクの作成条件や使う AI はコードで固定したい」場合は、`aw.coordinator.getContext()` で読んだ内容を `agent.run` の `data` に渡し、返答を検証してからコード側で `tasks.createAndRequest` を呼びます（[見本 2](examples.md#見本-2-知らせを仕分けして必要なときだけタスクにする)）。
 - `agent.run` と `coordinator.run` のどちらも、画面のコーディネーター会話には入りません。`coordinator.run` が作成したタスクはプロジェクト直下に通常どおり表示されます。
 
 ## `config.uses.ai` とフォールバック配列
@@ -83,7 +83,7 @@ if (reply === '' && task.lastRun !== null) {
 return { summary: `Finished ${task.id}.`, report: reply };
 ```
 
-- 依頼直後の `runId` ではなく、`task.lastRun.id` を `runs.get` に渡すと、担当 AI や子タスクからの返りを経た最終的な返答を読めます。
+- 依頼直後の `runId` ではなく、`task.lastRun.id` を `runs.get` に渡すと、作業者 AI や子タスクからの返りを経た最終的な返答を読めます。
 - `tasks.wait` が `timeout` や `aborted` で終了しても、依頼先タスクの作業は継続します。
 
 ## 実行枠と制限時間

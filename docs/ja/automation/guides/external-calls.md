@@ -86,10 +86,10 @@ alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBE
 
 ## 重複防止と受付記録の保持
 
-受信 Webhook・CLI（`automation signal`）・MCP・SDK（`automations.signal` / `sendHook`）で共通のルールです。
+受信 Webhook・CLI（`automation signal`）・MCP・SDK（`automations.signal` / `sendHook`）で共通のルールです。受信 Webhook における各 HTTP ステータスコードの意味と対応は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
 
 - 受付記録の保持期間: 対応する実行回の終了から 7 日を過ぎた受付記録は自動で削除されます。サーバーをバックアップから復元したときも受付記録は引き継がれません。
-- 同じキーでの再送: 同じ自動化の受付記録に同じキーと同じ JSON があると、受信 Webhook・CLI・MCP・SDK をまたいでも前の受付結果が `duplicate: true` で返り、二重に実行されません。同じキーに異なる JSON を送ると競合エラー（`idempotency_conflict` / SDK は `conflict`）になります。
+- 同じキーでの再送: 同じ自動化の受付記録に同じキーと同じ JSON があると、受信 Webhook・CLI・MCP・SDK をまたいでも前の受付結果が `duplicate: true` で返り、二重に実行されません。ただし受信 URL（HTTP / `sendHook`）では、自動化が無効になっているとキーの照合より前に HTTP `204`（`sendHook` は `automationEnabled: false`）が返ります。同じキーに異なる JSON を送ると競合エラー（CLI・MCP・HTTP は `idempotency_conflict` / SDK は `conflict`）になります。
 - JSON の同一判定: 解析した JSON の値で照合します。文字列外の空白やオブジェクトのキー順は区別せず、配列の要素順や文字列内の空白は区別します。
 - 受付レート上限: すべての経路で共有され、自動化ごとに 1 分 12 件、サーバー全体で 1 分 60 件までです（再送も含みます）。
-- 受付記録の容量上限: 自動化ごとに 2,048 件、サーバー全体で 32,768 件までです。達すると新しい呼び出しは受け付けられません（HTTP `409` `busy` / CLI・MCP は `busy` / SDK は `temporary`）。
+- 受付記録の容量上限: 自動化ごとに 2,048 件、サーバー全体で 32,768 件までです。達すると新しい呼び出しは受け付けられません（CLI・MCP は `busy` / SDK は `temporary`）。

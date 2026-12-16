@@ -69,13 +69,20 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 
 あなたあての問いに答える `tasks.answer` は外部 SDK（[SDK リファレンス](../sdk/reference.md)）のみにあります。
 
+表中の「条件つき」の条件は次のとおりです。
+
+- `tasks.request`・`tasks.stop`: この自動化が直接作ったタスクのみ可（[タスクに対する権限](#タスクに対する権限)）。`tasks.request` は `limits.tasksPerRun >= 1` も必要
+- `tasks.comment`: この自動化が作ったタスク（子タスクを含む）またはイベント元のタスクのみ可（[タスクに対する権限](#タスクに対する権限)）
+- `coordinator.getContext`: `config.uses.coordinator: true` が必要
+- `coordinator.run`: `config.uses.coordinator: true` と `limits.tasksPerRun >= 1` が必要
+
 ## 権限と省略時の既定値
 
 ### タスクに対する権限
 
 | 相手のタスク | 読む（`get`・`list`・`wait`・`runs.get`） | `tasks.comment` | `tasks.request`・`tasks.stop` |
 | --- | --- | --- | --- |
-| この自動化が直接作ったタスク（プロジェクト直下） | 可 | 可 | 可（次の状態を除く） |
+| この自動化が直接作ったタスク（プロジェクト直下） | 可 | 可 | 可（表の直下にある 4 状態を除く） |
 | その下の子タスク・イベント元のタスク | 可 | 可 | 不可（`forbidden`） |
 | 同じプロジェクトのほかのタスク | 可 | 不可（`forbidden`） | 不可（`forbidden`） |
 | ほかのプロジェクトのタスク | 不可（`not_found`。全プロジェクト向け自動化は可） | 不可 | 不可 |
@@ -354,7 +361,7 @@ type Task = {
 
 type TaskDetail = Task & {
   owner: { agent: string; model: string | null; effort: string | null } | null;
-  lastRun: Run | null;        // 責任者の最新 Run（担当の Run は含まない）
+  lastRun: Run | null;        // 責任者の最新 Run（作業者の Run は含まない）
   canRequest: boolean;        // この呼び手が今 tasks.request を送れるか
   report: { at: string; title: string; description: string } | null;
   question: { id: string; title: string; description: string } | null;
@@ -368,7 +375,7 @@ type TaskDetail = Task & {
 
 | `waitingFor` | 意味 | 次に見る項目 |
 | --- | --- | --- |
-| `'ai'` | AI の番（実行中・順番待ち・担当 AI や子タスク・親タスクあての問いの返り待ち） | 待つ |
+| `'ai'` | AI の番（実行中・順番待ち・作業者 AI や子タスク・親タスクあての問いの返り待ち） | 待つ |
 | `'answer'` | あなたあての問いが開いている | `task.question` |
 | `'review'` | あなたの確認待ち（`awaitReview: true` のタスクが完了） | `task.report` |
 | `null` | 完了・中止・失敗・保留・未着手・人の対応待ち・Run の確認待ち | `task.state`・`task.held`・`task.lastRun` |
@@ -426,10 +433,19 @@ type CoordinatorContext = {
 
 ## 操作のエラー（`AlpacaworkError`）
 
-操作が失敗すると `AlpacaworkError` が投げられます。自動化の中では型定義のみのため `import type` で取り込みます。
+操作が失敗すると `AlpacaworkError` が投げられます。自動化プログラムの中では型定義のみの読み込み（`import type`）になるため、`error instanceof AlpacaworkError` は使えません。`code` プロパティでエラーの種類を見分けます。
 
 ```ts
 import type { AlpacaworkError } from 'alpacawork';
+
+try {
+  await aw.tasks.request({ taskId, instruction: 'Continue the work.' });
+} catch (error) {
+  if (error && typeof error === 'object' && 'code' in error && (error as AlpacaworkError).code === 'conflict') {
+    return { summary: 'Task is no longer accepting requests.' };
+  }
+  throw error;
+}
 ```
 
 | プロパティ | 型 | 説明 |

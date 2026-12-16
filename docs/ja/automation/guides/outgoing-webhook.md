@@ -48,15 +48,16 @@ alpacawork automation destination set --under P1 --name notify \
 
 ### 登録時の接続確認で失敗するとき
 
-登録時にサーバーから送信先への HTTPS 接続確認が行われます。失敗した場合はエラー内容に合わせて次を確認します。
+登録時にサーバーから送信先への HTTPS 接続確認が行われます。URL の形式検証や接続確認で失敗すると、`error.code` は `invalid_input` になり、具体的な原因が `error.reason.kind` に入ります。
 
-| エラー | 主な原因と確認点 |
+| `error.reason.kind` | 主な原因と確認点 |
 | --- | --- |
 | `http_destination_invalid` | `https://` でない、URL に認証情報（`user:pass@`）やフラグメント（`#...`）が含まれる、または URL 形式・ホスト名が不正。正しい HTTPS URL を指定する |
 | `http_destination_blocked` | ループバック・プライベート IP・Tailscale などの非公開アドレスに解決された。公開 IP の HTTPS ホストを指定する |
 | `http_destination_unreachable` | 名前解決できない、タイムアウト、またはポートへ接続できない。alpacawork サーバーから対象ホストへ接続できるか確認する |
 | `http_destination_certificate` | TLS 証明書の期限切れ・ホスト名不一致・自己署名など、証明書の検証に失敗した。有効な証明書を設定する |
-| 署名鍵の形式エラー | `whsec_` で始まり、残りが Base64 デコード時に 24〜64 バイトになるか確認する |
+
+署名鍵の形式が合わない場合も `error.code` は `invalid_input` になります。`whsec_` で始まり、残りが Base64 デコード時に 24〜64 バイトになるかを確認します。
 
 ## 送信コードの例
 

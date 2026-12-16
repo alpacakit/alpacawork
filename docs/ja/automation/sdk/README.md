@@ -18,14 +18,24 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 入口は 2 つあります。呼んだ後に結果まで読む場合やタスク操作も行う場合は `AlpacaworkClient`、発行済みの受信 URL へ送るだけなら `sendHook` を選びます。
 
-| 入口 | 使う場面 | 必要な情報 | できること |
+| 入口 | 選ぶ基準 | 必要な情報 | できること |
 | --- | --- | --- | --- |
-| `new AlpacaworkClient({ server })` | 手元のツールや信頼できる環境 | サーバーの URL（オリジン） | タスク操作・Run 参照・コーディネーター参照・自動化の一覧/詳細/呼び出し/履歴取得/実行中止 |
-| `sendHook({ url, key, data })` | CI や外部スクリプト | 発行済みの受信 URL | 発行先の 1 つの自動化を呼び出すだけ |
+| `new AlpacaworkClient({ server })` | 呼んだ後に結果まで読む、またはタスク操作も行う | サーバーの URL（オリジン） | タスク操作・AI の実行（Run）参照・コーディネーターのメモ参照・自動化の一覧/詳細/呼び出し/履歴取得/実行中止 |
+| `sendHook({ url, key, data })` | 発行済みの受信 URL だけを渡され、呼び出しを送るだけ（結果は読まない） | 発行済みの受信 URL | 発行先の 1 つの自動化を呼び出すだけ |
 
 - alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ入口で受けます。`sendHook` を使うと CI へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーに接続できる環境からの権限そのものを絞る仕組みは現時点ではありません。
 - 別の PC や CI から接続するネットワーク設定は [リモート接続の設定](../guides/remote-connection.md) にあります。
 - 自動化プログラム（`main.ts`）の中ではこのパッケージを `import` せず、第 2 引数の [context の操作](../reference/context.md) を使います（外部 SDK との違いは [自動化の中（context）との違い](reference.md#自動化の中contextとの違い) にあります）。
+
+### このページで出てくる用語
+
+| 用語 | 意味 |
+| --- | --- |
+| タスク | AI に任せる 1 つの仕事の単位（例 `T12`） |
+| 責任者 | タスクに割り当てられた責任を持つ AI。初回依頼で割り当てられ、同じタスクへの追加依頼は同じ責任者が引き継ぐ |
+| Run | AI の 1 回分の実行記録（例 `R41`）。返答本文は `runs.get` で読む |
+| 自動化の回 | 自動化が 1 回動いた記録（`automationId` と連番 `runNumber`）。`automations.runs.*` で読む |
+| コーディネーター | 画面であなたの依頼を受ける窓口 AI。メモと直近の発言は `coordinator.getContext` で読める |
 
 ## サーバーの向き先を調べる
 
@@ -90,7 +100,9 @@ await show(taskId);
 
 ## 例 2: 自動化を呼び出して結果を読む
 
-有効な外部呼び出し（`signal`）の自動化へ送信し、対応する実行回を見つけて終了まで待つ例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した `signal` 自動化の ID（例 `A3`）を渡します。受付後の回の探し方と見つからない場合の条件は [受付結果と対応する回の追跡](../guides/external-calls.md#受付結果と対応する回の追跡) にあります。
+この例を動かすには、トリガーが外部呼び出し（`signal`）で有効になった自動化が必要です。まだない場合は、画面（[チュートリアル](../tutorial.md)）または CLI（[CLI での作成と更新](../guides/cli-workflow.md)）で作成して有効にします。
+
+有効な `signal` 自動化へ送信し、対応する実行回を見つけて終了まで待つ例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した自動化 ID（例 `A3`）を渡します。受付後の回の探し方と見つからない場合の条件は [受付結果と対応する回の追跡](../guides/external-calls.md#受付結果と対応する回の追跡) にあります。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
@@ -124,8 +136,10 @@ for (let page = 0; page < 5 && runNumber === null; page++) {
   });
 
   if (sent.receipt.status === 'accepted') {
+    // accepted: 新しく作られた回の event.ref が receipt.id と一致する
     runNumber = runs.find(row => row.event.ref === sent.receipt.id)?.number ?? null;
   } else {
+    // coalesced: 既存の待機回にまとまったため、各回の詳細にある event.items[].key から探す
     for (const row of runs) {
       if (row.event.kind !== 'signal') continue;
       const detail = await aw.automations.runs.get({ automationId, runNumber: row.number });
@@ -145,7 +159,7 @@ if (runNumber === null) {
   console.error(
     reachedPageLimit
       ? '最新 5 ページの範囲に対応する回が見つかりませんでした（ページ上限に達しました）'
-      : '履歴に対応する回が見つかりませんでした（スキップまとめや 20 件超過の可能性）',
+      : '履歴に対応する回が見つかりませんでした（スキップされて既存の履歴にまとめられた、または同じ回に 20 件を超えて届いた可能性）',
   );
   process.exit(1);
 }
