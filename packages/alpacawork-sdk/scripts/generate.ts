@@ -16,7 +16,7 @@ import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_KEY_MAX, AUTOMATION_HOOK_PA
   from '@alpacawork/contract/automation-hook';
 import {
   automationDeclarationNamedTypes, automationDeclarationTypeName, automationEventKindSchema,
-  automationEventReferenceSchema, automationProgramErrorSchema,
+  automationEventReferenceSchema, automationOperationErrorCodes, automationProgramErrorSchema,
 } from '@alpacawork/contract/automation-program';
 import { automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { issueSchema } from '@alpacawork/contract/problem';
@@ -763,6 +763,12 @@ function render(): string {
       Object.values(PROBLEM_CODE).map(value => JSON.stringify(value)).join(',\n  ') + ',\n] as const satisfies readonly ProblemCode[];',
     'export const RETRY_VALUES = [' + Object.values(RETRY).map(value => JSON.stringify(value)).join(', ') +
       '] as const satisfies readonly Retry[];',
+    '/** Machine-readable failure category for AlpacaworkError. */\n' +
+    'export type AlpacaworkErrorCode = ' +
+      automationOperationErrorCodes.map(value => JSON.stringify(value)).join(' | ') + ';',
+    'export const ALPACAWORK_ERROR_CODES = [' +
+      automationOperationErrorCodes.map(value => JSON.stringify(value)).join(', ') +
+      '] as const satisfies readonly AlpacaworkErrorCode[];',
   ].join('\n\n');
   const routes = 'export const automationRoutes = {\n' +
     (Object.keys(automationCommands) as AutomationOperation[]).map(operation => {

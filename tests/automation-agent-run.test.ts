@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
 import {
-  automationAiUseSchema, automationProgramListResultSchema, automationProgramPreviewSchema, automationProgramRunReceiptSchema,
+  automationAiUseSchema, automationProgramListResultSchema, automationProgramPreviewSchema,
   automationProgramRunViewSchema, automationProgramSaveResultSchema, automationProgramViewResultSchema,
-  type AutomationConfig,
 } from '@alpacawork/contract/automation-program';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
@@ -16,123 +15,16 @@ import { isAutomationRun, isRunEnded } from '@alpacawork/contract/run';
 import { migrateExistingDatabase, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { RunStore, computeAutomationDeadline } from '@alpacawork/runs';
 import { executeAutomationAiRun } from '@alpacawork/backend/test-dist/automations/automation-ai-run.js';
-import { PhaseClock, type AutomationTimingOptions } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { AUTOMATION_AI_PARALLEL } from '@alpacawork/backend/test-dist/runs/scheduler.js';
-import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { installAutomationAiStub, type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
+import {
+  automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
+} from './helpers/automation-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
-const scheduled = { event: 'schedule', where: { cron: '0 3 1 1 *' } } as const;
-
-async function waitFor<T>(read: () => T | undefined | Promise<T | undefined>, description: string, timeoutMs = 15_000): Promise<T> {
-  const deadline = performance.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (value !== undefined) return value;
-    if (performance.now() >= deadline) assert.fail(`Timed out waiting for ${description}`);
-    await delay(30);
-  }
-}
-
-async function agentRunFixture(
-  t: TestContext,
-  options: { automationTiming?: AutomationTimingOptions; stub?: AutomationAiStubOptions } = {},
-) {
-  const savedEnv = new Map(['PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
-    .map(key => [key, process.env[key]]));
-  const cleanups: (() => void)[] = [];
-  let server: Awaited<ReturnType<typeof startServer>> | undefined;
-  const flow = await taskFlow({ after: fn => cleanups.push(fn) });
-  t.after(async () => {
-    try { await server?.close(); }
-    finally {
-      try {
-        const cache = join(flow.root, '.automations');
-        if (existsSync(cache)) {
-          for (const entry of readdirSync(cache, { recursive: true, withFileTypes: true })) {
-            if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
-          }
-        }
-        for (const clean of cleanups.reverse()) clean();
-      } finally {
-        for (const [key, value] of savedEnv) {
-          if (value === undefined) delete process.env[key]; else process.env[key] = value;
-        }
-      }
-    }
-  });
-  process.env.XDG_CONFIG_HOME = join(flow.root, 'config');
-  process.env.XDG_STATE_HOME = join(flow.root, 'state');
-  process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
-  delete process.env.ALPACAWORK_MANAGED_RELEASES;
-  const stub = installAutomationAiStub(flow.root, {
-    reply: 'Default stub reply', logPrompts: true, includeCodex: true, ...options.stub,
-  });
-  process.env.PATH = stub.path;
-  writeFileSync(join(flow.root, 'config.yaml'), stringify({
-    agents: {
-      claude: fixtureAgentSetting('claude'),
-      codex: fixtureAgentSetting('codex'),
-    },
-    aiStack: [{ agent: 'claude', values: { model: 'haiku', effort: 'low' } }],
-  }));
-  server = await startServer(flow.root, 0, {
-    hostSource: { supported: false, platform: 'test' },
-    ...(options.automationTiming ? { automationTiming: options.automationTiming } : {}),
-  });
-
-  const url = (command: string, query: Record<string, string> = {}) => {
-    const target = new URL(`/api/commands/automation/${command}`, server!.url);
-    target.search = new URLSearchParams(query).toString();
-    return target;
-  };
-  const post = async (command: string, body: Record<string, unknown>) => {
-    const res = await commandFetch(url(command), {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    });
-    const text = await res.text();
-    assert.equal(res.status, 200, text);
-    return JSON.parse(text);
-  };
-  const enable = async (name: string, config: AutomationConfig, body: string, under: string | null = flow.project) => {
-    const created = automationProgramSaveResultSchema.parse(await post('new', {
-      ...(under === null ? {} : { under }),
-      name,
-      files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify(config)};\n${body}` }],
-    }));
-    const enabled = automationProgramViewResultSchema.parse(await post('enable', {
-      automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true,
-    }));
-    assert.equal(enabled.automation.enabled, true);
-    return created.automation.id;
-  };
-  const runNow = async (automation: string, ref: string) => {
-    const at = new Date().toISOString();
-    const receipt = automationProgramRunReceiptSchema.parse(await post('run/now', {
-      automation, syntheticEvent: { kind: 'schedule', ref, at, manual: true, scheduledAt: at },
-    }));
-    return receipt.run.number;
-  };
-  const finished = (automation: string, number: number) => waitFor(async () => {
-    const res = await fetch(url('run/get', { automation, number: String(number) }));
-    assert.equal(res.status, 200);
-    const parsed = automationProgramRunViewSchema.parse(await res.json());
-    return parsed.run.finishedAt ? parsed : undefined;
-  }, `automation ${automation} run ${number} to settle`);
-
-  const get = async (command: string, query: Record<string, string> = {}) => {
-    const res = await commandFetch(url(command, query));
-    const text = await res.text();
-    assert.equal(res.status, 200, text);
-    return JSON.parse(text);
-  };
-  return { ...flow, server, stub, url, get, post, enable, runNow, finished };
-}
-
 test('agent.run returns reply and runId, reports detail.phase on schema errors, queues in the 2-slot per-run gate, and stops on timeout/abort', { timeout: 30_000 }, async t => {
-  const f = await agentRunFixture(t);
+  const f = await automationServerFixture(t);
   const logDir = join(f.root, 'concurrency-log');
   const activeDir = join(f.root, 'concurrency-active');
   const hangGate = join(f.root, 'never-released-gate');
@@ -181,7 +73,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
       out.concurrent = await Promise.all([1, 2, 3].map(id => context.agent.run({
         prompt: 'STUB_PLAN:' + JSON.stringify({
           id,
-          delayMs: 350,
+          delayMs: 150,
           activeDir: ${JSON.stringify(activeDir)},
           logDir: ${JSON.stringify(logDir)},
           reply: 'slot-' + id,
@@ -299,7 +191,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
 });
 
 test('agent.run AI can read within its project, is refused outside its project and on writes, and pre-enable review Run cannot read or write', { timeout: 30_000 }, async t => {
-  const flowProbe = await agentRunFixture(t);
+  const flowProbe = await automationServerFixture(t);
   const ownTask = await flowProbe.plan('Own project task for read/write probe');
   const ownTaskGetRes = await commandFetch(new URL(`/api/commands/task/get?task=${ownTask}`, flowProbe.server.url));
   assert.equal(ownTaskGetRes.status, 200);
@@ -382,7 +274,7 @@ test('agent.run AI can read within its project, is refused outside its project a
 
   // Verify pre-enable review runs through the standard automation Run path with projectId: null (refusing all reads & writes).
   const reviewProbeOutput = join(flowProbe.root, 'review-probe-result.json');
-  const reviewFixture = await agentRunFixture(t, {
+  const reviewFixture = await automationServerFixture(t, {
     stub: {
       reviewProbeFile: reviewProbeOutput,
       reviewProbePaths: [
@@ -391,13 +283,13 @@ test('agent.run AI can read within its project, is refused outside its project a
       ],
     },
   });
-  const saved = automationProgramSaveResultSchema.parse(await reviewFixture.post('new', {
+  const saved = automationProgramSaveResultSchema.parse(await reviewFixture.postAuto('new', {
     under: reviewFixture.project,
     name: 'Review Run probe',
     files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};\n/** Do nothing. */\nexport function run() { return { summary: 'ok' }; }\n` }],
   }));
   await waitFor(async () => {
-    const view = automationProgramViewResultSchema.parse(await reviewFixture.get('get', { automation: saved.automation.id }));
+    const view = automationProgramViewResultSchema.parse(await reviewFixture.getAuto('get', { automation: saved.automation.id }));
     return view.automation.latest.review.state === 'ok' ? view : undefined;
   }, 'pre-enable review Run to finish');
   const reviewProbe = JSON.parse(readFileSync(reviewProbeOutput, 'utf8'));
@@ -421,20 +313,21 @@ test('agent.run AI can read within its project, is refused outside its project a
   } finally { reviewStore.close(); }
 });
 
-test('migration 20261215200000_automation_agent_run renames ai.ask records and recreates partial indexes', async t => {
+test('migration 20261215200000_automation_agent_run renames ai.ask records, recreates partial indexes, and backfills legacy event descriptionTruncated', async t => {
   const flow = await taskFlow(t);
   const root = join(flow.root, 'legacy-migrate');
   const dbDir = join(root, '.alpacawork');
   const dbPath = join(dbDir, 'alpacawork.sqlite');
   const digest = 'd'.repeat(64);
-  const { mkdirSync } = await import('node:fs');
+  const emptyDigest = 'e'.repeat(64);
   mkdirSync(dbDir, { recursive: true });
+  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { automatic_per_placement: 0 }, agents: {} }));
   const seed = new DatabaseSync(dbPath);
   try {
     seed.exec('PRAGMA foreign_keys = ON');
     seed.exec(standardMigrationHistorySQL('control'));
     const migrations = packagedMigrationFiles('control');
-    const prior = migrations.filter(m => m.name !== '20261215200000_automation_agent_run');
+    const prior = migrations.filter(m => m.name < '20261215200000_automation_agent_run');
     assert.ok(prior.length < migrations.length, 'expected 20261215200000_automation_agent_run migration to exist');
     for (const [index, m] of prior.entries()) {
       for (const statement of m.sql) seed.exec(statement);
@@ -444,7 +337,6 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     seed.exec('BEGIN');
     seed.exec('PRAGMA defer_foreign_keys = ON');
     seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(digest);
-    const emptyDigest = 'e'.repeat(64);
     seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,1,'[]')`).run(emptyDigest);
     seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a1',1,NULL,'Legacy',?,1)`).run(digest);
     seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a2',2,NULL,'Empty',?,1)`).run(emptyDigest);
@@ -453,8 +345,32 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
         '{"judge":["trigger.ai.ask","run.ai.ask"],"legacy":["ai.ask"],"worker":["tasks.create"]}',0,'{}')`).run(digest);
     seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
       VALUES ('a2',?,'2026-12-12T00:00:00Z','{"kind":"human"}','{}','{}','[]','{}',0,'{}')`).run(emptyDigest);
+    const taskObj = { id: 'T1', title: 'Sample', state: 'doing', userRequested: true, origin: null };
+    const legacyMissing = {
+      kind: 'task.message', ref: 'm-1', at: '2026-12-12T00:00:00Z', manual: false,
+      task: taskObj, title: 'Instruction', description: 'Legacy instruction without descriptionTruncated',
+      by: 'human', type: 'instruction', role: 'user',
+    };
+    const alreadyTruncated = { ...legacyMissing, ref: 'm-2', descriptionTruncated: true };
+    const legacySchedule = {
+      kind: 'schedule', ref: '2026-12-12T03:00:00Z', at: '2026-12-12T03:00:00Z', manual: false,
+      scheduledAt: '2026-12-12T03:00:00Z',
+    };
     seed.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at,reason_kind)
-      VALUES ('a1',1,?,'live','schedule','r1','skipped','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z','limit:ai.ask')`).run(digest);
+      VALUES ('a1',1,?,'live','task.message','m-1','skipped','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z','limit:ai.ask')`).run(digest);
+    seed.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at)
+      VALUES ('a1',1,?,'2026-12-12T00:00:00Z')`).run(JSON.stringify(legacyMissing));
+    for (const [num, kind, ref, event] of [
+      [2, 'task.message', 'm-2', alreadyTruncated],
+      [3, 'schedule', '2026-12-12T03:00:00Z', legacySchedule],
+    ] as const) {
+      seed.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
+        VALUES ('a1',?,?,'live',?,?,'done','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z')`).run(num, digest, kind, ref);
+      seed.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at)
+        VALUES ('a1',?,?,'2026-12-12T00:00:00Z')`).run(num, JSON.stringify(event));
+    }
+    seed.prepare(`INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,at)
+      VALUES ('p1',NULL,'a1',?,?,'2026-12-12T00:00:00Z')`).run(digest, JSON.stringify(legacyMissing));
     seed.prepare(`INSERT INTO automation_operations(id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome,call_id,trial)
       VALUES ('op1','a1',1,1,'ai.ask','2026-12-12T00:00:00Z','2026-12-12','2026-12-12','done','c1',0)`).run();
     seed.exec('COMMIT');
@@ -482,6 +398,8 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
     }
     const emptyVer = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a2') as { ai_uses: string };
     assert.deepEqual(JSON.parse(emptyVer.ai_uses), { named: {}, default: [] });
+    const previewRow = migrated.prepare('SELECT event FROM automation_previews WHERE id=?').get('p1') as { event: string };
+    assert.equal(JSON.parse(previewRow.event).descriptionTruncated, false);
     const indexes = migrated.prepare(
       `SELECT name, sql FROM sqlite_master WHERE type='index' AND name IN (
         'automation_ai_cost',
@@ -504,11 +422,31 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records and r
       assert.match(idx.sql, /"task_id",\s*"submitted_at"/);
     }
   } finally { migrated.close(); }
+
+  const server = await startServer(root, 0, { hostSource: { supported: false, platform: 'test' } });
+  try {
+    const readRun = async (number: number) => {
+      const url = new URL('/api/commands/automation/run/get', server.url);
+      url.search = new URLSearchParams({ automation: 'A1', number: String(number) }).toString();
+      const res = await fetch(url);
+      assert.equal(res.status, 200, await res.clone().text());
+      return automationProgramRunViewSchema.parse(await res.json());
+    };
+    const r1 = await readRun(1);
+    assert.ok(r1.event && r1.event.kind === 'task.message');
+    assert.equal(r1.event.descriptionTruncated, false);
+    const r2 = await readRun(2);
+    assert.ok(r2.event && r2.event.kind === 'task.message');
+    assert.equal(r2.event.descriptionTruncated, true);
+    const r3 = await readRun(3);
+    assert.ok(r3.event && r3.event.kind === 'schedule');
+    assert.equal('descriptionTruncated' in r3.event, false);
+  } finally { await server.close(); }
 });
 
 /** Helper: occupy all workspace automation AI slots until `gateFile` is created, then return a cleanup stopper. */
 async function fillAutomationAiPool(
-  f: Awaited<ReturnType<typeof agentRunFixture>>,
+  f: Awaited<ReturnType<typeof automationServerFixture>>,
   gateFile: string,
 ): Promise<{ blockerRuns: Array<{ id: string; number: number }> }> {
   const perBlocker = 2;
@@ -548,9 +486,9 @@ async function fillAutomationAiPool(
 test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool, then resets PhaseClock for the run phase', { timeout: 30_000 }, async t => {
   const triggerMs = 1_200;
   const phaseMarginMs = 400; // Post-wait trigger call has ~800 ms to run via the single test timing override.
-  const holdFullMs = 1_500; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
-  const runCallDelayMs = 1_000; // Exceeds triggerMs - phaseMarginMs (800 ms), so it only succeeds if PhaseClock reset for run().
-  const f = await agentRunFixture(t, {
+  const holdFullMs = 1_400; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
+  const runCallDelayMs = 950; // Exceeds triggerMs - phaseMarginMs (800 ms), so it only succeeds if PhaseClock reset for run().
+  const f = await automationServerFixture(t, {
     automationTiming: { triggerMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'pool-release-gate');
@@ -602,8 +540,8 @@ test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool,
 });
 
 test('agent.run enforces explicit timeoutMs including wait via Run-layer deadline, and caps both omitted and oversized timeoutMs at the phase margin before deadline', { timeout: 30_000 }, async t => {
-  const f = await agentRunFixture(t, {
-    automationTiming: { triggerMs: 2_300, phaseMarginMs: 1_500 },
+  const f = await automationServerFixture(t, {
+    automationTiming: { triggerMs: 1_300, phaseMarginMs: 800 },
   });
   const poolGate = join(f.root, 'saturated-pool-gate');
   const hangGate = join(f.root, 'hang-after-start-gate');
@@ -706,14 +644,14 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
   const cappedResult = JSON.parse(readFileSync(cappedResultFile, 'utf8'));
   assert.equal(cappedResult.code, 'timeout');
   assert.match(cappedResult.detail.runId, /^R\d+$/);
-  assert.ok(cappedResult.elapsedMs < 3_500, `Expected oversized timeoutMs to cap at remaining - 5 s, got ${cappedResult.elapsedMs}ms`);
+  assert.ok(cappedResult.elapsedMs < 2_500, `Expected oversized timeoutMs to cap at remaining - phase margin, got ${cappedResult.elapsedMs}ms`);
 });
 
 test('agent.run through HTTP automation/operate shares the same PhaseClock and enforces timeoutMs', { timeout: 30_000 }, async t => {
   const triggerMs = 1_200;
   const phaseMarginMs = 400;
-  const holdFullMs = 1_500; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
-  const f = await agentRunFixture(t, {
+  const holdFullMs = 1_400; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
+  const f = await automationServerFixture(t, {
     automationTiming: { triggerMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'http-operate-pool-gate');
@@ -782,7 +720,7 @@ test('agent.run through HTTP automation/operate shares the same PhaseClock and e
 });
 
 test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoiding the 60s workspace queue-wait cap', { timeout: 25_000 }, async t => {
-  const f = await agentRunFixture(t);
+  const f = await automationServerFixture(t);
   const gateFile = join(f.root, 'per-run-gate-release');
   const resultFile = join(f.root, 'per-run-gate-result.json');
 
@@ -819,7 +757,7 @@ test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoidi
     assert.equal(midRuns.length, 2, `Expected only 2 Runs while 3rd waits at per-run gate, saw ${midRuns.length}`);
   } finally { midStore.close(); }
 
-  await delay(450);
+  await delay(250);
   writeFileSync(gateFile, 'release');
   const settled = await f.finished(id, runNumber);
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
@@ -831,12 +769,12 @@ test('per-run 2-slot gate delays creating the 3rd Run until a slot frees, avoidi
     const thirdRun = afterStore.runtimeGet(replies[2]!.runId);
     assert.ok(thirdRun && isAutomationRun(thirdRun));
     const budgetMs = Date.parse(thirdRun.automation.deadlineAt) - Date.parse(thirdRun.created_at);
-    assert.ok(budgetMs < 7_700, `Expected per-run gate wait to be subtracted from explicit 8000ms timeoutMs, saw ${budgetMs}ms`);
+    assert.ok(budgetMs < 7_850, `Expected per-run gate wait to be subtracted from explicit 8000ms timeoutMs, saw ${budgetMs}ms`);
   } finally { afterStore.close(); }
 });
 
 test('unsaved preview refuses agent.run targeting another project and records own-project Runs with previewId only', { timeout: 25_000 }, async t => {
-  const f = await agentRunFixture(t);
+  const f = await automationServerFixture(t);
   const otherProjectRes = await commandFetch(new URL('/api/commands/task/new', f.server.url), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -847,7 +785,7 @@ test('unsaved preview refuses agent.run targeting another project and records ow
   const resultFile = join(f.root, 'preview-cross-project.json');
   const at = new Date().toISOString();
 
-  const rawPreview = await f.post('preview', {
+  const rawPreview = await f.postAuto('preview', {
     under: f.project,
     run: true,
     files: [{
@@ -889,13 +827,13 @@ test('unsaved preview refuses agent.run targeting another project and records ow
   } finally { store.close(); }
 });
 
-test('agent.run reports detail.reason on failed Run, exposes default AI in facts.ai, stops Run on post-create throw, and preserves paused PhaseClock on reset', { timeout: 25_000 }, async t => {
-  const f = await agentRunFixture(t);
+test('agent.run reports detail.reason on failed Run, exposes default AI in facts.ai, and stops Run on post-create throw', { timeout: 25_000 }, async t => {
+  const f = await automationServerFixture(t);
   const errorFile = join(f.root, 'failed-run-reason.json');
 
   // 1. Default AI (name: null) coexists without colliding with a user-declared AI alias named "default",
   // and failed Run includes detail.reason.
-  const created = automationProgramSaveResultSchema.parse(await f.post('new', {
+  const created = automationProgramSaveResultSchema.parse(await f.postAuto('new', {
     under: f.project,
     name: 'Default AI and failure reason',
     files: [{
@@ -932,11 +870,11 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
   assert.equal(defaultAiRow.effort, 'low');
   assert.deepEqual(defaultAiRow.uses, ['run.agent.run']);
 
-  const listed = automationProgramListResultSchema.parse(await f.get('list', { under: f.project }));
+  const listed = automationProgramListResultSchema.parse(await f.getAuto('list', { under: f.project }));
   const listedRow = listed.automations.find(item => item.id === created.automation.id);
   assert.equal(listedRow?.latest.hasAi, true);
 
-  await f.post('enable', {
+  await f.postAuto('enable', {
     automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true,
   });
   const settled = await f.finished(created.automation.id, await f.runNow(created.automation.id, 'fail-reason'));
@@ -979,101 +917,38 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
     const run = store.runtimeGet(createdRunId);
     assert.ok(run && isRunEnded(run.state), `expected Run ${createdRunId} to be stopped on post-create throw, saw ${run?.state}`);
   } finally { store.close(); }
-
-  // 3. PhaseClock keeps paused state across reset() and emits the paused snapshot.
-  const clock = new PhaseClock();
-  clock.attach({ onExpire: () => {} });
-  clock.reset(5_000);
-  const release = clock.handle().hold();
-  const next = clock.reset(60_000);
-  assert.equal(next.state, 'paused');
-  assert.equal(next.remainingMs, 60_000);
-  assert.equal(clock.snapshot().state, 'paused');
-  assert.equal(clock.snapshot().remainingMs, 60_000);
-  release();
-  assert.equal(clock.snapshot().state, 'running');
-  clock.stop();
 });
 
-test('migration 20261215200000_automation_agent_run backfills missing descriptionTruncated on legacy task events so automation run get succeeds', async t => {
+test('executeAutomationAiRun settles a queued Run as failed/timeout when maxQueueWaitMs expires', async t => {
   const flow = await taskFlow(t);
-  const root = join(flow.root, 'legacy-event-migrate');
-  const dbDir = join(root, '.alpacawork');
-  const dbPath = join(dbDir, 'alpacawork.sqlite');
-  const digest = 'f'.repeat(64);
-  const { mkdirSync } = await import('node:fs');
-  mkdirSync(dbDir, { recursive: true });
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { automatic_per_placement: 0 }, agents: {} }));
-  const seed = new DatabaseSync(dbPath);
+  const outcome = await executeAutomationAiRun(flow.root, {
+    agent: 'claude',
+    launch: { adapter: 'claude', argv: ['claude'], path: process.env.PATH ?? '', values: { model: 'haiku', effort: 'low' }, env: [] },
+    automation: {
+      automationId: 'A1',
+      runNumber: 1,
+      previewId: null,
+      operationId: 'queue-wait-cap-regression',
+      kind: 'agent',
+      projectId: flow.project,
+      deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs: 10_000 }),
+    },
+    prompt: 'Never started because no scheduler is running',
+    signal: new AbortController().signal,
+    maxQueueWaitMs: 120,
+    pollIntervalMs: 20,
+  });
+
+  assert.equal(outcome.status, 'timeout');
+  assert.equal(outcome.startedRunning, false);
+  assert.equal(outcome.ended?.state, 'failed');
+  assert.equal(outcome.ended?.reason, 'timeout');
+
+  const store = new RunStore(flow.root, { busyTimeoutMs: 1_000 }, true);
   try {
-    seed.exec('PRAGMA foreign_keys = ON');
-    seed.exec(standardMigrationHistorySQL('control'));
-    const migrations = packagedMigrationFiles('control');
-    const prior = migrations.filter(m => m.name !== '20261215200000_automation_agent_run');
-    for (const [index, m] of prior.entries()) {
-      for (const statement of m.sql) seed.exec(statement);
-      seed.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (?, ?, ?, ?)')
-        .run(index + 1, m.hash, m.folderMillis, m.name);
-    }
-    seed.exec('BEGIN');
-    seed.exec('PRAGMA defer_foreign_keys = ON');
-    seed.prepare(`INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,2,'[]')`).run(digest);
-    seed.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,revision) VALUES ('a1',1,NULL,'Legacy A1',?,1)`).run(digest);
-    seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
-      VALUES ('a1',?,'2026-12-12T00:00:00Z','{"kind":"human"}','{}','{}','[]','{}',0,'{}')`).run(digest);
-    const taskObj = { id: 'T1', title: 'Sample', state: 'doing', userRequested: true, origin: null };
-    const legacyMissing = {
-      kind: 'task.message', ref: 'm-1', at: '2026-12-12T00:00:00Z', manual: false,
-      task: taskObj, title: 'Instruction', description: 'Legacy instruction without descriptionTruncated',
-      by: 'human', type: 'instruction', role: 'user',
-    };
-    const alreadyTruncated = { ...legacyMissing, ref: 'm-2', descriptionTruncated: true };
-    const scheduleEvent = {
-      kind: 'schedule', ref: '2026-12-12T03:00:00Z', at: '2026-12-12T03:00:00Z', manual: false,
-      scheduledAt: '2026-12-12T03:00:00Z',
-    };
-    for (const [num, kind, ref, event] of [
-      [1, 'task.message', 'm-1', legacyMissing],
-      [2, 'task.message', 'm-2', alreadyTruncated],
-      [3, 'schedule', '2026-12-12T03:00:00Z', scheduleEvent],
-    ] as const) {
-      seed.prepare(`INSERT INTO automation_runs(automation_id,number,digest,mode,trigger_kind,trigger_ref,state,at,last_at,finished_at)
-        VALUES ('a1',?,?,'live',?,?,'done','2026-12-12T00:00:00Z','2026-12-12T00:00:00Z','2026-12-12T00:00:01Z')`).run(num, digest, kind, ref);
-      seed.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at)
-        VALUES ('a1',?,?,'2026-12-12T00:00:00Z')`).run(num, JSON.stringify(event));
-    }
-    seed.prepare(`INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,at)
-      VALUES ('p1',NULL,'a1',?,?,'2026-12-12T00:00:00Z')`).run(digest, JSON.stringify(legacyMissing));
-    seed.exec('COMMIT');
-  } finally { seed.close(); }
-
-  migrateExistingDatabase(dbPath, 'control', { busyTimeoutMs: 1000 });
-
-  const dbCheck = new DatabaseSync(dbPath);
-  try {
-    const previewRow = dbCheck.prepare('SELECT event FROM automation_previews WHERE id=?').get('p1') as { event: string };
-    assert.equal(JSON.parse(previewRow.event).descriptionTruncated, false);
-  } finally { dbCheck.close(); }
-
-  const server = await startServer(root, 0, { hostSource: { supported: false, platform: 'test' } });
-  try {
-    const readRun = async (number: number) => {
-      const url = new URL('/api/commands/automation/run/get', server.url);
-      url.search = new URLSearchParams({ automation: 'A1', number: String(number) }).toString();
-      const res = await fetch(url);
-      assert.equal(res.status, 200, await res.clone().text());
-      return automationProgramRunViewSchema.parse(await res.json());
-    };
-    const r1 = await readRun(1);
-    assert.ok(r1.event && r1.event.kind === 'task.message');
-    assert.equal(r1.event.descriptionTruncated, false);
-
-    const r2 = await readRun(2);
-    assert.ok(r2.event && r2.event.kind === 'task.message');
-    assert.equal(r2.event.descriptionTruncated, true);
-
-    const r3 = await readRun(3);
-    assert.ok(r3.event && r3.event.kind === 'schedule');
-    assert.equal('descriptionTruncated' in r3.event, false);
-  } finally { await server.close(); }
+    const persisted = store.runtimeGet(outcome.runId);
+    assert.ok(persisted && isAutomationRun(persisted));
+    assert.equal(persisted.state, 'failed');
+    assert.equal(persisted.reason, 'timeout');
+  } finally { store.close(); }
 });

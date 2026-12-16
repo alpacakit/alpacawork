@@ -2,10 +2,40 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { Caller } from '@alpacawork/contract/command-access';
+import type { AutomationRunRecord } from '@alpacawork/contract/run';
 import { taskActorSchema } from '@alpacawork/raw/task-log-schema';
 import { restoreId } from '../release/journal.js';
 
 export type ProgramCaller = Extract<Caller, { kind: 'program' }>;
+
+/** Running `agent` Runs receive read-only project-scoped access; running live `coordinator` Runs receive scoped coordinator access; `review` Runs are refused. */
+export function resolveAutomationRunCaller(db: DatabaseSync, run: AutomationRunRecord): Caller | null {
+  if (run.state !== 'running') return null;
+  if (run.automation.kind === 'agent') {
+    return { kind: 'automation_agent_run', runId: run.id, projectId: run.automation.projectId };
+  }
+  if (run.automation.kind !== 'coordinator' || run.automation.previewId !== null || run.automation.projectId === null) {
+    return null;
+  }
+  const op = db.prepare(`SELECT o.automation_id, o.run_number, r.activation_revision, a.external_id, a.revision
+    FROM automation_operations o
+    JOIN automations a ON a.id = o.automation_id
+    JOIN automation_runs r ON r.automation_id = o.automation_id AND r.number = o.run_number
+    WHERE o.id = ?`).get(run.automation.operationId);
+  if (!op) return null;
+  return {
+    kind: 'automation_coordinator_run',
+    runId: run.id,
+    automationUuid: String(op.automation_id),
+    automationId: String(op.external_id),
+    revision: Number(op.activation_revision ?? op.revision),
+    runNumber: Number(op.run_number),
+    operationId: run.automation.operationId,
+    projectId: run.automation.projectId,
+    awaitReview: run.automation.awaitReview === true,
+    triggerTaskId: run.automation.triggerTaskId ?? null,
+  };
+}
 
 export function resolveProgramCredential(root: string, db: DatabaseSync | undefined, token: string): ProgramCaller {
   if (!db || !/^[0-9a-f]{64}$/.test(token))

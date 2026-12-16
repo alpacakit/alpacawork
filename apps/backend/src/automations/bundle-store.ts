@@ -11,10 +11,10 @@ import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
-import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
-import { defaultAiStack, defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
-import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { restoreId } from '../release/journal.js';
+import {
+  checkBuiltinAi, frozenBundleAi, resolveCoordinatorBundleAiStack, resolveDefaultBundleAi,
+} from './bundle-ai-selection.js';
 import { analyzeAutomationBundle, type RecordedAiUses } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
@@ -50,111 +50,6 @@ export type BundleAutomation = {
 const orderedBundle = (files: AutomationBundle) => [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
   createHash('sha256').update(JSON.stringify([version, orderedBundle(files)])).digest('hex');
-
-export function frozenBundleAiFromSettings(config: AgentsSettings, selection: AutomationAi) {
-  const { agent, model, effort } = selection;
-  const snap = launchSnapshot(config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
-  if (!snap.ok) {
-    throw new Problem(PROBLEM_CODE.invalidInput, `Unknown agent "${agent}"`, undefined,
-      { reason: { kind: 'agent_not_configured', agent } });
-  }
-  if (model !== null && (snap.launch.values.model ?? null) !== model) {
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a valid model and effort for this agent', undefined,
-      { reason: { kind: 'invalid_selection', name: 'model', value: model } });
-  }
-  if (effort !== null && (snap.launch.values.effort ?? null) !== effort) {
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a valid model and effort for this agent', undefined,
-      { reason: { kind: 'invalid_selection', name: 'effort', value: effort } });
-  }
-  return snap.launch;
-}
-
-export function frozenBundleAi(root: string, selection: AutomationAi) {
-  const settings = readAgentsSettings(root);
-  if (settings.ok === false) throw settings.error;
-  return frozenBundleAiFromSettings(settings.config, selection);
-}
-
-export type ResolvedBundleAi = {
-  agent: string;
-  model: string | null;
-  effort: string | null;
-  launch: ReturnType<typeof frozenBundleAi>;
-};
-
-/** Single owner resolving configured AI candidates from settings (workspace default stack or caller-preferred stack). */
-export function availableBundleAiCandidates(
-  config: AgentsSettings,
-  stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
-  snapshot: (config: AgentsSettings, agentName: string, mode: 'start', path: string,
-    selected?: Readonly<Record<string, string | null>>) => ReturnType<typeof launchSnapshot> = launchSnapshot,
-): ResolvedBundleAi[] {
-  const pathEnv = process.env.PATH ?? '';
-  const resolved: ResolvedBundleAi[] = [];
-  for (const row of stack) {
-    try {
-      const snap = snapshot(config, row.agent, 'start', pathEnv, row.values);
-      if (!snap.ok) continue;
-      resolved.push({
-        agent: row.agent,
-        model: typeof snap.launch.values.model === 'string' ? snap.launch.values.model : null,
-        effort: typeof snap.launch.values.effort === 'string' ? snap.launch.values.effort : null,
-        launch: snap.launch,
-      });
-    } catch { continue; }
-  }
-  return resolved;
-}
-
-/** Single owner resolving the workspace default AI launch when `agent.run` omits `ai`. */
-export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
-  const settings = readAgentsSettings(root);
-  if (!settings.ok) return null;
-  return availableBundleAiCandidates(settings.config).find(candidate => !candidate.launch.unavailableCommand) ?? null;
-}
-
-/**
- * Single owner resolving the ordered AI candidate stack for `coordinator.run`,
- * using `availableBundleAiCandidates` with the screen coordinator's launch snapshot (`coordinatorLaunchSnapshot`).
- * When `selections` is null, uses the workspace coordinator default stack ordered by `aiHolds`;
- * when explicit selections are given, returns them in declared order without falling back to workspace defaults.
- */
-export function resolveCoordinatorBundleAiStack(
-  root: string,
-  db: DatabaseSync,
-  selections: readonly AutomationAi[] | null,
-  now = Date.now(),
-): ResolvedBundleAi[] {
-  const settings = readAgentsSettings(root);
-  if (!settings.ok) return [];
-  if (selections === null) {
-    const rows = rowsToTry(distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config)), aiHolds(db, now));
-    return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot)
-      .filter(candidate => !candidate.launch.unavailableCommand);
-  }
-  const resolved: ResolvedBundleAi[] = [];
-  for (const selection of selections) {
-    const { agent, model, effort } = selection;
-    const candidate = availableBundleAiCandidates(
-      settings.config,
-      [{ agent, values: { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) } }],
-      coordinatorLaunchSnapshot,
-    )[0];
-    if (!candidate || candidate.launch.unavailableCommand) continue;
-    if ((model !== null && candidate.model !== model) || (effort !== null && candidate.effort !== effort)) continue;
-    resolved.push(candidate);
-  }
-  return resolved;
-}
-
-function checkBuiltinAi(root: string, config: AutomationConfig): void {
-  const selections = Object.values(config.uses?.ai ?? {});
-  try {
-    if (selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand)) return;
-  } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
-  throw new Problem(PROBLEM_CODE.unavailable, 'Configured AIs are required to run this built-in automation',
-    undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
-}
 
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = orderedBundle(input);

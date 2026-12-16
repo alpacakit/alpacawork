@@ -1062,6 +1062,11 @@ export const PROBLEM_CODES = [
 
 export const RETRY_VALUES = ["fix", "reread", "later", "check"] as const satisfies readonly Retry[];
 
+/** Machine-readable failure category for AlpacaworkError. */
+export type AlpacaworkErrorCode = "limit" | "forbidden" | "invalid" | "not_found" | "conflict" | "temporary" | "unknown_result" | "timeout" | "aborted";
+
+export const ALPACAWORK_ERROR_CODES = ["limit", "forbidden", "invalid", "not_found", "conflict", "temporary", "unknown_result", "timeout", "aborted"] as const satisfies readonly AlpacaworkErrorCode[];
+
 export const automationShapes = {
   "Json": true,
   "TaskState": {

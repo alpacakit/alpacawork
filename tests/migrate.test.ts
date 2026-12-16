@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { platform, PROBLEM_CODE, Problem, type ServiceDefinition } from '@alpacawork/core';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
+import { packagedMigrations } from '@alpacawork/db';
 import { initialAgentsTemplate } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { restoreId, workspaceJournal } from '@alpacawork/backend/test-dist/release/journal.js';
@@ -1384,7 +1385,7 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   try {
     assert.equal(nextDb.prepare('SELECT sequence FROM automation_event_tail').get()!.sequence, 1);
     assert.equal(nextDb.prepare('SELECT event_sequence FROM automation_cursor').get()!.event_sequence, 1);
-    assert.equal(nextDb.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n, 4);
+    assert.equal(nextDb.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n, packagedMigrations('control').length);
     assert.deepEqual(nextDb.prepare('PRAGMA foreign_key_check').all(), []);
 
     // 8 deliverable tables exist & contents match (including converted composite/nested values).

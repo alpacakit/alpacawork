@@ -4,11 +4,12 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { z } from 'zod';
 import { platform, redactSecrets } from '@alpacawork/core';
 import {
-  automationOperations, automationRunResultSchema, automationTriggerResultSchema,
+  automationOperations, automationRunResultSchema, automationTriggerResultSchema, isNoInputAutomationOperation,
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
   AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, PhaseClock, bundleError, bundleReply,
+  inputInvalidError, validateOperationTimeout,
   type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
 } from './bundle-ipc.js';
 
@@ -46,28 +47,21 @@ type CallOptions = {
 
 function parseCallOptions(operation: AutomationOperation, options: unknown): CallOptions {
   if (options === undefined) return {};
-  const detail = operation === 'agent.run' ? { phase: 'input' } : null;
   if (typeof options !== 'object' || options === null || Array.isArray(options)) {
-    throw new AlpacaworkError('invalid', operation, 'Pass an options object as the second argument', 'invalid', detail);
+    throw inputInvalidError(operation, 'Pass an options object as the second argument');
   }
   const record = options as Record<string, unknown>;
   for (const key of Object.keys(record)) {
     if (key !== 'timeoutMs' && key !== 'abortSignal') {
-      throw new AlpacaworkError('invalid', operation, `Unknown option "${key}"`, 'invalid', detail);
+      throw inputInvalidError(operation, `Unknown option "${key}"`);
     }
   }
-  let timeoutMs: number | undefined;
-  if (record.timeoutMs !== undefined) {
-    if (typeof record.timeoutMs !== 'number' || !Number.isFinite(record.timeoutMs) || record.timeoutMs <= 0) {
-      throw new AlpacaworkError('invalid', operation, 'timeoutMs must be a positive finite number', 'invalid', detail);
-    }
-    timeoutMs = record.timeoutMs;
-  }
+  const timeoutMs = validateOperationTimeout(operation, record.timeoutMs);
   let abortSignal: AbortSignal | undefined;
   if (record.abortSignal !== undefined) {
     const candidate = record.abortSignal as Partial<AbortSignal>;
     if (typeof candidate !== 'object' || candidate === null || typeof candidate.aborted !== 'boolean' || typeof candidate.addEventListener !== 'function') {
-      throw new AlpacaworkError('invalid', operation, 'abortSignal must be an AbortSignal', 'invalid', detail);
+      throw inputInvalidError(operation, 'abortSignal must be an AbortSignal');
     }
     abortSignal = record.abortSignal as AbortSignal;
   }
@@ -88,7 +82,7 @@ function buildContext(
   };
   for (const [operation, definition] of Object.entries(automationOperations) as [AutomationOperation, (typeof automationOperations)[AutomationOperation]][]) {
     if (definition.phase !== 'both' && definition.phase !== phase) continue;
-    const noInput = operation === 'automation.disable';
+    const noInput = isNoInputAutomationOperation(operation);
     const call = async (first?: unknown, second?: unknown) => {
       const input = noInput ? {} : (first ?? {});
       const options = parseCallOptions(operation, noInput ? first : second);

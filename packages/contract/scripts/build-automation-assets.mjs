@@ -4,7 +4,7 @@ import { z } from 'zod';
 import {
   AUTOMATION_DECLARATION_PATHS, automationConfigSchema, automationDeclarationDocs, automationDeclarationNamedTypes,
   automationDeclarationTypeName, automationEvents, automationOperationErrorCodes, automationOperations,
-  automationRunResultSchema, automationTriggerResultSchema,
+  automationRunResultSchema, automationTriggerResultSchema, isNoInputAutomationOperation,
 } from '../dist/automation-program.js';
 import { docComment, schemaTypes as renderSchemaTypes, typeName } from '../dist/declaration-types.js';
 
@@ -36,11 +36,6 @@ const indentLines = (text, prefix) => text.split('\n').map(line => line ? prefix
 const schemaTypes = (name, contract, io, exported, fieldTypes) =>
   renderSchemaTypes(name, contract, automationDeclarationTypeName, io, exported, fieldTypes);
 
-function hasNoInput(contract) {
-  const schema = z.toJSONSchema(contract, { io: 'input', unrepresentable: 'any' });
-  return schema.type === 'object' && schema.additionalProperties === false && Object.keys(schema.properties ?? {}).length === 0;
-}
-
 function isInputOptional(contract) {
   const schema = z.toJSONSchema(contract, { io: 'input', unrepresentable: 'any' });
   return schema.type === 'object' && !(schema.required?.length);
@@ -65,7 +60,7 @@ function contextMembers(phase, extraFields) {
         indent + method + '(input: ' + base + ' & { schema?: undefined }, options?: OperationOptions): Promise<{ reply: string; runId: string }>;\n' +
         doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }, options?: OperationOptions): Promise<{ reply: z.output<S>; runId: string }>;\n' +
         doc + indent + method + '(input: Named<' + input + ', C>, options?: OperationOptions): Promise<' + output + '>;';
-    } else if (hasNoInput(operation.input)) {
+    } else if (isNoInputAutomationOperation(name)) {
       signature = indent + method + '(options?: OperationOptions): Promise<' + output + '>;';
     } else if (name === 'tasks.wait') {
       signature = indent + method + '(input: Named<' + input + ', C>, options: WaitOptions): Promise<' + output + '>;';
@@ -109,7 +104,7 @@ function programDeclaration() {
     schemaTypes('TriggerResult', automationTriggerResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     ...operations.flatMap(([name, operation]) => [
-      ...(hasNoInput(operation.input) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input', true,
+      ...(isNoInputAutomationOperation(name) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input', true,
         name === 'agent.run' ? { schema: 'z.ZodType' } : undefined)]),
       schemaTypes(typeName(name) + 'Output', operation.output),
     ]),

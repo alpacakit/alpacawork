@@ -1,20 +1,7 @@
-import type { Json } from './contract.generated.ts';
+import { ALPACAWORK_ERROR_CODES, type AlpacaworkErrorCode, type Json } from './contract.generated.ts';
 
-/** All error codes thrown by {@link AlpacaworkError}. */
-export const ALPACAWORK_ERROR_CODES = [
-  'invalid',
-  'not_found',
-  'forbidden',
-  'conflict',
-  'limit',
-  'temporary',
-  'unknown_result',
-  'timeout',
-  'aborted',
-] as const;
-
-/** Machine-readable failure category for {@link AlpacaworkError}. */
-export type AlpacaworkErrorCode = (typeof ALPACAWORK_ERROR_CODES)[number];
+export { ALPACAWORK_ERROR_CODES };
+export type { AlpacaworkErrorCode };
 
 export function isAlpacaworkErrorCode(value: unknown): value is AlpacaworkErrorCode {
   return typeof value === 'string' && (ALPACAWORK_ERROR_CODES as readonly string[]).includes(value);
