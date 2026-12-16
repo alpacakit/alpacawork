@@ -584,11 +584,11 @@
     "savedBy": "Salva pelo alpacawork",
     "badge": "Integrada",
     "about": "Esta automação está integrada ao alpacawork.",
-    "notice": "O alpacawork adicionou uma automação integrada que conta regras recorrentes nas instruções e propõe adicioná-las como políticas do projeto quando atingem 3 ocorrências.",
+    "notice": "O alpacawork adicionou uma automação integrada que conta regras recorrentes nas instruções e propõe adicioná-las como regras do projeto quando atingem 3 ocorrências.",
     "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
     "installClaude": "Instale o Claude e depois ative esta automação.",
-    "instructionLessonsAbout": "Automação integrada ao alpacawork. Quando um usuário ou o coordenador envia uma instrução com 30 caracteres ou mais, a IA extrai regras reutilizáveis e registra a contagem em rules.json na pasta de memória da automação. Quando uma regra atinge 3 ocorrências, cria uma tarefa para propô-la como política do projeto. Quando rules.json ultrapassa 60.000 bytes, as regras menos recentes são removidas."
+    "instructionLessonsAbout": "Automação integrada ao alpacawork. Quando um usuário ou o coordenador envia uma instrução com 30 caracteres ou mais, a IA extrai regras reutilizáveis e registra a contagem em rules.json na pasta de memória da automação. Quando uma regra atinge 3 ocorrências, cria uma tarefa para propô-la como regra do projeto. Quando rules.json ultrapassa 60.000 bytes, as regras menos recentes são removidas."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",
