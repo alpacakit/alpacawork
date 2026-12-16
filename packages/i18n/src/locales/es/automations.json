@@ -582,8 +582,8 @@
   },
   "builtin": {
     "savedBy": "Guardada por alpacawork",
-    "badge": "Incluida",
-    "about": "Esta automatización viene incluida con alpacawork.",
+    "badge": "Integrada",
+    "about": "Esta automatización está integrada en alpacawork.",
     "notice": "alpacawork añadió una automatización integrada que cuenta las reglas recurrentes en las instrucciones y propone añadirlas como políticas del proyecto cuando llegan a 3 apariciones.",
     "dismiss": "Cerrar",
     "changed": "Las actualizaciones conservan tus cambios. Para volver al contenido anterior, restaura una versión guardada por alpacawork.",

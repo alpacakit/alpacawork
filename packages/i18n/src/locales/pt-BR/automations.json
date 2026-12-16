@@ -582,8 +582,8 @@
   },
   "builtin": {
     "savedBy": "Salva pelo alpacawork",
-    "badge": "Inclusa",
-    "about": "Esta automação vem com o alpacawork.",
+    "badge": "Integrada",
+    "about": "Esta automação está integrada ao alpacawork.",
     "notice": "O alpacawork adicionou uma automação integrada que conta regras recorrentes nas instruções e propõe adicioná-las como políticas do projeto quando atingem 3 ocorrências.",
     "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",

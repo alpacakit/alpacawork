@@ -120,7 +120,7 @@ console.log('2.1.330 (Claude Code)');
   const localized = findGlobal();
   assert.notEqual(localized.latest, active.latest);
   assert.equal(localized.live, localized.latest);
-  assert.equal(localized.name, '指示から使い回せる決まりを拾う');
+  assert.equal(localized.name, '指示から再利用可能なルールを抽出');
 
   configure(false);
   install();

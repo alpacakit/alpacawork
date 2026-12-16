@@ -1,5 +1,5 @@
 const en = {
-  name: 'Find reusable guidance in instructions',
+  name: 'Extract reusable rules from instructions',
   trigger: 'Check whether an instruction is long enough to hold a rule.',
   run: 'Record rules in memory and propose a task once a rule reaches three counts.',
   longEnough: 'Long enough to hold a rule.',
@@ -16,19 +16,19 @@ const en = {
 };
 
 const ja: typeof en = {
-  name: '指示から使い回せる決まりを拾う',
-  trigger: '指示が決まりを含みうる長さかどうかを確かめます。',
-  run: '指示から決まりを拾って記憶に数え、3回になった決まりの提案タスクを作ります。',
-  longEnough: '決まりを含みうる長さがあります。',
-  tooShort: '指示が短いため、見送ります。',
-  truncated: '指示が途中で切れているため、見送ります。',
-  prompt: 'data.instruction から、今後の作業でも守るべき決まりを拾ってください。'
-    + 'data.known の各要素には index（0始まり）と rule が入っています。拾った決まりごとに、同じ決まりが data.known にあればその index、新しければ null を返してください。'
-    + '答えるだけにしてください。ファイルの編集やタスクの作成はしないでください。',
-  none: 'この指示には決まりがありませんでした。',
-  counted: '決まりを {count} 件数えました。',
-  title: '繰り返された指示からプロジェクトの決まりを提案する',
-  instruction: '参照データの決まりは3回以上指示されました。それぞれの決まりをどこに置くべきか提案してください。',
+  name: '指示から再利用可能なルールを抽出',
+  trigger: '指示がルールを含みうる長さか確認します。',
+  run: '指示からルールを抽出して記録・カウントし、3 回に達したルールを提案タスクとして作成します。',
+  longEnough: 'ルールを含みうる長さがあります。',
+  tooShort: '指示が短いためスキップしました。',
+  truncated: '指示が途中で切れているためスキップしました。',
+  prompt: 'data.instruction から、今後の作業でも守るべきルールを抽出してください。'
+    + 'data.known の各要素には index（0始まり）と rule が入っています。抽出したルールごとに、同じルールが data.known にあればその index、新規であれば null を返してください。'
+    + '回答のみを行い、ファイルの編集やタスクの作成はしないでください。',
+  none: 'この指示にはルールが含まれていませんでした。',
+  counted: 'ルールを {count} 件カウントしました。',
+  title: '繰り返された指示からプロジェクトルールを提案',
+  instruction: '参照データのルールは 3 回以上指示されました。各ルールの配置先を提案してください。',
   asked: '{taskId} で提案を依頼しました。',
 };
 
