@@ -2,7 +2,7 @@
 
 `condition` と `run` の第 2 引数（コンテキスト。例では `aw` と表記。型は `ConditionContext`・`RunContext`）が提供するプロパティ・操作・戻り値の型・エラーのリファレンスです。すべての操作は `await` で完了を待ちます。
 
-タスク・Run・コーディネーターの操作は外部 SDK（`AlpacaworkClient`）と基本の名前と戻り値が共通です（差分は [自動化の中（context）との違い](../sdk/README.md#自動化の中contextとの違い) にあります）。
+タスク・Run・コーディネーターの操作は外部 SDK（`AlpacaworkClient`）と基本の名前と戻り値が共通です（差分は [自動化の中（context）との違い](../sdk/reference.md#自動化の中contextとの違い) にあります）。
 
 ## ID の扱い方
 

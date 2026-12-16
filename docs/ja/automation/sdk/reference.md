@@ -1,6 +1,6 @@
 # SDK リファレンス
 
-`@alpacakit/alpacawork-sdk`（ベータ）のクラス・関数・入力・戻り値・エラー・自動再送の仕様です。導入手順と利用例は [SDK のはじめ方](README.md) にあります。
+`@alpacakit/alpacawork-sdk`（ベータ）のクラス・関数・入力・戻り値・エラー・自動再送・権限の仕様です。導入手順と利用例は [SDK のはじめ方](README.md) にあります。
 
 ## 公開するシンボル
 
@@ -228,7 +228,7 @@ class AlpacaworkError extends Error {
 | --- | --- | --- |
 | `invalid` | 引数・形式・URL が合わない | 引数や設定を直す |
 | `not_found` | 対象がない、または見えない | ID を確認する |
-| `forbidden` | 見えるが操作が許されていない | 実行環境や権限を見直す |
+| `forbidden` | 見えるが操作が許されていない | [実行環境による権限の違い](#実行環境による権限の違い) を見直す |
 | `conflict` | 今の状態ではできない（問いが閉じた、`expectedRunVersion` 不一致、重複キーに別本文など） | 読み直して決め直す |
 | `limit` | 上限に達した | 上限を確認し、時間をおく |
 | `temporary` | 一時的に使えない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'busy'` など） | 時間をおいてやり直す |
@@ -270,3 +270,24 @@ alpacawork --server "$SERVER" operation get --op-id "$OP_ID"
 
 - `automations.signal`・`sendHook`（`key` または `opId` を使う）: 受付記録の保持期間（対応する回の終了から 7 日以内、リストア前）に同じ `key` と同じ `data` で送り直すと前の受付結果が返ります（`duplicate: true`）。`automations.signal` で `key` を省略した場合は同じ `opId` と同じ `data` が使われます。保持期間後やリストア後は先に `automations.runs.list` で確認します。
 - `automations.runs.stop`: `automations.runs.get` で最新の状態を読み、まだ止まっていなければ新しい `run.version` で呼び直します。
+
+## 実行環境による権限の違い
+
+SDK がサーバーへ送る実行元の印は、alpacawork が実行環境へ渡す専用トークン（タスク Run の `ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN`、または自動化プログラムの `ALPACAWORK_PROGRAM_TOKEN`）だけです。Claude Code や Codex などの会話の印は拾いません。
+
+| 実行環境 | 誰として扱うか | できること |
+| --- | --- | --- |
+| 印なし（通常のスクリプト・アプリ） | あなた（人） | SDK の全操作をどのタスクにも呼べる。`tasks.request` は開いている問いや確認待ちを閉じて作業を再開する |
+| タスクの Run 内（`ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN` あり） | その Run | 自分のプロジェクトの参照、`tasks.comment`、同じプロジェクトの `automations.signal`（自動化が作ったタスクの Run を除く）。ほかは `forbidden` |
+
+## 自動化の中（`context`）との違い
+
+タスク・Run・コーディネーターの操作は、自動化プログラム（`main.ts`）の第 2 引数（[context の操作](../reference/context.md)）と基本の名前と戻り値が共通ですが、次の点が異なります。
+
+| 点 | 自動化の中（`context`） | 外部 SDK（`AlpacaworkClient`） |
+| --- | --- | --- |
+| 作成時の `projectId`（`tasks.create`・`tasks.createAndRequest`） | 省略可 | 必須 |
+| `ai` の指定（`tasks.request`・`tasks.createAndRequest`） | `config.uses.ai` に定義した名前（`string \| string[]`） | `{ agent, model?, effort? }`（`Ai \| Ai[]`） |
+| 自動化が作ったタスクの絞り込み（`tasks.list`） | `createdByThis: true`（ほかに `createdToday` あり） | `automationId`（`createdByThis`・`createdToday` はなし） |
+| 書く操作の `urgent`・`opId` | `urgent` あり、`opId` なし | `urgent` なし、第 2 引数に `opId` あり |
+| 片方にしかない操作 | `agent.run`・`coordinator.run`・`folder.*`・`destinations.*`・`automation.*`・`z` | `tasks.answer`・`automations.*`・`sendHook` |

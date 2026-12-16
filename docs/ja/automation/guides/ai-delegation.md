@@ -1,6 +1,6 @@
 # AI に仕事を任せる
 
-自動化の中から AI を動かすには、用途に応じて 3 つの方法があります。目的に合わせて選ぶと、余計なトークン消費や意図しない書き込みを防げます。各操作の入力・戻り値・エラーの完全な表は [context の操作](../reference/context.md) にあります。
+自動化の中から AI を動かすには 3 つの方法があり、AI に答えさせるだけなら `agent.run`、タスクを作って作業を任せるなら `tasks.createAndRequest` / `tasks.request`、方針と文脈から判断ごと任せるなら `coordinator.run` を使います。各操作の入力・戻り値・エラーの完全な表は [context の操作](../reference/context.md) にあります。
 
 ## 3 つの方法の使い分け
 

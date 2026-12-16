@@ -25,27 +25,7 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 - alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ入口で受けます。`sendHook` を使うと CI へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーに接続できる環境からの権限そのものを絞る仕組みは現時点ではありません。
 - 別の PC や CI から接続するネットワーク設定は [リモート接続の設定](../guides/remote-connection.md) にあります。
-
-### 実行環境による権限の違い
-
-SDK がサーバーへ送る実行元の印は、alpacawork が実行環境へ渡す専用トークン（タスク Run の `ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN`、または自動化プログラムの `ALPACAWORK_PROGRAM_TOKEN`）だけです。Claude Code や Codex などの会話の印は拾いません。
-
-| 実行環境 | 誰として扱うか | できること |
-| --- | --- | --- |
-| 印なし（通常のスクリプト・アプリ） | あなた（人） | SDK の全操作をどのタスクにも呼べる。`tasks.request` は開いている問いや確認待ちを閉じて作業を再開する |
-| タスクの Run 内（`ALPACAWORK_RUN` + `ALPACAWORK_RUN_TOKEN` あり） | その Run | 自分のプロジェクトの参照、`tasks.comment`、同じプロジェクトの `automations.signal`（自動化が作ったタスクの Run を除く）。ほかは `forbidden` |
-
-### 自動化の中（`context`）との違い
-
-自動化プログラム（`main.ts`）の中では `@alpacakit/alpacawork-sdk` を `import` せず、`condition`・`run` の第 2 引数（[context の操作](../reference/context.md)）を使います。タスク・Run・コーディネーターの操作は基本の名前と戻り値が共通ですが、次の点が異なります。
-
-| 点 | 自動化の中（`context`） | 外部 SDK（`AlpacaworkClient`） |
-| --- | --- | --- |
-| 作成時の `projectId`（`tasks.create`・`tasks.createAndRequest`） | 省略可 | 必須 |
-| `ai` の指定（`tasks.request`・`tasks.createAndRequest`） | `config.uses.ai` に定義した名前（`string \| string[]`） | `{ agent, model?, effort? }`（`Ai \| Ai[]`） |
-| 自動化が作ったタスクの絞り込み（`tasks.list`） | `createdByThis: true`（ほかに `createdToday` あり） | `automationId`（`createdByThis`・`createdToday` はなし） |
-| 書く操作の `urgent`・`opId` | `urgent` あり、`opId` なし | `urgent` なし、第 2 引数に `opId` あり |
-| 片方にしかない操作 | `agent.run`・`coordinator.run`・`folder.*`・`destinations.*`・`automation.*`・`z` | `tasks.answer`・`automations.*`・`sendHook` |
+- 自動化プログラム（`main.ts`）の中ではこのパッケージを `import` せず、第 2 引数の [context の操作](../reference/context.md) を使います（外部 SDK との違いは [自動化の中（context）との違い](reference.md#自動化の中contextとの違い) にあります）。
 
 ## サーバーの向き先を調べる
 
@@ -106,18 +86,6 @@ await aw.tasks.request({
   data: { test: 'retry.spec.ts' },
 });
 await show(taskId);
-```
-
-`tasks.wait` の代わりに `tasks.get` でポーリングして待つ場合は次のように書けます。
-
-```ts
-const deadline = Date.now() + 30 * 60_000;
-let { task } = await aw.tasks.get({ taskId });
-while (task.waitingFor === 'ai') {
-  if (Date.now() > deadline) throw new Error('Timed out');
-  await new Promise(resolve => setTimeout(resolve, 5000));
-  ({ task } = await aw.tasks.get({ taskId }));
-}
 ```
 
 ## 例 2: 自動化を呼び出して結果を読む
