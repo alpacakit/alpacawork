@@ -128,7 +128,7 @@
   },
   "empty": {
     "title": "No automations yet",
-    "lead": "Describe what you want to automate in the input below. Automations can run on a schedule, on task events, or from external calls.",
+    "lead": "Describe what you want to automate in the input box. Automations can run on a schedule, on task events, or from external calls.",
     "examplesTitle": "Examples",
     "examples": {
       "schedule": "Create an automation to summarize tasks in progress every Monday at 9:00",
@@ -674,5 +674,30 @@
     "stepEvent": "1. Event",
     "stepTrigger": "2. Condition",
     "stepRun": "3. Run"
+  },
+  "help": {
+    "label": "Automation help"
+  },
+  "docs": {
+    "overview": "How it works & settings",
+    "tutorial": "Tutorial",
+    "japaneseLabel": "{{label}} (Japanese)",
+    "japaneseNote": "Documentation is currently available in Japanese."
+  },
+  "guide": {
+    "start": "Start guide",
+    "progress": "Guide {{current}} / {{total}}",
+    "close": "Close guide",
+    "back": "Back",
+    "next": "Next",
+    "done": "Done",
+    "tryExample": "Insert example",
+    "steps": {
+      "create": "<b>Create automations in plain language from the input.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
+      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input so you can adjust the wording and send it.",
+      "filters": "<b>Switch between List and History, and narrow down with filters.</b> Filter by trigger, condition, or action, and check results in History.",
+      "control": "<b>Toggle automations on or off safely with the switch.</b> Open any row to inspect Overview, Code, Trial runs, and History. Drafts and new versions are reviewed in details before turning on.",
+      "safeStart": "<b>Review automations before turning them on.</b> New automations start as drafts so you can inspect details and run a trial before enabling them."
+    }
   }
 }

@@ -133,7 +133,7 @@
   },
   "empty": {
     "title": "Ainda não há automações",
-    "lead": "Descreva o que deseja automatizar no campo abaixo. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
+    "lead": "Descreva o que deseja automatizar no campo de entrada. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
     "examplesTitle": "Exemplos",
     "examples": {
       "schedule": "Crie uma automação para resumir as tarefas em andamento toda segunda às 9h",
@@ -704,5 +704,30 @@
     "stepEvent": "1. Evento",
     "stepTrigger": "2. Condição",
     "stepRun": "3. Execução"
+  },
+  "help": {
+    "label": "Ajuda de automações"
+  },
+  "docs": {
+    "overview": "Como funciona e configurações",
+    "tutorial": "Tutorial",
+    "japaneseLabel": "{{label}} (em japonês)",
+    "japaneseNote": "A documentação está disponível atualmente em japonês."
+  },
+  "guide": {
+    "start": "Iniciar guia",
+    "progress": "Guia {{current}} / {{total}}",
+    "close": "Fechar guia",
+    "back": "Voltar",
+    "next": "Avançar",
+    "done": "Concluir",
+    "tryExample": "Inserir exemplo",
+    "steps": {
+      "create": "<b>Crie automações em linguagem natural pelo campo de entrada.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
+      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo para você ajustar e enviar.",
+      "filters": "<b>Alterne entre Lista e Histórico e use os filtros.</b> Filtre por gatilho, condição ou ação e acompanhe os resultados no Histórico.",
+      "control": "<b>Ative ou desative automações com segurança pelo interruptor.</b> Abra uma linha para ver Visão geral, Código, Teste e Histórico. Rascunhos e novas versões são revisados nos detalhes antes de ativar.",
+      "safeStart": "<b>Revise as automações antes de ativá-las.</b> Novas automações começam como rascunho para você conferir os detalhes e fazer um teste antes de ativar."
+    }
   }
 }

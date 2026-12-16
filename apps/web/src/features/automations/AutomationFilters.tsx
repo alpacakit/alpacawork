@@ -8,6 +8,7 @@ import { moveMenuFocus } from "@/features/chrome/menu-move";
 import { SearchField } from "@/features/chrome/SearchField";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
+import { AUTOMATION_DOCS_ENTRY, AUTOMATION_DOCS_TUTORIAL, automationDocUrl, isJapaneseLocale } from "./docs";
 import { filterChoice, matchesAutomation, matchesResult, type AutomationFacts } from "./filters";
 import { clearAutomationFilters, showAutomationsTab } from "./open";
 import { actions, conditions, hooks, results, states, triggers, type AutomationsPlace } from "./place";
@@ -57,12 +58,51 @@ function FilterMenu<K extends string>({ stage, label, title = label, current, ch
   </Popover>;
 }
 
+function AutomationHelpMenu({ onStartGuide }: { onStartGuide: () => void }) {
+  const { t, i18n } = useTranslation("automations");
+  const [open, setOpen] = useState(false);
+  const japanese = isJapaneseLocale(i18n.language);
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger aria-label={t("help.label")} title={t("help.label")} aria-haspopup="menu"
+      data-automation-help
+      className="relative inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-md border border-line bg-field text-muted transition-colors hover:bg-row-hover hover:text-ink narrow:size-8 narrow:after:absolute narrow:after:-inset-1 narrow:after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Icon name="help" className="size-4" />
+    </PopoverTrigger>
+    <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t("help.label")} onKeyDown={moveMenuFocus}
+      data-automation-help-menu className="w-auto min-w-56 max-w-[min(22rem,calc(100vw-16px))] p-1.5">
+      <button type="button" role="menuitem" data-automation-guide-start
+        className={cn(menuRow(false), "text-sm")}
+        onClick={() => { setOpen(false); onStartGuide(); }}>
+        <Icon name="play" className="size-3.5 text-muted" />
+        <span className="min-w-0 flex-1 whitespace-nowrap">{t("guide.start")}</span>
+      </button>
+      <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer"
+        data-automation-docs-entry
+        className={cn(menuRow(false), "text-sm no-underline")}
+        onClick={() => setOpen(false)}>
+        <Icon name="file" className="size-3.5 text-muted" />
+        <span className="whitespace-nowrap">{t("docs.overview")}</span>
+      </a>
+      <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_TUTORIAL)} target="_blank" rel="noreferrer"
+        data-automation-docs-tutorial
+        className={cn(menuRow(false), "text-sm no-underline")}
+        onClick={() => setOpen(false)}>
+        <Icon name="book" className="size-3.5 text-muted" />
+        <span className="whitespace-nowrap">{t("docs.tutorial")}</span>
+      </a>
+      {!japanese && <p data-automation-docs-lang-note className="m-0 px-2.5 pt-1.5 pb-0.5 text-xs text-soft">
+        {t("docs.japaneseNote")}
+      </p>}
+    </PopoverContent>
+  </Popover>;
+}
+
 export function isFiltering(place: AutomationsPlace, query: string) {
   return !!(place.trigger || place.condition || place.action || (place.tab === "runs" && place.result) || query);
 }
 
-export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false }: {
-  place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined; inlineSearch?: boolean;
+export function AutomationFilters({ place, facts, query, runs, count, inlineSearch = false, onStartGuide }: {
+  place: AutomationsPlace; facts: AutomationFacts[]; query: string; runs?: Run[]; count: number | undefined; inlineSearch?: boolean; onStartGuide: () => void;
 }) {
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
@@ -145,6 +185,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
       <div className="ms-auto flex min-w-0 items-center gap-x-2.5">
         {!narrow && search}
         {summary}
+        <AutomationHelpMenu onStartGuide={onStartGuide} />
       </div>
     </div>
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">

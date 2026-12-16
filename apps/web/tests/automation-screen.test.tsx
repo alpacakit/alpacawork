@@ -1008,3 +1008,54 @@ test("created tasks in overview and run history use the shared task status look 
   const runStates = [...document.querySelectorAll("[data-automation-task-state]")].map(el => el.textContent);
   expect(runStates).toEqual(["Question", "Done"]);
 });
+
+test("automation onboarding guide never auto-starts, runs 3 opt-in steps from the empty screen, and links to Japanese docs", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([]));
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
+
+  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+  const emptyDoc = document.querySelector<HTMLAnchorElement>("[data-automation-empty] [data-automation-docs-entry]");
+  expect(emptyDoc?.href).toContain("/docs/ja/automation/README.md");
+  expect(emptyDoc?.textContent).toContain("(Japanese)");
+
+  fireEvent.click(document.querySelector("[data-automation-empty] [data-automation-guide-start]")!);
+  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
+  expect(text("[data-automation-guide-progress]")).toBe("Guide 1 / 3");
+  expect(document.querySelector<HTMLAnchorElement>("[data-automation-guide-doc]")?.href).toContain("/docs/ja/automation/README.md");
+
+  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
+  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("examples");
+  expect(text("[data-automation-guide-progress]")).toBe("Guide 2 / 3");
+
+  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
+  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("safeStart");
+  expect(text("[data-automation-guide-progress]")).toBe("Guide 3 / 3");
+  expect(document.querySelector<HTMLAnchorElement>("[data-automation-guide-doc]")?.href).toContain("/docs/ja/automation/tutorial.md");
+
+  fireEvent.click(document.querySelector("[data-automation-guide-next]")!);
+  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+});
+
+test("top-bar help menu starts the opt-in guide (switching from history to list) and links to overview and tutorial docs", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine]));
+  vi.spyOn(api, "request").mockResolvedValue({ runs: [] });
+  useViewStore.setState({ automations: { tab: "runs" } });
+  render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "runs" }} /></TestWorkspace>);
+
+  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+  fireEvent.click(document.querySelector("[data-automation-help]")!);
+  expect(document.querySelector<HTMLAnchorElement>("[data-automation-help-menu] [data-automation-docs-entry]")?.href)
+    .toContain("/docs/ja/automation/README.md");
+  expect(document.querySelector<HTMLAnchorElement>("[data-automation-help-menu] [data-automation-docs-tutorial]")?.href)
+    .toContain("/docs/ja/automation/tutorial.md");
+  expect(document.querySelector("[data-automation-docs-lang-note]")).not.toBeNull();
+
+  fireEvent.click(document.querySelector("[data-automation-help-menu] [data-automation-guide-start]")!);
+  expect(useViewStore.getState().automations?.tab).toBe("list");
+  expect(document.querySelector("[data-automation-guide-balloon]")?.getAttribute("data-automation-guide-balloon")).toBe("create");
+
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+});

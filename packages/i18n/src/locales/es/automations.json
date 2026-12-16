@@ -133,7 +133,7 @@
   },
   "empty": {
     "title": "Aún no hay automatizaciones",
-    "lead": "Describe lo que quieres automatizar en el campo inferior. Las automatizaciones pueden ejecutarse por horario, eventos de tareas o llamadas externas.",
+    "lead": "Describe lo que quieres automatizar en el campo de entrada. Las automatizaciones pueden ejecutarse por horario, eventos de tareas o llamadas externas.",
     "examplesTitle": "Ejemplos",
     "examples": {
       "schedule": "Crea una automatización para resumir las tareas en curso cada lunes a las 9:00",
@@ -704,5 +704,30 @@
     "stepEvent": "1. Evento",
     "stepTrigger": "2. Condición",
     "stepRun": "3. Ejecución"
+  },
+  "help": {
+    "label": "Ayuda de automatizaciones"
+  },
+  "docs": {
+    "overview": "Funcionamiento y ajustes",
+    "tutorial": "Tutorial",
+    "japaneseLabel": "{{label}} (en japonés)",
+    "japaneseNote": "La documentación está disponible actualmente en japonés."
+  },
+  "guide": {
+    "start": "Iniciar guía",
+    "progress": "Guía {{current}} / {{total}}",
+    "close": "Cerrar guía",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "done": "Finalizar",
+    "tryExample": "Insertar ejemplo",
+    "steps": {
+      "create": "<b>Crea automatizaciones con lenguaje natural desde el campo de entrada.</b> Describe qué debe ejecutarse por horario, eventos de tareas o llamadas externas y envíalo.",
+      "examples": "<b>Empieza rápido con un ejemplo.</b> Al elegir un ejemplo se rellena el campo de entrada para que puedas ajustarlo y enviarlo.",
+      "filters": "<b>Cambia entre Lista e Historial y filtra por criterios.</b> Filtra por disparador, condición o acción y consulta los resultados en Historial.",
+      "control": "<b>Activa o desactiva automatizaciones de forma segura con el interruptor.</b> Abre una fila para ver Resumen, Código, Prueba e Historial. Los borradores y versiones nuevas se revisan en el detalle antes de activarlos.",
+      "safeStart": "<b>Revisa las automatizaciones antes de activarlas.</b> Las nuevas automatizaciones se crean como borrador para revisar detalles y hacer una prueba antes de activarlas."
+    }
   }
 }

@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import { usePersonalSettings } from "@/data/personal-settings";
 import { useWriteDisabled } from "@/data/queries";
+import { Button } from "@/components/ui/button";
 import { ExampleList } from "@/components/ui/example-list";
+import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskId } from "@/components/ui/task-id";
@@ -18,12 +20,14 @@ import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
+import { AutomationGuide } from "./AutomationGuide";
 import { AttentionLabel, AutomationMark, AutomationScopeTile, BuiltinMark, ROW_COVER } from "./AutomationMark";
 import { AutomationToggle, canToggleInRow } from "./AutomationToggle";
 import { useAllRuns, useUpcoming } from "./data";
+import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./docs";
 import { matchesResult, stateChangeText, type AutomationFacts } from "./filters";
 import { toggleAutomationGroup, useAutomationListLayout } from "./list";
-import { clearAutomationFilters, openAutomation } from "./open";
+import { clearAutomationFilters, openAutomation, showAutomationsTab } from "./open";
 import type { AutomationsPlace } from "./place";
 import { RunDays } from "./RunDays";
 import { RunTasks, runOutcomeTone } from "./RunParts";
@@ -44,20 +48,33 @@ type Layout = ReturnType<typeof useAutomationListLayout>;
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
   const { t } = useTranslation("automations");
   const layout = useAutomationListLayout(place);
+  const writeDisabled = useWriteDisabled();
   const narrow = useNarrow();
   const paneRef = useRef<HTMLElement>(null);
   const compact = useWidthBucket(paneRef, isCompact, { initialWidth: narrow ? 360 : 960, ignoreZero: true });
+  const [guideOpen, setGuideOpen] = useState(false);
+  const startGuide = useCallback(() => {
+    if (place.tab !== "list") showAutomationsTab("list");
+    setGuideOpen(true);
+  }, [place.tab]);
+  const empty = !!layout.automations && !layout.automations.length;
+  const noCustom = !!layout.automations && !empty && !layout.automations.some(automation => !automation.builtin);
+  const hasExamples = !writeDisabled && (empty || (noCustom && !isFiltering(place, layout.query)));
+  const hasRows = !!layout.automations && layout.shown.length > 0 && place.tab === "list";
   return <section ref={paneRef} data-automations data-list-scroll aria-label={t("list.title")}
     className="@container scroll-pb-(--list-foot) pane-scroll flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-2 pb-(--list-foot) narrow:px-3">
     <div className="max-w-[1180px] pb-32">
       {place.tab === "runs"
-        ? <AllRuns place={place} layout={layout} inlineSearch={inlineSearch} compact={compact} />
-        : <AutomationDirectory place={place} layout={layout} inlineSearch={inlineSearch} compact={compact} />}
+        ? <AllRuns place={place} layout={layout} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />
+        : <AutomationDirectory place={place} layout={layout} inlineSearch={inlineSearch} compact={compact} onStartGuide={startGuide} />}
     </div>
+    {guideOpen && <AutomationGuide hasExamples={hasExamples} hasRows={hasRows} onClose={() => setGuideOpen(false)} />}
   </section>;
 }
 
-function AutomationDirectory({ place, layout, inlineSearch, compact }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean; compact: boolean }) {
+function AutomationDirectory({ place, layout, inlineSearch, compact, onStartGuide }: {
+  place: AutomationsPlace; layout: Layout; inlineSearch: boolean; compact: boolean; onStartGuide: () => void;
+}) {
   const { t } = useTranslation("automations");
   const { automations, failed, retry, groups, facts, shown, query } = layout;
   const selected = useViewStore(state => state.automation?.id ?? null);
@@ -66,10 +83,10 @@ function AutomationDirectory({ place, layout, inlineSearch, compact }: { place: 
   const noCustom = !!automations && !empty && !automations.some(automation => !automation.builtin);
   return <div data-automation-table>
     {automations?.some(automation => automation.builtin) && <BuiltinNotice />}
-    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} />}
+    {!empty && <AutomationFilters place={place} facts={facts} query={query} count={automations && shown.length} inlineSearch={inlineSearch} onStartGuide={onStartGuide} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
       : !automations ? <PendingRegion pending shape="automations" />
-      : empty ? <AutomationsEmpty />
+      : empty ? <AutomationsEmpty onStartGuide={onStartGuide} />
       : !shown.length ? <Message tone="empty" size="region" title={t("list.noMatches")}
         secondary={isFiltering(place, query) ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />
       : place.tab === "calendar" ? <AutomationCalendar scheduled={shown} /> : <>
@@ -81,24 +98,38 @@ function AutomationDirectory({ place, layout, inlineSearch, compact }: { place: 
               {rows.map(item => <AutomationRow key={item.automation.id} item={item} trigger={section} compact={compact} open={item.automation.id === selected} />)}
             </ul>}
           </section>)}
-        {noCustom && !isFiltering(place, query) && <AutomationsEmpty compact />}
+        {noCustom && !isFiltering(place, query) && <AutomationsEmpty compact onStartGuide={onStartGuide} />}
       </>}
   </div>;
 }
 
 const EMPTY_EXAMPLES = ["schedule", "state", "signal"] as const;
 
-function AutomationsEmpty({ compact = false }: { compact?: boolean }) {
-  const { t } = useTranslation("automations");
+function AutomationsEmpty({ compact = false, onStartGuide }: { compact?: boolean; onStartGuide: () => void }) {
+  const { t, i18n } = useTranslation("automations");
   const writeDisabled = useWriteDisabled();
+  const japanese = isJapaneseLocale(i18n.language);
+  const docsLabel = japanese ? t("docs.overview") : t("docs.japaneseLabel", { label: t("docs.overview") });
   const examples = EMPTY_EXAMPLES.map(kind => {
     const words = t(`empty.examples.${kind}`);
     return { name: kind, label: words, shows: t(`filter.trigger.${kind}`), words };
   });
   return <div data-automation-empty className={cn("mx-auto flex w-full max-w-lg flex-col items-center", compact ? "mt-6 pt-2" : "py-4")}>
-    <Message tone="empty" size="region" icon="activity"
+    <Message tone="empty" size="region" icon="activity" className="pb-4"
       title={t(compact ? "empty.customTitle" : "empty.title")} description={t("empty.lead")} />
-    {!writeDisabled && <div className="mt-2 w-full text-start">
+    <div data-automation-onboarding-actions className="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+      <Button type="button" variant="outline" data-automation-guide-start onClick={onStartGuide}
+        className="min-h-9 px-3.5 text-sm narrow:min-h-10">
+        <Icon name="play" className="size-3.5" />
+        <span>{t("guide.start")}</span>
+      </Button>
+      <a href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer" data-automation-docs-entry
+        className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted no-underline transition-colors hover:bg-row-hover hover:text-ink narrow:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Icon name="file" className="size-3.5 flex-none" />
+        <span>{docsLabel}</span>
+      </a>
+    </div>
+    {!writeDisabled && <div data-automation-examples className="w-full text-start">
       <p className="m-0 mb-2 text-xs font-medium text-muted">{t("empty.examplesTitle")}</p>
       <ExampleList examples={examples} onPick={exampleInDraft} />
     </div>}
@@ -214,7 +245,9 @@ function RecentRuns({ automation, signal }: { automation: ListedAutomation; sign
   </span>;
 }
 
-function AllRuns({ place, layout, inlineSearch, compact }: { place: AutomationsPlace; layout: Layout; inlineSearch: boolean; compact: boolean }) {
+function AllRuns({ place, layout, inlineSearch, compact, onStartGuide }: {
+  place: AutomationsPlace; layout: Layout; inlineSearch: boolean; compact: boolean; onStartGuide: () => void;
+}) {
   const { t } = useTranslation("automations");
   const { automations, facts, shown, query, failed, retry } = layout;
   const project = useViewStore(state => state.project);
@@ -227,9 +260,9 @@ function AllRuns({ place, layout, inlineSearch, compact }: { place: AutomationsP
   const empty = automations && !automations.length;
   return <div data-automation-runs-all>
     {!empty && <AutomationFilters place={place} facts={facts} query={query} runs={all}
-      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} inlineSearch={inlineSearch} />}
+      count={filtered?.reduce((sum, run) => sum + runWeight(run), 0)} inlineSearch={inlineSearch} onStartGuide={onStartGuide} />}
     {failed && !automations ? <ReadFailure what={t("list.failed")} error={failed} retry={retry} />
-      : empty ? <AutomationsEmpty />
+      : empty ? <AutomationsEmpty onStartGuide={onStartGuide} />
       : runs.error && !runs.data ? <ReadFailure what={t("runs.failed")} error={runs.error} retry={() => runs.refetch()} />
       : !filtered || !automations ? <PendingRegion pending shape="reports" />
       : !filtered.length ? <Message tone="empty" size="region" title={t(all?.length || isFiltering(place, query) ? "runs.emptyFiltered" : "runs.empty")}
