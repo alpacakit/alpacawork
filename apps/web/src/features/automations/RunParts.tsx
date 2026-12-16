@@ -110,7 +110,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
     headline: runLine(t, run),
   });
   const asks = [...triggerAsks, ...runAsks];
-  return <SummaryGrid className="my-0 text-sm narrow:grid-cols-1 narrow:gap-y-0.5 [&>dt]:narrow:text-xs [&>dt]:narrow:font-medium [&>dd:not(:last-child)]:narrow:mb-2">
+  return <SummaryGrid stackOnNarrow className="my-0 text-sm">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
     {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}

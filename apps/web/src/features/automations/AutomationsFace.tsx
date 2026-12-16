@@ -175,10 +175,8 @@ function AutomationRow({ item, trigger, open, grid }: { item: AutomationFacts; t
   const recent = <RecentRuns automation={automation} signal={trigger === "signal"} />;
   return <li ref={row} data-automation-row={automation.id} aria-current={open ? "true" : undefined}
     className="relative border-b border-rule hover:bg-row-hover aria-[current=true]:bg-row-picked narrow:py-1">
-    {narrow ? <RowLines title={press} name={<span className="flex min-w-0 flex-1 flex-col">
-      <RowLineTitle>{automation.name}</RowLineTitle>
-      <span className="mt-0.5 truncate text-xs text-muted">{smallFacts}</span>
-    </span>}>
+    {narrow ? <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}
+      detail={<span className="truncate">{smallFacts}</span>}>
       {scope}{id}{marks}<span aria-hidden className="ms-auto w-0 text-sm">{"​"}</span>{recent}
     </RowLines> : <div className={cn("grid h-8 items-center gap-x-4 pr-2 pl-list-text", grid)}>
       <div className="flex min-w-0 items-baseline gap-1.5">
@@ -250,22 +248,23 @@ function AllRunsLine({ run, automation }: { run: Run; automation: ListedAutomati
   const line = (body ?? "") + folded;
   const outcome = run.kind === "trial" && run.state !== "failed" ? t("origin.trial") : outcomeWord(t, run);
   if (narrow) {
+    const press = (content: ReactNode, layout: string, describedBy?: string) => <button type="button"
+      aria-describedby={describedBy} onClick={() => openAutomation(run.automationId, "log", run.number)}
+      className={cn(layout, ROW_COVER)}>
+      {content}
+    </button>;
     return <li data-automation-run={`${run.automationId}:${run.number}`}
-      className="relative border-b border-rule py-2 hover:bg-row-hover">
-      <div className="flex min-w-0 items-baseline gap-1.5 text-xs tabular-nums">
+      className="relative border-b border-rule py-1 hover:bg-row-hover">
+      <RowLines title={press} name={<RowLineTitle>{automation.name}</RowLineTitle>}
+        detail={(line || run.tasks.length > 0) && <>
+          <span className={cn("min-w-0 truncate", run.state === "skipped" && "text-soft")} title={line || undefined}>{line}</span>
+          {run.tasks.length > 0 && <span className="min-w-0 max-w-1/2 shrink-0 truncate"><RunTasks run={run} inline /></span>}
+        </>}>
         <span className="flex-none text-muted">{formatClock(run.at)}</span>
         <AutomationScopeTile project={automation.project} />
         <TaskId id={automation.id} className="flex-none text-muted" />
         <span className={cn("ms-auto flex-none whitespace-nowrap", run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted")}>{outcome}</span>
-      </div>
-      <button type="button" onClick={() => openAutomation(run.automationId, "log", run.number)}
-        className={cn("mt-0.5 block w-full min-w-0 truncate text-start text-base text-ink", ROW_COVER)}>
-        <span dir="auto">{automation.name}</span>
-      </button>
-      {(line || run.tasks.length > 0) && <div className={cn("mt-0.5 flex min-w-0 items-baseline text-xs", run.state === "skipped" ? "text-soft" : "text-muted")}>
-        <span className="min-w-0 truncate" title={line || undefined}>{line}</span>
-        {run.tasks.length > 0 && <span className="min-w-0 max-w-1/2 shrink-0 truncate"><RunTasks run={run} inline /></span>}
-      </div>}
+      </RowLines>
     </li>;
   }
   return <li data-automation-run={`${run.automationId}:${run.number}`}

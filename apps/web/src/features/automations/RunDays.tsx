@@ -39,7 +39,7 @@ export function RunDays({ runs, row, directory }: { runs: readonly Run[]; row: (
       const heading = directory ? dayHeading(day.at, today, people, i18n.language) : null;
       return <section key={day.at} data-day={directory ? undefined : day.at} className={directory ? "mb-2" : undefined}>
         {heading ? <SectionHead id={String(day.at)} first name={[sameCalendarDay(day.at, today) ? people("day.today") : heading.name, heading.date].filter(Boolean).join(" ")}
-          className="w-full narrow:h-auto narrow:py-1.5 narrow:pl-0">{summary}</SectionHead>
+          className="w-full narrow:h-auto narrow:py-1.5">{summary}</SectionHead>
           : <DayHead at={day.at} today={today}>{summary}</DayHead>}
         <ul className="isolate m-0 list-none p-0">{day.runs.map(run => <Fragment key={`${run.automationId}:${run.number}`}>{row(run)}</Fragment>)}</ul>
       </section>;

@@ -7,10 +7,11 @@ import { cn } from "@/lib/utils";
  * heading that sets figures over the rows' columns (HeadingRunLine) takes the same line. */
 export const ROW_META_LINE = "flex min-w-0 items-baseline gap-2 text-xs tabular-nums";
 
-/** Two lines of a list row: its metadata and marks, then its title. The metadata may contain its own controls. */
-export function RowLines({ title, name, label, marks, children }: {
+/** Two (or three, with `detail`) lines of a list row: its metadata and marks, its title, and an optional detail line under the title. The metadata and detail may contain their own controls. */
+export function RowLines({ title, name, detail, label, marks, children }: {
   title: (content: ReactNode, layout: string, describedBy: string) => ReactNode;
   name: ReactNode;
+  detail?: ReactNode;
   label?: ReactNode;
   marks?: ReactNode;
   children: ReactNode;
@@ -29,6 +30,7 @@ export function RowLines({ title, name, label, marks, children }: {
     <span id={meta} data-row-meta className={cn("col-start-3 row-start-2", ROW_META_LINE, TONE.aside)}>
       {children}
     </span>
+    {detail && <span data-row-detail className="col-start-3 row-start-4 mt-0.5 flex min-w-0 items-baseline text-xs text-muted">{detail}</span>}
   </div>;
 }
 

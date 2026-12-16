@@ -140,6 +140,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
         items={[["list", t("list.tabList")], ["runs", t("reader:entries.history")]]} onChange={showAutomationsTab} />
       {narrow && summary}
     </div>
+    {/* Negative outer margin + matching inner padding keep triggers' after:-inset-y-1.5 touch zones from clipping on overflow-x-auto without adding vertical height. */}
     <div ref={setStrip} data-more={more} className={cn("min-w-0 flex-1 overflow-x-auto scroll-more-x [scrollbar-width:none] narrow:-my-1.5 not-narrow:border-s not-narrow:border-rule not-narrow:ps-2.5", inlineSearch && "not-narrow:min-w-56")}>
       <div className="flex w-max items-center gap-1.5 py-0.5 narrow:py-1.5">
         {trigger}{!narrow && refinement}{condition}{action}{result}

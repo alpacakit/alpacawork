@@ -369,7 +369,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   </div>;
   return <div><BandFrame data-automation-band="before-on" title={t(automation.awaitingEnable ? "band.beforeNewTitle" : "band.beforeTitle")}
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
-    <SummaryGrid className="my-2 text-sm narrow:grid-cols-1 narrow:gap-y-0.5 [&>dt]:narrow:text-xs [&>dt]:narrow:font-medium [&>dd:not(:last-child)]:narrow:mb-2">
+    <SummaryGrid stackOnNarrow className="my-2 text-sm">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
       {(!missing || review.findings.some(finding => finding.level === "must")) && review.state !== "running" && <Fact name={t("band.review")}><ReviewSummary review={review} /></Fact>}
       {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
@@ -627,13 +627,11 @@ function CodePane({ automation }: { automation: Automation }) {
             return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
           })}
         </NativeSelect>
-        {(baseline || shown) && <div className="contents narrow:flex narrow:w-full narrow:items-center narrow:justify-between narrow:gap-2">
-          {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
-            className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
-          {shown && <span className={cn("ms-auto text-xs text-muted tabular-nums whitespace-nowrap", !baseline && "narrow:ms-0")}>
-            {t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}
-          </span>}
-        </div>}
+        {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare}
+          className={BAND_BUTTON} onClick={() => setCompare(!compare)}>{t("code.compareLive")}</Button>}
+        {shown && <span className={cn("ms-auto text-xs text-muted tabular-nums whitespace-nowrap", !baseline && "narrow:ms-0")}>
+          {t("code.timeLimit", { duration: t("duration.minutes", { count: shown.timeoutMinutes }) })}
+        </span>}
       </div>}
     {baseline && <DisclosureBody open={compare} release>
       <div className="mb-3"><VersionDiff id={automation.id} before={baseline} after={digest} /></div>
