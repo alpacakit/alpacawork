@@ -300,7 +300,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
    stand under the last one's when nothing is listed between them: the step, and the half of a heading's bar that is
    not its letters (a heading has that over its words, and the one over it has it under its own), less what already
    parts the list from the bar. One rule for a computer and a phone, whose step and bar differ. */
-[data-inbox-task-list] [data-inbox-list-scroll] {
+:is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
   padding-block-start: round(calc(var(--inbox-list-gap-section) + (var(--inbox-row-h) - var(--inbox-fs-ui)) / 2 - var(--inbox-list-bar-gap, 0px)), 1px);
 }
 [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
@@ -518,7 +518,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 
 /* The phone frame lays the same controls over the list. Its larger targets are local to these two parts. */
-[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-inbox-list-skeleton]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
   --spacing-list-text: calc(var(--inbox-list-lead) + var(--spacing-list-icon) * 4 / 24);
@@ -561,7 +561,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
   background: var(--inbox-press);
 }
-[data-inbox="sheet"] [data-inbox-task-list] {
+[data-inbox="sheet"] :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-row-h: 44px;
   --inbox-list-row-h: 44px;
   --inbox-chip-h: 44px;
@@ -598,6 +598,7 @@ html[data-inbox-page] {
     line-height: var(--inbox-lh-ui);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill],
+  & [data-inbox-pill-skeleton],
   & [data-task-action-slot] button,
   & [data-coordinator-end] button,
   & [data-coordinator-panel-head] :is(button, [data-coordinator-size-area]),

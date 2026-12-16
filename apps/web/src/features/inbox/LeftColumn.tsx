@@ -1,10 +1,14 @@
 import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { IconName } from "@/components/ui/icon";
+import { Bar } from "@/components/ui/skeleton";
 import { useAutomationsAttention } from "@/features/automations/home-data";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
+import { COORDINATOR_COLUMN_SLOT, CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
+import { COMPOSER_FRAME_CLASS, COMPOSER_TOOLS_ROW } from "@/features/coordinator/CoordinatorInput";
+import { EDITOR_INPUT_CLASS } from "@/features/coordinator/editor/editor-surface";
+import { cn } from "@/lib/utils";
 import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
@@ -44,7 +48,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
         </div>
       </div>
 
-      {coordinatorReady && <LeftColumnCoordinator ready={ready} columnRef={columnRef} stageRef={stageRef} />}
+      {coordinatorReady ? <LeftColumnCoordinator ready={ready} columnRef={columnRef} stageRef={stageRef} /> : <LeftColumnCoordinatorSkeleton />}
     </div>
   );
 });
@@ -107,8 +111,63 @@ const ListViewButtons = memo(function ListViewButtons() {
   );
 });
 
+/** Placeholder fold row and composer frame occupying LeftColumn's bottom slots before the workspace is ready. */
+const LeftColumnCoordinatorSkeleton = memo(function LeftColumnCoordinatorSkeleton() {
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        data-inbox-coordinator-skeleton="fold"
+        className="animate-placeholder pointer-events-none relative col-start-1 row-start-1 min-h-0 min-w-0"
+      >
+        <div data-coordinator-fold-row className="absolute inset-x-0 bottom-0 flex items-center gap-2">
+          <div className="flex h-(--inbox-ctrl-h) items-center gap-(--inbox-sp-2) pl-list-lead">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            <Bar className="h-3.5 w-16" />
+          </div>
+        </div>
+      </div>
+      <div
+        aria-hidden="true"
+        data-inbox-coordinator-skeleton="composer"
+        className={cn("animate-placeholder pointer-events-none", COORDINATOR_COLUMN_SLOT)}
+      >
+        <div data-inbox-composer-skeleton className={COMPOSER_FRAME_CLASS}>
+          <div className={EDITOR_INPUT_CLASS}>
+            <div className="flex h-(--inbox-lh-body) items-center">
+              <Bar className="h-3.5 w-44 max-w-full" />
+            </div>
+          </div>
+          <div className={COMPOSER_TOOLS_ROW}>
+            {[0, 1, 2, 3].map((tool) => (
+              <span key={tool} className="flex size-8 flex-none items-center justify-center">
+                <Bar className="size-4 rounded-xs" />
+              </span>
+            ))}
+            <span className="ml-auto flex items-center gap-1">
+              <Bar className="h-3 w-16" />
+              <span className="flex size-8 flex-none items-center justify-center">
+                <Bar className="size-4 rounded-sm" />
+              </span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+});
+
 const DESKTOP_SEARCH_BUTTON = <ListSearchButton />;
 const LIST_VIEW_BUTTONS = <ListViewButtons />;
+const LIST_VIEW_BUTTONS_SKELETON = (
+  <div aria-hidden="true" data-inbox-views className="animate-placeholder flex flex-none items-center">
+    {[0, 1, 2].map((index) => (
+      <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+        <Bar className="size-(--inbox-sp-4) rounded-full" />
+      </span>
+    ))}
+  </div>
+);
 // Keep the same fragment shape before and after `ready` so ListSearchButton stays mounted and keeps focus.
-const DESKTOP_TRAILING_LOADING = <>{DESKTOP_SEARCH_BUTTON}{null}</>;
+const DESKTOP_TRAILING_LOADING = <>{DESKTOP_SEARCH_BUTTON}{LIST_VIEW_BUTTONS_SKELETON}</>;
 const DESKTOP_TRAILING_READY = <>{DESKTOP_SEARCH_BUTTON}{LIST_VIEW_BUTTONS}</>;

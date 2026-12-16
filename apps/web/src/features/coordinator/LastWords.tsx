@@ -20,6 +20,9 @@ import { firstSentence } from "./foot";
 import { coordinatorErrorReason, useWorkingWords } from "./parts";
 import { UnreadMark } from "./unread-mark";
 
+/** Shared pill frame for the folded coordinator status button and its phone loading skeleton. */
+export const COORDINATOR_PILL_FRAME = "flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float";
+
 /**
  * What the conversation says last while it is folded: what the open conversation says under its latest message at work
  * or on its way, from the same decision (deliveryLine), or its last turn's own words (its answer's first sentence, or that
@@ -109,7 +112,7 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
     onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
-    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center gap-2 rounded-full border border-lit-line bg-raised pr-3.5 pl-3 text-sm shadow-float hover:bg-hover", TOUCH_BELOW)}>
+    style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative hover:bg-hover", COORDINATOR_PILL_FRAME, TOUCH_BELOW)}>
     {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
       : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
       : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} />

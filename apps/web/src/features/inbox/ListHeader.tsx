@@ -28,7 +28,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   return (
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
       {lead}
-      {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" />}
+      {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />}
       {offline && <OfflineMark />}
       {ready && <LimitsMenu />}
       {trailing}

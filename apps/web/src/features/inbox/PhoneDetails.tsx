@@ -230,7 +230,10 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
       <div data-phone-fold-view hidden={!open}>
         <div ref={foldFlow} data-widget-right aria-busy={loading}>
           {loading && widgets.length === 0 ? (
-            <div data-phone-skeleton><RegionSkeleton shape="rows" /></div>
+            <>
+              <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
+              <div data-phone-skeleton><RegionSkeleton shape="overviewSecondary" /></div>
+            </>
           ) : !hasRightContent(widgets, data.detail) ? (
             <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
           ) : (
