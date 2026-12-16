@@ -117,6 +117,8 @@ export const run: RunHandler<typeof config> = async (event) => ({
 });
 ```
 
+この `main.ts` は小さなデータ向けの例です。受信は 64 KiB まで受け付けますが、`report` の上限は UTF-8 で 16 KiB のため、大きなデータをそのまま返すとその回は `invalid` で失敗します。上限を超えそうなデータを扱う場合は、件数や必要な項目だけの要約を返してください。
+
 有効な `signal` 自動化へ送信し、対応する実行回を見つけて終了まで待つ例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した自動化 ID（例 `A3`）を渡します。受付後の回の探し方と見つからない場合の条件は [受付結果と対応する回の追跡](../guides/external-calls.md#受付結果と対応する回の追跡) にあります。
 
 ```ts
