@@ -421,6 +421,32 @@ test('migration 20261216000000_runs_automation_immutable locks the entire $.auto
       () => store.connection.prepare("UPDATE runs SET record = json_set(record, '$.automation.triggerTaskId', NULL) WHERE id = 1").run(),
       /run ownership is immutable/,
     );
+    assert.throws(
+      () => store.connection.prepare("UPDATE runs SET record = json_remove(record, '$.automation.awaitReview') WHERE id = 1").run(),
+      /run ownership is immutable/,
+    );
+    assert.throws(
+      () => store.connection.prepare("UPDATE runs SET record = json_set(record, '$.automation.awaitReview', 0) WHERE id = 1").run(),
+      /run ownership is immutable/,
+    );
+    // Reordering JSON keys inside $.automation without changing any key/type/value must remain allowed.
+    const reorderedRecord = {
+      ...coordRun,
+      state: 'running',
+      started_at: now,
+      automation: {
+        triggerTaskId: coordRun.automation.triggerTaskId,
+        awaitReview: coordRun.automation.awaitReview,
+        deadlineAt: coordRun.automation.deadlineAt,
+        projectId: coordRun.automation.projectId,
+        kind: coordRun.automation.kind,
+        operationId: coordRun.automation.operationId,
+        previewId: coordRun.automation.previewId,
+        runNumber: coordRun.automation.runNumber,
+        automationId: coordRun.automation.automationId,
+      },
+    };
+    store.connection.prepare('UPDATE runs SET record = ? WHERE id = 1').run(JSON.stringify(reorderedRecord));
     const current = store.runtimeGet('R1');
     assert.ok(current);
     store.write(tx => tx.update({ ...current, state: 'failed', reason: 'timeout', ended_at: now }));
