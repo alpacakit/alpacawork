@@ -61,7 +61,10 @@ const verdictEvent = z.looseObject({ seq: positive, role: z.enum(['subject', 'ev
 const history = z.object({ number: positive, thumbnail: label.nullable(), created_at: z.string(), source: z.string(),
   run_id: z.string().nullable(), change: z.string().nullable(), verdicts: z.array(verdictEvent) });
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
-  path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional() });
+  path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional(),
+  source_label: z.string().nullable().optional(),
+  area_x: z.number().int().nullable().optional(), area_y: z.number().int().nullable().optional(),
+  area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
   version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(verdictEvent), addresses: z.array(event),

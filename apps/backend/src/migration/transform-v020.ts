@@ -778,15 +778,6 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
         copyTableRowsVerbatim(source, target, table);
       }
 
-      // Ensure singleton seed tables are populated if somehow empty in source (preserving source rows when present).
-      for (const seedStmt of schema.seedStatements) {
-        const match = /^INSERT\s+INTO\s+"?([a-zA-Z0-9_]+)"?\b/i.exec(seedStmt);
-        const table = match?.[1];
-        if (!table) continue;
-        const count = Number(target.prepare(`SELECT count(*) AS n FROM "${table}"`).get()!.n);
-        if (count === 0) target.exec(seedStmt);
-      }
-
       // Phase B2: copy tables requiring Run ID integer conversion and/or enum updates.
       copyTableWithTransform(source, target, 'requests', row => {
         if (row.head_run_id !== null && row.head_run_id !== undefined) {
@@ -1501,8 +1492,17 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       target.exec(stmt);
     }
 
-    // Phase D: record the baseline migration history, then apply all remaining packaged control
-    // migrations through the standard Drizzle migrator under normal foreign-key enforcement.
+    // Ensure singleton seed tables are populated if somehow empty in source (preserving source rows when present).
+    for (const seedStmt of schema.seedStatements) {
+      const match = /^INSERT\s+INTO\s+"?([a-zA-Z0-9_]+)"?\b/i.exec(seedStmt);
+      const table = match?.[1];
+      if (!table) continue;
+      const count = Number(target.prepare(`SELECT count(*) AS n FROM "${table}"`).get()!.n);
+      if (count === 0) target.exec(seedStmt);
+    }
+
+    // Phase D: record the v0.2.0 baseline migration history, then apply all remaining packaged control
+    // migrations under normal foreign-key enforcement.
     recordV020MigrationHistory(target, schema, migratedAt);
     target.exec('PRAGMA foreign_keys = ON;');
     migrateDatabaseConnection(target, 'control');

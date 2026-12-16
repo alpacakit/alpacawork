@@ -623,7 +623,7 @@ test('generated Run references reject a mismatched placement and a closing retur
   const run = insertRun(db, { task, placement, request, caller });
   // Role-required fields are enforced by the runs CHECK constraint before foreign key checks.
   assert.throws(() => db.prepare('INSERT INTO runs(id,record) VALUES (?,?)')
-    .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: 'T99999' })), CHECK);
+    .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: task.id })), CHECK);
   // A complete owner row pointing at nonexistent targets is rejected by the placement witness trigger.
   assert.throws(() => db.prepare('INSERT INTO runs(id,record) VALUES (?,?)')
     .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: 'T99999', placementId: 'P99999', requestId: 'Q99999' })),

@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { deliverablePartPath, deliverableStoredPart, fileFormat } from "@alpacawork/contract";
@@ -17,9 +17,11 @@ import {
   ProseLineView,
   parseProseLine,
   type MediaAnnotation,
+  type MediaCrop,
 } from "./AnnotatedMedia";
 import { CODE_CORNER, CodeBlock, CodeCopy, CodeFrame } from "./CodeBlock";
 import { lineMatchesEvidence, useDeliverableBytes, useEvidenceNeedles } from "./deliverable-data";
+import type { FocusComparison } from "./deliverable-view";
 import { WrapToggle } from "./WrapToggle";
 import { useDiffColours } from "./diff/diff-colours";
 import { describeDiff } from "./diff/diff-source";
@@ -201,10 +203,12 @@ function DeliverableTextDiff({
   text,
   fileName,
   textHighlight,
+  full = true,
 }: {
   text: string;
   fileName?: string;
   textHighlight?: TextHighlight | null;
+  full?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const diff = useMemo(() => describeDiff(text), [text]);
@@ -240,7 +244,7 @@ function DeliverableTextDiff({
         </span>
       </div>
 
-      <div className={cn("font-mono text-xs", !wrapped && "overflow-x-auto")}>
+      <div className={cn("font-mono text-xs", !wrapped && "overflow-x-auto", !full && `${PICTURE_CAP} overflow-y-auto`)}>
         {rows.map(row => {
           if (row.kind === "hunk") {
             return (
@@ -315,9 +319,11 @@ function DeliverableTextDiff({
 function DocumentTextDiff({
   text,
   textHighlight,
+  full = true,
 }: {
   text: string;
   textHighlight?: TextHighlight | null;
+  full?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const diff = useMemo(() => describeDiff(text), [text]);
@@ -328,7 +334,12 @@ function DocumentTextDiff({
   return (
     <div
       data-document-diff=""
-      className="flex flex-col gap-(--inbox-sp-1) rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4) font-sans text-ink"
+      className={cn(
+        "flex flex-col gap-(--inbox-sp-1) font-sans text-ink",
+        full
+          ? "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)"
+          : `${PICTURE_CAP} overflow-auto`,
+      )}
     >
       {rows.map(row => {
         if (row.kind === "hunk") {
@@ -379,9 +390,54 @@ function DocumentTextDiff({
   );
 }
 
-/** A picture fills the width it is given up to this height: a tall phone screenshot stays readable in a report's column
- * and still fits one screen; pressing it enlarges it in place. */
+/** A picture or inline diff fills the width it is given up to this height, fitting one screen while keeping text readable. */
 const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
+
+/** Shared vertical stack of focused change parts, reused by DeliverableFrame and DeliverableStage. */
+export function DeliverableChangeStack({
+  id,
+  version,
+  parts,
+  full,
+  titlePrefix,
+  onFollow,
+  textHighlight,
+}: {
+  id: string;
+  version: number;
+  parts: readonly StoredPart[];
+  full: boolean;
+  titlePrefix: string;
+  onFollow?: (taskId: string) => void;
+  textHighlight?: TextHighlight | null;
+}) {
+  return (
+    <div data-change-parts="" className={cn("flex min-w-0 flex-col", full ? "gap-(--inbox-sp-4)" : "gap-(--inbox-sp-3)")}>
+      {parts.map((cp, idx) => (
+        <div
+          key={cp.label}
+          className={cn(
+            "flex min-w-0 flex-col gap-(--inbox-sp-2)",
+            idx > 0 && (full ? "border-t border-line pt-(--inbox-sp-4)" : "border-t border-line pt-(--inbox-sp-3)"),
+          )}
+        >
+          {parts.length > 1 && (
+            <p className="m-0 text-xs font-semibold text-ink">{cp.label}</p>
+          )}
+          <DeliverablePartView
+            id={id}
+            version={version}
+            part={cp}
+            full={full}
+            title={`${titlePrefix} · ${cp.label}`}
+            onFollow={onFollow}
+            textHighlight={textHighlight}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function DeliverablePartView({
   id,
@@ -391,6 +447,7 @@ export function DeliverablePartView({
   title,
   onFollow,
   imageAnnotations,
+  imageCrop,
   imageExpanded,
   onImageExpandedChange,
   proseLines,
@@ -403,6 +460,7 @@ export function DeliverablePartView({
   title?: string;
   onFollow?: (taskId: string) => void;
   imageAnnotations?: readonly MediaAnnotation[];
+  imageCrop?: MediaCrop | null;
   imageExpanded?: boolean;
   onImageExpandedChange?: (next: boolean) => void;
   proseLines?: boolean;
@@ -464,6 +522,7 @@ export function DeliverablePartView({
         src={url}
         alt={imageAlt}
         annotations={imageAnnotations ?? []}
+        crop={imageCrop}
         expanded={imageExpanded}
         onExpandedChange={onImageExpandedChange}
         maxHeightClass={PICTURE_CAP}
@@ -477,13 +536,19 @@ export function DeliverablePartView({
   if (needsBytes) {
     if (bytes.isPending) return <RegionSkeleton shape="text" />;
     if (bytes.data && formattedText !== null) {
-      if (kind === "diff") return <DeliverableTextDiff text={formattedText} fileName={name} textHighlight={textHighlight} />;
+      if (kind === "diff") return <DeliverableTextDiff text={formattedText} fileName={name} textHighlight={textHighlight} full={full} />;
       if ((proseLines || textHighlight) && isProsePath(name)) {
-        return <AnnotatedDocument url={url} {...textHighlight} />;
+        return <AnnotatedDocument url={url} embedded={!full} {...textHighlight} />;
       }
       if (kind === "markdown") {
         return (
-          <div className={cn("rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)", !full && "max-h-80 overflow-auto")}>
+          <div
+            className={cn(
+              full
+                ? "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)"
+                : "max-h-80 overflow-auto",
+            )}
+          >
             <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
           </div>
         );
@@ -533,7 +598,9 @@ export function DeliverablePartCompare({
   fromPart,
   toPart,
   diff,
-  changeParts,
+  focusComparisons = [],
+  preferWholeCompare = false,
+  full = true,
   onFollow,
   fromImageAnnotations,
   fromTextHighlight,
@@ -547,7 +614,9 @@ export function DeliverablePartCompare({
   fromPart: StoredPart | null;
   toPart: StoredPart | null;
   diff: string | null;
-  changeParts?: readonly StoredPart[];
+  focusComparisons?: readonly FocusComparison<StoredPart>[];
+  preferWholeCompare?: boolean;
+  full?: boolean;
   onFollow?: (taskId: string) => void;
   fromImageAnnotations?: readonly MediaAnnotation[];
   fromTextHighlight?: TextHighlight | null;
@@ -560,8 +629,17 @@ export function DeliverablePartCompare({
   const textComparable = isTextComparableKind(kind);
   const prose = isProsePath(sample?.path);
   const [sideBySide, setSideBySide] = useState(false);
-  const [expandedSide, setExpandedSide] = useState<"from" | "to" | null>(null);
+  const [showWhole, setShowWhole] = useState(preferWholeCompare);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
+  useEffect(() => {
+    setShowWhole(preferWholeCompare);
+    setExpandedKey(null);
+  }, [preferWholeCompare, fromVersion, toVersion, fromPart?.label, toPart?.label]);
+
+  const hasFocus = focusComparisons.length > 0;
+  const hasWhole = !!(fromPart || toPart);
+  const usingFocus = hasFocus && !showWhole;
   const showUnifiedDiff = !!diff && textComparable && !sideBySide;
   const labeledDiff = useMemo(() => {
     if (!diff) return null;
@@ -575,7 +653,7 @@ export function DeliverablePartCompare({
   return (
     <div className="@container/comparison flex min-w-0 flex-col gap-(--inbox-sp-3)">
       <div className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2)">
-        <span className="text-sm font-semibold tabular-nums text-ink">
+        <span className="text-xs font-medium tabular-nums text-muted">
           {t("deliverable.range", { from: fromVersion, to: toVersion })}
         </span>
         {diff && textComparable && (
@@ -585,61 +663,127 @@ export function DeliverablePartCompare({
             data-compare-side-by-side=""
             aria-pressed={sideBySide}
             onClick={() => setSideBySide(prev => !prev)}
-            className="min-h-(--inbox-ctrl-h) gap-1.5 px-(--inbox-sp-2) text-xs whitespace-nowrap narrow:min-h-11"
+            className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) gap-1.5 px-(--inbox-sp-2) text-xs whitespace-nowrap"
           >
             <Icon name="columns" className="size-3.5" />
             <span>{t("deliverable.sideBySide")}</span>
+          </Button>
+        )}
+        {hasFocus && hasWhole && (
+          <Button
+            variant="quiet"
+            data-stage-toggle=""
+            data-compare-whole=""
+            aria-pressed={showWhole}
+            onClick={() => setShowWhole(prev => !prev)}
+            className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-(--inbox-sp-2) text-xs whitespace-nowrap"
+          >
+            <span>{t("deliverable.compareWhole")}</span>
           </Button>
         )}
       </div>
 
       {showUnifiedDiff && labeledDiff ? (
         prose ? (
-          <DocumentTextDiff text={labeledDiff} textHighlight={toTextHighlight} />
+          <DocumentTextDiff text={labeledDiff} textHighlight={toTextHighlight} full={full} />
         ) : (
           <DeliverableTextDiff
             text={labeledDiff}
             fileName={sample?.path ?? sample?.label}
             textHighlight={toTextHighlight}
+            full={full}
           />
         )
+      ) : usingFocus ? (
+        <div data-focus-compare="" className="flex min-w-0 flex-col gap-(--inbox-sp-3)">
+          {focusComparisons.map((fc, idx) => (
+            <div
+              key={fc.label}
+              className={cn(
+                "flex min-w-0 flex-col gap-(--inbox-sp-2)",
+                idx > 0 && "border-t border-line pt-(--inbox-sp-3)",
+              )}
+            >
+              {focusComparisons.length > 1 && (
+                <p className="m-0 text-xs font-semibold text-ink">{fc.label}</p>
+              )}
+              <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-(--inbox-sp-3) @max-[30rem]/comparison:grid-cols-1">
+                {([
+                  ["from", fromVersion, fc.fromPart, fc.crop],
+                  ["to", toVersion, fc.toPart, null],
+                ] as const).map(([side, ver, part, crop]) => {
+                  const key = `${fc.label}:${side}`;
+                  const isSideExpanded = expandedKey === key;
+                  return (
+                    <div
+                      key={side}
+                      className={cn(
+                        "flex min-w-0 flex-col gap-(--inbox-sp-1)",
+                        isSideExpanded && "col-span-full",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-(--inbox-sp-2)">
+                        <span className={cn("text-micro font-medium tabular-nums", side === "to" ? "text-ink" : "text-muted")}>
+                          {t("deliverable.version", { n: ver })}
+                        </span>
+                      </div>
+                      <DeliverablePartView
+                        id={id}
+                        version={ver}
+                        part={part}
+                        full
+                        title={title ? `${title} · ${fc.label}` : fc.label}
+                        onFollow={onFollow}
+                        imageCrop={crop}
+                        imageExpanded={isSideExpanded}
+                        onImageExpandedChange={next => setExpandedKey(next ? key : null)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
         // In a narrow column text stacks, and so do wide pictures, which side by side would be too small to read; tall
         // pictures (phone screens) stay side by side, so both versions are seen at once.
-        <div className={cn("grid grid-cols-2 gap-(--inbox-sp-3)", kind === "image"
+        <div className={cn("grid grid-cols-[repeat(2,minmax(0,1fr))] gap-(--inbox-sp-3)", kind === "image"
           ? "@max-[30rem]/comparison:has-[[data-picture=wide]]:grid-cols-1"
           : "@max-[30rem]/comparison:grid-cols-1")}>
           {([
             ["from", fromVersion, fromPart],
             ["to", toVersion, toPart],
           ] as const).map(([side, ver, part]) => {
-            const isSideExpanded = expandedSide === side;
+            const isSideExpanded = expandedKey === side;
             return (
               <div
                 key={side}
                 className={cn(
-                  "flex min-w-0 flex-col gap-(--inbox-sp-2)",
+                  "flex min-w-0 flex-col gap-(--inbox-sp-1)",
                   // A picture has its own frame; a second box around it only takes width from it.
-                  kind !== "image" && "rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
+                  kind !== "image" && "rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
                   isSideExpanded && "col-span-full",
                 )}
               >
-                <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
-                  <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: ver })}</span>
-                  {side === "to" && !fromPart && <span className="text-done">{t("deliverable.added", { n: ver })}</span>}
-                  {side === "to" && !toPart && <span className="text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
+                <div className="flex items-center justify-between gap-(--inbox-sp-2)">
+                  <span className={cn("text-micro font-medium tabular-nums", side === "to" ? "text-ink" : "text-muted")}>
+                    {t("deliverable.version", { n: ver })}
+                  </span>
+                  {side === "to" && !fromPart && <span className="text-micro text-done">{t("deliverable.added", { n: ver })}</span>}
+                  {side === "to" && !toPart && <span className="text-micro text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
                 </div>
                 {part ? (
                   <DeliverablePartView
                     id={id}
                     version={ver}
                     part={part}
-                    full
+                    full={full}
                     title={title}
                     onFollow={onFollow}
                     imageAnnotations={side === "to" ? toImageAnnotations : fromImageAnnotations}
                     imageExpanded={isSideExpanded}
-                    onImageExpandedChange={next => setExpandedSide(next ? side : null)}
+                    onImageExpandedChange={next => setExpandedKey(next ? side : null)}
                     proseLines={!!(fromTextHighlight || toTextHighlight)}
                     textHighlight={side === "to" ? toTextHighlight : fromTextHighlight}
                   />
@@ -650,25 +794,6 @@ export function DeliverablePartCompare({
             );
           })}
         </div>
-      )}
-
-      {changeParts && changeParts.length > 0 && (
-        <section aria-label={t("deliverable.change")} className="flex min-w-0 flex-col gap-(--inbox-sp-2) border-t border-line pt-(--inbox-sp-3)">
-          <span className="text-xs font-medium text-muted">{t("deliverable.change")}</span>
-          <div className="flex flex-col gap-(--inbox-sp-2)">
-            {changeParts.map(cp => (
-              <DeliverablePartView
-                key={cp.label}
-                id={id}
-                version={toVersion}
-                part={cp}
-                full={false}
-                title={title}
-                onFollow={onFollow}
-              />
-            ))}
-          </div>
-        </section>
       )}
     </div>
   );

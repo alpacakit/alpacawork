@@ -113,7 +113,9 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
     version: { number: 2, based_on: 1, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [part], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
   }));
-  const compare = await view.findByRole("button", { expanded: false });
+  await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="compare"]')).not.toBeNull());
+  const compare = document.querySelector('[data-deliverable-modes] [data-seg="compare"]') as HTMLButtonElement;
+  expect(compare.getAttribute("aria-current")).toBeNull();
   expect(useViewStore.getState().reader.whole).toBe(false);
   fireEvent.click(compare);
   expect(useViewStore.getState().reader.whole).toBe(true);
@@ -156,7 +158,7 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
   await view.findByText("Missing gate 2");
   expect(view.queryByText("Missing gate 3")).toBeNull();
   expect(view.getAllByRole("link").map(a => a.getAttribute("href"))).toEqual([link(2).ref, link(4).ref]);
-  fireEvent.click(view.getByRole("button", { expanded: true }));
+  fireEvent.click(document.querySelector(`[data-deliverable-modes] [data-seg="${role}"]`)!);
   expect(view.queryByText("Missing gate 2")).toBeNull();
   expect(view.getByText("Missing gate 4")).toBeTruthy();
   expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
@@ -190,6 +192,35 @@ test("a comparison that cannot be read keeps the cited version in view", async (
   });
   await view.findByText("Couldn't load the comparison with version 2");
   expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
+});
+
+test("an embedded deliverable with change parts opens on change mode and carries the chosen mode when opened in a tab", async () => {
+  const calls = transport();
+  const whole = { label: "desktop", role: "whole" as const, kind: "file" as const, path: "desktop.png", ref: null };
+  const change = {
+    label: "header",
+    role: "change" as const,
+    kind: "file" as const,
+    path: "header.png",
+    ref: null,
+    source_label: "desktop",
+    area_x: 10,
+    area_y: 20,
+    area_w: 120,
+    area_h: 60,
+  };
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 2, deliverable: { id: "D1", name: "Settings", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: "Tightened spacing", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [whole, change], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="change"]')?.getAttribute("aria-current")).toBe("true"));
+  fireEvent.click(document.querySelector('[data-deliverable-modes] [data-seg="whole"]')!);
+  expect(document.querySelector('[data-deliverable-modes] [data-seg="whole"]')?.getAttribute("aria-current")).toBe("true");
+  fireEvent.click(document.querySelector("[data-frame-title]")!);
+  expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, mode: "whole" });
 });
 
 test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {

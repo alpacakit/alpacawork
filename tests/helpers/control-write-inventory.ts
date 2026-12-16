@@ -60,7 +60,7 @@ export const protocolOnly = (site: WriteSite) => {
 };
 // These writes require a full storage budget. The fixture covers ordinary retention.
 const storageCapSite = (site: WriteSite) => site.file === 'apps/backend/src/automations/bundle-runs.ts'
-  && /^DELETE FROM automation_(?:run_data|signal_items|operation_data|previews|task_inputs) WHERE rowid IN \(SELECT value FROM json_each\(\?\)\)/.test(site.sql);
+  && /^(?:DELETE FROM automation_(?:run_data|signal_items|operation_data|previews)|UPDATE automation_task_inputs SET data = NULL) WHERE rowid IN \(SELECT value FROM json_each\(\?\)\)/.test(site.sql);
 export const writeSiteStatus = (site: WriteSite) => maintenanceFiles.has(site.file) ? 'maintenance'
   : unobservedTables.has(site.table) || protocolOnly(site) ? 'unobserved'
     : storageCapSite(site) ? 'storage-cap'
