@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
+import { BackButton } from "@/components/ui/back-button";
 import { Icon } from "@/components/ui/icon";
 import { TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
@@ -9,6 +10,7 @@ import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { useCheckCatalog } from "@/state/check-catalog";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { cn } from "@/lib/utils";
+import { closeView } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
 import { ReaderBack } from "@/features/reader/ReaderHeader";
 import { useOpenTaskCore } from "./side-shared";
@@ -26,7 +28,7 @@ import { usePageFlag } from "./inbox-page";
 
 /** Keeps the History tab mounted at one tree position so empty -> open and tab switches never remount Reader. */
 export const InboxCenterWorkspace = memo(function InboxCenterWorkspace() {
-  const { t } = useTranslation("ui");
+  const { t } = useTranslation(["ui", "reader"]);
   const readerOpen = useViewStore((state) => state.reader.open);
   const pane = useViewStore((state) => state.reader.pane);
   const view = useViewStore((state) => state.view);
@@ -94,7 +96,7 @@ function OpenTaskChrome({
   tabs: InboxTab[];
   activeTab: InboxTab | null;
 }) {
-  const { t } = useTranslation("ui");
+  const { t } = useTranslation(["ui", "reader"]);
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task.id);
   const lastCheck = history.data?.pages[0]?.checklist;
@@ -183,7 +185,16 @@ function OpenTaskChrome({
           data-inbox-context-strip
           className="flex flex-none items-center gap-(--inbox-sp-2)"
         >
-          {(activeTab?.kind === "page" || activeTab?.kind === "files") && <ReaderBack />}
+          {activeTab?.kind === "page" || activeTab?.kind === "files" ? (
+            <ReaderBack />
+          ) : (
+            <BackButton
+              data-inbox-back=""
+              label={t("reader:readerHeader.back")}
+              onClick={closeView}
+              className="-ms-1.5 h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) text-xs"
+            />
+          )}
           <TaskId data-reader-task-id id={task.id} className="flex-none font-medium tabular-nums text-muted" />
           <span aria-hidden className="text-soft">·</span>
           {questionText ? (

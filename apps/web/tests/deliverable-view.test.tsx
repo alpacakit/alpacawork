@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { deliverableReference } from "@alpacawork/contract";
+import { originalUrl } from "@/data/task-file-url";
+import { deliverableMediumId, isMarkdownMediumId, parseDeliverableMediumId } from "@/domain/markdown";
 import { deliverableAddress, viewerTarget } from "@/domain/viewer-target";
-import { resolveDeliverableView, type DeliverablePartLike } from "@/features/reader/deliverable-view";
+import { resolveDeliverableMediaSlides, resolveDeliverableView, type DeliverablePartLike } from "@/features/reader/deliverable-view";
 
 const desktopWhole: DeliverablePartLike = {
   label: "desktop",
@@ -192,5 +194,123 @@ describe("deliverableAddress and deliverableReference", () => {
       show: "compare",
     });
     expect(deliverableReference("deliverable:D12@2?show=unknown")).toBeNull();
+  });
+});
+
+describe("resolveDeliverableMediaSlides", () => {
+  const formatVersion = (n: number) => `Version ${n}`;
+  const clipWhole: DeliverablePartLike = { label: "demo", role: "whole", kind: "file", path: "demo.mp4" };
+
+  test("emits current media part in frame scope and all media parts in stage scope, skipping non-media", () => {
+    const view = resolveDeliverableView({
+      requestedMode: "whole",
+      version: { number: 2 },
+      parts: [desktopWhole, guideWhole, clipWhole],
+      base: 1,
+    });
+    const ngFor = (label: string) => label === "desktop"
+      ? [{ id: "ng:1", x: 10, y: 10, w: 40, h: 20, label: "Clipped", tone: "ng" as const }]
+      : [];
+
+    const frameSlides = resolveDeliverableMediaSlides({
+      id: "D12",
+      version: 2,
+      base: 1,
+      title: "Screen",
+      view,
+      scope: "frame",
+      formatVersion,
+      currentNgAnnotations: ngFor,
+    });
+    expect(frameSlides.map(s => ({ key: s.key, path: s.path, hasAnnotations: !!s.annotations?.length }))).toEqual([
+      { key: "whole:desktop", path: "desktop.png", hasAnnotations: true },
+    ]);
+
+    const stageSlides = resolveDeliverableMediaSlides({
+      id: "D12",
+      version: 2,
+      base: 1,
+      title: "Screen",
+      view,
+      scope: "stage",
+      formatVersion,
+      currentNgAnnotations: ngFor,
+    });
+    expect(stageSlides.map(s => ({ key: s.key, path: s.path }))).toEqual([
+      { key: "whole:desktop", path: "desktop.png" },
+      { key: "whole:demo", path: "demo.mp4" },
+    ]);
+  });
+
+  test("emits change stack slides in change mode and focus or whole before/after pairs in compare mode", () => {
+    const changeView = resolveDeliverableView({
+      requestedMode: "change",
+      version: { number: 2 },
+      parts: [desktopWhole, headerChange, sidebarChange],
+      base: 1,
+    });
+    const changeSlides = resolveDeliverableMediaSlides({
+      id: "D12",
+      version: 2,
+      base: 1,
+      title: "Screen",
+      view: changeView,
+      scope: "frame",
+      formatVersion,
+    });
+    expect(changeSlides.map(s => s.key)).toEqual(["change:header", "change:sidebar"]);
+
+    const compareView = resolveDeliverableView({
+      requestedMode: "compare",
+      version: { number: 2 },
+      parts: [desktopWhole, headerChange],
+      base: 1,
+      comparisonParts: [{ label: "desktop", from: desktopWhole, to: desktopWhole, diff: null }],
+    });
+    const focusSlides = resolveDeliverableMediaSlides({
+      id: "D12",
+      version: 2,
+      base: 1,
+      title: "Screen",
+      view: compareView,
+      scope: "frame",
+      formatVersion,
+    });
+    expect(focusSlides.map(s => ({ key: s.key, tones: s.annotations?.map(a => a.tone) ?? [] }))).toEqual([
+      { key: "focus:header:from", tones: ["change"] },
+      { key: "focus:header:to", tones: [] },
+    ]);
+
+    const wholeCompareSlides = resolveDeliverableMediaSlides({
+      id: "D12",
+      version: 2,
+      base: 1,
+      title: "Screen",
+      view: compareView,
+      scope: "frame",
+      compareWhole: true,
+      formatVersion,
+    });
+    expect(wholeCompareSlides.map(s => ({ key: s.key, tones: s.annotations?.map(a => a.tone) ?? [] }))).toEqual([
+      { key: "compare:from:desktop", tones: [] },
+      { key: "compare:to:desktop", tones: ["change"] },
+    ]);
+  });
+});
+
+describe("deliverableMediumId and originalUrl", () => {
+  test("round-trips deliverable slide URL identities and rejects malformed tuples", () => {
+    const id = deliverableMediumId("log:T1:L1", 2, 1);
+    expect(parseDeliverableMediumId(id)).toEqual({ key: "log:T1:L1", occurrence: 2, slideIndex: 1 });
+    expect(isMarkdownMediumId(id)).toBe(true);
+    for (const bad of ['["R","deliverable",-1,0]', '["R","deliverable",0,-1]', '["","deliverable",0,0]', '["R","deliverable",0]']) {
+      expect(parseDeliverableMediumId(bad)).toBeNull();
+      expect(isMarkdownMediumId(bad)).toBe(false);
+    }
+  });
+
+  test("originalUrl appends download=1 with ? for bare paths and & for query URLs", () => {
+    expect(originalUrl("/api/deliverables/D1/v/2/part/desktop.png")).toBe("/api/deliverables/D1/v/2/part/desktop.png?download=1");
+    expect(originalUrl("/api/tasks/T1/file?path=shot.png")).toBe("/api/tasks/T1/file?path=shot.png&download=1");
   });
 });

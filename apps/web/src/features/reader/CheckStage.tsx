@@ -12,6 +12,7 @@ import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
+import { isImage, isMedia } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
@@ -21,21 +22,15 @@ import { AnnotatedDocument, AnnotatedImage, AnnotatedText, type MediaAnnotation 
 import { useDeliverableRead } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
+import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
 
-function isImagePath(path: string | null | undefined) {
-  return !!path && fileFormat(path)?.kind === "image";
-}
-
-function isTextPath(path: string | null | undefined) {
-  if (!path) return false;
-  const fmt = fileFormat(path);
-  return fmt !== null && fmt.kind !== "image" && fmt.kind !== "video" && fmt.kind !== "audio";
-}
+const isImagePath = (path: string | null | undefined) => !!path && isImage(path);
+const isTextPath = (path: string | null | undefined) => !!path && fileFormat(path) !== null && !isMedia(path);
 
 /**
  * Center-tab check detail stage:
@@ -55,6 +50,7 @@ export function CheckStage({
   const { t, i18n } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const narrow = useNarrow();
+  const { open: openViewer, viewer } = useImageViewer();
 
   const historyRead = useDeliverableRead(checkItemHistory, { task: target.task, check: target.item });
   const checklistRead = useQuery({
@@ -65,12 +61,10 @@ export function CheckStage({
   const verdicts = historyRead.data?.verdicts ?? [];
   const [selectedSeq, setSelectedSeq] = useState<number | undefined>(target.seq);
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
-  const [expandedSide, setExpandedSide] = useState<"ng" | "ok" | null>(null);
 
   useEffect(() => {
     setSelectedSeq(target.seq);
     setHistoryOpen(!!target.seq);
-    setExpandedSide(null);
   }, [target.task, target.item, target.seq]);
 
   const checklistItem = useMemo(() => {
@@ -249,7 +243,6 @@ export function CheckStage({
                       aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedSeq(verdict.seq);
-                        setExpandedSide(null);
                         if (narrow) setHistoryOpen(false);
                       }}
                       className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
@@ -379,10 +372,31 @@ export function CheckStage({
               )}
 
               {/* Visual / text inspection area */}
-              {showSideBySideComparison && pairedComparison && ngSubject && okSubject ? (
+              {showSideBySideComparison && pairedComparison && ngSubject && okSubject ? (() => {
+                const ngSrc = deliverablePartPath(ngSubject.deliverable, ngSubject.version, ngSubject.preview!.label);
+                const okSrc = deliverablePartPath(okSubject.deliverable, okSubject.version, okSubject.preview!.label);
+                const ngAlt = `${t("deliverable.verdictNg")} · ${ngSubject.name} · ${t("deliverable.version", { n: ngSubject.version })}`;
+                const okAlt = `${t("deliverable.verdictOk")} · ${okSubject.name} · ${t("deliverable.version", { n: okSubject.version })}`;
+                const compareSlides: SliderImage[] = [
+                  {
+                    id: `check:${target.item}:ng`,
+                    path: ngSubject.preview!.path ?? ngSubject.preview!.label,
+                    src: ngSrc,
+                    alt: ngAlt,
+                    ...(ngAnnotations.length > 0 ? { annotations: ngAnnotations } : {}),
+                  },
+                  {
+                    id: `check:${target.item}:ok`,
+                    path: okSubject.preview!.path ?? okSubject.preview!.label,
+                    src: okSrc,
+                    alt: okAlt,
+                    ...(okMirrorAnnotations.length > 0 ? { annotations: okMirrorAnnotations } : {}),
+                  },
+                ];
+                return (
                 <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)" data-ng-ok-compare="">
                   <div className={cn("grid gap-(--inbox-sp-3)", narrow ? "grid-cols-1" : "grid-cols-2 @max-[30rem]/check-detail:grid-cols-1")}>
-                    <div className={cn("flex min-w-0 flex-col gap-1.5", expandedSide === "ng" && "col-span-full")}>
+                    <div className="flex min-w-0 flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-(--sent-back)">
                           <VerdictSquare kind="ng" />
@@ -393,12 +407,11 @@ export function CheckStage({
                         </span>
                       </div>
                       <AnnotatedImage
-                        src={deliverablePartPath(ngSubject.deliverable, ngSubject.version, ngSubject.preview!.label)}
+                        src={ngSrc}
                         alt={`${ngSubject.name} · ${t("deliverable.version", { n: ngSubject.version })}`}
                         annotations={ngAnnotations}
                         compact={!narrow && !showHistoryStrip}
-                        expanded={expandedSide === "ng"}
-                        onExpandedChange={next => setExpandedSide(next ? "ng" : null)}
+                        onOpen={from => openViewer(from, compareSlides, 0)}
                         maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
                       />
                       {pairedComparison.ng.note && (
@@ -408,7 +421,7 @@ export function CheckStage({
                       )}
                     </div>
 
-                    <div className={cn("flex min-w-0 flex-col gap-1.5", expandedSide === "ok" && "col-span-full")}>
+                    <div className="flex min-w-0 flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-done">
                           <VerdictSquare kind="ok" />
@@ -419,26 +432,38 @@ export function CheckStage({
                         </span>
                       </div>
                       <AnnotatedImage
-                        src={deliverablePartPath(okSubject.deliverable, okSubject.version, okSubject.preview!.label)}
+                        src={okSrc}
                         alt={`${okSubject.name} · ${t("deliverable.version", { n: okSubject.version })}`}
                         annotations={okMirrorAnnotations}
                         compact={!narrow && !showHistoryStrip}
-                        expanded={expandedSide === "ok"}
-                        onExpandedChange={next => setExpandedSide(next ? "ok" : null)}
+                        onOpen={from => openViewer(from, compareSlides, 1)}
                         maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
                       />
                     </div>
                   </div>
                 </div>
-              ) : primarySubject?.preview?.kind === "file" && isImagePath(primarySubject.preview.path) ? (
+                );
+              })() : primarySubject?.preview?.kind === "file" && isImagePath(primarySubject.preview.path) ? (() => {
+                const subjectSrc = deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label);
+                const subjectAlt = `${primarySubject.name} · ${t("deliverable.version", { n: primarySubject.version })}`;
+                const subjectSlide: SliderImage = {
+                  id: `check:${target.item}:subject`,
+                  path: primarySubject.preview.path ?? primarySubject.preview.label,
+                  src: subjectSrc,
+                  alt: subjectAlt,
+                  ...(ngAnnotations.length > 0 ? { annotations: ngAnnotations } : {}),
+                };
+                return (
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <AnnotatedImage
-                    src={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
-                    alt={`${primarySubject.name} · ${t("deliverable.version", { n: primarySubject.version })}`}
+                    src={subjectSrc}
+                    alt={subjectAlt}
                     annotations={ngAnnotations}
+                    onOpen={from => openViewer(from, [subjectSlide], 0)}
                   />
                 </div>
-              ) : primarySubject?.preview?.kind === "file" && isTextPath(primarySubject.preview.path) ? (
+                );
+              })() : primarySubject?.preview?.kind === "file" && isTextPath(primarySubject.preview.path) ? (
                 isProsePath(primarySubject.preview.path) ? (
                   <AnnotatedDocument
                     url={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
@@ -489,6 +514,7 @@ export function CheckStage({
           </div>
         </div>
       </div>
+      {viewer}
     </div>
   );
 }

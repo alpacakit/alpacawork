@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import type { IconName } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { baseName, isMedia, mediaKind } from "@/domain/task-files";
@@ -13,10 +12,6 @@ export function useTabFile(owner: string, path: string, source: boolean) {
   const read = useTaskFile(target, true);
   const { file, text, failure, original } = read;
   const doc = !media && file && text !== undefined ? fileDocument(path, text, { ...file, onFollow: openTaskLink }) : null;
-  const byLines = doc?.kind === "pages" && (source || !doc.looks.source);
-  useEffect(() => {
-    if (byLines) void import("@/features/reader/diff/diff-runtime").then(runtime => runtime.startPainting());
-  }, [byLines]);
 
   const body = failure ?? (media && original
     ? <div className="flex flex-col items-center gap-3">

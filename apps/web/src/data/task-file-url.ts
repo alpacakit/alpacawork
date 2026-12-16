@@ -11,7 +11,7 @@ export function taskFileUrl(taskId: string, name: string, revision?: string) {
  * A managed file's original bytes at any size, saved under its own name (`download=1` on a Task's or the coordinator's
  * file address): where a link leads for a file a browser tab cannot show from the address itself.
  */
-export const originalUrl = (fileUrl: string) => `${fileUrl}&download=1`;
+export const originalUrl = (fileUrl: string) => `${fileUrl}${fileUrl.includes("?") ? "&" : "?"}download=1`;
 
 /** Where a link to a file itself leads, and whether following it saves the file rather than opening it in a tab. */
 export type FileLink = { href: string; saves: boolean };

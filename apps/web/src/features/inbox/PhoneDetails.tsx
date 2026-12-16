@@ -4,8 +4,13 @@ import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB, TabMarker } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
+import { deliverableViewOf } from "@/domain/viewer-target";
+import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
+import { PhoneViewerSheet } from "@/features/reader/viewer/Viewer";
 import { useScrollMore } from "@/lib/scroll-more";
+import { openTaskLink } from "@/state/bootstrap";
+import { closeView } from "@/state/history-step";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
@@ -19,6 +24,7 @@ import "./phone-details.css";
 const neverArrived = () => false;
 
 const readingNonHistory = (open: boolean, activeTab: InboxTab | null, pane: ReaderPane) => open || !!activeTab || pane !== "task";
+const isPhoneSheetTab = (tab: InboxTab | null): tab is Extract<InboxTab, { kind: "deliverable" }> => tab?.kind === "deliverable";
 
 /** Owns the phone sheet's inline details/item state and passes its surface into Reader without creating a reader → inbox cycle. */
 export function usePhoneReaderInline(): ReaderInline {
@@ -30,9 +36,12 @@ export function usePhoneReaderInline(): ReaderInline {
   const summary = useViewStore(state => state.reader.summary);
   const foldFlow = useRef<HTMLDivElement>(null);
   const activeTab = useMemo(() => tabFromView(selected ?? undefined, pane, target), [selected, pane, target]);
-  const detailsOpen = open && summary && !!selected && !activeTab && pane === "task";
+  const sheetOverlay = isPhoneSheetTab(activeTab);
+  // Keep History (or Details) mounted untouched underneath when a full-screen deliverable sheet covers the viewport,
+  // so closing the sheet returns to the exact prior scroll pixel.
+  const detailsOpen = open && summary && !!selected && (!activeTab || sheetOverlay) && pane === "task";
   const handlesUrlView = showsInlineItemBody(activeTab);
-  const place = detailsOpen ? "details" : handlesUrlView ? target : null;
+  const place = detailsOpen ? "details" : handlesUrlView && !sheetOverlay ? target : null;
   const onChange = useCallback((taskId: string, show: boolean) => {
     const { reader, view, setReaderSummary } = useViewStore.getState();
     if (reader.pane !== "task" || tabFromView(taskId, reader.pane, view)) {
@@ -80,17 +89,19 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
   useEffect(() => {
     if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
   }, [activeTab, task.id]);
-  const stageId = activeTab?.kind === "deliverable" || activeTab?.kind === "automation" || activeTab?.kind === "checklist" ? activeTab.id : null;
+  const sheetDeliverable = isPhoneSheetTab(activeTab) ? activeTab : null;
+  const inlineTab = activeTab && !sheetDeliverable && showsInlineItemBody(activeTab) ? activeTab : null;
+  const stageId = activeTab?.kind === "automation" || activeTab?.kind === "checklist" ? activeTab.id : null;
   useEffect(() => {
     if (stageId) expandMobileSheetIfNarrow();
   }, [stageId]);
 
-  const history = !readingNonHistory(open, activeTab, pane);
+  const history = !readingNonHistory(open, inlineTab, pane);
   const openItemCount = countOpenTabs(tabs, activeTab);
   const hasItemTabs = openItemCount > 0;
   const activeTabKey = open ? "details" : activeTab?.id ?? null;
 
-  useInboxTabEscape(!history, () => onChange(false));
+  useInboxTabEscape(!history && !sheetDeliverable, () => onChange(false));
   useInboxTabFocus(tabbarRef, task.id, activeTabKey, openItemCount);
 
   // Keep History and Task details anchored on the left; scroll only the opened-item strip so the active tab is never clipped.
@@ -214,9 +225,9 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
         ) : null}
       </div>
     </div>
-    {activeTab && showsInlineItemBody(activeTab) && (
+    {inlineTab && (
       <div data-phone-item>
-        <OpenTaskTabBody {...data} activeTab={activeTab}
+        <OpenTaskTabBody {...data} activeTab={inlineTab}
           sourceByPath={Object.fromEntries(
             Object.entries(sourceByKey)
               .filter(([key]) => key.startsWith(`${task.id}:`))
@@ -224,6 +235,20 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
           )}
           onShowSource={(path, next) => setSourceByKey(prev => ({ ...prev, [`${task.id}:${path}`]: next }))} />
       </div>
+    )}
+    {sheetDeliverable && (
+      <PhoneViewerSheet
+        data-inbox="sheet"
+        data-deliverable-sheet={sheetDeliverable.deliverableId}
+      >
+        <DeliverableStage
+          key={sheetDeliverable.deliverableId}
+          target={{ kind: "deliverable", id: sheetDeliverable.deliverableId, ...deliverableViewOf(sheetDeliverable) }}
+          onFollow={openTaskLink}
+          presentation="sheet"
+          onClose={closeView}
+        />
+      </PhoneViewerSheet>
     )}
     {visited && <TurnWordsScope>
       <div data-phone-fold-view hidden={!open}>

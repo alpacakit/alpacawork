@@ -25,7 +25,7 @@ import type { ViewerDocument } from "./Viewer";
  * bytes are its Task's); a code location's file is read by its lines.
  */
 export function fileReading(path: string): "document" | "page" | "table" | "lines" {
-  return /\.md$/i.test(path) ? "document" : isHtml(path) ? "page" : isDelimitedFile(path) ? "table" : "lines";
+  return /\.(md|mdx|markdown)$/i.test(path) ? "document" : isHtml(path) ? "page" : isDelimitedFile(path) ? "table" : "lines";
 }
 
 /** Preloads a deferred file renderer in parallel with the file's text fetch. */
