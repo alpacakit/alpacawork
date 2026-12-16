@@ -31,7 +31,7 @@
   "consent": {
     "body": "Los datos de uso incluyen la versión, el sistema operativo y cuántas veces se usan las funciones. Nunca se envían las conversaciones, el contenido de las tareas, los nombres de archivo ni el nombre del PC. No se envía nada hasta que pases al siguiente paso, y alpacawork funciona igual con esto desactivado. En Configuración puedes ver lo que se envía y cambiarlo cuando quieras.",
     "close": "Cerrar",
-    "detail": "Qué se envía",
+    "detail": "Datos enviados",
     "failed": "No se pudo guardar tu elección sobre los datos de uso. Vuelve a intentarlo.",
     "label": "Enviar datos de uso a los desarrolladores",
     "rows": {

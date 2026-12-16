@@ -11,9 +11,9 @@
       "working": "A IA responsável recebeu suas instruções e continua trabalhando. Quando chegar uma pergunta ou um relatório, a tarefa volta para “{{section}}”."
     },
     "close": "Encerrar o tutorial",
-    "closed": "O tutorial foi encerrado. Você pode mostrá-lo de novo em {{settings}} → {{tab}}, em “{{guide}}”.",
+    "closed": "O tutorial foi encerrado. Você pode mostrá-lo novamente em {{settings}} → {{tab}}, em “{{guide}}”.",
     "closedPhone": "O tutorial foi encerrado.",
-    "confirmExitDescription": "Você pode mostrá-lo de novo desde o começo em {{settings}} → {{tab}}, na opção “{{guide}}”.",
+    "confirmExitDescription": "Você pode mostrá-lo novamente desde o início em {{settings}} → {{tab}}, na opção “{{guide}}”.",
     "confirmExitTitle": "Encerrar o tutorial?",
     "continue": "Continuar",
     "end": "Encerrar",
@@ -22,7 +22,7 @@
     "next": "Próximo",
     "openNotifications": "Configurar notificações",
     "openSteps": "Abrir os passos",
-    "over": "O tutorial termina aqui. Você pode mostrá-lo de novo em {{settings}} → {{tab}}, em “{{guide}}”.",
+    "over": "O tutorial foi concluído. Você pode mostrá-lo novamente em {{settings}} → {{tab}}, em “{{guide}}”.",
     "reopen": "Desfazer",
     "roles": {
       "task": "Tarefa",
@@ -47,7 +47,7 @@
       "send": "Este é o único campo de mensagem; todos os pedidos e instruções vão por aqui para a IA da recepção (o coordenador). <b>Primeiro, use o botão abaixo para inserir um prompt de demonstração e envie para experimentar o fluxo.</b>",
       "sendAnswer": "Use este botão para <b>enviar sua resposta para o coordenador.</b>",
       "sendReady": "Envie com este botão.",
-      "stop": "Para parar a IA, escolha <b>“{{stop}}”</b> aqui ou peça no campo de mensagem. Ali também dá para pedir mudanças nas configurações.",
+      "stop": "Para parar a IA, escolha <b>“{{stop}}”</b> aqui ou peça no campo de mensagem. Ali você também pode solicitar alterações nas configurações.",
       "working": "Isto é uma <b>tarefa</b>. Cada tarefa tem sua própria IA (o responsável), que chama IAs de apoio (membros) quando precisa. <b>Quando chega uma pergunta ou um relatório e é a sua vez, a tarefa vai para “{{section}}”.</b>"
     },
     "tryExample": "Inserir um prompt de demonstração"
@@ -149,7 +149,7 @@
       "heading": "Tokens usados (com as tarefas abaixo)",
       "input": "Entrada",
       "output": "Saída",
-      "scope": "Só execuções concluídas.",
+      "scope": "Apenas execuções concluídas.",
       "unknown_one": "Mais {{count}} execução sem contagem.",
       "unknown_many": "Mais {{count}} execuções sem contagem.",
       "unknown_other": "Mais {{count}} execuções sem contagem."
@@ -172,7 +172,7 @@
       "minutes_one": "{{count}} min",
       "minutes_many": "{{count}} min",
       "minutes_other": "{{count}} min",
-      "own": "Só esta tarefa",
+      "own": "Apenas esta tarefa",
       "separator": ", ",
       "subtree": "Com as tarefas abaixo"
     }

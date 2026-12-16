@@ -34,8 +34,8 @@
     "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
     "coordinator": "A IA com quem você interage no campo de entrada. Transforma solicitações em tarefas e as atribui a um responsável.",
     "hide": "Ocultar este botão",
-    "hideHint": "Mostre de novo em {{settings}} → {{tab}}, em “{{name}}”.",
-    "member": "Um colaborador chamado pelo responsável quando necessário. Retorna os resultados ao responsável.",
+    "hideHint": "Mostre novamente em {{settings}} → {{tab}}, em “{{name}}”.",
+    "member": "Um membro designado pelo responsável quando necessário. Retorna os resultados ao responsável.",
     "owner": "O responsável atribuído a cada tarefa. Executa o trabalho, envia perguntas e relatórios e divide tarefas grandes em subtarefas.",
     "title": "Papéis dos agentes"
   },
@@ -94,7 +94,7 @@
     }
   },
   "notice": {
-    "back": "A tela voltou a se atualizar",
+    "back": "Atualizações em tempo real retomadas",
     "diagnostics": "Ver status",
     "hostCpu": "CPU {{value}}",
     "hostDisk": "{{value}} livres em disco",
@@ -125,7 +125,7 @@
     "unreadableOne": "Não é possível ler {{path}}"
   },
   "presence": {
-    "ariaAway": "Notificações: enviadas na hora enquanto você está ausente",
+    "ariaAway": "Notificações: enviadas imediatamente enquanto você está ausente",
     "ariaMuted": "Notificações pausadas {{until}}",
     "ariaPresent": "Notificações: não enviadas enquanto você está presente",
     "away": "Ausente",
@@ -141,7 +141,7 @@
     "present": "Presente",
     "resume": "Retomar",
     "saveFailed": "Não foi possível salvar a alteração.",
-    "sentImmediately": "Notificar na hora",
+    "sentImmediately": "Notificar imediatamente",
     "settings": "Configurações de notificação…"
   },
   "projects": {

@@ -28,8 +28,8 @@
       "notNew": " (atualizou uma existente em vez de criar uma nova)"
     },
     "clear": "Limpar conversa",
-    "clearAbout": "Apaga as mensagens e a nota. Não dá para desfazer",
-    "clearConfirm": "Clique de novo para limpar",
+    "clearAbout": "Apaga as mensagens e a nota. Não pode ser desfeito",
+    "clearConfirm": "Clique novamente para limpar",
     "clearFailed": "Não foi possível limpar a conversa.",
     "clearingHint": "Limpando a conversa",
     "clearUnknown": "Não foi possível confirmar se a conversa foi limpa.",
@@ -53,9 +53,9 @@
     "earlierCount_many": "{{count}} mensagens anteriores",
     "earlierCount_other": "{{count}} mensagens anteriores",
     "earlierFailed": "Não foi possível carregar.",
-    "earlierLimit": "Não dá para carregar mais (máx. {{limit}})",
+    "earlierLimit": "Não é possível carregar mais (máx. {{limit}})",
     "earlierLimitHelp": "Sobre o limite de mensagens",
-    "earlierLimitNote": "Só as {{limit}} mensagens mais recentes do coordenador são mantidas. As anteriores não podem ser vistas.",
+    "earlierLimitNote": "Apenas as {{limit}} mensagens mais recentes do coordenador são mantidas. As anteriores não podem ser exibidas.",
     "earlierMore": "Carregar anteriores",
     "earlierReading": "Carregando…",
     "error": {
@@ -92,7 +92,7 @@
       "openTask": "Abrir tarefa",
       "openTaskNamed": "Abrir tarefa {{task}}",
       "refused": "{{task}} não aceitou a instrução",
-      "resend": "envie de novo"
+      "resend": "envie novamente"
     },
     "height": "Altura do cartão",
     "heightHint": "Arraste para cima ou para baixo para redimensionar (deslize rápido para cima para tela cheia, para baixo para fechar)",
@@ -117,16 +117,16 @@
     "openExchange": "Expandir a troca ({{time}})",
     "popOut": "Abrir em outra janela",
     "popOutFailed": "Não foi possível abrir outra janela",
-    "popOutHint": "Abrir em outra janela (fica por cima dos outros apps)",
+    "popOutHint": "Abrir em outra janela (permanece acima dos outros apps)",
     "posting": "Enviando…",
     "queuedLocally": "Na fila",
     "readerConfirmed": "Enviado para “{{tasks}}”.",
     "readerTargetSeparator": ", ",
     "readerUnconfirmed": "Não foi possível confirmar se a mensagem para “{{tasks}}” chegou. Verifique.",
-    "reattachFiles_one": "Anexe de novo {{count}} arquivo.",
-    "reattachFiles_many": "Anexe de novo {{count}} arquivos.",
-    "reattachFiles_other": "Anexe de novo {{count}} arquivos.",
-    "reattachNamedFiles": "Anexe de novo {{names}}.",
+    "reattachFiles_one": "Anexe novamente {{count}} arquivo.",
+    "reattachFiles_many": "Anexe novamente {{count}} arquivos.",
+    "reattachFiles_other": "Anexe novamente {{count}} arquivos.",
+    "reattachNamedFiles": "Anexe novamente {{names}}.",
     "refused": "Não enviada ({{reason}})",
     "refusedKept": "Não enviada ({{reason}}). Continua no chat.",
     "refusedRestored": "Não enviada ({{reason}}). Voltou para o campo de mensagem.",
@@ -140,7 +140,7 @@
     "reset": {
       "about": "As mensagens continuam; a IA recomeça da nota",
       "action": "Reiniciar",
-      "busy": "Dá para reiniciar depois da resposta",
+      "busy": "É possível reiniciar após a resposta",
       "done": "O coordenador foi reiniciado",
       "failed": "Não foi possível reiniciar o coordenador.",
       "memo": "Ver a nota repassada",
@@ -291,7 +291,7 @@
       "title": "Política"
     },
     "project_policy": {
-      "hint": "O que você escreve aqui entra, do jeito que está, nas instruções de todo trabalho deste projeto. Por exemplo: como você gosta que o trabalho seja feito (o que pode ficar com os agentes e o que perguntar a você) e o que não pode ser feito.",
+      "hint": "O que você escreve aqui entra, tal como está, nas instruções de todo trabalho deste projeto. Por exemplo: como prefere que o trabalho seja feito (o que pode ficar com os agentes e o que perguntar a você) e o que não pode ser feito.",
       "title": "Política do projeto"
     },
     "project_summary": {
@@ -341,7 +341,7 @@
     "placeholderTasks": "Instruções ou perguntas sobre {{id}} e outras",
     "project": "Projeto",
     "projects": "Projetos",
-    "questionsChanged": "As perguntas mudaram. Escolha suas respostas de novo.",
+    "questionsChanged": "As perguntas mudaram. Escolha suas respostas novamente.",
     "recording": "Gravando",
     "remove": "Remover",
     "shrink": "Diminuir o campo",
@@ -355,7 +355,7 @@
       "unreadable": "Não é possível ler um dos locais de skills"
     },
     "skills": "Usar uma skill",
-    "skillsChanged": "Escolha de novo entre as skills que este agente pode usar",
+    "skillsChanged": "Escolha novamente entre as skills que este agente pode usar",
     "skillsUnavailable": "Não foi possível verificar as skills disponíveis",
     "skipAnswer": "Deixar esta pergunta sem resposta",
     "snippetCategories": "Categorias",

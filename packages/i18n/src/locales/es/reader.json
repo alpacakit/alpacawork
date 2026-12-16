@@ -554,7 +554,7 @@
       "ok": "Aprobadas {{ok}}/{{total}}",
       "pass": "Criterio de aprobación",
       "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
-      "reasonLabel": "Por qué está excluida",
+      "reasonLabel": "Motivo de exclusión",
       "source": {
         "catalog": "{{check}} de la lista de comprobaciones",
         "global": "{{check}} de la lista de comprobaciones (global)",
@@ -612,7 +612,7 @@
       "title": "Comprobaciones de esta solicitud",
       "tries": "Resultados",
       "turn": {
-        "none": "Todas las comprobaciones ya aprobadas",
+        "none": "Todas las comprobaciones ya estaban aprobadas antes de esta solicitud",
         "ok": "Aprobadas {{n}}"
       },
       "unchecked": "Sin comprobar {{n}}",
@@ -671,7 +671,7 @@
       "handoffFrom": "Continuación del informe de {{name}}",
       "held": "En espera",
       "judgedBy": "{{judge}}: {{result}}",
-      "member": "Agente {{number}}",
+      "member": "Miembro {{number}}",
       "nextTurn": "Seguimiento en la siguiente solicitud",
       "now": "Ahora",
       "participants": "Participantes",
@@ -960,7 +960,7 @@
     "connecting": "Conectando con el micrófono…",
     "failure": {
       "audio": "No se pudo iniciar el audio del micrófono",
-      "lost": "El reconocimiento de voz se detuvo a medias",
+      "lost": "El reconocimiento de voz se interrumpió antes de completarse",
       "noSpeech": "No se oyó ninguna voz",
       "permission": "El acceso al micrófono está bloqueado. Permítelo en la configuración del navegador",
       "refused": "No se pudo iniciar la entrada de voz. Revisa la configuración de voz",

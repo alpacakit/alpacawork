@@ -22,7 +22,7 @@
       "lead": "如果 AI 的可执行文件无法启动，或模型因达到用量上限、繁忙而停止，备选 AI 会按顺序接手。如果全部停止，工作也会停止并通知你。",
       "remove": "删除“{{role}}”",
       "repeated": "与“{{role}}”相同，因此这一行不会被使用。",
-      "saveRefused": "未保存：“{{list}}”中有需要修正的地方。请修正标红的地方后再次保存。",
+      "saveRefused": "未保存：“{{list}}”中存在输入错误。请修正标红项后重新保存。",
       "showMore_other": "显示另外 {{count}} 项",
       "showRow": "前往该行",
       "title": "任务执行 AI",
@@ -114,7 +114,7 @@
     "removeRow": "删除 {{key}} 行",
     "reset": "恢复默认",
     "resetDescription": "移除编辑过的启动选项，改用此适配器的默认值。可选值的各行和额外的环境变量名会保留。",
-    "resetTitle": "要恢复 {{name}} 的默认启动选项吗？",
+    "resetTitle": "恢复 {{name}} 的默认启动选项？",
     "restoreDefault": "恢复默认值",
     "restoreDefaultFor": "恢复 {{name}} 的默认值",
     "resume": "继续对话",
@@ -137,7 +137,7 @@
       "restore": "恢复方法",
       "restoreValue": "设置 → 项目",
       "submit": "归档",
-      "title": "要归档“{{title}}”吗？"
+      "title": "归档“{{title}}”？"
     },
     "empty": {
       "open": "打开项目列表",
@@ -420,7 +420,7 @@
     "leave": {
       "description": "如果现在离开，未保存的更改将丢失。",
       "keepEditing": "继续编辑",
-      "title": "要放弃未保存的更改吗？"
+      "title": "放弃未保存的更改？"
     },
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
@@ -536,7 +536,7 @@
       "save": "保存",
       "saveUnconfirmed": "无法确认保存结果。确认时，若更改尚未应用，将保存相同的更改。",
       "saveUnproven": "无法核实保存结果。关闭设置前，请复制仍需要的内容。",
-      "yamlExample": "将要保存的内容（YAML）"
+      "yamlExample": "保存内容（YAML）"
     },
     "skills": {
       "install": "安装",
@@ -700,11 +700,11 @@
   "update": {
     "card": {
       "afterRuns": "智能体停止后即可安装",
-      "afterRunsBody_other": "此版本需在正在工作的智能体（{{count}} 个）停止后才能安装。把暂停指示发给协调员，它会通知正在工作的智能体在合适的时机停下，并停止工作期间无法接收指示的智能体。",
+      "afterRunsBody_other": "此版本需在运行中的智能体（{{count}} 个）停止后才能安装。向协调员发送暂停指示，它会通知运行中的智能体在合适节点停止，并终止无法在运行中接收指示的智能体。",
       "applying": "正在切换到新版本…",
       "applyingBody": "界面会暂时不可用，结束后恢复。",
       "attention": "切换中途停止了",
-      "attentionBody": "继续会从停下的地方接着进行。",
+      "attentionBody": "继续将从停止处恢复执行。",
       "available": "有新版本",
       "done": "已是新版本",
       "doneBody": "重新加载后此界面也会变为新版本。如果为更新暂停了智能体，请让协调员恢复它们。",
@@ -719,7 +719,7 @@
       "latest": "已是最新版本",
       "recovering": "正在撤销切换…",
       "runsActive": "智能体工作期间无法切换",
-      "runsActiveBody_other": "正在工作的智能体（{{count}} 个）完成后即可切换。把暂停指示发给协调员，待它们停下后重试。你可以继续使用当前版本。",
+      "runsActiveBody_other": "运行中的智能体（{{count}} 个）完成后即可切换。向协调员发送暂停指示，待其停止后重试。你可以继续使用当前版本。",
       "waiting": "正在等待智能体完成工作",
       "waitingBody_other": "正在工作的智能体（{{count}} 个）完成后会自动切换。",
       "withdrawn": "{{version}} 已撤回，因此保持当前版本。",
@@ -735,7 +735,7 @@
       "noReturn": "更新后无法再回到 {{current}}。",
       "overwrite_other": "技能 {{skills, list}} 会被新版本覆盖，你手动做的更改将会丢失。",
       "showNextTime": "下次仍显示此确认",
-      "title": "要更新到 {{version}} 吗？"
+      "title": "更新到 {{version}}？"
     },
     "continue": "继续",
     "continueFailed": "无法继续。请稍后重试。",
@@ -749,12 +749,12 @@
     "page": {
       "app": "alpacawork 本体",
       "appSkill": "使用 alpacawork 的技能",
-      "handEdits": "如果你手动改过这些技能，新版本会覆盖你的修改。",
+      "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
       "skill": "技能",
-      "targets": "更新后会换新的内容",
-      "targetsNote": "alpacawork 及其附带的技能会一起换成新版本，无需逐个更新技能。"
+      "targets": "更新内容",
+      "targetsNote": "alpacawork 及其附带技能将一同更新至新版本，无需逐个更新。"
     },
-    "pauseInstruction": "我要把 alpacawork 更新到 {{version}}。请搁置有智能体正在工作的任务，并通知正在工作的智能体在合适的时机停下。请停止工作期间无法接收指示的智能体。",
+    "pauseInstruction": "即将把 alpacawork 更新到 {{version}}。请搁置有智能体运行中的任务，并通知运行中的智能体在合适节点停止。请停止无法在运行中接收指示的智能体。",
     "postpone": "推迟",
     "reload": "重新加载",
     "resumeHint": "如果你为了更新暂停了智能体，请让协调员恢复它们。",

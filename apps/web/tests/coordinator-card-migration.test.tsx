@@ -68,7 +68,7 @@ test('unsent words return from the folded capsule on a phone; an unanswered send
     expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft');
     await write(); expect(field().textContent).toContain('Draft to send later');
     fireEvent.click(document.querySelector('[data-ask-send]')!);
-    await waitFor(() => expect(document.querySelector('[data-coordinator-pill]')?.textContent).toContain("Couldn't confirm whether it arrived"));
+    await waitFor(() => expect(document.querySelector('[data-coordinator-pill]')?.textContent).toContain("Could not confirm whether it arrived"));
     fireEvent.click(document.querySelector('[data-coordinator-pill]')!);
     await waitFor(() => expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later'));
     expect(field().textContent).toBe(''); expect(posted).toHaveLength(1);

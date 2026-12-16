@@ -171,16 +171,16 @@ test("task write operations render human-readable text for live, preview, and fa
   ];
   const lines = cases.map(op => operationText(t, op, facts));
   expect(lines).toEqual([
-    "Create task “Audit” and ask AI",
-    "Created task T4 and asked AI",
+    "Create task “Audit” and assign to AI",
+    "Created task T4 and assigned to AI",
     "Assign the new task to sol(high)",
     "Send a request to T7",
     "Sent a request to T7 (sol(high))",
-    "Couldn’t send a request to T7: The task couldn’t accept this action in its current state",
+    "Could not send a request to T7: The task could not accept this action in its current state",
     "Stop the new task",
     "Stop task T7",
     "Stopped task T7",
-    "Couldn’t stop task T7: The task couldn’t accept this action in its current state",
+    "Could not stop task T7: The task could not accept this action in its current state",
   ]);
   for (const line of lines) {
     expect(line).not.toMatch(/tasks\.(create|createAndRequest|request|stop)/);

@@ -2,7 +2,7 @@
   "aspect": {
     "behavior": "Comportamiento erróneo",
     "look_feel": "Aspecto y uso",
-    "presentation": "Cómo se mostró",
+    "presentation": "Presentación",
     "scope": "Alcance añadido",
     "speed": "Velocidad",
     "wording": "Redacción"
@@ -91,9 +91,9 @@
     "laterTime": "De {{total}}, las rondas tras la primera revisión llevaron {{time}} ({{share}})",
     "laterTip": "El trabajo rehecho y esperado tras la primera revisión de cada tarea",
     "meant": "Causas de corrección",
-    "noFixes": "No hay arreglos clasificados en este período.",
+    "noFixes": "No hay correcciones clasificadas en este período.",
     "none": "Nada que mostrar en este período.",
-    "noQuestions": "Aceptadas sin preguntas ni arreglos",
+    "noQuestions": "Aceptadas sin preguntas",
     "ofFixes_one": "Desglose de {{count}} corrección solicitada",
     "ofFixes_other": "Desglose de {{count}} correcciones solicitadas",
     "ofItems_one": "De {{count}} elemento respondido",
@@ -309,10 +309,10 @@
     "long-wait": "Larga espera de respuesta",
     "outputChars": "{{count, number}} caracteres",
     "queue-wait": "Esperó para empezar",
-    "repeated-failure": "El mismo fallo otra vez",
-    "repeated-question": "La misma pregunta otra vez",
+    "repeated-failure": "Mismo fallo repetido",
+    "repeated-question": "Misma pregunta repetida",
     "rework": "Trabajo rehecho",
-    "same-result": "El mismo resultado leído otra vez",
+    "same-result": "Mismo resultado leído repetidamente",
     "same-test-same-commit": "Misma prueba en la misma copia de trabajo"
   },
   "same": "±0",
@@ -417,7 +417,7 @@
     "cache": "Caché",
     "cacheWithin": "De ellos, caché {{value}}",
     "calls": "Llamadas",
-    "callsWhat": "Qué contar",
+    "callsWhat": "Métrica",
     "effortNone": "Sin registrar",
     "heads": {
       "agent": "Agente",
@@ -463,11 +463,11 @@
   },
   "waits": {
     "away": "Ausente",
-    "awayTip": "Esperas mientras no hiciste nada en ningún sitio durante 30 minutos o más",
+    "awayTip": "Esperas mientras no hubo actividad durante 30 minutos o más",
     "otherTasks": "En otras tareas",
     "otherTasksTip": "Esperas mientras respondías o dabas instrucciones a otras tareas",
     "thisTask": "Presente, sin otra tarea",
-    "thisTaskTip": "Esperas mientras estabas aquí sin ocuparte de otra cosa",
+    "thisTaskTip": "Esperas mientras estabas presente sin realizar otras acciones",
     "title": "Desglose del tiempo de espera"
   },
   "window": {

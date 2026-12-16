@@ -7,8 +7,8 @@
     "problem": {
       "invalid_value": "The previous {{row}}, {{previous}}, is no longer available. Choose again",
       "null_required": "{{row}} can no longer be None. Choose a value",
-      "removed": "{{row}} (previously {{previous}}) was removed from the settings, so this conversation can't be continued. {{next}}",
-      "unused": "{{row}} (previously {{previous}}) is no longer used by the launch options, so this conversation can't be continued. {{next}}"
+      "removed": "{{row}} (previously {{previous}}) was removed from the settings, so this conversation cannot be continued. {{next}}",
+      "unused": "{{row}} (previously {{previous}}) is no longer used by the launch options, so this conversation cannot be continued. {{next}}"
     }
   },
   "draft": {
@@ -31,7 +31,7 @@
     "creating": "Creating…",
     "empty": "No folders",
     "example": "e.g. {{path}}",
-    "inside": "Folders inside",
+    "inside": "Subfolders",
     "made": "This is a newly created folder.",
     "make": "Create a new folder",
     "name": "New folder name",
@@ -84,15 +84,15 @@
     "approveTitle": "Done",
     "chooseAgain": "The task has changed. Choose its state again",
     "heading": "Change the state of {{id}}",
-    "holdDescription": "Handle this later.",
+    "holdDescription": "Placed on hold temporarily.",
     "holdTitle": "On hold",
     "reportDescription": "Description in History",
     "reportDescriptionHint": "Details and images in Markdown",
     "reportTitle": "Title in History",
     "reportTitleHint": "One-line summary of the report",
-    "restoreChoice": "Take off hold (state: {{state}})",
+    "restoreChoice": "Remove hold (state: {{state}})",
     "restoreDescription": "If results or answers arrived during the hold, work continues with them.",
-    "restoreTitle": "Off hold",
+    "restoreTitle": "Hold removed",
     "statePick": "Change state",
     "statePickHint": "Change the state of {{id}}",
     "stopDescription": "Stops this task and the tasks under it.",
@@ -122,12 +122,12 @@
     "noLongerAvailable": "This run can no longer be closed. This form was closed."
   },
   "writeFailure": {
-    "checkWhich": "Couldn't confirm the result of “{{subject}}”",
+    "checkWhich": "Could not confirm the result of “{{subject}}”",
     "conflict": "Nothing was saved. Review the latest content before continuing.",
-    "operationUnconfirmed": "Couldn't confirm the result. Sending again reuses the same ID: if it hasn't arrived, it runs now; an operation already received won't run twice.",
+    "operationUnconfirmed": "Could not confirm the result. Sending again reuses the same ID: if it has not arrived, it runs now; an operation already received will not run twice.",
     "readLatest": "Load the latest",
-    "unconfirmed": "Couldn't confirm whether it was sent. Resending is paused to prevent duplicates. Close with your input kept, then check the latest content or run records.",
-    "unproven": "Sending it again could run it twice, so it won't be sent. Copy what you need and continue in a new tab."
+    "unconfirmed": "Could not confirm whether it was sent. Resending is paused to prevent duplicates. Close with your input kept, then check the latest content or run records.",
+    "unproven": "Sending it again could run it twice, so it will not be sent. Copy what you need and continue in a new tab."
   },
   "writeResult": {
     "confirmed": "{{subject}}: confirmed the operation is complete."

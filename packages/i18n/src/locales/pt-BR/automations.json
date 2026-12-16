@@ -141,7 +141,7 @@
       "state": "Quando uma tarefa for concluída, envie o resultado para o Slack",
       "signal": "Quando chegar uma falha de CI, crie uma tarefa para investigar a causa"
     },
-    "customTitle": "Você ainda não criou automações"
+    "customTitle": "Ainda não há automações personalizadas"
   },
   "field": {
     "by": "De",
@@ -234,7 +234,7 @@
       "action": "Ação",
       "condition": "Condição",
       "recent": "Últimas 24 horas",
-      "when": "Quando",
+      "when": "Programação",
       "next": "Próxima execução",
       "change": "Mudança",
       "hook": "Origem",
@@ -262,7 +262,7 @@
     "commentNew": "Adicionar uma nota à nova tarefa",
     "create": "Criou a tarefa {{task}}",
     "createAsk": "Criou a tarefa {{task}} e atribuiu a {{ai}}",
-    "createAskDefault": "Criou a tarefa {{task}} e pediu à IA",
+    "createAskDefault": "Criou a tarefa {{task}} e atribuiu à IA",
     "createFailed": "Não foi possível criar a tarefa “{{title}}”",
     "disable": "Desligou esta automação",
     "other": "{{name}}",
@@ -281,7 +281,7 @@
     "wouldComment": "Adicionar uma nota em {{task}}",
     "wouldCreate": "Criar a tarefa “{{title}}”",
     "wouldCreateAsk": "Criar a tarefa “{{title}}” e atribuir a {{ai}}",
-    "wouldCreateAskDefault": "Criar a tarefa “{{title}}” e pedir à IA",
+    "wouldCreateAskDefault": "Criar a tarefa “{{title}}” e atribuir à IA",
     "wouldRequest": "Enviar uma solicitação para {{task}}",
     "wouldRequestAi": "Enviar uma solicitação para {{task}} ({{ai}})",
     "wouldRequestNew": "Atribuir a nova tarefa à IA",
@@ -503,8 +503,8 @@
     "run": "Quando {{who}} {{to}}",
     "runWho": {
       "ai": "uma execução de IA",
-      "owner": "a execução da IA responsável",
-      "member": "a execução de uma IA da equipe"
+      "owner": "a execução de IA do responsável",
+      "member": "a execução de IA de um membro"
     },
     "runState": {
       "running": "começa",
@@ -515,8 +515,8 @@
     "role": {
       "user": "Você",
       "coordinator": "Coordenador",
-      "owner": "IA responsável",
-      "member": "IA da equipe"
+      "owner": "Responsável",
+      "member": "Membro"
     },
     "signalHttp": "Externa (HTTP)",
     "signalCli": "Externa (CLI)",
@@ -534,7 +534,7 @@
     "effectsJoin": ", ",
     "fullText": "Ver texto completo",
     "hideText": "Ocultar texto completo",
-    "intent": "O que vai acontecer",
+    "intent": "Ações previstas",
     "missing": "Falta configurar um destino.",
     "newVersion": "Você vai testar a nova versão. A versão atual fica ativa até a troca.",
     "noCondition": "Este evento inicia a automação",
@@ -550,7 +550,7 @@
     "startFailed": "Não foi possível iniciar o teste.",
     "title": "Testar “{{name}}”",
     "which": "Evento de teste",
-    "willAsk": "criar tarefas e pedir à IA · {{number}}",
+    "willAsk": "criar tarefas e solicitar à IA · {{number}}",
     "willComment": "adicionar uma nota a uma tarefa",
     "willCreate": "criar tarefas · {{number}}",
     "willDisable": "desativar a automação",

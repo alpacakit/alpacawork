@@ -461,7 +461,7 @@
   },
   "taskActions": {
     "continue": "继续指示",
-    "continueHint": "把 {{id}} 放入输入框。写下指示并发送后，这个任务会接着之前的进度继续"
+    "continueHint": "将 {{id}} 添加到输入框。输入指示并发送后，此任务将从上次进度继续"
   },
   "turns": {
     "after": {
@@ -519,7 +519,7 @@
       "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
       "passedBefore": "本次请求之前已通过（{{n}} 项）",
-      "reasonLabel": "不适用的原因",
+      "reasonLabel": "不适用原因",
       "source": {
         "catalog": "检查列表中的 {{check}}",
         "global": "检查列表中的 {{check}}（全局）",
@@ -629,7 +629,7 @@
       "handoffFrom": "继续处理{{name}}的报告",
       "held": "暂缓",
       "judgedBy": "{{judge}}：{{result}}",
-      "member": "工作者 {{number}}",
+      "member": "成员 {{number}}",
       "nextTurn": "后续见下次请求",
       "now": "现在",
       "participants": "参与者",
@@ -791,7 +791,7 @@
       "roleRuns_other": "{{role}} · 运行 {{count}} 次",
       "runsTimes_other": "运行 {{count}} 次",
       "self": "仅此任务",
-      "subtree": "包括下级任务",
+      "subtree": "包含子任务",
       "times_other": "{{count}} 次",
       "title": "统计",
       "tokens": "{{tokens}} 令牌",

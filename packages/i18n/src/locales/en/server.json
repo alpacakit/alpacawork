@@ -171,7 +171,7 @@
     "skills": {
       "baseMissing": "The alpacawork skill was not found. Run alpacawork setup with the same HOME as this server, then try again."
     },
-    "skillWriteFailed": "Couldn't overwrite the skill. Fix the cause shown in the log, then run alpacawork setup again.",
+    "skillWriteFailed": "Could not overwrite the skill. Fix the cause shown in the log, then run alpacawork setup again.",
     "startFailure": {
       "keep": "Keep the installation record and data.",
       "reason": "Reason: {{reason}}"
@@ -223,7 +223,7 @@
     "removed": "Removed: {{subject}}",
     "row": {
       "config": "Remove  Settings, record  {{subject}}",
-      "data": "Keep    Data              {{subject}} (your tasks and history; delete it by hand when you no longer need it)",
+      "data": "Keep    Data              {{subject}} (your tasks and history; delete it manually when you no longer need it)",
       "holdsData": "Keep    Holds the data    {{subject}} (not removed: it is the data folder or contains it)",
       "link": "Remove  Skill link        {{subject}}",
       "notOurs": "Keep    Releases folder   {{subject}} (not removed: it holds entries alpacawork did not put there)",
@@ -240,15 +240,15 @@
     "running_one": "Agents or an update are still running ({{count}} process started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
     "running_other": "Agents or an update are still running ({{count}} processes started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
     "service": {
-      "blocked": "{{why}} Nothing was changed.\nTo remove the registration by hand, run these ({{alreadyGone}}):\n{{commands}}\nThen run alpacawork uninstall again.",
+      "blocked": "{{why}} Nothing was changed.\nTo remove the registration manually, run these ({{alreadyGone}}):\n{{commands}}\nThen run alpacawork uninstall again.",
       "conflict": "The auto-start registration {{name}} differs from what alpacawork registered, so uninstall will not touch it.",
-      "left": "The auto-start registration {{name}} was not fully removed{{fault}}. The server may be stopped now, but it is still registered to start at login.\nNothing else was removed. To get a working alpacawork back, run alpacawork setup. To finish removing it, run alpacawork uninstall again.\nIf uninstall stops here again, remove the registration by hand with these ({{alreadyGone}}):\n{{commands}}",
+      "left": "The auto-start registration {{name}} was not fully removed{{fault}}. The server may be stopped now, but it is still registered to start at login.\nNothing else was removed. To restore a working alpacawork installation, run alpacawork setup. To finish removing it, run alpacawork uninstall again.\nIf uninstall stops here again, remove the registration manually with these ({{alreadyGone}}):\n{{commands}}",
       "unavailable": "The user service manager cannot be reached, so uninstall cannot tell whether the auto-start registration {{name}} is still there, or remove it. Nothing was changed.\nRun alpacawork uninstall from a normal login session (on WSL2, with systemd enabled).",
       "uninspectable": "The auto-start registration {{name}} cannot be inspected: {{failure}}.",
       "unrecorded": "An auto-start registration named {{name}} exists, but no installation record describes it."
     },
     "stoppedAt": "Uninstall stopped at {{subject}}: {{failure}}\nWhat was already removed stays removed. Fix the cause, then run alpacawork uninstall again; it removes what is left.",
     "title": "Remove alpacawork from this PC",
-    "unreadableRecord": "The installation record {{path}} exists, but this version of alpacawork cannot read it: it was written by another version, is damaged, or is another user's. Only this record names the data folder, the releases folder and the auto-start registration, so uninstall will not guess at them. Nothing was changed.\nRun alpacawork uninstall with the alpacawork version that wrote it (npm install -g alpacawork@<that version>), as the user it belongs to.\nTo remove alpacawork by hand instead, first remove the auto-start registration (the record names it; for the default name these are the commands, and {{alreadyGone}}):\n{{commands}}\nThen, after checking in the record that your data folder is not inside any of them, delete: the releases folder {{releases}} (or the one the record names), {{state}}, the skills listed in {{receipt}}, and last {{config}}."
+    "unreadableRecord": "The installation record {{path}} exists, but this version of alpacawork cannot read it: it was written by another version, is damaged, or belongs to another user. Only this record names the data folder, the releases folder and the auto-start registration, so uninstall will not guess at them. Nothing was changed.\nRun alpacawork uninstall with the alpacawork version that wrote it (npm install -g alpacawork@<that version>), as the user it belongs to.\nTo remove alpacawork manually instead, first remove the auto-start registration (the record names it; for the default name these are the commands, and {{alreadyGone}}):\n{{commands}}\nThen, after checking in the record that your data folder is not inside any of them, delete: the releases folder {{releases}} (or the one the record names), {{state}}, the skills listed in {{receipt}}, and last {{config}}."
   }
 }

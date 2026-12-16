@@ -38,7 +38,7 @@
     "restartPromptUnrestorable": "Partes sem arquivo nem commit salvo (não é possível restaurar o estado daquela época):",
     "restartPromptReason": "Motivo para refazer: ",
     "allVersions": "Todas",
-    "verdictOnly": "Só com avaliação",
+    "verdictOnly": "Apenas com avaliação",
     "hourBucket": "{{hour}}h",
     "sideBySide": "Lado a lado",
     "viewingPastVerdict": "Vendo avaliação anterior (#{{n}} {{what}})",
@@ -111,7 +111,7 @@
   "diffCard": {
     "binary": "binário",
     "binaryRows": "Um arquivo binário não tem linhas",
-    "blankOnly": "Só mudaram linhas em branco",
+    "blankOnly": "Apenas linhas em branco alteradas",
     "close": "Fechar",
     "commits_one": "{{count}} commit",
     "commits_many": "{{count}} commits",
@@ -133,7 +133,7 @@
     "olderCommits_other": "{{count}} commits mais antigos não listados",
     "open": "Abrir o diff",
     "openFiles": "Abrir a lista de arquivos",
-    "renamedOnly": "Só renomeado (era {{from}})",
+    "renamedOnly": "Apenas renomeado (antes {{from}})",
     "tooLarge": "Grande demais para exibir: {{name}}",
     "unchanged": "Sem mudanças (0 arquivos)",
     "unreadable": "Não foi possível ler o diff: {{name}}"
@@ -220,7 +220,7 @@
       "no_report": "O trabalho terminou sem relatório, pergunta ou solicitação.",
       "output": "Não foi possível ler a saída do agente.",
       "scope_invalidated": "O escopo da tarefa mudou depois que a solicitação foi aceita, por isso este trabalho terminou sem começar.",
-      "stopped": "Foi parado no meio do trabalho.",
+      "stopped": "Interrompido antes de concluir.",
       "stopped_before_start": "Foi parado antes de começar.",
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
       "unknown": "Nenhum motivo de parada foi registrado."
@@ -250,7 +250,7 @@
     "openOriginalInNewTab": "Abrir a imagem original {{name}} em uma nova aba",
     "pause": "Pausar",
     "play": "Reproduzir",
-    "playFailed": "Não foi possível iniciar a reprodução. Tente reproduzir de novo.",
+    "playFailed": "Não foi possível iniciar a reprodução. Tente reproduzir novamente.",
     "position": "{{current}} de {{total}}",
     "previousImage": "Imagem anterior",
     "previousMedia": "Item anterior",
@@ -338,15 +338,15 @@
     "close": "Fechar detalhes",
     "closeShort": "Fechar",
     "insert": "Adicionar {{id}} ao campo de mensagem",
-    "inserted": "{{id}} foi para o campo de mensagem",
+    "inserted": "{{id}} adicionado ao campo de mensagem",
     "next": "Próxima tarefa",
     "path": "Caminho da tarefa",
     "previous": "Tarefa anterior"
   },
   "recovery": {
-    "cancelled": "O envio para “<title>{{title}}</title>” foi cancelado. Você pode enviar de novo.",
+    "cancelled": "O envio para “<title>{{title}}</title>” foi cancelado. Você pode enviar novamente.",
     "check": "Verificar",
-    "closed": "A conversa terminou. Você pode enviar para “<title>{{title}}</title>” de novo.",
+    "closed": "A conversa terminou. Você pode enviar para “<title>{{title}}</title>” novamente.",
     "confirmedDone": "<subject>“<title>{{title}}</title>”</subject> marcada como concluída",
     "confirmedHold": "<subject>“<title>{{title}}</title>”</subject> adiada",
     "confirmedRestore": "<subject>“<title>{{title}}</title>”</subject> voltou para aguardando revisão",
@@ -398,8 +398,8 @@
       "changedTo": "Mudou para {{state}}",
       "end": {
         "again": {
-          "question": "Fez a mesma pergunta de novo",
-          "review": "Enviou o mesmo relatório de novo"
+          "question": "Repetiu a mesma pergunta",
+          "review": "Enviou o mesmo relatório novamente"
         },
         "answered": "{{who}} respondeu · {{at}}",
         "closed": {
@@ -547,14 +547,14 @@
       "howHere": "Neste projeto: {{how}}",
       "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
-      "made": "Só para esta tarefa",
+      "made": "Apenas para esta tarefa",
       "ng": "Reprovadas {{n}}",
       "noCommit": "commit desconhecido",
       "nth": "Resultado {{n}}: {{what}}",
       "ok": "Aprovadas {{ok}}/{{total}}",
       "pass": "Critério de aprovação",
       "passedBefore": "Aprovadas antes desta solicitação ({{n}})",
-      "reasonLabel": "Por que está excluída",
+      "reasonLabel": "Motivo da exclusão",
       "source": {
         "catalog": "{{check}} da lista de verificações",
         "global": "{{check}} da lista de verificações (global)",
@@ -612,7 +612,7 @@
       "title": "Verificações desta solicitação",
       "tries": "Resultados",
       "turn": {
-        "none": "Todas as verificações já aprovadas",
+        "none": "Todas as verificações já foram aprovadas antes desta solicitação",
         "ok": "Aprovadas {{n}}"
       },
       "unchecked": "Não verificadas {{n}}",
@@ -638,10 +638,10 @@
       "adopted": "Adotado",
       "dropped": "Descartado",
       "failed": "Terminou com um erro",
-      "interrupted": "Terminou no meio",
+      "interrupted": "Interrompido antes de concluir",
       "leftSentBack": "Ficou devolvido",
       "reported": "Relatório recebido",
-      "sentBack": "Devolvido de novo",
+      "sentBack": "Devolvido novamente",
       "working": "Em correção"
     },
     "field": {
@@ -654,7 +654,7 @@
     "filter": {
       "all": "Tudo",
       "clear": "Mostrar tudo",
-      "jobs": "Só solicitações e resultados",
+      "jobs": "Apenas solicitações e resultados",
       "label": "Filtro de exibição"
     },
     "flow": {
@@ -671,7 +671,7 @@
       "handoffFrom": "Continuação do relatório de {{name}}",
       "held": "Em espera",
       "judgedBy": "{{judge}}: {{result}}",
-      "member": "Agente {{number}}",
+      "member": "Membro {{number}}",
       "nextTurn": "Continuação no próximo pedido",
       "now": "Agora",
       "participants": "Participantes",
@@ -835,7 +835,7 @@
         "other": "Foi parado a partir de outra tarefa",
         "parent": "O responsável da tarefa pai parou",
         "self": "O responsável desta tarefa parou",
-        "unknown": "Parou no meio",
+        "unknown": "Interrompido antes de concluir",
         "you": "Você parou"
       },
       "stoppedBeforeStart": "Parado antes de começar",
@@ -869,7 +869,7 @@
       "runsTimes_one": "{{count}} execução",
       "runsTimes_many": "{{count}} execuções",
       "runsTimes_other": "{{count}} execuções",
-      "self": "Só esta tarefa",
+      "self": "Apenas esta tarefa",
       "subtree": "Com as tarefas abaixo",
       "times_one": "{{count}} uso",
       "times_many": "{{count}} usos",
@@ -912,7 +912,7 @@
       "found": "Pelo que foi descoberto",
       "instruction": "Por uma orientação",
       "misjudged": "Por uma falha ou um erro de estimativa",
-      "refine": "Só a redação"
+      "refine": "Apenas a redação"
     },
     "triggerOf": "Por que mudou {{fields}}:",
     "unread": "Não foi possível ler o texto completo",
@@ -960,7 +960,7 @@
     "connecting": "Conectando ao microfone…",
     "failure": {
       "audio": "Não foi possível iniciar o áudio do microfone",
-      "lost": "O reconhecimento de voz parou no meio",
+      "lost": "O reconhecimento de voz foi interrompido antes de concluir",
       "noSpeech": "Nenhuma fala foi detectada",
       "permission": "O acesso ao microfone está bloqueado. Permita o acesso nas configurações do navegador",
       "refused": "Não foi possível iniciar a entrada por voz. Verifique as configurações de voz",

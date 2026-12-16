@@ -185,7 +185,7 @@ test.each([false, true])('withdrawal unknown restores the same right close icon 
     expect(row().querySelector('[data-coordinator-row-control]')?.textContent).toBe('Cancelling…');
     expect(row().querySelector('[data-coordinator-withdraw]')).toBeNull();
     await act(async () => { first.resolve(new Response('', { status: 503 })); });
-    await waitFor(() => expect(row().querySelector('[role=alert]')?.textContent).toBe('Couldn\'t confirm whether it was cancelled.'));
+    await waitFor(() => expect(row().querySelector('[role=alert]')?.textContent).toBe('Could not confirm whether it was cancelled.'));
     const assertUnknown = () => {
       expect(close()).not.toBeNull(); expect(close().disabled).toBe(false);
       expect(row().querySelectorAll('[data-coordinator-withdraw]')).toHaveLength(1);
@@ -196,7 +196,7 @@ test.each([false, true])('withdrawal unknown restores the same right close icon 
     assertUnknown();
     act(() => ask.finish());
     view.unmount(); useDraftStore.setState({ entries: readDrafts().entries }); mount();
-    expect(row().querySelector('[role=alert]')?.textContent).toBe('Couldn\'t confirm whether it was cancelled.');
+    expect(row().querySelector('[role=alert]')?.textContent).toBe('Could not confirm whether it was cancelled.');
     assertUnknown();
     const cancel = close(); act(() => { cancel.click(); cancel.click(); });
     expect(row().querySelector('[data-coordinator-row-control]')?.textContent).toBe('Cancelling…');
@@ -355,7 +355,7 @@ test(`a late server refusal is recoverable in the current conversation (occupied
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Return to input' }).disabled).toBe(true);
     act(() => { updateDraft(visible, { values: { ...useDraftStore.getState().entries[visible]!.values, doc: JSON.stringify(textDocument('')), phase: 'prepared' } }); });
     const notice = useToasts.getState().toasts.find(toast => toast.id === deliveryNoticeId(root, id));
-    expect(notice?.text).toContain("It's still in the chat");
+    expect(notice?.text).toContain("It is still in the chat");
     if (attachments) expect(notice?.text).toContain(attachments === 1 ? 'Reattach report.txt.' : 'Reattach 4 attachments.');
     if (attachments) {
       expect(readDrafts().entries[outgoingKey(root, id)]!.values.attachments).toBeUndefined();

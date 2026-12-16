@@ -39,7 +39,7 @@
   },
   "limits": {
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",
-    "barReset": "AI plan limits: {{agent}}'s limit has reset; new usage hasn't been read yet",
+    "barReset": "AI plan limits: {{agent}}'s limit has reset; new usage has not been read yet",
     "barStopped": "AI plan limits: {{agent}}: {{state}}",
     "barUnknown": "AI plan limits: {{agent}}'s limits could not be read",
     "barUnlimited": "AI plan limits: no limits apply to {{agent}} now",
@@ -62,7 +62,7 @@
       "compactMinutes_one": "in {{count}} min",
       "compactMinutes_other": "in {{count}} min",
       "compactWholeHours": "in {{hours}}h",
-      "done": "Reset · new usage hasn't been read yet",
+      "done": "Reset · new usage has not been read yet",
       "inHours": "Resets in {{hours}}h {{minutes}}m",
       "inMinutes_one": "Resets in {{count}} min",
       "inMinutes_other": "Resets in {{count}} min",
@@ -117,14 +117,14 @@
     "unreadableOne": "Cannot read {{path}}"
   },
   "presence": {
-    "ariaAway": "Notifications: sent right away while away",
+    "ariaAway": "Notifications: sent immediately while away",
     "ariaMuted": "Notifications paused {{until}}",
     "ariaPresent": "Notifications: not sent while present",
     "away": "Away",
     "menuLabel": "Notification status",
     "mutedUntil": "until {{time}} today",
     "mutedUntilTomorrow": "until {{time}} tomorrow",
-    "notSent": "Don't notify",
+    "notSent": "Do not notify",
     "pausedUntil": "Notifications paused {{until}}",
     "pauseHour": "Pause for 1 hour",
     "pauseMorning": "Pause until {{time}} tomorrow",
@@ -133,7 +133,7 @@
     "present": "Present",
     "resume": "Resume",
     "saveFailed": "Could not save the change.",
-    "sentImmediately": "Notify right away",
+    "sentImmediately": "Notify immediately",
     "settings": "Notification settings…"
   },
   "projects": {

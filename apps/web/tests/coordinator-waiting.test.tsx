@@ -252,8 +252,8 @@ test(`folded ${unfinished} remains visible ahead of a newer ${terminal} row`, ()
   else cancelUnsent('/fixture', second);
   render(<Surface />);
   const expected = { grace: ['Sending soonUndo', 'waiting'], queued: ['Queued', 'waiting'],
-    sending: ['Sending…', 'running'], unknown: ['Couldn\'t confirm whether it arrived.', 'unread'],
-    withdrawing: ['Cancelling…', 'running'], withdrawUnknown: ['Couldn\'t confirm whether it was cancelled.', 'unread'] }[unfinished];
+    sending: ['Sending…', 'running'], unknown: ['Could not confirm whether it arrived.', 'unread'],
+    withdrawing: ['Cancelling…', 'running'], withdrawUnknown: ['Could not confirm whether it was cancelled.', 'unread'] }[unfinished];
   const pill = document.querySelector('[data-coordinator-pill]')!;
   expect(pill.textContent).toBe(expected[0]);
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe(expected[1]);

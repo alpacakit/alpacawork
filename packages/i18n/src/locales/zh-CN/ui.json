@@ -29,7 +29,7 @@
     },
     "clear": "清空对话",
     "clearAbout": "清除消息和备忘。无法撤销",
-    "clearConfirm": "再点一次即可清空",
+    "clearConfirm": "再次点击以清空",
     "clearFailed": "无法清空对话。",
     "clearingHint": "正在清空对话",
     "clearUnknown": "无法确认对话是否已清空。",
@@ -137,7 +137,7 @@
       "memoTitle": "交接的备忘 · {{time}} 更新",
       "reason": {
         "anotherAi": "更换了 AI",
-        "anotherAiNamed": "AI 从 {{from}} 换成了 {{to}}",
+        "anotherAiNamed": "AI 已从 {{from}} 变更为 {{to}}",
         "context": "用量超过了设定值",
         "contextPercent": "用量超过了 {{percent}}%",
         "contextTokens": "用量超过了 {{tokens}} 令牌",
@@ -201,9 +201,9 @@
     "withdraw": "撤回",
     "withdrawFailed": "无法撤回消息。",
     "withdrawing": "正在撤回…",
-    "withdrawKeptUnknown": "可以从这里把输入内容放回。无法确认之前那次运行的结果。",
+    "withdrawKeptUnknown": "可从此将输入内容恢复至输入框。无法确认上次运行的结果。",
     "withdrawn": "已撤回。",
-    "withdrawRecoveredUnknown": "已把输入内容放回。无法确认之前那次运行的结果。",
+    "withdrawRecoveredUnknown": "已将输入内容恢复至输入框。无法确认上次运行的结果。",
     "withdrawRestored": "已撤回并放回输入框。",
     "withdrawRestoredUnknown": "已放回输入框。无法确认之前那次运行的结果。",
     "withdrawStarted": "已经开始处理，无法撤回。",
@@ -261,7 +261,7 @@
       "title": "目标"
     },
     "left_running": {
-      "hint": "每个正在运行的东西一条：是什么、在哪里、何时停止、停止它的那一条命令。没有就写 `无`。重启和清理的方法写在任务文件夹的文件里。",
+      "hint": "每个运行中的进程占一条：是什么、在哪里、何时停止、停止该进程的命令。没有就写 `无`。重启和清理步骤写在任务文件夹的文件中。",
       "title": "运行中的进程"
     },
     "notes": {
@@ -309,7 +309,7 @@
     "placeholder": "管理任务、委托工作，都在这里",
     "placeholderAutomation": "关于 {{id}} 的指示或问题（例如：改到 8:30）",
     "placeholderAutomations": "输入要创建或修改的自动化（例如：每天早上 9 点，汇总待验收的任务并报告）",
-    "placeholderContinue": "补充指示后，会接着之前的进度继续",
+    "placeholderContinue": "补充指示以从上次进度继续",
     "placeholderFolded": "有什么需求都写在这里",
     "placeholderNewAutomation": "输入触发条件与执行操作（例如：每天早上 9 点，汇总待验收的任务并报告）",
     "placeholderProject": "关于此项目的指示或问题",

@@ -2,7 +2,7 @@
   "aspect": {
     "behavior": "Comportamento errado",
     "look_feel": "Aparência e uso",
-    "presentation": "Como foi mostrado",
+    "presentation": "Apresentação",
     "scope": "Escopo adicionado",
     "speed": "Velocidade",
     "wording": "Redação"
@@ -13,7 +13,7 @@
     "all_other": "Mostrar as {{count}} linhas",
     "since": "Desde {{date}}",
     "title": "Detalhamento",
-    "top": "Mostrar só as primeiras"
+    "top": "Mostrar apenas os primeiros"
   },
   "bucket": {
     "day": "Por dia",
@@ -93,7 +93,7 @@
     "meant": "Causas de correção",
     "noFixes": "Nenhuma correção classificada neste período.",
     "none": "Nada a mostrar neste período.",
-    "noQuestions": "Aceitas sem perguntas nem correções",
+    "noQuestions": "Aceitas sem perguntas",
     "ofFixes_one": "Detalhamento de {{count}} correção solicitada",
     "ofFixes_other": "Detalhamento de {{count}} correções solicitadas",
     "ofItems_one": "De {{count}} item respondido",
@@ -143,7 +143,7 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
-    "acceptedText": "Tarefas que você aceitou. A taxa sem correções, o tempo, as revisões, as perguntas para você e os PRs relacionados contam só tarefas aceitas",
+    "acceptedText": "Tarefas que você aceitou. A taxa sem correções, o tempo, as revisões, as perguntas para você e os PRs relacionados contam apenas tarefas aceitas",
     "acceptsText": "Vezes que você marcou uma tarefa como concluída, mesmo quando ela não aguardava sua revisão",
     "after": "Instruções adicionadas durante o trabalho não contam. A taxa aparece a partir de 10 tarefas aceitas.",
     "aiText": "Tempo em andamento com uma IA trabalhando",
@@ -183,7 +183,7 @@
     "runText": "Tempo total em execução da IA, somando cada execução simultânea",
     "sendBacksText": "Vezes que você devolveu um resultado que aguardava sua revisão para correções",
     "sinceName": "Contado desde",
-    "sinceText": "Skills, ferramentas e MCP contam só os inícios a partir de {{date}}",
+    "sinceText": "Skills, ferramentas e MCP contam apenas os inícios a partir de {{date}}",
     "skillName": "Skills",
     "skillText": "Inícios que chamaram a skill ou leram seus documentos; cada início conta uma vez por skill",
     "stopsText": "Vezes que você parou ou adiou uma tarefa. Retomar uma tarefa adiada não conta",
@@ -267,10 +267,10 @@
     "stopped": "Parada"
   },
   "part": {
-    "child-working": "Só subtarefas trabalhando",
+    "child-working": "Apenas subtarefas em execução",
     "held": "Adiada",
     "idle": "Inativo",
-    "member-working": "Só membros trabalhando",
+    "member-working": "Apenas membros em execução",
     "owner-working": "Responsável trabalhando",
     "queued": "Aguardando para começar",
     "waiting-answer": "Aguardando resposta",
@@ -309,8 +309,8 @@
     "long-wait": "Longa espera por resposta",
     "outputChars": "{{count, number}} caracteres",
     "queue-wait": "Esperou para começar",
-    "repeated-failure": "A mesma falha de novo",
-    "repeated-question": "A mesma pergunta de novo",
+    "repeated-failure": "Mesma falha repetida",
+    "repeated-question": "Mesma pergunta repetida",
     "rework": "Trabalho refeito",
     "same-result": "Operação repetida com o mesmo resultado",
     "same-test-same-commit": "Mesmo teste na mesma cópia de trabalho"
@@ -417,7 +417,7 @@
     "cache": "Cache",
     "cacheWithin": "Desses, cache {{value}}",
     "calls": "Chamadas",
-    "callsWhat": "O que contar",
+    "callsWhat": "Métrica",
     "effortNone": "Não registrado",
     "heads": {
       "agent": "Agente",
@@ -467,7 +467,7 @@
     "otherTasks": "Em outras tarefas",
     "otherTasksTip": "Esperas enquanto você respondia ou instruía outras tarefas",
     "thisTask": "Presente, sem outra tarefa",
-    "thisTaskTip": "Esperas enquanto você estava presente, sem mexer em outras tarefas",
+    "thisTaskTip": "Esperas enquanto você estava presente, sem atuar em outras tarefas",
     "title": "Detalhamento do tempo de espera"
   },
   "window": {

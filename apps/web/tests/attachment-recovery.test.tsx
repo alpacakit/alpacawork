@@ -88,7 +88,7 @@ test.each(["pending", "needs_review"] as const)("a reloaded %s upload stays unco
   seed({ uploadOps: JSON.stringify([record]) }, `${key}-${state}`);
   vi.spyOn(globalThis, "fetch").mockResolvedValue(operationReply(state));
   render(<Files draft={`${key}-${state}`} />);
-  await waitFor(() => expect(screen.getByText(/Couldn't confirm the result/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/Could not confirm the result/)).toBeTruthy());
   expect(document.querySelector('[data-waiting="true"]')).toBeTruthy();
   expect(useDraftStore.getState().entries[`${key}-${state}`]!.values.uploadOps).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Remove note.txt/ })).toBeNull();
@@ -100,7 +100,7 @@ test("a receipt for another task cannot enter the draft", async () => {
   const wrong = { ...receipt, absolutePath: `/api/tasks/T2/file?path=${encodeURIComponent(path)}` };
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ state: "committed", status: 200, body: wrong })));
   render(<Files draft={wrongKey} />);
-  await waitFor(() => expect(screen.getByText(/The saved attachment doesn't match the file you selected/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/The saved attachment does not match the file you selected/)).toBeTruthy());
   expect(useDraftStore.getState().entries[wrongKey]!.values.attachments).toBeUndefined();
   expect(useDraftStore.getState().entries[wrongKey]!.values.uploadOps).toBeTruthy();
 });

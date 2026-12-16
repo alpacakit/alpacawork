@@ -166,7 +166,7 @@ test('an unconfirmed save keeps its control disabled and explains how to recover
     attempt: 'attempt1', at: new Date().toISOString(),
   } } });
   render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
-  expect(screen.getByText('Couldn\'t confirm the save. Reload the page.')).toBeTruthy();
+  expect(screen.getByText('Could not confirm the save. Reload the page.')).toBeTruthy();
   expect(within(screen.getByRole('radiogroup', { name: 'Theme' })).getAllByRole('radio').every(radio => (radio as HTMLInputElement).disabled)).toBe(true);
   expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
 });
