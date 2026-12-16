@@ -310,7 +310,7 @@ export function requestSdkTask(
   }, { purpose: 'instruction', actor }, connection);
 
   if (options.data !== undefined) {
-    // task_id and saved_at intentionally copy immutable requests facts in the same tx for indexed latest-read and purge RETURNING task_id.
+    // Save the input with its request. saved_at starts the input retention period.
     connection.prepare('INSERT INTO automation_task_inputs(request_id,task_id,data,saved_at) VALUES (?,?,?,?)')
       .run(receipt.requestId, options.taskId, JSON.stringify(options.data), options.at.toISOString());
     touch(connection, { kind: 'task', id: options.taskId });

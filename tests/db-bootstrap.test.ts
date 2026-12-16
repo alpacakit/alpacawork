@@ -114,7 +114,7 @@ test('the standard fresh migrator rolls back the reader marker and DDL together 
   try {
     assert.equal(db.prepare('PRAGMA user_version').get()!.user_version, 0);
     assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='tasks'").get()!.n, 0);
-    assert.equal(db.prepare('SELECT count(*) n FROM __drizzle_migrations').get()!.n, 0);
+    assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='__drizzle_migrations'").get()!.n, 0);
   } finally { db.close(); }
 });
 

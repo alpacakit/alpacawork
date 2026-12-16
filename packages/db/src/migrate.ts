@@ -1,4 +1,4 @@
-/** Packaged SQL and the standard Drizzle migrator own every ordinary schema transition. */
+/** Packaged SQL and authenticated Drizzle history define every ordinary schema transition. */
 import { DatabaseSync } from 'node:sqlite';
 import { databaseAsset } from './assets.js';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
@@ -56,7 +56,9 @@ export function standardMigrationHistorySQL(kind: DatabaseKind): string {
   if (cached) return cached;
   const scratch = new DatabaseSync(':memory:');
   try {
-    migrate(drizzle({ client: scratch }), { migrationsFolder: migrationsFolder(kind) });
+    // Drizzle's init mode builds the history schema without executing migration SQL.
+    const config = { migrationsFolder: migrationsFolder(kind), init: true };
+    migrate(drizzle({ client: scratch }), config);
     const sql = String(scratch.prepare('SELECT sql FROM sqlite_schema WHERE name=?').get(MIGRATIONS_TABLE)!.sql);
     historyDefinitions.set(kind, sql); return sql;
   } finally { scratch.close(); }
@@ -68,7 +70,7 @@ function assertControlReaderHistory(raw: DatabaseSync): void {
     unavailable(`Unsupported control database version ${version}; supported version is ${CONTROL_VERSION}; unknown or mixed control reader marker/history; explicit maintenance migration required`,
       { kind: 'unknown_or_modified_migration_history' });
 }
-/** Strict prefix validation always precedes the migrator, whose RC implementation checks only names. */
+/** Only an exact prefix of the packaged history is eligible for migration. */
 export function databaseMigrationHistory(raw: DatabaseSync, kind: DatabaseKind): MigrationIdentity[] {
   const migrations = packaged(kind);
   if (!hasMigrationHistory(raw)) return [];
@@ -88,38 +90,39 @@ export function assertCurrentMigrations(raw: DatabaseSync, kind: DatabaseKind): 
   if (history.length !== packaged(kind).length) throw new ExplicitMigrationRequired(kind);
 }
 export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync }, kind: DatabaseKind): void {
+  const raw = db.$client;
+  if (raw.isTransaction)
+    unavailable('Cannot migrate inside an active transaction', { kind: 'database_migration_failed_existing_database_preserved' });
+  const foreignKeys = Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys) === 1;
   try {
-    const raw = db.$client, migrations = packaged(kind), history = databaseMigrationHistory(raw, kind);
-    if (history.length === migrations.length) return;
-    if (!history.length && (raw.prepare('PRAGMA user_version').get()?.user_version !== 0 ||
-        raw.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND name != ? LIMIT 1").get(MIGRATIONS_TABLE)))
-      unavailable('Unsupported database schema', { kind: 'database_schema_unsupported' });
-    const foreignKeys = Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys ?? 0) === 1;
-    // SQLite ignores PRAGMA foreign_keys inside a transaction (which Drizzle's migrator wraps around SQL),
-    // so table rebuilds require toggling it outside the migration transaction and verifying constraints after.
-    if (foreignKeys) {
-      raw.exec('PRAGMA foreign_keys = OFF');
-      if (Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys ?? 0) !== 0)
-        unavailable('Could not disable foreign keys before migration', { kind: 'database_migration_failed_existing_database_preserved' });
-    }
-    try {
-      migrate(db, { migrationsFolder: migrationsFolder(kind) });
-    } finally {
-      if (foreignKeys) raw.exec('PRAGMA foreign_keys = ON');
-    }
-    if (foreignKeys) {
-      const violations = raw.prepare('PRAGMA foreign_key_check').all();
-      if (violations.length) {
-        const message = `Database migration committed but foreign key check failed (${violations.length} violation(s)); database was modified`;
-        throw new Problem(PROBLEM_CODE.databaseUnavailable, message, undefined,
-          { reason: { kind: 'unexpected_error', name: 'ForeignKeyCheckError', diagnostic: message } });
+    // SQLite only changes enforcement outside a transaction. Rebuild tables with
+    // enforcement disabled, then check the new data before making it durable.
+    if (foreignKeys) raw.exec('PRAGMA foreign_keys = OFF');
+    raw.exec('BEGIN IMMEDIATE');
+    const migrations = packaged(kind), history = databaseMigrationHistory(raw, kind);
+    if (history.length < migrations.length) {
+      if (!history.length && (raw.prepare('PRAGMA user_version').get()?.user_version !== 0 ||
+          raw.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND name != ? LIMIT 1").get(MIGRATIONS_TABLE)))
+        unavailable('Unsupported database schema', { kind: 'database_schema_unsupported' });
+      if (!hasMigrationHistory(raw)) raw.exec(standardMigrationHistorySQL(kind));
+      const record = raw.prepare(`INSERT INTO ${MIGRATIONS_TABLE}(hash,created_at,name,applied_at) VALUES (?,?,?,?)`);
+      for (const migration of migrations.slice(history.length)) {
+        for (const sql of migration.sql) raw.exec(sql);
+        record.run(migration.hash, migration.folderMillis, migration.name, new Date().toISOString());
       }
+      assertCurrentMigrations(raw, kind);
+      const violations = raw.prepare('PRAGMA foreign_key_check').all();
+      if (violations.length)
+        unavailable(`Database migration failed foreign key check (${violations.length} violation(s))`,
+          { kind: 'database_migration_failed_existing_database_preserved' });
     }
-    assertCurrentMigrations(raw, kind);
+    raw.exec('COMMIT');
   } catch (error) {
-    // A data step's own refusal says why; the migrator wraps it in its failed query.
-    for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) if (cause instanceof Problem) throw cause;
+    if (raw.isTransaction) raw.exec('ROLLBACK');
+    if (error instanceof Problem) throw error;
     throw new Problem(PROBLEM_CODE.databaseUnavailable, 'Database migration failed; existing database is preserved', undefined,
       { reason: { kind: 'database_migration_failed_existing_database_preserved' }, cause: error });
+  } finally {
+    if (foreignKeys) raw.exec('PRAGMA foreign_keys = ON');
   }
 }

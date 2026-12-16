@@ -1188,6 +1188,11 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
       .run('proj-1', 100, 'project', 'Demo Project', 'active', 'todo', 0, 1, now, now);
     db.prepare('INSERT INTO tasks (id, number, kind, parent_id, project_task_id, title, lifecycle, base_state, hold, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run('task-1', 101, 'task', 'proj-1', 'proj-1', 'Deliverable Task', 'active', 'doing', 0, 1, now, now);
+    db.exec('DELETE FROM automation_cursor');
+    db.prepare('INSERT INTO task_log (id, task_id, ordinal, entry) VALUES (?, ?, ?, ?)')
+      .run('created-1', 'task-1', 0, JSON.stringify({
+        id: 'created-1', kind: 'created', at: now, actor: { kind: 'human' }, fromState: null, toState: 'todo', userRequested: false,
+      }));
     db.prepare('INSERT INTO agents (id, created_at) VALUES (?, ?)').run('agent-1', now);
     db.prepare('INSERT INTO placements (id, task_id, agent_id, profile_key, responsible, revision, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('pl-1', taskExt, 'agent-1', 'claude/sonnet', 1, 1, now);
@@ -1370,6 +1375,11 @@ test('v020DataTransform converts 0.1.15 DB, deliverables, blobs, 7 integer Run I
   const nextDbPath = join(nextWorkspacePath(workspace), '.alpacawork', 'alpacawork.sqlite');
   const nextDb = new DatabaseSync(nextDbPath, { readOnly: true });
   try {
+    assert.equal(nextDb.prepare('SELECT sequence FROM automation_event_tail').get()!.sequence, 1);
+    assert.equal(nextDb.prepare('SELECT event_sequence FROM automation_cursor').get()!.event_sequence, 1);
+    assert.equal(nextDb.prepare('SELECT count(*) AS n FROM __drizzle_migrations').get()!.n, 4);
+    assert.deepEqual(nextDb.prepare('PRAGMA foreign_key_check').all(), []);
+
     // 8 deliverable tables exist & contents match (including converted composite/nested values).
     const deliverables = nextDb.prepare('SELECT id, name, note FROM deliverables ORDER BY id').all() as Array<{ id: number; name: string; note: string }>;
     assert.equal(deliverables.length, 13);
