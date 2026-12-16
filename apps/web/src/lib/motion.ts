@@ -299,9 +299,8 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
  * - Following siblings near the screen glide via additive `flipTranslateY`, omitted symmetrically on both open and
  *   close when `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below `element`.
  *   Near the screen is where they are laid out, or, with `drawnInSight`, anywhere they are drawn during the glide.
- * - Ancestor surfaces explicitly marked with `data-fold-surface` animate their bottom edge without per-frame layout:
- *   growing surfaces paint through `clipFramedBox` so a compositor `clip-path` on the surface itself never clips
- *   pointer/hit-test queries against its 0% keyframe, while shrinking surfaces use `clipBottom`.
+ * - Ancestor surfaces explicitly marked with `data-fold-surface` move their bottom edge with the flow, opening and
+ *   closing alike (`glideSurfaceEdge`).
  */
 export function glideFlowAround(
   element: HTMLElement,
@@ -321,7 +320,6 @@ export function glideFlowAround(
 ): { animations: Animation[]; siblingGlides: FlowSiblingGlide[]; cleanup: () => void } {
   const { from: fromY, to: toY } = shift;
   if (Math.abs(toY - fromY) < 0.5) return { animations: [], siblingGlides: [], cleanup: () => {} };
-  const opening = toY > fromY;
   const { pinned = null, pinnedBelow = false, scope = null, drawnInSight = false } = options;
   const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -FLOW_VIEW_MARGIN;
@@ -332,7 +330,7 @@ export function glideFlowAround(
   const lowest = drawnInSight ? Math.max(fromY, toY) : 0;
 
   const siblings: HTMLElement[] = [];
-  const surfaces: { element: HTMLElement; radius: string; borderRadius: string }[] = [];
+  const surfaces: { element: HTMLElement }[] = [];
 
   let current: HTMLElement | null = element;
   while (current && current !== scrollRoot && current !== element.ownerDocument.body) {
@@ -344,8 +342,7 @@ export function glideFlowAround(
       && current.hasAttribute("data-fold-surface")
       && (!pinnedBelow || (!pinned?.contains(current) && !current.contains(pinned)))
     ) {
-      const style = getComputedStyle(current);
-      surfaces.push({ element: current, radius: clipRadiusOf(style), borderRadius: style.borderRadius });
+      surfaces.push({ element: current });
     }
 
     if (!pinnedBelow) {
@@ -386,31 +383,11 @@ export function glideFlowAround(
     ...baseTiming,
     ...(options.surfaceId ? { id: options.surfaceId } : {}),
   };
-  for (const { element: surface, radius, borderRadius } of surfaces) {
-    if (typeof surface.animate !== "function") continue;
-    if (opening) {
-      const rect = surface.getBoundingClientRect();
-      const toRect: BoxRect = { left: rect.left, top: rect.top, width: rect.width, height: Math.max(1, rect.height + toY) };
-      const fromRect: BoxRect = { ...toRect, height: Math.max(1, rect.height + fromY) };
-      const frameAnim = clipFramedBox(surface, fromRect, toRect, {
-        fromRadius: borderRadius,
-        toRadius: borderRadius,
-        duration: options.duration,
-        easing: options.easing,
-        fill: options.fill,
-        id: options.surfaceId,
-        startTime: options.startTime,
-      });
-      if (frameAnim) {
-        animations.push(frameAnim);
-        surfaceCleanups.push(() => {
-          if (activeClipBoxes.get(surface)?.animation === frameAnim) stopClipBox(surface);
-        });
-      }
-    } else {
-      stopClipBox(surface);
-      animations.push(clipBottom(surface, -fromY, -toY, surfaceTiming, { radius }));
-    }
+  for (const { element: surface } of surfaces) {
+    const edge = glideSurfaceEdge(surface, fromY, toY, surfaceTiming);
+    if (!edge) continue;
+    animations.push(...edge.animations);
+    surfaceCleanups.push(edge.stop);
   }
 
   if (options.startTime !== undefined && options.startTime !== null) syncStartTimes(animations, options.startTime);
@@ -419,6 +396,89 @@ export function glideFlowAround(
   };
   return { animations, siblingGlides, cleanup };
 }
+
+/**
+ * Moves a fold surface's drawn bottom edge from `fromY` to `toY` (px against its laid-out bottom, never below it) on the
+ * compositor, so the edge keeps pace with the flow gliding by `transform` even while the main thread is busy; a
+ * `clip-path` edge runs on the main thread and lags behind the rows it encloses. The surface's ground (fill and border)
+ * is handed to a frame behind its content and drawn in two parts that only translate: the box revealed by a sliding
+ * clip down to the bottom corners, and a cap with the bottom corners that rides the edge. Content is not clipped; what
+ * the surface holds below the edge is the folding body, which clips itself, and the rows gliding up with the edge.
+ */
+function glideSurfaceEdge(
+  surface: HTMLElement,
+  fromY: number,
+  toY: number,
+  timing: KeyframeAnimationOptions,
+): { animations: Animation[]; stop: () => void } | null {
+  activeSurfaceEdges.get(surface)?.();
+  stopClipBox(surface);
+  if (typeof surface.animate !== "function") return null;
+  const computed = getComputedStyle(surface);
+  const border = Number.parseFloat(computed.borderTopWidth) || 0;
+  if (!hasVisibleSurface(computed) && border <= 0) return null;
+  const width = surface.offsetWidth;
+  const height = surface.offsetHeight;
+  const [, , br, bl] = parseRadii(computed.borderRadius);
+  const cap = Math.max(br, bl, border);
+  if (width <= 0 || height + Math.min(fromY, toY) < cap) return null;
+
+  // Read before the hand-over: the computed style is live and turns transparent with it.
+  const ground: Partial<CSSStyleDeclaration> = {
+    position: "absolute",
+    left: "0px",
+    width: `${width}px`,
+    boxSizing: "border-box",
+    background: computed.backgroundColor,
+    borderStyle: border > 0 ? computed.borderTopStyle : "none",
+    borderWidth: `${border}px`,
+    borderColor: computed.borderTopColor,
+  };
+  const radius = computed.borderRadius;
+  const restorePaint = handPaintToFrame(surface, computed.position === "static");
+  const doc = surface.ownerDocument;
+  const paint = (element: HTMLElement, styles: Partial<CSSStyleDeclaration>) => Object.assign(element.style, ground, styles);
+  const frame = doc.createElement("div");
+  frame.setAttribute("aria-hidden", "true");
+  frame.dataset.surfaceEdge = "";
+  Object.assign(frame.style, {
+    position: "absolute", left: `${-border}px`, top: `${-border}px`, width: `${width}px`, height: `${height}px`,
+    zIndex: "-1", pointerEvents: "none", contain: "layout style",
+  });
+  const reveal = doc.createElement("div");
+  Object.assign(reveal.style, {
+    position: "absolute", left: "0px", top: "0px", width: `${width}px`, height: `${height - cap}px`, overflow: "hidden",
+  });
+  const box = doc.createElement("div");
+  paint(box, { top: "0px", height: `${height}px`, borderRadius: radius });
+  const corners = doc.createElement("div");
+  paint(corners, {
+    top: `${height - cap}px`, height: `${cap}px`, borderTopWidth: "0px", borderRadius: `0px 0px ${br}px ${bl}px`,
+  });
+  reveal.append(box);
+  frame.append(reveal, corners);
+  surface.append(frame);
+
+  const glide = (element: HTMLElement, sign: number) => element.animate(
+    [fromY, toY].map(y => ({ transform: `translate3d(0px, ${sign * y}px, 0px)` })),
+    timing,
+  );
+  const animations = [glide(reveal, 1), glide(box, -1), glide(corners, 1)];
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (activeSurfaceEdges.get(surface) === stop) activeSurfaceEdges.delete(surface);
+    for (const animation of animations) animation.cancel();
+    frame.remove();
+    restorePaint();
+  };
+  activeSurfaceEdges.set(surface, stop);
+  const keepFill = timing.fill === "both" || timing.fill === "forwards";
+  void animations[0]!.finished.then(() => { if (!keepFill) stop(); }, stop);
+  return { animations, stop };
+}
+const activeSurfaceEdges = new WeakMap<HTMLElement, () => void>();
 
 /** `rect` cut out of `box`: a clip-path inset that shows only `rect` with its rounded corners (0 layout per frame). */
 const cutOut = (rect: BoxRect, box: BoxRect, radius: string) =>
@@ -636,6 +696,7 @@ export function clipFramedBox(
 ): Animation | null {
   if (!canAnimate(element) || reducedMotion()) return null;
   const live = visualClipShape(element);
+  activeSurfaceEdges.get(element)?.();
   const effectiveFrom: BoxRect = live?.rect ?? from;
   const fromRadii = live ? parseRadii(live.radius) : parseRadii(options.fromRadius);
   const toRadii = parseRadii(options.toRadius);

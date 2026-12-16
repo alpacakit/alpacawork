@@ -213,8 +213,8 @@ export function closingFoldSummary(scope: HTMLElement | null | undefined): { hei
  *   unless the scrollport's reading-position owner holds a pinned row below `body` (in which case siblings stay still
  *   and the owner compensates `scrollTop` symmetrically when height commits).
  * - Synchronized surface edges on ancestor surfaces explicitly marked with `data-fold-surface` via `glideFlowAround`
- *   (`clipFramedBox` when growing, `clipBottom` when shrinking) so card fills and rounded corners follow the fold
- *   without bleeding behind moving siblings or clipping hit-testing.
+ *   (`glideSurfaceEdge`, by `transform` both ways) so card fills and rounded corners keep pace with the gliding siblings
+ *   without clipping hit-testing.
  *
  * Returns the started `FoldSession`, or `null` if no animation ran (sub-pixel distance, reduced motion, or unsupported
  * environment such as unmocked jsdom).
