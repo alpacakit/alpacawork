@@ -33,14 +33,14 @@
     "days_many": "{{count}} días",
     "days_other": "{{count}} días",
     "drawFailed": "No se pudo crear la imagen",
-    "grass": "Calendario",
-    "hero": "Número principal",
-    "kicker": "Trabajo encargado a la IA",
+    "grass": "Cuadrícula de actividad",
+    "hero": "Métrica principal",
+    "kicker": "Resumen de tareas con IA",
     "light": "Claro",
     "make": "Compartir",
     "model": "Modelo más usado",
     "more": "Otras apps",
-    "numbers": "Números que se muestran (hasta {{limit}})",
+    "numbers": "Métricas mostradas (hasta {{limit}})",
     "passed": "Completadas sin correcciones",
     "postCancel": "Cancelar",
     "postClose": "Aceptar",
@@ -71,7 +71,7 @@
     "save": "Guardar",
     "saved": "Imagen guardada",
     "shareFailed": "No se pudo compartir",
-    "theme": "Color"
+    "theme": "Tema"
   },
   "cause": {
     "external": "Factor externo",
@@ -86,16 +86,16 @@
     "choice": "Respondidas con una opción",
     "firstRound": "Primera ronda",
     "firstRoundTip": "Tokens usados hasta la primera revisión de cada tarea y su respuesta",
-    "laterRound": "Rondas tras la primera revisión",
+    "laterRound": "Rondas de corrección",
     "laterRoundTip": "Tokens usados tras la primera revisión de cada tarea: el trabajo rehecho",
     "laterTime": "De {{total}}, las rondas tras la primera revisión llevaron {{time}} ({{share}})",
     "laterTip": "El trabajo rehecho y esperado tras la primera revisión de cada tarea",
-    "meant": "Como querías",
+    "meant": "Causas de corrección",
     "noFixes": "No hay arreglos clasificados en este período.",
     "none": "Nada que mostrar en este período.",
     "noQuestions": "Aceptadas sin preguntas ni arreglos",
-    "ofFixes_one": "De {{count}} arreglo que pediste, por tipo",
-    "ofFixes_other": "De los {{count}} arreglos que pediste, por tipo",
+    "ofFixes_one": "Desglose de {{count}} corrección solicitada",
+    "ofFixes_other": "Desglose de {{count}} correcciones solicitadas",
     "ofItems_one": "De {{count}} elemento respondido",
     "ofItems_other": "De {{count}} elementos respondidos",
     "ofQuestions_one": "De {{count}} pregunta para ti",
@@ -208,7 +208,7 @@
     "analysis": "Análisis",
     "empty": "Aún no hay registros. Cuando pidas una tarea, aquí aparecerán desde ese día las tareas terminadas y el uso de la IA.",
     "label": "Pantalla",
-    "use": "Usar"
+    "use": "Tareas"
   },
   "history": {
     "accepted": "Aceptada",
@@ -269,7 +269,7 @@
   "part": {
     "child-working": "Solo subtareas trabajando",
     "held": "En pausa",
-    "idle": "Nada en marcha",
+    "idle": "Inactivo",
     "member-working": "Solo miembros trabajando",
     "owner-working": "Responsable trabajando",
     "queued": "Esperando para empezar",
@@ -302,7 +302,7 @@
   "rule": {
     "failed-run": "Ejecución fallida",
     "fan-out": "Uno por uno donde bastaba una lectura",
-    "idle": "Nada en marcha",
+    "idle": "Inactivo",
     "large-output": "Resultado de herramienta extenso",
     "limit-hit": "Detenido en el límite de tiempo",
     "long-step": "Paso largo",
@@ -351,19 +351,19 @@
     "grassTip_one": "{{day}}  {{count}} tarea terminada",
     "grassTip_many": "{{day}}  {{count}} tareas terminadas",
     "grassTip_other": "{{day}}  {{count}} tareas terminadas",
-    "howCounted": "Cómo se cuenta",
+    "howCounted": "Criterios de conteo",
     "noAgent": "Sin IA asignada",
     "passed": "Sin correcciones",
     "reworked": "Necesitaron correcciones",
     "stopped": "Detenidas"
   },
   "time": {
-    "ai": "IA trabajando",
+    "ai": "IA activa",
     "answer": "Esperando tu respuesta",
-    "other": "IA detenida",
+    "other": "IA inactiva",
     "review": "Esperando tu revisión",
     "total": "Tiempo total",
-    "you": "Tu turno"
+    "you": "Espera del usuario"
   },
   "unit": {
     "conversations_one": "conversación",
@@ -459,7 +459,7 @@
     "under1Day": "Menos de 1 día"
   },
   "waitingForUser": {
-    "title": "Tareas que te esperan"
+    "title": "Tareas pendientes de acción"
   },
   "waits": {
     "away": "Ausente",
@@ -468,7 +468,7 @@
     "otherTasksTip": "Esperas mientras respondías o dabas instrucciones a otras tareas",
     "thisTask": "Presente, sin otra tarea",
     "thisTaskTip": "Esperas mientras estabas aquí sin ocuparte de otra cosa",
-    "title": "Tu turno, según dónde estabas"
+    "title": "Desglose del tiempo de espera"
   },
   "window": {
     "accepted_one": "{{count}} aceptada",

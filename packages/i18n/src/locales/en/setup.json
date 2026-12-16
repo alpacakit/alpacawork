@@ -8,7 +8,7 @@
       "check": "Couldn't check the agents on this PC.",
       "save": "Couldn't save the agent settings."
     },
-    "first": "First AI to use",
+    "first": "Default AI",
     "firstHint": "This AI is used both when you talk in the input box and when tasks are worked on. You can change it later in the settings.",
     "found": "Installed. Works with a sign-in or an API key",
     "how": "Run this command in a terminal and follow the prompts to sign in.",
@@ -48,7 +48,7 @@
     }
   },
   "display": {
-    "lead": "Choose the language and colors for the alpacawork screen.",
+    "lead": "Choose the display language and theme for alpacawork.",
     "title": "Language and theme"
   },
   "done": {
@@ -59,7 +59,7 @@
     "later": "You can also install it later in {{settings}} → {{apps}}.",
     "menuBody": "Install it with <ui>File</ui> → <ui>Add to Dock</ui> in the menu (macOS Sonoma or later), and you can open it again from its icon in the Dock.",
     "start": "Start",
-    "title": "Setup is done"
+    "title": "Setup complete"
   },
   "language": "Display language",
   "next": "Next",

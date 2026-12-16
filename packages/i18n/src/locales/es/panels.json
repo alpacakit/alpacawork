@@ -27,7 +27,7 @@
       "showMore_many": "Mostrar {{count}} más",
       "showMore_other": "Mostrar {{count}} más",
       "showRow": "Ir a la fila",
-      "title": "IA de las tareas",
+      "title": "IA de ejecución de tareas",
       "up": "Subir {{role}}",
       "valueFor": "{{role}}: {{row}}"
     },
@@ -55,8 +55,8 @@
       "windowOf": "Ventana de contexto de {{model}} (tokens)"
     },
     "coordinatorStack": {
-      "lead": "Recibe lo que envías desde el cuadro de texto, lo convierte en tareas y se las pasa a la IA de las tareas.",
-      "title": "IA con la que hablas en el cuadro de texto (coordinador)"
+      "lead": "Convierte las solicitudes del cuadro de entrada en tareas y las asigna a la IA de ejecución de tareas.",
+      "title": "IA coordinadora"
     },
     "defaultsChanged": "Se actualizaron las opciones de inicio predeterminadas de este adaptador",
     "disabled": "Desactivado",
@@ -441,13 +441,13 @@
     "personal": {
       "aiLanguage": "Idioma de las conversaciones con la IA",
       "builtinNoticeSeen": "Aviso de automatización integrada descartado",
-      "awayAfter": "Ausente tras inactividad",
+      "awayAfter": "Tiempo de inactividad para ausente",
       "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
       "guide": "Tutorial",
       "guideHelp": "Vuelve a mostrar el tutorial de primer uso desde el principio.",
       "guideShow": "Mostrar de nuevo",
-      "howItWorks": "Botón Cómo funciona",
-      "howItWorksHelp": "Muestra arriba un botón que explica quién hace qué. Solo se aplica a este navegador.",
+      "howItWorks": "Botón de roles",
+      "howItWorksHelp": "Muestra arriba un botón que explica los roles de los agentes. Solo se aplica a este navegador.",
       "issue": {
         "conflict": "Cambió en otra vista. Comprueba el valor más reciente.",
         "error": "No se pudo guardar. Vuelve a intentarlo.",
@@ -472,9 +472,9 @@
         "zh-CN": "简体中文"
       },
       "previousShown": "Se muestra la configuración anterior.",
-      "pushDevices": "Dispositivos que reciben",
+      "pushDevices": "Dispositivos de notificación",
       "pushDone": "Cuando una tarea se completa",
-      "pushEvents": "Cuándo se avisa",
+      "pushEvents": "Condiciones de notificación",
       "pushFollowup": "Cuando llega una respuesta que requiere tu atención",
       "pushHost": "Cuando este equipo tiene mucha carga",
       "pushQuestion": "Cuando una tarea te hace una pregunta",
@@ -483,11 +483,11 @@
       "pushStopped": "Cuando una tarea se detiene",
       "pushTiming": "No molestar",
       "quiet": "Horas de silencio diarias",
-      "quietFrom": "Pausar a las",
+      "quietFrom": "Hora de inicio",
       "quietHelp": "Cuando terminan, todo lo que siga pendiente se envía en una sola notificación.",
       "quietResumedUntil": "Horas de silencio reanudadas hasta",
       "quietSeparator": "–",
-      "quietTo": "Reanudar a las",
+      "quietTo": "Hora de fin",
       "reloadFailed": "No se pudo recargar la configuración.",
       "retry": "Recargar",
       "saving": "Guardando…",
@@ -535,8 +535,8 @@
         "context_compaction_percent": "Umbral de compactación de conversaciones (%)",
         "context_compaction_tokens": "Umbral de compactación de conversaciones (tokens)",
         "coordinator_attachment_days": "Conservación de archivos del coordinador (días)",
-        "coordinator_command_seconds": "Límite de los comandos de la IA con la que hablas en el cuadro de texto (segundos)",
-        "coordinator_run_minutes": "Límite de ejecución de la IA con la que hablas en el cuadro de texto (minutos)",
+        "coordinator_command_seconds": "Límite de comando de la IA coordinadora (segundos)",
+        "coordinator_run_minutes": "Límite de ejecución de la IA coordinadora (minutos)",
         "depth": "Profundidad máxima de solicitudes",
         "parallel": "Máximo de ejecuciones simultáneas",
         "run_minutes": "Límite de tiempo por ejecución (minutos)"
@@ -672,8 +672,8 @@
       "shape_top": "Máximo de tareas directamente bajo un proyecto",
       "shape_turns": "Máximo de veces que una IA trabajó en una tarea",
       "times": "Tiempo que tardó la pantalla en mostrarse (rango aproximado)",
-      "times_open": "De abrir la pantalla a ver su lista (típico, más lento)",
-      "times_task": "De abrir una tarea a ver su contenido (típico, más lento)",
+      "times_open": "De abrir la pantalla a mostrar la lista (mediana, máximo)",
+      "times_task": "De abrir una tarea a mostrar su contenido (mediana, máximo)",
       "version": "Versión de alpacawork"
     },
     "fieldsNote": "Qué significa cada campo:",

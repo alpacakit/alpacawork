@@ -32,7 +32,7 @@ test("nothing to start: no mark, the card says this is the latest with nothing t
   const { container } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")).toBeNull();
   expect(container.querySelector("[data-update-action]")).toBeNull();
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("最新の版です");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain("最新バージョンです");
   expect(container.querySelector("[data-version-line]")?.textContent).toBe(`alpacawork ${APP_VERSION}`);
 });
 
@@ -163,7 +163,7 @@ test("failed: the ! mark, the next step for its kind of fault, that the current 
   state.status = { kind: "failed", candidateId: "c1", version: "0.10.0", category: "other" };
   const { container, rerender } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("failed");
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("アップデートできませんでした");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain("アップデートに失敗しました");
   expect(container.querySelector("[data-update-state]")?.textContent).toContain("今の版のまま使えます");
   fireEvent.click(screen.getByRole("button", { name: "再試行" }));
   expect(retryUpdate).toHaveBeenCalledWith(state.status);

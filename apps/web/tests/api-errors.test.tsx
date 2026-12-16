@@ -72,9 +72,9 @@ test("the Japanese error words are preserved exactly and never selected from dia
   for (const [code, text] of [
     ["voice_too_large", "音声は16 MiBまでです"], ["voice_empty", "録音した音声がありません"],
     ["voice_recognition_failed", "ローカル音声認識に失敗しました (503)"],
-    ["urgent_to_user", "依頼元が利用者のときは緊急にできない。問いで聞く"],
+    ["urgent_to_user", "依頼元が利用者の場合は緊急報告にできません。質問として送信してください。"],
     ["question_expired", "問いはタスクの中止で失効しています"], ["question_closed", "問いはすでに閉じています"],
-    ["question_stopped", "中止したタスクからは問えない"],
+    ["question_stopped", "中止したタスクからは質問できません。"],
   ]) expect(errorText(new ApiError(diagnostic, code, "fix", { status: 503 }))).toBe(text);
   expect(describeProblem(new ApiError(diagnostic, "voice_recognition_failed", "check", { status: 502 })))
     .toEqual({ title: "ローカル音声認識に失敗しました (502)", detail: "", refusal: false });

@@ -36,10 +36,10 @@ const subscription = (endpoint = FCM) => ({ endpoint, expirationTime: null, keys
 const noticeCases = [
   { reason: 'review', ja: '要確認', en: 'Please review', shortJa: '確認待ち', shortEn: 'Review' },
   { reason: 'question', ja: '要回答', en: 'Please answer', shortJa: '回答待ち', shortEn: 'Question' },
-  { reason: 'limit', ja: '上限で止まりました。続けるか決めてください', en: 'Stopped at the limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
-  { reason: 'unconfirmed', ja: '届いたか分かりません。確かめてください', en: 'A request may not have arrived. Please check', shortJa: '届いたか不明', shortEn: 'Unconfirmed' },
+  { reason: 'limit', ja: '上限に達したため停止しました。続行するか選択してください', en: 'Stopped at the limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
+  { reason: 'unconfirmed', ja: '送信の到達を確認できません。状態を確認してください', en: 'A request may not have arrived. Please check', shortJa: '受領不明', shortEn: 'Unconfirmed' },
   { reason: 'blocked', ja: '起動できませんでした。理由を確認してください', en: 'Could not start the agent. Check why', shortJa: '起動失敗', shortEn: 'Launch failed' },
-  { reason: 'failed', ja: 'エラーで止まりました。続けるか止めるか決めてください', en: 'Stopped by an error. Decide whether to continue or stop', shortJa: 'エラー', shortEn: 'Error' },
+  { reason: 'failed', ja: 'エラーで停止しました。続行するか中止するかを選択してください', en: 'Stopped by an error. Decide whether to continue or stop', shortJa: 'エラー', shortEn: 'Error' },
   { reason: 'done', ja: '完了', en: 'Completed', shortJa: '完了', shortEn: 'Completed' },
   { reason: 'stopped', ja: '中止', en: 'Stopped', shortJa: '中止', shortEn: 'Stopped' },
 ] as const;
@@ -207,7 +207,7 @@ describe('serve', () => {
           await store.tick(now, { state: 'away', until: null }, null, language);
           const short = language === 'ja' ? example.shortJa : example.shortEn;
           assert.equal(delivered.length, 1);
-          assert.equal(delivered[0]!.title, language === 'ja' ? '2件の知らせ' : '2 updates');
+          assert.equal(delivered[0]!.title, language === 'ja' ? '2件の通知' : '2 updates');
           assert.equal(delivered[0]!.body, `${short} T2 Task T2\n${short} T3 Task T3`);
           assert.equal(delivered[0]!.url, '/');
           assert.match(delivered[0]!.tag, /^pending:[a-f0-9]{16}$/);
@@ -436,7 +436,7 @@ describe('serve', () => {
     await store.tick(fresh + 30_000, { state: 'away', until: null }, null, 'ja');
     assert.equal(delivered.length, 1);
     assert.equal(delivered[0]!.ttl, 86_370);
-    assert.equal(delivered[0]!.title, '2件の知らせ');
+    assert.equal(delivered[0]!.title, '2件の通知');
     assert.equal(delivered[0]!.body, '確認待ち T2 Task T2\n確認待ち T3 Task T3');
     await store.close();
   });

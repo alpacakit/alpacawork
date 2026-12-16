@@ -50,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "O destino do anexo foi atualizado.",
-      "automatic_limit": "As trocas automáticas atingiram o limite. Elas são retomadas com uma instrução de uma pessoa ou do $t(ui:role.coordinator).",
+      "automatic_limit": "As execuções automáticas atingiram o limite. Uma instrução de uma pessoa ou do $t(ui:role.coordinator) as retoma.",
       "conflict": "Outra alteração entra em conflito com esta.",
       "finished_branch": "Uma tarefa encerrada não pode ter tarefas não encerradas abaixo dela.",
       "forbidden": "Você não tem permissão para esta operação.",

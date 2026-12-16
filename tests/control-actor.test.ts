@@ -566,7 +566,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   assert.equal((await fix('C', global.entry, 0)).status, 403);
   assert.equal((await fix('C', auto.entry, -1)).status, 200);
   assert.match((await h.f.get(h.C.id)).meta.log.at(-1)!.description ?? '',
-    /^[^\n]+: Holds → Holds everywhere\n[^\n]+: The working AI checks it itself → Another AI reviews it$/);
+    /^[^\n]+: Holds → Holds everywhere\n[^\n]+: Self-check by working AI → Review by another AI$/);
   // Long wording is cut to fit the record, and the check keeps the full wording it replaced.
   const long = (mark: string) => 'x'.repeat(700) + mark.repeat(200);
   for (const pass of [long('a'), long('b')]) assert.equal((await h.call('C', post('/api/commands/checklist/set', { project, check: auto.entry,

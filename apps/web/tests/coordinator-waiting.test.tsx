@@ -273,7 +273,7 @@ test('when all local rows are finished the folded line shows the latest outcome'
 test.each([
   ['it waits its turn', conversation([turn({ waiting: true })], true), 'Queued'],
   ['it is on its way', conversation([turn()]), 'Sending…'],
-  ['it is at work', conversation([turn({ status: 'running' })], true), 'Working on it…'],
+  ['it is at work', conversation([turn({ status: 'running' })], true), 'Working…'],
   ['it is sent now to the work under way', conversation([turn({ id: 'work', status: 'running' }), turn({ waiting: true, joinRequested: true })], true), 'Sending…'],
   ['it is handed to the work under way', conversation([turn({ id: 'work', status: 'running' }), turn({ status: 'sending', waiting: true })], true), 'Sending…'],
 ])('the folded line and the row say the same while %s', (_, value, words) => {

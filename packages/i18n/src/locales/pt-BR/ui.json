@@ -10,8 +10,8 @@
   "beta": "Beta",
   "coordinatorCard": {
     "ai": {
-      "label": "IA com quem você fala no campo de mensagem: {{ai}}.",
-      "none": "Não há IA para falar no campo de mensagem, então nada pode ser enviado.",
+      "label": "IA coordenadora: {{ai}}.",
+      "none": "Nenhuma IA coordenadora configurada; não é possível enviar.",
       "settings": "Abrir as configurações de IA",
       "setUp": "Configurar IA"
     },
@@ -44,7 +44,7 @@
       "waiting": "Aparece depois da próxima resposta"
     },
     "conversationChanged": "A conversa mudou",
-    "coordinatorAiChanged": "Não foi enviado: a IA com quem você fala no campo de mensagem mudou. Confira as skills e envie de novo.",
+    "coordinatorAiChanged": "Não enviado: a IA coordenadora mudou. Confira as skills e envie novamente.",
     "copyAnswer": "Copiar resposta",
     "deliveryRefused": "O agente não pôde receber a mensagem. Ela continua na fila.",
     "done": "Concluir",
@@ -113,7 +113,7 @@
     "newAnswer": "Nova resposta",
     "notCarriedOut": "Não executada",
     "notReached": "a verificação não conseguiu acessar o servidor",
-    "open": "Falar com o coordenador",
+    "open": "Abrir coordenador",
     "openExchange": "Expandir a troca ({{time}})",
     "popOut": "Abrir em outra janela",
     "popOutFailed": "Não foi possível abrir outra janela",
@@ -204,7 +204,7 @@
     "takeBack": "Voltar ao campo",
     "takeBackHint": "Esvazie o campo de mensagem para trazê-la de volta",
     "takeBackParked": "Voltar ao campo · {{task}}",
-    "thinking": "Trabalhando nisso…",
+    "thinking": "Processando…",
     "title": "Coordenador",
     "toLatest": "Ir para o mais recente",
     "unconfirmed": "Não foi possível confirmar se chegou.",
@@ -421,9 +421,9 @@
       "children": "A execução atingiu o limite de solicitações. Revise o trabalho e envie outra instrução se precisar",
       "depth": "Limite de profundidade de solicitações atingido. Revise o resultado e envie uma nova instrução se precisar",
       "failed": "A execução do agente parou com um erro ou terminou sem relatório. Escolha entre continuar ou parar",
-      "limit_one": "As trocas automáticas pararam no limite ({{count}} aguardando)",
+      "limit_one": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "limit_many": "As trocas automáticas pararam no limite ({{count}} aguardando)",
-      "limit_other": "As trocas automáticas pararam no limite ({{count}} aguardando)",
+      "limit_other": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "noProfile": "Não há perfil de inicialização para este agente. Verifique as configurações e envie uma instrução",
       "notResumable": "Não é possível continuar a conversa anterior do agente. Envie uma instrução para começar uma nova conversa",
       "refused": "A solicitação de continuação foi recusada. Verifique o motivo e envie uma nova instrução",
@@ -498,13 +498,13 @@
   "inbox": {
     "railLabel": "Projetos e configurações",
     "railPin": {
-      "pin": "Manter ao lado da lista",
+      "pin": "Fixar barra lateral",
       "unpin": "Desafixar"
     },
     "allProjects": "Todos os projetos",
     "notifySection": "Notificações",
     "notifySettings": "Configurações de notificação…",
-    "howItWorks": "Como funciona",
+    "howItWorks": "Visão geral dos papéis",
     "projectSettings": "Configurações do projeto…",
     "allSettings": "Todas as configurações…",
     "view": {
@@ -535,7 +535,7 @@
       "context": "Contexto"
     },
     "rightPin": {
-      "pin": "Manter aberto",
+      "pin": "Fixar painel",
       "unpin": "Desafixar"
     },
     "emptyHint": "Abra uma tarefa na lista à esquerda. Use o campo no canto inferior esquerdo para falar com o coordenador.",
@@ -549,7 +549,7 @@
         "checklist": "Verificações",
         "artifacts": "Entregas",
         "automations": "Automações",
-        "stats": "Números",
+        "stats": "Estatísticas",
         "context": "Contexto"
       },
       "more": "mais {{n}}",

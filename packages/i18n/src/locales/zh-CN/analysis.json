@@ -27,14 +27,14 @@
     "dark": "深色",
     "days_other": "{{count}} 天",
     "drawFailed": "无法生成图片",
-    "grass": "日历",
-    "hero": "主数字",
-    "kicker": "交给 AI 的工作",
+    "grass": "活动网格",
+    "hero": "主要指标",
+    "kicker": "AI 任务统计",
     "light": "浅色",
     "make": "分享",
     "model": "最常用的模型",
     "more": "其他​应用",
-    "numbers": "显示的数字（最多 {{limit}} 个）",
+    "numbers": "显示的指标（最多 {{limit}} 项）",
     "passed": "无需返工即完成",
     "postCancel": "取消",
     "postClose": "知道了",
@@ -59,7 +59,7 @@
     "save": "保存",
     "saved": "已保存图片",
     "shareFailed": "无法分享",
-    "theme": "颜色"
+    "theme": "主题"
   },
   "cause": {
     "external": "外部因素",
@@ -78,12 +78,12 @@
     "laterRoundTip": "各任务首次验收之后使用的令牌（返工部分）",
     "laterTime": "{{total}} 中，首次验收后的修改轮次占 {{time}}（{{share}}）",
     "laterTip": "各任务首次验收之后返工和等待的部分",
-    "meant": "是否符合预期",
+    "meant": "修改原因",
     "noFixes": "此期间没有已分类的修改。",
     "none": "此期间没有可显示的内容。",
     "noQuestions": "无提问即直接采用",
-    "ofFixes_one": "你要求的 {{count}} 项修改中（按类别）",
-    "ofFixes_other": "你要求的 {{count}} 项修改中（按类别）",
+    "ofFixes_one": "{{count}} 项修改请求的分类统计",
+    "ofFixes_other": "{{count}} 项修改请求的分类统计",
     "ofItems_one": "已回答的 {{count}} 项中",
     "ofItems_other": "已回答的 {{count}} 项中",
     "ofQuestions_one": "给你的 {{count}} 个提问中",
@@ -192,7 +192,7 @@
     "analysis": "分析",
     "empty": "还没有记录。委托任务后，从当天起，完成的任务和 AI 使用量会显示在这里。",
     "label": "界面",
-    "use": "使用"
+    "use": "任务"
   },
   "history": {
     "accepted": "已验收",
@@ -247,7 +247,7 @@
   "part": {
     "child-working": "仅子任务工作中",
     "held": "搁置",
-    "idle": "无任何进展",
+    "idle": "空闲",
     "member-working": "仅成员工作中",
     "owner-working": "负责人工作中",
     "queued": "排队等待",
@@ -276,7 +276,7 @@
   "rule": {
     "failed-run": "失败的运行",
     "fan-out": "本可一次完成却逐个执行",
-    "idle": "无任何进展",
+    "idle": "空闲",
     "large-output": "较大的工具输出",
     "limit-hit": "达到时间上限被中止",
     "long-step": "耗时的步骤",
@@ -323,19 +323,19 @@
     "grassFew": "少",
     "grassMany": "多",
     "grassTip_other": "{{day}}　结束的任务 {{count}} 个",
-    "howCounted": "统计方式",
+    "howCounted": "统计规则",
     "noAgent": "未交给 AI",
     "passed": "无需返工",
     "reworked": "有返工",
     "stopped": "中止"
   },
   "time": {
-    "ai": "AI 运行",
+    "ai": "AI 运行中",
     "answer": "等待回答",
-    "other": "AI 停止",
+    "other": "AI 空闲",
     "review": "等待确认",
     "total": "耗时合计",
-    "you": "轮到你"
+    "you": "等待用户处理"
   },
   "unit": {
     "conversations_other": "个",
@@ -416,7 +416,7 @@
     "under1Day": "不到 1 天"
   },
   "waitingForUser": {
-    "title": "等待你处理的任务"
+    "title": "待处理任务"
   },
   "waits": {
     "away": "不在",
@@ -425,7 +425,7 @@
     "otherTasksTip": "你在回答或指示其他任务期间的等待",
     "thisTask": "在场（无其他操作）",
     "thisTaskTip": "你在场且没有做其他操作期间的等待",
-    "title": "轮到你的时间（按你当时所在）"
+    "title": "等待时间明细"
   },
   "window": {
     "accepted_other": "已验收 {{count}} 个",

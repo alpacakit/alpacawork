@@ -8,7 +8,7 @@
       "check": "No se pudieron comprobar los agentes de este PC.",
       "save": "No se pudo guardar la configuración de los agentes."
     },
-    "first": "IA inicial",
+    "first": "IA predeterminada",
     "firstHint": "Esta IA se usa tanto cuando hablas en el cuadro de texto como cuando se trabaja en las tareas. Puedes cambiarla más tarde en la configuración.",
     "found": "Instalado. Funciona con sesión o clave de API",
     "how": "Ejecuta este comando en una terminal y sigue las indicaciones para iniciar sesión.",
@@ -48,7 +48,7 @@
     }
   },
   "display": {
-    "lead": "Elige el idioma y los colores de la pantalla de alpacawork.",
+    "lead": "Elige el idioma y el tema de alpacawork.",
     "title": "Idioma y tema"
   },
   "done": {
@@ -59,7 +59,7 @@
     "later": "También puedes instalarla más tarde en {{settings}} → {{apps}}.",
     "menuBody": "Instálala con <ui>Archivo</ui> → <ui>Añadir al Dock</ui> en el menú (macOS Sonoma o posterior) y podrás volver a abrirla desde su icono en el Dock.",
     "start": "Empezar",
-    "title": "La configuración ha terminado"
+    "title": "Configuración completada"
   },
   "language": "Idioma de la interfaz",
   "next": "Siguiente",

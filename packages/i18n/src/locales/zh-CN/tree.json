@@ -19,7 +19,7 @@
     "end": "结束",
     "example": "这是体验 alpacawork 完整流程的演示。\n请制作一个用两种字体显示 \"Hello\" 的 HTML，然后问我哪一种更好。",
     "moreExample": "请再做一个版本，方便我比较。",
-    "next": "知道了",
+    "next": "下一步",
     "openNotifications": "打开通知设置",
     "openSteps": "打开步骤",
     "over": "教程到此结束。可在{{settings}} → {{tab}}的“{{guide}}”中再次显示。",

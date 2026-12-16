@@ -10,8 +10,8 @@
   "beta": "测试版",
   "coordinatorCard": {
     "ai": {
-      "label": "在输入框对话的 AI：{{ai}}。",
-      "none": "没有可在输入框对话的 AI，无法发送。",
+      "label": "协调员 AI：{{ai}}。",
+      "none": "未设置协调员 AI，无法发送。",
       "settings": "打开 AI 设置",
       "setUp": "设置 AI"
     },
@@ -44,7 +44,7 @@
       "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
-    "coordinatorAiChanged": "未发送：在输入框对话的 AI 已变更。请确认技能后再次发送。",
+    "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
     "done": "完成",
@@ -101,7 +101,7 @@
     "newAnswer": "新回答",
     "notCarriedOut": "未执行",
     "notReached": "检查时无法连接服务器",
-    "open": "与协调员对话",
+    "open": "打开协调员",
     "openExchange": "展开 {{time}} 的这轮对话",
     "popOut": "在独立窗口中打开",
     "popOutFailed": "无法打开独立窗口",
@@ -188,7 +188,7 @@
     "takeBack": "放回输入框",
     "takeBackHint": "清空输入框后可放回",
     "takeBackParked": "放回输入框 · {{task}}",
-    "thinking": "正在处理…",
+    "thinking": "处理中…",
     "title": "协调员",
     "toLatest": "转到最新",
     "unconfirmed": "无法确认是否送达。",
@@ -397,7 +397,7 @@
       "children": "此次运行的委托数已达上限。请查看工作情况，必要时另行发送指示",
       "depth": "委托的层级已达上限。请查看结果，必要时发送新的指示",
       "failed": "智能体的运行因错误停止，或没有报告就结束了。请选择继续或停止",
-      "limit_other": "自动往来已达上限并停止（{{count}} 条等待中）",
+      "limit_other": "自动执行已达上限并停止（{{count}} 条等待中）",
       "noProfile": "此智能体没有启动配置。请检查设置后发送指示",
       "notResumable": "无法继续此智能体之前的对话。请发送指示以开始新对话",
       "refused": "后续的委托被拒绝。请确认原因后发送新的指示",
@@ -472,13 +472,13 @@
   "inbox": {
     "railLabel": "项目与设置",
     "railPin": {
-      "pin": "固定在列表旁",
+      "pin": "固定侧边栏",
       "unpin": "取消固定"
     },
     "allProjects": "所有项目",
     "notifySection": "通知",
     "notifySettings": "通知详细设置…",
-    "howItWorks": "了解机制",
+    "howItWorks": "角色说明",
     "projectSettings": "项目设置…",
     "allSettings": "全部设置…",
     "view": {
@@ -509,7 +509,7 @@
       "context": "上下文"
     },
     "rightPin": {
-      "pin": "保持展开",
+      "pin": "固定面板",
       "unpin": "取消固定"
     },
     "emptyHint": "从左侧列表打开任务。随时可通过左下角输入框与协调员对话。",
@@ -523,7 +523,7 @@
         "checklist": "检查",
         "artifacts": "成果物",
         "automations": "自动化",
-        "stats": "数据",
+        "stats": "统计",
         "context": "上下文"
       },
       "more": "另外 {{n}} 项",

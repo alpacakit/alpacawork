@@ -54,7 +54,7 @@ test("in a short window the share card's picture keeps its size when its code ar
     const [barWhileWaiting] = await scroll();
     const waiting = (await frame.boundingBox())!;
     releaseCardCode();
-    const picture = card.getByRole("img", { name: /^Work handed to AI/ });
+    const picture = card.getByRole("img", { name: /^AI task summary/ });
     await expect(picture).toBeVisible();
     await expect(card.getByRole("button", { name: "Post to X" })).toBeVisible();
     // The picture and its controls overflow the window, so the bar is really there once they have come.
@@ -91,7 +91,7 @@ test("a service's button says what became of the picture, then opens that servic
   await page.goto(`${runtime.origin}/?face=analysis`);
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const card = page.getByRole("dialog", { name: "Share" });
-  await expect(card.getByRole("img", { name: /^Work handed to AI/ })).toBeVisible();
+  await expect(card.getByRole("img", { name: /^AI task summary/ })).toBeVisible();
   const posted = async (opened: Promise<import("@playwright/test").Page>, start: string) => {
     const url = (await opened).url();
     expect(url.startsWith(start)).toBe(true);

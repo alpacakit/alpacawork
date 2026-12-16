@@ -79,7 +79,7 @@ for (const present of [false, true]) test(`a lost POST is checked with one GET; 
   mount(); fireEvent.click(document.querySelector('[data-ask-send]')!);
   await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator')).toHaveLength(1)); await finish();
   if (present) { expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false); expect(errors.mock.calls.some(([text]) => String(text).includes('分かりません'))).toBe(false); }
-  else { expect(screen.getByText('届いたか分かりません。')).toBeTruthy(); expect(screen.getByRole('button', { name: '再送信' })).toBeTruthy(); expect(screen.getByRole('button', { name: '取り消す' })).toBeTruthy(); }
+  else { expect(screen.getByText('到達を確認できません。')).toBeTruthy(); expect(screen.getByRole('button', { name: '再送信' })).toBeTruthy(); expect(screen.getByRole('button', { name: '取り消す' })).toBeTruthy(); }
   expect(fetch.mock.calls.filter(([url]) => url === '/api/coordinator/messages')).toHaveLength(1);
 });
 test('unknown cancellation restores words under a fresh ID, releases followers and says so', async () => {
@@ -102,14 +102,14 @@ test('cancellation 409 already sent settles admission, leaves input empty, and u
   fetcher(() => reply(conv()), () => reply(conv([turn(id)])), () => reply({ error: { code: 'conflict', retry: 'reread', message: 'already sent', reason: { kind: 'message_has_already_been_sent' } } }, 409));
   mount(); cancel(); await finish();
   expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false); expect(useDraftStore.getState().entries[key]!.values.doc).not.toContain('words');
-  await waitFor(() => expect(errors).toHaveBeenCalledWith('もう始まっていたので、取り消せませんでした。', expect.anything()));
+  await waitFor(() => expect(errors).toHaveBeenCalledWith('処理がすでに開始されているため取り消せませんでした。', expect.anything()));
 });
 test('lost cancellation persists last intent across reload, blocks followers, and recovers from a cancelled snapshot', async () => {
   const id = queued(); fetcher(() => reply(conv()), () => reply(conv()), () => Promise.reject(new TypeError('offline')));
-  const view = mount(); cancel(); await finish(); await screen.findByText('取り消せたか分かりません。');
+  const view = mount(); cancel(); await finish(); await screen.findByText('取り消し結果を確認できません。');
   expect(screen.queryByRole('button', { name: '再送信' })).toBeNull(); expect(holds(useDraftStore.getState().entries, root, cid)).toBe(true);
   view.unmount(); act(() => { useDraftStore.setState({ entries: readDrafts().entries }); }); mount();
-  expect(screen.getByText('取り消せたか分かりません。')).toBeTruthy();
+  expect(screen.getByText('取り消し結果を確認できません。')).toBeTruthy();
   act(() => { reconcileOutbox(conv([], [id]), root, null); });
   expect(holds(useDraftStore.getState().entries, root, cid)).toBe(false); expect(useDraftStore.getState().entries[key]!.values.requestId).not.toBe(id);
 });
@@ -222,7 +222,7 @@ for (const started of [false, true]) test(`queue cross cancellation failure uses
     ? reply({ error: { code: 'conflict', retry: 'reread', message: 'sent', reason: { kind: 'message_has_already_been_sent' } } }, 409)
     : Promise.reject(new TypeError('offline')));
   mount(false); fireEvent.click(document.querySelector('[data-coordinator-withdraw]')!);
-  await waitFor(() => expect(errors).toHaveBeenCalledWith(started ? 'もう始まっていたので、取り消せませんでした。' : '取り消せませんでした。', expect.anything()));
+  await waitFor(() => expect(errors).toHaveBeenCalledWith(started ? '処理がすでに開始されているため取り消せませんでした。' : '取り消せませんでした。', expect.anything()));
 });
 test('cancellation storage failure sends no HTTP and keeps the original request', async () => {
   const id = queued(), fetch = fetcher(() => reply(conv())); mount();
@@ -243,7 +243,7 @@ test('a server queued row retains an unanswered cancellation across reload and r
   let lost = true; const fetch = fetcher(() => { throw new Error('must not resend'); }, () => { if (lost) throw new TypeError('check lost'); return reply(conv([waiting])); }, () => lost ? Promise.reject(new TypeError('reply lost')) : reply(conv([], [id])));
   const view = mount(false); fireEvent.click(document.querySelector('[data-coordinator-withdraw]')!);
   await waitFor(() => expect(useDraftStore.getState().entries[outgoingKey(root, id)]?.values.last).toBe('withdraw')); await finish();
-  expect(holds(useDraftStore.getState().entries, root, cid)).toBe(true); expect(screen.getByText('取り消せたか分かりません。')).toBeTruthy();
+  expect(holds(useDraftStore.getState().entries, root, cid)).toBe(true); expect(screen.getByText('取り消し結果を確認できません。')).toBeTruthy();
   view.unmount(); act(() => { useDraftStore.setState(readDrafts()); }); mount(false);
   expect(screen.queryByRole('button', { name: '再送信' })).toBeNull();
   lost = false; fireEvent.click(document.querySelector('[data-coordinator-withdraw]')!); await finish();
@@ -279,7 +279,7 @@ test('a GET issued during withdrawal cannot resurrect its older queued turn afte
   expect(useDraftStore.getState().entries[key]!.values.requestId).not.toBe(id);
   await act(async () => { readDone(reply(conv([turn(id)]))); await refresh; });
   expect(useConversation.getState().conversation?.turns.some(turn => turn.id === id)).toBe(false);
-  expect(screen.queryByText('届いたか分かりません。')).toBeNull();
+  expect(screen.queryByText('到達を確認できません。')).toBeNull();
 });
 test('a cancelled answer draft returns to its untouched input, while releasing its reader binding', async () => {
   useToasts.setState({ toasts: [] });
@@ -327,9 +327,9 @@ test('replaces a send notice with its withdrawal notice and clears it after canc
   mount(); fireEvent.click(document.querySelector('[data-ask-send]')!);
   await waitFor(() => expect(useToasts.getState().toasts).toHaveLength(1)); await finish();
   const slot = useToasts.getState().toasts[0]!.id;
-  cancel(); await screen.findByText('取り消せたか分かりません。'); await finish();
+  cancel(); await screen.findByText('取り消し結果を確認できません。'); await finish();
   expect(useToasts.getState().toasts.map(toast => toast.id)).toEqual([slot]);
-  expect(useToasts.getState().toasts[0]!.text).toBe('取り消せたか分かりません。');
+  expect(useToasts.getState().toasts[0]!.text).toBe('取り消し結果を確認できません。');
   confirmed = true; cancel(); await finish();
   await waitFor(() => expect(useDraftStore.getState().entries[key]!.values.doc).toContain('words'));
   expect(useToasts.getState().toasts.map(toast => toast.text)).toEqual(['取り消しました。入力欄に戻しました。']);
@@ -371,7 +371,7 @@ test('an unknown reader withdrawal replaces Check with Cancel and the action ret
   accept(); failReaderSend(id, scope, new ApiError('reply lost', 'network_error', 'check'));
   const fetch = fetcher(() => reply(conv()), () => reply(conv()), () => Promise.reject(new TypeError('withdraw cut')));
   mount(false); cancel(); await finish();
-  await waitFor(() => expect(useToasts.getState().toasts.some(toast => toast.text === '取り消せたか分かりません。')).toBe(true));
+  await waitFor(() => expect(useToasts.getState().toasts.some(toast => toast.text === '取り消し結果を確認できません。')).toBe(true));
   expect(useToasts.getState().toasts).toHaveLength(1);
   const action = useToasts.getState().toasts[0]!.action!;
   expect(action.label).toBe('取り消す');

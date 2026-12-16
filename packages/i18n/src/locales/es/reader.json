@@ -378,7 +378,7 @@
     "copy": "Copiar",
     "empty": {
       "unassigned": {
-        "next": "Envía desde el cuadro de texto lo que quieres que se haga en esta tarea y empezará.",
+        "next": "Envía una solicitud desde el cuadro de entrada para iniciar esta tarea.",
         "title": "Aún no ha empezado"
       }
     },
@@ -495,12 +495,12 @@
     "writeAfterOther": "Escribe una instrucción después de Otra"
   },
   "taskActions": {
-    "continue": "Pedir más",
+    "continue": "Continuar",
     "continueHint": "Añade {{id}} al cuadro de texto. Escribe y envía instrucciones, y esta tarea continúa desde donde quedó"
   },
   "turns": {
     "after": {
-      "asked": "se pidió corregirlo",
+      "asked": "corrección solicitada",
       "label": "Después",
       "later": "en la solicitud siguiente a las {{at}}",
       "report": "informe corregido a las {{at}}",
@@ -514,7 +514,7 @@
       "none": "Solicitud"
     },
     "askedAgain": {
-      "none": "<b>Se pidió corregirlo</b>"
+      "none": "<b>Corrección solicitada</b>"
     },
     "askedFrom": "Origen",
     "because": {
@@ -540,9 +540,9 @@
       "follows": "Creada a partir de la comprobación global {{check}}",
       "heading": "Lista de comprobaciones",
       "how": {
-        "review": "La revisa otra IA",
-        "self": "La comprueba la propia IA que trabaja",
-        "test": "Ejecuta una prueba"
+        "review": "Revisión por otra IA",
+        "self": "Autoverificación de la IA asignada",
+        "test": "Ejecución de prueba"
       },
       "howHere": "En este proyecto: {{how}}",
       "howHereCommand": "En este proyecto se comprueba con este comando",
@@ -655,7 +655,7 @@
       "all": "Todo",
       "clear": "Mostrar todo",
       "jobs": "Solo solicitudes y resultados",
-      "label": "Qué mostrar"
+      "label": "Filtro de vista"
     },
     "flow": {
       "again": "Nueva solicitud",
@@ -742,11 +742,11 @@
       "jobs_other": " (en {{count}} solicitudes)"
     },
     "live": {
-      "asked": "Encargo",
-      "askedAgain": "Corrección pedida",
-      "exchanges": "Intercambios de este trabajo hasta ahora",
-      "flow": "Todo el trabajo desde la solicitud de las {{at}}",
-      "reported": "Informó a las {{at}}"
+      "asked": "Solicitud",
+      "askedAgain": "Solicitud de corrección",
+      "exchanges": "Historial de intercambios",
+      "flow": "Historial desde la solicitud de las {{at}}",
+      "reported": "Informado · {{at}}"
     },
     "moreSeats_one": "Mostrar {{count}} agente más",
     "moreSeats_many": "Mostrar {{count}} agentes más",
@@ -782,8 +782,8 @@
     "requestAnswer": "Respondió a la pregunta «{{title}}»",
     "requestAt": "Solicitud de las {{at}}",
     "responsible": {
-      "released": "Se liberó al responsable",
-      "replaced": "Cambió el responsable"
+      "released": "Responsable liberado",
+      "replaced": "Responsable cambiado"
     },
     "row": {
       "again": {
@@ -844,10 +844,10 @@
     },
     "skills": "Skills",
     "slip": {
-      "answer": "Respuesta pasada a {{task}}",
-      "ownAnswer": "Respuesta pasada al responsable",
-      "ownTo": "Solicitud pasada al responsable",
-      "to": "Solicitud pasada a {{task}}"
+      "answer": "Respuesta enviada a {{task}}",
+      "ownAnswer": "Respuesta enviada al responsable",
+      "ownTo": "Solicitud enviada al responsable",
+      "to": "Solicitud enviada a {{task}}"
     },
     "stats": {
       "cacheRead": "Lectura de caché",

@@ -8,7 +8,7 @@
       "check": "Não foi possível verificar os agentes neste PC.",
       "save": "Não foi possível salvar as configurações dos agentes."
     },
-    "first": "Primeira IA a usar",
+    "first": "IA padrão",
     "firstHint": "Esta IA é usada tanto nas conversas com você quanto no trabalho das tarefas. Você pode mudá-la depois nas configurações.",
     "found": "Instalado. Funciona com login feito ou chave de API",
     "how": "Execute este comando em um terminal e siga as instruções para fazer login.",
@@ -48,7 +48,7 @@
     }
   },
   "display": {
-    "lead": "Escolha o idioma e as cores da tela do alpacawork.",
+    "lead": "Escolha o idioma e o tema do alpacawork.",
     "title": "Idioma e tema"
   },
   "done": {

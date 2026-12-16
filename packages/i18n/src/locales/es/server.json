@@ -13,9 +13,9 @@
     },
     "globalLinked": "Comprobación global vinculada ({{entry}})",
     "how": {
-      "review": "La revisa otra IA",
-      "self": "La comprueba la propia IA que trabaja",
-      "test": "Ejecuta una prueba"
+      "review": "Revisión por otra IA",
+      "self": "Autoverificación de la IA asignada",
+      "test": "Ejecución de prueba"
     },
     "itemExcluded": "Elemento de la lista excluido ({{item}})"
   },

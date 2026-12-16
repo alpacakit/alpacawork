@@ -282,8 +282,8 @@ test("what the Coordinator asked for your words is a row above them that reads i
   expect(reply.querySelector("[data-row-slips]")!.className).toContain("pb-3");
   expect(reply.querySelector("[data-row-slips]")!.className).not.toContain("mb-");
   // One to the Task being read names its owner, as its rows do; one to another Task names that Task.
-  expect(slip("R1").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
-  expect(slip("R2").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to T2");
+  expect(slip("R1").querySelector("button[aria-expanded]")?.textContent).toBe("Request sent to owner");
+  expect(slip("R2").querySelector("button[aria-expanded]")?.textContent).toBe("Request sent to T2");
   // The slip stands with the reply closed, and opens under itself all that was asked; the reply stays as it was.
   const replyOpen = reply.querySelector(":scope > article > [data-record] button[aria-expanded]")?.getAttribute("aria-expanded");
   fireEvent.click(slip("R2").querySelector("button[aria-expanded]")!);
@@ -310,7 +310,7 @@ test("what the Coordinator passed on with no reply to tell it yet stands on the 
   // The reply's row stands before the reply is written: what was passed on is its slip, so nothing moves when it arrives.
   const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
   expect(document.querySelector('[data-report-key$=":R4"]')).toBeNull();
-  expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
+  expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request sent to owner");
 });
 
 test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {

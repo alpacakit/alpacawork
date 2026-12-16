@@ -13,9 +13,9 @@
     },
     "globalLinked": "Global check linked: {{entry}}",
     "how": {
-      "review": "Another AI reviews it",
-      "self": "The working AI checks it itself",
-      "test": "Runs a test"
+      "review": "Review by another AI",
+      "self": "Self-check by working AI",
+      "test": "Test run"
     },
     "itemExcluded": "Checklist item excluded: {{item}}"
   },

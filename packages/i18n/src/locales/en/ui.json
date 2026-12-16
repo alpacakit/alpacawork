@@ -10,8 +10,8 @@
   "beta": "Beta",
   "coordinatorCard": {
     "ai": {
-      "label": "AI for the input box: {{ai}}.",
-      "none": "No AI is set for the input box, so nothing can be sent.",
+      "label": "Coordinator AI: {{ai}}.",
+      "none": "No coordinator AI is set, so nothing can be sent.",
       "settings": "Open the AI settings",
       "setUp": "Set up AI"
     },
@@ -44,7 +44,7 @@
       "waiting": "Shows after the next reply"
     },
     "conversationChanged": "The conversation changed",
-    "coordinatorAiChanged": "Not sent: the AI for the input box has changed. Check the skills, then send again.",
+    "coordinatorAiChanged": "Not sent: the coordinator AI changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Done",
@@ -107,7 +107,7 @@
     "newAnswer": "New answer",
     "notCarriedOut": "Not carried out",
     "notReached": "the check could not reach the server",
-    "open": "Talk to the coordinator",
+    "open": "Open coordinator",
     "openExchange": "Expand the exchange at {{time}}",
     "popOut": "Open in a separate window",
     "popOutFailed": "Could not open a separate window",
@@ -196,7 +196,7 @@
     "takeBack": "Return to input",
     "takeBackHint": "Clear the input box to move it back",
     "takeBackParked": "Return to input · {{task}}",
-    "thinking": "Working on it…",
+    "thinking": "Working…",
     "title": "Coordinator",
     "toLatest": "Go to latest",
     "unconfirmed": "Couldn't confirm whether it arrived.",
@@ -409,8 +409,8 @@
       "children": "The run reached its request limit. Review the work and send a separate instruction if needed",
       "depth": "Request depth limit reached. Review the result and send a new instruction if needed",
       "failed": "The agent run stopped with an error or ended without a report. Choose to continue or stop",
-      "limit_one": "Automatic exchanges stopped at the limit ({{count}} waiting)",
-      "limit_other": "Automatic exchanges stopped at the limit ({{count}} waiting)",
+      "limit_one": "Automatic runs stopped at the limit ({{count}} waiting)",
+      "limit_other": "Automatic runs stopped at the limit ({{count}} waiting)",
       "noProfile": "There is no launch profile for this agent. Check the settings and send an instruction",
       "notResumable": "The agent's previous conversation can't be continued. Send an instruction to start a new conversation",
       "refused": "The continuation request was refused. Check why and send a new instruction",
@@ -485,13 +485,13 @@
   "inbox": {
     "railLabel": "Projects and settings",
     "railPin": {
-      "pin": "Keep beside the list",
+      "pin": "Pin sidebar",
       "unpin": "Unpin"
     },
     "allProjects": "All projects",
     "notifySection": "Notifications",
     "notifySettings": "Notification settings…",
-    "howItWorks": "How it works",
+    "howItWorks": "Roles overview",
     "projectSettings": "Project settings…",
     "allSettings": "All settings…",
     "view": {
@@ -522,7 +522,7 @@
       "context": "Context"
     },
     "rightPin": {
-      "pin": "Keep open",
+      "pin": "Pin panel",
       "unpin": "Unpin"
     },
     "emptyHint": "Open a task from the list on the left. Use the input at bottom-left to message the coordinator anytime.",
@@ -536,7 +536,7 @@
         "checklist": "Checks",
         "artifacts": "Deliverables",
         "automations": "Automations",
-        "stats": "Figures",
+        "stats": "Stats",
         "context": "Context"
       },
       "more": "{{n}} more",

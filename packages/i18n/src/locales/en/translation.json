@@ -50,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "The attachment's destination was updated.",
-      "automatic_limit": "Automatic exchanges have reached their limit. An instruction from a person or the $t(ui:role.coordinator) resumes them.",
+      "automatic_limit": "Automatic runs have reached their limit. An instruction from a person or the $t(ui:role.coordinator) resumes them.",
       "conflict": "Another change conflicts with this one.",
       "finished_branch": "A finished task cannot have unfinished tasks below it.",
       "forbidden": "You do not have permission for this operation.",

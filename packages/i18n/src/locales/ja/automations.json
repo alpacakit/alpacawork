@@ -176,7 +176,7 @@
   },
   "join": " · ",
   "limits": {
-    "cooldown": "{{span}}あける",
+    "cooldown": "{{span}} 間隔",
     "label": {
       "aiCallsPerDay": "AI 呼び出し",
       "cooldown": "実行間隔",
@@ -187,12 +187,12 @@
       "timezone": "タイムゾーン",
       "until": "有効期限"
     },
-    "noWaitForPrevious": "待たずに次へ進む",
+    "noWaitForPrevious": "完了を待たずに実行",
     "perDay_other": "1日{{count}}回まで",
     "tasksPerRun_other": "1回{{count}}件まで",
     "tasksPerRunZero": "作成しない（0件）",
     "until": "{{date}} まで",
-    "waitsForPrevious": "終わるまで待つ"
+    "waitsForPrevious": "完了まで待機"
   },
   "list": {
     "failed": "自動化を読み込めませんでした",
@@ -303,7 +303,7 @@
     "detailFailed": "この回の詳細を読み込めませんでした",
     "didFor": "実行内容",
     "didNothing": "なし",
-    "empty": "まだ動いていません",
+    "empty": "実行履歴はありません",
     "error": "エラー",
     "failed": "履歴を読み込めませんでした",
     "folded_other": "（{{count}}回）",
@@ -325,13 +325,13 @@
       "ai_unavailable": "担当の AI が使えない状態でした（設定 → AI）",
       "answered": "送信先が HTTP {{status}} を返しました",
       "automation_expired": "終了期限を過ぎていました",
-      "cancelled": "手で止めました",
+      "cancelled": "手動で停止しました",
       "conflict": "現在の状態ではこの操作を受け付けられませんでした",
       "cooldown": "前の回から十分な間隔が空いていませんでした",
       "daily_limit": "1日の回数上限に達しました",
       "definition_changed": "自動化の内容が変更されました",
       "destination_missing": "送信先が設定されていません。",
-      "error": "プログラムがエラーで止まりました",
+      "error": "プログラムがエラーで停止しました",
       "forbidden": "許可されていない操作でした",
       "internal_error": "内部エラーでタスクを作成できませんでした",
       "interrupted": "再起動などにより途中で中断されました",
@@ -356,7 +356,7 @@
       "run_cancelled": "無効になったか、内容が変更・停止されたため中止しました",
       "schedule_expired": "予定時刻を過ぎていました",
       "signal_expired": "待機中に7日が過ぎたため失効しました",
-      "skill_usage_unavailable": "使ったスキルを確認できませんでした（分析の集計が間に合いませんでした）",
+      "skill_usage_unavailable": "使用スキルを確認できませんでした（分析の集計が完了していません）",
       "start_wait_expired": "開始までの待ち時間が上限を超えました",
       "task_not_active": "対象プロジェクトがアーカイブされています（設定 → プロジェクト）",
       "temporary": "一時的なエラーで失敗しました",
@@ -390,7 +390,7 @@
     "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {
-    "custom": "決まった時刻（{{cron}}）",
+    "custom": "カスタム設定（{{cron}}）",
     "daily": "毎日 {{times}}",
     "everyHours_other": "{{count}}時間ごと（{{minute}}分）",
     "everyMinutes_other": "{{count}}分ごと",
@@ -461,10 +461,10 @@
       "member": "メンバーの AI の実行"
     },
     "runState": {
-      "running": "始まった",
+      "running": "開始した",
       "succeeded": "成功した",
       "failed": "失敗した",
-      "stopped": "止められた"
+      "stopped": "停止された"
     },
     "role": {
       "user": "あなた",
@@ -538,7 +538,7 @@
     "savedBy": "alpacawork が保存",
     "badge": "内蔵",
     "about": "alpacawork に内蔵されている自動化です。",
-    "notice": "内蔵の自動化「指示から使い回せる決まりを拾う」を追加しました。繰り返し出る決まりを数え、3 回に達したらプロジェクトの決まりとして提案します。",
+    "notice": "内蔵の自動化「指示から再利用可能なルールを抽出」を追加しました。繰り返し現れる指示をカウントし、3 回に達するとプロジェクト方針として提案します。",
     "dismiss": "閉じる",
     "changed": "コードを変更したため、alpacawork を更新してもこの自動化は上書きされません。初期状態に戻すには、版の一覧で alpacawork が保存した版を選んでください。",
     "installClaude": "Claude を設定してから有効にしてください。",
@@ -642,7 +642,7 @@
     "openDetails": "{{id}} の詳細を開く ↗",
     "summary": "概要",
     "noRun": "{{task}} ではまだ実行されていません。",
-    "stepEvent": "1. きっかけ（受信内容）",
+    "stepEvent": "1. イベント（受信内容）",
     "stepTrigger": "2. Trigger（条件の判定）",
     "stepRun": "3. Run（実行した内容）"
   }

@@ -361,7 +361,7 @@
     "copy": "Copy",
     "empty": {
       "unassigned": {
-        "next": "Send what you want done on this task from the input box, and it starts.",
+        "next": "Send a request from the input box to start this task.",
         "title": "Not started yet"
       }
     },
@@ -477,12 +477,12 @@
     "writeAfterOther": "Write an instruction after Other"
   },
   "taskActions": {
-    "continue": "Ask for more",
+    "continue": "Continue",
     "continueHint": "Add {{id}} to the input box. Write and send instructions, and this task continues from where it left off"
   },
   "turns": {
     "after": {
-      "asked": "asked to fix it",
+      "asked": "fix requested",
       "label": "Then",
       "later": "in the next request at {{at}}",
       "report": "reported again at {{at}}",
@@ -493,10 +493,10 @@
     "anew": "Started a new conversation",
     "answerNotReceived": "Not received yet",
     "asked": {
-      "none": "Asked"
+      "none": "Request"
     },
     "askedAgain": {
-      "none": "<b>Asked to fix it</b>"
+      "none": "<b>Fix requested</b>"
     },
     "askedFrom": "From",
     "because": {
@@ -522,9 +522,9 @@
       "follows": "Made from the global check {{check}}",
       "heading": "Checklist",
       "how": {
-        "review": "Another AI reviews it",
-        "self": "The working AI checks it itself",
-        "test": "Runs a test"
+        "review": "Review by another AI",
+        "self": "Self-check by working AI",
+        "test": "Test run"
       },
       "howHere": "In this project: {{how}}",
       "howHereCommand": "In this project, checked with this command",
@@ -621,7 +621,7 @@
       "leftSentBack": "Left sent back",
       "reported": "Reported",
       "sentBack": "Sent back again",
-      "working": "Being fixed"
+      "working": "Fixing"
     },
     "field": {
       "conditions": "the done conditions",
@@ -634,7 +634,7 @@
       "all": "Everything",
       "clear": "Show everything",
       "jobs": "Requests and results only",
-      "label": "What to show"
+      "label": "Display filter"
     },
     "flow": {
       "again": "Re-request",
@@ -707,11 +707,11 @@
       "jobs_other": " (across {{count}} requests)"
     },
     "live": {
-      "asked": "Asked",
-      "askedAgain": "Asked to fix",
-      "exchanges": "Exchanges in this work so far",
-      "flow": "All work since the request at {{at}}",
-      "reported": "Reported at {{at}}"
+      "asked": "Request",
+      "askedAgain": "Fix request",
+      "exchanges": "Exchange history",
+      "flow": "History since {{at}} request",
+      "reported": "Reported · {{at}}"
     },
     "moreSeats_one": "Show {{count}} more agent",
     "moreSeats_other": "Show {{count}} more agents",
@@ -745,14 +745,14 @@
     "requestAnswer": "Answered the question “{{title}}”",
     "requestAt": "Request at {{at}}",
     "responsible": {
-      "released": "The owner was released",
-      "replaced": "The owner was changed"
+      "released": "Owner released",
+      "replaced": "Owner changed"
     },
     "row": {
       "again": {
-        "between": "{{from}} <b>asked {{who}} to fix it</b>",
+        "between": "{{from}} <b>requested a fix from {{who}}</b>",
         "in": "<b>Fix requested</b> by {{who}}",
-        "out": "<b>Asked {{who}} to fix it</b>"
+        "out": "<b>Requested a fix from {{who}}</b>"
       },
       "answer": {
         "between": "{{from}} answered {{who}}",
@@ -807,10 +807,10 @@
     },
     "skills": "Skills",
     "slip": {
-      "answer": "Answer passed to {{task}}",
-      "ownAnswer": "Answer passed to the owner",
-      "ownTo": "Request passed to the owner",
-      "to": "Request passed to {{task}}"
+      "answer": "Answer sent to {{task}}",
+      "ownAnswer": "Answer sent to owner",
+      "ownTo": "Request sent to owner",
+      "to": "Request sent to {{task}}"
     },
     "stats": {
       "cacheRead": "Cache read",
@@ -862,10 +862,10 @@
     },
     "total": "{{tokens}} tokens in all",
     "trigger": {
-      "found": "Learned from the work",
-      "instruction": "Asked to",
-      "misjudged": "A failure or a wrong estimate",
-      "refine": "Wording only"
+      "found": "Learned from investigation",
+      "instruction": "Requested",
+      "misjudged": "Failure or misestimate",
+      "refine": "Wording refinement"
     },
     "triggerOf": "Why {{fields}} changed:",
     "unread": "Could not read the full text",

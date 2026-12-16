@@ -50,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "附件的发送目标已更新。",
-      "automatic_limit": "自动往来已达到上限。由人或$t(ui:role.coordinator)发出指示后即可恢复。",
+      "automatic_limit": "自动执行已达上限。由用户或 $t(ui:role.coordinator) 发出指示后即可恢复。",
       "conflict": "与其他更改冲突。",
       "finished_branch": "已结束的任务下面不能有未结束的任务。",
       "forbidden": "你没有执行此操作的权限。",

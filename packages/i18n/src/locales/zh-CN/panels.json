@@ -25,7 +25,7 @@
       "saveRefused": "未保存：“{{list}}”中有需要修正的地方。请修正标红的地方后再次保存。",
       "showMore_other": "显示另外 {{count}} 项",
       "showRow": "前往该行",
-      "title": "推进任务的 AI",
+      "title": "任务执行 AI",
       "up": "将“{{role}}”上移",
       "valueFor": "“{{role}}”的{{row}}"
     },
@@ -53,8 +53,8 @@
       "windowOf": "{{model}} 的上限（令牌）"
     },
     "coordinatorStack": {
-      "lead": "接收你从输入框发送的请求，整理成任务，交给推进任务的 AI。",
-      "title": "在输入框对话的 AI（协调员）"
+      "lead": "将来自输入框的请求整理为任务，并分配给任务执行 AI。",
+      "title": "协调员 AI"
     },
     "defaultsChanged": "此适配器的默认启动选项已更新",
     "disabled": "已停用",
@@ -425,13 +425,13 @@
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
       "builtinNoticeSeen": "已关闭内置自动化通知",
-      "awayAfter": "无操作时视为离开",
+      "awayAfter": "判定离开的无操作时间",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "教程",
       "guideHelp": "从头再次显示首次使用时的教程。",
       "guideShow": "再次显示",
-      "howItWorks": "工作方式按钮",
-      "howItWorksHelp": "在屏幕上方显示一个说明谁做什么的按钮。仅对此浏览器生效。",
+      "howItWorks": "角色说明按钮",
+      "howItWorksHelp": "在屏幕顶部显示说明智能体角色的按钮。仅对此浏览器生效。",
       "issue": {
         "conflict": "已在别处更改。请查看最新的值。",
         "error": "无法保存。请重试。",
@@ -456,9 +456,9 @@
         "zh-CN": "简体中文"
       },
       "previousShown": "当前显示的是之前的设置。",
-      "pushDevices": "接收设备",
+      "pushDevices": "通知接收设备",
       "pushDone": "任务完成时",
-      "pushEvents": "通知时机",
+      "pushEvents": "通知条件",
       "pushFollowup": "收到需要你处理的回复时",
       "pushHost": "主机高负载时",
       "pushQuestion": "任务向你提问时",
@@ -467,11 +467,11 @@
       "pushStopped": "任务被停止时",
       "pushTiming": "免打扰",
       "quiet": "每日免打扰时段",
-      "quietFrom": "暂停时间",
+      "quietFrom": "开始时间",
       "quietHelp": "时段结束后，仍在等待的通知会合并为一条发送。",
       "quietResumedUntil": "免打扰时段内恢复通知至",
       "quietSeparator": "–",
-      "quietTo": "恢复时间",
+      "quietTo": "结束时间",
       "reloadFailed": "无法重新加载设置。",
       "retry": "重新加载",
       "saving": "正在保存…",
@@ -519,8 +519,8 @@
         "context_compaction_percent": "对话压缩阈值（%）",
         "context_compaction_tokens": "对话压缩阈值（令牌数）",
         "coordinator_attachment_days": "协调员附件保留期限（天）",
-        "coordinator_command_seconds": "在输入框对话的 AI 的命令时限（秒）",
-        "coordinator_run_minutes": "在输入框对话的 AI 的运行时限（分钟）",
+        "coordinator_command_seconds": "协调员 AI 命令时限（秒）",
+        "coordinator_run_minutes": "协调员 AI 运行时限（分钟）",
         "depth": "最大委托层级",
         "parallel": "最大并发运行数",
         "run_minutes": "每次运行时限（分钟）"
@@ -656,8 +656,8 @@
       "shape_top": "一个项目下直接任务的最大数量",
       "shape_turns": "AI 在一个任务上工作的最多次数",
       "times": "界面显示所需时间（大致范围）",
-      "times_open": "从打开界面到显示列表（一般、最慢）",
-      "times_task": "从打开任务到显示内容（一般、最慢）",
+      "times_open": "从打开界面到显示列表（中位数、最慢）",
+      "times_task": "从打开任务到显示内容（中位数、最慢）",
       "version": "alpacawork 版本"
     },
     "fieldsNote": "各字段的含义：",

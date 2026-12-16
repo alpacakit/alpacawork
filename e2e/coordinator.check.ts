@@ -43,7 +43,7 @@ for (const phone of [true]) test.describe(phone ? 'phone' : 'pc', () => {
     expect(JSON.parse((await card.locator('[data-coordinator-turn]').last().locator('[data-ask-answer]').textContent())!).args).toEqual(['opus', 'low']);
     if (phone) await shown.tap(); else await shown.click();
     await page.locator('[data-coordinator-settings]').click();
-    const heading = page.getByRole('heading', { name: 'AI for the input box (coordinator)' });
+    const heading = page.getByRole('heading', { name: 'Coordinator AI' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
   });

@@ -163,7 +163,7 @@ test('a report shows its diffs as a summary; opened, a diff is read over the scr
   const frame = await viewer.locator('[data-viewer-body]').evaluate(element => (element as HTMLElement).offsetWidth);
   expect(frame).toBeGreaterThanOrEqual(880);
   expect(frame).toBeLessThan(1100);
-  const sides = viewer.getByRole('group', { name: '差分の並べ方' }).getByRole('button', { name: '左右' });
+  const sides = viewer.getByRole('group', { name: '差分のレイアウト' }).getByRole('button', { name: '左右' });
   await expect(sides).toHaveAttribute('aria-pressed', 'true');
   await expect(viewer.locator('[data-diff-prose="split"]').first()).toBeVisible();
   await viewer.getByRole('button', { name: '元の文' }).click();

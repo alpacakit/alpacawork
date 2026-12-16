@@ -24,20 +24,20 @@
     "automationsAttention_many": "{{count}} automações requerem atenção",
     "automationsAttention_other": "{{count}} automações requerem atenção",
     "label": "Tela",
-    "use": "Usar"
+    "use": "Tarefas"
   },
   "gathered": {
     "markAllRead": "Marcar tudo como lido"
   },
   "howItWorks": {
-    "button": "Como funciona",
+    "button": "Papéis",
     "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
-    "coordinator": "A IA com quem você conversa. Transforma o que você pede em tarefas e as passa a um responsável.",
+    "coordinator": "A IA com quem você interage no campo de entrada. Transforma solicitações em tarefas e as atribui a um responsável.",
     "hide": "Ocultar este botão",
     "hideHint": "Mostre de novo em {{settings}} → {{tab}}, em “{{name}}”.",
-    "member": "Uma IA de apoio que o responsável chama quando precisa. Devolve os resultados ao responsável.",
-    "owner": "Uma IA por tarefa. Faz o trabalho e envia perguntas e relatórios a você. Divide trabalhos grandes em subtarefas.",
-    "title": "Quem faz o quê"
+    "member": "Uma IA de apoio chamada pelo responsável quando necessário. Retorna os resultados ao responsável.",
+    "owner": "Uma IA atribuída por tarefa. Executa o trabalho, envia perguntas e relatórios e divide tarefas grandes em subtarefas.",
+    "title": "Papéis dos agentes"
   },
   "limits": {
     "barLabel": "Limites de uso da IA: {{agent}}, {{window}}: {{percent}} usado",
@@ -104,10 +104,10 @@
     "hostMinutes_other": "{{count}} min",
     "hostOpen": "Ver",
     "hostTight": "Este PC está com carga alta",
-    "migrationOpen": "Começar a usar",
+    "migrationOpen": "Iniciar uso normal",
     "migrationOpenCancel": "Cancelar",
     "migrationOpenConfirmBody": "As gravações, automações e Runs serão retomados e você não poderá mais voltar atrás com `npx alpacawork@0.2.0 migrate back`.",
-    "migrationOpenConfirmTitle": "Começar a usar este workspace?",
+    "migrationOpenConfirmTitle": "Iniciar o uso normal deste workspace?",
     "migrationVerifying": "Verificando a migração",
     "migrationVerifyingDetail": "Somente leitura durante a verificação. Confira suas tarefas e entregas antes de começar o uso normal. Se houver algum problema, execute `npx alpacawork@0.2.0 migrate back` no terminal para voltar atrás.",
     "previousBoth": "Usando as configurações e o estado anteriores.",
