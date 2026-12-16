@@ -42,7 +42,7 @@ import {
   childrenOf, deliveriesByWakeRequestOf, dependentsOf, dialogueTasksOf, fieldUsersOf, historyReferrersQueryOf,
   isMessageRowReverseIndex, joinedMessagesOf, messageDepKey, messageRowOf, messageTasksOf, placementWritesToOf, questionsByDestinationOf, returnsByCauseTaskOf,
   runReferrersOf, schemaUsersOf, sendersToOf, targetsFromAllOf,
-  type RecordQueryPort, type ReverseIndexName as IndexName,
+  type MessageRowSource, type RecordQueryPort, type ReverseIndexName as IndexName,
 } from './record-queries.js';
 export { requestIn } from './record-queries.js';
 import { historyNames } from './workspace-history-refs.js';
@@ -391,6 +391,9 @@ const sentParts = new Set<keyof TaskBundle>(['unclosedSent']);
 const coordinatorFacts = new WeakMap<RuntimeRunRecord, CoordinatorRunFact>();
 const screenMessages = new WeakMap<Readonly<Record<string, unknown>>, Readonly<{ at: string; text: string }>>();
 const emptyMessageSet = new RecordsMap<true>();
+type MessageQueryPort = RecordQueryPort & {
+  coordinatorRequest(id: string): Readonly<Record<string, unknown>> | undefined;
+};
 const closingReturnStatements = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
 const closingReturnForTaskStatements = new WeakMap<DatabaseSync, ReturnType<DatabaseSync['prepare']>>();
 function closingReturnStatement(db: DatabaseSync) {
@@ -1649,7 +1652,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   runtimeRun(id: RunId): RuntimeRunRecord | undefined { return this.runs.get(id)?.record; }
   /** Only coordinator Runs whose activity or failed stdout needs observation; no Task Runs are traversed. */
   coordinatorFileRuns(): Iterable<WatchedRun> { return this.coordinatorFileIndex.values(); }
-  private readonly queryPort: RecordQueryPort = {
+  private readonly queryPort: MessageQueryPort = {
     summary: id => this.summary(id),
     bundle: id => this.bundle(id),
     recordParts: (id, selection) => this.recordParts(id, selection),
@@ -1662,7 +1665,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     runByRequest: request => this.runByRequest(request),
     runOwner: run => this.runOwner(run),
     frozenHistoryNames: id => this.frozen.get(id)?.historyNames,
+    coordinatorRequest: id => this.coordinatorRequests.get(id),
   };
+  private readonly messageSource = this.readerOn(this.queryPort);
   parent(task: TaskId): TaskId | null { return parentOf(id => this.summary(id), task); }
   children(task: TaskId): readonly TaskId[] { return childrenOf(this.queryPort, task); }
   ancestors(task: TaskId): readonly TaskId[] { return ancestorsOf(id => this.summary(id), task); }
@@ -1679,11 +1684,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     // `runByRequest` retains all edges (`retainEdge: true`), so resident lookup is exact and allocation-free.
     return this.residentRunByRequest(request);
   }
-  coordinatorRunByRequest(request: string, port: RecordQueryPort = this.queryPort): RunId | undefined {
+  private readCoordinatorRunByRequest(request: string, port: RecordQueryPort): RunId | undefined {
     return this.latestRun(port.residentValues('runByRequest', request).filter(id => {
       const record = port.runtimeRun(id as RunId);
       return record !== undefined && isCoordinatorRun(record);
     }));
+  }
+  coordinatorRunByRequest(request: string): RunId | undefined {
+    return this.readCoordinatorRunByRequest(request, this.queryPort);
   }
   private latestRun(ids: readonly string[]): RunId | undefined {
     return (ids as readonly RunId[]).reduce<RunId | undefined>((last, id) =>
@@ -1738,8 +1746,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   deliveriesByWakeRequest(request: string): readonly string[] { return deliveriesByWakeRequestOf(this.queryPort, request); }
   questionsByDestination(task: TaskId): readonly TaskId[] { return questionsByDestinationOf(this.queryPort, task); }
   dialogueTasks(request: string): readonly TaskId[] { return dialogueTasksOf(this.queryPort, request); }
-  joinedMessages(run: RunId): readonly string[] { return joinedMessagesOf(this.queryPort, run); }
-  messageTasks(message: string): readonly TaskId[] { return messageTasksOf(this.queryPort, message); }
+  joinedMessages(run: RunId): readonly string[] { return this.messageSource.joinedMessages(run); }
+  messageTasks(message: string): readonly TaskId[] { return this.messageSource.messageTasks(message); }
   placementWritesTo(placement: string): readonly TaskId[] { return placementWritesToOf(this.queryPort, placement); }
   historyReferrers(task: TaskId): readonly TaskId[] { return historyReferrersQueryOf(this.queryPort, task); }
   returnCauseLog(id: string): string | undefined { return this.residentValues('returnCauseLog', id)[0]; }
@@ -1756,11 +1764,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const record = port.runtimeRun(id);
     return record && isCoordinatorRun(record) ? record.requestId : undefined;
   }
-  coordinatorRequestOfRun(id: RunId): string | undefined {
-    return this.readCoordinatorRequestOfRun(id, this.queryPort);
-  }
-  screenMessage(id: string) {
-    const row = this.coordinatorRequests.get(id);
+  private readScreenMessage(id: string, port: MessageQueryPort) {
+    const row = port.coordinatorRequest(id);
     if (!row || row.coordinator_turn_no == null || row.delivery_state === 'aborted') return undefined;
     let message = screenMessages.get(row);
     if (!message) {
@@ -1775,11 +1780,8 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return run && isCoordinatorRun(run) ? [run] : [];
     });
   }
-  coordinatorTrials(message: string) {
-    return this.readCoordinatorTrials(message, this.queryPort);
-  }
   private readCoordinatorRun(message: string, port: RecordQueryPort): CoordinatorRunFact | undefined {
-    const id = this.coordinatorRunByRequest(message, port), run = id ? port.runtimeRun(id) : undefined;
+    const id = this.readCoordinatorRunByRequest(message, port), run = id ? port.runtimeRun(id) : undefined;
     if (!run || !isCoordinatorRun(run)) return undefined;
     const actual = carrierOf(run, key => port.runtimeRun(key));
     if (!actual || !isCoordinatorRun(actual)) return undefined;
@@ -1790,14 +1792,25 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     }
     return fact;
   }
-  coordinatorRun(message: string): CoordinatorRunFact | undefined {
-    return this.readCoordinatorRun(message, this.queryPort);
+  private readerOn(port: MessageQueryPort): MessageRowSource {
+    return {
+      screenMessage: id => this.readScreenMessage(id, port),
+      messageTasks: id => messageTasksOf(port, id),
+      coordinatorTrials: id => this.readCoordinatorTrials(id, port),
+      coordinatorRequestOfRun: id => this.readCoordinatorRequestOfRun(id, port),
+      joinedMessages: id => joinedMessagesOf(port, id),
+      coordinatorRun: id => this.readCoordinatorRun(id, port),
+    };
   }
+  coordinatorRequestOfRun(id: RunId): string | undefined { return this.messageSource.coordinatorRequestOfRun(id); }
+  screenMessage(id: string) { return this.messageSource.screenMessage(id); }
+  coordinatorTrials(message: string) { return this.messageSource.coordinatorTrials(message); }
+  coordinatorRun(message: string): CoordinatorRunFact | undefined { return this.messageSource.coordinatorRun(message); }
   messageRow(message: string): MessageRow {
     const cached = this.messageRows.get(message);
     if (cached) return cached.row;
     const depKeys = new Set<string>();
-    const port: RecordQueryPort = {
+    const port: MessageQueryPort = {
       ...this.queryPort,
       values: (index, key) => {
         if (isMessageRowReverseIndex(index)) depKeys.add(messageDepKey.reverse(index, key));
@@ -1811,18 +1824,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         depKeys.add(messageDepKey.run(id));
         return this.runtimeRun(id);
       },
-    };
-    const row = messageRowOf({
-      screenMessage: id => {
+      coordinatorRequest: id => {
         depKeys.add(messageDepKey.request(id));
-        return this.screenMessage(id);
+        return this.coordinatorRequests.get(id);
       },
-      messageTasks: id => messageTasksOf(port, id),
-      coordinatorTrials: id => this.readCoordinatorTrials(id, port),
-      coordinatorRequestOfRun: id => this.readCoordinatorRequestOfRun(id, port),
-      joinedMessages: id => joinedMessagesOf(port, id),
-      coordinatorRun: id => this.readCoordinatorRun(id, port),
-    }, message);
+    };
+    const row = messageRowOf(this.readerOn(port), message);
     const built = Object.freeze({ row, depKeys: Object.freeze([...depKeys]) });
     this.messageRows = this.messageRows.set(message, built);
     for (const dep of built.depKeys) {
