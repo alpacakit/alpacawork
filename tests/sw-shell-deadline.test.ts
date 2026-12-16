@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const template = readFileSync(new URL('../apps/web/public/sw.js', import.meta.url), 'utf8');
-const placeholder = '/*__PWA_BUILD__*/{ version: "dev", files: [], precache: [] }';
+const placeholder = '/*__PWA_BUILD__*/{ version: "dev", files: [], precache: [], images: {"icon":"/icons/icon-192-2c.png","badge":"/icons/badge-96-2c.png"} }';
 assert(template.includes(placeholder));
 const source = template.replace(placeholder, JSON.stringify({ version: 'test', files: ['/', '/mermaid-frame.html', '/icons/a.png'], precache: ['/', '/icons/a.png'] }));
 const versioned = (text: string, version = 'test') => new Response(text, { headers: { 'X-Alpacawork-Build': version } });

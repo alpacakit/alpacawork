@@ -21,8 +21,10 @@ const WEB_DIRECTORY = join(appRoot(import.meta.url), 'apps/backend/public');
 const SERVICE_WORKER = "sw.js";
 // Browser policy, independent of Mermaid grammar and diagram type. Only packaged JS can be fetched.
 const MERMAID_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'none'; media-src 'none'; font-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
-/** Placeholder in sw.js that serve replaces with `{ version, files }` for the Service Worker to keep. */
-const BUILD_PLACEHOLDER = '/*__PWA_BUILD__*/{ version: "dev", files: [], precache: [] }';
+/** The images every notification shows; serve inlines them into sw.js so showing one needs no network. */
+const NOTIFICATION_IMAGES = { icon: "/icons/icon-192-2c.png", badge: "/icons/badge-96-2c.png" };
+/** Placeholder in sw.js that serve replaces with `{ version, files, precache, images }` for the Service Worker. */
+const BUILD_PLACEHOLDER = `/*__PWA_BUILD__*/{ version: "dev", files: [], precache: [], images: ${JSON.stringify(NOTIFICATION_IMAGES)} }`;
 /** Vite names `/assets/` files by their content, so a browser may keep them for good. */
 const IMMUTABLE = "max-age=31536000, immutable";
 const digest = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("base64url");
@@ -123,7 +125,12 @@ export function createWebAssets(root: string, directory = WEB_DIRECTORY) {
       const startup = [...precache].sort();
       version = digest(JSON.stringify([index, manifest, colors, source, MERMAID_CSP, startup,
         kept.map(pathname => [pathname, assets.get(pathname)!.tag])])).slice(0, 16);
-      const bytes = Buffer.from(source.replace(BUILD_PLACEHOLDER, () => JSON.stringify({ version, files: ["/", ...kept], precache: startup })));
+      const images = Object.fromEntries(Object.entries(NOTIFICATION_IMAGES).map(([name, pathname]) => {
+        const image = assets.get(pathname);
+        if (image?.kind !== 'disk') throw new Error(`Missing notification image: ${pathname}`);
+        return [name, `data:${image.type};base64,${readFileSync(image.file).toString("base64")}`];
+      }));
+      const bytes = Buffer.from(source.replace(BUILD_PLACEHOLDER, () => JSON.stringify({ version, files: ["/", ...kept], precache: startup, images })));
       assets.set("/" + SERVICE_WORKER, { kind: 'memory', bytes, type: WEB_ASSET_TYPES[".js"]!, tag: entityTag(bytes) });
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   } catch (error) {
