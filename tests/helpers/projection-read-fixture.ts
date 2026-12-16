@@ -7,6 +7,7 @@ import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.
 import { projectedSummaryOf, runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { rowPresentation } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
 import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { messageRowOf } from '@alpacawork/backend/test-dist/receiver/record-queries.js';
 import type { RecordsReader, TaskBundle, PublishedFrame, ScreenAggregate, TaskDerived, TaskSummaryFacts } from '../../apps/backend/src/receiver/projection-contract.js';
 
 export const at = (n: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, n)).toISOString();
@@ -90,6 +91,10 @@ export class FakeRecords implements RecordsReader {
   historyReferrers() { return []; }
   schemaUsers() { return []; }
   fieldUsers() { return []; }
+  coordinatorRequestOfRun(_run: string): ReturnType<RecordsReader['coordinatorRequestOfRun']> { return undefined; }
+  screenMessage(_message: string): ReturnType<RecordsReader['screenMessage']> { return undefined; }
+  coordinatorTrials(_message: string): ReturnType<RecordsReader['coordinatorTrials']> { return []; }
+  messageRow(message: string) { return messageRowOf(this, message); }
   coordinatorRun(_message: string): ReturnType<RecordsReader['coordinatorRun']> { return undefined; }
   catalog() { return this.catalogValue; }
   schemaOf() { return this.schema; }

@@ -4,9 +4,9 @@
  * without duplicating index names, filtering, or graph walks.
  */
 import { hasRequesterSeat, isSeatContinuation, type ReadRunRecord, type RunId } from '@alpacawork/contract';
-import { isCoordinatorRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { carrierOf, isCoordinatorRun, runNumber, type CoordinatorRunRecord, type DeepReadonly, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { StoredRequestFacts } from '@alpacawork/runs';
-import type { TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary } from './projection-contract.js';
+import type { CoordinatorRunFact, MessageRow, RecordsReader, ScreenMessage, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary } from './projection-contract.js';
 import { parentOf } from './task-tree.js';
 import {
   historyNames, historyReferrersOf,
@@ -154,4 +154,99 @@ export function historyReferrersQueryOf(port: RecordQueryPort, task: TaskId): re
     run => port.values('runWritesTo', run),
     id => port.recordParts(id, logParts)?.task.meta.log ?? [],
   );
+}
+
+export type MessageRowReverseIndex = 'messageTasks' | 'runByRequest' | 'joinedMessages';
+const MESSAGE_ROW_REVERSE_INDEXES = new Set<ReverseIndexName>(['messageTasks', 'runByRequest', 'joinedMessages']);
+export const isMessageRowReverseIndex = (index: ReverseIndexName): index is MessageRowReverseIndex =>
+  MESSAGE_ROW_REVERSE_INDEXES.has(index);
+
+export const messageDepKey = {
+  reverse: (index: MessageRowReverseIndex, key: string) => `rev:${index}:${key}`,
+  run: (id: RunId) => `run:${id}`,
+  request: (id: string) => `req:${id}`,
+};
+
+export type MessageRowSource = {
+  screenMessage(id: string): ScreenMessage | undefined;
+  messageTasks(message: string): readonly TaskId[];
+  coordinatorTrials(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
+  coordinatorRequestOfRun(run: RunId): string | undefined;
+  joinedMessages(run: RunId): readonly string[];
+  coordinatorRun(message: string): CoordinatorRunFact | undefined;
+  /** Optional raw run lookup so `DatabaseWorkspaceRecords` records every Run traversed by `carrierOf`. */
+  runtimeRun?(id: RunId): DeepReadonly<RuntimeRunRecord> | undefined;
+  /** Optional resident `runByRequest` IDs so every Run checked for coordinator trials is recorded as a dependency. */
+  requestRunIds?(message: string): readonly string[];
+};
+
+export type BuiltMessageRow = Readonly<{
+  row: MessageRow;
+  depKeys: readonly string[];
+}>;
+
+/**
+ * Single Owner constructing one scope-independent `MessageRow` together with every dependency key read while building it
+ * (including empty reverse lookups, missing Runs, and every Run traversed through `carrierOf`).
+ */
+export function buildMessageRow(source: MessageRowSource, message: string): BuiltMessageRow {
+  const depKeys = new Set<string>();
+  depKeys.add(messageDepKey.request(message));
+  const screen = source.screenMessage(message);
+
+  depKeys.add(messageDepKey.reverse('messageTasks', message));
+  const tasks = Object.freeze([...source.messageTasks(message)]);
+
+  depKeys.add(messageDepKey.reverse('runByRequest', message));
+  if (source.requestRunIds) {
+    for (const id of source.requestRunIds(message)) depKeys.add(messageDepKey.run(id as RunId));
+  }
+  const trials = Object.freeze([...source.coordinatorTrials(message)]);
+  for (const trial of trials) depKeys.add(messageDepKey.run(trial.id));
+
+  const nextSet = new Set<string>();
+  for (const trial of trials) {
+    if (trial.state === 'joined' && trial.into) {
+      depKeys.add(messageDepKey.run(trial.into));
+      const carrier = source.coordinatorRequestOfRun(trial.into);
+      if (carrier) nextSet.add(carrier);
+    }
+    depKeys.add(messageDepKey.reverse('joinedMessages', trial.id));
+    for (const joined of source.joinedMessages(trial.id)) nextSet.add(joined);
+  }
+  const next = Object.freeze([...nextSet]);
+
+  let reply: DeepReadonly<CoordinatorRunRecord> | undefined;
+  if (source.runtimeRun) {
+    let latest: DeepReadonly<CoordinatorRunRecord> | undefined;
+    for (const trial of trials) {
+      if (!latest || runNumber(trial.id) > runNumber(latest.id)) latest = trial;
+    }
+    if (latest) {
+      const actual = carrierOf(latest, id => {
+        depKeys.add(messageDepKey.run(id));
+        return source.runtimeRun!(id);
+      });
+      reply = actual && isCoordinatorRun(actual) ? actual : undefined;
+    }
+  } else {
+    reply = source.coordinatorRun(message)?.execution;
+  }
+
+  const row: MessageRow = Object.freeze({ screen, tasks, trials, next, reply });
+  return Object.freeze({ row, depKeys: Object.freeze([...depKeys]) });
+}
+
+export function messageRowOf(
+  reader: Pick<RecordsReader, 'screenMessage' | 'messageTasks' | 'coordinatorTrials' | 'coordinatorRequestOfRun' | 'joinedMessages' | 'coordinatorRun'>,
+  message: string,
+): MessageRow {
+  return buildMessageRow({
+    screenMessage: id => reader.screenMessage(id),
+    messageTasks: id => reader.messageTasks(id),
+    coordinatorTrials: id => reader.coordinatorTrials(id),
+    coordinatorRequestOfRun: id => reader.coordinatorRequestOfRun(id),
+    joinedMessages: id => reader.joinedMessages(id),
+    coordinatorRun: id => reader.coordinatorRun(id),
+  }, message).row;
 }

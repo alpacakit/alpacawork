@@ -1,15 +1,15 @@
 import { eventOf, type RunContribution, type RunId } from '@alpacawork/contract';
-import { compareRunIds } from '@alpacawork/contract/run';
+import { compareRunIds, type CoordinatorRunRecord, type DeepReadonly } from '@alpacawork/contract/run';
 import type { AnalysisTurnLink } from '@alpacawork/contract/analysis';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import { decisionEntries, indexVerdicts, type Decision, type VerdictSubject } from '../control/recorded-verdicts.js';
-import type { RecordsReader, TaskBundle } from '../receiver/projection-contract.js';
+import type { MessageRow, RecordsReader, ScreenMessage, TaskBundle } from '../receiver/projection-contract.js';
 import type { TurnRun } from '../receiver/history-turn-records.js';
 import { turnLaunch } from '../receiver/history-turn-work.js';
 import { modelRun, type ModelRun } from './rules.js';
 
-type Origin = { id: string; at: string; kind: 'message' | 'request' | 'answer'; text: string | null };
+export type Origin = { id: string; at: string; kind: 'message' | 'request' | 'answer'; text: string | null };
 type Link = { origins: readonly string[]; basis: AnalysisTurnLink; incomplete: boolean };
 type Reply = { task: string; at: string; id: string; run: RunId; kind: 'message' | 'report' | 'review' | 'question'; text: string };
 export type Turn = {
@@ -88,36 +88,41 @@ export function turnDefines(material: TurnMaterial): readonly string[] {
   return [...ids];
 }
 
-/** Pure list of IDs referenced by one Task's material during attribution. */
-export function turnReferences(material: TurnMaterial): readonly string[] {
+/** Pure list of cross-unit IDs linked by one Task's material (excluding own defines and message citations). */
+export function turnLinks(material: TurnMaterial, ownDefines?: ReadonlySet<string>): readonly string[] {
+  const own = ownDefines ?? new Set(turnDefines(material));
   const ids = new Set<string>();
+  const add = (id: string | null | undefined) => {
+    if (id && !own.has(id)) ids.add(id);
+  };
   for (const run of material.runs) {
-    ids.add(run.requestId);
-    if (run.caller) ids.add(run.caller);
-    if (run.into) ids.add(run.into);
-  }
-  for (const request of material.requests) {
-    const message = isMessage(request.author);
-    if (message) ids.add(message);
+    add(run.requestId);
+    add(run.caller);
+    add(run.into);
   }
   for (const log of material.logs) {
-    if (log.message) ids.add(log.message);
-    if (log.runId) ids.add(log.runId);
+    add(log.runId);
   }
   for (const row of material.returns) {
-    if (row.requestId) ids.add(row.requestId);
-    if (row.causeLogId) ids.add(row.causeLogId);
-    if (row.boundaryRunId) ids.add(row.boundaryRunId);
-    for (const wake of row.receivedBy) ids.add(wake);
+    add(row.requestId);
+    add(row.causeLogId);
+    add(row.boundaryRunId);
+    for (const wake of row.receivedBy) add(wake);
   }
   for (const decision of material.decisions) {
-    if (decision.fact.subjectRun) ids.add(decision.fact.subjectRun);
-    if (decision.fact.subjectRequest) ids.add(decision.fact.subjectRequest);
-    if (decision.fact.subjectLog) ids.add(decision.fact.subjectLog);
-    if (decision.answer?.run) ids.add(decision.answer.run);
+    add(decision.fact.subjectRun);
+    add(decision.fact.subjectRequest);
   }
-  for (const dialogue of material.dialogues) ids.add(dialogue.messageId);
   return [...ids];
+}
+
+/** Cross-unit link targets for one Run (`requestId`, `into`, and `caller`). */
+export function runLinks(run: Pick<TurnRun, 'requestId' | 'into' | 'caller'>): readonly string[] {
+  const ids: string[] = [run.requestId];
+  if (run.into && run.into !== run.requestId) ids.push(run.into);
+  const caller = run.caller?.run;
+  if (caller && caller !== run.requestId && caller !== run.into) ids.push(caller);
+  return ids;
 }
 
 /** Pure list of screen message IDs directly linked by one Task's material (expansion seeds). */
@@ -134,50 +139,205 @@ export function turnMessages(material: TurnMaterial): readonly string[] {
   return [...ids];
 }
 
-export type ScreenMessageTrial = {
-  readonly message: string;
-  readonly run: TurnRun;
-  readonly linkedMessages: readonly string[];
+export type TurnUnit = {
+  readonly materials: readonly TurnMaterial[];
+  readonly runs: readonly DeepReadonly<CoordinatorRunRecord>[];
 };
 
+export type MessageFacts = {
+  origin(id: string): Origin | undefined;
+  referenced(id: string): boolean;
+  visible(id: string): boolean;
+  replyRun(id: string): DeepReadonly<CoordinatorRunRecord> | undefined;
+};
+
+export type MessageView = MessageFacts & {
+  readonly trials: readonly DeepReadonly<CoordinatorRunRecord>[];
+};
+
+export type RecordedMessageFact =
+  | { readonly kind: 'origin'; readonly id: string; readonly value: Origin | undefined }
+  | { readonly kind: 'referenced'; readonly id: string; readonly value: boolean }
+  | { readonly kind: 'visible'; readonly id: string; readonly value: boolean }
+  | { readonly kind: 'replyRun'; readonly id: string; readonly value: DeepReadonly<CoordinatorRunRecord> | undefined };
+
+type SharedOriginPair = { readonly id: string; shown?: Origin; hidden?: Origin };
+const screenOrigins = new WeakMap<ScreenMessage, SharedOriginPair>();
+
+function sharedScreenOrigin(id: string, screen: ScreenMessage, showText: boolean): Origin {
+  let pair = screenOrigins.get(screen);
+  if (!pair || pair.id !== id) {
+    pair = { id };
+    screenOrigins.set(screen, pair);
+  }
+  const key = showText ? 'shown' : 'hidden';
+  let origin = pair[key];
+  if (!origin) {
+    origin = Object.freeze({ id, at: screen.at, kind: 'message' as const, text: showText ? screen.text : null });
+    pair[key] = origin;
+  }
+  return origin;
+}
+
 /**
- * Single Owner of walking screen messages through coordinator execution trials, joined carriers
- * (`into` -> `coordinatorRequestOfRun`), and `joinedMessages`. Both `turnIndex` and cluster
- * partitioning use this expansion path so they stay closed over the exact same edges.
+ * Single Owner constructing one scope's per-read message view from cached `MessageRow` records.
+ * Expands `referencedMessages` along `row.next`, collects coordinator trials, evaluates scope visibility lazily,
+ * and shares immutable `Origin` objects per `(ScreenMessage, showText)` so unchanged origins preserve identity.
  */
-export function* expandScreenMessages(
-  records: RecordsReader,
-  seeds: Iterable<string>,
-  onMessage?: (id: string) => void,
-): Generator<ScreenMessageTrial, void, void> {
-  const screenTrials = (id: string) => {
-    if (records.coordinatorTrials) return records.coordinatorTrials(id);
-    const execution = records.coordinatorRun(id)?.execution;
-    return execution ? [execution] : [];
-  };
-  const pending = [...seeds];
-  const seen = new Set<string>();
-  while (pending.length) {
-    const id = pending.pop()!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    onMessage?.(id);
-    for (const run of screenTrials(id)) {
-      const linkedMessages: string[] = [];
-      if (run.state === 'joined' && run.into) {
-        const carrier = records.coordinatorRequestOfRun?.(run.into);
-        if (carrier) {
-          linkedMessages.push(carrier);
-          pending.push(carrier);
-        }
-      }
-      for (const joined of records.joinedMessages(run.id)) {
-        linkedMessages.push(joined);
-        pending.push(joined);
-      }
-      yield { message: id, run, linkedMessages };
+export function messageView(
+  records: Pick<RecordsReader, 'messageRow' | 'projectOf'>,
+  referencedMessages: ReadonlySet<string>,
+  allows: (project: string) => boolean,
+  rowOf: (id: string) => MessageRow = id => records.messageRow(id),
+): MessageView {
+  const closure = new Map<string, MessageRow>();
+  const trials: DeepReadonly<CoordinatorRunRecord>[] = [];
+  const seenRuns = new Set<RunId>();
+  const queue: string[] = [];
+  for (const id of referencedMessages) {
+    if (closure.has(id)) continue;
+    closure.set(id, rowOf(id));
+    queue.push(id);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const row = closure.get(queue[i]!)!;
+    for (const trial of row.trials) {
+      if (seenRuns.has(trial.id)) continue;
+      seenRuns.add(trial.id);
+      trials.push(trial);
+    }
+    for (const nextId of row.next) {
+      if (closure.has(nextId)) continue;
+      closure.set(nextId, rowOf(nextId));
+      queue.push(nextId);
     }
   }
+
+  const allowsProject = new Map<string, boolean>();
+  const projectAllowed = (project: string): boolean => {
+    let ok = allowsProject.get(project);
+    if (ok === undefined) {
+      ok = allows(project);
+      allowsProject.set(project, ok);
+    }
+    return ok;
+  };
+
+  const visibility = new Map<string, boolean>();
+  const visible = (id: string): boolean => {
+    let shown = visibility.get(id);
+    if (shown === undefined) {
+      const row = closure.get(id) ?? rowOf(id);
+      shown = true;
+      for (const task of row.tasks) {
+        if (!projectAllowed(records.projectOf(task))) { shown = false; break; }
+      }
+      visibility.set(id, shown);
+    }
+    return shown;
+  };
+
+  const origins = new Map<string, Origin | undefined>();
+  const origin = (id: string): Origin | undefined => {
+    if (origins.has(id)) return origins.get(id);
+    const row = closure.get(id);
+    if (!row?.screen) {
+      origins.set(id, undefined);
+      return undefined;
+    }
+    const value = sharedScreenOrigin(id, row.screen, referencedMessages.has(id) && visible(id));
+    origins.set(id, value);
+    return value;
+  };
+
+  const referenced = (id: string): boolean => referencedMessages.has(id);
+  const replyRun = (id: string): DeepReadonly<CoordinatorRunRecord> | undefined =>
+    (closure.get(id) ?? rowOf(id)).reply;
+
+  return { trials, origin, referenced, visible, replyRun };
+}
+
+/** Wrap a `MessageFacts` lookup so one unit build records every message fact it read. */
+export function recordMessageFacts(facts: MessageFacts): {
+  readonly facts: MessageFacts;
+  readonly recorded: RecordedMessageFact[];
+} {
+  const recorded: RecordedMessageFact[] = [];
+  const seenOrigin = new Map<string, Origin | undefined>();
+  const seenReferenced = new Map<string, boolean>();
+  const seenVisible = new Map<string, boolean>();
+  const seenReplyRun = new Map<string, DeepReadonly<CoordinatorRunRecord> | undefined>();
+  return {
+    recorded,
+    facts: {
+      origin(id) {
+        if (seenOrigin.has(id)) return seenOrigin.get(id);
+        const value = facts.origin(id);
+        seenOrigin.set(id, value);
+        recorded.push({ kind: 'origin', id, value });
+        return value;
+      },
+      referenced(id) {
+        const held = seenReferenced.get(id);
+        if (held !== undefined) return held;
+        const value = facts.referenced(id);
+        seenReferenced.set(id, value);
+        recorded.push({ kind: 'referenced', id, value });
+        return value;
+      },
+      visible(id) {
+        const held = seenVisible.get(id);
+        if (held !== undefined) return held;
+        const value = facts.visible(id);
+        seenVisible.set(id, value);
+        recorded.push({ kind: 'visible', id, value });
+        return value;
+      },
+      replyRun(id) {
+        if (seenReplyRun.has(id)) return seenReplyRun.get(id);
+        const value = facts.replyRun(id);
+        seenReplyRun.set(id, value);
+        recorded.push({ kind: 'replyRun', id, value });
+        return value;
+      },
+    },
+  };
+}
+
+/** True when every recorded message fact still matches by object identity (for origins/runs) or value (for booleans). */
+export function messageFactsUnchanged(recorded: readonly RecordedMessageFact[], facts: MessageFacts): boolean {
+  for (const item of recorded) {
+    switch (item.kind) {
+      case 'origin': if (facts.origin(item.id) !== item.value) return false; break;
+      case 'referenced': if (facts.referenced(item.id) !== item.value) return false; break;
+      case 'visible': if (facts.visible(item.id) !== item.value) return false; break;
+      case 'replyRun': if (facts.replyRun(item.id) !== item.value) return false; break;
+    }
+  }
+  return true;
+}
+
+/** Single Owner merging partial message turns contributed by separate units into one complete turn. */
+export function mergeTurns(parts: readonly Turn[]): Turn {
+  if (parts.length === 1) return parts[0]!;
+  const origin = parts[0]!.origin;
+  const tasks = new Set<string>();
+  const direct = new Set<string>();
+  const requests: TurnRequest[] = [];
+  const runs: LinkedRun[] = [];
+  const replies: Reply[] = [];
+  const notes: Turn['notes'] = [];
+  const decisions: Turn['decisions'] = new Map();
+  for (const part of parts) {
+    for (const task of part.tasks) tasks.add(task);
+    for (const task of part.direct) direct.add(task);
+    for (const request of part.requests) requests.push(request);
+    for (const run of part.runs) runs.push(run);
+    for (const reply of part.replies) replies.push(reply);
+    for (const note of part.notes) notes.push(note);
+    for (const [id, decision] of part.decisions) decisions.set(id, decision);
+  }
+  return { origin, tasks, direct, requests, runs, replies, notes, decisions };
 }
 
 function combine(links: readonly Link[], basis: AnalysisTurnLink): Link {
@@ -190,28 +350,22 @@ export const attribution = (link: Link) =>
   link.origins.length > 1 ? 'merged' : link.incomplete ? 'unknown' : 'assigned';
 
 /**
- * Canonical analysis attribution. A Request, an input taken into a Run, or a delivered return is an edge.
- * Timestamps only limit which recorded receipts a Run could have seen when it wrote a record.
- * When adding any new lookup target here, update `turnDefines`, `turnReferences`, `turnMessages`, and
- * `expandScreenMessages` so cluster partitioning stays closed over every lookup.
+ * Canonical analysis attribution for one fragment unit. A Request, an input taken into a Run, or a delivered return
+ * is an edge. Timestamps only limit which recorded receipts a Run could have seen when it wrote a record.
+ * When adding any new lookup target here, update `turnDefines`, `turnLinks`, `runLinks`, `turnMessages`, and
+ * `messageView` so unit partitioning stays closed over every non-message edge.
  */
-export function* turnIndex(records: RecordsReader, materials: readonly TurnMaterial[], visibleMessage: (id: string) => boolean) {
+export function* turnIndex(records: Pick<RecordsReader, 'requestBodies'>, unit: TurnUnit, facts: MessageFacts) {
   const requests = new Map<string, TurnRequest>(), logs = new Map<string, TurnLog>();
   const runs = new Map<RunId, TurnRunFacts>(), trials = new Map<string, TurnRunFacts[]>();
   const logTasks = new Map<string, string>();
   const returns = new Map<string, TurnReturn[]>(), closing = new Map<string, TurnReturn>();
   const feeds = new Map<RunId, TurnRunFacts[]>(), turns = new Map<string, Turn>();
-  const messages = new Map<string, Origin>();
-  const messageTasks = new Map<string, Set<string>>();
   const addRun = (run: TurnRunFacts) => {
     if (runs.has(run.id)) return;
     runs.set(run.id, run);
     const list = trials.get(run.requestId) ?? [];
     list.push(run); trials.set(run.requestId, list);
-  };
-  const addMessage = (id: string, task: string) => {
-    const tasks = messageTasks.get(id) ?? new Set<string>();
-    tasks.add(task); messageTasks.set(id, tasks);
   };
   const newTurn = (origin: Origin) => {
     let turn = turns.get(origin.id);
@@ -221,20 +375,32 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
     }
     return turn;
   };
-  for (const bundle of materials) {
+  const turnFor = (id: string): Turn | undefined => {
+    const existing = turns.get(id);
+    if (existing) return existing;
+    const origin = facts.origin(id);
+    return origin ? newTurn(origin) : undefined;
+  };
+  const isOrigin = (id: string): boolean => turns.has(id) || facts.origin(id) !== undefined;
+
+  for (const run of unit.runs) {
+    addRun(runFacts(run));
+    yield;
+  }
+  for (const bundle of unit.materials) {
     const task = bundle.task;
     for (const run of bundle.runs) { addRun(run); yield; }
     for (const request of bundle.requests) {
       requests.set(request.id, request);
       const message = isMessage(request.author);
-      if (message) addMessage(message, task);
+      if (message) turnFor(message)?.tasks.add(task);
       yield;
     }
     for (const log of bundle.logs) {
       logs.set(log.id, log); logTasks.set(log.id, task);
       if (log.kind === 'answered') {
         const message = log.message;
-        if (message) addMessage(message, task);
+        if (message) turnFor(message)?.tasks.add(task);
         else if (log.direct) {
           const turn = newTurn({ id: log.id, at: log.at, kind: 'answer', text: log.answer ?? null });
           turn.direct.add(task); turn.tasks.add(task);
@@ -243,13 +409,7 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
       yield;
     }
     for (const dialogue of bundle.dialogues) {
-      addMessage(dialogue.messageId, task);
-      // External quotations have no screen message row.
-      const message = records.screenMessage?.(dialogue.messageId);
-      if (message || !records.screenMessage) messages.set(dialogue.messageId, {
-        id: dialogue.messageId, at: message?.at ?? dialogue.at, kind: 'message',
-        text: visibleMessage(dialogue.messageId) ? message?.text ?? dialogue.words : null,
-      });
+      turnFor(dialogue.messageId)?.tasks.add(task);
       yield;
     }
     for (const row of bundle.returns) {
@@ -260,19 +420,6 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
       }
       yield;
     }
-  }
-  // Include every execution trial of linked screen messages. A taken, unlinked message can still make their Run shared.
-  for (const { run } of expandScreenMessages(records, messageTasks.keys(), id => {
-    const message = records.screenMessage?.(id);
-    if (message) messages.set(id, { id, at: message.at, kind: 'message',
-      text: messageTasks.has(id) && visibleMessage(id) ? message.text : null });
-  })) {
-    addRun(runFacts(run));
-    yield;
-  }
-  for (const [id, message] of messages) {
-    const turn = newTurn(message);
-    for (const task of messageTasks.get(id) ?? []) turn.tasks.add(task);
   }
 
   for (const list of trials.values()) list.sort(compareRunIds);
@@ -289,7 +436,7 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
   for (const request of requests.values()) {
     if (request.purpose === 'return_continuation') continue;
     const message = isMessage(request.author);
-    const origin = message ? messages.get(message) : isDirect(request.author)
+    const origin = message ? facts.origin(message) : isDirect(request.author)
       ? { id: request.id, at: request.submittedAt, kind: request.answersQuestion ? 'answer' as const : 'request' as const,
         text: request.author.kind === 'main' ? request.author.quote ?? null : said.get(request.id) ?? null }
       : undefined;
@@ -309,7 +456,7 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
 
   const logEdge = (log: TurnLog): Edge => {
     const message = log.message;
-    if (message) return messages.has(message) ? only(message) : unknown;
+    if (message) return facts.origin(message) !== undefined ? only(message) : unknown;
     if (log.kind === 'answered' && turns.has(log.id)) return only(log.id);
     return log.runId ? traceRun(log.runId, log.at) : unknown;
   };
@@ -326,8 +473,8 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
       if (request?.purpose === 'return_continuation')
         return { edges: (returns.get(node.id) ?? []).map(returnEdge), basis: 'return' };
       const message = request && isMessage(request.author);
-      if (message) return { edges: [messages.has(message) ? only(message) : unknown] };
-      if (turns.has(node.id)) return { edges: [only(node.id)] };
+      if (message) return { edges: [facts.origin(message) !== undefined ? only(message) : unknown] };
+      if (isOrigin(node.id)) return { edges: [only(node.id)] };
       const caller = trials.get(node.id)?.[0]?.caller;
       return request && caller
         ? { edges: [traceRun(caller, request.submittedAt)], basis: 'caller' }
@@ -381,13 +528,13 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
   for (const request of requests.values()) {
     if (request.purpose === 'return_continuation') continue;
     for (const id of fromRequest(request.id).origins) {
-      const turn = turns.get(id)!;
-      if (turn.origin.kind === 'message' && !messageTasks.has(id)) continue;
+      const turn = turnFor(id)!;
+      if (turn.origin.kind === 'message' && !facts.referenced(id)) continue;
       turn.requests.push(request); turn.tasks.add(request.taskId);
     }
     yield;
   }
-  const verdicts = indexVerdicts(materials.flatMap(bundle => bundle.decisions), id => {
+  const verdicts = indexVerdicts(unit.materials.flatMap(bundle => bundle.decisions), id => {
     const row = closing.get(id);
     return { resultRun: row?.boundaryRunId ?? (row?.causeLogId ? logs.get(row.causeLogId)?.runId : undefined),
       authorTask: requests.get(id)?.taskId };
@@ -398,9 +545,9 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
     const link = fromRun(run.id), item = { run, link };
     linked.push(item);
     for (const id of link.origins) {
-      const turn = turns.get(id)!;
+      const turn = turnFor(id)!;
       turn.runs.push(item);
-      if (run.task !== null && (turn.origin.kind !== 'message' || messageTasks.has(id))) turn.tasks.add(run.task);
+      if (run.task !== null && (turn.origin.kind !== 'message' || facts.referenced(id))) turn.tasks.add(run.task);
     }
     if (run.task === null) continue;
     const task = run.task;
@@ -408,7 +555,7 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
       ...verdicts.answers.get(run.id) ?? []]) {
       if (!decision) continue;
       const judged = fromRun(run.id, decision.answer?.askedAt);
-      for (const id of judged.origins) turns.get(id)!.decisions.set(decision.fact.id,
+      for (const id of judged.origins) turnFor(id)!.decisions.set(decision.fact.id,
         { ...decision, task, run: run.id, attribution: attribution(judged) });
     }
     yield;
@@ -418,7 +565,7 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
     if (!log.reply && !log.trigger && !log.placed && log.kind !== 'answered') continue;
     const link = fromLog(log);
     for (const origin of link.origins) {
-      const turn = turns.get(origin)!;
+      const turn = turnFor(origin)!;
       if (log.kind === 'answered' && (log.direct || log.message)) {
         turn.direct.add(task); turn.tasks.add(task);
       }
@@ -430,14 +577,14 @@ export function* turnIndex(records: RecordsReader, materials: readonly TurnMater
     yield;
   }
   const screenReplies = new Set<string>();
-  for (const bundle of materials) for (const { messageId, answer } of bundle.dialogues) {
-    const turn = turns.get(messageId), run = records.coordinatorRun(messageId)?.execution;
+  for (const bundle of unit.materials) for (const { messageId, answer } of bundle.dialogues) {
+    const turn = turnFor(messageId), run = facts.replyRun(messageId);
     const key = JSON.stringify([messageId, bundle.task]);
-    if (!turn || !run?.ended_at || answer === null || !visibleMessage(messageId) || screenReplies.has(key)) continue;
+    if (!turn || !run?.ended_at || answer === null || !facts.visible(messageId) || screenReplies.has(key)) continue;
     screenReplies.add(key);
     turn.replies.push({ task: bundle.task, at: run.ended_at, id: messageId, run: run.id, kind: 'message', text: answer });
     yield;
   }
-  return { turns, runs: linked.filter(({ run, link }) => run.task !== null || link.origins.some(id => messageTasks.has(id))), returns };
+  return { turns, runs: linked.filter(({ run, link }) => run.task !== null || link.origins.some(id => facts.referenced(id))), returns };
 }
 export type TurnIndex = ReturnType<typeof turnIndex> extends Generator<unknown, infer Index, unknown> ? Index : never;

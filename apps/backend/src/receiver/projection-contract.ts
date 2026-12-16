@@ -148,6 +148,18 @@ export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns
   execution?: DeepReadonly<CoordinatorRunRecord>;
 };
 
+/** Immutable screen message headline fields kept per coordinator request row. */
+export type ScreenMessage = Readonly<{ at: string; text: string }>;
+
+/** Scope-independent screen message facts cached per published records version. */
+export type MessageRow = Readonly<{
+  screen: ScreenMessage | undefined;
+  tasks: readonly TaskId[];
+  trials: readonly DeepReadonly<CoordinatorRunRecord>[];
+  next: readonly string[];
+  reply: DeepReadonly<CoordinatorRunRecord> | undefined;
+}>;
+
 /**
  * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
@@ -241,9 +253,10 @@ export interface RecordsReader extends TaskSummaryReader {
   // Facts that belong to no Task.
   /** A new tally published in this workspace session; older files are read on demand. */
   tallyReady?(run: RunId): boolean;
-  coordinatorRequestOfRun?(run: RunId): string | undefined;
-  screenMessage?(id: string): { at: string; text: string } | undefined;
-  coordinatorTrials?(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
+  coordinatorRequestOfRun(run: RunId): string | undefined;
+  screenMessage(id: string): ScreenMessage | undefined;
+  coordinatorTrials(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
+  messageRow(message: string): MessageRow;
   coordinatorRun(message: string): CoordinatorRunFact | undefined;
   catalog(): FieldCatalog;
   /** The project's own declared schema fields, or undefined when inherited from an ancestor or default. */

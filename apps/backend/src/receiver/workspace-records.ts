@@ -36,13 +36,13 @@ import { readControlEnvironment } from '../control/tree.js';
 import { ProjectShelf } from '../control/project-shelf.js';
 import { seatSettings } from '../control/wake.js';
 import { recordVersionOf } from './projection-contract.js';
-import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, ProofOwnerIndex, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
+import type { CoordinatorRunFact, DatabaseChangeKind, KeyOwner, MessageRow, ProofOwnerIndex, ProofPartName, RecordsChange, RecordsReader, RunFileRecord, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary, TaskSummaryFacts, WorkspaceRecords } from './projection-contract.js';
 import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf, subtreeOf } from './task-tree.js';
 import {
-  childrenOf, deliveriesByWakeRequestOf, dependentsOf, dialogueTasksOf, fieldUsersOf, historyReferrersQueryOf,
-  joinedMessagesOf, messageTasksOf, placementWritesToOf, questionsByDestinationOf, returnsByCauseTaskOf,
+  buildMessageRow, childrenOf, deliveriesByWakeRequestOf, dependentsOf, dialogueTasksOf, fieldUsersOf, historyReferrersQueryOf,
+  isMessageRowReverseIndex, joinedMessagesOf, messageDepKey, messageTasksOf, placementWritesToOf, questionsByDestinationOf, returnsByCauseTaskOf,
   runReferrersOf, schemaUsersOf, sendersToOf, targetsFromAllOf,
-  type RecordQueryPort, type ReverseIndexName as IndexName,
+  type BuiltMessageRow, type RecordQueryPort, type ReverseIndexName as IndexName,
 } from './record-queries.js';
 export { requestIn } from './record-queries.js';
 import { historyNames } from './workspace-history-refs.js';
@@ -480,6 +480,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private readPointFacts: { readonly marks: ReadPointMarks; readonly shipped: boolean } =
     { marks: EMPTY_MARKS, shipped: false };
   private c9Marks = new RecordsMap<true>();
+  private messageRows = new RecordsMap<BuiltMessageRow>();
+  private messageRowsByDep = new RecordsMap<readonly string[]>();
+  private changedMessageDeps?: Set<string>;
   constructor(readonly root: string, readonly pv: ProjectionVersion, private readonly observations: WorkspaceObservations = {}) {}
   private fork(pv: ProjectionVersion, marks?: ReadPointMarks): DatabaseWorkspaceRecords {
     const next = new DatabaseWorkspaceRecords(this.root, pv, this.observations);
@@ -681,6 +684,9 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private *edgeSteps(source: string, values: Iterable<Edge>, add: boolean): RecordWork<void> {
     for (const [index, key, value] of values) {
       classifyEdge(index);
+      if (this.changedMessageDeps && isMessageRowReverseIndex(index)) {
+        this.changedMessageDeps.add(messageDepKey.reverse(index, key));
+      }
       this.relations[index] = (this.relations[index] ?? new RecordsIndex()).change(key, value, source, add);
       yield;
     }
@@ -713,6 +719,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   private *setRunSteps(id: RunId, read: RunFact | undefined): RecordWork<void> {
     const value = held(this.runs.get(id), read);
     if (value === this.runs.get(id)) return;
+    if (this.changedMessageDeps) this.changedMessageDeps.add(messageDepKey.run(id));
     const previous = this.runs.get(id)?.record, record = value?.record;
     const senderChanged = previous?.task !== record?.task || previous?.requestId !== record?.requestId || previous?.caller?.run !== record?.caller?.run;
     const callers = senderChanged ? unique([id, ...this.residentValues('runReferrers', id)]) : [];
@@ -1211,8 +1218,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         this.identityConversations = conversation ? this.identityConversations.set(canonical, conversation) : this.identityConversations.delete(canonical);
         if (conversation) this.conversationIdentities = this.conversationIdentities.change(conversation, canonical, canonical, true);
       }
-      if (key.kind === 'request') this.coordinatorRequests = row
-        ? this.coordinatorRequests.set(key.id, held(this.coordinatorRequests.get(key.id), deepFreeze({ ...row }))) : this.coordinatorRequests.delete(key.id);
+      if (key.kind === 'request') {
+        const before = this.coordinatorRequests.get(key.id);
+        const after = row ? held(before, deepFreeze({ ...row })) : undefined;
+        if (after !== before) {
+          this.coordinatorRequests = after ? this.coordinatorRequests.set(key.id, after) : this.coordinatorRequests.delete(key.id);
+          if (this.changedMessageDeps) this.changedMessageDeps.add(messageDepKey.request(key.id));
+        }
+      }
     }
     if (key.kind === 'conversation') {
       const row = db.prepare(`SELECT ${conversationColumns} FROM coordinator_conversations WHERE id=?`).get(key.id);
@@ -1405,7 +1418,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const keys: ChangeKey[] = [];
     const joined = joinedMessagesAt(db);
     const next = this.fork(pv, options.marks), owners = new Set<TaskId>(), deliverableOwners = new Set<TaskId>();
-    if (options.clearC9Marks) for (const id of options.clearC9Marks) next.c9Marks = next.c9Marks.delete(id);
+    const changedMessageDeps = new Set<string>();
+    next.changedMessageDeps = changedMessageDeps;
+    try {
+      if (options.clearC9Marks) for (const id of options.clearC9Marks) next.c9Marks = next.c9Marks.delete(id);
     const reads = new Map<TaskId, Set<keyof TaskBundle>>(), logs = new Set<TaskId>(), values = new Set<TaskId>();
     const changedRuns = new Set<RunId>(), recordRunKeys = new Set<RunId>(), inputIds = new Set<string>();
     const observedRunFiles = new Map<RunId, RunFileRecord>();
@@ -1548,8 +1564,38 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
         yield;
         for (const key of keys) if (key.kind === 'field_def') for (const id of next.fieldUsers(key.id)) owners.add(id);
       }
+      next.inheritMessageRows(this, changedMessageDeps);
       return { keys, before: this, after: next, next, owners, deliverableOwners };
     } finally { store.close(); }
+    } finally { next.changedMessageDeps = undefined; }
+  }
+  private inheritMessageRows(previous: DatabaseWorkspaceRecords, changedDeps: ReadonlySet<string>): void {
+    let rows = previous.messageRows;
+    let byDep = previous.messageRowsByDep;
+    if (changedDeps.size) {
+      const stale = new Set<string>();
+      for (const dep of changedDeps) {
+        const affected = byDep.get(dep);
+        if (affected) for (const message of affected) stale.add(message);
+      }
+      if (stale.size) {
+        const touchedDeps = new Set<string>();
+        for (const message of stale) {
+          const heldRow = rows.get(message);
+          if (!heldRow) continue;
+          rows = rows.delete(message);
+          for (const dep of heldRow.depKeys) touchedDeps.add(dep);
+        }
+        for (const dep of touchedDeps) {
+          const current = byDep.get(dep);
+          if (!current) continue;
+          const remaining = current.filter(message => !stale.has(message));
+          byDep = remaining.length ? byDep.set(dep, Object.freeze(remaining)) : byDep.delete(dep);
+        }
+      }
+    }
+    this.messageRows = rows;
+    this.messageRowsByDep = byDep;
   }
 
   taskIds(): Iterable<TaskId> {
@@ -1740,6 +1786,29 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       coordinatorFacts.set(actual, fact);
     }
     return fact;
+  }
+  messageRow(message: string): MessageRow {
+    const cached = this.messageRows.get(message);
+    if (cached) return cached.row;
+    const built = buildMessageRow({
+      screenMessage: id => this.screenMessage(id),
+      messageTasks: id => this.messageTasks(id),
+      coordinatorTrials: id => this.coordinatorTrials(id),
+      coordinatorRequestOfRun: id => this.coordinatorRequestOfRun(id),
+      joinedMessages: id => this.joinedMessages(id),
+      coordinatorRun: id => this.coordinatorRun(id),
+      runtimeRun: id => this.runs.get(id)?.record,
+      requestRunIds: id => this.residentValues('runByRequest', id),
+    }, message);
+    this.messageRows = this.messageRows.set(message, built);
+    for (const dep of built.depKeys) {
+      const existing = this.messageRowsByDep.get(dep);
+      this.messageRowsByDep = this.messageRowsByDep.set(
+        dep,
+        Object.freeze(existing ? [...existing, message] : [message]),
+      );
+    }
+    return built.row;
   }
   catalog(): FieldCatalog { return this.fields; }
   schemaPart(project: TaskId): readonly string[] | undefined { return this.schemas.get(project); }
