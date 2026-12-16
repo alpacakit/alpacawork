@@ -27,17 +27,10 @@ export const isSearchShown = (state: { searchOpen: boolean; query: string }) => 
  */
 export type ReaderPane = "task" | "files" | "about" | "stats";
 
-/**
- * The tab a reader shows: its pane, and on a phone's sheet whether the task's summary stands in the History's place
- * (`summary` is only ever set with the History pane).
- */
-export type ReaderTab = { pane: ReaderPane; summary: boolean };
-
-/** Inherit the tab only when switching between tasks in an open reader; a named place opens on it, else on History. */
-export function openingTab({ task, pane, event, image }: { task: string; pane?: ReaderPane; event?: string | null; image?: string | null },
-  from?: { task: string | null } & ReaderTab): ReaderTab {
-  if (pane || event || image || !from?.task || task === from.task) return { pane: pane ?? "task", summary: false };
-  return { pane: from.pane, summary: from.summary };
+/** Inherit the pane only when switching between tasks in an open reader. */
+export function openingPane({ task, pane, event, image }: { task: string; pane?: ReaderPane; event?: string | null; image?: string | null },
+  from?: { task: string | null; pane: ReaderPane }): ReaderPane {
+  return pane ?? (event || image || !from?.task || task === from.task ? "task" : from.pane);
 }
 
 /**
@@ -113,8 +106,11 @@ type ViewState = {
   setEvent: (event: string | null) => void;
   /** The full text: whether it is shown and which pane it shows. */
   reader: { open: boolean; pane: ReaderPane;
-    /** On a phone's sheet, the task's summary shown in its History's place (its tab beside History); kept with the tab. */
-    summary?: boolean;
+    /**
+     * On a phone's sheet, the task's summary shown in History's place (its tab beside History). Whatever task the
+     * reader moves to, it stays on while the reader shows History with no row named (`keptSummary`); a tab chosen ends it.
+     */
+    summary: boolean;
     /** How this reader entry began, written with the entry itself. */
     entry: "fresh" | "switch" | "navigation";
     returnTo: { element: HTMLElement; selected: string | null } | null; turnSequence?: boolean;
@@ -270,6 +266,9 @@ const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toF
 
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
+/** The one rule for the summary over a move of the reader to `place`: kept on History with no row named. */
+const keptSummary = (reader: ViewState["reader"], place: { pane: ReaderPane; event: string | null }) =>
+  reader.open && reader.summary && place.pane === "task" && !place.event;
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
   ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane, summary: false }, filePath: null });
@@ -289,7 +288,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     : { view }), true),
   event: null,
   setEvent: intent((event) => set({ event }), true),
-  reader: { open: false, pane: "task", entry: "navigation", returnTo: null },
+  reader: { open: false, pane: "task", summary: false, entry: "navigation", returnTo: null },
   filePath: null,
   searchOpen: false,
   openSearch: () => set({ searchOpen: true }),
@@ -316,15 +315,16 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
-      const tab = openingTab({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane, summary: !!state.reader.summary });
-      const pane = tab.pane;
+      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis));
+      const nextEvent = event !== undefined ? event : here ? state.event : null;
       return {
         ...leaveFace ? showFace(state, NO_FACE) : {},
         selected: id, ...reader ? { automation: null } : {},
-        ...NO_SURFACE, event: event !== undefined ? event : here ? state.event : null,
+        ...NO_SURFACE, event: nextEvent,
         filePath: here ? state.filePath : null,
-        reader: reader ? { ...state.reader, open: true, pane, summary: here ? state.reader.summary : tab.summary, entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
+        // A pane the opener names is a tab chosen.
+        reader: reader ? { ...state.reader, open: true, pane, summary: !requestedPane && keptSummary(state.reader, { pane, event: nextEvent }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
@@ -387,9 +387,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
       return {
         project, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
-        // A step in the browser's history names no summary: it stays on through any step that shows History with no row named.
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
-          summary: !!shown && state.reader.open && pane === "task" && !event && state.reader.summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
+          summary: !!shown && keptSummary(state.reader, { pane, event }), entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };

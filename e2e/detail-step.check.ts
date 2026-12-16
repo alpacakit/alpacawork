@@ -274,7 +274,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
 test.describe('summary tab on a phone', () => {
   test.use({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
 
-  test('stays chosen when the next task opens', async ({ page, runtime }) => {
+  test('stays chosen when the next task opens and on Back', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1');
     await page.locator('[data-read="T112"]:visible').first().click();
     await shown(page, 'T112');
@@ -286,6 +286,9 @@ test.describe('summary tab on a phone', () => {
     await shown(page, order[order.indexOf('T112') + 1]!);
     await expect(summary).toHaveAttribute('aria-current', 'page');
     await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
+    await page.goBack();
+    await shown(page, 'T112');
+    await expect(summary).toHaveAttribute('aria-current', 'page');
   });
 });
 
