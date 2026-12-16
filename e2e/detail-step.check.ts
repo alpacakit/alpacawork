@@ -238,8 +238,13 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     }
     await close(page);
     await expect(reader(page)).toHaveCount(0);
-    const toggle = page.locator('[data-search-toggle]');
-    if (await toggle.isVisible()) await toggle.click();
+    if (phone) {
+      await page.locator('[data-bar-menu-trigger]').click();
+      await page.locator('[data-bar-menu-search]').click();
+    } else {
+      const toggle = page.locator('[data-search-toggle]');
+      if (await toggle.isVisible()) await toggle.click();
+    }
     await page.getByRole('searchbox').fill('Invoice reconciliation');
     await page.locator('[data-result="T111"]').click();
     await expectHistory(page, 'T111');

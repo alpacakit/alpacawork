@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "きっかけのタスクか、この自動化が作ったタスクの場合",
+        "automation_direct": "この自動化が直接作ったタスクの場合",
         "held": "タスクが保留中の場合",
         "project": "プロジェクトの場合",
         "project_above": "自分のプロジェクトより上のプロジェクトの場合",
@@ -36,6 +38,8 @@
       "required": "{{action}}を実行できるのは{{grants}}です",
       "seat": {
         "asked": "問いの届け先",
+        "automation_ai": "自動化のAIのRun",
+        "automation_coordinator": "自動化のコーディネーター役のRun",
         "human": "利用者",
         "own": "タスクの責任者のRun",
         "parent": "親タスクの責任者のRun",
@@ -570,6 +574,7 @@
       "workspace_selection_changed": "初期化前に、選んだworkspaceの実体が変わりました",
       "write_requires_operation_id": "この書き込みには操作IDが必要です",
       "automation_builtin_delete": "標準の自動化は削除できません。無効にしてください。",
+      "automation_tasks_per_run_limit": "この自動化の実行はタスク数の上限（{{limit}}件）に達しました。",
       "automation_builtin_ai_unavailable": "指示の判定には Claude と、タスクを担当する AI の設定が必要です。"
     },
     "retry": {

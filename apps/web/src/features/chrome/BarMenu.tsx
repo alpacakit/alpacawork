@@ -9,18 +9,23 @@ import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/up
 import { analysisViewSurface } from "@/features/analysis/lazy";
 import { automationsFaceSurface } from "@/features/automations/lazy";
 import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
+import { countUse } from "@/features/telemetry/count";
 import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
+import { useViewStore } from "@/state/view-store";
 import { moveMenuFocus } from "./menu-move";
 import { PresenceGlyph, PresencePopup, usePresenceWords } from "./PresenceMenu";
 import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
 import { ProjectChoices } from "./ProjectMenu";
+import { openSearchAndFocus } from "./search-ref";
 
 const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
 
 export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void> }) {
   usePreloadWhenOpen(open, BAR_MENU_SURFACES);
-  const { t } = useTranslation("chrome");
+  const { t } = useTranslation(["chrome", "automations"]);
+  const automations = useViewStore(state => !!state.automations);
+  const searchLabel = automations ? t("automations:search.label") : t("toolbar.searchLabel");
   const gearLabel = useGearLabel();
   const openSettings = useOpenSettingsFromGear();
   const { presence, short } = usePresenceWords();
@@ -31,6 +36,10 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
   const close = () => onOpenChange(false);
   // What opens a surface of its own does so once the menu has gone, so the focus comes back to ☰ first.
   const then = (action: () => void) => { close(); requestAnimationFrame(action); };
+  const openSearchFromMenu = () => {
+    countUse("search");
+    openSearchAndFocus(close);
+  };
   const row = (mark: string, icon: ReactNode, label: ReactNode, action: () => void, end?: ReactNode, name?: string, intent?: ReturnType<typeof preloadOnIntent>) =>
     <button type="button" role="menuitem" {...{ [`data-bar-menu-${mark}`]: "" }} aria-label={name} {...intent} onClick={action} className={cn(menuRow(false), "gap-3 px-2.5")}>
       <span className="flex size-5 flex-none items-center justify-center text-muted">{icon}</span>
@@ -51,6 +60,17 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
           <DialogCloseButton />
         </div>
         <FaceSwitch className="flex-none px-3 pb-2" onChose={close} />
+        <div className="flex-none px-3 pb-2.5">
+          <button
+            type="button"
+            data-bar-menu-search
+            onClick={openSearchFromMenu}
+            className="flex h-control-md w-full cursor-pointer items-center gap-2 rounded-md border border-lit-line bg-field px-2.5 text-sm text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press"
+          >
+            <Icon name="search" className="size-4 flex-none" />
+            <span className="min-w-0 flex-1 truncate text-left">{searchLabel}</span>
+          </button>
+        </div>
         <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line p-1">
           <ProjectChoices onDone={close} focusBack={trigger} />

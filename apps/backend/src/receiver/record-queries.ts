@@ -4,7 +4,7 @@
  * without duplicating index names, filtering, or graph walks.
  */
 import { hasRequesterSeat, isSeatContinuation, type ReadRunRecord, type RunId } from '@alpacawork/contract';
-import { runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isCoordinatorRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { StoredRequestFacts } from '@alpacawork/runs';
 import type { TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary } from './projection-contract.js';
 import { parentOf } from './task-tree.js';
@@ -117,7 +117,7 @@ export function returnsByCauseTaskOf(port: RecordQueryPort, task: TaskId, otherT
 
 export function joinedMessagesOf(port: RecordQueryPort, run: RunId): readonly string[] {
   const trial = port.runtimeRun(run);
-  if (trial?.role !== 'coordinator' || trial.attempt === undefined) return port.values('joinedMessages', run);
+  if (!trial || !isCoordinatorRun(trial) || trial.attempt === undefined) return port.values('joinedMessages', run);
   return unique(port.residentValues('runByRequest', trial.requestId)
     .filter(id => runNumber(id as RunId) <= runNumber(run))
     .flatMap(id => port.values('joinedMessages', id)));

@@ -1,6 +1,6 @@
 import { seedTask } from './fixture/tasks.ts';
 import { placeResponsible } from './fixture/responsible.ts';
-import { coordinatorPanel, expect, open, openCoordinator, settleMotion, test } from "./fixtures.ts";
+import { expect, open, openCoordinator, settleMotion, test } from "./fixtures.ts";
 import { configureCoordinator } from './coordinator-fixture.ts';
 import { patchTask } from "./fixture/task-state.ts";
 import { decideValues } from '../tests/helpers/task-values.ts';
@@ -47,39 +47,65 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   await keepShot(page, `your-turn-question-${width}`);
 });
 
-// The waiting count has one place at a time: its heading while that can be read in the list, the header's list button otherwise.
-test('on the analysis face, the header shows the waiting count only while its heading cannot be read in the list', async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, '?agent=1');
-  const count = page.locator('[data-face="inbox"] [data-inbox-view-count]');
-  await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
-  await page.locator('[data-face="analysis"]').click();
-  await expect(page.locator('[data-face="analysis"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(count).toHaveCount(0);
-  // The list of the other tasks draws no waiting heading.
-  await page.locator('[data-inbox-open-other]').click();
-  await expect(count).toBeVisible();
-});
-
-// The same while the conversation stands over the list: the heading while that can be read, the conversation's head once it covers it.
-test('pulled up to the waiting heading, the conversation says the waiting count only once it covers the heading', async ({ page, runtime }) => {
+// The waiting count stays on the inbox header button across scroll, open conversation, and other faces; pressing it folds the conversation and returns to the top.
+test('inbox badge stays on the header button across scroll and views, and pressing it folds the conversation to the list top', async ({ browser, runtime }) => {
+  for (let i = 0; i < 18; i++) {
+    const task = seedTask(runtime.root, 'P1', `Waiting task ${i + 1}`);
+    patchTask(runtime.root, task.id, { state: 'error', logs: [{ id: crypto.randomUUID(), kind: 'linked', at: new Date().toISOString(),
+      title: null, description: null, actor: { kind: 'human' }, fromState: 'doing', toState: 'error' }] });
+  }
   configureCoordinator(runtime.root);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, runtime, '?agent=1');
-  const heading = page.locator('[data-inbox-section="review"] [data-section]');
-  await expect(heading).toBeVisible();
-  await openCoordinator(page); await settleMotion(page);
-  const row = (await heading.boundingBox())!, said = page.locator('[data-list-counts] [data-list-count="waiting"]');
-  // The conversation's top edge, taken by its handle to `over` px above the heading's foot.
-  const pullOver = async (over: number) => {
-    const edge = (await page.locator('[data-inbox-chat-edge]').boundingBox())!, x = edge.x + edge.width / 2;
-    await page.mouse.move(x, edge.y + edge.height / 2); await page.mouse.down();
-    await page.mouse.move(x, row.y + row.height - over, { steps: 4 }); await page.mouse.up();
-    await expect.poll(async () => Math.abs((await coordinatorPanel(page).boundingBox())!.y - (row.y + row.height - over))).toBeLessThanOrEqual(1);
-  };
-  await pullOver(row.height);
-  await expect(said).toBeVisible();
-  // Three quarters of the heading stand clear again: the count is read there, and nowhere else.
-  await pullOver(Math.round(row.height / 4));
-  await expect(said).toBeHidden();
+  for (const [phone, viewport] of [[false, { width: 1440, height: 900 }], [true, { width: 390, height: 844 }]] as const) {
+    const context = await browser.newContext({ viewport, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+    const page = await context.newPage();
+    await open(page, runtime, '?agent=1');
+    const inboxButton = page.locator('header [data-face="inbox"]');
+    const badge = inboxButton.locator('[data-inbox-view-count]');
+    const scroller = page.locator('[data-inbox-list-scroll]').first();
+    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+    await expect(badge).toHaveText('19');
+    await expect(inboxButton).toHaveAttribute('aria-label', /\b19\b/);
+    const atTop = (await inboxButton.boundingBox())!;
+
+    await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));
+    expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+    await expect(badge).toHaveText('19');
+    expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
+
+    if (phone) await page.locator('[data-coordinator-expand], [data-one-input]').first().click();
+    else await openCoordinator(page);
+    await settleMotion(page);
+    await expect(page.locator('[data-coordinator-fold]').first()).toBeVisible();
+    await expect(badge).toHaveText('19');
+
+    await inboxButton.click();
+    await settleMotion(page);
+    await expect(page.locator('[data-coordinator-fold]')).toHaveCount(0);
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeLessThanOrEqual(2);
+
+    if (phone) {
+      await page.locator('[data-bar-menu-trigger]').click();
+      await page.locator('[data-bar-menu] [data-face="analysis"]').click();
+    } else {
+      await page.locator('header [data-face="analysis"]').click();
+    }
+    await settleMotion(page);
+    await expect(badge).toHaveText('19');
+    expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
+    await inboxButton.click();
+    await settleMotion(page);
+    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+
+    if (phone) {
+      await page.locator('[data-read]').first().click();
+      await settleMotion(page);
+      await expect(page).toHaveURL(/task=/);
+      await inboxButton.click();
+      await settleMotion(page);
+      await expect(page).not.toHaveURL(/task=/);
+      await page.goBack();
+      await expect(page).toHaveURL(/face=analysis/);
+    }
+    await context.close();
+  }
 });

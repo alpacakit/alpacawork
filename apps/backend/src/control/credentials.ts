@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { isDigest, type TaskActor } from '@alpacawork/raw';
 import { runIdSchema } from '@alpacawork/contract/fields';
+import { isAutomationRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
 import type { Caller } from './authorize.js';
 import { RunEventImporter } from '../runs/event-importer.js';
@@ -91,13 +92,11 @@ export type CallerClaim = {
   mcp?: true;
 };
 
-/** What resolveCaller's refusal of a Task Run's own conversation carries as its detail. */
-const TASK_RUN_CONVERSATION = { conversation: 'task_run' } as const;
 /**
  * Who calls: the only place that says it. A Run is known by its credential, as a current placement of its
  * Task (an owner Run only while its placement is the Task's responsible); a report sent again under its operation ID is
- * still its Run's after the Run ended with it. A conversation of a Task's Run is never the coordinator: it is refused
- * by resolveCaller. The conversation a coordinator Run runs in is the screen's; any other is an outside
+ * still its Run's after the Run ended with it. A conversation of a Task's or automation's Run is never the coordinator:
+ * it is refused by resolveCaller. The conversation a coordinator Run runs in is the screen's; any other is an outside
  * Claude Code or Codex conversation. A Run's conversation can call before its session is imported, so one no Run owns
  * is looked up again after an import while a Run runs without its session. A screen coordinator carries its Run ID; an outside conversation needs no registration. Anyone else is a person. `store` reads the control database (null while there is none).
  *
@@ -115,8 +114,8 @@ export function resolveCaller(root: string, claim: CallerClaim, store: RunStore 
   if (!store) return { kind: 'coordinator', source: provider, conversation: conversationId };
   let owner = store.sessionOwner([conversationId]);
   if (owner === null && importing && importedSessions(root, store)) owner = store.sessionOwner([conversationId]);
-  if (owner === 'task_run')
-    throw new Problem(PROBLEM_CODE.forbidden, 'This conversation belongs to an alpacawork Run', TASK_RUN_CONVERSATION,
+  if (owner === 'task_run' || owner === 'automation_run')
+    throw new Problem(PROBLEM_CODE.forbidden, 'This conversation belongs to an alpacawork Run', { conversation: owner },
       { reason: { kind: 'conversation_belongs_alpacawork_run' } });
   if (owner === null) return { kind: 'coordinator', source: provider, conversation: conversationId };
   return { kind: 'coordinator', source: 'screen', provider, conversation: owner.coordinator, runId: owner.runId };
@@ -135,6 +134,38 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
     throw new Problem(PROBLEM_CODE.forbidden, 'Run credential is missing or invalid', undefined, { reason: { kind: 'run_credential_missing_or_invalid' } });
   const found = store?.credentialOf(credential.runId);
   if (!store || !found) throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+  if (isAutomationRun(found.run)) {
+    const { run } = found;
+    // Running `agent` Runs receive read-only project-scoped access; running live `coordinator` Runs receive scoped coordinator access; `review` Runs are refused.
+    if (run.state !== 'running')
+      throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+    if (run.automation.kind === 'agent') {
+      return { kind: 'automation_agent_run', runId: run.id, projectId: run.automation.projectId };
+    }
+    if (run.automation.kind === 'coordinator' && run.automation.previewId === null && run.automation.projectId !== null) {
+      const db = store.connection;
+      const op = db.prepare(`SELECT o.automation_id, o.run_number, r.activation_revision, a.external_id, a.revision
+        FROM automation_operations o
+        JOIN automations a ON a.id = o.automation_id
+        JOIN automation_runs r ON r.automation_id = o.automation_id AND r.number = o.run_number
+        WHERE o.id = ?`).get(run.automation.operationId);
+      if (!op)
+        throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+      return {
+        kind: 'automation_coordinator_run',
+        runId: run.id,
+        automationUuid: String(op.automation_id),
+        automationId: String(op.external_id),
+        revision: op.activation_revision === null ? Number(op.revision) : Number(op.activation_revision),
+        runNumber: Number(op.run_number),
+        operationId: run.automation.operationId,
+        projectId: run.automation.projectId,
+        awaitReview: run.automation.awaitReview === true,
+        triggerTaskId: run.automation.triggerTaskId ?? null,
+      };
+    }
+    throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+  }
   const { run, placement } = found;
   const current = run.state === 'running' && placement !== null && placement.active && placement.taskId === run.task &&
     (run.role !== 'owner' || placement.responsible);

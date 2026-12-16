@@ -8,6 +8,7 @@ export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 const buildBusinessReasonOptions = () => [
   z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable']) }).strict(),
   z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
+  z.object({ kind: z.literal('automation_tasks_per_run_limit'), limit: z.number().int().nonnegative() }).strict(),
   z.object({ kind: z.literal('http_destination_blocked') }).strict(),
   z.object({ kind: z.literal('http_destination_certificate') }).strict(),
   z.object({ kind: z.literal('http_destination_invalid') }).strict(),

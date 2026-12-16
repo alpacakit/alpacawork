@@ -1449,7 +1449,7 @@ test('visitor edge rules match bundleContributions, runEdges, and resident rever
   assert.deepEqual(bundleContributions(syntheticBundle), expectedBundle);
 
   const taskRun = {
-    id: 'R10', requestId: 'REQ1', task: 'T9', placementId: 'PL1', role: 'responsible', state: 'running',
+    id: 'R10', requestId: 'REQ1', task: 'T9', placementId: 'PL1', role: 'owner', state: 'running',
     caller: { run: 'R2' }, resumes: 'R2', into: 'R3',
   } as unknown as Parameters<typeof visitRunEdges>[0];
   const coordRun = {

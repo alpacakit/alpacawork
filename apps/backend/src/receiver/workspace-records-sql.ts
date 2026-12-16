@@ -16,12 +16,12 @@ const request = single((db, id) => {
   return row ? { task: text(row.task_id), coordinator: row.task_id == null ? id : null } : undefined;
 });
 const run = single((db, id) => {
-  const row = db.prepare('SELECT task_id,request_id FROM runs WHERE id=?').get(runNumber(id));
-  return row ? { task: text(row.task_id), coordinator: row.task_id == null ? text(row.request_id) : null } : undefined;
+  const row = db.prepare('SELECT task_id,conversation_id,request_id FROM runs WHERE id=?').get(runNumber(id));
+  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
 });
 const attempt = single((db, id) => {
-  const row = db.prepare(`SELECT r.task_id,r.request_id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.attempt_id=?`).get(id);
-  return row ? { task: text(row.task_id), coordinator: row.task_id == null ? text(row.request_id) : null } : run(db, [id]).get(id);
+  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.attempt_id=?`).get(id);
+  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : run(db, [id]).get(id);
 });
 const returnOwner = single((db, id) => {
   const row = db.prepare('SELECT to_task_id FROM returns WHERE id=?').get(id);
@@ -43,9 +43,9 @@ export const ownerLookup: OwnerLookup = {
     .all(JSON.stringify(ids)).map(row => [String(row.id), { task: String(row.external_id), coordinator: null }]) : []),
   decision: byTaskColumn('result_decisions'), placement: byTaskColumn('placements'), wait_cycle: byTaskColumn('wait_cycles'), request, start_grant: request, run, attempt,
   input: single((db, id) => {
-    const row = db.prepare(`SELECT r.task_id,r.request_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
+    const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
       JOIN runs r ON r.id=a.run_no WHERE i.input_id=?`).get(id);
-    return row ? { task: text(row.task_id), coordinator: row.task_id == null ? text(row.request_id) : null } : undefined;
+    return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
   }),
   return: returnOwner, resolution: returnOwner,
   delivery: (db, ids) => new Map(ids.flatMap(id => {
@@ -581,7 +581,7 @@ export function joinedMessagesAt(db: DatabaseSync) {
   const conversations = new Map<string, Map<string, Joined[]>>();
   return (carrier: string | { request: string }): string[] => {
     const trial = typeof carrier === 'string';
-    const host = db.prepare(`SELECT id,request_id,conversation_id FROM runs WHERE task_id IS NULL AND
+    const host = db.prepare(`SELECT id,request_id,conversation_id FROM runs WHERE conversation_id IS NOT NULL AND
       ${trial ? 'id=?' : 'request_id=? ORDER BY attempt DESC LIMIT 1'}`).get(trial ? runNumber(carrier) : carrier.request);
     if (!host) return [];
     const conversation = String(host.conversation_id);
@@ -671,16 +671,16 @@ export function recordKeys(db: DatabaseSync, keys: readonly ChangeKey[]): Change
 export function coordinatorIdentityKeys(db: DatabaseSync): ChangeKey[] {
   const sources: readonly [DatabaseChangeKind, string][] = [
     ['request', 'SELECT id FROM requests WHERE task_id IS NULL'],
-    ['run', "SELECT 'R'||id AS id FROM runs WHERE task_id IS NULL"],
-    ['attempt', 'SELECT a.attempt_id AS id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE r.task_id IS NULL'],
-    ['input', 'SELECT i.input_id AS id FROM run_inputs i JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no WHERE r.task_id IS NULL'],
+    ['run', "SELECT 'R'||id AS id FROM runs WHERE conversation_id IS NOT NULL"],
+    ['attempt', 'SELECT a.attempt_id AS id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE r.conversation_id IS NOT NULL'],
+    ['input', 'SELECT i.input_id AS id FROM run_inputs i JOIN run_attempts a USING(attempt_id) JOIN runs r ON r.id=a.run_no WHERE r.conversation_id IS NOT NULL'],
     ['conversation', 'SELECT id FROM coordinator_conversations'],
   ];
   return sources.flatMap(([kind, sql]) => db.prepare(sql).all().map(row => ({ kind, id: String(row.id) })));
 }
 export function inputInstruction(db: DatabaseSync, id: string): KeyOwner | undefined {
-  const row = db.prepare(`SELECT r.task_id,r.request_id FROM run_inputs i JOIN runs r ON r.id=i.instruction_run_no WHERE i.input_id=?`).get(id);
-  return row ? { task: text(row.task_id), coordinator: row.task_id == null ? text(row.request_id) : null } : undefined;
+  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN runs r ON r.id=i.instruction_run_no WHERE i.input_id=?`).get(id);
+  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
 }
 export function readPoint<T>(db: DatabaseSync, read: () => T): T {
   if (db.isTransaction) return read();

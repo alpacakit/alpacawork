@@ -133,7 +133,6 @@ html[data-inbox-page] {
   --inbox-dur: 120ms;
   --inbox-dur-panel-in: 180ms;
   --inbox-dur-panel-out: 120ms;
-  --inbox-dur-arrival: 720ms;   /* the one ring round a count when a new wait arrives */
   --inbox-panel-shift: 12px;
 
   /* Layer of the right column while it lies over the middle: above the reader, below the app's popovers. */
@@ -180,7 +179,6 @@ html[data-theme="dark"][data-inbox-page] {
     --inbox-dur: 1ms;
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
-    --inbox-dur-arrival: 1ms;
     --inbox-panel-shift: 0px;
     --inbox-rail-rest-in: 0ms;
   }

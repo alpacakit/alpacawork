@@ -284,6 +284,9 @@
     "system": "Todos los proyectos necesitan este campo, así que no se puede quitar"
   },
   "host": {
+    "automationPreview": "Vista previa de automatización",
+    "automationPreviewOf": "{{id}} (vista previa)",
+    "automationReviewOf": "{{id}} (revisión de IA)",
     "calm": "Con margen de sobra",
     "cpu": "CPU",
     "disk": "Espacio libre",

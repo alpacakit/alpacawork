@@ -18,7 +18,7 @@ const relayOutput = z.object({ error: z.unknown().optional(), result: z.object({
   protocolVersion: z.string().optional(), isError: z.boolean().optional(), content: z.array(z.unknown()).optional(),
 }).loose().optional() }).loose();
 const transfer = z.object({ transfer: z.literal(true), restoreId: restoreIdSchema });
-const commandByName = new Map(commandCatalog.commands.map(command => [command.words.join(' '), command]));
+const commandByName = new Map(commandCatalog.mcpCommands.map(command => [command.words.join(' '), command]));
 
 export function mcpCredentialHeaders(useRun: boolean, env: NodeJS.ProcessEnv): Headers {
   return runCredentialHeaders(env, useRun);

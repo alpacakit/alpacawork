@@ -10,7 +10,7 @@ import { lstatSync } from 'node:fs';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { digestBytes, hasCode, publishImmutable, readImmutable, strictJson } from '@alpacawork/core';
 import { ackSchema, eventSchema, launchSchema, protocolFingerprint, PROTOCOL_LIMITS, type RunEvent } from '@alpacawork/contract/run-protocol';
-import { runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { UNFINISHED_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
@@ -38,9 +38,9 @@ function recordReceipt(db: DatabaseSync, tx: RunTransaction, input: Record<strin
     .run(state, JSON.stringify(receipt), String(input.input_id)).changes) touch(db, { kind: 'input', id: String(input.input_id) });
   if (state !== 'taken' || input.initial) return;
   const joined = tx.runtimeGet(`R${input.instruction_run_no}`);
-  if (joined?.state !== 'queued') return;
+  if (!joined || joined.state !== 'queued' || isAutomationRun(joined)) return;
   tx.finish({ ...joined, state: 'joined', into, ended_at: at }, { state: 'missing', text: null });
-  tx.updateRequest(joined.requestId, DELIVERY_STATE.queued);
+  if (joined.requestId !== null) tx.updateRequest(joined.requestId, DELIVERY_STATE.queued);
 }
 
 /**
@@ -267,7 +267,7 @@ export class RunEventImporter {
       settleCompaction(db, attempt, observation.compaction ?? null, event.occurredAt);
       const next = reserveAiFallback(this.store, tx, run, end, attempt);
       recordEnd(db, tx, run, end, event.occurredAt, answer, next);
-      if (run.role === 'coordinator' && !next && outcome.state === 'succeeded' && answer !== 'unsaved')
+      if (isCoordinatorRun(run) && !next && outcome.state === 'succeeded' && answer !== 'unsaved')
         reserveAutomaticCoordinatorReset(db, this.store.root, run, event.occurredAt);
       db.prepare('UPDATE run_attempts SET completed_digest=? WHERE attempt_id=?').run(digest, attempt);
     }

@@ -7,8 +7,8 @@ import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { z } from 'zod';
 import { appRoot } from '../app-paths.js';
 
-const commands = new Map(commandCatalog.commands.map(command => [command.words.join(' '), command]));
-const keys = new Map(commandCatalog.commands.flatMap(command => command.options.flatMap(option => {
+const commands = new Map(commandCatalog.mcpCommands.map(command => [command.words.join(' '), command]));
+const keys = new Map(commandCatalog.mcpCommands.flatMap(command => command.options.flatMap(option => {
   const flag = commandFlag(option);
   return option.kind === 'boolean' ? [[flag, option.key], [flag.replace(/^--/, '--no-'), option.key + ': false']] as const
     : [[flag, option.key]] as const;

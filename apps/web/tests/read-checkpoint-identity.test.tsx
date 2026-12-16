@@ -68,7 +68,7 @@ test('payload comparison reuses only a full-key deep immutable basis, strictly m
   expect(reuseReadPayload(key, text, [{ key: other.queryKey, data: other.state.data }])).toBeUndefined();
 });
 
-test.each([false, true])('a live index revision uses the prior committed payload only while its WeakRef survives, missing=%s', async missing => {
+test.each([false, true])('a live index revision does not parse the prior committed index again, also when weak references to it are gone, missing=%s', async missing => {
   const h = await fixture(), previous = readIndex(h.value)!;
   expect(isReadDataImmutable(previous)).toBe(true);
   if (missing) {
@@ -81,9 +81,9 @@ test.each([false, true])('a live index revision uses the prior committed payload
   const parse = vi.spyOn(projectedIndexSchema._zod, 'run');
   await flush(h.storage);
   const oldParses = parse.mock.calls.filter(([input]) => (input.value as typeof previous).rev === previous.rev);
-  // The structure Owner serves both normalization and qualification. A missing
-  // WeakRef needs one cold parse, never a second parse for the same read value.
-  expect(oldParses).toHaveLength(missing ? 1 : 0);
+  // The last committed index row keeps its data (a paced save comes after the index it wrote was replaced), so the
+  // stored index is not parsed again, whatever else let go of it.
+  expect(oldParses).toHaveLength(0);
   expect(h.storage.read().slots.find((slot: any) => slot.key[0] === 'index').query.state.data.rev).toBe(previous.rev + 1);
   expect(useReadPersistence.getState().status).not.toBe('unavailable');
 });

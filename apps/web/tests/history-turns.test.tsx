@@ -1,6 +1,6 @@
 import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
+import { askedOf, dialogueRows, endsAbove, feedTurns, meetAbove, handedUp, replyKey, standing, turnEnd, turnHolding, turnRail, listedSeats, seatOutcome, seatsOfWork, turnRows, waitingTurnForWork, workItems } from "../src/domain/history-turns";
 import { namesRecipient, namesUnmetRecipient, type HistoryRow } from "../src/domain/history-rows";
 import type { FeedTurn } from "../src/domain/history-turns";
 
@@ -75,6 +75,21 @@ test("reports sent back are followed to their end, and the end is not counted tw
   const back = verdict("fix", "shortfall"), follow = (to: string, end: "sentBack" | "adopted") => ({ job: to, later: false, end, at: at(3), last: { end: "adopted" as const, at: at(5) } });
   const outcome = seatOutcome(work([job("1", 1, { verdicts: [{ ...back, next: follow("2", "sentBack") }] }), job("2", 2, { verdicts: [{ ...back, next: follow("3", "adopted") }] }), job("3", 4, { verdicts: [verdict("adopted")] }), job("4", 6, { verdicts: [verdict("adopted")] }), job("5", 8)]), "m");
   expect(outcome).toMatchObject({ by: "asker", adopted: 1, reports: 5, back: { times: 2, jobs: 1, causes: [["shortfall", 2]], ends: [{ end: "adopted", count: 1 }] } });
+});
+
+test("a person's work says in one word where it stands now: a report sent back says where its fix got to, a later failure wins", () => {
+  const back = (end: "working" | "adopted" | "sentBack" | "reported") => ({ ...verdict("fix"), next: { job: "2", later: false, end: "sentBack" as const, at: at(3), last: { end, at: at(5) } } });
+  const failed = { failed: 1, afterFailure: null }, recovered = { failed: 1, afterFailure: at(4) };
+  expect(standing(job("1", 1, { verdicts: [back("adopted")] }), null)).toBe("adopted");
+  expect(standing(job("1", 1, { verdicts: [back("working")] }), null)).toBe("working");
+  expect(standing(job("1", 1, { verdicts: [back("sentBack")] }), null)).toBe("sentBack");
+  expect(standing(job("1", 1, { verdicts: [verdict("fix")] }), null)).toBe("back");
+  expect(standing(job("1", 1, { verdicts: [back("reported")] }), null)).toBe("back");
+  expect(standing(job("1", 1, { verdicts: [verdict("dropped")] }), null)).toBe("dropped");
+  expect(standing(job("1", 1, { verdicts: [verdict("continue")] }), null)).toBeNull();
+  expect(standing(job("1", 1, { report: { run: "R1", at: at(2), words: "", more: false, failure: { reason: "exit" } }, verdicts: [verdict("adopted")] }), null)).toBe("failed");
+  expect(standing(job("1", 1, { verdicts: [verdict("adopted")] }), failed)).toBe("failed");
+  expect(standing(job("1", 1, { verdicts: [verdict("adopted")] }), recovered)).toBe("adopted");
 });
 
 test("a failed Run says only that it failed; nothing recorded, nothing said", () => {

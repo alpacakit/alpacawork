@@ -1,6 +1,5 @@
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { memo, useEffect, useRef, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { useOfflineShown } from "@/data/reach";
@@ -8,7 +7,7 @@ import { LimitsMenu } from "@/features/chrome/LimitsMenu";
 import { OfflineMark } from "@/features/chrome/OfflineMark";
 import { ProjectMenu } from "@/features/chrome/ProjectMenu";
 import { SearchField, type SearchScope } from "@/features/chrome/SearchField";
-import { dismissSearch, focusSearchInput } from "@/features/chrome/search-ref";
+import { dismissSearch, openSearchAndFocus } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
@@ -32,8 +31,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
       {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" />}
       {offline && <OfflineMark />}
       {ready && <LimitsMenu />}
-      <SearchButton />
-      {ready && trailing}
+      {trailing}
     </header>
   );
 });
@@ -65,7 +63,7 @@ function SearchLine({ scope }: { scope: SearchScope }) {
       <button
         type="button"
         data-inbox-icon-button
-        onClick={close}
+        onClick={() => dismissSearch(scope, { restoreFocus: true })}
         aria-label={t("inbox.searchClose")}
         className="flex flex-none cursor-pointer items-center justify-center"
         {...inboxTip(t("inbox.searchClose"))}
@@ -76,7 +74,7 @@ function SearchLine({ scope }: { scope: SearchScope }) {
   );
 }
 
-function SearchButton() {
+export function ListSearchButton() {
   const { t } = useTranslation("ui");
   return (
     <button
@@ -85,9 +83,7 @@ function SearchButton() {
       data-search-toggle
       onClick={() => {
         countUse("search");
-        // Focus within the tap so iOS can bring up its keyboard.
-        flushSync(() => useViewStore.getState().openSearch());
-        focusSearchInput();
+        openSearchAndFocus();
       }}
       aria-label={t("inbox.searchOpen")}
       className="flex flex-none cursor-pointer items-center justify-center"

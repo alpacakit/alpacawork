@@ -584,12 +584,13 @@ export function turnInputs(index: HistoryTurnRecords, id: string, key: string, v
     }
     const holder = run?.placementId ?? request?.placementId;
     const { asker, askerPlacement } = inherited ? askerOf(inherited) : requests[0] ?? { asker: null };
-    jobs.push({ id: job.id, seat: lane.row.key, asker, ...(askerPlacement && { askerPlacement }), ...(holder && { placement: holder }),
-      request: requests[0] ?? null, requests,
-      report: hasReply ? { run: run.id, at: failure ? duration(run) : receivedAt!, failure, ...(receivedAt && { receivedAt }),
-        ...(logReport ? reportWords(log?.title ?? '', log?.title?.length === RESULT_HEAD_LENGTH || !!log?.description)
-          : runReportWords(resultHeadOf(run))) } : null,
-      ending: run && ending && ending.kind !== 'failed' ? { run: run.id, at: endingAt(index, run), outcome: ending } : null,
+    const report = hasReply ? { run: run.id, at: failure ? duration(run) : receivedAt!, failure, ...(receivedAt && { receivedAt }),
+      ...(logReport ? reportWords(log?.title ?? '', log?.title?.length === RESULT_HEAD_LENGTH || !!log?.description)
+        : runReportWords(resultHeadOf(run))) } : null;
+    const ended = run && ending && ending.kind !== 'failed' ? { run: run.id, at: endingAt(index, run), outcome: ending } : null;
+    jobs.push({ id: job.id, ...(run && !requests.length && !report && !ended && { at: started(run) }),
+      seat: lane.row.key, asker, ...(askerPlacement && { askerPlacement }), ...(holder && { placement: holder }),
+      request: requests[0] ?? null, requests, report, ending: ended,
       verdicts: [...decisions].sort(inOrder).map(decision => verdictOf(decision, after(index, decision, key))), runs: run ? [run.id] : [], ...emptyUses(), conversation, placed: placedValue,
     });
     if (run) jobRuns.set(job.id, [run]);
@@ -647,11 +648,15 @@ export function isLiveTurnJobRun(index: HistoryTurnRecords, run: TurnRun): boole
   return !isRunEnded(run.state) && !endedByPlacementAt(index, run);
 }
 
+/** A job that says only what its Run used: nothing was asked, came back, ended, was judged, or changed its conversation. */
+const usageOnly = (job: TurnWork['jobs'][number]) =>
+  !job.requests.length && !job.report && !job.ending && !job.verdicts.length && !job.conversation.length;
+
 /** Synchronous turn work for the live working card, without async skill/MCP tally reads or usage-only jobs. */
 export function liveTurnWork(index: HistoryTurnRecords, id: string, key: string, version: string): TurnWork | undefined {
   const inputs = turnInputs(index, id, key, version);
   if (!inputs) return undefined;
-  return { ...inputs.work, jobs: inputs.work.jobs.filter(job => !job.at) };
+  return { ...inputs.work, jobs: inputs.work.jobs.filter(job => !usageOnly(job)) };
 }
 
 export async function readTurnUses(inputs: Inputs, cache: RunTallyCache, records: HistoryTurnRecords['records'], screen: boolean) {
@@ -670,7 +675,7 @@ export async function readTurnWork(inputs: Inputs, cache: RunTallyCache, records
     seats: inputs.work.seats.map(row => ({ ...row, ...names(uses.seat(row.key)) })),
     jobs: inputs.work.jobs.flatMap(job => {
       const usage = names(uses.job(job.id));
-      return job.at && !usage.skills.length && !usage.mcp.length ? [] : [{ ...job, ...usage }];
+      return usageOnly(job) && !usage.skills.length && !usage.mcp.length ? [] : [{ ...job, ...usage }];
     }),
   };
 }

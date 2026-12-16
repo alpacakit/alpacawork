@@ -5,6 +5,15 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { authorize, type Caller } from '../control/authorize.js';
 import { deliveredMessages } from './messages.js';
 
+export type CoordinatorMemoRow = { memo_text?: unknown; memo_updated_at?: unknown };
+
+/** Single owner for converting a database memo row into the public memo shape. */
+export function coordinatorMemoFromRow(row: CoordinatorMemoRow): { text: string; updatedAt: string } | null {
+  return row.memo_text === null || row.memo_text === undefined || row.memo_updated_at === null || row.memo_updated_at === undefined
+    ? null
+    : { text: String(row.memo_text), updatedAt: String(row.memo_updated_at) };
+}
+
 function memoForCaller(db: DatabaseSync, caller: Caller) {
   if (caller.kind !== 'coordinator' || caller.source !== 'screen') throw new Error('Expected a screen coordinator');
   const row = db.prepare(`SELECT c.id,c.memo_text,c.memo_updated_at,c.memo_through_turn_no FROM coordinator_conversations c
@@ -13,7 +22,7 @@ function memoForCaller(db: DatabaseSync, caller: Caller) {
     .get(caller.conversation, runNumber(caller.runId));
   if (!row) throw new Problem(PROBLEM_CODE.forbidden, 'Coordinator Run is not running in the open conversation', undefined,
     { reason: { kind: 'coordinator_run_not_running' } });
-  return { caller, through: row.memo_through_turn_no as number | null, memo: row.memo_text === null ? null : { text: String(row.memo_text), updatedAt: String(row.memo_updated_at) } };
+  return { caller, through: row.memo_through_turn_no as number | null, memo: coordinatorMemoFromRow(row) };
 }
 
 export function readCoordinatorMemo(db: DatabaseSync, caller: Caller) {

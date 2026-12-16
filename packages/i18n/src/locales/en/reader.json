@@ -634,8 +634,7 @@
       "all": "Everything",
       "clear": "Show everything",
       "jobs": "Requests and results only",
-      "label": "What to show",
-      "only": "Show only {{who}}"
+      "label": "What to show"
     },
     "flow": {
       "again": "Re-request",
@@ -709,6 +708,7 @@
     },
     "live": {
       "asked": "Asked",
+      "askedAgain": "Asked to fix",
       "exchanges": "Exchanges in this work so far",
       "flow": "All work since the request at {{at}}",
       "reported": "Reported at {{at}}"

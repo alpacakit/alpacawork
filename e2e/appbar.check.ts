@@ -85,16 +85,16 @@ test.describe("phone", () => {
     await expect(drawer).toHaveCount(0);
     await page.locator("[data-bar-menu-trigger]").tap();
     await expect(drawer).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(drawer).toHaveCount(0);
     const search = page.locator("input[data-search-input]");
-    await page.locator("[data-search-toggle]").tap();
+    await drawer.locator("[data-bar-menu-search]").tap();
+    await expect(drawer).toHaveCount(0);
     await expect(search).toBeFocused();
     await search.fill("Invoice");
     await expect(page.locator("[data-result-list]")).toBeVisible();
     await page.getByRole("search").getByRole("button").tap();
     await expect(search).toHaveCount(0);
     await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
+    await expect(page.locator("[data-bar-menu-trigger]")).toBeFocused();
   });
 
   test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {

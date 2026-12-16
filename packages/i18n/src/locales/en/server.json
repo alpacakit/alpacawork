@@ -33,6 +33,9 @@
     "preview": "Destination: {{workspace}}\n{{current}} → {{target}}\nConfirmation: {{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "Automation preview",
+    "automationPreviewOf": "{{id}} (preview)",
+    "automationReviewOf": "{{id}} (AI review)",
     "body": "{{parts}}. {{heaviest}}",
     "coordinator": "Coordinator",
     "cpu": "CPU at {{percent}}% for {{minutes}} minutes",

@@ -20,7 +20,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { deepFreeze } from '@alpacawork/core';
 import { fieldCatalog, fieldDefSchema, RESULT_HEAD_LENGTH, resultHead,
   type FieldCatalog, type FieldDef, type ReadRunRecord, type RunId, type RunResultState } from '@alpacawork/contract';
-import { carrierOf, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { carrierOf, isCoordinatorRun, isTaskRun, RUN_FILES, runFolder, runNumber, runResultStateSchema, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { ControlTreeDTO, ProjectionVersion } from '@alpacawork/contract/control';
 import { UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import type { ChangeKey, ReadPointMarks, ReadPointObserver, WriteMark } from '@alpacawork/db';
@@ -289,8 +289,8 @@ export function visitBundleEdges(bundle: EdgeBundle, visit: EdgeVisitor): boolea
 }
 export function visitRunEdges(run: RuntimeRunRecord, visit: EdgeVisitor): boolean {
   const rid = run.id;
-  if (visit('runByRequest', run.requestId, rid, 'run', rid) === false) return false;
-  if (run.task !== null) {
+  if (run.requestId !== null && visit('runByRequest', run.requestId, rid, 'run', rid) === false) return false;
+  if (isTaskRun(run)) {
     if (visit('runsByTask', run.task, rid, 'run', rid) === false) return false;
     if (visit('runsByPlacement', run.placementId, rid, 'run', rid) === false) return false;
   }
@@ -298,8 +298,8 @@ export function visitRunEdges(run: RuntimeRunRecord, visit: EdgeVisitor): boolea
   if (r1 && visit('runReferrers', r1, rid, 'run', rid) === false) return false;
   if (r2 && r2 !== r1 && visit('runReferrers', r2, rid, 'run', rid) === false) return false;
   if (r3 && r3 !== r1 && r3 !== r2 && visit('runReferrers', r3, rid, 'run', rid) === false) return false;
-  if (run.caller && visit('requestsByCaller', run.caller.run, run.requestId, 'run', rid) === false) return false;
-  if (run.role === 'coordinator' && run.state === 'joined' && run.into
+  if (run.caller && run.requestId !== null && visit('requestsByCaller', run.caller.run, run.requestId, 'run', rid) === false) return false;
+  if (isCoordinatorRun(run) && run.state === 'joined' && run.into
     && visit('joinedMessages', run.into, run.requestId, 'run', rid) === false) return false;
   return true;
 }
@@ -371,17 +371,20 @@ function classifyEdge(index: IndexName) {
   if (!relation) throw new Error(`Missing record classification for ${index}`);
   return relation;
 }
+/** The single screen-record inclusion rule: Task and coordinator Runs appear in WorkspaceRecords; automation Runs do not. */
+const SCREEN_RUN_SQL = 'task_id IS NOT NULL OR conversation_id IS NOT NULL';
+const isScreenRun = (run: RuntimeRunRecord): boolean => isTaskRun(run) || isCoordinatorRun(run);
 function readRun(db: DatabaseSync, store: RunStore, id: RunId, files: (run: RuntimeRunRecord) => RunFileRecord,
   fileStat: (run: RuntimeRunRecord) => string | null): RunFact | undefined {
   const record = store.runtimeDecidingGet(id);
-  if (!record) return undefined;
+  if (!record || !isScreenRun(record)) return undefined;
   const row = db.prepare(`SELECT result_state,typeof(result) AS result_type,
     CASE WHEN typeof(result)='text' THEN substr(result,1,?) END AS head
     FROM runs WHERE id=?`).get(RESULT_HEAD_LENGTH, runNumber(id))!;
   const state = runResultStateSchema.parse(row.result_state);
   if ((state === 'present') !== (row.result_type !== 'null')) throw new Error(`Invalid Run result storage: ${id}`);
   const head = state === 'present' && typeof row.head === 'string' ? resultHead(row.head) : null;
-  return { files: deepFreeze(files(record)), fileStat: fileStat(record), record: deepFreeze(record), view: record.task === null ? undefined : deepFreeze({ ...record, resultHead: head }), state: row.result_type !== 'null' && row.result_type !== 'text' ? 'unreadable' : state,
+  return { files: deepFreeze(files(record)), fileStat: fileStat(record), record: deepFreeze(record), view: isTaskRun(record) ? deepFreeze({ ...record, resultHead: head }) : undefined, state: row.result_type !== 'null' && row.result_type !== 'text' ? 'unreadable' : state,
     head };
 }
 function taskRun(fact: RunFact): WorkspaceRunRecord | undefined {
@@ -835,7 +838,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     const store = new RunStore(this.root, { busyTimeoutMs: 0 }, true, db);
     try {
       const rows = {
-        runs: db.prepare('SELECT id,task_id FROM runs ORDER BY task_id,id').all(),
+        runs: db.prepare(`SELECT id,task_id FROM runs WHERE ${SCREEN_RUN_SQL} ORDER BY task_id,id`).all(),
         tasks: db.prepare('SELECT external_id,kind FROM tasks ORDER BY number').all(),
         definitions: db.prepare('SELECT id,definition FROM field_defs ORDER BY id').all(),
       };
@@ -1207,7 +1210,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (key.kind === 'request' || key.kind === 'run') {
       const oldConversation = this.identityConversations.get(canonical);
       const row = key.kind === 'request' ? db.prepare('SELECT * FROM requests WHERE id=? AND task_id IS NULL').get(key.id)
-        : db.prepare('SELECT conversation_id FROM runs WHERE id=? AND task_id IS NULL').get(runNumber(asRunId(key.id)));
+        : db.prepare('SELECT conversation_id FROM runs WHERE id=? AND conversation_id IS NOT NULL').get(runNumber(asRunId(key.id)));
       const conversation = row?.conversation_id == null ? undefined : String(row.conversation_id);
       if (conversation !== oldConversation) {
         if (oldConversation) this.conversationIdentities = this.conversationIdentities.change(oldConversation, canonical, canonical, false);
@@ -1301,7 +1304,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       if (key.startsWith(runPrefix)) {
         nRuns++;
         const fact = this.runs.getFrom(key, runPrefix.length);
-        if (fact) return fact.record.task !== null || fact.record.conversationId !== id;
+        if (fact) return !isCoordinatorRun(fact.record) || fact.record.conversationId !== id;
         return this.runErrors.getFrom(key, runPrefix.length) === undefined;
       }
       return true;
@@ -1640,7 +1643,10 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     return this.residentRunByRequest(request);
   }
   coordinatorRunByRequest(request: string): RunId | undefined {
-    return this.latestRun(this.residentValues('runByRequest', request).filter(id => this.runs.get(id)?.record.role === 'coordinator'));
+    return this.latestRun(this.residentValues('runByRequest', request).filter(id => {
+      const record = this.runs.get(id)?.record;
+      return record !== undefined && isCoordinatorRun(record);
+    }));
   }
   private latestRun(ids: readonly string[]): RunId | undefined {
     return (ids as readonly RunId[]).reduce<RunId | undefined>((last, id) =>
@@ -1711,7 +1717,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   tallyReady(id: RunId): boolean { return this.tallies.get(id) === true; }
   coordinatorRequestOfRun(id: RunId): string | undefined {
     const record = this.runs.get(id)?.record;
-    return record?.role === 'coordinator' ? record.requestId : undefined;
+    return record && isCoordinatorRun(record) ? record.requestId : undefined;
   }
   screenMessage(id: string) {
     const row = this.coordinatorRequests.get(id);
@@ -1721,14 +1727,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
   coordinatorTrials(message: string) {
     return this.residentValues('runByRequest', message).flatMap(id => {
       const run = this.runs.get(id as RunId)?.record;
-      return run?.role === 'coordinator' ? [run] : [];
+      return run && isCoordinatorRun(run) ? [run] : [];
     });
   }
   coordinatorRun(message: string): CoordinatorRunFact | undefined {
     const id = this.coordinatorRunByRequest(message), run = id ? this.runs.get(id)?.record : undefined;
-    if (run?.role !== 'coordinator') return undefined;
+    if (!run || !isCoordinatorRun(run)) return undefined;
     const actual = carrierOf(run, key => this.runs.get(key)?.record);
-    if (actual?.role !== 'coordinator') return undefined;
+    if (!actual || !isCoordinatorRun(actual)) return undefined;
     let fact = coordinatorFacts.get(actual);
     if (!fact) {
       fact = { agent: actual.agent, ...launchModelAndEffort(actual.launch), execution: actual };

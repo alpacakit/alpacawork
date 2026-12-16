@@ -5,10 +5,10 @@ import { releaseAdmission } from '../release/journal.js';
 import { closeSync, constants, existsSync, statSync, writeSync, mkdirSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hasCode, platform, tryLock } from '@alpacawork/core';
-import { RUN_FILES, runNumber, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isTaskRun, RUN_FILES, runNumber, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { taskBaseStateSchema, type RunId } from '@alpacawork/contract/fields';
-import { RunStore, compareRequestOrder, conversationInUse, isEnded, usesSlot, laneAhead, type RunTransaction } from '@alpacawork/runs';
+import { RunStore, automationDeadlineExceeded, compareRequestOrder, conversationInUse, isEnded, usesSlot, laneAhead, type RunTransaction } from '@alpacawork/runs';
 import { readAgentsSettings, type AgentsSettingsResult } from '../agents-settings.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from '../control/wake.js';
 import { agentEnvironment } from './env.js';
@@ -28,6 +28,14 @@ import { settleCompaction } from './compactions.js';
 import { bindCoordinatorLaunch } from '../coordinator/continuation.js';
 import { bindUnheldAi } from './ai-fallback.js';
 import { aiHolds, type AiHold } from './ai-holds.js';
+import { finishUnrecoverableAutomationRun, settleStoppedOrExpiredQueuedAutomation } from './automation-lifetime.js';
+
+/**
+ * Workspace-wide concurrency pool for automation AI Runs (`agent.run` and `coordinator.run`), separate from Task
+ * parallel limits. Occupied slots are counted once in `decide()` from unfinished Run state, and waiting Runs stay
+ * `queued` in FIFO order until a slot frees.
+ */
+export const AUTOMATION_AI_PARALLEL = 4;
 
 interface SettleSummary { launched: RunId[]; lost: RunId[]; closed: RunId[]; failed: RunId[]; skipped: { run: RunId; reason: string }[] }
 export interface RunLaunch { id: RunId; lockFd: number; attemptId?: string; releaseLock?: () => void }
@@ -52,7 +60,8 @@ function prepareQueued(store: RunStore, runs: readonly RuntimeRunRecord[], conte
   for (const run of runs) {
     try {
       store.prepareFolder(run.id);
-      if (run.role === 'coordinator') mkdirSync(coordinatorCwd(store.root), { recursive: true, mode: 0o700 });
+      if (isCoordinatorRun(run)) mkdirSync(coordinatorCwd(store.root), { recursive: true, mode: 0o700 });
+      else if (isAutomationRun(run)) mkdirSync(run.cwd, { recursive: true, mode: 0o700 });
       context.prepared.add(run.id);
     } catch (error) { context.folderFailures.set(run.id, folderFailure(error)); }
   }
@@ -107,6 +116,7 @@ function holdLaunchRelease(context: SettleContext, entry: string): (() => void) 
 
 export function decide(tx: RunTransaction, context: SettleContext): SettleSummary {
   const { store, settings, launches } = context, result = summary();
+  const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
   let runs = tx.forSettle();
   const reservations = queuedInputReservations(store), blocked = blockedInvocations(store, runs.map(run => run.id));
   for (const run of runs) if (run.state === 'running' && context.unmanaged.has(run.id)) {
@@ -118,6 +128,12 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     if (fd >= 0 && attempt && !observed?.claimed && !observed?.spawn_intent && !observed?.completed_digest &&
       !existsSync(join(executionFolder(store.root, run.id, attempt.attemptId), 'claim.json')) &&
       names(join(executionFolder(store.root, run.id, attempt.attemptId), 'events')).length === 0) {
+      if (isAutomationRun(run) && (run.stop_requested || automationDeadlineExceeded(run, nowMs))) {
+        finishUnrecoverableAutomationRun(store, tx, run, attempt.attemptId, nowIso, nowMs, 'launch',
+          run.stop_requested ? 'automation_stopped_before_launch' : 'automation_deadline_before_launch');
+        result.closed.push(run.id);
+        continue;
+      }
       // Recovery reuses the saved release; the same release operation lock covers reservation through spawn.
       const releaseLock = holdLaunchRelease(context, attempt.entry);
       if (releaseLock === null) continue;
@@ -132,12 +148,14 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
   runs = tx.forSettle();
   if (!settings.ok) return result;
   const { limits } = settings.config;
-  // A coordinator Run answers the person at the screen: it takes no slot and never waits for one.
-  const occupiesSlot = (run: RuntimeRunRecord) => run.role !== 'coordinator' && (usesSlot(run) || blocked.has(runNumber(run.id)));
-  let occupied = runs.filter(occupiesSlot).length;
+  // Slot pools by Run owner: Task Runs share `limits.parallel`, automation AI Runs share `AUTOMATION_AI_PARALLEL`,
+  // and coordinator Runs answer the person at the screen without taking any slot.
+  const occupiesSlot = (run: RuntimeRunRecord) => usesSlot(run) || blocked.has(runNumber(run.id));
+  let taskOccupied = runs.filter(run => isTaskRun(run) && occupiesSlot(run)).length;
+  let automationOccupied = runs.filter(run => isAutomationRun(run) && occupiesSlot(run)).length;
   const urgentRequest = store.connection.prepare('SELECT 1 FROM automation_operations WHERE request_id=? AND urgent=1');
   let reserveHeld: boolean | undefined;
-  const holdsReserve = () => runs.some(run => run.role !== 'coordinator' &&
+  const holdsReserve = () => runs.some(run => isTaskRun(run) &&
     (occupiesSlot(run) || reservations.has(runNumber(run.id))) && urgentRequest.get(run.requestId)) ||
     // An ended Run's uncertain delivery holds the reserve while a person can retry to the receiving seat.
     Boolean(store.connection.prepare(`SELECT 1 FROM run_inputs i JOIN runs r ON r.id=i.instruction_run_no
@@ -154,12 +172,19 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     if(releaseAdmission(store.root)!=='accepting')break;
     // Uncertain input delivery retains its existing exclusion, including during scope invalidation.
     if (laneAhead(runs, run, blocked, reservations)?.kind === 'delivery') continue;
-    if (run.role === 'coordinator') {
+    if (isCoordinatorRun(run)) {
       const conversation = store.connection.prepare('SELECT cleared_at FROM coordinator_conversations WHERE id=?').get(run.conversationId);
       if (!conversation || conversation.cleared_at !== null) {
         result.skipped.push({ run: run.id, reason: 'conversation was cleared after request admission' });
         continue;
       }
+    } else if (isAutomationRun(run)) {
+      if (settleStoppedOrExpiredQueuedAutomation(tx, run, nowIso, nowMs)) {
+        runs = tx.forSettle();
+        result.closed.push(run.id);
+        continue;
+      }
+      if (automationOccupied >= AUTOMATION_AI_PARALLEL) continue;
     } else {
       const start = queuedStart(store, tx, run);
       if (start.kind === 'wait') continue;
@@ -171,7 +196,7 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
         }
         continue;
       }
-      if (occupied >= limits.parallel && (occupied > limits.parallel || !urgentRequest.get(run.requestId) ||
+      if (taskOccupied >= limits.parallel && (taskOccupied > limits.parallel || !urgentRequest.get(run.requestId) ||
         (reserveHeld ??= holdsReserve()))) continue;
       const placement = tx.getPlacement(run.placementId);
       if (!placement || !placement.active || placement.taskId !== run.task ||
@@ -183,7 +208,7 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
       // stays queued for the router to abort, so its returns go with that retry. The server's own Request (W0) goes on.
       if (start.request.purpose === 'return_continuation' && failedDeliveryBlocked(seatFailedBefore(store, tx, run), carriedRows(tx, run))) continue;
     }
-    if (run.attempt !== undefined && (!Object.hasOwn(settings.config.agents, run.agent) ||
+    if (!isAutomationRun(run) && run.attempt !== undefined && (!Object.hasOwn(settings.config.agents, run.agent) ||
         settings.config.agents[run.agent]?.enabled === false)) {
       tx.update({ ...run, state: 'cancelled', reason: 'scope_invalidated', ended_at: new Date().toISOString() });
       runs = tx.forSettle();
@@ -192,7 +217,7 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     // Requests in one lane are serialized even when `mode=new` selected a
     // different session. A queued reply waits for its predecessor to finish.
     if (laneAhead(runs, run, blocked, reservations)) continue;
-    if (run.role !== 'coordinator' && run.resumes) {
+    if (isTaskRun(run) && run.resumes) {
       const predecessor = runs.find(other => other.id === run.resumes);
       if (!predecessor || predecessor.state === 'queued' || usesSlot(predecessor)) continue;
       const session = predecessor.session;
@@ -226,7 +251,7 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     try {
       held = tryLock(fd);
       if (!held) continue;
-      if (run.role === 'coordinator' && (run.attempt ?? 0) === 0) {
+      if (isCoordinatorRun(run) && (run.attempt ?? 0) === 0) {
         const binding = bindCoordinatorLaunch(store.connection, tx, settings.config, run, runs);
         if (binding.kind === 'waiting') continue;
         if (binding.kind === 'skipped') {
@@ -246,8 +271,9 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
       // A conversation started anew holds the session its attempt starts.
       const running = { ...run, session: attempt.invocation.session, state: 'running' as const, started_at: new Date().toISOString() };
       tx.update(running); runs = runs.map(r => r.id === run.id ? running : r);
-      tx.updateRequest(run.requestId, DELIVERY_STATE.queued);
-      if (run.role !== 'coordinator') occupied += 1;
+      if (run.requestId !== null) tx.updateRequest(run.requestId, DELIVERY_STATE.queued);
+      if (isTaskRun(run)) taskOccupied += 1;
+      else if (isAutomationRun(run)) automationOccupied += 1;
     } finally { if (!retained) { closeSync(fd); releaseLock(); } }
   }
   return result;

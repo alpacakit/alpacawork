@@ -154,8 +154,8 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
 /**
- * The AI rows split by stage: `trigger.ai.ask` models belong under Condition, `run`-stage AI calls
- * (`tasks.create` or `run.ai.ask`) belong under Run, shared AIs appear in both, and AIs whose stage
+ * The AI rows split by stage: `trigger.agent.run` models belong under Condition, `run`-stage AI calls
+ * (`tasks.create` or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
  * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
  */
 export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[]; other: string[] } {
@@ -163,15 +163,16 @@ export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.fil
   const run: string[] = [];
   const other: string[] = [];
   for (const row of facts.ai) {
+    const label = row.name === null ? t("ai.default", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) });
     if (row.stage === "condition" || row.stage === "both") {
       condition.push(t("ai.judge", { ai: aiName(row) }));
     }
     if (row.stage === "run" || row.stage === "both") {
       if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
-      else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+      else run.push(label);
     }
     if (!row.stage) {
-      other.push(t("ai.named", { name: row.name, ai: aiName(row) }));
+      other.push(label);
     }
   }
   return { condition, run, other };
@@ -218,8 +219,8 @@ const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 
 /** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
 export function reasonWords(t: T, kind: string): string | null {
-  if (kind === "limit:ai.ask") return t("runs.reason.limitAsk");
-  if (kind === "limit:tasks.create") return t("runs.reason.limitTasks");
+  if (kind === "limit:agent.run" || kind === "limit:coordinator.run") return t("runs.reason.limitAsk");
+  if (kind === "limit:tasks.create" || kind === "limit:tasks.createAndRequest" || kind === "limit:tasks.request") return t("runs.reason.limitTasks");
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
   switch (kind) {
     case "destination_missing": return t("runs.reason.destination_missing");
@@ -258,13 +259,27 @@ export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[
   };
 }
 
+function operationAiLabel(value: unknown, facts?: Facts): string | null {
+  const aliases = typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  if (!aliases.length) return null;
+  return aliases.map(alias => {
+    const row = facts?.ai.find(each => each.name === alias);
+    return row ? aiName(row) : alias;
+  }).join(", ");
+}
+
 /** An operation the program asked of alpacawork, in words: "made task T52 and asked gpt-6.2-sol(medium)", "sent to hooks.slack.com". */
 export function operationText(t: T, operation: Operation, facts?: Facts): string {
   const input = (operation.input ?? {}) as Record<string, unknown>;
   if (operation.failed) {
     const status = (operation.result as { status?: unknown } | null)?.status;
     const why = typeof status === "number" ? t("runs.reason.answered", { status }) : operation.code ? reasonWords(t, operation.code) ?? operation.code : null;
-    const what = operation.name === "tasks.create" ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
+    const what = operation.name === "tasks.create" || operation.name === "tasks.createAndRequest"
+      ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
+      : operation.name === "tasks.request"
+        ? (operation.target ? t("operation.requestFailed", { task: operation.target }) : t("operation.requestNewFailed"))
+      : operation.name === "tasks.stop"
+        ? (operation.target ? t("operation.stopFailed", { task: operation.target }) : t("operation.stopNewFailed"))
       : operation.name === "destinations.send" ? t("operation.sendFailed", { host: operation.target ?? "" })
       : operation.name === "destinations.get" ? t("operation.readFailed", { host: operation.target ?? "" })
       : t("operation.otherFailed", { name: operation.name });
@@ -272,13 +287,33 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   }
   const result = (operation.result ?? {}) as Record<string, unknown>;
   if (operation.name === "tasks.create") {
-    const id = typeof result.id === "string" ? result.id : operation.target, title = typeof input.title === "string" ? input.title : "";
-    const row = facts?.ai.find(each => each.name === input.ai);
-    if (operation.replaced) return row ? t("operation.wouldCreateAsk", { title, ai: aiName(row) }) : t("operation.wouldCreate", { title });
-    return row ? t("operation.createAsk", { task: id, ai: aiName(row) }) : t("operation.create", { task: id });
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
+    return operation.replaced ? t("operation.wouldCreate", { title }) : t("operation.create", { task: id });
   }
-  if (operation.name === "ai.ask") {
-    const answer = typeof result.reason === "string" ? result.reason : typeof result.answer === "string" ? result.answer : "";
+  if (operation.name === "tasks.createAndRequest") {
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
+    const ai = operationAiLabel(input.ai, facts);
+    if (operation.replaced) return ai ? t("operation.wouldCreateAsk", { title, ai }) : t("operation.wouldCreateAskDefault", { title });
+    return ai ? t("operation.createAsk", { task: id, ai }) : t("operation.createAskDefault", { task: id });
+  }
+  if (operation.name === "tasks.request") {
+    const ai = operationAiLabel(input.ai, facts);
+    if (operation.replaced) {
+      if (operation.target === null) return ai ? t("operation.wouldRequestNewAi", { ai }) : t("operation.wouldRequestNew");
+      return ai ? t("operation.wouldRequestAi", { task: operation.target, ai }) : t("operation.wouldRequest", { task: operation.target });
+    }
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target;
+    return ai ? t("operation.requestAi", { task: id, ai }) : t("operation.request", { task: id });
+  }
+  if (operation.name === "tasks.stop") {
+    if (operation.replaced) return operation.target === null ? t("operation.wouldStopNew") : t("operation.wouldStop", { task: operation.target });
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target;
+    return t("operation.stop", { task: id });
+  }
+  if (operation.name === "agent.run" || operation.name === "coordinator.run") {
+    const answer = typeof result.reason === "string" ? result.reason
+      : typeof result.reply === "string" ? result.reply
+      : typeof result.answer === "string" ? result.answer : "";
     return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
   }
   if (operation.name === "destinations.send")

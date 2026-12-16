@@ -1327,11 +1327,11 @@ function RecordBody({ report, task, gallery, onFollow, copy, children }: { repor
   if (!report.description) return <>{yours}{children}{copied && <BodyCopy text={copied} />}</>;
   const home = report.taskId, request = isInstruction(report), galleryKey = report.key;
   const held = (name: string) => home === task.id ? task.files.find(file => file.name === name) : undefined;
-  // A task an automation made from a signal ends its first instruction with where its AI reads what
-  // was handed over: the person reads it as one line in their words (HandedInput). Only the automation's own request,
-  // naming its own task: the same words quoted in anyone else's request stay as written.
+  // A request carrying reference data (from an automation or the external SDK) ends with where the AI reads what
+  // was handed over: the person reads it as one line in their words (HandedInput). Match both this task and this
+  // request's own ID so the same words quoted in another request stay as written.
   const found = request ? splitAutomationInputNote(report.description) : null;
-  const handed = found?.task && report.by === "automation" && found.task === home ? found : null;
+  const handed = found?.task && found.task === home && found.request === report.id ? found : null;
   const sent = request ? splitAttachments(handed?.words ?? report.description, taskFileUrl(home, "")) : null;
   const openAttachment = (path: string) => {
     const image = gallery().find(item => item.reportKey === galleryKey && item.path === path);
@@ -1345,7 +1345,7 @@ function RecordBody({ report, task, gallery, onFollow, copy, children }: { repor
           const saved = held(file.path);
           return { id: file.path, name: file.name, size: saved?.size,
             src: file.media && saved ? taskFileUrl(home, saved.name, saved.revision) : null, open: () => openAttachment(file.path) };
-        })} />{handed?.task && <HandedInput task={handed.task} />}</>
+        })} />{handed?.task && <HandedInput task={handed.task} request={handed.request} />}</>
       : report.kind === "answer" ? <MarkdownBody text={report.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} />
       : <ReportBody text={report.description} sourceTaskId={home} parentTask={task} gallery={gallery} galleryReportKey={galleryKey} onFollow={onFollow}
         files={report.kind === "dialogue" && report.answerFiles ? answerBodyFiles({ id: report.answerFiles.requestId, answerFiles: report.answerFiles.files }) : undefined} />}
@@ -1799,8 +1799,8 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: LiveRunDTO; liv
   const [wordsCut, setWordsCut] = useState(false), [aimCut, setAimCut] = useState(false);
   const aimBox = useCallback((box: HTMLSpanElement | null) => {
     if (!open && box) return watchCut(box, setAimCut);
-  }, [open, aim]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
-  const hides = !!words && wordsCut || !!aim && aimCut || stepsListed(run.activity);
+  }, [open, aim?.words]); // eslint-disable-line react-hooks/exhaustive-deps -- measured anew for new words
+  const hides = !!words && wordsCut || !!aim && aimCut || stepsListed(run.activity) || !!part?.outcome?.back;
   const opens = hides || open;
   const toggle = (from: Element) => live.toggle(key, from.closest<HTMLElement>("[data-live-person]")!);
   const who = <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 narrow:gap-y-1">
@@ -1825,9 +1825,9 @@ function WorkingLead({ run, live, task, onFollow, mark }: { run: LiveRunDTO; liv
     <TookOver run={run} />
     <div ref={asked}>{aim ? <span ref={aimBox} data-turn-aim className={`mt-1 text-xs text-soft narrow:mt-1.5 ${open ? "block" : "line-clamp-1"}`}>
       {/* Named, so what they were asked does not read as what they said under it. */}
-      <span className="font-medium text-muted">{t("turns.live.asked")}</span>{" "}{aim}</span>
+      <span className="font-medium text-muted">{t(aim.again ? "turns.live.askedAgain" : "turns.live.asked")}</span>{" "}{aim.words}</span>
       : !part && member && live.waiting && <span aria-hidden className="mt-1 flex h-lh items-center text-xs narrow:mt-1.5"><Bar className="h-3 w-2/5" /></span>}</div>
-    {part && <LiveOutcome part={part} />}
+    {part && <LiveOutcome part={part} open={open} />}
     <LeadNote open={open} words={words} task={task} onFollow={onFollow} cut={setWordsCut} />
     <PersonSteps run={run} open={open} />
   </div>;
