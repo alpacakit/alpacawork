@@ -509,7 +509,8 @@ function observeRecords(records: RecordsReader, previous: readonly ObservedRead[
   };
   const reader = new Proxy(records, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (typeof value !== 'function' || property === 'requestBodies') return value;
+    if (typeof value !== 'function') return value;
+    if (property === 'requestBodies') return (...args: unknown[]) => Reflect.apply(value, target, args);
     return (...args: unknown[]) => {
       const result = Reflect.apply(value, target, args);
       if (property === 'recordParts' || property === 'bundle') {

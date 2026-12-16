@@ -163,7 +163,7 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     pendingTasks.clear(); pendingKeys.clear();
     const change = tasks.length
       ? yield* current.reloadBundleSteps(db, tasks, original.pv, keys)
-      : yield* current.advanceSteps(db, keys, original.pv);
+      : yield* current.advanceSteps(db, keys, original.pv, []);
     current = change.next;
     change.keys.forEach(key => applied.add(identity(key)));
     for (const id of tasks) {

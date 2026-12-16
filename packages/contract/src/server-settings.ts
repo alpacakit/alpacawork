@@ -1,3 +1,4 @@
+import { deepFreeze } from '@alpacawork/core/freeze';
 import { modelContextSchema } from './agent-context.js';
 import { aiStackSchema } from './ai-stack.js';
 import { agentSettingShapeSchema, agentSettingsSchema, paramsSchema } from './agent-settings.js';
@@ -11,7 +12,7 @@ import { z } from 'zod';
 import { digestSchema } from './fields.js';
 
 /** Coordinator limits apply only to screen Runs: the whole turn in minutes, each command in seconds. */
-export const DEFAULT_LIMITS = Object.freeze({
+export const DEFAULT_LIMITS = deepFreeze({
   parallel: 8, run_minutes: 0, depth: 8, children_per_run: 200, automatic_per_placement: 20, attachment_mib: 50,
   coordinator_run_minutes: 30, coordinator_command_seconds: 10,
   context_compaction_tokens: 300_000, context_compaction_percent: 50,
@@ -19,7 +20,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   coordinator_attachment_days: 30,
 });
 export const LIMIT_KEYS = Object.keys(DEFAULT_LIMITS) as (keyof typeof DEFAULT_LIMITS)[];
-export const LIMIT_MINIMUM = Object.freeze({
+export const LIMIT_MINIMUM = deepFreeze({
   parallel: 1, run_minutes: 0, depth: 1, children_per_run: 1, automatic_per_placement: 0, attachment_mib: 1,
   coordinator_run_minutes: 1, coordinator_command_seconds: 1,
   context_compaction_tokens: 0, context_compaction_percent: 0,
@@ -31,7 +32,7 @@ export const LIMIT_MINIMUM = Object.freeze({
  * HTML view decodes it to one string (V8 stops near 512 MiB). The receiver's request deadline is set
  * for the default on a slow link; a larger limit needs a faster one.
  */
-export const LIMIT_MAXIMUM = Object.freeze({
+export const LIMIT_MAXIMUM = deepFreeze({
   attachment_mib: 500, context_compaction_percent: 100, context_compaction_floor_percent: 100,
 }) satisfies Partial<Record<keyof typeof DEFAULT_LIMITS, number>>;
 const limit = (key: keyof typeof DEFAULT_LIMITS) => key === 'run_minutes'

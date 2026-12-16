@@ -2,6 +2,7 @@
  * Defaults apply when a profile omits the corresponding setting.
  * Bridge flags: agent-cli/src/<id>.ts.
  */
+import { deepFreeze } from '@alpacawork/core/freeze';
 import { z } from 'zod';
 import type { SystemVariableName } from './agent-variables.js';
 import { fingerprintOptions } from './options-base.js';
@@ -129,16 +130,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
       } }),
 };
 // Keep descriptors immutable even when imported by a mutable form draft.
-for (const adapter of Object.values(AGENT_ADAPTERS)) {
-  for (const values of Object.values(adapter.defaultParams)) Object.freeze(values);
-  if (adapter.auth) { Object.freeze(adapter.auth.args); Object.freeze(adapter.auth); }
-  if (adapter.compaction) Object.freeze(adapter.compaction);
-  Object.freeze(adapter.defaultParams); Object.freeze(adapter.prefix); Object.freeze(adapter.options);
-  for (const names of Object.values(adapter.system)) Object.freeze(names);
-  Object.freeze(adapter.system);
-  Object.freeze(adapter.fixedEnv); Object.freeze(adapter.defaultEnv); Object.freeze(adapter);
-}
-Object.freeze(AGENT_ADAPTERS);
+deepFreeze(AGENT_ADAPTERS);
 export const defaultParamKeys = (id: BuiltinAdapterId): string[] => Object.keys(AGENT_ADAPTERS[id].defaultParams);
 
 /** Display facts derived from a launch snapshot, without changing the choices sent to the agent. */

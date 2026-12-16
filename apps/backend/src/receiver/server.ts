@@ -59,7 +59,7 @@ import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
 import { defaultSettings } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
@@ -330,7 +330,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
   }
   root = initial.root;
   migrationVerifying = isMigrationVerifying(root);
+  let closeServerWriter: (() => void) | undefined;
+  const openWriter = () => {
+    if (closeServerWriter) return;
+    closeServerWriter = openServerWriter(root);
+    startupCleanup.push(() => { try { closeServerWriter?.(); } finally { closeServerWriter = undefined; } });
+  };
   if (!migrationVerifying) {
+    openWriter();
     const blobStore = new ControlStore(root);
     try { blobStore.write(db => cleanBlobDirectory(root, db)); } finally { blobStore.close(); }
   }
@@ -558,7 +565,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const newTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
     observations: { fileVersion, tallies: () => newTallies },
-    run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
+    run: work => lifecycle.run(work), write: work => ordered(work), accepting: () => lifecycle.state === 'accepting', readOnly: () => migrationVerifying, personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
       pruneKeptTasks(root);
@@ -594,8 +601,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return false;
     });
   startupCleanup.push(() => routing.close());
-  context.readFrame = (floor, retain) => projection.read(
-    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain);
+  context.readFrame = (floor, retain, after) => projection.read(
+    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain, after);
   context.readTaskFiles = async task => {
     const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
     const prior = queue.tail;
@@ -1134,6 +1141,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const opened = await orderedWrite(() => {
       const result = commitMigrationOpen(root);
       migrationVerifying = false;
+      if (!closeServerWriter) closeServerWriter = openServerWriter(root);
       activateWritableServices();
       republish('migration-verify');
       return result;
@@ -1403,6 +1411,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const rejected = released.find(result => result.status === 'rejected');
       if (rejected?.status === 'rejected') throw rejected.reason;
       } finally {
+        try { closeServerWriter?.(); } finally { closeServerWriter = undefined; }
         releaseRecords();
         releaseAutomationListReplay(); changes.close();
         releaseWriter();
@@ -1452,6 +1461,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
             if (settleDue) {
               lastPeriodicSettle = Date.now();
               coordinator.sweepAttachments(lastPeriodicSettle);
+              projection.pruneRecordChanges();
             }
             timing?.({ step: 'settle', settleMs: performance.now() - started });
           });
@@ -1464,7 +1474,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!auditing && now - lastAudit >= projection.auditInterval) {
         lastAudit = now;
         auditing = lifecycle.run(() => projection.audit(16)).catch(error => console.error('Projection audit failed', error))
-          .finally(() => { auditing = undefined; });
+          .finally(() => {
+            auditing = undefined;
+            if (lifecycle.state === 'accepting') {
+              void lifecycle.run(() => ordered(async () => { projection.pruneRecordChanges(); }))
+                .catch(error => console.error('Record changes prune failed', error));
+            }
+          });
       }
       if (now - lastCheck >= 10_000) {
         lastCheck = now;

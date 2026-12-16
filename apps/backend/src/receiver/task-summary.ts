@@ -1,6 +1,19 @@
+import { deepFreeze } from '@alpacawork/core';
 import { isRunEnded, valuesText, type RunId } from '@alpacawork/contract';
+import { latestResetPosition, sameResetPosition, type ResetPosition } from '@alpacawork/runs';
 import { taskEnd } from '../analysis/rules.js';
+import { closingsOf } from '../control/return-rules.js';
 import type { ProjectedSummaryReader, TaskBundle, TaskDerived, TaskId, TaskSummary, TaskSummaryFacts } from './projection-contract.js';
+
+/** The latest accepted user-reset Request position on one Task, delegated to the runs rules Owner. */
+export function resetPosition(bundle: TaskBundle | undefined): ResetPosition | null {
+  return bundle ? latestResetPosition(bundle.requests) : null;
+}
+
+/** Preserve previous ResetPosition object identity across updates, freeze, and thaw when its value is unchanged. */
+export function heldResetPosition(previous: ResetPosition | null | undefined, next: ResetPosition | null): ResetPosition | null {
+  return sameResetPosition(previous, next) ? (previous ?? null) : (next && deepFreeze(next));
+}
 
 export function summarizeTask(bundle: Pick<TaskBundle, 'task' | 'fileVersion'>): TaskSummary {
   const { path, meta, settings } = bundle.task;
@@ -16,6 +29,8 @@ const taskFacts: { [K in keyof TaskSummaryFacts]: (bundle: TaskBundle) => TaskSu
   watchedRuns: bundle => bundle.runs.flatMap(({ id, state }) => state === 'running' || state === 'failed' ? [{ id, state }] : []),
   searchText: bundle => valuesText(bundle.task.values),
   finishedAt: ({ task }) => taskEnd(task.meta.log, task.meta.baseState).finishedAt,
+  reset: bundle => resetPosition(bundle),
+  closings: ({ task }) => closingsOf(task.meta.log),
 };
 
 export function taskFactOf<K extends keyof TaskSummaryFacts>(bundle: TaskBundle | undefined, fact: K): TaskSummaryFacts[K] | undefined {

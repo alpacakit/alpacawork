@@ -3,7 +3,7 @@ import { closeSync, constants, fstatSync, lstatSync, mkdirSync, readFileSync, re
   renameSync, statfsSync, unlinkSync, writeFileSync, type Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { digestBytes, hasCode, isImmutableScratchName, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { deepFreeze, digestBytes, hasCode, isImmutableScratchName, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
 import { fileTooLarge } from '../agents-settings.js';
@@ -80,7 +80,7 @@ export function prepareBlob(root: string, data: Uint8Array, limit: number): Prep
     } finally { try { unlinkSync(temporary); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; } }
   }
   platform.files.syncDirectory(shard);
-  const blob = Object.freeze({ digest, bytes: data.length });
+  const blob = deepFreeze({ digest, bytes: data.length });
   prepared.add(blob);
   return blob;
 }

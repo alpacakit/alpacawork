@@ -8,6 +8,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { prepareControlConnection } from '@alpacawork/db';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -49,7 +50,7 @@ test('responsibility is unique in both commands and the SQLite index', async t =
   const owner = store.place({ taskId: task, agentId: first.id, profileKey: 'codex', responsible: true });
   assert.throws(() => store.place({ taskId: task, agentId: second.id, profileKey: 'codex', responsible: true }), /responsible/);
   const member = store.place({ taskId: task, agentId: second.id, profileKey: 'codex', responsible: false });
-  const db = new DatabaseSync(join(root, '.alpacawork', 'alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(root, '.alpacawork', 'alpacawork.sqlite')));
   try { assert.throws(() => db.prepare('UPDATE placements SET responsible = 1 WHERE id = ?').run(member.id), /UNIQUE/); }
   finally { db.close(); }
   const next = store.setResponsible(member.id, member.revision);
@@ -64,7 +65,7 @@ test('SQLite rejects missing profiles and preserves responsibility as ended hist
   const { root, store, first: task } = await setup(t);
   const agent = store.createAgent();
   const member = store.place({ taskId: task, agentId: agent.id, profileKey: 'codex', responsible: false });
-  const db = new DatabaseSync(join(root, '.alpacawork', 'alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(root, '.alpacawork', 'alpacawork.sqlite')));
   try {
     assert.throws(() => db.prepare('UPDATE placements SET profile_key = NULL WHERE id = ?').run(member.id), /NOT NULL/);
     store.release(member.id, member.revision);

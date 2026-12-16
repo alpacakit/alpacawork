@@ -17,11 +17,10 @@ import {
 } from 'node:fs';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { drizzle } from 'drizzle-orm/node-sqlite';
-import { migrateDatabase, packagedMigrationFiles } from '@alpacawork/db';
 import { fieldCatalog, fieldDefSchema, type FieldDef } from '@alpacawork/contract';
 import { inlineLinks } from '@alpacawork/contract/report-media';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { migrateDatabaseConnection, prepareControlConnection, validateControlMigrations } from '@alpacawork/db';
 import { copyFileStreamingWithSha256, hasTable, sha256FileStream } from './state.js';
 import {
   emptyTransformSummary,
@@ -736,7 +735,7 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
   }
 
   const source = new DatabaseSync(stagedBackupDbPath, { readOnly: true, timeout: 5_000 });
-  const target = new DatabaseSync(tempTargetDbPath, { timeout: 5_000 });
+  const target = prepareControlConnection(new DatabaseSync(tempTargetDbPath, { timeout: 5_000 }));
   let succeeded = false;
 
   try {
@@ -1502,12 +1501,13 @@ function transformDatabaseV015ToV020(context: TransformContext): TransformSummar
       if (count === 0) target.exec(seedStmt);
     }
 
-    // Phase D: write standard Drizzle migration history for the v0.2.0 baseline, then apply any subsequent control migrations.
+    // Phase D: record the v0.2.0 baseline migration history, then apply all remaining packaged control
+    // migrations under normal foreign-key enforcement.
     recordV020MigrationHistory(target, schema, migratedAt);
     target.exec('PRAGMA foreign_keys = ON;');
-    migrateDatabase(drizzle({ client: target }), 'control');
+    migrateDatabaseConnection(target, 'control');
 
-    // Phase E: enforce foreign keys, verify integrity, and flush WAL cleanly before atomic swap.
+    // Phase E: verify foreign keys and integrity, then flush WAL cleanly before atomic swap.
     const fkViolations = target.prepare('PRAGMA foreign_key_check').all();
     if (fkViolations.length > 0) {
       throw new Problem(
@@ -1556,21 +1556,16 @@ function verifyTransformedV020Database(context: TransformVerifyContext): { ok: b
       }
     }
 
-    // 2. Baseline history, user_version, and absence of retired 0.1.x migration evidence tables.
-    const schema = loadV020BaselineSchema();
+    // 2. Full packaged migration history, user_version, and absence of retired 0.1.x migration evidence tables.
     for (const retired of SKIPPED_RETIRED_TABLES) {
       if (existingTables.has(retired)) {
         failures.push(`Retired 0.1.x table must not exist in v0.2.0 database: ${retired}`);
       }
     }
-    const userVersion = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
-    if (userVersion !== schema.expectedUserVersion) {
-      failures.push(`Expected PRAGMA user_version=${schema.expectedUserVersion}, got ${userVersion}`);
-    }
-    const expectedMigrations = packagedMigrationFiles('control').map(file => file.name);
-    const migrations = db.prepare('SELECT name FROM "__drizzle_migrations" ORDER BY id').all().map(r => String(r.name));
-    if (migrations.length !== expectedMigrations.length || migrations.some((name, i) => name !== expectedMigrations[i])) {
-      failures.push(`Unexpected __drizzle_migrations history: ${JSON.stringify(migrations)}`);
+    try {
+      validateControlMigrations(db);
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
     }
 
     // 3. Zero 'dropped' rows remain in checklist_events.

@@ -15,7 +15,7 @@ import { RunStore, usesSlot, conversationInUse, type CreateCoordinatorRunFields,
   type RunTransaction } from '@alpacawork/runs';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
-import { openDatabase } from '@alpacawork/db';
+import { openDatabase, prepareControlConnection } from '@alpacawork/db';
 import { fields as runFields, coordinatorFields, time } from './runs-fixtures.ts';
 // P1 is the workspace's root project and `project` the fixture's project below it; the Runs work on its two tasks.
 let area: string, project: string, firstTask: string, secondTask: string;
@@ -63,7 +63,7 @@ test('Request body reads preserve SQLite text ordering and the current transacti
   } finally { store.close(); }
 });
 function inspect(fn: (db: DatabaseSync) => void) {
-  const db = new DatabaseSync(join(area, '.alpacawork/alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(area, '.alpacawork/alpacawork.sqlite')));
   try { fn(db); } finally { db.close(); }
 }
 function child(mode: string, timeout = 1000) {

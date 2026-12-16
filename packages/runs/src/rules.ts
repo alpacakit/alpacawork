@@ -99,13 +99,41 @@ export function laneAhead(runs: readonly RuntimeRunRecord[], position: LanePosit
   return ahead ? { kind: 'turn', run: ahead.id } : null;
 }
 
-type AutomaticRequest = Pick<StoredRequest, 'taskId' | 'placementId' | 'purpose' | 'author' | 'deliveryState' | 'submittedAt'>;
-type RequestPosition = { at: string; index: number };
-/** The stable locale order the automatic limit reads; equal timestamps retain their original array order. */
-const after = (position: RequestPosition, prior: RequestPosition): boolean => {
-  const order = position.at.localeCompare(prior.at);
-  return order > 0 || order === 0 && position.index > prior.index;
+type AutomaticRequest = Pick<StoredRequest, 'id' | 'taskId' | 'placementId' | 'purpose' | 'author' | 'deliveryState' | 'submittedAt'>;
+/** One accepted Request's durable ordering key (`submittedAt`, then ID in SQLite text order). */
+export interface ResetPosition {
+  readonly submittedAt: string;
+  readonly id: string;
+}
+export type ResetLookup = (taskId: string) => ResetPosition | null | undefined;
+
+const acceptedForAutomatic = (request: Pick<AutomaticRequest, 'deliveryState'>): boolean =>
+  request.deliveryState !== DELIVERY_STATE.aborted && request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed;
+
+const countsAsAutomatic = (request: Pick<AutomaticRequest, 'author' | 'purpose'>): boolean =>
+  hasRequesterSeat(request) || isSeatContinuation(request.purpose);
+
+/** Strictly-after order for Request positions (`submittedAt`, then SQLite binary ID order). */
+const afterResetPosition = (position: ResetPosition, prior: ResetPosition): boolean => {
+  const order = position.submittedAt.localeCompare(prior.submittedAt);
+  return order > 0 || order === 0 && position.id > prior.id;
 };
+
+export const sameResetPosition = (a: ResetPosition | null | undefined, b: ResetPosition | null | undefined): boolean =>
+  a === b || !!a && !!b && a.submittedAt === b.submittedAt && a.id === b.id;
+
+/** The latest accepted user-reset Request position in `requests`, or null when none exists. */
+export function latestResetPosition(
+  requests: readonly Pick<StoredRequest, 'id' | 'author' | 'deliveryState' | 'submittedAt'>[],
+): ResetPosition | null {
+  let latest: ResetPosition | null = null;
+  for (const request of requests) {
+    if (!acceptedForAutomatic(request) || !speaksForUser(request.author)) continue;
+    const candidate: ResetPosition = { submittedAt: request.submittedAt, id: request.id };
+    if (!latest || afterResetPosition(candidate, latest)) latest = candidate;
+  }
+  return latest;
+}
 
 /** The automatic limit's derived facts, fixed when its Requests are captured, never retaining their mutable rows. */
 export interface AutomaticIndex {
@@ -114,35 +142,44 @@ export interface AutomaticIndex {
 }
 
 /** Capture one read point's last user reset per Task and automatic Request positions per placement, indexed once. */
-export function automaticIndex(requests: readonly AutomaticRequest[]): AutomaticIndex {
-  const resets = new Map<string, RequestPosition>(), automatic = new Map<string, RequestPosition[]>();
-  for (const [index, request] of requests.entries()) {
-    if (request.deliveryState === DELIVERY_STATE.aborted || request.deliveryState === DELIVERY_STATE.recorded_unconfirmed) continue;
-    const position = { at: request.submittedAt, index };
+export function automaticIndex(requests: readonly AutomaticRequest[], resetOf?: ResetLookup): AutomaticIndex {
+  const resets = new Map<string, ResetPosition>(), automatic = new Map<string, ResetPosition[]>();
+  for (const request of requests) {
+    if (!acceptedForAutomatic(request)) continue;
+    const position: ResetPosition = { submittedAt: request.submittedAt, id: request.id };
     if (speaksForUser(request.author)) {
-      const reset = resets.get(request.taskId);
-      if (!reset || after(position, reset)) resets.set(request.taskId, position);
+      const prior = resets.get(request.taskId);
+      if (!prior || afterResetPosition(position, prior)) resets.set(request.taskId, position);
     }
     // A user-authored continuation can reset an ancestor and still count for a seat outside that ancestry.
-    if (hasRequesterSeat(request) || isSeatContinuation(request.purpose)) {
+    if (countsAsAutomatic(request)) {
       const group = automatic.get(request.placementId);
       if (group) group.push(position); else automatic.set(request.placementId, [position]);
     }
   }
   const count = (placementId: string, ancestry: readonly string[]): number => {
-    let reset: RequestPosition | undefined;
-    for (const taskId of ancestry) {
-      const candidate = resets.get(taskId);
-      if (candidate && (!reset || after(candidate, reset))) reset = candidate;
-    }
     const group = automatic.get(placementId);
-    if (!reset) return group?.length ?? 0;
+    if (!group?.length) return 0;
+    let reset: ResetPosition | undefined;
+    const seen = new Set<string>();
+    for (const taskId of ancestry) {
+      if (seen.has(taskId)) continue;
+      seen.add(taskId);
+      const own = resets.get(taskId);
+      if (own && (!reset || afterResetPosition(own, reset))) reset = own;
+      const external = resetOf?.(taskId);
+      if (external && (!reset || afterResetPosition(external, reset))) reset = external;
+    }
+    if (!reset) return group.length;
     let total = 0;
     // Strictly after excludes the reset itself, including a user-authored continuation.
-    for (const position of group ?? []) if (after(position, reset)) total++;
+    for (const position of group) if (afterResetPosition(position, reset)) total++;
     return total;
   };
-  return { count, reached: (placementId, ancestry, limit) => count(placementId, ancestry) >= limit };
+  return {
+    count,
+    reached: (placementId, ancestry, limit) => count(placementId, ancestry) >= limit,
+  };
 }
 
 /** The one automatic-limit test, shared with each read point's captured AutomaticIndex. */

@@ -621,8 +621,22 @@ test('generated Run references reject a mismatched placement and a closing retur
   assert.throws(() => insertRun(db, { task, placement: alternate, request }), /run request placement mismatch/);
   assert.throws(() => insertRun(db, { task, placement, request }), /run requester seat mismatch/);
   const run = insertRun(db, { task, placement, request, caller });
+  // Role-required fields are enforced by the runs CHECK constraint before foreign key checks.
   assert.throws(() => db.prepare('INSERT INTO runs(id,record) VALUES (?,?)')
     .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: task.id })), CHECK);
+  // A complete owner row pointing at nonexistent targets is rejected by the placement witness trigger.
+  assert.throws(() => db.prepare('INSERT INTO runs(id,record) VALUES (?,?)')
+    .run(99999, JSON.stringify({ id: 'R99999', role: 'owner', task: 'T99999', placementId: 'P99999', requestId: 'Q99999' })),
+    /run placement witness mismatch/);
+  // Generated virtual columns enforce foreign keys against tasks, placements, and requests.
+  assert.throws(() => db.prepare('DELETE FROM requests WHERE id=?').run(request), /FOREIGN KEY constraint failed/);
+  const runFks = (db.prepare("PRAGMA foreign_key_list('runs')").all() as Array<{ from: string; table: string; to: string }>)
+    .map(row => [row.from, row.table, row.to]).sort((a, b) => a[0]!.localeCompare(b[0]!));
+  assert.deepEqual(runFks, [
+    ['placement_id', 'placements', 'id'],
+    ['request_id', 'requests', 'id'],
+    ['task_id', 'tasks', 'external_id'],
+  ]);
   assert.equal(db.prepare("SELECT count(*) AS n FROM pragma_table_xinfo('runs') WHERE name IN ('uuid','task_uuid','placement_uuid','request_uuid')").get()!.n, 0);
   const close = (to: string, boundary = run) => db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
     VALUES (?,?,?,'succeeded',?,?)`).run(randomUUID(), request, to, runNumber(boundary), at);

@@ -24,7 +24,7 @@ import { isUnfinished, PROJECT_REQUESTS_SQL, type ReturnDelivery, type RunTransa
   type StoredReturn } from '@alpacawork/runs';
 import { resolveUncertainInputs } from '../runs/execution-control.js';
 import { arrivingRequests, awaitsClosure, closureOf, cycleClosed, openRequests as openRequestsOf, ranToSuccess, requesterSeat,
-  returnFacts, returnIdOf, openRequestsBySeat, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
+  returnFacts, returnIdOf, taskFactsOf, openRequestsBySeat, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from './wake.js';
 
 /** What a return's delivery and resolution facts make of it; there is no writable status. */
@@ -208,7 +208,7 @@ export class ReturnLifecycleRead {
     // With no Task there is no responsible to read.
     this.responsibleRecords = this.tasks.length === 0 ? [] : this.tx.responsiblePlacements(this.project, this.tasks.map(task => task.id));
     const responsible = new Set(this.responsibleRecords.map(placement => placement.taskId));
-    const facts = returnFacts(this.tasks.map(task => ({ ...task.meta, responsible: responsible.has(task.id) })), this.records, this.rows);
+    const facts = returnFacts(this.tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))), this.records, this.rows);
     facts.closedRequests = closedRequestIds(this.db, this.requests.map(request => request.id));
     return this.factIndex = facts;
   }

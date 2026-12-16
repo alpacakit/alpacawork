@@ -38,7 +38,7 @@ import { estimateExamples, databaseEstimateExamples, type EstimateCondition } fr
 import { markMessages, requestedByUser, saidAt } from '../coordinator/messages.js';
 import { FileWriter } from '../raw/storage.js';
 import { ownerHeadsOf } from './wake.js';
-import { returnFacts } from './return-rules.js';
+import { returnFacts, taskFactsOf } from './return-rules.js';
 import { openObligationsOf, type Obligations } from './return-lifecycle.js';
 import { contextLimitsFor, conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
 
@@ -113,7 +113,7 @@ function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues |
   // faults (including malformed state history) have always failed the command.
   const runs = controlRuns(root, records);
   const responsible = new Set(placed.filter(placement => placement.active && placement.responsible).map(placement => placement.taskId));
-  const facts = returnFacts(snapshot.tasks.map(task => ({ ...task.meta, responsible: responsible.has(task.id) })),
+  const facts = returnFacts(snapshot.tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))),
     records, read.snapshot?.returns ?? []);
   const questions = questionSnapshot(snapshot.tasks);
   return { root: view.root, tasks: view.tasks, tree, fields: snapshot.fields, questions,

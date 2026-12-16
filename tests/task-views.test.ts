@@ -3,7 +3,7 @@ import { decideValues, seedValues } from './helpers/task-values.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { currentTaskLog } from './helpers/control-fixture.ts';
 import { taskBodyRead } from './helpers/task-body-read.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
@@ -467,7 +467,7 @@ test('task get retains project Run diagnostics while metadata lists avoid unrela
         return ended;
     }));
     runs.close();
-    const db = new DatabaseSync(controlDatabasePath(h.root));
+    const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
     t.after(() => db.close());
     const read = () => readTaskView(h.root, h.child.id, { include: ['openObligations'] as const }, null);
     assert.deepEqual((await read()).errors, []);
@@ -510,7 +510,7 @@ test('unread values are explicit', async t => {
 test('formal CLI retains SQLite conversion failures in unrelated non-body Task columns', async t => {
     const h = await setup(t);
     await url(h.root); // Start against a valid DB before injecting a read fault.
-    const db = new DatabaseSync(controlDatabasePath(h.root));
+    const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
     const unsafeNumber = 9007199254740993n;
     try {
         // The existing STRICT schema permits this positive 64-bit integer.
@@ -556,7 +556,7 @@ test('task list searches canonical history text, requests and results, never Run
     decide_stop: 'fixed-stop-only' }], notes: 'Original body' }, expectedTaskHash: h.child.hash });
     const question = await ask(h, h.child.id, 'old SEARCHMARK title', 'old SEARCHMARK description');
     await h.commands.update({ id: h.child.id, values: { decide: null, notes: 'Updated body' }, expectedTaskHash: (await new ControlTaskStore(h.root).get(h.child.id)).hash });
-    const control = new DatabaseSync(controlDatabasePath(h.root));
+    const control = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
     t.after(() => control.close());
     // Fixed question/answer texts and independent Requests are distinct canonical sources.
     // Fixture insertion is scoped to this synthetic root; immutable application records are never updated.

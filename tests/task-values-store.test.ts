@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { packagedMigrations } from '@alpacawork/db';
+import { packagedMigrations, prepareControlConnection } from '@alpacawork/db';
 import { DEFAULT_SCHEMA, renderContext, SYSTEM_FIELDS } from '@alpacawork/contract';
 import * as storeRuntime from '@alpacawork/backend/test-dist/control/task-values-store.js';
 const { readFieldCatalog, writeFieldDef, deleteFieldDef, readProjectSchemas, writeProjectSchema, readTaskValues,
@@ -11,7 +11,7 @@ const { readFieldCatalog, writeFieldDef, deleteFieldDef, readProjectSchemas, wri
 
 const at = '2026-11-08T00:00:00Z';
 function database() {
-  const db = new DatabaseSync(':memory:');
+  const db = prepareControlConnection(new DatabaseSync(':memory:'));
   db.exec('PRAGMA foreign_keys=ON');
   for (const item of packagedMigrations('control'))
     db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8'));

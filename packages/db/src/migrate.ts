@@ -126,3 +126,7 @@ export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync
     if (foreignKeys) raw.exec('PRAGMA foreign_keys = ON');
   }
 }
+/** Apply remaining packaged migrations directly to an open SQLite connection through the standard migrator. */
+export function migrateDatabaseConnection(raw: DatabaseSync, kind: DatabaseKind): void {
+  migrateDatabase(drizzle({ client: raw }), kind);
+}

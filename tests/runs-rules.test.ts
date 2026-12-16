@@ -51,13 +51,15 @@ test('automatic count uses the latest locale-ordered reset in unordered input wi
     { ...reset, submittedAt: '2026-10-11T00:00:01-09:00' }]).count('P1', ['T1', 'T0']), 1);
 });
 
-test('equal timestamps retain array order and reset wins over a user-authored continuation', () => {
+test('equal timestamps order by Request ID regardless of array order and reset wins over a user-authored continuation', () => {
   const timestamp = '2026-10-11T00:00:01Z';
-  const automatic = { ...request('01', 'returns'), submittedAt: timestamp };
+  const before = { ...request('01', 'returns'), submittedAt: timestamp };
   const reset = { ...request('02', 'returns', 'T1', 'P1', human), submittedAt: timestamp };
-  assert.equal(rules.automaticIndex([automatic, reset, automatic, reset, automatic]).count('P1', ['T1']), 1);
-  assert.equal(rules.automaticIndex([reset, automatic, automatic]).count('P1', ['T1']), 2);
-  assert.equal(rules.automaticIndex([automatic, automatic, reset]).count('P1', ['T1']), 0);
+  const afterA = { ...request('03', 'returns'), submittedAt: timestamp };
+  const afterB = { ...request('04', 'returns'), submittedAt: timestamp };
+  assert.equal(rules.automaticIndex([afterA, reset, before]).count('P1', ['T1']), 1);
+  assert.equal(rules.automaticIndex([afterB, afterA, reset]).count('P1', ['T1']), 2);
+  assert.equal(rules.automaticIndex([before, reset]).count('P1', ['T1']), 0);
 });
 
 test('rejected resets and users outside the ancestry preserve accepted automatic counts', () => {

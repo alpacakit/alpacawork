@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { prepareControlConnection } from '@alpacawork/db';
 import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
 import { agentLaunchSchema } from '@alpacawork/contract/agent-launch';
 import { compileAgentSetting } from '@alpacawork/contract/agent-settings';
@@ -32,7 +33,7 @@ function workspace(t: TestContext) {
 }
 
 test('retired kinds keep ended Run history readable in the tree, task and run commands', async t => {
-  const root = workspace(t), db = new DatabaseSync(join(root, '.alpacawork/alpacawork.sqlite'));
+  const root = workspace(t), db = prepareControlConnection(new DatabaseSync(join(root, '.alpacawork/alpacawork.sqlite')));
   try {
     for (const [index, adapter] of retired.entries()) {
       const row = db.prepare('SELECT record FROM runs WHERE id=?').get(index + 1)!;

@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { createOriginal, copyWorkspace, profiles, removeWorkspace } from './fixture.ts';
@@ -35,7 +35,7 @@ test('small and perf generate exact counts, valid contracts and independent writ
         assert.notEqual(statSync(controlDatabasePath(a.root)).ino, statSync(controlDatabasePath(b.root)).ino);
         const config = parseAgentsSettings(readFileSync(join(a.root, 'config.yaml'), 'utf8'));
         assert.equal(config.agents.fixture.enabled, false, 'a served sample cannot launch a provider');
-        const db = new DatabaseSync(controlDatabasePath(a.root));
+        const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(a.root)));
         try {
           assert.equal(db.prepare('SELECT count(*) n FROM tasks').get()!.n, spec.tasks);
           assert.equal(db.prepare('SELECT count(*) n FROM task_log').get()!.n, spec.logs);

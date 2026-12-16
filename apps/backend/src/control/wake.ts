@@ -20,7 +20,7 @@ import type { AgentsSettingsResult } from '../agents-settings.js';
 import { TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { takesInput } from '../runs/execution-control.js';
 import { activeDelivery, returnDisposition, type ReturnLifecycle } from './return-lifecycle.js';
-import { openRequestsBySeat, returnFacts, type ReturnFacts, type RunFacts } from './return-rules.js';
+import { openRequestsBySeat, returnFacts, taskFactsOf, type ReturnFacts, type RunFacts } from './return-rules.js';
 
 /** A return waiting for the seat: the one that closes a Request it sent, or a notice. */
 export type SeatRow = { id: string; outcome: ReturnOutcome; holdReason: string | null; holdProblemReason?: ProblemReason | null; createdAt: string };
@@ -59,6 +59,8 @@ export type SeatFacts = {
 export interface SeatSource {
   /** A Task of the read point (a snapshot's may come without its body), or undefined when it holds none. */
   task(taskId: string): TaskDecisionFacts | undefined;
+  /** The Task and the Tasks above it, nearest first, as far as the source holds them. */
+  ancestry(taskId: string): readonly string[];
   /** The Task's active responsible placement, or null. */
   responsible(taskId: string): StoredPlacement | null;
   /** The latest owner Run of a placement's conversation (ownerHead), or null before its first. */
@@ -188,6 +190,21 @@ export function seatSourceIn(runs: RunTransaction, project: string, tasks: reado
   });
 }
 
+/**
+ * Walk a Task and its existing ancestors up to the root, stopping if a parent is missing or forms a cycle.
+ * `parentOf(id)` returns the parent's ID, `null` at a root, or `undefined` when `id` does not exist.
+ */
+export function taskAncestry(taskId: string, parentOf: (id: string) => string | null | undefined): string[] {
+  const ids: string[] = [];
+  for (let current: string | null | undefined = taskId; current !== null && current !== undefined;) {
+    const parent = parentOf(current);
+    if (parent === undefined) break;
+    ids.push(current);
+    current = parent !== null && !ids.includes(parent) ? parent : null;
+  }
+  return ids;
+}
+
 /** What every read point gives a seat source alike: the returns to each Task and the return rules' facts, indexed once. */
 function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMap<string, StoredPlacement>,
   factRuns: Iterable<RunFacts> | ReturnFacts, returns: readonly StoredReturn[], requests: readonly StoredRequest[], settings: SeatSettings,
@@ -200,25 +217,18 @@ function seatSource(tasks: readonly TaskDecisionFacts[], responsible: ReadonlyMa
   const returnsTo = rowsByTask(returns.filter(row => questionReturnApplicableBy(row, asker, questionTasks)), row => row.toTaskId);
   // A read point that already holds the return rules' facts passes them; any other passes the Runs they come from.
   const facts = Symbol.iterator in factRuns
-    ? returnFacts(tasks.map(task => ({ ...task.meta, responsible: responsible.has(task.id) })), factRuns, returns) : factRuns;
+    ? returnFacts(tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))), factRuns, returns) : factRuns;
   let sent: ReadonlyMap<string, readonly StoredRequest[]> | undefined;
   return {
     ...runReads,
     task: id => byTask.get(id),
+    ancestry: taskId => taskAncestry(taskId, id => byTask.get(id)?.meta.parentId),
     responsible: id => responsible.get(id) ?? null,
     returnsTo: id => returnsTo.get(id) ?? [],
     requests, automatic: automaticIndex(requests), facts,
     openSent: taskId => (sent ??= openRequestsBySeat(requests, facts)).get(taskId) ?? [],
     profiles: settings.profiles, automaticLimit: settings.automaticLimit,
   };
-}
-
-/** The Task and the Tasks above it, nearest first, as far as the source holds them. */
-function ancestry(source: SeatSource, taskId: string): string[] {
-  const ids: string[] = [];
-  for (let task = source.task(taskId); task; task = task.meta.parentId === null ? undefined : source.task(task.meta.parentId))
-    ids.push(task.id);
-  return ids;
 }
 
 /**
@@ -256,7 +266,7 @@ export function seatFactsOf(source: SeatSource, taskId: string): SeatFacts {
     head: head ? headOf(source, head) : null,
     profileAvailable: !placement || source.profiles.has(head?.agent ?? placement.profileKey),
     automaticLimitReached: !!placement &&
-      source.automatic.reached(placement.id, ancestry(source, taskId), source.automaticLimit),
+      source.automatic.reached(placement.id, source.ancestry(taskId), source.automaticLimit),
     uncertain: rows.filter(row => returnDisposition(row) === 'in_flight' && unknown(row)),
     openRequests: source.openSent(taskId).length,
     pending: rows.filter(row => returnDisposition(row) === 'pending'),

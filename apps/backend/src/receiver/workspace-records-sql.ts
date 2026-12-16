@@ -1,5 +1,5 @@
 /** Key identity reads at the caller's SQLite read point; old identities are retained by WorkspaceRecords. */
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { ChangeKey } from '@alpacawork/db';
 import type { DatabaseChangeKind, KeyOwner, OwnerLookup, TaskBundle, TaskId } from './projection-contract.js';
 const text = (value: unknown) => value == null ? null : String(value);
@@ -15,13 +15,15 @@ const request = single((db, id) => {
   const row = db.prepare('SELECT task_id,conversation_id FROM requests WHERE id=?').get(id);
   return row ? { task: text(row.task_id), coordinator: row.task_id == null ? id : null } : undefined;
 });
+const runOwnerFromRow = (row: Record<string, SQLOutputValue>): KeyOwner =>
+  ({ task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null });
 const run = single((db, id) => {
   const row = db.prepare('SELECT task_id,conversation_id,request_id FROM runs WHERE id=?').get(runNumber(id));
-  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
+  return row ? runOwnerFromRow(row) : undefined;
 });
 const attempt = single((db, id) => {
-  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.attempt_id=?`).get(id);
-  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : run(db, [id]).get(id);
+  const row = db.prepare('SELECT r.task_id,r.conversation_id,r.request_id FROM run_attempts a JOIN runs r ON r.id=a.run_no WHERE a.attempt_id=?').get(id);
+  return row ? runOwnerFromRow(row) : run(db, [id]).get(id);
 });
 const returnOwner = single((db, id) => {
   const row = db.prepare('SELECT to_task_id FROM returns WHERE id=?').get(id);
@@ -45,7 +47,7 @@ export const ownerLookup: OwnerLookup = {
   input: single((db, id) => {
     const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN run_attempts a USING(attempt_id)
       JOIN runs r ON r.id=a.run_no WHERE i.input_id=?`).get(id);
-    return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
+    return row ? runOwnerFromRow(row) : undefined;
   }),
   return: returnOwner, resolution: returnOwner,
   delivery: (db, ids) => new Map(ids.flatMap(id => {
@@ -64,6 +66,46 @@ export type BundleRead = readonly [task: TaskId, parts: readonly BundlePart[]];
 type ReadRoute = 'owner' | 'verdict' | 'sender' | 'conversation';
 type ColumnChange = { key: ChangeKey['kind']; route: ReadRoute; parts: readonly BundlePart[] };
 type ColumnRule = { columns: string; changes: readonly ColumnChange[]; fixedBy?: string; ownerLink?: true };
+type KeySpec =
+  | { readonly type: 'col'; readonly col: string }
+  | { readonly type: 'text'; readonly col: string }
+  | { readonly type: 'prefix'; readonly prefix: string; readonly col: string }
+  | { readonly type: 'pair'; readonly first: string; readonly second: string };
+
+const colKey = (col: string): KeySpec => ({ type: 'col', col });
+const textKey = (col: string): KeySpec => ({ type: 'text', col });
+const prefixKey = (prefix: string, col: string): KeySpec => ({ type: 'prefix', prefix, col });
+const pairKey = (first: string, second: string): KeySpec => ({ type: 'pair', first, second });
+
+const keySpecSql = (spec: KeySpec, prefix: 'NEW' | 'OLD'): string => {
+  switch (spec.type) {
+    case 'col': return `${prefix}.${spec.col}`;
+    case 'text': return `CAST(${prefix}.${spec.col} AS TEXT)`;
+    case 'prefix': return `'${spec.prefix}' || ${prefix}.${spec.col}`;
+    case 'pair': return `json_array(${prefix}.${spec.first}, ${prefix}.${spec.second})`;
+  }
+};
+
+const keySpecValue = (spec: KeySpec, row: Record<string, SQLOutputValue>): string => {
+  switch (spec.type) {
+    case 'col':
+    case 'text': return String(row[spec.col]!);
+    case 'prefix': return `${spec.prefix}${row[spec.col]!}`;
+    case 'pair': return JSON.stringify([row[spec.first], row[spec.second]]);
+  }
+};
+
+type TableChangeSpec = {
+  /** Key identity stored in `record_changes.old_pk`/`new_pk` and shared with row-to-key audit helpers. */
+  readonly pk: KeySpec;
+  /** ChangeKey kind emitted directly from a committed row (omitted when resolution needs a join). */
+  readonly keyKind?: ChangeKey['kind'];
+  /** Optional alternate KeySpec when a committed row's ChangeKey ID uses a column other than `pk`. */
+  readonly rowKeySpec?: KeySpec;
+  /** Optional owner/link KeySpec stored in `old_link` / `new_link` so DELETE and owner moves keep both sides. */
+  readonly link?: KeySpec;
+  readonly rules: readonly ColumnRule[];
+};
 const reads = (key: ChangeKey['kind'], route: ReadRoute, ...parts: BundlePart[]): ColumnChange => ({ key, route, parts });
 const own = (key: ChangeKey['kind'], ...parts: BundlePart[]) => reads(key, 'owner', ...parts);
 const fixed = (columns: string, fixedBy: string, changes: readonly ColumnChange[] = []): ColumnRule => ({ columns, changes, fixedBy });
@@ -79,80 +121,452 @@ const returnRow = own('return', 'returns', 'unclosedSent');
 const checklist = own('checklist', 'checklist');
 const sharedMessage = (key: 'request' | 'run' | 'conversation') => reads(key, 'conversation', 'dialogues', 'requestedByUser');
 
-/** SQL dependencies of a bundle, its inputs and reverse relations. Fixed columns still have an insertion key. */
-export const recordColumnRules: Readonly<Record<string, readonly ColumnRule[]>> = {
-  tasks: [
-    fixed('id number external_id created_at', 'taskWriter inserts the identity once; tasks_shape_update fixes kind', [taskRow]),
-    fixed('kind project_task_id', 'tasks_shape_update', [taskRow]),
-    mutable('parent_id title lifecycle base_state hold state user_requested settings analysis_subject revision updated_at', taskRow),
-  ],
-  task_values: [mutable('task_id field_id value', own('task_value', 'task'))],
-  task_dependencies: [mutable('task_id after_task_id', own('dependency', 'after'))],
-  task_log: [
-    link('task_id', 'task_log_update', [logs]),
-    fixed('ROWID id ordinal entry request_id note_title note_description', 'task_log_update and task_log_delete', [logs]),
-  ],
-  log_texts: [fixed('log_id text', 'log_texts_update and log_texts_delete; inserted with its answer log', [logs])],
-  result_decisions: [
-    link('task_id', 'result_decisions_update', [own('decision', 'task')]),
-    fixed('ROWID actor_context actor_kind actor_placement_id actor_run_id actor_task_id aspects at cause code id note origin question_id source_id subject_log_id subject_request_id subject_run_id',
-      'result_decisions_update and result_decisions_delete', [own('decision', 'task')]),
-  ],
-  placements: [
-    link('task_id', 'placements assigns it in INSERT'),
-    fixed('id started_at', 'placements assigns them in INSERT', [own('placement', 'placements')]),
-    mutable('agent_id ai_prefix ended_at profile_key responsible revision', own('placement', 'placements')),
-  ],
-  wait_cycles: [
-    link('task_id', 'wait_cycles_update'),
-    fixed('id opened_at', 'wait_cycles_update', [own('wait_cycle', 'waitCycles')]),
-    mutable('closed_at', own('wait_cycle', 'waitCycles')),
-  ],
-  requests: [
-    link('task_id conversation_id', 'requests_immutable', [requestRow, sharedMessage('request')]),
-    fixed('ROWID id about_run_id answers_question author body head_run_id mode placement_id placement_revision purpose reason submitted_at task_hash wait_cycle_id',
-      'requests_immutable (ROWID is from INSERT)', [requestRow]),
-    mutable('delivery_state', requestRow, reads('request', 'sender', 'unclosedSent'), sharedMessage('request')),
-    mutable('coordinator_files_expired_at', sharedMessage('request')),
-  ],
-  runs: [
-    link('task_id', 'runs_witness_update and RunStore.checkUpdate', [runRow]),
-    fixed('id placement_id request_id caller_run conversation_id attempt', 'runs_witness_update', [runRow, reads('run', 'sender', 'unclosedSent'), sharedMessage('run')]),
-    mutable('record result result_state state into_id', runRow, sharedMessage('run')),
-  ],
-  run_attempts: [
-    link('run_no', 'reserveAttempt assigns it in INSERT'),
-    fixed('attempt_id', 'reserveAttempt assigns it in INSERT', [own('attempt', 'inputs')]),
-    mutable('diagnostic', own('attempt', 'inputs')),
-  ],
-  run_inputs: [
-    link('attempt_id', 'the input writers assign it in INSERT'),
-    fixed('input_id instruction_run_no content_digest initial', 'the input writers assign them in INSERT', [own('input', 'inputs')]),
-    mutable('state receipt_json', own('input', 'inputs')),
-  ],
-  returns: [
-    link('to_task_id', 'ReturnLifecycle assigns it in INSERT', [returnRow]),
-    fixed('id request_id boundary_run_id outcome cause_log_id created_at', 'returns_ownership and ReturnLifecycle insert', [returnRow]),
-    mutable('hold_reason', returnRow),
-  ],
-  return_deliveries: [mutable('return_id wake_request_id reserved_at received_at consumed_at released_at release_reason', own('delivery', 'returns', 'unclosedSent'))],
-  return_resolutions: [fixed('return_id reason at', 'ReturnLifecycle inserts the resolution once', [own('resolution', 'returns', 'unclosedSent')])],
-  task_dialogues: [mutable('task_uuid request_id', own('dialogue', 'dialogues'))],
-  coordinator_conversations: [mutable('id cleared_at', sharedMessage('conversation'))],
-  checklist_events: [
-    link('task_id', 'checklist_events_update', [checklist]),
-    fixed('seq at because detail item kind run_id', 'checklist_events_update and checklist_events_delete', [checklist]),
-  ],
-  verdict_versions: [fixed('event_seq role version_id', 'verdict_versions_update and verdict_versions_delete', [checklist])],
-  deliverable_versions: [fixed('deliverable_id id number', 'deliverable_versions_update and deliverable_versions_delete', [checklist])],
-  deliverables: [
-    link('task_id', 'deliverables_identity', [own('deliverable', 'deliverableCount')]),
-    fixed('id for_item', 'deliverables_identity', [own('deliverable', 'deliverableCount')]),
-    mutable('dropped_at', own('deliverable', 'deliverableCount')),
-    mutable('name', reads('deliverable', 'verdict', 'checklist')),
-  ],
+/**
+ * Single authoritative ledger of SQLite tables, columns, trigger identities, and bundle read dependencies.
+ * `recordColumnRules`, SQLite `record_changes` triggers, row-to-key formulas, and row decoding all derive from here.
+ */
+const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
+  tasks: {
+    pk: colKey('external_id'),
+    keyKind: 'task',
+    rules: [
+      fixed('id number external_id created_at', 'taskWriter inserts the identity once; tasks_shape_update fixes kind', [taskRow]),
+      fixed('kind project_task_id', 'tasks_shape_update', [taskRow]),
+      mutable('parent_id title lifecycle base_state hold state user_requested settings analysis_subject revision updated_at', taskRow),
+    ],
+  },
+  task_values: {
+    pk: pairKey('task_id', 'field_id'),
+    keyKind: 'task_value',
+    link: colKey('task_id'),
+    rules: [mutable('task_id field_id value', own('task_value', 'task'))],
+  },
+  task_dependencies: {
+    pk: pairKey('task_id', 'after_task_id'),
+    keyKind: 'dependency',
+    link: colKey('task_id'),
+    rules: [mutable('task_id after_task_id', own('dependency', 'after'))],
+  },
+  task_log: {
+    pk: colKey('id'),
+    keyKind: 'log',
+    link: colKey('task_id'),
+    rules: [
+      link('task_id', 'task_log_update', [logs]),
+      fixed('ROWID id ordinal entry request_id note_title note_description', 'task_log_update and task_log_delete', [logs]),
+      // Unique-indexed and populated by task_log_event_sequence_assign, so UPDATE must watch it without marking it fixed.
+      mutable('event_sequence'),
+    ],
+  },
+  log_texts: {
+    pk: colKey('log_id'),
+    keyKind: 'log',
+    rules: [fixed('log_id text', 'log_texts_update and log_texts_delete; inserted with its answer log', [logs])],
+  },
+  result_decisions: {
+    pk: colKey('id'),
+    keyKind: 'decision',
+    link: colKey('task_id'),
+    rules: [
+      link('task_id', 'result_decisions_update', [own('decision', 'task')]),
+      fixed('ROWID actor_context actor_kind actor_placement_id actor_run_id actor_task_id aspects at cause code id note origin question_id source_id subject_log_id subject_request_id subject_run_id',
+        'result_decisions_update and result_decisions_delete', [own('decision', 'task')]),
+    ],
+  },
+  placements: {
+    pk: colKey('id'),
+    keyKind: 'placement',
+    link: colKey('task_id'),
+    rules: [
+      link('task_id', 'placements assigns it in INSERT'),
+      fixed('id started_at', 'placements assigns them in INSERT', [own('placement', 'placements')]),
+      mutable('agent_id ai_prefix ended_at profile_key responsible revision', own('placement', 'placements')),
+    ],
+  },
+  wait_cycles: {
+    pk: colKey('id'),
+    keyKind: 'wait_cycle',
+    link: colKey('task_id'),
+    rules: [
+      link('task_id', 'wait_cycles_update'),
+      fixed('id opened_at', 'wait_cycles_update', [own('wait_cycle', 'waitCycles')]),
+      mutable('closed_at', own('wait_cycle', 'waitCycles')),
+    ],
+  },
+  requests: {
+    pk: colKey('id'),
+    keyKind: 'request',
+    link: pairKey('task_id', 'conversation_id'),
+    rules: [
+      link('task_id conversation_id', 'requests_immutable', [requestRow, sharedMessage('request')]),
+      fixed('ROWID id about_run_id answers_question author body head_run_id mode placement_id placement_revision purpose reason reply_to submitted_at task_hash wait_cycle_id',
+        'requests_immutable (ROWID is from INSERT)', [requestRow, sharedMessage('request')]),
+      mutable('delivery_state', requestRow, reads('request', 'sender', 'unclosedSent'), sharedMessage('request')),
+      mutable('coordinator_files_expired_at coordinator_tasks_set coordinator_input coordinator_turn_no ai_stack ai_explicit ai_prefix', sharedMessage('request')),
+    ],
+  },
+  runs: {
+    pk: prefixKey('R', 'id'),
+    keyKind: 'run',
+    link: pairKey('task_id', 'conversation_id'),
+    rules: [
+      link('task_id', 'runs_witness_update and RunStore.checkUpdate', [runRow]),
+      fixed('id placement_id request_id caller_run conversation_id attempt', 'runs_witness_update', [runRow, reads('run', 'sender', 'unclosedSent'), sharedMessage('run')]),
+      mutable('record result result_state state into_id', runRow, sharedMessage('run')),
+    ],
+  },
+  run_usage_observations: {
+    pk: prefixKey('R', 'run_no'),
+    keyKind: 'run',
+    link: prefixKey('R', 'run_no'),
+    rules: [mutable('run_no evidence', own('run', 'runs'))],
+  },
+  run_attempts: {
+    pk: colKey('attempt_id'),
+    keyKind: 'attempt',
+    link: prefixKey('R', 'run_no'),
+    rules: [
+      link('run_no', 'reserveAttempt assigns it in INSERT'),
+      fixed('attempt_id', 'reserveAttempt assigns it in INSERT', [own('attempt', 'inputs')]),
+      mutable('diagnostic', own('attempt', 'inputs')),
+    ],
+  },
+  run_inputs: {
+    pk: colKey('input_id'),
+    keyKind: 'input',
+    link: colKey('attempt_id'),
+    rules: [
+      link('attempt_id', 'the input writers assign it in INSERT'),
+      fixed('input_id instruction_run_no content_digest initial', 'the input writers assign them in INSERT', [own('input', 'inputs')]),
+      mutable('state receipt_json', own('input', 'inputs')),
+    ],
+  },
+  returns: {
+    pk: colKey('id'),
+    keyKind: 'return',
+    link: pairKey('to_task_id', 'request_id'),
+    rules: [
+      link('to_task_id', 'ReturnLifecycle assigns it in INSERT', [returnRow]),
+      fixed('id request_id boundary_run_id outcome cause_log_id created_at', 'returns_ownership and ReturnLifecycle insert', [returnRow]),
+      mutable('hold_reason', returnRow),
+    ],
+  },
+  return_deliveries: {
+    pk: pairKey('return_id', 'wake_request_id'),
+    keyKind: 'delivery',
+    link: colKey('return_id'),
+    rules: [mutable('return_id wake_request_id reserved_at received_at consumed_at released_at release_reason', own('delivery', 'returns', 'unclosedSent'))],
+  },
+  return_resolutions: {
+    pk: colKey('return_id'),
+    keyKind: 'resolution',
+    link: colKey('return_id'),
+    rules: [fixed('return_id reason at', 'ReturnLifecycle inserts the resolution once', [own('resolution', 'returns', 'unclosedSent')])],
+  },
+  task_dialogues: {
+    pk: pairKey('task_uuid', 'request_id'),
+    keyKind: 'dialogue',
+    link: colKey('task_uuid'),
+    rules: [mutable('task_uuid request_id', own('dialogue', 'dialogues'))],
+  },
+  coordinator_refusals: {
+    pk: pairKey('request_id', 'task_uuid'),
+    keyKind: 'refusal',
+    link: colKey('task_uuid'),
+    rules: [mutable('request_id task_uuid refused_at problem_json code_only', own('refusal', 'dialogues'))],
+  },
+  coordinator_conversations: {
+    pk: colKey('id'),
+    keyKind: 'conversation',
+    rules: [mutable('id started_at cleared_at memo_text memo_updated_at memo_through_turn_no', sharedMessage('conversation'))],
+  },
+  checklist_events: {
+    pk: pairKey('task_id', 'seq'),
+    keyKind: 'checklist',
+    link: colKey('task_id'),
+    rules: [
+      link('task_id', 'checklist_events_update', [checklist]),
+      fixed('seq at because detail item kind run_id', 'checklist_events_update and checklist_events_delete', [checklist]),
+    ],
+  },
+  verdict_versions: {
+    pk: pairKey('event_seq', 'version_id'),
+    link: textKey('event_seq'),
+    rules: [fixed('event_seq role version_id', 'verdict_versions_update and verdict_versions_delete', [checklist])],
+  },
+  deliverable_versions: {
+    pk: textKey('id'),
+    keyKind: 'deliverable',
+    rowKeySpec: textKey('deliverable_id'),
+    link: textKey('deliverable_id'),
+    rules: [fixed('deliverable_id id number', 'deliverable_versions_update and deliverable_versions_delete', [checklist])],
+  },
+  deliverables: {
+    pk: textKey('id'),
+    keyKind: 'deliverable',
+    link: colKey('task_id'),
+    rules: [
+      link('task_id', 'deliverables_identity', [own('deliverable', 'deliverableCount')]),
+      fixed('id for_item', 'deliverables_identity', [own('deliverable', 'deliverableCount')]),
+      mutable('dropped_at', own('deliverable', 'deliverableCount')),
+      mutable('name', reads('deliverable', 'verdict', 'checklist')),
+    ],
+  },
+  project_fields: {
+    pk: pairKey('project_task_id', 'position'),
+    keyKind: 'project_field',
+    link: colKey('project_task_id'),
+    rules: [mutable('project_task_id position field_id', own('project_field'))],
+  },
 };
-const externalReads = [own('activity', 'runs'), own('files', 'fileVersion'), own('refusal', 'dialogues')];
+
+/** SQL dependencies of a bundle, its inputs and reverse relations. Fixed columns still have an insertion key. */
+export const recordColumnRules: Readonly<Record<string, readonly ColumnRule[]>> = Object.fromEntries(
+  Object.entries(recordTableLedger).map(([table, spec]) => [table, spec.rules]),
+);
+
+/** Ledger-selected columns for `coordinator_conversations`, shared by trigger generation and projection reads. */
+export const conversationColumns: string = [
+  ...new Set(recordColumnRules.coordinator_conversations!.flatMap(rule => rule.columns.split(' '))),
+].join(', ');
+
+/** Tables whose committed-row ChangeKey is defined directly by `recordTableLedger` (shared with audit helpers). */
+export const recordKeyTables: readonly string[] = Object.entries(recordTableLedger)
+  .filter(([, spec]) => spec.keyKind !== undefined)
+  .map(([table]) => table);
+
+/** Compute the ChangeKey for a committed row of any ledger table whose key does not require a join. */
+export function recordTableKeyOfRow(table: string, row: Record<string, SQLOutputValue>): ChangeKey | undefined {
+  const spec = recordTableLedger[table];
+  if (!spec?.keyKind) return undefined;
+  return { kind: spec.keyKind, id: keySpecValue(spec.rowKeySpec ?? spec.pk, row) };
+}
+
+export interface RecordChangeTriggerSpec {
+  readonly name: string;
+  readonly table: string;
+  readonly sql: string;
+}
+
+const buildRecordChangeTrigger = (
+  table: string,
+  suffix: 'i' | 'u' | 'd',
+  event: string,
+  opSql: string,
+  oldPk: string,
+  newPk: string,
+  oldLink: string,
+  newLink: string,
+): RecordChangeTriggerSpec => ({
+  name: `record_changes_${table}_${suffix}`,
+  table,
+  sql: `CREATE TRIGGER record_changes_${table}_${suffix} ${event} BEGIN INSERT INTO record_changes(tbl, op, old_pk, new_pk, old_link, new_link) VALUES ('${table}', ${opSql}, ${oldPk}, ${newPk}, ${oldLink}, ${newLink}); END`,
+});
+
+/** Generate the exact SQLite trigger definitions for `record_changes` from the single `recordTableLedger`. */
+export function recordChangeTriggerSpecs(): readonly RecordChangeTriggerSpec[] {
+  const specs: RecordChangeTriggerSpec[] = [];
+  for (const [table, spec] of Object.entries(recordTableLedger)) {
+    const newPk = keySpecSql(spec.pk, 'NEW');
+    const oldPk = keySpecSql(spec.pk, 'OLD');
+    const newLink = spec.link ? keySpecSql(spec.link, 'NEW') : 'NULL';
+    const oldLink = spec.link ? keySpecSql(spec.link, 'OLD') : 'NULL';
+    const updateCols = [...new Set(['rowid', ...spec.rules.flatMap(rule => rule.columns.split(' ')).map(col => col === 'ROWID' ? 'rowid' : col)])];
+    const whenChanged = updateCols.map(col => `OLD.${col} IS NOT NEW.${col}`).join(' OR ');
+    const fixedCols = [...new Set(spec.rules
+      .filter(rule => rule.fixedBy !== undefined && !rule.ownerLink)
+      .flatMap(rule => rule.columns.split(' '))
+      .map(col => col === 'ROWID' ? 'rowid' : col))];
+    const updateOp = fixedCols.length
+      ? `CASE WHEN ${fixedCols.map(col => `OLD.${col} IS NOT NEW.${col}`).join(' OR ')} THEN 'X' ELSE 'U' END`
+      : `'U'`;
+    specs.push(
+      buildRecordChangeTrigger(table, 'i', `AFTER INSERT ON ${table}`, `'I'`, 'NULL', newPk, 'NULL', newLink),
+      buildRecordChangeTrigger(table, 'u', `AFTER UPDATE ON ${table} WHEN ${whenChanged}`, updateOp, oldPk, newPk, oldLink, newLink),
+      buildRecordChangeTrigger(table, 'd', `AFTER DELETE ON ${table}`, `'D'`, oldPk, 'NULL', oldLink, 'NULL'),
+    );
+  }
+  return specs;
+}
+
+export const RECORD_CHANGES_TABLE_SQL =
+  'CREATE TABLE `record_changes` (\n\t`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`tbl` text NOT NULL,\n\t`op` text NOT NULL,\n\t`old_pk` text,\n\t`new_pk` text,\n\t`old_link` text,\n\t`new_link` text\n) STRICT';
+
+/** Format the complete DDL for the `record_changes` table and all ledger-derived triggers. */
+export function recordChangeTriggersSql(): string {
+  const statements = [
+    `${RECORD_CHANGES_TABLE_SQL};`,
+    ...recordChangeTriggerSpecs().map(spec => `${spec.sql};`),
+  ];
+  return statements.join('\n--> statement-breakpoint\n') + '\n';
+}
+
+/**
+ * Recreate the `record_changes` table from empty and every trigger named by `recordChangeTriggerSpecs()`.
+ * Never uses prefix matching so user-created triggers on ledger tables are preserved; triggers attached to
+ * `record_changes` itself are dropped with the table.
+ */
+export function resetRecordWatch(db: DatabaseSync): void {
+  const specs = recordChangeTriggerSpecs();
+  for (const spec of specs) {
+    db.exec(`DROP TRIGGER IF EXISTS "${spec.name.replace(/"/g, '""')}"`);
+  }
+  db.exec('DROP TABLE IF EXISTS record_changes');
+  // Clear any orphaned sqlite_sequence row if record_changes had been dropped outside SQLite's normal path.
+  const hasSeq = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sqlite_sequence'").get();
+  if (hasSeq) db.prepare("DELETE FROM sqlite_sequence WHERE name = 'record_changes'").run();
+  db.exec(`${RECORD_CHANGES_TABLE_SQL};`);
+  for (const spec of specs) {
+    db.exec(`${spec.sql};`);
+  }
+}
+
+export interface RecordChangeRow {
+  readonly seq: number;
+  readonly tbl: string;
+  readonly op: string;
+  readonly old_pk: string | null;
+  readonly new_pk: string | null;
+  readonly old_link: string | null;
+  readonly new_link: string | null;
+}
+
+export interface DecodedRecordChange {
+  readonly keys: readonly ChangeKey[];
+  readonly extraOwners: readonly TaskId[];
+  readonly closedRequests: readonly string[];
+  readonly conversations: readonly string[];
+}
+
+const parseJsonPair = (value: string | null): readonly [string | null, string | null] | null => {
+  if (!value || !value.startsWith('[')) return null;
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed) || parsed.length !== 2) return null;
+    return [parsed[0] == null ? null : String(parsed[0]), parsed[1] == null ? null : String(parsed[1])];
+  } catch { return null; }
+};
+
+/** Decode one `record_changes` row into ChangeKeys plus extra owner/request/conversation links retained across DELETE/move. */
+export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
+  knownOwner?: (kind: 'run' | 'attempt' | 'return', id: string) => TaskId | null | undefined): DecodedRecordChange {
+  const keys: ChangeKey[] = [];
+  const seenKeys = new Set<string>();
+  const addKey = (key: ChangeKey) => {
+    const token = `${key.kind}:${key.id}`;
+    if (!seenKeys.has(token)) { seenKeys.add(token); keys.push(key); }
+  };
+  const extraOwners = new Set<TaskId>();
+  const closedRequests = new Set<string>();
+  const conversations = new Set<string>();
+  const uuidToExternal = (uuid: string | null) => {
+    if (!uuid) return undefined;
+    const found = db.prepare('SELECT external_id FROM tasks WHERE id=?').get(uuid);
+    return found ? String(found.external_id) : undefined;
+  };
+  const addUuidOwner = (uuid: string | null) => { const ext = uuidToExternal(uuid); if (ext) extraOwners.add(ext); };
+  const addExtOwner = (ext: string | null) => { if (ext) extraOwners.add(ext); };
+  const links = [row.old_link, row.new_link].filter((value): value is string => value !== null);
+  const pks: string[] = [];
+  if (row.old_pk !== null) pks.push(row.old_pk);
+  if (row.new_pk !== null && row.new_pk !== row.old_pk) pks.push(row.new_pk);
+
+  const spec = recordTableLedger[row.tbl];
+  const decodePk = (pk: string) => {
+    if (!spec?.keyKind || spec.rowKeySpec) return;
+    addKey({ kind: spec.keyKind, id: pk });
+    if (row.tbl === 'tasks') addExtOwner(pk);
+    if (row.tbl === 'coordinator_conversations') conversations.add(pk);
+  };
+  for (const pk of pks) decodePk(pk);
+
+  switch (row.tbl) {
+    case 'task_values':
+      for (const linkVal of links) {
+        const ext = uuidToExternal(linkVal);
+        if (ext) { extraOwners.add(ext); addKey({ kind: 'task_value', id: ext }); }
+      }
+      break;
+    case 'task_dependencies':
+      for (const linkVal of links) { addExtOwner(linkVal); addKey({ kind: 'dependency', id: linkVal }); }
+      break;
+    case 'task_log':
+    case 'task_dialogues':
+    case 'coordinator_refusals':
+    case 'deliverables':
+      for (const linkVal of links) addUuidOwner(linkVal);
+      break;
+    case 'result_decisions':
+    case 'placements':
+    case 'wait_cycles':
+      for (const linkVal of links) addExtOwner(linkVal);
+      break;
+    case 'requests':
+    case 'runs':
+      for (const linkVal of links) {
+        const pair = parseJsonPair(linkVal);
+        if (!pair) continue;
+        addExtOwner(pair[0]);
+        if (pair[0] === null && pair[1] !== null) conversations.add(pair[1]);
+      }
+      break;
+    case 'run_usage_observations':
+    case 'run_attempts':
+      for (const linkVal of links) {
+        const owner = ownerLookup.run(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('run', linkVal);
+        if (owner) extraOwners.add(owner);
+      }
+      break;
+    case 'run_inputs':
+      for (const linkVal of links) {
+        const owner = ownerLookup.attempt(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('attempt', linkVal);
+        if (owner) extraOwners.add(owner);
+      }
+      break;
+    case 'returns':
+      for (const linkVal of links) {
+        const pair = parseJsonPair(linkVal);
+        if (!pair) continue;
+        addExtOwner(pair[0]);
+        if (pair[1] !== null) closedRequests.add(pair[1]);
+      }
+      break;
+    case 'return_deliveries':
+    case 'return_resolutions':
+      for (const linkVal of links) {
+        const owner = ownerLookup.return(db, [linkVal]).get(linkVal)?.task ?? knownOwner?.('return', linkVal);
+        if (owner) extraOwners.add(owner);
+      }
+      break;
+    case 'checklist_events':
+      for (const linkVal of links) {
+        const ext = uuidToExternal(linkVal);
+        if (ext) { extraOwners.add(ext); addKey({ kind: 'checklist', id: ext }); }
+      }
+      break;
+    case 'verdict_versions':
+      for (const linkVal of links) {
+        const eventRow = db.prepare('SELECT t.external_id FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE e.seq=?').get(Number(linkVal));
+        if (eventRow) {
+          const ext = String(eventRow.external_id);
+          addKey({ kind: 'checklist', id: ext });
+          extraOwners.add(ext);
+        }
+      }
+      break;
+    case 'deliverable_versions':
+      for (const linkVal of links) addKey({ kind: 'deliverable', id: linkVal });
+      break;
+    case 'project_fields':
+      for (const linkVal of links) {
+        const ext = uuidToExternal(linkVal);
+        if (ext) { extraOwners.add(ext); addKey({ kind: 'project_field', id: ext }); }
+      }
+      break;
+  }
+  return { keys, extraOwners: [...extraOwners], closedRequests: [...closedRequests], conversations: [...conversations] };
+}
+const externalReads = [own('activity', 'runs'), own('files', 'fileVersion')];
 const partsByRoute = new Map<ChangeKey['kind'], Map<ReadRoute, Set<BundlePart>>>();
 for (const { key, route, parts } of [...Object.values(recordColumnRules).flatMap(rules => rules.flatMap(rule => rule.changes)), ...externalReads]) {
   const routes = partsByRoute.get(key) ?? new Map<ReadRoute, Set<BundlePart>>();
@@ -267,8 +681,8 @@ export function coordinatorIdentityKeys(db: DatabaseSync): ChangeKey[] {
   return sources.flatMap(([kind, sql]) => db.prepare(sql).all().map(row => ({ kind, id: String(row.id) })));
 }
 export function inputInstruction(db: DatabaseSync, id: string): KeyOwner | undefined {
-  const row = db.prepare(`SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN runs r ON r.id=i.instruction_run_no WHERE i.input_id=?`).get(id);
-  return row ? { task: text(row.task_id), coordinator: row.conversation_id != null ? text(row.request_id) : null } : undefined;
+  const row = db.prepare('SELECT r.task_id,r.conversation_id,r.request_id FROM run_inputs i JOIN runs r ON r.id=i.instruction_run_no WHERE i.input_id=?').get(id);
+  return row ? runOwnerFromRow(row) : undefined;
 }
 export function readPoint<T>(db: DatabaseSync, read: () => T): T {
   if (db.isTransaction) return read();

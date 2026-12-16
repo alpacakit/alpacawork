@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runSummarySchema } from '@alpacawork/contract/run-summary';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { analysisAtViewSchema, analysisUnitValuesSchema, analysisChangesViewSchema, analysisFindingsViewSchema, analysisTraceViewSchema } from '@alpacawork/contract/analysis';
@@ -18,7 +18,7 @@ const instant = (second: number) => new Date(Date.UTC(2026, 8, 25, 0, 0, second)
 
 /** One Run of the task gets times, a step journal with its output, and its conditions; the others stay as they are. */
 function prepare(root: string) {
-  const db = new DatabaseSync(controlDatabasePath(root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root)));
   let run: string, task: string, top: string;
   try {
     const row = db.prepare("SELECT id, json_extract(record,'$.task') AS task FROM runs WHERE json_extract(record,'$.task') IS NOT NULL ORDER BY id LIMIT 1").get()!;

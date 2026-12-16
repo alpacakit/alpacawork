@@ -3,12 +3,14 @@ import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
-import { ControlStore, type ChangeKey, type ChangeLog, type ChangeSeq } from '@alpacawork/db';
-import { faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { controlSchemaDifference, ControlStore, controlWriteMark, openReadPointObserver, sameWriteMark, type ChangeKey, type ChangeLog, type ChangeSeq, type ReadPointMarks, type ReadPointObserver, type WriteMark } from '@alpacawork/db';
+import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
-import { recordVersionOf, runPresentationParts } from './projection-contract.js';
-import { FACETS, type TaskDerived, type TaskBundle, type PublishedFrame, type RecordsReader, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type TaskSummaryFacts } from './projection-contract.js';
-import { emptyWorkspaceRecords, type DatabaseWorkspaceRecords, type HeldTaskRecords, type FrozenTaskRecords, type WorkspaceObservations } from './workspace-records.js';
+import { runPresentationParts } from './projection-contract.js';
+import { FACETS, type TaskDerived, type PublishedFrame, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
+import { DerivationReader, ProofRecorder, verifyTaskProof, type TaskProof } from './projection-proof.js';
+import { emptyWorkspaceRecords, pinReadPoint, type ChangeResult, type DatabaseWorkspaceRecords, type DeltaFallbackReason, type HeldTaskRecords, type FrozenTaskRecords, type MarkComparison, type WorkspaceObservations } from './workspace-records.js';
+import { resetRecordWatch } from './workspace-records-sql.js';
 import { RecordsMap } from './records-map.js';
 import { affectedSteps, keptProjection, deriveTask, rescopeSteps, searchScopes, taskRunPresentation } from './screen-derive.js';
 import { aggregateFactsOf } from './workspace-aggregate-facts.js';
@@ -22,7 +24,7 @@ import { ProjectedHistory } from './task-reads.js';
 import type { WatchedRunUpdate } from './workspace-file-thread.js';
 import { calendar, serverZone } from '../analysis/calendar.js';
 import { finishedMarksChanged } from '../analysis/finished-marks.js';
-import { projectedSummaryOf, taskFactOf } from './task-summary.js';
+import { projectedSummaryOf } from './task-summary.js';
 import { rowPresentation } from './row-facts.js';
 import { atFrozenReadPoint, FrozenReadOutsideOperation, FrozenRecordsMoved } from './frozen-records.js';
 import { holdingKeys, type HeldNotice } from './push.js';
@@ -39,21 +41,26 @@ export interface ProjectionOptions {
   timing?(facts: Record<string, unknown>): void;
   fault?(error: unknown): void;
   run?(work: () => Promise<void>): Promise<void>;
+  /** Serialize watch-table resets on the server's control write lane so they wait behind in-flight writes. */
+  write?<T>(work: () => Promise<T> | T): Promise<T>;
   derive?: typeof deriveTask;
   history?: ProjectedHistory;
   accepting?(): boolean;
+  readOnly?(): boolean;
 }
 const emptyRequired = (): RequiredPvDTO => ({ view: {}, files: {}, history: {}, page: {}, search: {} });
 const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, remove: [] }, files: { upsert: {}, remove: [] }, history: { upsert: {}, remove: [] },
   page: { upsert: {}, remove: [] }, search: { upsert: {}, remove: [] } });
 type HeldTurnStart = { readonly pv: number; readonly value: LiveTurnStartDTO | undefined };
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
-  readonly values: RecordsMap<TaskDerived>; readonly liveTurns: RecordsMap<HeldTurnStart>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
+  readonly values: RecordsMap<TaskDerived>; readonly proofs: RecordsMap<TaskProof>; readonly rebuiltProofs: Map<string, TaskProof>; readonly clearedC9Marks: Set<string>;
+  readonly liveTurns: RecordsMap<HeldTurnStart>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
   readonly lastFrozen: RecordsMap<FrozenTaskRecords>; readonly failedTasks: ReadonlyMap<string, TaskFailure>; readonly notices: RecordsMap<Map<string, HeldNotice>>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
+type ReadableHeldFrame = Omit<HeldFrame, 'records'> & { readonly records: DatabaseWorkspaceRecords | DerivationReader };
 /** A Task can still have a listed row when its last successful records cannot be read. */
 export function hasPublishedTaskRecords(frame: PublishedFrame, id: string): boolean {
   if (!('good' in frame)) return frame.projectedSummary(id) !== undefined;
-  const held = frame as HeldFrame;
+  const held = frame as ReadableHeldFrame;
   return held.good.has(id) || held.records.isFrozen(id);
 }
 type TaskFailure = { readonly error: ProjectionMeta['errors'][number]; readonly failures: number; readonly at: number };
@@ -65,66 +72,14 @@ const derivedOf = (values: RecordsMap<TaskDerived>, records: DatabaseWorkspaceRe
   if (!value || !records.isFrozen(id)) return value;
   return { ...value, ...taskRunPresentation(records, records.recordParts(id, runPresentationParts)!) };
 };
-const retainedRuns = new WeakMap<TaskBundle['runs'], ReadonlyMap<string, TaskBundle['runs'][number]>>();
-
-/** The ledger and presentation reuse the last successful Task facts when its fresh derivation is unavailable. */
-function usableRecords(records: DatabaseWorkspaceRecords, successful: (task: string) => HeldTaskRecords | undefined,
-  lastFrozen: (task: string) => FrozenTaskRecords | undefined, evaluate?: (task: string) => void, successor?: DatabaseWorkspaceRecords): RecordsReader {
-  const bundle = (id: string) => {
-    evaluate?.(id);
-    if (successor && records.isFrozen(id)) return successor.isFrozen(id) ? successor.bundle(id) : undefined;
-    return successful(id)?.bundle ?? records.bundle(id);
-  };
-  const summary = (id: string) => { evaluate?.(id); return lastFrozen(id)?.summary ?? successful(id)?.summary ?? records.summary(id); };
-  const reader: RecordsReader = new Proxy(records, {
-    get(target, property) {
-      if (property === 'bundle') return bundle;
-      if (property === 'summary') return summary;
-      if (property === 'taskFact') return <K extends keyof TaskSummaryFacts>(id: string, fact: K) => {
-        evaluate?.(id);
-        const frozen = lastFrozen(id), resident = successful(id);
-        return frozen ? frozen.facts[fact] : resident ? taskFactOf(resident.bundle, fact) : target.taskFact(id, fact);
-      };
-      if (property === 'recordParts') return (id: string, selection: Parameters<DatabaseWorkspaceRecords['recordParts']>[1]) => {
-        evaluate?.(id);
-        if (successor && target.isFrozen(id)) return successor.isFrozen(id) ? successor.recordParts(id, selection) : undefined;
-        return successful(id)?.bundle ?? target.recordParts(id, selection);
-      };
-      if (property === 'recordVersion') return (id: string) => {
-        evaluate?.(id);
-        if (successor && target.isFrozen(id)) return successor.isFrozen(id) ? successor.recordVersion(id) : undefined;
-        return recordVersionOf(successful(id)?.bundle) ?? target.recordVersion(id);
-      };
-      if (property === 'frozenVersion') return (id: string) => {
-        evaluate?.(id);
-        return lastFrozen(id) || successful(id) ? undefined : target.frozenVersion(id);
-      };
-      if (property === 'historyRecords') return (id: string) => {
-        evaluate?.(id);
-        return successful(id)?.bundle ?? target.historyRecords(id);
-      };
-      if (successor && records.frozenCount()) {
-        if (property === 'values') return (index: Parameters<DatabaseWorkspaceRecords['reverseValues']>[0], key: string) =>
-          target.reverseValues(index, key, successor);
-        if (property === 'reverseOwner') return (index: Parameters<DatabaseWorkspaceRecords['reverseOwner']>[0],
-          id: string) => target.reverseOwner(index, id, successor);
-      }
-      if (property === 'run') return (id: Parameters<RecordsReader['run']>[0]) => {
-        const owner = target.runOwner(id);
-        if (!owner) return target.run(id);
-        evaluate?.(owner);
-        const previous = successful(owner);
-        if (!previous || previous === target.residentTaskRecords(owner)) return target.run(id);
-        const { bundle } = previous;
-        let runs = retainedRuns.get(bundle.runs);
-        if (!runs) { runs = new Map(bundle.runs.map(run => [run.id, run])); retainedRuns.set(bundle.runs, runs); }
-        return runs.get(id);
-      };
-      const value = Reflect.get(target, property);
-      return typeof value === 'function' ? value.bind(reader) : value;
-    },
-  });
-  return reader;
+const proofOf = (proofs: RecordsMap<TaskProof>, rebuilt: ReadonlyMap<string, TaskProof>) => (id: string) =>
+  rebuilt.get(id) ?? proofs.get(id);
+const c9MarkOf = (records: DatabaseWorkspaceRecords, cleared: ReadonlySet<string>) => (id: string) =>
+  records.hasC9Mark(id) && !cleared.has(id);
+function applyRebuiltProofs(base: RecordsMap<TaskProof>, rebuilt: ReadonlyMap<string, TaskProof>): RecordsMap<TaskProof> {
+  let next = base;
+  for (const [id, proof] of rebuilt) next = next.set(id, proof);
+  return next;
 }
 
 export class ProjectionOwner {
@@ -148,15 +103,20 @@ export class ProjectionOwner {
   private locations: Readonly<Record<string, string>> = {};
   private readonly repairs = new Map<string, Set<ProjectionRepairKind>>();
   private readonly repairKeys = new Map<string, ChangeKey>();
+  private outsideChanges = false;
   private readonly auditor = new ProjectionAudit();
   private readonly history: ProjectedHistory;
   private auditAbort?: AbortController;
   private auditing?: Promise<unknown>;
   private readonly assemblyReader: ControlStore;
+  private readonly observer: ReadPointObserver;
+  /** Last pruned seq; valid only within the same external mark and cleared whenever `resetWatch` commits. */
+  private lastPruned?: { readonly external: WriteMark; readonly seq: number };
   constructor(private readonly options: ProjectionOptions) {
     this.history = options.history ?? new ProjectedHistory();
     this.reader = new ControlStore(options.root, { busyTimeoutMs: 0 }, true);
     this.assemblyReader = new ControlStore(options.root, { busyTimeoutMs: 0 }, true);
+    this.observer = openReadPointObserver(options.root, { readOnly: options.readOnly });
     this.release = options.log.register('projection', 0 as ChangeSeq);
   }
   get current(): PublishedFrame | undefined { return this.frame; }
@@ -165,13 +125,44 @@ export class ProjectionOwner {
     return records?.summary(id) !== undefined && !records.isFrozen(id);
   }
   get rev(): number { return this.frame?.rev ?? 0; }
+  get resolvedRecordChangeSeq(): number { return this.frame?.records.resolvedSeq() ?? 0; }
+  /** Delete `record_changes` rows already resolved by the published frame while S's external mark still matches. */
+  pruneRecordChanges(): number {
+    if (this.closed || this.auditing || !this.writable()) return 0;
+    const frame = this.frame;
+    if (!frame) return 0;
+    const through = frame.records.resolvedSeq();
+    if (through <= 0) return 0;
+    const control = new ControlStore(this.options.root);
+    try {
+      const result = control.write(db => {
+        const external = controlWriteMark(this.options.root);
+        // Only prune while S's external mark matches the published frame (watch verified and unchanged).
+        if (!frame.records.sameExternalMark(external)) return { deleted: 0 };
+        if (this.lastPruned
+          && this.lastPruned.seq === through
+          && sameWriteMark(this.lastPruned.external, external)) return { deleted: 0 };
+        const deleted = Number(db.prepare('DELETE FROM record_changes WHERE seq <= ?').run(through).changes);
+        return { deleted, pruned: { external, seq: through } };
+      });
+      // Advance the pruned watermark only after COMMIT so a rolled-back delete does not skip pruning on retry.
+      if (result.pruned) this.lastPruned = result.pruned;
+      return result.deleted;
+    } finally {
+      control.close();
+    }
+  }
+  private writable(): boolean {
+    return this.observer.writable();
+  }
   get generation(): string { return this.options.generation; }
   notices(id: string): Map<string, HeldNotice> { return this.frame?.notices.get(id) ?? new Map(); }
   private forRead(frame: HeldFrame): PublishedFrame {
     if (!frame.failedTasks.size) return frame;
     let readable = this.readFrames.get(frame);
     if (!readable) {
-      readable = { ...frame, records: usableRecords(frame.records, id => frame.good.get(id), id => frame.lastFrozen.get(id)) };
+      const wrapped: ReadableHeldFrame = { ...frame, records: new DerivationReader(frame.records, id => frame.good.get(id), id => frame.lastFrozen.get(id)) };
+      readable = wrapped;
       this.readFrames.set(frame, readable);
     }
     return readable;
@@ -188,10 +179,35 @@ export class ProjectionOwner {
   checkCalendar(now: number) {
     if (this.calendarChanged(now)) this.schedule();
   }
+  private hasPendingWork(state: {
+    readonly through: ChangeSeq;
+    readonly applied: number;
+    readonly repairs: number;
+    readonly repairKeys: number;
+    readonly calendarChanged: boolean;
+    readonly outsideChanges: boolean;
+  }): boolean {
+    return state.through > state.applied
+      || state.repairs > 0
+      || state.repairKeys > 0
+      || this.globalFailure !== undefined
+      || state.calendarChanged
+      || state.outsideChanges;
+  }
+  private pendingWork(now: number): boolean {
+    return this.hasPendingWork({
+      through: this.options.log.latest,
+      applied: this.frame?.applied ?? -1,
+      repairs: this.repairs.size,
+      repairKeys: this.repairKeys.size,
+      calendarChanged: this.calendarChanged(now),
+      outsideChanges: this.outsideChanges,
+    });
+  }
   private schedule() {
     if (this.closed || this.paused || !this.accepting() || this.running) return;
     const now = Date.now();
-    const changed = this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size || this.globalFailure || this.calendarChanged(now);
+    const changed = this.pendingWork(now);
     const due = Math.max(now + 25, this.retryAt, changed ? now : Math.min(...[...this.taskFailures.values()].map(failure => failure.at)));
     if (!Number.isFinite(due) || this.timer && this.timerAt <= due) return;
     if (this.timer) clearTimeout(this.timer);
@@ -202,9 +218,9 @@ export class ProjectionOwner {
     }, due - now);
   }
   /** A floor is captured by the HTTP adapter at arrival, before asynchronous authorization or folder observations. */
-  async read(floor = this.options.log.latest, signal?: AbortSignal, retain?: ReadonlySet<string>): Promise<PublishedFrame> {
+  async read(floor = this.options.log.latest, signal?: AbortSignal, retain?: ReadonlySet<string>, after?: object): Promise<PublishedFrame> {
     signal?.throwIfAborted();
-    while (!this.frame || this.frame.applied < floor || this.needsResident(retain)) {
+    while (!this.frame || this.frame.applied < floor || this.frame.records === after || this.needsResident(retain)) {
       if (this.closed) throw new Error('Projection has closed');
       if (this.paused || !this.accepting()) {
         if (this.frame) return this.forRead(this.frame);
@@ -234,7 +250,7 @@ export class ProjectionOwner {
     if (this.paused || !this.accepting()) return Promise.resolve();
     const promise = Promise.resolve().then(() => {
       if (this.paused || !this.accepting()) return;
-      const build = () => atFrozenReadPoint((_floor, visited) => this.build(full,
+      const build = () => atFrozenReadPoint((_after, visited) => this.build(full,
         visited ? new Set([...retain ?? [], ...visited]) : retain));
       return this.options.run ? this.options.run(build) : build();
     })
@@ -246,8 +262,7 @@ export class ProjectionOwner {
         throw error;
       }).finally(() => {
         this.running = undefined;
-        if (!this.closed && (this.options.log.latest > (this.frame?.applied ?? -1) || this.repairs.size || this.repairKeys.size
-          || this.taskFailures.size || this.globalFailure || this.calendarChanged(Date.now()))) this.schedule();
+        if (!this.closed && (this.pendingWork(Date.now()) || this.taskFailures.size)) this.schedule();
       });
     this.running = promise;
     return promise;
@@ -277,39 +292,135 @@ export class ProjectionOwner {
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
       { upsert: [], remove: [] }); } catch (error) { this.options.fault?.(error); }
   }
+  private async resetWatch(): Promise<WriteMark> {
+    const run = () => {
+      const store = new ControlStore(this.options.root);
+      try {
+        const mark = store.write(db => {
+          resetRecordWatch(db);
+          // Read S's external mark while still holding S's write lock so any external commit right after
+          // COMMIT advances S's data_version and is caught on the next catch-up or audit.
+          return controlWriteMark(this.options.root);
+        });
+        // Reset the pruned watermark only after COMMIT so a rolled-back watch reset preserves it and a
+        // committed reset does not skip pruning new rows starting at seq = 1.
+        this.lastPruned = undefined;
+        return mark;
+      } finally {
+        store.close();
+      }
+    };
+    return this.options.write ? this.options.write(run) : run();
+  }
   private async build(force: boolean, retain?: ReadonlySet<string>): Promise<void> {
     const started = performance.now(), before = this.frame;
-    let personal: PersonalProjection, boundary: ChangeSeq;
-    do { boundary = this.options.log.latest; personal = await this.options.personal(); }
-    while (!this.closed && boundary !== this.options.log.latest);
+    const readPersonal = async (): Promise<{ readonly value: PersonalProjection; readonly at: ChangeSeq }> => {
+      let value: PersonalProjection, at: ChangeSeq;
+      do { at = this.options.log.latest; value = await this.options.personal(); }
+      while (!this.closed && at !== this.options.log.latest);
+      return { value, at };
+    };
+    const evaluatePlan = () => {
+      const now = Date.now();
+      const writable = this.writable();
+      const marks = this.observer.marks();
+      const comparison = before?.records.compareMarks(marks);
+      const range = this.options.log.read('projection');
+      const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= now).map(([id]) => id));
+      const needsWatchReset = !before || comparison === 'outside-write';
+      if (!force && before && range.kind !== 'overflow' && comparison === 'none'
+        && !this.pendingWork(now) && !this.needsResident(retain) && !retrying.size) {
+        return { kind: 'noop' as const };
+      }
+      const full = force || needsWatchReset || range.kind === 'overflow';
+      return { kind: 'run' as const, writable, marks, comparison, range, retrying, full, needsWatchReset };
+    };
+
+    if (evaluatePlan().kind === 'noop') return;
+    let personal = await readPersonal();
     if (this.closed) return;
+    let resetExternal: WriteMark | undefined;
+    let plan: Extract<ReturnType<typeof evaluatePlan>, { readonly kind: 'run' }>;
+    let range: ReturnType<ChangeLog['read']>;
+    while (true) {
+      // Re-check marks synchronously after awaiting personal() so no await sits before SQLite BEGIN.
+      const checked = evaluatePlan();
+      if (checked.kind === 'noop') return;
+      plan = checked;
+      range = plan.range;
+      if (plan.needsWatchReset && plan.writable && !resetExternal) {
+        resetExternal = await this.resetWatch();
+        if (this.closed) return;
+        range = this.options.log.read('projection');
+      }
+      if (personal.at === range.through) break;
+      personal = await readPersonal();
+      if (this.closed) return;
+    }
+    const verifiedExternal = resetExternal ?? plan.marks.external;
     // No yield between capturing the journal range and establishing the SQLite snapshot.
-    const publish = await this.assemblyReader.readAsync(() => this.assemble(force, before, personal, started, retain));
-    publish?.();
+    const outcome = await this.assemblyReader.readAsync(() =>
+      this.assemble(plan.full, before, personal.value, started, retain, range, verifiedExternal, plan.comparison, plan.retrying));
+    if (outcome.kind === 'publish') outcome.publish();
   }
-  private async assemble(force: boolean, before: HeldFrame | undefined, personal: PersonalProjection,
-    started: number, retain?: ReadonlySet<string>): Promise<(() => void) | undefined> {
-    const range = this.options.log.read('projection'), full = force || !before || range.kind === 'overflow';
-    const through = range.through, marksDay = this.marksCalendar(Date.now());
+  private async assemble(
+    plannedFull: boolean,
+    before: HeldFrame | undefined,
+    personal: PersonalProjection,
+    started: number,
+    retain: ReadonlySet<string> | undefined,
+    range: ReturnType<ChangeLog['read']>,
+    verifiedExternal: WriteMark,
+    plannedComparison: MarkComparison | undefined,
+    retrying: ReadonlySet<string>,
+  ): Promise<{ readonly kind: 'noop' } | { readonly kind: 'publish'; readonly publish: () => void }> {
+    const now = Date.now();
+    const through = range.through, marksDay = this.marksCalendar(now);
     const marksDayChanged = before?.marksDay !== marksDay;
     const keys = range.kind === 'changes' ? [...new Map(range.batches.flatMap(batch => batch.keys).map(key => [JSON.stringify(key), key])).values()] : [];
     const repairing = new Map(this.repairs);
-    const retrying = new Set([...this.taskFailures].filter(([, failure]) => failure.at <= Date.now()).map(([id]) => id));
-    if (!full && !this.needsResident(retain) && !marksDayChanged && through === before!.applied && !repairing.size && !this.repairKeys.size && !retrying.size && !this.globalFailure) return;
+    const db = this.assemblyReader.connection;
+    const { opened, seen } = pinReadPoint(db, this.observer);
+    const publishedMarks: ReadPointMarks = { external: verifiedExternal, any: opened.any };
+    let full = plannedFull;
+    let deltaResult: Extract<ChangeResult, { readonly kind: 'none' | 'described' }> | undefined;
+    let fallbackReason: DeltaFallbackReason | undefined;
+    if (!full && before) {
+      const changes = before.records.changesSince(db, seen);
+      if (changes.kind === 'undescribed') {
+        full = true;
+        fallbackReason = changes.reason;
+      } else {
+        deltaResult = changes;
+      }
+    } else if (plannedComparison === 'outside-write') {
+      fallbackReason = 'outside-write';
+    }
+    if (fallbackReason) {
+      console.error('Projection rebuilt because delta preconditions were not met', {
+        reason: fallbackReason,
+        ...(fallbackReason === 'schema-not-shipped' ? { difference: controlSchemaDifference(db) } : {}),
+      });
+    }
     const pv = ((before?.pv ?? 0) + 1) as ProjectionVersion;
     const reloadKeys = new Map(this.repairKeys);
     const changeKeys = [...keys, ...reloadKeys.values()];
     const reloadTasks = new Set([...repairing].filter(([, kinds]) => kinds.has('records')).map(([id]) => id));
     for (const id of retain ?? []) if (before?.records.isFrozen(id)) reloadTasks.add(id);
-    const db = this.assemblyReader.connection;
-    db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+    const recordOptions = {
+      changes: deltaResult?.kind === 'described' ? deltaResult : undefined,
+      marks: publishedMarks,
+      clearC9Marks: before?.clearedC9Marks,
+    };
     const change = full ? undefined : await finishRecordsAsync(reloadTasks.size || reloadKeys.size
-      ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys)
-      : before!.records.advanceSteps(db, changeKeys, pv));
-    const reused = !full && changeKeys.length > 0 && changeKeys.every(key => key.kind === 'config') && !repairing.size
+      ? before!.records.reloadBundleSteps(db, [...reloadTasks], pv, changeKeys, recordOptions)
+      : before!.records.advanceSteps(db, changeKeys, pv, [], recordOptions));
+    const reused = !full && change!.keys.length > 0 && change!.keys.every(key => key.kind === 'config')
+      && !repairing.size && !retrying.size && !reloadTasks.size
       ? new Set<string>() : undefined;
     const taskFailures = new Map(this.taskFailures), failed = new Set<string>(), recovered = new Set<string>();
     const derived = new Map<string, TaskDerived | undefined>();
+    const collectors = new Map<string, ProofRecorder>();
     const freshNotices = new Map<string, Map<string, HeldNotice>>();
     let good = before?.good ?? new RecordsMap<HeldTaskRecords>();
     let lastFrozen = before?.lastFrozen ?? new RecordsMap<FrozenTaskRecords>();
@@ -325,6 +436,7 @@ export class ProjectionOwner {
       good = resident ? good.set(id, resident) : good.delete(id);
       if (frozen && !lastFrozen.has(id)) lastFrozen = lastFrozen.set(id, frozen);
       freshNotices.delete(id);
+      collectors.delete(id);
       derived.set(id, before?.values.get(id));
     };
     let notices = before?.notices ?? new RecordsMap<Map<string, HeldNotice>>();
@@ -333,25 +445,29 @@ export class ProjectionOwner {
     const changedOwners = new Set(change?.owners);
     const evaluating = new Set<string>();
     const evaluateTasks = new Set([...changedOwners, ...repairing.keys(), ...retrying]);
-    const deriveFrom = (records: DatabaseWorkspaceRecords) => usableRecords(records,
+    const readableOf = (records: DatabaseWorkspaceRecords) => new DerivationReader(records,
+      task => good.get(task),
+      task => lastFrozen.get(task),
+      task => { if (evaluateTasks.has(task)) deriveAt(records, task); });
+    const deriveFrom = (records: DatabaseWorkspaceRecords, recorder?: ProofRecorder) => new DerivationReader(records,
       task => evaluating.has(task) ? undefined : good.get(task),
       task => evaluating.has(task) ? undefined : lastFrozen.get(task),
       task => {
         if (!evaluating.has(task) && evaluateTasks.has(task)) deriveAt(records, task);
-      });
+      },
+      undefined,
+      recorder);
     // The dependency comparison and assembly use one evaluation and one failure policy per Task. A failure discovered
     // while computing affected resources must not turn independent healthy Tasks into a global acquisition failure.
     const deriveAt = (records: DatabaseWorkspaceRecords, id: string): TaskDerived | undefined => {
       if (derived.has(id)) return derived.get(id);
-      // Settings affect the seat through wake rules. W01 closes the seat before profile and limit checks
-      // for the terminal or inactive Tasks that freeze. Changes to Run availability still need assembly.
-      const frozen = records.frozenBefore(id);
-      if (reused && frozen && frozen === before?.records.frozenBefore(id)
-        && runRecordsAvailable(records) === runRecordsAvailable(before.records)) {
-        const value = before.values.get(id);
+      // On config-only changes, reuse any Task whose prior proof still holds against the new records.
+      const priorProof = before && (before.rebuiltProofs.get(id) ?? before.proofs.get(id));
+      const priorValue = before?.values.get(id);
+      if (reused && priorProof && verifyTaskProof(records, id, priorValue, priorProof) === 'ok') {
         reused.add(id);
-        derived.set(id, value);
-        return value;
+        derived.set(id, priorValue);
+        return priorValue;
       }
       let value: TaskDerived | undefined;
       const waiting = taskFailures.get(id);
@@ -360,18 +476,21 @@ export class ProjectionOwner {
       }
       evaluating.add(id);
       try {
+        const recorder = new ProofRecorder(id);
         const evaluate = () => {
           if (!records.summary(id)) return undefined;
-          const inputs = deriveFrom(records);
+          const inputs = deriveFrom(records, recorder);
           const value = (this.options.derive ?? deriveTask)(inputs, id);
           if (records.shelf().listed.has(value.row.projectId)) {
-            const bundle = records.bundle(id)!;
+            const bundle = inputs.bundle(id)!;
             freshNotices.set(id, holdingKeys([controlTaskView(bundle.task)], value.ball ? { [id]: value.ball } : {},
               parent => inputs.summary(parent)));
           }
           return value;
         };
         value = evaluate();
+        if (value) collectors.set(id, recorder);
+        else collectors.delete(id);
         const resident = value && records.residentTaskRecords(id);
         good = resident ? good.set(id, resident) : good.delete(id);
         if (taskFailures.delete(id)) recovered.add(id);
@@ -383,16 +502,27 @@ export class ProjectionOwner {
       derived.set(id, value);
       return value;
     };
-    const keepSuccess = (records: DatabaseWorkspaceRecords, id: string, value: TaskDerived | undefined) => {
+    const keepSuccess = (records: DatabaseWorkspaceRecords, id: string, value: TaskDerived | undefined, baseReader?: DerivationReader) => {
       if (!value || retain?.has(id)) return value;
-      if (!records.isFrozen(id) && !records.freezeTask(id)) return value;
+      if (!records.isFrozen(id)) {
+        let recorder = collectors.get(id);
+        if (!records.freezeTask(id, () => {
+          if (!recorder) {
+            recorder = new ProofRecorder(id);
+            const prior = before?.rebuiltProofs.get(id) ?? before?.proofs.get(id);
+            if (prior) recorder.seedFrom(prior);
+          }
+          return (baseReader ?? readableOf(records)).recordingInto(recorder);
+        })) return value;
+        if (recorder) collectors.set(id, recorder);
+      }
       good = good.delete(id);
-      return keptProjection(value);
+      return deepFreeze(keptProjection(value));
     };
     let slice = performance.now();
     let records: DatabaseWorkspaceRecords;
     if (full) {
-      const work = emptyWorkspaceRecords(this.options.root, this.options.observations).loadSteps(db, pv,
+      const work = emptyWorkspaceRecords(this.options.root, this.options.observations).loadSteps(db, pv, publishedMarks,
         (records, id) => {
           if (before && !runRecordsAvailable(records)) return;
           const value = deriveAt(records, id);
@@ -407,9 +537,8 @@ export class ProjectionOwner {
     const derive = (id: string) => deriveAt(records, id);
     // Related bundles outside the changed owners retain their existing successful facts. Merely looking up a parent
     // or a history reference must not recursively derive the reference graph; only affected Tasks join this set.
-    const readable = usableRecords(records, id => good.get(id), id => lastFrozen.get(id),
-      id => { if (evaluateTasks.has(id)) derive(id); });
-    const previous = before && usableRecords(before.records, id => before.good.get(id), id => before.lastFrozen.get(id), undefined, records);
+    const readable = readableOf(records);
+    const previous = before && new DerivationReader(before.records, id => before.good.get(id), id => before.lastFrozen.get(id), undefined, records);
     const rows = {
       before: (id: string) => before?.values.get(id),
       after: (id: string) => {
@@ -475,8 +604,8 @@ export class ProjectionOwner {
         notices = holding?.size ? notices.set(id, holding) : notices.delete(id);
       }
       structural = structural.delete(id);
-      if (!full || before && !runRecordsAvailable(records)) value = keepSuccess(records, id, value);
-      values = value ? values.set(id, value) : values.delete(id);
+      if (!full || before && !runRecordsAvailable(records)) value = keepSuccess(records, id, value, readable);
+      values = value ? values.set(id, deepFreeze(value)) : values.delete(id);
       changes.set(id, { before: before?.projectedSummary(id)?.contribution ?? before?.structural.get(id), after: value?.contribution });
       if (value) facts.set(id, aggregateFactsOf(readable, id));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
@@ -485,14 +614,22 @@ export class ProjectionOwner {
       // A retry may need a resident copy for one read. The next publication applies the ordinary freeze
       // decision even if that Task had no writes of its own. Residency alone does not change any resource.
       if (effects.tasks.has(id) || taskFailures.has(id)) continue;
-      const value = values.get(id), kept = keepSuccess(records, id, value);
-      if (kept && kept !== value) values = values.set(id, kept);
+      const value = values.get(id), kept = keepSuccess(records, id, value, readable);
+      if (kept && kept !== value) values = values.set(id, deepFreeze(kept));
       if (performance.now() - slice >= 4) { await yieldTurn(); slice = performance.now(); }
     }
-    if (!full && !marksDayChanged && through === before!.applied && !repairing.size && !reloadKeys.size && !this.globalFailure
-      && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures)) && !changes.size) {
+    if (!full && !this.hasPendingWork({
+      through,
+      applied: before!.applied,
+      repairs: repairing.size,
+      repairKeys: reloadKeys.size,
+      calendarChanged: marksDayChanged,
+      outsideChanges: false,
+    }) && JSON.stringify(failureErrors(taskFailures)) === JSON.stringify(failureErrors(this.taskFailures))
+      && !changes.size && change!.next.resolvedSeq() === before!.records.resolvedSeq()) {
       this.taskFailures = taskFailures;
-      return;
+      this.outsideChanges = false;
+      return { kind: 'noop' };
     }
     let aggregate: AggregateSnapshot, changed: ReturnType<typeof updateScreenAggregate>['changed'];
     if (full) {
@@ -529,16 +666,29 @@ export class ProjectionOwner {
       finishedMarksPv, projects, projectShelfVersion: records.shelf().revision, automationsVersion, staleIds: [...taskFailures.keys()],
       person: personal.person, presence: personal.presence, host: personal.host, coordinatorWork: personal.coordinatorWork,
       errors: [...environment.errors, ...personal.errors ?? [], ...[...taskFailures.values()].map(failure => failure.error)] };
+    let proofs = full ? new RecordsMap<TaskProof>() : applyRebuiltProofs(before!.proofs, before!.rebuiltProofs);
+    for (const [id, collector] of collectors) {
+      if (failed.has(id) || taskFailures.has(id) || !values.has(id)) continue;
+      proofs = proofs.set(id, collector.finalize(records, values.get(id)));
+    }
+    for (const id of [...effects.tasks.keys(), ...failed, ...taskFailures.keys()]) {
+      if (failed.has(id) || taskFailures.has(id) || !values.has(id)) proofs = proofs.delete(id);
+    }
+    const rebuiltProofs = new Map<string, TaskProof>();
+    const clearedC9Marks = new Set<string>();
     for (const id of notices.keys()) if (!records.summary(id)) notices = notices.delete(id);
-    let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, structural, good, lastFrozen, failedTasks: taskFailures, notices, aggregate,
+    let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, proofs, rebuiltProofs, clearedC9Marks,
+      structural, good, lastFrozen, failedTasks: taskFailures, notices, aggregate,
       liveTurns: full ? new RecordsMap<HeldTurnStart>() : before!.liveTurns,
-      derived: derivedOf(values, records), projectedSummary: projectedSummaryOf(values), requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
+      derived: derivedOf(values, records), projectedSummary: projectedSummaryOf(values),
+      proof: proofOf(proofs, rebuiltProofs), hasC9Mark: c9MarkOf(records, clearedC9Marks),
+      requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     const candidates = patchCandidates(effects, changed);
     const readFrame = this.forRead(next);
     next = { ...next, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates)) };
     // Publish only after the assembly transaction has ended.
-    return () => {
-      records.seal(this.options.log, through, this.reader.connection);
+    return { kind: 'publish', publish: () => {
+      records.seal(this.reader.connection, this.observer);
       // Patch and initial index use the same already assembled answers. The patcher changes only at publication.
       const source = this.source(next, candidates, required.patch, changed.counts || full);
       if (full) this.patcher = new IndexPatcher();
@@ -547,6 +697,7 @@ export class ProjectionOwner {
       this.frame = next;
       this.history.published(readFrame);
       this.globalFailure = undefined;
+      this.outsideChanges = false;
       this.taskFailures = taskFailures;
       for (const [id, kinds] of repairing) if (this.repairs.get(id) === kinds) this.repairs.delete(id);
       this.options.log.acknowledge('projection', through);
@@ -557,7 +708,7 @@ export class ProjectionOwner {
       try { this.options.published(this.forRead(next), before && this.forRead(before), work, full, fileRuns); } catch (error) { this.options.fault?.(error); }
       this.options.timing?.({ step: 'catchUp', through, pv, full, keys: keys.length, tasks: effects.tasks.size,
         catchUpMs: performance.now() - started, requiredResources: Object.values(required.patch).reduce((n, part) => n + Object.keys(part.upsert).length, 0) });
-    };
+    } };
   }
   /** An audit candidate is never published: repairs reread the latest database at the next catch-up. */
   async audit(limit = 16): Promise<void> {
@@ -565,15 +716,18 @@ export class ProjectionOwner {
     if (this.closed || this.paused || this.running || this.auditing || this.taskFailures.size || this.globalFailure || !frame || !runRecordsAvailable(frame.records) || frame.applied !== this.options.log.latest) return;
     const abort = new AbortController(); this.auditAbort = abort;
     const auditing = this.auditor.tickAsync(this.options.root, frame, () => this.options.log.latest,
-      { limit, timing: this.options.timing, signal: abort.signal });
+      { limit, timing: this.options.timing, signal: abort.signal, marks: this.observer.marks() });
     this.auditing = auditing;
     let result;
     try { result = await auditing; }
     finally { this.auditing = undefined; this.auditAbort = undefined; }
     if (result.skipped || this.closed || this.paused || this.running || frame !== this.frame || frame.applied !== this.options.log.latest) return;
+    if (result.rebuiltProofs) for (const [id, proof] of result.rebuiltProofs) frame.rebuiltProofs.set(id, proof);
+    if (result.clearedC9Marks) for (const id of result.clearedC9Marks) frame.clearedC9Marks.add(id);
     for (const { task, kinds } of result.repairs) this.repairs.set(task, new Set([...this.repairs.get(task) ?? [], ...kinds]));
     for (const key of result.reloadKeys) this.repairKeys.set(JSON.stringify(key), key);
-    if (this.repairs.size || this.repairKeys.size) this.schedule();
+    if (result.rebuild) this.outsideChanges = true;
+    if (this.pendingWork(Date.now())) this.schedule();
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
   private *liveTurnSteps(frame: HeldFrame, readFrame: PublishedFrame, candidates: Iterable<string>): RecordWork<HeldFrame['liveTurns']> {
@@ -639,6 +793,6 @@ export class ProjectionOwner {
   async close(): Promise<void> {
     this.stop();
     try { await this.draining; await this.running; await this.auditing; }
-    finally { this.release(); this.assemblyReader.close(); this.reader.close(); }
+    finally { this.release(); this.observer.close(); this.assemblyReader.close(); this.reader.close(); }
   }
 }

@@ -8,7 +8,7 @@ import { taskFlow } from './task-flow.fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import type { Responsible } from './task-flow.fixture.ts';
@@ -92,7 +92,7 @@ test('a person\'s stop of the responsible at work errs what it left; a handover\
   // (handoff_pending), so the placement's end is written as the store keeps it.
   const swapped = await f.task('Swapped');
   const work = await f.work(swapped);
-  const db = new DatabaseSync(controlDatabasePath(f.root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(f.root)));
   try { db.prepare('UPDATE placements SET ended_at = ? WHERE id = ?').run(new Date().toISOString(), swapped.placementId); }
   finally { db.close(); }
   f.end(work, 'cancelled');
@@ -228,7 +228,7 @@ test('a change that puts a Task to work needs its responsible; a Run\'s boundary
   const held = await f.task('Held', { userRequested: true });
   await f.ask(await f.work(held));
   await f.person(held.id, 'held');
-  const db = new DatabaseSync(controlDatabasePath(f.root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(f.root)));
   try { db.prepare('UPDATE placements SET ended_at = ? WHERE id = ?').run(new Date().toISOString(), held.placementId); }
   finally { db.close(); }
   await assert.rejects(f.person(held.id, 'doing'), { code: 'responsible_missing', detail: { tasks: [held.id] } });

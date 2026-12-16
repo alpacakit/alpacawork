@@ -110,3 +110,61 @@ test('automation groups with a busy program and a child stop on request, deadlin
     if (result.status === 'rejected') throw result.reason;
   }
 });
+
+test('automation context freezes its surface and groups while keeping abortSignal and zod mutable', { timeout: 15_000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'alpacawork-bundle-context-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const entry = join(root, 'main.ts');
+  const readyPath = join(root, 'ready.json');
+  const abortedPath = join(root, 'aborted.json');
+  await writeFile(join(root, 'package.json'), '{"type":"module"}');
+  await writeFile(entry, `
+    import { writeFile } from 'node:fs/promises';
+    export const config = { on: { event: 'schedule' }, limits: { perDay: 1 } };
+    export async function run(_event, context) {
+      const parsed = context.z.object({ ok: context.z.boolean() }).parse({ ok: true });
+      await writeFile(${JSON.stringify(readyPath)}, JSON.stringify({
+        surfaceFrozen: Object.isFrozen(context),
+        groupFrozen: Object.isFrozen(context.tasks),
+        signalFrozen: Object.isFrozen(context.abortSignal),
+        zodFrozen: Object.isFrozen(context.z),
+        zodParsed: parsed.ok,
+      }));
+      await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
+      await writeFile(${JSON.stringify(abortedPath)}, JSON.stringify({ aborted: context.abortSignal.aborted }));
+      return {};
+    }
+  `);
+
+  const at = new Date().toISOString();
+  const stop = new AbortController();
+  const completion = runAutomationBundle({
+    cwd: root, entry, preview: false, timeoutMinutes: 1,
+    event: { kind: 'schedule', ref: at, at, scheduledAt: at, manual: true },
+  }, {
+    recordIdentity: () => {},
+    beforeImport: () => true,
+    beforeRun: () => ({ allowed: true }),
+    operate: () => { throw new Error('Unexpected SDK operation'); },
+  }, stop.signal, runner);
+
+  try {
+    const inspected = await until(() => readFile(readyPath, 'utf8').then(JSON.parse, () => undefined));
+    assert.deepEqual(inspected, {
+      surfaceFrozen: true,
+      groupFrozen: true,
+      signalFrozen: false,
+      zodFrozen: false,
+      zodParsed: true,
+    });
+    stop.abort();
+    const result = await completion;
+    assert.equal(result.stopped, true);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.signal, null);
+    assert.deepEqual(JSON.parse(await readFile(abortedPath, 'utf8')), { aborted: true });
+  } finally {
+    stop.abort();
+    await completion;
+  }
+});

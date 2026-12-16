@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { automaticIndex, RunStore } from '@alpacawork/runs';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -42,7 +42,7 @@ test('new admission stores identity, position and independent note;  DB rejects 
   assert.deepEqual(await service.request(input, human, human), accepted);
   await assert.rejects(service.request({ ...input, body: 'Other words' }, human, human), { code: 'idempotency_conflict' });
   assert.deepEqual(await readControlTree(h.root), before);
-  const db = new DatabaseSync(controlDatabasePath(h.root)); db.exec('PRAGMA foreign_keys=ON');
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root))); db.exec('PRAGMA foreign_keys=ON');
   try {
     const slot = db.prepare('SELECT * FROM task_log WHERE id=?').get(input.opId)!;
     assert.equal(slot.entry, null); assert.equal(slot.request_id, input.opId);

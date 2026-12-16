@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { DIFF_LIMITS } from '@alpacawork/contract/report-diff';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, openReadPointObserver } from '@alpacawork/db';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable,
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -57,7 +57,9 @@ test('lists whole labels on active and dropped deliverables and compares immutab
   assert.equal(list.find(d => d.id === other)?.latest, null);
   assert.equal(archived.updated_at, readDeliverable(store, human, id, 2).version?.created_at);
   assert.equal(list.find(d => d.id === other)?.updated_at, readDeliverable(store, human, other).deliverable.created_at);
-  const records = emptyWorkspaceRecords(store.root).load(store.connection, 1);
+  const observer = openReadPointObserver(store.root);
+  t.after(() => observer.close());
+  const records = emptyWorkspaceRecords(store.root).load(store.connection, 1, observer.marks());
   assert.equal(records.bundle(task)?.deliverableCount, 1);
   const { parts } = compareDeliverableVersions(store, human, id, 1, 2);
   const pair = (label: string) => parts.find(p => p.label === label)!;

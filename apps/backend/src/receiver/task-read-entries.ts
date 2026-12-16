@@ -23,20 +23,20 @@ import { atFrozenReadPoint, FrozenRecordsMoved } from './frozen-records.js';
 
 /** The server captures the arrival floor and supplies the published frame after it reaches that floor. */
 export type ProjectedReadContext = {
-  readFrame?: (floor?: ChangeSeq, retain?: ReadonlySet<string>) => PublishedFrame | Promise<PublishedFrame>;
+  readFrame?: (floor?: ChangeSeq, retain?: ReadonlySet<string>, after?: object) => PublishedFrame | Promise<PublishedFrame>;
   readTaskFiles?: (task: string) => Promise<{ frame: PublishedFrame; listing: TaskFileListing }>;
 };
 type Context = TaskContext & ProjectedReadContext;
-export async function requireReadFrame(context: ProjectedReadContext, floor?: ChangeSeq, retain?: ReadonlySet<string>): Promise<PublishedFrame> {
+export async function requireReadFrame(context: ProjectedReadContext, floor?: ChangeSeq, retain?: ReadonlySet<string>, after?: object): Promise<PublishedFrame> {
   if (!context.readFrame) throw new Problem(PROBLEM_CODE.unavailable, 'Projection is not running', undefined,
     { reason: { kind: 'index_not_running' } });
-  return context.readFrame(floor, retain);
+  return context.readFrame(floor, retain, after);
 }
 /** A Task read: the published frame, then its answer in one read session, so its body reads share one connection. */
 export async function answerOnFrame<T>(context: ProjectedReadContext, answer: (frame: PublishedFrame) => T | Promise<T>): Promise<T> {
   try {
-    return await atFrozenReadPoint(async (floor, retain) => {
-      const frame = await requireReadFrame(context, floor, retain);
+    return await atFrozenReadPoint(async (after, retain) => {
+      const frame = await requireReadFrame(context, undefined, retain, after);
       return withReadSession(() => answer(frame));
     });
   } catch (cause) {

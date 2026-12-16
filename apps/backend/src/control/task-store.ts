@@ -6,7 +6,7 @@ import { controlTaskView } from './task-dto.js';
 /** Task snapshots are read from the control database; the task hash is derived from identity and revision. */
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { deepFreeze, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { deliveryStateSchema, requestPurposeSchema } from '@alpacawork/contract/control';
 import { storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
 import { ControlStore, taskHash, touch } from '@alpacawork/db';
@@ -175,7 +175,7 @@ export function readTaskMetadataRows(db: DatabaseSync, ids: readonly string[],
   const load = (missing: readonly string[]) => new Map(db.prepare(`SELECT ${TASK_METADATA_COLUMNS},parent.external_id AS parent_external_id
     FROM tasks t LEFT JOIN tasks parent ON parent.id=t.parent_id
     WHERE t.external_id IN (SELECT value FROM json_each(?)) ORDER BY t.number`).all(JSON.stringify(missing))
-    .map(row => [String(row.external_id), Object.freeze(row)]));
+    .map(row => [String(row.external_id), deepFreeze(row)]));
   return context ? context.many('task_metadata', ids, load) : load(ids);
 }
 /** One project's Tasks with every project Task (`PROJECT_READ`), or without a project the whole workspace's. */

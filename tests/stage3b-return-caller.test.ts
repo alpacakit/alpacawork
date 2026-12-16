@@ -5,7 +5,7 @@ import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Problem } from '@alpacawork/core';
-import { packagedMigrations } from '@alpacawork/db';
+import { packagedMigrations, prepareControlConnection } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { deliverable } from '@alpacawork/backend/test-dist/control/wake.js';
@@ -16,7 +16,7 @@ import { ballSchema } from '@alpacawork/contract';
 test('real admission refusal survives hold, DB read and wake projection without creating Runs', t => {
   const root = mkdtempSync(join(tmpdir(), 'stage3b-hold-')); mkdirSync(join(root, '.alpacawork'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const db = new DatabaseSync(':memory:');
+  const db = prepareControlConnection(new DatabaseSync(':memory:'));
   for (const item of packagedMigrations('control'))
     db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8'));
   const at = '2026-01-01T00:00:00Z';

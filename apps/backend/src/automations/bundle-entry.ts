@@ -108,6 +108,7 @@ function buildContext(
     if (!group || !method) throw new Error(`Automation operations must use group.method form: ${operation}`);
     (groups[group] ??= {})[method] = call;
   }
+  // Freeze only the context surface and operation groups; keep live AbortSignal and zod mutable.
   for (const [group, groupMembers] of Object.entries(groups)) members[group] = Object.freeze(groupMembers);
   return Object.freeze(members);
 }

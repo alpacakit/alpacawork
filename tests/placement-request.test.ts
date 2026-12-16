@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { RunStore, descendants, type RunTransaction } from '@alpacawork/runs';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { AGENTS_TEMPLATE } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -147,7 +147,7 @@ test('task get exposes each placement head from the same RunStore snapshot, excl
 
 test('task get reports an unreadable Run snapshot as unknown rather than a first conversation', async t => {
   const h = await setup(t);
-  const db = new DatabaseSync(controlDatabasePath(h.root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
   try {
     // Synthetic corruption reproduces a read failure while placement identity remains readable.
     db.prepare("UPDATE runs SET record=json_set(record,'$.agent','Invalid Agent') WHERE id=?")

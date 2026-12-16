@@ -1,3 +1,4 @@
+import { deepFreeze } from '@alpacawork/core/freeze';
 import type { ChangeKey, ChangeSeq } from './change-key.js';
 export type { ChangeSeq } from './change-key.js';
 export type ChangeBatch = Readonly<{ seq: ChangeSeq; keys: readonly ChangeKey[] }>;
@@ -17,13 +18,13 @@ export class ChangeLog {
     if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('ChangeLog capacity must be positive');
   }
   get latest(): ChangeSeq { return this.sequence; }
-  append(keys: Iterable<ChangeKey>): ChangeSeq {
+  append(keys: Iterable<ChangeKey>, wroteRecords = false): ChangeSeq {
     const unique = new Map<string, ChangeKey>();
-    for (const key of keys) unique.set(JSON.stringify([key.kind, key.id]), Object.freeze({ ...key }));
-    if (!unique.size) return this.sequence;
+    for (const key of keys) unique.set(JSON.stringify([key.kind, key.id]), deepFreeze({ ...key }));
+    if (!unique.size && !wroteRecords) return this.sequence;
     if (!Number.isSafeInteger(this.sequence + 1)) throw new RangeError('ChangeLog sequence exhausted');
     this.sequence = (this.sequence + 1) as ChangeSeq;
-    this.batches.push(Object.freeze({ seq: this.sequence, keys: Object.freeze([...unique.values()]) }));
+    this.batches.push(deepFreeze({ seq: this.sequence, keys: [...unique.values()] }));
     this.prune();
     this.notify();
     return this.sequence;

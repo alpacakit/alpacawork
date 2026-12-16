@@ -1169,6 +1169,20 @@
     "status": "maintenance"
   },
   {
+    "file": "apps/backend/src/receiver/projection-owner.ts",
+    "sql": "DELETE FROM record_changes WHERE seq <= ?",
+    "table": "record_changes",
+    "line": 201,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/receiver/workspace-records-sql.ts",
+    "sql": "DELETE FROM sqlite_sequence WHERE name = 'record_changes'",
+    "table": "sqlite_sequence",
+    "line": 415,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/runs/automation-lifetime.ts",
     "sql": "UPDATE run_attempts SET completed_digest = coalesce(completed_digest, ?), diagnostic = NULL WHERE attempt_id = ?",
     "table": "run_attempts",
