@@ -15,7 +15,7 @@ import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bu
 import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-history.js';
 import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
+import { installAutomationAiStub, type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -43,7 +43,7 @@ async function eventually<T>(read: () => T | Promise<T>, ready: (value: T) => bo
   }
 }
 
-async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOptions, 'verifyAutomationHttp'>) {
+async function fixture(t: TestContext, ai = false, options?: Partial<Pick<ServerOptions, 'verifyAutomationHttp'>> & Pick<AutomationAiStubOptions, 'review'>) {
   const environment = new Map(['PATH', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'ALPACAWORK_MANAGED_RELEASES']
     .map(name => [name, process.env[name]]));
   const cleanups: (() => void)[] = [];
@@ -74,7 +74,7 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
   process.env.XDG_STATE_HOME = join(flow.root, 'state');
   process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
   delete process.env.ALPACAWORK_MANAGED_RELEASES;
-  const stub = installAutomationAiStub(flow.root, { reply: 'Yes', logPrompts: true });
+  const stub = installAutomationAiStub(flow.root, { reply: 'Yes', logPrompts: true, ...(options?.review ? { review: options.review } : {}) });
   process.env.PATH = stub.path;
   if (ai) {
     const fake = fixtureAgentSetting('claude');
@@ -82,7 +82,7 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
     writeFileSync(join(flow.root, 'config.yaml'), stringify({ agents: { fake, review: fixtureAgentSetting('claude') } }));
   }
   async function start() {
-    server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, ...destination });
+    server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, ...(options?.verifyAutomationHttp ? { verifyAutomationHttp: options.verifyAutomationHttp } : {}) });
   }
   await start();
   function send(command: string, input?: object, query: Record<string, string> = {}): Promise<Response> {
@@ -606,4 +606,57 @@ test('preview and trial reject versions saved with an older SDK contract', async
   const directTrial = await f.send('preview', { automation: direct.id, trial: true, version: direct.latest.digest });
   assert.equal(directTrial.status, 409);
   assert.match(await directTrial.text(), /Save with the current SDK/);
+});
+
+test('needsBeforeEnable and typed review refusal stay consistent across list and detail through pause, resume, and new versions', async t => {
+  const f = await fixture(t, false, { review: { state: 'fix', summary: 'Check before enabling', findings: [] } });
+  const listEntry = async (id: string) => {
+    const listed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
+    return listed.automations.find(entry => entry.id === id);
+  };
+  const draft = await f.create('Toggleable report', summaryBundle(schedule, 'Ran'));
+  assert.equal(draft.latest.review.state, 'fix');
+  assert.equal(draft.needsBeforeEnable, true);
+  assert.equal((await listEntry(draft.id))?.needsBeforeEnable, true);
+  const rejected = await f.send('enable', { automation: draft.id, expectedHash: draft.hash });
+  assert.equal(rejected.status, 409);
+  const rejectedBody = await rejected.json() as { error?: { reason?: { kind?: string } } };
+  assert.equal(rejectedBody.error?.reason?.kind, 'automation_review_unacknowledged');
+
+  const enabled = await f.enable(draft);
+  assert.equal(enabled.enabled, true);
+  assert.equal(enabled.needsBeforeEnable, false);
+  assert.ok(enabled.latest.review.acknowledged);
+
+  const disabled = await f.edit('disable', { automation: enabled.id });
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.needsBeforeEnable, false);
+  assert.equal((await listEntry(disabled.id))?.needsBeforeEnable, false);
+
+  const reenabled = await f.edit('enable', { automation: disabled.id, expectedHash: disabled.hash });
+  assert.equal(reenabled.enabled, true);
+  assert.deepEqual(reenabled.latest.review.acknowledged, enabled.latest.review.acknowledged);
+
+  const updated = await f.save(reenabled, summaryBundle(schedule, 'Ran v2'));
+  assert.equal(updated.needsBeforeEnable, true);
+  assert.equal((await listEntry(updated.id))?.needsBeforeEnable, true);
+  const rejectedUpdate = await f.send('enable', { automation: updated.id, expectedHash: updated.hash });
+  assert.equal(rejectedUpdate.status, 409);
+
+  // Even when a newer version has an ok review, pausing and re-enabling still requires confirmation before switching to the never-enabled version.
+  const okFixture = await fixture(t);
+  const v1 = await okFixture.enable(await okFixture.create('Ok versioned report', summaryBundle(schedule, 'v1')));
+  const v2Saved = await okFixture.save(v1, summaryBundle(schedule, 'v2'));
+  const pausedWithNewer = await okFixture.edit('disable', { automation: v2Saved.id });
+  assert.equal(pausedWithNewer.needsBeforeEnable, true);
+  assert.equal(pausedWithNewer.awaitingEnable, true);
+  assert.equal(pausedWithNewer.lastEnabledDigest, v1.latest.digest);
+  assert.equal(pausedWithNewer.attention.some(item => item.kind === 'awaiting_enable'), false);
+  const okListed = await okFixture.request('list', undefined, { under: okFixture.project }) as {
+    automations: Array<{ id: string; needsBeforeEnable: boolean; awaitingEnable: boolean; attention: Array<{ kind: string }> }>;
+  };
+  const listedPaused = okListed.automations.find(entry => entry.id === pausedWithNewer.id);
+  assert.equal(listedPaused?.needsBeforeEnable, true);
+  assert.equal(listedPaused?.awaitingEnable, true);
+  assert.equal(listedPaused?.attention.some(item => item.kind === 'awaiting_enable'), false);
 });

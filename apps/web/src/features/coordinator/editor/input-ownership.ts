@@ -18,8 +18,8 @@ export const INPUT_PORTION = 'inputPortion';
 export type InputEdit = { before: ProseMirrorNode; mapping: Mapping };
 const portion = (values: Values): Portion | null => values[INPUT_PORTION] ? portionSchema.parse(JSON.parse(values[INPUT_PORTION])) : null;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-/** What stays as the next message's context: Task labels, and an automation's badge (a new one's is the message's own). */
-const context = (unit: DocumentUnit) => unit.type === 'taskLabel' || unit.type === 'automationLabel' && unit.attrs.id !== 'new';
+/** What stays as the next message's context: Task labels and an automation's badge. */
+const context = (unit: DocumentUnit) => unit.type === 'taskLabel' || unit.type === 'automationLabel';
 /** A reply or badge a newer one has taken the place of leaves the send's own words and files to retain. */
 const replaceable = (unit: DocumentUnit) => unit.type === 'replyLabel' || unit.type === 'automationLabel';
 const hasBody = (values: Values) => documentUnits(draftDocument(values)).some(unit => !context(unit) && !replaceable(unit));
@@ -54,7 +54,7 @@ export function claimInput(entries: Entries, input: string): string {
  * park another Task's draft, or refuse to overwrite newer unowned writing.
  */
 export function retainedInput(sent: Values, draft: DraftEntry): boolean {
-  const labels = (values: Values) => documentUnits(draftDocument(values)).flatMap(unit => (unit.type === 'taskLabel' || unit.type === 'automationLabel') && context(unit) ? [unit.attrs.id] : []);
+  const labels = (values: Values) => documentUnits(draftDocument(values)).flatMap(unit => unit.type === 'taskLabel' || unit.type === 'automationLabel' ? [unit.attrs.id] : []);
   return validSpans(sent, draft) !== null
     && same(labels(sent), labels(draft.values))
     && attachmentsOf(sent).every(file => attachmentsOf(draft.values).some(each => same(file, each)))
@@ -75,10 +75,8 @@ export function recoverRetainedInput(sent: Values, draft: DraftEntry): ReturnTyp
   for (const part of diffArrays(documentUnits(draftDocument(sent)), held, { comparator: same })) {
     if (part.added) return null; // A changed body cannot prove the original is still retained.
     if (!part.removed) { at += part.count; continue; }
-    // Recipient labels are shared input context, never restored over the person's current recipients.
-    // An automation badge comes back over the visible input instead (outbox.ts restore), never shifting another
-    // message's held words.
-    const missing = part.value.filter(unit => !context(unit) && unit.type !== 'automationLabel');
+    // Recipient and automation badges are shared input context, never restored over the person's current context.
+    const missing = part.value.filter(unit => !context(unit));
     const position = positions[at] ?? (positions.at(-1) ?? -1) + 1;
     insertions.set(position, [...insertions.get(position) ?? [], ...missing]);
   }

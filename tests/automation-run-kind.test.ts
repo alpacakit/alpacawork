@@ -27,6 +27,7 @@ import {
 } from '@alpacawork/runs';
 import {
   automationRunCwd,
+  coordinatorRunRecordSchema,
   isAutomationRun,
   type AutomationRunRecord,
 } from '@alpacawork/contract/run';
@@ -465,6 +466,64 @@ test('migration 20261216000000_runs_automation_immutable locks the entire $.auto
     const transitioned = store.runtimeGet('R1');
     assert.equal(transitioned?.state, 'failed');
     assert.equal(transitioned?.reason, 'timeout');
+  } finally { store.close(); }
+});
+
+test('migration 20261216120000_drop_new_automation_badge removes legacy new automation badge targets while keeping real IDs', t => {
+  const root = tempRoot(t, 'alpacawork-drop-new-badge-');
+  const dbDir = join(root, '.alpacawork');
+  mkdirSync(dbDir, { recursive: true });
+  const dbPath = join(dbDir, 'alpacawork.sqlite');
+
+  const migrations = packagedMigrationFiles('control');
+  const prior = migrations.filter(m => m.name < '20261216120000_drop_new_automation_badge');
+  assert.ok(prior.length < migrations.length, 'expected 20261216120000_drop_new_automation_badge migration to exist');
+
+  const now = '2026-12-16T00:00:00.000Z';
+  const conversationId = randomUUID();
+  const launch = { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} };
+  const baseCoord = {
+    task: null, placementId: null, agent: 'codex', role: 'coordinator' as const,
+    resumes: null, continues: false, session: null, caller: null, cwd: root, launch,
+    state: 'succeeded' as const, reason: null, into: null, stop_requested: false, exit: { code: 0, signal: null },
+    usage: null, created_at: now, started_at: now, ended_at: now, pids: { manager: null, agent: null },
+    conversationId,
+  };
+  const legacyNewBadge = { ...baseCoord, id: 'R1', requestId: 'req-1', message: { context: null, attachments: [], intent: null, automation: 'new' } };
+  const realBadge = { ...baseCoord, id: 'R2', requestId: 'req-2', message: { context: null, attachments: [], intent: null, automation: 'A1' } };
+
+  const seed = new DatabaseSync(dbPath);
+  try {
+    seed.exec('PRAGMA foreign_keys = ON');
+    seed.exec(standardMigrationHistorySQL('control'));
+    for (const [index, m] of prior.entries()) {
+      for (const statement of m.sql) seed.exec(statement);
+      seed.prepare('INSERT INTO __drizzle_migrations(id, hash, created_at, name) VALUES (?, ?, ?, ?)')
+        .run(index + 1, m.hash, m.folderMillis, m.name);
+    }
+    seed.prepare(`INSERT INTO coordinator_conversations(id, started_at) VALUES (?, ?)`).run(conversationId, now);
+    seed.prepare(`INSERT INTO requests(id, conversation_id, coordinator_turn_no, mode, body, purpose, author, submitted_at, delivery_state)
+      VALUES ('req-1', ?, 1, 'new', 'create one', 'instruction', '{"kind":"human"}', ?, 'queued')`).run(conversationId, now);
+    seed.prepare(`INSERT INTO requests(id, conversation_id, coordinator_turn_no, mode, body, purpose, author, submitted_at, delivery_state)
+      VALUES ('req-2', ?, 2, 'continue', 'edit A1', 'instruction', '{"kind":"human"}', ?, 'queued')`).run(conversationId, now);
+    seed.prepare(`INSERT INTO runs(id, record, prompt, result, result_state) VALUES (1, ?, 'p1', 'ok', 'present')`).run(JSON.stringify(legacyNewBadge));
+    seed.prepare(`INSERT INTO runs(id, record, prompt, result, result_state) VALUES (2, ?, 'p2', 'ok', 'present')`).run(JSON.stringify(realBadge));
+    seed.prepare(`UPDATE run_sequence SET next_number = 3 WHERE singleton = 1`).run();
+  } finally { seed.close(); }
+
+  // Before migration, the narrowed schema rejects the legacy 'new' target.
+  assert.throws(() => coordinatorRunRecordSchema.parse(legacyNewBadge));
+
+  migrateExistingDatabase(dbPath, 'control', { busyTimeoutMs: 1_000 });
+
+  const store = new RunStore(root, { busyTimeoutMs: 1_000 });
+  try {
+    const r1 = store.runtimeGet('R1');
+    const r2 = store.runtimeGet('R2');
+    assert.ok(r1 && r1.role === 'coordinator');
+    assert.ok(r2 && r2.role === 'coordinator');
+    assert.equal(r1.message.automation, undefined);
+    assert.equal(r2.message.automation, 'A1');
   } finally { store.close(); }
 });
 

@@ -15,6 +15,6 @@ export const menuRow = (checked: boolean) => cn(
   checked && "bg-hover font-semibold");
 
 /** The tick before a row: drawn on the picked row, kept as room on the others so their words line up. */
-export function MenuTick({ checked }: { checked: boolean }) {
-  return <span className={cn("size-3.5 flex-none", checked ? "text-ink" : "text-transparent")}><Icon name="check" className="size-3.5" /></span>;
+export function MenuTick({ checked, className }: { checked: boolean; className?: string }) {
+  return <span className={cn("size-3.5 flex-none", checked ? "text-ink" : "text-transparent", className)}><Icon name="check" className="size-3.5" /></span>;
 }

@@ -126,7 +126,7 @@ for (const submitted of [false, true]) test(`clear preserves an unsent draft but
   const clear = document.querySelector('[data-coordinator-clear]')!; fireEvent.click(clear); fireEvent.click(clear);
   await waitFor(() => expect(useConversation.getState().conversation?.id).toBe('new-conversation'));
   expect(document.querySelector('[data-attachment-state=saved]')).toBeNull();
-  const retained = () => JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries[original[0]];
+  const retained = () => JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries[original[0]];
   expect(retained()).toEqual(submitted ? undefined : original[1]);
   const freshKey = draftKey(root, 'coordinator', 'new-conversation');
   await waitFor(() => expect(readDrafts().entries[freshKey]).toBeTruthy());

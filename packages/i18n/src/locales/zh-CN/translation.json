@@ -575,7 +575,8 @@
       "write_requires_operation_id": "此写入需要操作 ID",
       "automation_builtin_delete": "内置自动化无法删除，可以关闭。",
       "automation_tasks_per_run_limit": "此次自动化运行已达到任务数量上限（{{limit}}）。",
-      "automation_builtin_ai_unavailable": "评估指示需要 Claude，并且需要配置处理任务的 AI。"
+      "automation_builtin_ai_unavailable": "评估指示需要 Claude，并且需要配置处理任务的 AI。",
+      "automation_review_unacknowledged": "启用此自动化之前，请先查看并确认审查结果。"
     },
     "retry": {
       "check": "请检查更改是否已保存。",

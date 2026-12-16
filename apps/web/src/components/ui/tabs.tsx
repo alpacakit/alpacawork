@@ -187,12 +187,14 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * One shape for every segmented switch across the app, reusing the tab row: 28px high, 6px corners, the chosen one
  * bold on the grey ground that slides to it.
  */
-function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled }: {
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, size = "base" }: {
   label: string; items: readonly (readonly [K, string])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
   /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
   disabled?: readonly K[];
+  /** Compact (`sm`) keeps the tab text size for secondary filters inside panes; `base` is for top-level view switches. */
+  size?: "base" | "sm";
 }) {
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
@@ -201,7 +203,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
     {items.map(([key, name]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB, "text-base aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
+      className={cn(TAB, size === "base" && "text-base", "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
   </div>;
 }
 

@@ -4,7 +4,7 @@ import { aboutAutomation, automationIn, documentSchema, inlines, draftDocument, 
 import { splitMessage } from '../src/features/coordinator/editor/wire';
 import { taskTokens } from '@alpacawork/contract/coordinator';
 
-// An automation's badge names what a message is about, apart from its Tasks: at most one, a new one written as nothing.
+// An automation's badge names what a message is about, apart from its Tasks: at most one real automation ID.
 const morning = { id: 'A2106', name: 'Daily） T12 reminder' } as const;
 const fresh = () => ({ doc: JSON.stringify(emptyDocument()), phase: 'prepared', requestId: 'r0' });
 const words = (text: string, ...prefix: Inline[]): Document => ({ type: 'doc', content: [{ type: 'paragraph', content: [...prefix, { type: 'text', text }] }] });
@@ -15,14 +15,11 @@ test("an opened automation's badge is sent as its number and as the message's au
   expect(serialize(doc)).toBe('A2106 T5（Five） make it 8:30');
   expect(automationIn(doc)?.id).toBe('A2106');
   expect([...taskReferencesIn(doc, [])]).toEqual(['T5']);
-  // A new automation has no number to write: the words stay the person's own.
-  const asked = aboutAutomation(words('every morning at 9'), { id: 'new', name: '' });
-  expect(serialize(asked)).toBe('every morning at 9');
-  expect(automationIn(asked)?.id).toBe('new');
   // One badge at a time: another takes its place.
   const other = aboutAutomation(doc, { id: 'A7', name: 'Other' });
   expect(inlines(other).filter(node => node.type === 'automationLabel').map(node => node.type === 'automationLabel' && node.attrs.id)).toEqual(['A7']);
   expect(documentSchema.safeParse({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'A35e399c8-0d1b', name: '' } }] }] }).success).toBe(false);
+  expect(documentSchema.safeParse({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'new', name: '' } }] }] }).success).toBe(false);
 });
 
 test("an opening fills only an untouched draft; a press puts its badge beside the person's words; leaving clears only a draft of the badge alone", () => {
@@ -30,7 +27,7 @@ test("an opening fills only an untouched draft; a press puts its badge beside th
   expect(opened.phase).toBe('prepared');
   expect(automationIn(draftDocument(opened))).toEqual(morning);
   // The next opening takes its place, as a Task seed does; so does a Task opened over it.
-  expect(automationIn(draftDocument(badged(opened, { id: 'new', name: '' })!))?.id).toBe('new');
+  expect(automationIn(draftDocument(badged(opened, { id: 'A7', name: 'Other' })!))?.id).toBe('A7');
   expect(automationIn(draftDocument(observed(opened, { panel: { id: 'T9', title: 'Nine' }, project: null })!))).toBeUndefined();
   const written = edited(opened, current => ({ ...current, content: [{ type: 'paragraph', content: [...current.content[0]!.content ?? [], { type: 'text', text: 'make it 8:30' }] }] }))!.values;
   // Browsing another automation leaves what they are writing addressed as it is.
@@ -64,11 +61,10 @@ test("a sent automation's number is one part with the name known for it; an anno
   expect(taskTokens('A35e399c8-0d1b a2106', id => known.get(id) ?? { id, title: '' })).toEqual([]);
 });
 
-test("an example picked after asking for a new automation keeps the new automation's badge", () => {
-  const asking = badged(fresh(), { id: 'new', name: '' }, true)!;
-  const picked = offered(asking, { type: 'paragraph', content: [{ type: 'text', text: 'every morning at 9' }] })!;
-  expect(automationIn(draftDocument(picked))?.id).toBe('new');
-  expect(serialize(draftDocument(picked))).toBe('every morning at 9');
+test("picking an automation example on a clean draft inserts plain text without any badge", () => {
+  const picked = offered(fresh(), { type: 'paragraph', content: [{ type: 'text', text: 'Create an automation every morning at 9' }] })!;
+  expect(automationIn(draftDocument(picked))).toBeUndefined();
+  expect(serialize(draftDocument(picked))).toBe('Create an automation every morning at 9');
 });
 
 test("opening and closing an automation uses the same panel/project lifecycle as a task", () => {

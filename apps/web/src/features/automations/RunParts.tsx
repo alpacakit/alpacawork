@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { TaskLabel } from "@/components/ui/state-label";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { HISTORY_INSET } from "@/features/reader/DayHead";
-import { useMadeTaskState, useRunDetail, useRunStop } from "./data";
+import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
 import { operationText, outcomeWord, reasonText, runLine, taskStateText, usd } from "./words";
@@ -25,22 +26,26 @@ export function RunTasks({ run, inline }: { run: Pick<Run, "tasks">; inline?: bo
 
 function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolean }) {
   const { t } = useTranslation("automations");
-  const state = useMadeTaskState(task);
+  const look = useMadeTaskLook(task);
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(task.id, () => followTask(task.id), { opens: true });
-  return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 whitespace-nowrap" : "mt-0.5 flex items-baseline gap-x-1.5")}>
+  return <span className={cn("min-w-0 text-xs text-muted", inline ? "ms-1 inline-flex items-center gap-x-1 whitespace-nowrap align-middle" : "mt-0.5 flex items-center gap-x-1.5")}>
     <Button ref={anchor} variant="ref" data-automation-run-task={task.id} data-task-reference={task.id} className="relative z-1 flex-none text-xs tabular-nums" {...trigger}>{task.id}</Button>
     {!inline && task.title && <span dir="auto" className="min-w-0 truncate text-ink">{task.title}</span>}
-    {state && <>
-      <span aria-hidden="true" className="flex-none text-muted">{inline ? " " : t("join").trim()}</span>
-      <span data-automation-task-state className="flex-none whitespace-nowrap text-muted">{taskStateText(t, state)}</span>
+    {look && <>
+      {!inline && <span aria-hidden="true" className="flex-none text-muted">{t("join").trim()}</span>}
+      <TaskLabel task={look} data-automation-task-state />
     </>}
     {card}
   </span>;
 }
 
+/** Text tone for a run's outcome word, shared by detail history rows and the all-runs directory. */
+export const runOutcomeTone = (run: Pick<Run, "state">) =>
+  run.state === "failed" ? "font-semibold text-error" : run.state === "skipped" ? "text-soft" : "text-muted";
+
 /**
- * One run of the automation open, one line: its time, its outcome in a word (a failure in red), and its line (what it
- * did, why it was skipped or failed) with the tasks it made. Pressed, it opens what is kept of it under the line.
+ * One run of the automation open: time on the left, its line (and created tasks) aligned in the middle, and outcome
+ * on the right (matching the all-runs list). On narrow screens time and outcome sit on the top row above the full-width body.
  */
 export function RunRow({ automation, run, facts, autoOpen = false }: { automation: string; run: Run; facts: Facts; autoOpen?: boolean }) {
   const { t } = useTranslation("automations");
@@ -60,20 +65,19 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
     head.scrollIntoView?.({ block: "nearest" });
   }, [autoOpen]);
   const line = runLine(t, run);
-  const failed = run.state === "failed";
   return <li data-automation-run={run.number} data-run-state={run.state}
     className={cn(HISTORY_INSET, "border-b border-rule last:border-b-0 transition-colors hover:bg-row-pointed", autoOpen && "bg-row-picked/40 hover:bg-row-picked/50")}>
-    <div ref={headRef} className="relative grid grid-cols-[3.25rem_auto_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[2.75rem_auto_minmax(0,1fr)] narrow:py-3">
-      <span className="tabular-nums text-muted">{formatClock(run.at)}</span>
-      <span className={cn("text-xs whitespace-nowrap", failed ? "font-semibold text-error" : "text-muted")}>{outcomeWord(t, run)}
-        {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
-      <span className={cn("min-w-0 [overflow-wrap:anywhere]", run.state === "skipped" && "text-muted")}>
+    <div ref={headRef} className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[auto_minmax(0,1fr)] narrow:gap-x-2 narrow:gap-y-0.5 narrow:py-2.5">
+      <span className="tabular-nums text-muted narrow:col-start-1 narrow:row-start-1 narrow:text-xs">{formatClock(run.at)}</span>
+      <span className={cn("min-w-0 [overflow-wrap:anywhere] narrow:col-span-2 narrow:row-start-2", run.state === "skipped" && "text-muted")}>
         <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
-          className="text-start after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
+          className="block w-full text-start after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
           {line ?? t("runs.noLine")}</button>
         <RunTasks run={run} />
         {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
       </span>
+      <span className={cn("justify-self-end whitespace-nowrap text-xs narrow:col-start-2 narrow:row-start-1", runOutcomeTone(run))}>{outcomeWord(t, run)}
+        {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
     </div>
     <DisclosureBody open={open} release><RunOpened automation={automation} run={run} facts={facts} /></DisclosureBody>
   </li>;
@@ -83,7 +87,7 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
 function StopRun({ automation, run }: { automation: string; run: Run }) {
   const { t } = useTranslation("automations");
   const stop = useRunStop();
-  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 ms-2 h-7 narrow:h-9"
+  return <Button variant="outline" data-automation-run-stop disabled={stop.isPending} className="relative z-1 mt-1.5 h-7 narrow:h-9"
     onClick={() => stop.mutate({ automation, run })}>{t("runs.stop")}</Button>;
 }
 
@@ -110,7 +114,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
     headline: runLine(t, run),
   });
   const asks = [...triggerAsks, ...runAsks];
-  return <SummaryGrid className="my-0 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
+  return <SummaryGrid stackOnNarrow className="my-0 text-sm">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
     {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
@@ -146,7 +150,7 @@ export function askText(t: ReturnType<typeof useTranslation<"automations">>["t"]
 }
 
 export function Fact({ name, children }: { name: string; children: ReactNode }) {
-  return <><dt className="text-muted">{name}</dt><dd className="m-0 min-w-0 [overflow-wrap:anywhere] narrow:mb-1.5">{children}</dd></>;
+  return <><dt className="text-muted">{name}</dt><dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd></>;
 }
 
 /**

@@ -26,7 +26,7 @@ import {
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
-  bundleDestinationReadiness, bundleHookChange, bundleLifecycle, bundleProject, bundleRunnableVersion, bundleTrialSettings,
+  bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion, bundleTrialSettings,
   bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation,
   type BundleAutomation,
@@ -79,7 +79,7 @@ function bundleTriggerWrite<T>(root: string, id: string, context: Context,
   });
 }
 
-function messageFor(db: DatabaseSync, context: Context, request: string | undefined, expected: string) {
+function messageFor(db: DatabaseSync, context: Context, request: string | undefined, expected: string | null) {
   const source = caller(context);
   if (source.kind !== 'coordinator' || source.source !== 'screen') {
     if (request !== undefined) throw new Problem(PROBLEM_CODE.invalidInput, 'Only the screen coordinator can use a source Request');
@@ -90,7 +90,7 @@ function messageFor(db: DatabaseSync, context: Context, request: string | undefi
   const record = db.prepare(`SELECT json_extract(record,'$.message.automation') AS badge FROM runs
     WHERE request_id=? AND attempt=0 AND task_id IS NULL`).get(id);
   const badge = record?.badge;
-  return { id, badge: typeof badge !== 'string' ? 'no_badge' as const : badge === expected ? 'match' as const : 'mismatch' as const };
+  return { id, badge: typeof badge !== 'string' ? 'no_badge' as const : expected !== null && badge === expected ? 'match' as const : 'mismatch' as const };
 }
 
 async function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
@@ -111,7 +111,7 @@ async function saved(root: string, input: CommandInput<'automation/new'> | Comma
       throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
     const bundle = prepareAutomationVersion(root, input.files), at = new Date().toISOString();
     const result = isNew
-      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, 'new'))
+      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, null))
       : saveBundleAutomation(db, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, at,
         messageFor(db, context, input.sourceRequest, input.automation));
     db.prepare('INSERT INTO automation_save_requests VALUES (?,?,?,?)').run(opId, fingerprint, result.automation.uuid, bundle.digest);
@@ -258,7 +258,7 @@ export const bundleCommands = {
       const checkpoint = log && listCheckpoint(log, input.cursor, now);
       const ids = checkpoint?.ids;
       const automations = fits && ids?.length !== 0 ? listBundleAutomations(db, project, ids) : [];
-      const entries = bundleListEntries(db, automations, now, readScope);
+      const entries = bundleListEntries(db, root, automations, now, readScope);
       if (checkpoint && ids !== undefined) {
         const found = new Set(entries.map(entry => entry.id));
         return { automations: entries, cursor: checkpoint.cursor, removed: ids.filter(id => !found.has(id)) };
@@ -370,9 +370,7 @@ export const bundleCommands = {
     run: (root, input, context) => bundleTriggerWrite(root, input.automation, context, (db, automation, now) => {
       if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
       const version = bundleRunnableVersion(db, automation.uuid, automation.latest);
-      const destinations = version.config.uses?.destinations ?? [];
-      const missingDestinations = automation.projectUuid === null ? destinations
-        : bundleDestinationReadiness(db, root, automation.projectUuid, destinations).missingDestinations;
+      const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
       const selected = db.prepare(`SELECT event,json_extract(result,'$.outcome.state') AS state,json_extract(result,'$.trigger.run') AS should_run,

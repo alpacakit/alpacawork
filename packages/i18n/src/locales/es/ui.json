@@ -24,8 +24,7 @@
     "automationResult": {
       "created": "Se creó <open>{{id}}</open>",
       "edited": "Se actualizó <open>{{id}}</open>",
-      "notBadge": " (distinta de {{id}}, que estaba seleccionada)",
-      "notNew": " (se actualizó una existente en lugar de crear una nueva)"
+      "notBadge": " (distinta de {{id}}, que estaba seleccionada)"
     },
     "clear": "Borrar conversación",
     "clearAbout": "Borra los mensajes y la nota. No se puede deshacer",
@@ -326,16 +325,14 @@
     "copyProject": "Copiar {{id}}",
     "enterHint": "Enter para enviar · Shift+Enter para una línea nueva (⌘/Ctrl+Enter también envía)",
     "expand": "Agrandar el cuadro de texto",
-    "newAutomation": "Nueva automatización",
     "noMatches": "Ningún elemento coincide",
     "openProject": "Ver en la lista",
     "openTask": "Abrir",
     "placeholder": "Gestiona tareas y pide trabajo, todo desde aquí",
-    "placeholderAutomation": "Instrucciones o preguntas sobre {{id}} (p. ej., que sea a las 8:30)",
-    "placeholderAutomations": "Describe una automatización para crear o editar (p. ej., cada mañana a las 9, informa sobre las tareas por revisar)",
+    "placeholderAutomation": "Instrucciones o preguntas para {{id}} (p. ej.: cambia el horario a las 8:30)",
+    "placeholderAutomations": "Describe una automatización para crear o editar (p. ej.: crea una automatización para informar tareas pendientes de revisión cada mañana a las 9)",
     "placeholderContinue": "Envía más para continuar desde donde quedó",
     "placeholderFolded": "Pide aquí lo que necesites",
-    "placeholderNewAutomation": "Describe el activador y la acción (p. ej., cada mañana a las 9, informa sobre las tareas por revisar)",
     "placeholderProject": "Instrucciones o preguntas sobre este proyecto",
     "placeholderTask": "Instrucciones o preguntas sobre {{id}}",
     "placeholderTasks": "Instrucciones o preguntas sobre {{id}} y otras",
