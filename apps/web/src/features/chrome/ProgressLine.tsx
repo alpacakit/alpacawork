@@ -91,7 +91,7 @@ export function ReadingLine({ reading, className }: { reading: boolean; classNam
   const active = useRef(false), slow = useRef(false), due = useRef(false);
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    const leave = () => setPhase((was) => was === "loading" ? "done" : was);
+    const finish = () => setPhase((was) => was === "loading" ? "done" : was);
     active.current = reading;
     if (reading) {
       slow.current = false;
@@ -101,8 +101,8 @@ export function ReadingLine({ reading, className }: { reading: boolean; classNam
     // A slow read holds the line; a quick one only ends a hold that ran out while it was under way.
     if (slow.current) {
       slow.current = false;
-      hold.current = setTimeout(() => { if (active.current) due.current = true; else leave(); }, READING_HELD_MS);
-    } else if (due.current) { due.current = false; leave(); }
+      hold.current = setTimeout(() => { if (active.current) due.current = true; else finish(); }, READING_HELD_MS);
+    } else if (due.current) { due.current = false; finish(); }
   }, [reading]);
   useEffect(() => () => clearTimeout(hold.current), []);
   return <Line phase={phase} name="reading-line" onEnded={() => setPhase("idle")} className={className} />;
