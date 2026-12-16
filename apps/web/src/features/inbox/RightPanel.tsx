@@ -7,7 +7,7 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { useWaited } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
@@ -461,6 +461,44 @@ function FreshMark() {
   );
 }
 
+/** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
+export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: RightPlacement }) {
+  if (placement === "pinned") {
+    return (
+      <div aria-hidden="true" data-inbox-right="pinned" data-inbox-right-skeleton className="animate-placeholder">
+        <div data-inbox-right-panel data-state="pinned">
+          <div data-inbox-right-head className="items-center">
+            <Bar className="h-3.5 w-10" />
+            <span className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+              <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            </span>
+          </div>
+          <div data-widget-right className="overflow-hidden">
+            <div data-inbox-widget-skeleton="primary"><OverviewWidgetFace primary /></div>
+            <div data-inbox-widget-skeleton="secondary"><OverviewWidgetFace primary={false} /></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div aria-hidden="true" data-inbox-right="closed" data-inbox-right-skeleton className="animate-placeholder">
+      <div data-inbox-right-strip>
+        <span className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+          <Bar className="size-(--inbox-sp-4) rounded-xs" />
+        </span>
+        <div data-inbox-right-strip-widgets>
+          {[0, 1, 2, 3].map((index) => (
+            <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+              <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { placement: RightPlacement }) {
   const { task, detail, shelves, index, lists, deliverables, deliverableEntities } = useSideTaskData();
   const { t } = useTranslation("ui");
@@ -512,8 +550,8 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
     >
       {({ arrived }) => !shown ? (
         <>
-          <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="rows" /></div>
-          <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="rows" /></div>
+          <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
+          <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
         </>
       ) : !hasRightContent(shown.widgets, shown.detail) ? (
         <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>

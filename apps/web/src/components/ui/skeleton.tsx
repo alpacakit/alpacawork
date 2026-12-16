@@ -29,6 +29,113 @@ export function HeldWords({ words, shown = false }: { words: string; shown?: boo
 const LENGTHS = ["w-3/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
 const length = (row: number) => LENGTHS[row % LENGTHS.length];
 
+/** One row of the modern inbox task list: single-line on wide/compact panes, two-line grid matching RowLines when stacked. */
+function InboxListRow({ row, stacked }: { row: number; stacked: boolean }) {
+  if (stacked) {
+    return (
+      <li className="grid min-w-0 grid-cols-[var(--spacing-list-lead)_auto_minmax(0,1fr)] items-center py-(--inbox-sp-1) pr-(--inbox-row-inset)">
+        <span className="col-start-2 row-start-1 flex pr-2">
+          <Bar className="size-list-icon flex-none rounded-full" />
+        </span>
+        <div className="col-start-3 row-start-1 flex h-4 min-w-0 items-center gap-2">
+          <Bar className="h-3 w-10 flex-none" />
+          <Bar className="h-3 w-12 flex-none" />
+          <Bar className="ms-auto h-3 w-10 flex-none" />
+        </div>
+        <div className="col-start-3 row-start-2 mt-1 flex h-5 min-w-0 items-center">
+          <Bar className={cn("h-4", length(row))} />
+        </div>
+      </li>
+    );
+  }
+  return (
+    <li className="flex h-(--inbox-list-row-h) items-center gap-(--inbox-sp-1) pr-(--inbox-row-inset) pl-list-lead">
+      <Bar className="size-list-icon flex-none rounded-full" />
+      <Bar className="h-3 w-(--inbox-id-min) flex-none" />
+      <Bar className={cn("h-3.5", length(row))} />
+      <Bar className="ms-auto h-3 w-11 flex-none" />
+    </li>
+  );
+}
+
+/** Section heading inside the inbox list: colored-square slot in the mark margin, title + count on the text line. */
+function InboxSectionSkeleton({ width, running = false }: { width: string; running?: boolean }) {
+  return (
+    <div className="relative flex min-h-(--inbox-row-h) items-center gap-(--inbox-sp-2) pr-(--inbox-row-inset) pl-list-text">
+      <Bar className="absolute left-list-mark size-2 -translate-x-1/2 rounded-xs" />
+      <Bar className={cn("h-3.5", width)} />
+      <Bar className="h-3 w-4" />
+      {running && (
+        <div className="ml-auto flex items-center gap-(--inbox-sp-1)">
+          <Bar className="size-(--inbox-mark) rounded-[var(--inbox-r-mark)]" />
+          <Bar className="size-(--inbox-mark) rounded-[var(--inbox-r-mark)]" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The home task list as HomeTaskList lays it out: collapsed In progress heading, expanded Waiting for you section
+ * with its day line and borderless rows (single-line or stacked), followed by the Others footer link.
+ */
+function InboxListFace({ stacked }: { stacked: boolean }) {
+  return (
+    <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
+      <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
+        <section data-inbox-section="doing">
+          <InboxSectionSkeleton width="w-14" running />
+        </section>
+        <section data-inbox-section="review">
+          <InboxSectionSkeleton width="w-16" />
+          <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2) pl-list-text">
+            <Bar className="h-3 w-10" />
+            <Bar className="h-3 w-3.5" />
+            <Bar className="ms-auto h-3 w-14" />
+          </div>
+          <ul className="m-0 list-none p-0">
+            {[0, 1, 2, 3].map((row) => (
+              <InboxListRow key={row} row={row} stacked={stacked} />
+            ))}
+          </ul>
+        </section>
+        <div data-inbox-other-footer>
+          <div className="flex h-(--inbox-row-h) items-center">
+            <Bar className="h-3.5 w-16" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** An overview widget block matching the right panel / phone details sections (caption, figure or bar, scan rows). */
+export function OverviewWidgetFace({ primary }: { primary: boolean }) {
+  return (
+    <div className="flex flex-col">
+      <div data-widget-caption className="flex items-center gap-(--inbox-sp-2)">
+        <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+        <Bar className={cn("h-3.5", primary ? "w-20" : "w-16")} />
+        {primary && <Bar className="ms-auto h-3 w-8" />}
+      </div>
+      {primary && (
+        <div className="mt-(--inbox-sp-2) space-y-(--inbox-sp-2)">
+          <Bar className="h-5 w-16" />
+          <Bar className="h-(--inbox-sp-1) w-full rounded-full" />
+        </div>
+      )}
+      <div className="mt-(--inbox-sp-2) flex flex-col">
+        {[0, 1].map((row) => (
+          <div key={row} className="flex h-(--inbox-row-h) items-center gap-(--inbox-sp-2)">
+            <Bar className="size-(--inbox-list-icon) flex-none rounded-full" />
+            <Bar className={cn("h-3.5", length(row + (primary ? 0 : 2)))} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /**
  * A row of the list as it stands: the state mark, then on a computer the ID and the title on one line, on a phone the
  * ID, the latest word and the time over the title. The unread dot is left out (most rows have none). On a phone the two
@@ -178,13 +285,76 @@ const SHAPES = {
   </div>,
   // The app bar's project name.
   title: () => <Bar className="h-5 w-32 narrow:w-24" />,
-  // The detail panel before its task is known: the header's ID and buttons, the title, then the reports.
+  // The inbox home task list: desktop single-line rows and narrow/phone stacked two-line rows.
+  inboxList: () => <InboxListFace stacked={false} />,
+  inboxListStacked: () => <InboxListFace stacked />,
+  // Overview panel widget blocks (desktop right panel and phone inline details).
+  overviewPrimary: () => <OverviewWidgetFace primary />,
+  overviewSecondary: () => <OverviewWidgetFace primary={false} />,
+  // Desktop detail column before a URL-addressed task is known: 44px tab bar, reader header row, title, then reports.
   reader: () => <>
-    <div className="flex-none border-b border-rule px-4 pt-4 pb-3 narrow:px-3">
-      <div className="flex items-center gap-2"><Bar className="h-3.5 w-14" /><Bar className="size-4" /><Bar className="ml-auto size-4" /><Bar className="ml-4 size-4" /></div>
-      <div className="mt-5 space-y-2.5 pr-8"><Bar className="h-5.5 w-full" /><Bar className="h-5.5 w-1/2" /></div>
+    <div data-inbox-tabbar className="flex flex-none items-center">
+      <div className="flex h-(--inbox-ctrl-h) items-center gap-(--inbox-sp-1) px-(--inbox-sp-2)">
+        <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+        <Bar className="h-3.5 w-10" />
+      </div>
     </div>
-    <div className="px-4 py-2 narrow:px-3">{SHAPES.reports()}</div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex-none border-b border-rule px-(--inbox-pad-read) pt-(--inbox-sp-2) pb-(--inbox-sp-3)">
+        <div className="flex h-head items-center gap-2">
+          <Bar className="h-3.5 w-12" />
+          <Bar className="size-4 rounded-xs" />
+          <div className="ml-auto flex items-center gap-2">
+            <Bar className="size-4 rounded-xs" />
+            <Bar className="size-4 rounded-xs" />
+            <Bar className="ml-2 size-4 rounded-xs" />
+          </div>
+        </div>
+        <div className="mt-2 pr-8"><Bar className="h-5.5 w-3/5" /></div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden px-(--inbox-pad-read) py-2">{SHAPES.reports()}</div>
+    </div>
+  </>,
+  // Desktop center column when no task is addressed in the URL: quiet empty-state placeholder matching InboxReader.
+  readerEmpty: () => <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-8">
+    <div className="flex flex-col items-center gap-2">
+      <Bar className="size-10 rounded-full" />
+      <Bar className="mt-0.5 h-4.5 w-40" />
+      <Bar className="h-3.5 w-56" />
+    </div>
+  </div>,
+  // Phone bottom sheet before a URL-addressed task is known: grip, 44px header, title, 44px unified tab strip, reports.
+  sheetReader: () => <>
+    <div className="flex h-3 flex-none items-end justify-center">
+      <Bar className="h-1 w-9 rounded-sm" />
+    </div>
+    <div className="flex-none px-3">
+      <div className="flex min-h-11 items-center gap-2 border-b border-transparent">
+        <Bar className="h-3.5 w-12" />
+        <Bar className="size-4 rounded-xs" />
+        <div className="ml-auto flex items-center gap-3">
+          <Bar className="size-4 rounded-xs" />
+          <Bar className="size-4 rounded-xs" />
+          <Bar className="size-4 rounded-xs" />
+          <Bar className="size-4 rounded-xs" />
+        </div>
+      </div>
+      <div className="mb-1 flex h-(--app-text-lg--line-height) items-center"><Bar className="h-5 w-4/5" /></div>
+      <div data-phone-nav>
+        <div className="flex min-h-(--inbox-bar-h) items-center gap-(--inbox-sp-2)">
+          <div className="flex h-(--inbox-sp-8) items-center gap-(--inbox-sp-1) px-(--inbox-sp-2)">
+            <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+            <Bar className="h-3.5 w-8" />
+          </div>
+          <div className="flex h-(--inbox-sp-8) items-center gap-(--inbox-sp-1) px-(--inbox-sp-2)">
+            <Bar className="size-(--inbox-list-icon) flex-none rounded-xs" />
+            <Bar className="h-3.5 w-8" />
+          </div>
+          <Bar className="ms-auto h-3 w-16" />
+        </div>
+      </div>
+    </div>
+    <div className="min-h-0 flex-1 overflow-hidden px-3 py-2">{SHAPES.reports()}</div>
   </>,
   // A task's History along its rail: the latest report open, a turn's work folded, then quiet rows.
   reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4">

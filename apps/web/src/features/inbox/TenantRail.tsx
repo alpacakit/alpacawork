@@ -3,6 +3,7 @@ import { railPin } from "./preferences";
 import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { Bar } from "@/components/ui/skeleton";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { usePresenceActivity } from "@/data/presence";
@@ -115,6 +116,39 @@ export const TenantRail = memo(function TenantRail() {
       </div>
       </div>
     </nav>
+  );
+});
+
+/** Placeholder rail rendered before the first snapshot so pinned and hover modes reserve the exact track. */
+export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      data-inbox-rail
+      data-inbox-rail-skeleton
+      className="animate-placeholder select-none"
+    >
+      <div data-inbox-rail-body className="flex h-full flex-col items-center">
+        <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-sp-2) overflow-hidden px-(--inbox-sp-1)">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="relative flex w-full items-center justify-center">
+              <Bar className="size-(--inbox-ctrl-h) rounded-sm" />
+            </div>
+          ))}
+          <div className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+          </div>
+        </div>
+        <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
+          <div data-inbox-rail-pin className="flex size-(--inbox-ctrl-h) items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+          </div>
+          <div className="flex size-(--inbox-ctrl-h) items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-full" />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 });
 
