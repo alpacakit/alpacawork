@@ -27,10 +27,17 @@ export const isSearchShown = (state: { searchOpen: boolean; query: string }) => 
  */
 export type ReaderPane = "task" | "files" | "about" | "stats";
 
-/** Inherit the pane only when switching between tasks in an open reader. */
-export function openingPane({ task, pane, event, image }: { task: string; pane?: ReaderPane; event?: string | null; image?: string | null },
-  from?: { task: string | null; pane: ReaderPane }): ReaderPane {
-  return pane ?? (event || image || !from?.task || task === from.task ? "task" : from.pane);
+/**
+ * The tab a reader shows: its pane, and on a phone's sheet whether the task's summary stands in the History's place
+ * (`summary` is only ever set with the History pane).
+ */
+export type ReaderTab = { pane: ReaderPane; summary: boolean };
+
+/** Inherit the tab only when switching between tasks in an open reader; a named place opens on it, else on History. */
+export function openingTab({ task, pane, event, image }: { task: string; pane?: ReaderPane; event?: string | null; image?: string | null },
+  from?: { task: string | null } & ReaderTab): ReaderTab {
+  if (pane || event || image || !from?.task || task === from.task) return { pane: pane ?? "task", summary: false };
+  return { pane: from.pane, summary: from.summary };
 }
 
 /**
@@ -106,6 +113,8 @@ type ViewState = {
   setEvent: (event: string | null) => void;
   /** The full text: whether it is shown and which pane it shows. */
   reader: { open: boolean; pane: ReaderPane;
+    /** On a phone's sheet, the task's summary shown in its History's place (its tab beside History); kept with the tab. */
+    summary?: boolean;
     /** How this reader entry began, written with the entry itself. */
     entry: "fresh" | "switch" | "navigation";
     returnTo: { element: HTMLElement; selected: string | null } | null; turnSequence?: boolean;
@@ -136,6 +145,8 @@ type ViewState = {
   openReader: (id: string) => void;
   closeReader: () => void;
   setReaderPane: (pane: ReaderPane) => void;
+  /** Show the summary in the History's place on a phone's sheet, or History again. */
+  setReaderSummary: (summary: boolean) => void;
   setReaderWhole: (whole: boolean) => void;
   /**
    * A path of a Task's folder pressed (a link, an attachment), opened as it opens (fileOpening): a file read in the viewer
@@ -179,7 +190,7 @@ function endReaderInput(next: string | null) {
 function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
   endReaderInput(null);
   useHistoryEvent.getState().pick("", null);
-  return { ...reader, open: false, pane: "task", returnTo: null, whole: false };
+  return { ...reader, open: false, pane: "task", summary: false, returnTo: null, whole: false };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
@@ -261,7 +272,7 @@ const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toF
 const NO_SURFACE = { image: null, view: null } as const;
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
-  ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane }, filePath: null });
+  ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane, summary: false }, filePath: null });
 
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
@@ -305,14 +316,15 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
-      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane });
+      const tab = openingTab({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane, summary: !!state.reader.summary });
+      const pane = tab.pane;
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis));
       return {
         ...leaveFace ? showFace(state, NO_FACE) : {},
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: event !== undefined ? event : here ? state.event : null,
         filePath: here ? state.filePath : null,
-        reader: reader ? { ...state.reader, open: true, pane, entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
+        reader: reader ? { ...state.reader, open: true, pane, summary: here ? state.reader.summary : tab.summary, entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
@@ -340,12 +352,13 @@ export const useViewStore = create<ViewState>((set, get) => ({
     focus();
   }, true),
   setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
+  setReaderSummary: (summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: intent((taskId, path) => {
     const opening = fileOpening(taskId, path);
     if (opening.view && readerShows(get())) { set({ view: opening.view }); return; }
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
-      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
+      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", summary: false, entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
   }),
   setFilePath: intent((taskId, path) => set({ filePath: { taskId, path } }), true),
   automations: null,
@@ -374,7 +387,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
       return {
         project, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
-        reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
+        // A step in the browser's history names no summary: it stays on through any step that shows History with no row named.
+        reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
+          summary: !!shown && state.reader.open && pane === "task" && !event && state.reader.summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };

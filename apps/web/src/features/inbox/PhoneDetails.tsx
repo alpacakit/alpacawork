@@ -26,21 +26,23 @@ export function usePhoneReaderInline(): ReaderInline {
   const open = useViewStore(state => state.reader.open);
   const pane = useViewStore(state => state.reader.pane);
   const target = useViewStore(state => state.view);
-  const [detailsFor, setDetailsFor] = useState<string | null>(null);
+  // The reader's tab, kept as any tab is when another task opens (`openingTab`); an item tab open over it is shown instead.
+  const summary = useViewStore(state => !!state.reader.summary);
   const foldFlow = useRef<HTMLDivElement>(null);
   const activeTab = useMemo(() => tabFromView(selected ?? undefined, pane, target), [selected, pane, target]);
+  // An item tab opened takes the summary's place, so closing it returns to History as before.
   useEffect(() => {
-    if (detailsFor && (!open || selected !== detailsFor || activeTab || pane !== "task")) setDetailsFor(null);
-  }, [detailsFor, open, selected, activeTab, pane]);
-  const detailsOpen = open && !!detailsFor && detailsFor === selected && !activeTab && pane === "task";
+    if (summary && activeTab) useViewStore.getState().setReaderSummary(false);
+  }, [summary, activeTab]);
+  const detailsOpen = open && summary && !!selected && !activeTab && pane === "task";
   const handlesUrlView = showsInlineItemBody(activeTab);
   const place = detailsOpen ? "details" : handlesUrlView ? target : null;
   const onChange = useCallback((taskId: string, show: boolean) => {
-    setDetailsFor(show ? taskId : null);
-    const { reader, view } = useViewStore.getState();
+    const { reader, view, setReaderSummary } = useViewStore.getState();
     if (reader.pane !== "task" || tabFromView(taskId, reader.pane, view)) {
       showInboxHistory();
     }
+    setReaderSummary(show);
   }, []);
   return useMemo(() => ({
     place,
@@ -50,13 +52,13 @@ export function usePhoneReaderInline(): ReaderInline {
       <PhoneDetails
         task={task}
         pane={currentPane}
-        open={detailsOpen && detailsFor === task.id}
+        open={detailsOpen && selected === task.id}
         foldFlow={foldFlow}
         activeTab={task.id === selected && currentPane === pane ? activeTab : tabFromView(task.id, currentPane, target)}
         onChange={show => onChange(task.id, show)}
       />
     ),
-  }), [place, handlesUrlView, detailsOpen, detailsFor, selected, pane, activeTab, target, onChange]);
+  }), [place, handlesUrlView, detailsOpen, selected, pane, activeTab, target, onChange]);
 }
 
 export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }: {

@@ -270,6 +270,25 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
   });
 });
 
+// The phone sheet's summary is a tab of its own beside History, kept as the panes are when the next task opens.
+test.describe('summary tab on a phone', () => {
+  test.use({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
+
+  test('stays chosen when the next task opens', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await page.locator('[data-read="T112"]:visible').first().click();
+    await shown(page, 'T112');
+    const summary = reader(page).locator('[data-phone-switch]');
+    await summary.click();
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    const order = await ids(page);
+    await next(page).click();
+    await shown(page, order[order.indexOf('T112') + 1]!);
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
+  });
+});
+
 test.use({ isolated: true });
 
 test('viewing steps preserve the explicit task/answer draft and reply metadata without sending anything', async ({ page, runtime }) => {

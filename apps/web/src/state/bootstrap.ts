@@ -12,7 +12,7 @@ import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileOpening, fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { NARROW_QUERY, openingPane, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { NARROW_QUERY, openingTab, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { belowSurface, currentEntry, isStep, isTurnSequenceNavigation, stepEntry, surfacesOf, writeStep } from "./history-step";
 import { carryReaderPosition, leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -177,10 +177,11 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   const shown = task ?? taskAddress;
   const target = linkedReaderPlace(url);
   const addressedView = target.view ? viewerTarget(target.view) : null;
-  const pane = shown ? openingPane({ task: shown, ...target,
+  // The summary a phone's sheet shows in History's place is no part of a URL: `applyNavigation` keeps it or not.
+  const pane = shown ? openingTab({ task: shown, ...target,
     pane: target.pane ?? (addressedView?.kind === "deliverable" || addressedView?.kind === "automation"
       || (addressedView?.kind === "checklist" && addressedView.task === shown) ? "task" : undefined),
-  }, from && { task: readerOn(from), pane: from.pane }) : "task";
+  }, from && { task: readerOn(from), pane: from.pane, summary: false }).pane : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);
