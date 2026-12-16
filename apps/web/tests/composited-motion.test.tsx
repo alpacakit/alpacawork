@@ -390,7 +390,7 @@ describe("motion rules", () => {
     }
   });
 
-  test("useListMotion moves following siblings with compositor transform instead of marginBottom when content grows", () => {
+  test("useListMotion moves following siblings and the surface edge with compositor transform instead of marginBottom when content grows", () => {
     const spy = installAnimateSpy(false);
     try {
       let bodyHeight = 60;
@@ -399,7 +399,7 @@ describe("motion rules", () => {
         useListMotion(list, [version], undefined, undefined, { watchesDrawing: true });
         return <div ref={list}>
           <div data-motion-key="working">
-            <div data-motion-ground style={{ backgroundColor: "rgb(240, 240, 240)" }}>
+            <div data-motion-ground data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
               <div data-motion-content><div data-body>{version}</div></div>
               <div data-below>controls</div>
             </div>
@@ -413,6 +413,10 @@ describe("motion rules", () => {
         if (this.hasAttribute("data-below")) return new DOMRect(0, bodyHeight, 320, 32);
         return new DOMRect(0, 0, 320, bodyHeight + 32);
       });
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => 320);
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.getBoundingClientRect().height;
+      });
 
       const view = render(<Card version={1} />);
       spy.calls.length = 0;
@@ -425,6 +429,12 @@ describe("motion rules", () => {
       expect(parseTranslateY(belowCall!.frames[0]?.transform)).toBeCloseTo(-50, 1);
       const endTransform = belowCall!.frames[1]?.transform;
       expect(endTransform === "none" || parseTranslateY(endTransform) === 0).toBe(true);
+      // The card's own edge rides with the rows; a clip on the card would run on the main thread and lag behind them.
+      const surface = view.container.querySelector<HTMLElement>("[data-fold-surface]")!;
+      expect(spy.calls.some(call => call.target === surface)).toBe(false);
+      const edge = spy.calls.filter(call => call.target.closest("[data-surface-edge]"));
+      expect(edge.length).toBeGreaterThan(0);
+      expect(edge.every(call => call.frames.every(keyframe => typeof keyframe.clipPath !== "string"))).toBe(true);
       expectNoLayoutAnimations(spy.calls);
     } finally {
       spy.restore();

@@ -204,12 +204,6 @@ const shrinkRadii = (radii: FourRadii, by: number): FourRadii => [
   Math.max(0, radii[3] - by),
 ];
 
-/** Normalized non-zero CSS border-radius string for `clip-path: inset(...) round`, or `""` when square. */
-function clipRadiusOf(style: CSSStyleDeclaration): string {
-  const radii = parseRadii(style.borderRadius);
-  return radii.some(r => r > 0) ? formatRadii(radii) : "";
-}
-
 /** Single primitive for bottom-edge `clip-path: inset(...)` glides (0 per-frame layout, optional rounded corners). */
 export function clipBottom(
   element: HTMLElement,
@@ -404,6 +398,9 @@ export function glideFlowAround(
  * is handed to a frame behind its content and drawn in two parts that only translate: the box revealed by a sliding
  * clip down to the bottom corners, and a cap with the bottom corners that rides the edge. Content is not clipped; what
  * the surface holds below the edge is the folding body, which clips itself, and the rows gliding up with the edge.
+ * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
+ * a uniform border without shadow, inside the surface's border box (a surface that clips its overflow would cut a
+ * border drawn there): what every fold surface has.
  */
 function glideSurfaceEdge(
   surface: HTMLElement,
@@ -411,7 +408,11 @@ function glideSurfaceEdge(
   toY: number,
   timing: KeyframeAnimationOptions,
 ): { animations: Animation[]; stop: () => void } | null {
-  activeSurfaceEdges.get(surface)?.();
+  const running = activeSurfaceEdges.get(surface);
+  if (running) {
+    fromY = running.drawnBottom() - surface.getBoundingClientRect().bottom;
+    running.stop();
+  }
   stopClipBox(surface);
   if (typeof surface.animate !== "function") return null;
   const computed = getComputedStyle(surface);
@@ -468,17 +469,17 @@ function glideSurfaceEdge(
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    if (activeSurfaceEdges.get(surface) === stop) activeSurfaceEdges.delete(surface);
+    if (activeSurfaceEdges.get(surface)?.stop === stop) activeSurfaceEdges.delete(surface);
     for (const animation of animations) animation.cancel();
     frame.remove();
     restorePaint();
   };
-  activeSurfaceEdges.set(surface, stop);
+  activeSurfaceEdges.set(surface, { stop, drawnBottom: () => corners.getBoundingClientRect().bottom });
   const keepFill = timing.fill === "both" || timing.fill === "forwards";
   void animations[0]!.finished.then(() => { if (!keepFill) stop(); }, stop);
   return { animations, stop };
 }
-const activeSurfaceEdges = new WeakMap<HTMLElement, () => void>();
+const activeSurfaceEdges = new WeakMap<HTMLElement, { stop: () => void; drawnBottom: () => number }>();
 
 /** `rect` cut out of `box`: a clip-path inset that shows only `rect` with its rounded corners (0 layout per frame). */
 const cutOut = (rect: BoxRect, box: BoxRect, radius: string) =>
@@ -696,7 +697,7 @@ export function clipFramedBox(
 ): Animation | null {
   if (!canAnimate(element) || reducedMotion()) return null;
   const live = visualClipShape(element);
-  activeSurfaceEdges.get(element)?.();
+  activeSurfaceEdges.get(element)?.stop();
   const effectiveFrom: BoxRect = live?.rect ?? from;
   const fromRadii = live ? parseRadii(live.radius) : parseRadii(options.fromRadius);
   const toRadii = parseRadii(options.toRadius);
@@ -1712,7 +1713,7 @@ type ActiveContentGroup = {
   parent: HTMLElement;
   heldRoom: HTMLElement | null;
   animation: Animation;
-  stop: (keepClipBox?: boolean) => void;
+  stop: (keepEdge?: boolean) => void;
 };
 const activeContentGroups = new WeakMap<HTMLElement, ActiveContentGroup>();
 const activeContentGroupSet = new Set<ActiveContentGroup>();
@@ -1776,8 +1777,8 @@ type ContentDelta = { room: HTMLElement; body: HTMLElement; change: number; afte
 
 /**
  * Animates abrupt height changes in `[data-motion-content]` rooms sharing a parent (e.g. `WorkingSection` inside a
- * `WorkingCard`) using the same compositor-only sibling FLIP (`flipTranslateY`) and bottom-edge clip (`clipBottom`)
- * primitives — zero `marginBottom` or per-frame layout.
+ * `WorkingCard`) using the same compositor-only sibling FLIP (`flipTranslateY`), bottom-edge clip (`clipBottom`) and
+ * surface edge (`glideSurfaceEdge`) primitives — zero `marginBottom` or per-frame layout.
  *
  * When a parent's rooms grow or balance out (`netChange >= 0`), layout commits once immediately and `useListMotion`
  * handles outer list motion on the same `base`/`move` clock. When a parent shrinks overall (`netChange < 0`), the last
@@ -1822,30 +1823,13 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[])
     }
   }
 
-  let frameAnim: Animation | null = null;
-  if (growsSurface) {
-    const toRect = parent.getBoundingClientRect();
-    const fromRect: BoxRect = {
-      left: toRect.left,
-      top: toRect.top,
-      width: toRect.width,
-      height: Math.max(0, toRect.height - netChange),
-    };
-    const radius = getComputedStyle(parent).borderRadius;
-    frameAnim = clipFramedBox(parent, fromRect, toRect, {
-      fromRadius: radius,
-      toRadius: radius,
-      duration: dur,
-      easing: ease,
-      id: CONTENT_SIZE,
-    });
-    if (frameAnim) animations.push(frameAnim);
-  }
+  // The surface's own edge moves with its rows: up from where it stood while it grows, down onto the held rows as it shrinks.
+  const edge = parent.hasAttribute("data-fold-surface") && canAnimate(parent) && (growsSurface || (shrink > 0 && heldRoom))
+    ? glideSurfaceEdge(parent, growsSurface ? -netChange : 0, growsSurface ? 0 : -shrink, timing)
+    : null;
+  if (edge) animations.push(...edge.animations);
 
   if (shrink > 0 && heldRoom) {
-    if (parent.hasAttribute("data-fold-surface") && canAnimate(parent)) {
-      animations.push(clipBottom(parent, 0, shrink, timing, { radius: clipRadiusOf(getComputedStyle(parent)) }));
-    }
     animations.push(...glideFlowAround(parent, { from: 0, to: -shrink }, {
       duration: dur,
       easing: ease,
@@ -1867,18 +1851,16 @@ function moveContentGroup(parent: HTMLElement, entries: readonly ContentDelta[])
     parent,
     heldRoom,
     animation: primary,
-    stop(keepClipBox = false) {
+    stop(keepEdge = false) {
       if (stopped) return;
       stopped = true;
       if (activeContentGroups.get(parent) === group) activeContentGroups.delete(parent);
       activeContentGroupSet.delete(group);
+      // A group taken over by one that grows the surface leaves the edge drawn where it is, for that one to start from.
       for (const anim of animations) {
-        if (keepClipBox && anim === frameAnim) continue;
-        anim.cancel();
+        if (!(keepEdge && edge?.animations.includes(anim))) anim.cancel();
       }
-      if (!keepClipBox && frameAnim && activeClipBoxes.get(parent)?.animation === frameAnim) {
-        stopClipBox(parent);
-      }
+      if (!keepEdge) edge?.stop();
       if (heldRoom) {
         heldRoom.style.height = savedHeight;
         noteOwnHeightSettled(heldRoom);
