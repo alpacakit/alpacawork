@@ -490,7 +490,7 @@
       "another_ai": "（別の AI に交代）",
       "asked": "（依頼で指定）",
       "askedBy": "（{{who}}が指定）",
-      "directory_gone": "（前の作業が片付いた後のため）",
+      "directory_gone": "（前の作業が片付いたため）",
       "handoff": "（作業の区切り）",
       "settings_changed": "（AI の設定が変わったため）",
       "unresumable": "（前の会話を続けられなかったため）"
