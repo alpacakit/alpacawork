@@ -26,21 +26,21 @@ test.each([false, true])('recipients: retained draft survives panel moves, remou
   ] }] };
   const entries = { [key]: { status: 'editing' as const, values: { doc: JSON.stringify(doc), requestId: crypto.randomUUID(),
     ...(recovered ? { phase: 'composing', readerDraftTask: first.id } : {}) } } };
-  sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries }));
+  sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries }));
   useDraftStore.setState(readDrafts());
   expect(useDraftStore.getState().unavailable).toBe(false);
   openTask(first.id); const view = await mountCoordinator(true);
   await waitFor(() => expect(labels()).toEqual([first.id]));
   expect(document.querySelector('[data-reader-task-id]')?.textContent).toBe(useViewStore.getState().selected);
   expect(field().textContent).toContain('Keep my saved draft');
-  if (recovered) expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries[key].values.readerDraftTask).toBe(first.id);
+  if (recovered) expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries[key].values.readerDraftTask).toBe(first.id);
   act(() => useConversation.getState().setOpen(false)); openTask(second.id);
   act(() => useConversation.getState().setOpen(true));
   await waitFor(() => expect(document.querySelector('[data-reader-task-id]')?.textContent).toBe(second.id));
   await waitFor(() => expect(labels()).toEqual([first.id]));
   expect(document.querySelector('[data-reader-task-id]')?.textContent).toBe(useViewStore.getState().selected);
   expect(field().textContent).toContain('Keep my saved draft');
-  const saved = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries;
+  const saved = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries;
   expect(Object.values(saved).filter((entry: any) => entry.values.doc.includes('Keep my saved draft'))).toHaveLength(1);
   // Recreate the component and reload precisely what persisted, rather than seeding a replacement document.
   view.unmount(); useDraftStore.setState(readDrafts()); expect(useDraftStore.getState().unavailable).toBe(false); await mountCoordinator(true);

@@ -1,5 +1,7 @@
 /** Pure run relationships, admission rules, and lifecycle decisions. */
-import { isRunEnded, RUN_STATE_REASONS, compareRunIds, runNumber, type RunRecord, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isRunEnded, isTaskRun, RUN_STATE_REASONS, compareRunIds, runNumber,
+  type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { AUTOMATION_MAX_PHASE_MINUTES } from '@alpacawork/contract/automation-program';
 import type { RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { hasRequesterSeat, isSeatContinuation } from '@alpacawork/contract';
@@ -20,14 +22,66 @@ export const admittedDelivery = (continues: boolean, session: RunRecord['session
 export const conversationInUse = (runs: readonly Pick<RunRecord, 'session' | 'state' | 'reason'>[], sessionId: string): boolean =>
   runs.some(run => run.session?.id === sessionId && usesSlot(run));
 
-type Lane = Pick<RunRecord, 'role' | 'placementId'> | Pick<CoordinatorRunRecord, 'role' | 'conversationId'>;
-type LanePosition = Lane & Partial<Pick<RuntimeRunRecord, 'id' | 'session' | 'firstRunId'>>;
-type OrderedRun = Pick<RuntimeRunRecord, 'id' | 'firstRunId'>;
+type Lane = Pick<RunRecord, 'role' | 'placementId'> | Pick<CoordinatorRunRecord, 'role' | 'conversationId'> | Pick<AutomationRunRecord, 'role' | 'id'>;
+type LanePosition = Lane & Partial<Pick<RuntimeRunRecord, 'id' | 'session'>> & { firstRunId?: RunId };
+type OrderedRun = Pick<RuntimeRunRecord, 'id'> & { firstRunId?: RunId };
 export const compareRequestOrder = (a: OrderedRun, b: OrderedRun) =>
   runNumber(a.firstRunId ?? a.id) - runNumber(b.firstRunId ?? b.id);
-const sameLane = (a: Lane, b: Lane): boolean => a.role === 'coordinator'
-  ? b.role === 'coordinator' && a.conversationId === b.conversationId
-  : b.role !== 'coordinator' && a.placementId === b.placementId;
+/** Maximum time an automation AI Run may sit `queued` waiting for a workspace concurrency slot (ms). */
+export const AUTOMATION_QUEUE_WAIT_MAX_MS = 60_000;
+/** Longest allowed automation phase duration, derived from the contract's `AUTOMATION_MAX_PHASE_MINUTES`. */
+export const AUTOMATION_MAX_PHASE_MS = AUTOMATION_MAX_PHASE_MINUTES * 60_000;
+/**
+ * Computes an automation Run's immutable overall ceiling (`deadlineAt`):
+ * - Explicit `timeoutMs`: counts from creation (including queue wait): `now + timeoutMs`.
+ * - Omitted `timeoutMs`: cleanup ceiling when no caller stops it (`now + maxWaitMs + maxPhaseMs`, default 61 min).
+ * Remaining phase time (e.g. phase remaining minus 5 s) is owned by the caller's PhaseClock, not by the Run record.
+ */
+export function computeAutomationDeadline(nowMs: number, options: {
+  timeoutMs?: number; maxWaitMs?: number; maxPhaseMs?: number;
+} = {}): string {
+  if (options.timeoutMs !== undefined) {
+    if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)
+      throw new Error('Automation Run timeoutMs must be a finite positive number');
+    return new Date(nowMs + Math.max(1, Math.floor(options.timeoutMs))).toISOString();
+  }
+  const maxWaitMs = options.maxWaitMs ?? AUTOMATION_QUEUE_WAIT_MAX_MS;
+  const maxPhaseMs = options.maxPhaseMs ?? AUTOMATION_MAX_PHASE_MS;
+  if (!Number.isFinite(maxWaitMs) || maxWaitMs < 0)
+    throw new Error('Automation maxWaitMs must be a finite non-negative number');
+  if (!Number.isFinite(maxPhaseMs) || maxPhaseMs <= 0)
+    throw new Error('Automation maxPhaseMs must be a finite positive number');
+  return new Date(nowMs + Math.floor(maxWaitMs) + Math.floor(maxPhaseMs)).toISOString();
+}
+const overallAutomationDeadline = (run: Pick<AutomationRunRecord, 'automation'>): number =>
+  Date.parse(run.automation.deadlineAt);
+/**
+ * Single effective deadline Owner for an automation Run (UTC epoch ms):
+ * - While `queued`: the earlier of `deadlineAt` and `created_at + AUTOMATION_QUEUE_WAIT_MAX_MS` (60 s), so callers never need a queue-wait timer.
+ * - While running (or ending/recovering): `deadlineAt` (the overall call ceiling).
+ */
+export function automationRunDeadline(
+  run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
+): number {
+  const overall = overallAutomationDeadline(run);
+  return run.state === 'queued' ? Math.min(overall, Date.parse(run.created_at) + AUTOMATION_QUEUE_WAIT_MAX_MS) : overall;
+}
+export const automationRemainingMs = (
+  run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
+  nowMs = Date.now(),
+): number => Math.max(0, automationRunDeadline(run) - nowMs);
+export const automationDeadlineExceeded = (
+  run: Pick<AutomationRunRecord, 'state' | 'created_at' | 'automation'>,
+  nowMs = Date.now(),
+): boolean => nowMs >= automationRunDeadline(run);
+/** Positive launch `runMinutes` derived directly from the automation Run's overall deadline (`deadlineAt`), independent of `limits.run_minutes`. */
+export const automationRunMinutes = (run: Pick<AutomationRunRecord, 'automation'>, nowMs = Date.now()): number =>
+  Math.max(1, overallAutomationDeadline(run) - nowMs) / 60_000;
+const sameLane = (a: Lane, b: Lane): boolean => isCoordinatorRun(a)
+  ? isCoordinatorRun(b) && a.conversationId === b.conversationId
+  : isAutomationRun(a)
+    ? isAutomationRun(b) && a.id === b.id
+    : isTaskRun(b) && a.placementId === b.placementId;
 /**
  * What must leave a lane before this Run (or a new message with no ID) can go. Delivery holds precede ordinary
  * admission checks in the scheduler; turn order follows them. Keeping the reason preserves that decision order.
@@ -37,7 +91,7 @@ export function laneAhead(runs: readonly RuntimeRunRecord[], position: LanePosit
   blocked: ReadonlySet<number>, reservations: ReadonlySet<number>): { kind: 'delivery' | 'turn'; run: RunId } | null {
   if (position.id && reservations.has(runNumber(position.id))) return { kind: 'delivery', run: position.id };
   const held = runs.find(run => blocked.has(runNumber(run.id)) &&
-    !(run.role === 'coordinator' && run.state !== 'succeeded' && run.state !== 'queued' && !usesSlot(run)) &&
+    !(isCoordinatorRun(run) && run.state !== 'succeeded' && run.state !== 'queued' && !usesSlot(run)) &&
     (sameLane(run, position) || run.session && run.session.id === position.session?.id));
   if (held) return { kind: 'delivery', run: held.id };
   const ahead = runs.find(run => sameLane(run, position) &&
@@ -45,13 +99,41 @@ export function laneAhead(runs: readonly RuntimeRunRecord[], position: LanePosit
   return ahead ? { kind: 'turn', run: ahead.id } : null;
 }
 
-type AutomaticRequest = Pick<StoredRequest, 'taskId' | 'placementId' | 'purpose' | 'author' | 'deliveryState' | 'submittedAt'>;
-type RequestPosition = { at: string; index: number };
-/** The stable locale order the automatic limit reads; equal timestamps retain their original array order. */
-const after = (position: RequestPosition, prior: RequestPosition): boolean => {
-  const order = position.at.localeCompare(prior.at);
-  return order > 0 || order === 0 && position.index > prior.index;
+type AutomaticRequest = Pick<StoredRequest, 'id' | 'taskId' | 'placementId' | 'purpose' | 'author' | 'deliveryState' | 'submittedAt'>;
+/** One accepted Request's durable ordering key (`submittedAt`, then ID in SQLite text order). */
+export interface ResetPosition {
+  readonly submittedAt: string;
+  readonly id: string;
+}
+export type ResetLookup = (taskId: string) => ResetPosition | null | undefined;
+
+const acceptedForAutomatic = (request: Pick<AutomaticRequest, 'deliveryState'>): boolean =>
+  request.deliveryState !== DELIVERY_STATE.aborted && request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed;
+
+const countsAsAutomatic = (request: Pick<AutomaticRequest, 'author' | 'purpose'>): boolean =>
+  hasRequesterSeat(request) || isSeatContinuation(request.purpose);
+
+/** Strictly-after order for Request positions (`submittedAt`, then SQLite binary ID order). */
+const afterResetPosition = (position: ResetPosition, prior: ResetPosition): boolean => {
+  const order = position.submittedAt.localeCompare(prior.submittedAt);
+  return order > 0 || order === 0 && position.id > prior.id;
 };
+
+export const sameResetPosition = (a: ResetPosition | null | undefined, b: ResetPosition | null | undefined): boolean =>
+  a === b || !!a && !!b && a.submittedAt === b.submittedAt && a.id === b.id;
+
+/** The latest accepted user-reset Request position in `requests`, or null when none exists. */
+export function latestResetPosition(
+  requests: readonly Pick<StoredRequest, 'id' | 'author' | 'deliveryState' | 'submittedAt'>[],
+): ResetPosition | null {
+  let latest: ResetPosition | null = null;
+  for (const request of requests) {
+    if (!acceptedForAutomatic(request) || !speaksForUser(request.author)) continue;
+    const candidate: ResetPosition = { submittedAt: request.submittedAt, id: request.id };
+    if (!latest || afterResetPosition(candidate, latest)) latest = candidate;
+  }
+  return latest;
+}
 
 /** The automatic limit's derived facts, fixed when its Requests are captured, never retaining their mutable rows. */
 export interface AutomaticIndex {
@@ -60,35 +142,44 @@ export interface AutomaticIndex {
 }
 
 /** Capture one read point's last user reset per Task and automatic Request positions per placement, indexed once. */
-export function automaticIndex(requests: readonly AutomaticRequest[]): AutomaticIndex {
-  const resets = new Map<string, RequestPosition>(), automatic = new Map<string, RequestPosition[]>();
-  for (const [index, request] of requests.entries()) {
-    if (request.deliveryState === DELIVERY_STATE.aborted || request.deliveryState === DELIVERY_STATE.recorded_unconfirmed) continue;
-    const position = { at: request.submittedAt, index };
+export function automaticIndex(requests: readonly AutomaticRequest[], resetOf?: ResetLookup): AutomaticIndex {
+  const resets = new Map<string, ResetPosition>(), automatic = new Map<string, ResetPosition[]>();
+  for (const request of requests) {
+    if (!acceptedForAutomatic(request)) continue;
+    const position: ResetPosition = { submittedAt: request.submittedAt, id: request.id };
     if (speaksForUser(request.author)) {
-      const reset = resets.get(request.taskId);
-      if (!reset || after(position, reset)) resets.set(request.taskId, position);
+      const prior = resets.get(request.taskId);
+      if (!prior || afterResetPosition(position, prior)) resets.set(request.taskId, position);
     }
     // A user-authored continuation can reset an ancestor and still count for a seat outside that ancestry.
-    if (hasRequesterSeat(request) || isSeatContinuation(request.purpose)) {
+    if (countsAsAutomatic(request)) {
       const group = automatic.get(request.placementId);
       if (group) group.push(position); else automatic.set(request.placementId, [position]);
     }
   }
   const count = (placementId: string, ancestry: readonly string[]): number => {
-    let reset: RequestPosition | undefined;
-    for (const taskId of ancestry) {
-      const candidate = resets.get(taskId);
-      if (candidate && (!reset || after(candidate, reset))) reset = candidate;
-    }
     const group = automatic.get(placementId);
-    if (!reset) return group?.length ?? 0;
+    if (!group?.length) return 0;
+    let reset: ResetPosition | undefined;
+    const seen = new Set<string>();
+    for (const taskId of ancestry) {
+      if (seen.has(taskId)) continue;
+      seen.add(taskId);
+      const own = resets.get(taskId);
+      if (own && (!reset || afterResetPosition(own, reset))) reset = own;
+      const external = resetOf?.(taskId);
+      if (external && (!reset || afterResetPosition(external, reset))) reset = external;
+    }
+    if (!reset) return group.length;
     let total = 0;
     // Strictly after excludes the reset itself, including a user-authored continuation.
-    for (const position of group ?? []) if (after(position, reset)) total++;
+    for (const position of group) if (afterResetPosition(position, reset)) total++;
     return total;
   };
-  return { count, reached: (placementId, ancestry, limit) => count(placementId, ancestry) >= limit };
+  return {
+    count,
+    reached: (placementId, ancestry, limit) => count(placementId, ancestry) >= limit,
+  };
 }
 
 /** The one automatic-limit test, shared with each read point's captured AutomaticIndex. */
@@ -147,26 +238,26 @@ export function relationships(runs: Runs) {
     }
     return [...found.values()].sort(compareRunIds);
   }
-  function stopEffect(run: RunRecord): StopEffect | null {
-    if (run.state === 'queued') return 'cancel';
-    if (run.state === 'needs_review')
-      return run.reason === 'conversation_busy' ? 'cancel' : run.pids.agent !== null ? 'request' : 'hold';
-    if (run.state === 'running') return 'request';
-    return isEnded(run) && run.role === 'owner' ? 'hold' : null;
-  }
-  return { children, ancestors, delegationDepth, descendants, stopEffect };
+  return { children, ancestors, delegationDepth, descendants, stopEffect: stopEffectForRun };
 }
 export const children = (runs: Runs, id: RunId): RunRecord[] => relationships(runs).children(id);
 export const depth = (runs: Runs, run: Pick<RunRecord, 'caller' | 'task' | 'role' | 'resumes'>): number =>
   relationships(runs).delegationDepth(run);
 export const descendants = (runs: Runs, id: RunId): RunRecord[] => relationships(runs).descendants(id);
 /** What stop does to one targeted run (design §2.3); null when the run needs nothing. */
-type StopEffect = 'cancel' | 'request' | 'hold';
+export type StopEffect = 'cancel' | 'request' | 'hold';
+export function stopEffectForRun(run: RuntimeRunRecord): StopEffect | null {
+  if (run.state === 'queued') return 'cancel';
+  if (run.state === 'needs_review')
+    return run.reason === 'conversation_busy' ? 'cancel' : run.pids.agent !== null ? 'request' : 'hold';
+  if (run.state === 'running') return 'request';
+  return isEnded(run) && run.role === 'owner' ? 'hold' : null;
+}
 export const stopEffect = (runs: Runs, run: RunRecord): StopEffect | null => relationships(runs).stopEffect(run);
 /** A Run still working cannot be found busy by failing; only a Run already waiting for review can (`needs_review`). */
 const WORK_FAILURES = RUN_STATE_REASONS.failed.filter(reason => reason !== 'conversation_busy');
 const RUN_TRANSITIONS = {
-  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, joined: [null] },
+  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, failed: ['launch', 'timeout'], joined: [null] },
   running: { succeeded: [null], failed: WORK_FAILURES, cancelled: ['stopped'], needs_review: RUN_STATE_REASONS.needs_review },
   needs_review: { cancelled: ['stopped'], failed: RUN_STATE_REASONS.failed, succeeded: [null], needs_review: RUN_STATE_REASONS.needs_review },
   succeeded: {}, failed: {}, cancelled: {}, joined: {},

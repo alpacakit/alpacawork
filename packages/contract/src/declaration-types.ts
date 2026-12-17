@@ -31,6 +31,7 @@ export type DeclarationShape =
   | { readonly ref: string }
   | { readonly type: 'string' | 'number' | 'boolean' | 'null' }
   | { readonly type: 'array'; readonly items: DeclarationShape }
+  | { readonly type: 'record'; readonly values: DeclarationShape }
   | { readonly type: 'object'; readonly required: readonly string[]; readonly properties: Readonly<Record<string, DeclarationShape>> }
   | { readonly type: 'union'; readonly options: readonly DeclarationShape[] }
   | { readonly type: 'all'; readonly parts: readonly DeclarationShape[] }
@@ -75,7 +76,7 @@ export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: Decla
     const pad = '  '.repeat(level);
     const doc = docComment(property.description as string | undefined, pad);
     const valueType = level === 1 && Object.hasOwn(fieldTypes, key) ? fieldTypes[key]! : type(property, level);
-    return doc + pad + formatKey(key) + (required ? ': ' : '?: ') + valueType + ';';
+    return doc + pad + formatKey(key) + (required ? ':' : '?:') + (valueType.startsWith('\n') ? '' : ' ') + valueType + ';';
   }
 
   function renderObject(properties: Record<string, SchemaObject>, requiredList: readonly string[],
@@ -142,7 +143,8 @@ export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: Decla
     }
   }
 
-  return docComment(rootDescription) + (exported ? 'export ' : '') + 'type ' + name + ' = ' + type(root, 0) + ';';
+  const rendered = type(root, 0);
+  return docComment(rootDescription) + (exported ? 'export ' : '') + 'type ' + name + ' =' + (rendered.startsWith('\n') ? '' : ' ') + rendered + ';';
 }
 
 /**
@@ -229,7 +231,7 @@ export function schemaShape(name: string, contract: z.ZodType, typeNameOf: Decla
       case 'object': {
         const properties = (node.properties ?? {}) as Record<string, SchemaNode>;
         if (!Object.keys(properties).length && node.additionalProperties && typeof node.additionalProperties === 'object') {
-          throw new Error('Dictionary answer shapes are not checked yet in ' + name + '; declare an object instead');
+          return { type: 'record', values: shape(node.additionalProperties as SchemaNode, seen) };
         }
         const shapeProperties: Record<string, DeclarationShape> = {};
         for (const [key, property] of Object.entries(properties)) shapeProperties[key] = shape(property, seen);

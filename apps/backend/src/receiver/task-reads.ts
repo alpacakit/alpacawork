@@ -12,8 +12,9 @@ import { errorRunReason, historyRunKind, historyRunReason } from './row-facts.js
 import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import { historyBundle, type HistoryBundle } from './workspace-records.js';
-import { recordVersionOf, runPresentationParts } from './projection-contract.js';
+import { runPresentationParts } from './projection-contract.js';
 import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
+import { observeRecords, readsUnchanged, type ObservedRead } from './observed-reads.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
@@ -490,50 +491,6 @@ function* recordedEventSteps(records: RecordsReader, id: string, fromChild = fal
 
 /** The words said on a Task, which a child's request may pass on. */
 const wordsSaidOn = (records: RecordsReader, id: string): ReadonlySet<string> => new Set(records.recordParts(id, historyDialogues)?.dialogues.map(dialogue => dialogue.messageId));
-
-type ObservedRead = { method: keyof RecordsReader | 'runVersion'; args: unknown[]; value: unknown };
-const sameRead = (left: unknown, right: unknown) => Object.is(left, right) ||
-  Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
-
-/**
- * Keep the read dependencies beside each source so a child's change rebuilds only that child's events. Request bodies
- * never change, and which Requests are read comes from the bundle reads kept here, so a body read is no dependency.
- */
-function observeRecords(records: RecordsReader, previous: readonly ObservedRead[] = []) {
-  const reads = [...previous];
-  const seen = new Set(previous.map(read => JSON.stringify([read.method, read.args])));
-  let released = false;
-  const remember = (method: ObservedRead['method'], args: unknown[], value: unknown) => {
-    const key = JSON.stringify([method, args]);
-    if (!seen.has(key)) { reads.push({ method, args, value }); seen.add(key); }
-  };
-  const reader = new Proxy(records, { get(target, property) {
-    const value = Reflect.get(target, property);
-    if (typeof value !== 'function' || property === 'requestBodies') return value;
-    return (...args: unknown[]) => {
-      const result = Reflect.apply(value, target, args);
-      if (property === 'recordParts' || property === 'bundle') {
-        const id = args[0] as string;
-        // A version covers every partial selection of this Task, including two disjoint sets in the same operation.
-        remember('recordVersion', [id], target.recordVersion(id));
-        released ||= target.frozenVersion(id) !== undefined;
-      } else if (property === 'run') {
-        const id = args[0] as Parameters<RecordsReader['run']>[0];
-        const stamp = recordVersionOf(result as ReadRunRecord | undefined);
-        remember('runVersion', [id], stamp);
-      } else remember(property as keyof RecordsReader, args, result);
-      return result;
-    };
-  } });
-  return { reader, reads, remember, get released() { return released; } };
-}
-function readsUnchanged(records: RecordsReader, reads: readonly ObservedRead[]): boolean {
-  return reads.every(read => {
-    if (read.method === 'runVersion') return read.value === recordVersionOf(records.run(read.args[0] as Parameters<RecordsReader['run']>[0]));
-    const method = records[read.method];
-    return typeof method === 'function' && sameRead(read.value, Reflect.apply(method, records, read.args));
-  });
-}
 
 /** Slice by cursor position, including an absent/deleted boundary; timestamps alone cannot describe a History window. */
 export function historyWindow(events: readonly HistoryEvent[], input: HistoryWindowRequest, told: (event: HistoryEvent) => boolean = () => false): Pick<TaskHistoryWindowDTO, 'events' | 'oldestKey' | 'hasOlder'> {

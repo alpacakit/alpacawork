@@ -10,8 +10,8 @@
   "beta": "测试版",
   "coordinatorCard": {
     "ai": {
-      "label": "在输入框对话的 AI：{{ai}}。",
-      "none": "没有可在输入框对话的 AI，无法发送。",
+      "label": "协调员 AI：{{ai}}。",
+      "none": "未设置协调员 AI，无法发送。",
       "settings": "打开 AI 设置",
       "setUp": "设置 AI"
     },
@@ -24,12 +24,11 @@
     "automationResult": {
       "created": "已创建 <open>{{id}}</open>",
       "edited": "已更新 <open>{{id}}</open>",
-      "notBadge": "（与当前选中的 {{id}} 不同）",
-      "notNew": "（更新的是已有项，而非新建自动化）"
+      "notBadge": "（与当前选中的 {{id}} 不同）"
     },
     "clear": "清空对话",
     "clearAbout": "清除消息和备忘。无法撤销",
-    "clearConfirm": "再点一次即可清空",
+    "clearConfirm": "再次点击以清空",
     "clearFailed": "无法清空对话。",
     "clearingHint": "正在清空对话",
     "clearUnknown": "无法确认对话是否已清空。",
@@ -44,7 +43,7 @@
       "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
-    "coordinatorAiChanged": "未发送：在输入框对话的 AI 已变更。请确认技能后再次发送。",
+    "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
     "done": "完成",
@@ -101,7 +100,7 @@
     "newAnswer": "新回答",
     "notCarriedOut": "未执行",
     "notReached": "检查时无法连接服务器",
-    "open": "与协调员对话",
+    "open": "打开协调员",
     "openExchange": "展开 {{time}} 的这轮对话",
     "popOut": "在独立窗口中打开",
     "popOutFailed": "无法打开独立窗口",
@@ -137,7 +136,7 @@
       "memoTitle": "交接的备忘 · {{time}} 更新",
       "reason": {
         "anotherAi": "更换了 AI",
-        "anotherAiNamed": "AI 从 {{from}} 换成了 {{to}}",
+        "anotherAiNamed": "AI 已从 {{from}} 变更为 {{to}}",
         "context": "用量超过了设定值",
         "contextPercent": "用量超过了 {{percent}}%",
         "contextTokens": "用量超过了 {{tokens}} 令牌",
@@ -188,7 +187,7 @@
     "takeBack": "放回输入框",
     "takeBackHint": "清空输入框后可放回",
     "takeBackParked": "放回输入框 · {{task}}",
-    "thinking": "正在处理…",
+    "thinking": "处理中…",
     "title": "协调员",
     "toLatest": "转到最新",
     "unconfirmed": "无法确认是否送达。",
@@ -201,9 +200,9 @@
     "withdraw": "撤回",
     "withdrawFailed": "无法撤回消息。",
     "withdrawing": "正在撤回…",
-    "withdrawKeptUnknown": "可以从这里把输入内容放回。无法确认之前那次运行的结果。",
+    "withdrawKeptUnknown": "可从此将输入内容恢复至输入框。无法确认上次运行的结果。",
     "withdrawn": "已撤回。",
-    "withdrawRecoveredUnknown": "已把输入内容放回。无法确认之前那次运行的结果。",
+    "withdrawRecoveredUnknown": "已将输入内容恢复至输入框。无法确认上次运行的结果。",
     "withdrawRestored": "已撤回并放回输入框。",
     "withdrawRestoredUnknown": "已放回输入框。无法确认之前那次运行的结果。",
     "withdrawStarted": "已经开始处理，无法撤回。",
@@ -261,7 +260,7 @@
       "title": "目标"
     },
     "left_running": {
-      "hint": "每个正在运行的东西一条：是什么、在哪里、何时停止、停止它的那一条命令。没有就写 `无`。重启和清理的方法写在任务文件夹的文件里。",
+      "hint": "每个运行中的进程占一条：是什么、在哪里、何时停止、停止该进程的命令。没有就写 `无`。重启和清理步骤写在任务文件夹的文件中。",
       "title": "运行中的进程"
     },
     "notes": {
@@ -302,16 +301,14 @@
     "copyProject": "复制 {{id}}",
     "enterHint": "Enter 发送 · Shift+Enter 换行（⌘/Ctrl+Enter 也可发送）",
     "expand": "增加输入框高度",
-    "newAutomation": "新建自动化",
     "noMatches": "没有匹配的项",
     "openProject": "在列表中查看",
     "openTask": "打开",
     "placeholder": "管理任务、委托工作，都在这里",
-    "placeholderAutomation": "关于 {{id}} 的指示或问题（例如：改到 8:30）",
-    "placeholderAutomations": "用文字创建或修改自动化（例如：每天早上 9 点，汇总待验收的任务并报告）",
-    "placeholderContinue": "补充指示后，会接着之前的进度继续",
+    "placeholderAutomation": "输入对 {{id}} 的修改或提问（例如：将执行时间改到 8:30）",
+    "placeholderAutomations": "说明要创建或修改的自动化（例如：创建一个每天早上 9 点汇总待验收任务的自动化）",
+    "placeholderContinue": "补充指示以从上次进度继续",
     "placeholderFolded": "有什么需求都写在这里",
-    "placeholderNewAutomation": "写下何时做什么（例如：每天早上 9 点，汇总待验收的任务并报告）",
     "placeholderProject": "关于此项目的指示或问题",
     "placeholderTask": "关于 {{id}} 的指示或问题",
     "placeholderTasks": "关于 {{id}} 等任务的指示或问题",
@@ -397,7 +394,7 @@
       "children": "此次运行的委托数已达上限。请查看工作情况，必要时另行发送指示",
       "depth": "委托的层级已达上限。请查看结果，必要时发送新的指示",
       "failed": "智能体的运行因错误停止，或没有报告就结束了。请选择继续或停止",
-      "limit_other": "自动往来已达上限并停止（{{count}} 条等待中）",
+      "limit_other": "自动执行已达上限并停止（{{count}} 条等待中）",
       "noProfile": "此智能体没有启动配置。请检查设置后发送指示",
       "notResumable": "无法继续此智能体之前的对话。请发送指示以开始新对话",
       "refused": "后续的委托被拒绝。请确认原因后发送新的指示",
@@ -472,13 +469,13 @@
   "inbox": {
     "railLabel": "项目与设置",
     "railPin": {
-      "pin": "固定在列表旁",
+      "pin": "固定侧边栏",
       "unpin": "取消固定"
     },
     "allProjects": "所有项目",
     "notifySection": "通知",
     "notifySettings": "通知详细设置…",
-    "howItWorks": "了解机制",
+    "howItWorks": "角色说明",
     "projectSettings": "项目设置…",
     "allSettings": "全部设置…",
     "view": {
@@ -487,7 +484,6 @@
       "automations": "自动化"
     },
     "backToInbox": "返回待确认",
-    "showList": "显示任务列表（{{counts}}）",
     "otherHeading": "其他任务",
     "searchOpen": "搜索",
     "searchClose": "关闭搜索",
@@ -501,7 +497,7 @@
       "history": "历史",
       "historyUpdated": "历史有新内容",
       "close": "关闭 {{name}}",
-      "waitingQuestion": "待回答",
+      "waitingQuestion": "提问",
       "checklistTab": "检查详情",
       "emptyCheck": "未找到检查项"
     },
@@ -510,21 +506,21 @@
       "context": "上下文"
     },
     "rightPin": {
-      "pin": "保持展开",
+      "pin": "固定面板",
       "unpin": "取消固定"
     },
-    "emptyHint": "从左侧列表打开任务。随时可通过左下角输入框与协调员对话。",
+    "emptyHint": "从列表中选择任务即可打开。随时可通过底部输入框向协调员发送消息。",
     "chatHeightEdge": "调整对话高度",
     "columnEdge": {
       "left": "调整列表宽度",
-      "right": "调整详情宽度"
+      "right": "调整概览宽度"
     },
     "widgets": {
       "card": {
         "checklist": "检查",
         "artifacts": "成果物",
         "automations": "自动化",
-        "stats": "数据",
+        "stats": "统计",
         "context": "上下文"
       },
       "more": "另外 {{n}} 项",
@@ -539,7 +535,7 @@
         "done": "前置"
       }
     },
-    "side": "任务详情",
+    "side": "概览",
     "history": "历史",
     "nothingChosen": "未选择任务",
     "none": "无",

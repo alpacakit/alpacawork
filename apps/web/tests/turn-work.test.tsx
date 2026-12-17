@@ -21,7 +21,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type TurnWorkProps, type WorkOpen } from "@/features/reader/turns/TurnWork";
-import { LiveFlow, LiveOutcome, LiveRest, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
+import { LiveFlow, LiveOutcome, partAim, personKey, useLiveTurn, type LiveDisclosure, type LiveTurn } from "@/features/reader/turns/LiveWork";
 import { AgentNames, FeedWords, Today, useFeedWords } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, useTurnLiveDisclosure } from "@/features/reader/feed-chosen";
 import { applyConnection } from "@/data/connection";
@@ -37,7 +37,7 @@ const job = (id: string, minute: number): TurnJob => {
 };
 const seat = (key: string, role: TurnSeat["role"]): TurnSeat => ({ key, role, task: "T1", title: null, agent: "a", modelId: "m", effort: null, agents: 1, ms: 0, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null });
 const work = (jobs: TurnJob[], version = "1"): Work => ({ version, ms: 0, toResult: true, tokens: null, seats: [seat("o", "owner"), seat("m", "member")], jobs, notes: [], working: [], verdicts: [] });
-const head = (version: string, seats: number): TurnHead => ({ from: at(0), to: null, seats, tokens: null, version, live: false, reasons: [] });
+const head = (version: string, seats: number, number = 1): TurnHead => ({ number, from: at(0), to: null, seats, tokens: null, version, live: false, reasons: [] });
 const task = { id: "T1", title: "t", files: [] }, records: [] = [], none = () => undefined;
 const NO_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const t = ((key: string) => key) as never;
@@ -159,7 +159,7 @@ test("a short request keeps its preview and opens to the assignment details", ()
   }
 });
 
-test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", () => {
+test("the band over the work offers only what changes it: no filter that keeps every row or none, no order for a glance of rows, no marks for one lane", async () => {
   const ui = (value: Work) => page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />);
   // The owner's own two steps: every choice keeps both, two rows are read in either order, and one lane needs no mark.
   const own = (id: string, minute: number) => ({ ...job(id, minute), seat: "o" });
@@ -168,18 +168,20 @@ test("the band over the work offers only what changes it: no filter that keeps e
   expect(alone.container.querySelectorAll("[data-turn-job]")).toHaveLength(2);
   alone.unmount();
   // A reason and a job that only used tokens: "requests and results" would leave no request or result, so it is not offered.
-  const used = { ...own("u", 2), request: null, requests: [] };
+  const used = { ...own("u", 2), at: at(2), request: null, requests: [] };
   const reason = { kind: "placed" as const, id: "p", at: at(1), seat: "o", code: "exception" as const, note: "why", modelId: null, effort: null };
   const quiet = render(ui({ ...work([used]), seats: [seat("o", "owner")], notes: [reason] }));
   expect(quiet.container.querySelector("[data-lane-head]")).toBeNull();
   quiet.unmount();
-  // Two seats, each with their own rows, and more than a glance of them: each seat is a choice, the order turns, and both lanes are marked.
+  // Two seats, each with their own rows, and more than a glance of them: each seat is a choice in the single filter menu, the order turns, and both lanes are marked as non-interactive legend marks.
   const two = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "n" }, job("3", 3), job("4", 4)]), seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")] }));
-  const options = [...two.container.querySelectorAll("option")].map(option => option.getAttribute("value"));
-  expect(options).toEqual(["", "m", "n"]);
   expect(two.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toOld");
   expect(two.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
-  expect(two.container.querySelector("[data-lane-names]")).toBeNull();
+  expect(two.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
+  fireEvent.click(two.container.querySelector("[data-flow-filter]")!);
+  const popup = await two.findByRole("dialog");
+  const options = [...popup.querySelectorAll("[data-flow-filter-option]")].map(option => option.getAttribute("data-flow-filter-option"));
+  expect(options).toEqual(["", "m", "n"]);
 });
 
 test("newest first, a lane working now runs unbroken from its mark over the work down to Now; oldest first or with no marks it starts at Now", async () => {
@@ -212,7 +214,7 @@ test("newest first, a lane working now runs unbroken from its mark over the work
 });
 
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
-  const used = { ...job("u", 2), request: null, requests: [], skills: ["alpacawork"] };
+  const used = { ...job("u", 2), at: at(2), request: null, requests: [], skills: ["alpacawork"] };
   const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   const note = container.querySelector("li[data-turn-note]:has([data-turn-used])")!;
@@ -265,7 +267,7 @@ test("the timeline heading and the seat summary use the mark of the agent that r
   expect(flow.querySelector('[data-lane-mark-of="o"] [data-agent-mark]')?.getAttribute("data-agent-mark")).toBe("codex");
   cleanup();
   read.work.mockImplementation(async () => ({ ...work([job("1", 1)]), seats }));
-  const { container } = render(page(client(), <TurnWork hang turnKey="t" head={head("1", 2)} records={records} open="@all" rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
+  const { container } = render(page(client(), <TurnWork embedded turnKey="t" head={head("1", 2)} records={records} open="@all" rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
   await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
   const mark = (key: string) => container.querySelector(`[data-turn-seat="${key}"] [data-turn-seat-model]`);
   expect(mark("o")?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("codex");
@@ -273,19 +275,25 @@ test("the timeline heading and the seat summary use the mark of the agent that r
   expect(mark("m")?.querySelector("[data-agent-mark]")).toBeNull();
 });
 
-test("a mobile participant can filter the timeline without obscuring the request’s recipient", async () => {
+test("a mobile participant can filter the timeline from the single filter menu without obscuring the request’s recipient", async () => {
   read.narrow = true;
   const value = { ...work([{ ...job("1", 1), placement: "first" }, { ...job("2", 2), placement: "second" }]),
     seats: [seat("o", "owner"), { ...seat("m", "member"), agents: 2 }] };
   const { container, getByRole, findByRole } = render(page(client(), <Flow work={value} records={records} named={null}
     task={task} taskId={task.id} turnKey="t" onFollow={none} />));
-  const trigger = getByRole("button", { name: "turns.flow.participants" });
+  // Only the filter button opens the menu; the lane legend is not a second filter trigger.
+  expect(container.querySelectorAll("[data-lane-head] button")).toHaveLength(1);
+  const trigger = getByRole("button", { name: "turns.filter.label" });
   fireEvent.click(trigger);
   const popup = await findByRole("dialog");
-  expect(popup.querySelectorAll("button[aria-pressed]")).toHaveLength(3);
-  fireEvent.click(popup.querySelectorAll("button[aria-pressed]")[2]!);
+  const options = popup.querySelectorAll("button[data-flow-filter-option]");
+  expect(options).toHaveLength(3);
+  fireEvent.click(options[2]!);
   expect(container.querySelector('[data-turn-job="1"]')).toBeNull();
   expect(container.querySelector('[data-turn-job="2"] [data-turn-to]')).not.toBeNull();
+  // Clearing the active filter brings all rows back.
+  fireEvent.click(getByRole("button", { name: "turns.filter.clear" }));
+  expect(container.querySelector('[data-turn-job="1"]')).not.toBeNull();
 });
 
 test("the diagram shows the same question closure as History and says when the answer has no receiving Run", () => {
@@ -360,11 +368,13 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
     tokens: 7200, seats: [seat("o", "owner"), ...members.map(key => ({ ...seat(key, "member"), ms: 60_000, tokens: 1200 }))] }));
-  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork hang turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
+  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork embedded inTray figures={<span data-embedded-figures>1m · 7k</span>} turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
   const { container, rerender } = render(ui(null));
   // Folded under its result, its head line is what a press opens, and it opens with everyone's work in it.
   await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
+  expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-fold-surface")).toBe(false);
   expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
+  expect(container.querySelector("[data-embedded-figures]")?.textContent).toBe("1m · 7k");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toContain("turns.untilResult");
   // Folded, its head says how the reports were taken, all of them together.
   expect([...container.querySelectorAll("[data-turn-tally] > span > span:last-child")].map(each => each.textContent)).toEqual(["turns.tally.back", "turns.tally.adopted"]);
@@ -373,6 +383,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   expect(set).toHaveBeenCalledWith("t", "@all");
   rerender(ui("@all"));
   expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(false);
+  expect(container.querySelector("[data-embedded-figures]")).toBeNull();
   // Every agent on a line of its own, nothing folded away and nothing in the list to press.
   const seats = [...container.querySelectorAll<HTMLElement>("[data-turn-seats] > [data-turn-seat]")];
   expect(seats.map(each => each.dataset.turnSeat).sort()).toEqual(["o", ...members].sort());
@@ -393,158 +404,132 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   const flow = container.querySelector("[data-turn-flow-all]")!;
   expect(flow.previousElementSibling?.hasAttribute("data-turn-seats")).toBe(true);
   expect(flow.querySelectorAll("[data-turn-job]").length).toBeGreaterThan(0);
-  // Open, its head line closes it, and only that line is lit when pointed at.
-  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
+  // Embedded in a result card, its head line opens and closes it, and lights when pointed at.
+  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--card-hover)");
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenLastCalledWith("t", null);
-  // Where no result has come to hang it under, it is folded the same until a press opens it.
+  // Where no result has come to embed it in, it stands on its own and folds the same until a press opens it.
   const loose = render(page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={null} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
-  // With no record under which its time stands, its folded head line says it; hung under its result it does not.
+  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
+  // With no record under which its time stands, its folded head line says it; embedded in its result it does not.
   expect(loose.container.querySelector("[data-turn-work-head]")?.textContent).toContain("turns.untilResult");
 });
 
 /** A working person as the card shows one, reduced to what the turn gives it: what they were asked, what came of it, and its press. */
 function Person({ run, live }: { run: { id: string; placementId: string }; live: LiveTurn }) {
-  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part);
-  return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={live.people.has(key)} onClick={event => live.toggle(key, event.currentTarget)}>
-    {aim && <span data-turn-aim>{aim}</span>}{part && <LiveOutcome part={part} />}</button></div>;
+  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part), open = live.people.has(key);
+  return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}>
+    {aim && <span data-turn-aim>{aim.words}</span>}{part && <LiveOutcome part={part} open={open} />}</button></div>;
 }
 
-test("in the card, two people on one seat each say what they were asked, and one that reported is done", async () => {
-  const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
-  const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), receivedAt: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
-  const reported = { ...asked("3", 3, ["R3"], true), seat: "neon" };
-  const later = { ...asked("4", 5, ["R4"], false), placement: reported.placement };
-  read.work.mockImplementation(async () => ({
-    ...work([asked("1", 1, ["R1"], false), asked("2", 2, ["R2"], false), reported, later]),
-    seats: [seat("o", "owner"), { ...seat("m", "member"), agent: "codex", modelId: "gpt-6.2-sol" },
-      { ...seat("neon", "member"), agent: "agy", modelId: "gemini-4-neon", effort: "high" }],
-  }));
-  const runs = [run("R1", "P1"), run("R2", "P2")] as never, turn = { turnKey: "t", head: { ...head("1", 2), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none };
-  const below: never[] = [];
-  function Card() {
-    const live = useLiveTurn(turn, null, runs, below, useTurnLiveDisclosure(turn.turnKey));
-    return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
-  }
-  const { container } = render(page(client(), <Card />));
-  await waitFor(() => expect([...container.querySelectorAll("[data-turn-aim]")].map(each => each.textContent)).toEqual(["do 1", "do 2"]));
-  expect([...container.querySelectorAll("li [data-turn-seat]")]).toHaveLength(1);
-  const done = container.querySelector("li [data-turn-seat]")!;
-  expect(done.textContent).toContain("done 3");
-  expect(done.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("agy");
-  expect(done.querySelector("[data-agent-name]")?.textContent).toBe("gemini-4-neon");
-  expect(done.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
-  // One opens by itself, to its own words: what went to and from it is read in the turn's work, never per person.
-  fireEvent.click(container.querySelectorAll<HTMLElement>("[data-working-person] > button")[1]!);
-  expect([...container.querySelectorAll("[data-working-person]")].map(each => each.querySelector("button")!.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
-  expect(container.querySelector("[data-turn-flow], [data-turn-job]")).toBeNull();
-});
-
-test("in the card, a person keeps what was sent back of them on another model, and stays open when done", async () => {
+test("in the card, active people on one seat each say what they were asked, finished members are omitted, and active open state is scoped per turn", async () => {
   const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
-  const first = { ...job("1", 1), seat: "other", placement: "P1", report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "done 1", more: false, failure: null }, verdicts: [back] };
-  const second = (done: boolean) => ({ ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: done ? { run: "R2" as never, at: at(5), receivedAt: at(5), words: "done 2", more: false, failure: null } : null });
-  const value = (done: boolean) => ({ ...work([first, second(done)], done ? "2" : "1"), seats: [seat("o", "owner"), seat("other", "member"), seat("m", "member")] });
-  const none_: never[] = [];
-  function Card({ done }: { done: boolean }) {
-    const runs = useMemo(() => done ? [] : [run("R2", "P1")], [done]);
-    const live = useLiveTurn({ turnKey: "t", head: { ...head(done ? "2" : "1", 3), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none }, null, runs as never, none_, useTurnLiveDisclosure("t"));
-    return <>{(runs as { id: string }[]).map(each => <Person key={each.id} run={each as never} live={live} />)}<LiveRest live={live} /></>;
-  }
-  read.work.mockImplementation(async () => value(false));
-  const queries = client(), { container, rerender } = render(page(queries, <Card done={false} />));
-  await waitFor(() => expect(container.querySelector("[data-turn-outcome]")).not.toBeNull());
-  expect(container.querySelectorAll("[data-turn-seat]")).toHaveLength(1);
-  fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
-  read.work.mockImplementation(async () => value(true));
-  rerender(page(queries, <Card done />));
-  await waitFor(() => expect(container.textContent).toContain("done 2"));
-  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
-  // Open, its words stay above what came of it, as folded.
-  const said = container.querySelector("li [data-working-said]")!, outcome = container.querySelector("li [data-turn-outcome]")!;
-  expect(said.compareDocumentPosition(outcome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(container.querySelector("[data-turn-flow]")).toBeNull();
-});
-
-test("in the card, a person done opens to their whole report only when it is cut, and a Task below that is done leads to it", async () => {
-  const bare = { ...job("1", 1), placement: "P1", request: null }, report = (n: string) => ({ run: `R${n}` as never, at: at(3), receivedAt: at(3), words: `done ${n}`, more: false, failure: null });
-  const child = { ...job("2", 1), seat: "c", asker: "o", report: report("2") }, member = { ...job("3", 1), seat: "m2", placement: "P3", report: report("3") };
-  read.work.mockImplementation(async () => ({ ...work([bare, child, member]), seats: [seat("o", "owner"), seat("m", "member"), seat("m2", "member"), { ...seat("c", "child"), task: "T2" }] }));
-  const runs = [{ id: "R1", placementId: "P1", taskId: "T1", activity: null }] as never, below: never[] = [];
-  const followed: string[] = [];
-  function Card() {
-    const live = useLiveTurn({ turnKey: "t", head: { ...head("1", 4), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: id => followed.push(id) }, null, runs, below, useTurnLiveDisclosure("t"));
-    return <LiveRest live={live} />;
-  }
-  // The member's report is drawn two lines high where one is shown.
-  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return this.textContent === "done 3" ? 40 : 0; });
-  const high = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 20);
-  try {
-    const { container } = render(page(client(), <Card />));
-    await waitFor(() => expect(container.textContent).toContain("done 3"));
-    const said = () => [...container.querySelectorAll<HTMLElement>("[data-working-said]")].find(each => each.textContent === "done 3")!;
-    const row = said().closest<HTMLElement>("[data-turn-seat]")!;
-    expect(row.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(row);
-    // Its report's first sentence hands over to the body: drawn whole where it was while it folds away, then said once.
-    await waitFor(() => expect(said().className).not.toContain("line-clamp-1"));
-    await waitFor(() => expect(container.textContent!.split("done 3")).toHaveLength(2));
-    // The Task's row has nothing to open: it is the way to the Task.
-    const way = container.querySelector<HTMLElement>('[data-open-task="T2"]')!;
-    expect(way.hasAttribute("aria-expanded")).toBe(false);
-    fireEvent.click(way);
-    await waitFor(() => expect(followed).toEqual(["T2"]));
-    expect(container.querySelector("[data-turn-flow]")).toBeNull();
-  } finally { tall.mockRestore(); high.mockRestore(); }
-});
-
-test("in the card, liveWork updates a member's report while detail reads are held and scopes open state per turn", () => {
-  const run = (id: string, placementId: string) => ({ id, placementId, taskId: "T1", activity: null }) as never;
-  const first = { ...job("1", 1), placement: "P1", runs: ["R1"] as never, report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "first reply", more: false, failure: null } };
-  const secondRunning = { ...job("2", 3), placement: "P1", runs: ["R2"] as never, report: null };
-  const secondDone = { ...secondRunning, report: { run: "R2" as never, at: at(4), receivedAt: at(4), words: "second reply", more: false, failure: null } };
-  const otherTurnJob = { ...job("3", 5), placement: "P1", runs: ["R3"] as never, report: null };
-  // Never resolves: simulates a turn detail fetch held across follow-up start and finish.
+  const asked = (id: string, minute: number, runs: string[], report: boolean): TurnJob => ({ ...job(id, minute), placement: `P${runs[0]!.slice(1)}`, runs: runs as never, report: report ? { run: runs[0] as never, at: at(minute + 1), receivedAt: at(minute + 1), words: `done ${id}`, more: false, failure: null } : null });
+  const prior = { ...job("0", 0), seat: "other", placement: "P1", report: { run: "R0" as never, at: at(1), receivedAt: at(1), words: "done 0", more: false, failure: null }, verdicts: [back] };
+  const reported = { ...asked("3", 3, ["R3"], true), seat: "neon" };
+  const otherTurnJob = { ...job("9", 9), placement: "P1", runs: ["R9"] as never, report: null };
+  const activeWork: Work = {
+    ...work([prior, asked("1", 1, ["R1"], false), asked("2", 2, ["R2"], false), reported], "v1"),
+    seats: [seat("o", "owner"), seat("other", "member"), { ...seat("m", "member"), agent: "codex", modelId: "gpt-6.2-sol" },
+      { ...seat("neon", "member"), agent: "agy", modelId: "gemini-4-neon", effort: "high" }],
+  };
+  // Never resolves: verifies liveWork populates active parts without waiting on detail reads.
   read.work.mockImplementation(() => new Promise(() => {}));
-  const none_: never[] = [];
   function Card({ turnKey, liveWork, runs }: { turnKey: string; liveWork: Work; runs: readonly { id: string; placementId: string }[] }) {
-    const live = useLiveTurn({ turnKey, head: { ...head(liveWork.version, 2), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none }, liveWork, runs as never, none_, useTurnLiveDisclosure(turnKey));
-    return <>{runs.map(each => <Person key={each.id} run={each} live={live} />)}<LiveRest live={live} /></>;
+    const live = useLiveTurn({ turnKey, head: { ...head(liveWork.version, 3), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none }, liveWork, runs as never, useTurnLiveDisclosure(turnKey));
+    return <>{runs.map(each => <Person key={each.id} run={each} live={live} />)}<span data-live-now-size>{live.now.size}</span></>;
   }
   const queries = client();
-  const { container, rerender } = render(page(queries, <Card turnKey="t1" liveWork={work([first, secondRunning], "v2")} runs={[run("R2", "P1")]} />));
-  fireEvent.click(container.querySelector<HTMLElement>("[data-turn-seat]")!);
-  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
-  // Follow-up ends while detail fetch is still pending: new report renders at once and stays expanded.
-  rerender(page(queries, <Card turnKey="t1" liveWork={work([first, secondDone], "v3")} runs={[]} />));
-  expect(container.textContent).toContain("second reply");
-  expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("true");
+  const { container, rerender } = render(page(queries, <Card turnKey="t1" liveWork={activeWork} runs={[run("R1", "P1"), run("R2", "P2")]} />));
+  // Only active runs appear in live.now; finished member P3 is excluded.
+  expect(container.querySelector("[data-live-now-size]")?.textContent).toBe("2");
+  expect([...container.querySelectorAll("[data-turn-aim]")].map(each => each.textContent)).toEqual(["do 1", "do 2"]);
+  // Sent-back history across models stays hidden until the active person's row is opened.
+  expect(container.querySelector("[data-turn-outcome]")).toBeNull();
+  fireEvent.click(container.querySelectorAll<HTMLElement>("[data-working-person] > button")[0]!);
+  expect([...container.querySelectorAll("[data-working-person]")].map(each => each.querySelector("button")!.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+  expect(container.querySelector("[data-turn-outcome]")).not.toBeNull();
   // Opening a person in turn t1 does not carry over to the same person in turn t2.
-  rerender(page(queries, <Card turnKey="t2" liveWork={work([otherTurnJob], "v4")} runs={[run("R3", "P1")]} />));
+  rerender(page(queries, <Card turnKey="t2" liveWork={work([otherTurnJob], "v2")} runs={[run("R9", "P1")]} />));
   expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("disclosure ownership preserves open member reports and flow details across last-Run handoff while honoring explicit fold and turn isolation", async () => {
-  const memberJob: TurnJob = {
-    ...job("j-rep", 1),
-    placement: "P1",
-    runs: ["R1"] as never,
-    report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "Detailed member finding ".repeat(6).trim(), more: true, failure: null },
-  };
-  const settledWork = work([memberJob], "v2");
-  const liveHead: TurnHead = { ...head("v2", 2), live: true };
-  const finishedHead: TurnHead = { ...head("v2", 2), live: false };
-  read.work.mockImplementation(() => new Promise(() => {}));
-
-  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.hasAttribute("data-working-said") ? 48 : 0;
+test("LiveFlow shows report count and error mark scoped to this turn, hides badge at zero, surfaces read failures, and links child tasks", async () => {
+  const reported = (id: string, minute: number, seatKey: string, failure: NonNullable<TurnJob["report"]>["failure"] = null): TurnJob => ({
+    ...job(id, minute),
+    seat: seatKey,
+    report: { run: `R${id}` as never, at: at(minute + 1), receivedAt: at(minute + 1), words: `done ${id}`, more: false, failure },
   });
-  const high = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 20);
+  const childSeat = { ...seat("c", "child"), task: "T2" };
+  const followed: string[] = [];
+  function FlowCard({ liveWork, open = null }: { liveWork: Work | null; open?: WorkOpen }) {
+    const [curOpen, setCurOpen] = useState<WorkOpen>(open);
+    const [rowStates, setRowStates] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+    const onRowOpenChange = useCallback((_turn: string, key: string, next: boolean) => {
+      setRowStates(prev => { const copy = new Map(prev); copy.set(key, next); return copy; });
+    }, []);
+    const live = useLiveTurn(
+      { turnKey: "t1", head: { ...head(liveWork?.version ?? "1", 3), live: true }, records, open: curOpen, rowStates, onRowOpenChange, named: null, setOpen: (_k, next) => setCurOpen(next), task, onFollow: id => followed.push(id) },
+      liveWork, [], useTurnLiveDisclosure("t1"),
+    );
+    return <LiveFlow live={live} ask={null} inTurn />;
+  }
+  const queries = client();
+
+  // Zero reports (request only): exchange row is shown without a report-count badge.
+  const zeroWork: Work = { ...work([job("1", 1)], "v0"), seats: [seat("o", "owner"), seat("m", "member")] };
+  const { container, rerender } = render(page(queries, <FlowCard liveWork={zeroWork} />));
+  expect(container.querySelector("[data-turn-everyone]")).not.toBeNull();
+  expect(container.querySelector("[data-live-flow-reports]")).toBeNull();
+
+  // Two normal reports (one member, one child): badge displays count without failed flag, and opening reveals clickable child task link.
+  const twoWork: Work = { ...work([reported("1", 1, "m"), reported("2", 2, "c")], "v1"), seats: [seat("o", "owner"), seat("m", "member"), childSeat] };
+  rerender(page(queries, <FlowCard liveWork={twoWork} />));
+  const badge = container.querySelector("[data-live-flow-reports]")!;
+  expect(badge.textContent).toBe("turns.live.reports");
+  expect(badge.hasAttribute("data-live-flow-failed")).toBe(false);
+  fireEvent.click(container.querySelector("[data-turn-everyone]")!);
+  fireEvent.click(container.querySelector<HTMLButtonElement>('[data-turn-piece="2"] [data-turn-open="report"]')!);
+  const childLink = container.querySelector<HTMLButtonElement>('[data-open-task="T2"]')!;
+  fireEvent.click(childLink);
+  expect(followed).toEqual(["T2"]);
+
+  // Failed report: badge switches to error state with accessible failed-count text.
+  const failWork: Work = { ...work([reported("1", 1, "m", { reason: "exit" })], "v2"), seats: [seat("o", "owner"), seat("m", "member")] };
+  rerender(page(queries, <FlowCard liveWork={failWork} />));
+  const failBadge = container.querySelector("[data-live-flow-reports]")!;
+  expect(failBadge.hasAttribute("data-live-flow-failed")).toBe(true);
+  expect(failBadge.textContent).toContain("turns.live.reportsFailed");
+
+  // Unloaded work with read failure: LiveFlow renders ReadFailure.
+  cleanup();
+  read.work.mockRejectedValue(new Error("offline"));
+  const errView = render(page(client(), <FlowCard liveWork={null} />));
+  await waitFor(() => expect(errView.container.textContent).toContain("turns.workUnread"));
+});
+
+test("disclosure ownership preserves open LiveFlow reports and inner scroll across last-Run handoff while honoring explicit fold, turn isolation, and not auto-opening from active people", async () => {
+  const innerScroll = new WeakMap<Element, number>();
+  const sTopGet = vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return innerScroll.get(this) ?? 0; });
+  const sTopSet = vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { innerScroll.set(this, value); });
+  const cHeight = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 600 : 800; });
+  const sHeight = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 3000 : 2400; });
   try {
-    function Harness({ active, turnKey }: { active: boolean; turnKey: string }) {
+    const memberJob: TurnJob = {
+      ...job("j-rep", 1),
+      placement: "P1",
+      runs: ["R1"] as never,
+      report: { run: "R1" as never, at: at(2), receivedAt: at(2), words: "Detailed member finding ".repeat(6).trim(), more: true, failure: null },
+    };
+    const settledWork = work([memberJob], "v2");
+    const liveHead: TurnHead = { ...head("v2", 2), live: true };
+    const finishedHead: TurnHead = { ...head("v2", 2), live: false };
+    read.work.mockImplementation(() => new Promise(() => {}));
+
+    function Harness({ active, turnKey, expandPersonOnly = false }: { active: boolean; turnKey: string; expandPersonOnly?: boolean }) {
       const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(() => new Map());
       const workKey = (tKey: string) => `turn:${tKey}\n${EVERYONE}`;
       const rowKey = (tKey: string, rKey: string) => `turn-row:${tKey}\n${rKey}`;
@@ -582,56 +567,45 @@ test("disclosure ownership preserves open member reports and flow details across
           if (copy.get(full)) copy.delete(full); else copy.set(full, true);
           return copy;
         }),
-        rowStates,
-        toggleReport: (rKey, person, currentlyOpen) => setChosen(now => {
-          const copy = new Map(now);
-          if (currentlyOpen) { copy.set(rowKey(turnKey, rKey), false); copy.delete(personKeyOf(turnKey, person)); }
-          else { copy.set(rowKey(turnKey, rKey), true); copy.set(personKeyOf(turnKey, person), true); if (copy.get(workKey(turnKey)) === false) copy.delete(workKey(turnKey)); }
-          return copy;
-        }),
-        moreDone: false,
-        toggleMoreDone: () => {},
       };
       const live = useLiveTurn(
-        active ? { turnKey, head: liveHead, records, open: explicit === true ? EVERYONE : null, rowStates, openPeople, onRowOpenChange, named: null, setOpen, task, onFollow: none } : null,
-        active ? settledWork : null, [], [], disclosure,
+        active ? { turnKey, head: liveHead, records, open: explicit === true ? EVERYONE : null, rowStates, onRowOpenChange, named: null, setOpen, task, onFollow: none } : null,
+        active ? settledWork : null, expandPersonOnly ? [{ id: "R1", placementId: "P1", taskId: "T1", activity: null } as never] : [], disclosure,
       );
-      if (active) return <><LiveRest live={live} /><LiveFlow live={live} ask={null} inTurn /></>;
-      return <LastLiveTurn.Provider value={{ key: "t1", head: liveHead, work: settledWork }}><TurnWork turnKey={turnKey} head={finishedHead} records={records}
-        open={explicit === true ? EVERYONE : null} explicitClosed={explicit === false}
-        rowStates={rowStates} openPeople={openPeople} onRowOpenChange={onRowOpenChange}
-        named={null} setOpen={setOpen} task={task} onFollow={none} /></LastLiveTurn.Provider>;
+      return <LastLiveTurn.Provider value={{ key: "t1", head: liveHead, work: settledWork }}><div data-reader-content><ul data-report-feed>
+        {active
+          ? <li data-working-row="">{expandPersonOnly && <Person run={{ id: "R1", placementId: "P1" }} live={live} />}<LiveFlow live={live} ask={null} inTurn /></li>
+          : <li data-work-row={turnKey}><TurnWork turnKey={turnKey} head={finishedHead} records={records}
+              open={explicit === true ? EVERYONE : null} explicitClosed={explicit === false}
+              rowStates={rowStates} onRowOpenChange={onRowOpenChange}
+              named={null} setOpen={setOpen} task={task} onFollow={none} /></li>}
+      </ul></div></LastLiveTurn.Provider>;
     }
 
+    // Open LiveFlow and its report row, scroll inside it, then hand off to settled TurnWork.
     const queries = client();
-    const { container, rerender } = render(page(queries, <Harness active turnKey="t1" />));
-    const doneBtn = container.querySelector<HTMLButtonElement>("[data-turn-seat]")!;
-    expect(doneBtn.getAttribute("aria-expanded")).toBe("false");
-    // Open member report in the working card: LiveFlow itself stays folded while still working.
-    fireEvent.click(doneBtn);
-    expect(doneBtn.getAttribute("aria-expanded")).toBe("true");
-    expect(container.querySelector("[data-turn-everyone]")!.getAttribute("aria-expanded")).toBe("false");
+    const { container, rerender, unmount } = render(page(queries, <Harness active turnKey="t1" />));
+    fireEvent.click(container.querySelector("[data-turn-everyone]")!);
+    fireEvent.click(container.querySelector<HTMLButtonElement>('[data-turn-open="report"]')!);
+    const flowAnchor = container.querySelector<HTMLElement>("[data-live-flow] [data-reading-anchor]");
+    expect(flowAnchor?.dataset.readingAnchor).toBe("turn-row:t1:report:j-rep");
+    const flowBox = container.querySelector<HTMLElement>("[data-live-flow] [data-turn-whole]")!;
+    flowBox.scrollTop = 980;
+    flowBox.dispatchEvent(new Event("scroll", { bubbles: true }));
 
-    // Last Run finishes -> WorkingCard swaps to TurnWork: both TurnWork and the corresponding report remain open,
-    // and the report body words render immediately on frame 0 even while runResult is still pending (zero missing frames).
     rerender(page(queries, <Harness active={false} turnKey="t1" />));
     const workHead = container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!;
     const reportToggle = container.querySelector<HTMLButtonElement>('[data-turn-open="report"]')!;
     expect(workHead.getAttribute("aria-expanded")).toBe("true");
     expect(reportToggle.getAttribute("aria-expanded")).toBe("true");
     expect(container.querySelector("[data-turn-whole]")?.textContent).toContain("Detailed member finding");
-    expect(container.querySelector("[data-turn-whole] .flow-detail-fields")).toBeNull();
-    expect(container.querySelector("[data-turn-detail] .flow-detail-fields")).not.toBeNull();
-    expect(container.querySelector("[data-turn-whole] [data-reading-anchor]")?.getAttribute("data-reading-anchor")).toBe("turn-row:t1:report:j-rep");
+    expect(container.querySelector<HTMLElement>("[data-work-row] [data-turn-whole]")!.scrollTop).toBe(980);
 
-    // Closing the report row inside TurnWork keeps TurnWork itself open.
+    // Closing the report row inside TurnWork keeps TurnWork itself open; explicitly folding TurnWork wins.
     fireEvent.click(reportToggle);
     expect(reportToggle.getAttribute("aria-expanded")).toBe("false");
     expect(workHead.getAttribute("aria-expanded")).toBe("true");
-
-    // Reopen the report row, then explicitly fold TurnWork: explicit fold wins and stays folded.
     fireEvent.click(reportToggle);
-    expect(reportToggle.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(workHead);
     expect(workHead.getAttribute("aria-expanded")).toBe("false");
 
@@ -639,76 +613,15 @@ test("disclosure ownership preserves open member reports and flow details across
     queries.setQueryData(["turn", "root", "T1", "t2"], { work: settledWork });
     rerender(page(queries, <Harness active={false} turnKey="t2" />));
     expect(container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!.getAttribute("aria-expanded")).toBe("false");
-  } finally {
-    tall.mockRestore();
-    high.mockRestore();
-  }
-});
+    unmount();
 
-test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off inner scroll from whichever surface the user read", async () => {
-  const innerScroll = new WeakMap<Element, number>();
-  const sTopGet = vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return innerScroll.get(this) ?? 0; });
-  const sTopSet = vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { innerScroll.set(this, value); });
-  const cHeight = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 600 : 800; });
-  const sHeight = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-turn-whole") ? 3000 : 2400; });
-  try {
-    const member = { ...seat("m", "member"), agent: "codex", modelId: "gpt-6.2-sol" };
-    const reportJob: TurnJob = {
-      ...job("j-rep", 1),
-      seat: "m",
-      placement: "PL1",
-      report: { at: at(2), receivedAt: at(2), run: "R-dual" as never, words: "Long dual-open report summary", more: true, failure: null },
-    };
-    const settledWork: Work = { ...work([reportJob], "v-dual"), seats: [seat("o", "owner"), member] };
-    const liveHead = { ...head("v-dual", 2), live: true };
-    const finishedHead = { ...head("v-dual", 2), live: false };
-    read.work.mockImplementation(() => new Promise(() => {}));
-
-    function DualHarness({ active }: { active: boolean }) {
-      const openPeople = useMemo(() => new Set(["@person:PL1"]), []);
-      const rowStates = useMemo(() => new Map([["report:j-rep", true]]), []);
-      const disclosure: LiveDisclosure = useMemo(() => ({
-        people: openPeople,
-        togglePerson: () => {},
-        rowStates,
-        toggleReport: () => {},
-        moreDone: false,
-        toggleMoreDone: () => {},
-      }), [openPeople, rowStates]);
-      const live = useLiveTurn(
-        active ? { turnKey: "t1", head: liveHead, records, open: EVERYONE, rowStates, openPeople, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none } : null,
-        active ? settledWork : null, [], [], disclosure,
-      );
-      return <LastLiveTurn.Provider value={{ key: "t1", head: liveHead, work: settledWork }}><div data-reader-content><ul data-report-feed>
-        {active
-          ? <li data-working-row=""><LiveRest live={live} /><LiveFlow live={live} ask={null} inTurn /></li>
-          : <li data-work-row="t1"><TurnWork turnKey="t1" head={finishedHead} records={records} open={EVERYONE} rowStates={rowStates} openPeople={openPeople} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} /></li>}
-      </ul></div></LastLiveTurn.Provider>;
-    }
-
-    // Case A: Both DoneRow (upper) and LiveFlow (lower) are open; user reads/scrolls upper DoneRow to 1243px.
-    const qA = client();
-    const viewA = render(page(qA, <DualHarness active />));
-    const doneAnchor = viewA.container.querySelector<HTMLElement>("[data-live-person] [data-reading-anchor]");
-    const flowAnchor = viewA.container.querySelector<HTMLElement>("[data-live-flow] [data-reading-anchor]");
-    expect(doneAnchor?.dataset.readingAnchor).toBe("turn-row:t1:report:j-rep");
-    expect(flowAnchor?.dataset.readingAnchor).toBe("turn-row:t1:report:j-rep");
-    const doneBox = viewA.container.querySelector<HTMLElement>("[data-live-person] [data-turn-whole]")!;
-    doneBox.scrollTop = 1243;
-    doneBox.dispatchEvent(new Event("scroll", { bubbles: true }));
-    viewA.rerender(page(qA, <DualHarness active={false} />));
-    expect(viewA.container.querySelector<HTMLElement>("[data-work-row] [data-turn-whole]")!.scrollTop).toBe(1243);
-    viewA.unmount();
-
-    // Case B: Both DoneRow and LiveFlow are open; user reads/scrolls lower LiveFlow to 980px.
-    const qB = client();
-    const viewB = render(page(qB, <DualHarness active />));
-    const flowBox = viewB.container.querySelector<HTMLElement>("[data-live-flow] [data-turn-whole]")!;
-    flowBox.scrollTop = 980;
-    flowBox.dispatchEvent(new Event("scroll", { bubbles: true }));
-    viewB.rerender(page(qB, <DualHarness active={false} />));
-    expect(viewB.container.querySelector<HTMLElement>("[data-work-row] [data-turn-whole]")!.scrollTop).toBe(980);
-    viewB.unmount();
+    // Expanding an active person alone does NOT auto-open TurnWork when the turn ends.
+    const q2 = client();
+    const view2 = render(page(q2, <Harness active turnKey="t1" expandPersonOnly />));
+    fireEvent.click(view2.container.querySelector<HTMLElement>("[data-working-person] > button")!);
+    view2.rerender(page(q2, <Harness active={false} turnKey="t1" expandPersonOnly />));
+    expect(view2.container.querySelector<HTMLButtonElement>("[data-turn-work-head]")!.getAttribute("aria-expanded")).toBe("false");
+    view2.unmount();
   } finally {
     sTopGet.mockRestore(); sTopSet.mockRestore(); cHeight.mockRestore(); sHeight.mockRestore();
   }
@@ -718,7 +631,7 @@ test("dual-opened DoneRow and LiveFlow both keep reading anchors and hand off in
 void (() => {
   const _check = () =>
     // @ts-expect-error disclosure is required (no internal fallback disclosure state)
-    useLiveTurn(null, null, [], []);
+    useLiveTurn(null, null, []);
   return _check;
 });
 

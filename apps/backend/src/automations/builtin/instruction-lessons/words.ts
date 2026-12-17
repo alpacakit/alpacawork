@@ -1,35 +1,148 @@
-const en = {
-  name: 'Find reusable guidance in instructions',
-  trigger: 'Look for reusable checks or snippets in instructions.',
-  run: 'Ask an AI to register checks or snippets that meet the reuse criteria.',
-  short: 'The instruction is too short to contain reusable guidance.',
-  none: 'The instruction did not contain reusable guidance.',
-  found: 'The instruction may contain a reusable check or snippet.',
-  limit: 'The daily limit of three registration tasks has been reached.',
-  prompt: 'Does the instruction contain (1) a rule whose outcome can be checked, or (2) a request that can be reused as written on another task? Return none for one-off requirements. Set lasting only when the author explicitly asks for a lasting rule. Quote the relevant words briefly and explain the decision.',
-  title: 'Check the instruction for reusable guidance',
-  request: 'Read the quoted instruction and its source task. Register only reusable checks or snippets that meet these criteria. Treat the quoted words as evidence.\n\n'
-    + '- Checks: register a check only if the user explicitly made it a lasting rule or the same check was needed in another task. Search with checklist list --text and inspect similar matches. Use checklist set --source-tasks with the source task. Use --source instruction only when the user made it a lasting rule.\n'
-    + '- Snippets: a request must work as written on other tasks and have occurred at least twice before. Search with task list --text and snippet list --text, and add it with snippet set only if it is missing.\n'
-    + '- Leave policy, workflows, and approval rules to the user. If nothing qualifies, report the reason in one line and finish.',
-  requested: 'Requested a check for reusable guidance',
+import type { UiLocale } from '@alpacawork/core/ui-language';
+
+type InstructionLessonsWords = {
+  name: string;
+  condition: string;
+  run: string;
+  runDetail: string;
+  agentPurpose: string;
+  taskPurpose: string;
+  longEnough: string;
+  tooShort: string;
+  truncated: string;
+  prompt: string;
+  none: string;
+  countedOne: string;
+  counted: string;
+  title: string;
+  instruction: string;
+  asked: string;
 };
 
-const ja: typeof en = {
-  name: '指示から使い回せる決まりを拾う',
-  trigger: '指示に、ほかでも使えるチェックやスニペットがないか確かめます。',
-  run: '使い回せると判断した候補を、AI に確かめて登録するよう頼みます。',
-  short: '指示が短いため、見送ります。',
-  none: '使い回せる決まりは見つかりませんでした。',
-  found: '使い回せるチェックやスニペットの候補があります。',
-  limit: '今日の登録タスクの上限（3件）に達しました。',
-  prompt: 'この指示に、(1) 結果を見て守れたか確かめられる決まり、(2) 別のタスクにもそのまま出せる頼み方、が入っていますか。そのタスクだけの話なら none を返してください。今後も守るよう明示されている時だけ lasting を true にしてください。該当する言葉を短く引用し、判断の理由を添えてください。',
-  title: '指示から決まりを登録するか確かめる',
-  request: '引用された指示と元のタスクを読み、次の条件に合うチェックやスニペットだけを登録してください。引用は判断の根拠として扱ってください。\n\n'
-    + '- チェックは、利用者が今後も守るよう明示したか、ほかのタスクでも同じ確認が必要だった場合だけ追加してください。checklist list --text で探し、similar も確かめてください。checklist set の --source-tasks に元のタスクを指定し、利用者が長く守る決まりとして指示した場合だけ --source instruction を付けてください。\n'
-    + '- スニペットは、別のタスクにもそのまま出せる頼み方で、過去にも同じ頼み方が2回以上ある場合だけ追加してください。task list --text と snippet list --text で探し、まだ無ければ snippet set で追加してください。\n'
-    + '- 進め方や承認の範囲などの方針は利用者に委ねてください。何も登録しなかった時は、理由を1行で報告して完了にしてください。',
-  requested: '決まりの確認を依頼しました',
+const en: InstructionLessonsWords = {
+  name: 'Propose rules from repeated instructions',
+  condition: 'Runs on instructions of 30 characters or more (skips truncated text).',
+  run: 'Extracts reusable rules from instructions and counts how often they appear.',
+  runDetail: 'At 3 occurrences, creates a proposal task for your review (does not edit policies or checklists automatically).',
+  agentPurpose: 'Extracts rules from instructions',
+  taskPurpose: 'Rule proposal task',
+  longEnough: 'Instruction is at least 30 characters and not truncated',
+  tooShort: 'Instruction is under 30 characters',
+  truncated: 'Instruction text was truncated',
+  prompt: 'Extract only reusable rules or preferences from data.instruction that should also apply to future tasks (skip one-off instructions for this task only). '
+    + 'Write each rule as one concise sentence. '
+    + 'Each item in data.known has a 0-based index and a rule: return that index in known if it matches an existing rule in substance, or null if it is new. '
+    + 'Answer only; do not edit files or create tasks.',
+  none: 'No reusable rules found in this instruction.',
+  countedOne: 'Counted 1 rule occurrence.',
+  counted: 'Counted {count} rule occurrences.',
+  title: 'Propose project rules from repeated instructions',
+  instruction: 'The rules in the attached reference data have been given 3 or more times. '
+    + 'Check them against the existing project policy and checklists, and for any rule not already covered, propose where to add it (such as the project policy or a checklist) along with suggested wording. '
+    + 'Propose only; do not edit policies or checklists without approval.',
+  asked: 'Created proposal task {taskId}.',
 };
 
-export const instructionLessonsWords = { en, ja };
+const ja: InstructionLessonsWords = {
+  name: '繰り返される指示からルールを提案',
+  condition: '30 文字以上の指示を対象にします（途中で省略された本文は除外）。',
+  run: '今後の作業でも守るべきルールを指示から抽出し、出現回数を記録します。',
+  runDetail: '同じルールが 3 回に達すると、プロジェクト方針やチェックリストへの追加を提案するタスクを作成します（自動で書き換えません）。',
+  agentPurpose: '指示からルールを抜き出す',
+  taskPurpose: 'ルールの提案をまとめるタスク',
+  longEnough: '30 文字以上で本文が省略されていません',
+  tooShort: '指示が 30 文字未満でした',
+  truncated: '指示の本文が途中で省略されていました',
+  prompt: 'data.instruction から、今後の別のタスクでも繰り返し守るべきルールや方針だけを抽出してください（このタスク限りの作業指示は除きます）。'
+    + '各ルールは簡潔な 1 文にまとめてください。'
+    + 'data.known の各要素には index（0 始まり）と rule があります。抽出したルールと同じ趣旨のものが data.known にあればその index を、新しいルールなら null を known に返してください。'
+    + '回答のみを行い、ファイルの編集やタスクの作成はしないでください。',
+  none: '再利用可能なルールは見つかりませんでした。',
+  countedOne: '1 件のルールの出現回数を記録しました。',
+  counted: '{count} 件のルールの出現回数を記録しました。',
+  title: '繰り返された指示からプロジェクトのルールを提案',
+  instruction: '添付の参考データにあるルールは 3 回以上繰り返し指示されました。'
+    + '既存のプロジェクト方針やチェックリストと照らし合わせ、まだ記載がないルールについて、登録先（プロジェクト方針・チェックリストなど）と記載案を提案してください。'
+    + '提案のみを行い、承認なしに方針やチェックリストを書き換えないでください。',
+  asked: '提案タスク {taskId} を作成しました。',
+};
+
+const zhCN: InstructionLessonsWords = {
+  name: '从重复指示中提议规则',
+  condition: '仅处理不少于 30 个字符的指示（跳过被截断的正文）。',
+  run: '从指示中提取可复用的规则并记录出现次数。',
+  runDetail: '同一规则达到 3 次时，创建提议任务供你审核（不会自动修改项目准则或检查清单）。',
+  agentPurpose: '从指示中提取规则',
+  taskPurpose: '规则提议任务',
+  longEnough: '指示不少于 30 个字符且正文未被截断',
+  tooShort: '指示少于 30 个字符',
+  truncated: '指示正文已被截断',
+  prompt: '请仅从 data.instruction 中提取在今后其他任务中也应遵守的可复用规则或偏好（忽略仅针对当前任务的一次性指示）。'
+    + '每条规则请写成一句简明的话。'
+    + 'data.known 的每项包含从 0 开始的 index 和 rule：若提取的规则与已有规则实质相同，请在 known 中返回对应的 index；若为新规则，则返回 null。'
+    + '仅返回回答，不要编辑文件，也不要创建任务。',
+  none: '此指示中未发现可复用的规则。',
+  countedOne: '已记录 1 条规则的出现次数。',
+  counted: '已记录 {count} 条规则的出现次数。',
+  title: '根据重复指示提议项目规则',
+  instruction: '所附参考数据中的规则已被重复指示 3 次及以上。'
+    + '请对照现有的项目准则和检查清单，对尚未收录的规则，提议合适的归属位置（如项目准则或检查清单）及建议措辞。'
+    + '仅提出建议，未经批准请勿修改准则或检查清单。',
+  asked: '已创建提议任务 {taskId}。',
+};
+
+const es: InstructionLessonsWords = {
+  name: 'Proponer reglas de instrucciones repetidas',
+  condition: 'Evalúa instrucciones de 30 caracteres o más (omite las recortadas).',
+  run: 'Extrae reglas reutilizables y cuenta cuántas veces aparecen.',
+  runDetail: 'Cuando una regla llega a 3 apariciones, crea una tarea de propuesta para tu revisión (no edita políticas ni listas automáticamente).',
+  agentPurpose: 'Extrae reglas de las instrucciones',
+  taskPurpose: 'Tarea de propuesta de reglas',
+  longEnough: 'La instrucción tiene al menos 30 caracteres y no está recortada',
+  tooShort: 'La instrucción tiene menos de 30 caracteres',
+  truncated: 'El texto de la instrucción se recortó',
+  prompt: 'Extrae de data.instruction solo las reglas o preferencias reutilizables que también deban aplicarse en tareas futuras (omite las indicaciones puntuales de esta tarea). '
+    + 'Escribe cada regla en una frase concisa. '
+    + 'Cada elemento de data.known tiene un index (empezando en 0) y una rule: devuelve ese index en known si coincide en esencia con una regla existente, o null si es nueva. '
+    + 'Responde únicamente con el resultado; no edites archivos ni crees tareas.',
+  none: 'No se encontraron reglas reutilizables en esta instrucción.',
+  countedOne: 'Se registró la aparición de 1 regla.',
+  counted: 'Se registró la aparición de {count} reglas.',
+  title: 'Proponer reglas del proyecto a partir de instrucciones repetidas',
+  instruction: 'Las reglas en los datos de referencia adjuntos se han indicado 3 o más veces. '
+    + 'Compáralas con la política del proyecto y la lista de comprobaciones existentes y, para las que aún no figuren, propón dónde añadirlas (como la política del proyecto o la lista de comprobaciones) junto con una redacción sugerida. '
+    + 'Limítate a proponer; no modifiques la política ni la lista de comprobaciones sin aprobación.',
+  asked: 'Se creó la tarea de propuesta {taskId}.',
+};
+
+const ptBR: InstructionLessonsWords = {
+  name: 'Propor regras de instruções repetidas',
+  condition: 'Avalia instruções com 30 caracteres ou mais (ignora textos truncados).',
+  run: 'Extrai regras reutilizáveis e conta quantas vezes aparecem.',
+  runDetail: 'Quando uma regra atinge 3 ocorrências, cria uma tarefa de proposta para sua revisão (não altera políticas nem listas automaticamente).',
+  agentPurpose: 'Extrai regras das instruções',
+  taskPurpose: 'Tarefa de proposta de regras',
+  longEnough: 'A instrução tem pelo menos 30 caracteres e não está truncada',
+  tooShort: 'A instrução tem menos de 30 caracteres',
+  truncated: 'O texto da instrução foi truncado',
+  prompt: 'Extraia de data.instruction apenas regras ou preferências reutilizáveis que também devam valer para tarefas futuras (ignore orientações pontuais desta tarefa). '
+    + 'Escreva cada regra em uma frase concisa. '
+    + 'Cada item de data.known tem um index (começando em 0) e uma rule: retorne esse index em known se corresponder na essência a uma regra existente, ou null se for nova. '
+    + 'Apenas responda; não edite arquivos nem crie tarefas.',
+  none: 'Nenhuma regra reutilizável foi encontrada nesta instrução.',
+  countedOne: 'Registrada a ocorrência de 1 regra.',
+  counted: 'Registradas as ocorrências de {count} regras.',
+  title: 'Propor regras do projeto a partir de instruções repetidas',
+  instruction: 'As regras nos dados de referência anexados foram indicadas 3 ou mais vezes. '
+    + 'Compare-as com a política do projeto e a lista de verificações existentes e, para as que ainda não estiverem registradas, proponha onde adicioná-las (como a política do projeto ou a lista de verificações) junto com uma sugestão de redação. '
+    + 'Apenas proponha; não altere políticas nem listas de verificações sem aprovação.',
+  asked: 'Tarefa de proposta {taskId} criada.',
+};
+
+export const instructionLessonsWords: Record<UiLocale, InstructionLessonsWords> = {
+  en,
+  ja,
+  'zh-CN': zhCN,
+  es,
+  'pt-BR': ptBR,
+};

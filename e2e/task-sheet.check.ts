@@ -202,7 +202,10 @@ test("dragging the detail sheet keeps the reading place and lets Back restore it
   const scroll = () => content.evaluate(element => Math.round(element.scrollTop));
   const context = reader(page).locator("[data-task-about]");
   await openAbout(reader(page));
+  // Back from Context comes to the summary it was opened from; History is chosen from there.
   await page.goBack();
+  await expect(reader(page).locator("[data-phone-switch]")).toHaveAttribute("aria-current", "page");
+  await reader(page).locator('[data-reader-entry="task"]').click();
   await expect(context).toHaveCount(0);
   await settleMotion(page);
   const historyPlace = await scroll();

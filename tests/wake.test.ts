@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { RETURN_NOTICES } from '@alpacawork/contract';
 import type { ControlTask } from '@alpacawork/raw';
 import type { RunSnapshot, StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
-import { deliverable, seatFactsOf, seatFailed, seatRunBefore, seatSourceOf, wakeBlock, type SeatFacts, type SeatRow } from
+import { deliverable, seatFactsOf, seatFailed, seatRunBefore, seatSourceOf, taskAncestry, wakeBlock, type SeatFacts, type SeatRow } from
   '@alpacawork/backend/test-dist/control/wake.js';
 import { ended as endedRun, record, time } from './runs-fixtures.ts';
 
@@ -207,7 +207,7 @@ const returns = [closed, asked, inFlight, returned('RETc', 7, { deliveries: [del
   returned('RETd', 8, { resolution: { at: at(9), reason: 'question_closed' } }), returned('RET3', 9, { toTaskId: 'T3' })];
 const configured = { profiles: new Set(['fake']), automaticLimit: 20 };
 const source = (parts: Partial<RunSnapshot> = {}, settings = configured, scope = tasks) => seatSourceOf(scope, { records: runs,
-  runError: null, agents: [], placements: [placement('P2', 'T2'), placement('P3', 'T3')], requests, returns, waitCycles: [],
+  runError: null, placements: [placement('P2', 'T2'), placement('P3', 'T3')], requests, returns, waitCycles: [],
   headRunIds: new Map([['P2', 'R2'], ['P3', 'R3']]), resultStates: new Map(), questionClosures: new Map(),
   uncertainInputs: new Map(), inputClosed: new Set(['R3']), ...parts }, settings);
 
@@ -295,4 +295,14 @@ test('a captured automatic index still reads the Task ancestry and current place
   scope.find(task => task.id === 'T2')!.meta.parentId = 'P1';
   held.id = 'new-placement';
   assert.equal(seatFactsOf(captured, 'T2').automaticLimitReached, false, 'a changed placement queries its own captured group');
+});
+
+test('taskAncestry walks existing parents and stops cleanly on missing parents or cycles', () => {
+  const parents = new Map<string, string | null>([['P1', null], ['T1', 'P1'], ['T2', 'T1'], ['Orphan', 'Missing'], ['C1', 'C2'], ['C2', 'C1'], ['Self', 'Self']]);
+  const lookup = (id: string) => parents.get(id);
+  assert.deepEqual(taskAncestry('T2', lookup), ['T2', 'T1', 'P1']);
+  assert.deepEqual(taskAncestry('Missing', lookup), []);
+  assert.deepEqual(taskAncestry('Orphan', lookup), ['Orphan']);
+  assert.deepEqual(taskAncestry('C1', lookup), ['C1', 'C2']);
+  assert.deepEqual(taskAncestry('Self', lookup), ['Self']);
 });

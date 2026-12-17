@@ -1,6 +1,6 @@
 import { matchesSavedText, resolveDeliverableText } from './deliverable-markdown.js';
 import { activeDeliverableLines } from './deliverable-summaries.js';
-import { recordChecklistReview, requestReviewItems } from './checklist-commands.js';
+import { checklistReviewWarnings, recordChecklistReview, requestReviewItems } from './checklist-commands.js';
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
 import { assertRunReservation } from '../release/journal.js';
@@ -11,10 +11,10 @@ import { assertRunReservation } from '../release/journal.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE, type ProblemCode, type ProblemReason } from '@alpacawork/core';
-import { aiStackPrefixSchema, currentReview, reviewTarget, startsEstimateRound } from '@alpacawork/contract';
+import { aiStackPrefixSchema, currentReview, reviewTarget, startsEstimateRound, type ChecklistWarning } from '@alpacawork/contract';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
-import type { RunRecord } from '@alpacawork/contract/run';
+import type { ReadRunRecord, RunRecord } from '@alpacawork/contract/run';
 import { RunStore, admittedDelivery, automaticLimitReached, checkRunLimits, isUnfinished,
   type NewRequest, type RunTransaction, type StoredRequest } from '@alpacawork/runs';
 import { ControlStore } from '@alpacawork/db';
@@ -40,6 +40,11 @@ import { givesLaunchValues, placementReason, type PlacementOptions } from './act
 import { initialPlacementValues } from './placement-launch-values.js';
 import { requestAiPlan } from './request-ai.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
+
+/** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
+export function conversationRequiresReview(head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined): boolean {
+  return head?.state === 'needs_review' || head?.reason === 'conversation_busy';
+}
 
 /**
  * Who sends a Request, and what its admission does besides. A person, the coordinator or a placement's Run sends as
@@ -70,13 +75,14 @@ function sameRequest(saved: StoredRequest, input: RequestInput): boolean {
     (input.expectedHeadRunId === undefined || saved.headRunId === input.expectedHeadRunId) &&
     (input.mode === undefined || saved.mode === input.mode) && matchesSavedText(saved.body, input.body);
 }
-type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true };
-function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync): AdmissionReceipt {
+type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true; warnings?: ChecklistWarning[] };
+function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync,
+  warnings: readonly ChecklistWarning[] = []): AdmissionReceipt {
   const result = requestReceiptSchema.parse({ requestId: saved.id, placementId: saved.placementId, runId: run.id,
     deliveryState: saved.deliveryState, conversationRef: { provider: run.session?.provider ?? null,
       sessionId: run.session?.id ?? null, headRunId: saved.headRunId }, acceptedAt: saved.submittedAt });
   const ignoredDecision = context.purpose === 'instruction' && context.reasons?.decision !== undefined && !sourceDecision(db, saved.id, saved.taskId!);
-  return { ...result, ...(ignoredDecision && { ignoredDecision: true }) };
+  return { ...result, ...(ignoredDecision && { ignoredDecision: true }), ...(warnings.length && { warnings: [...warnings] }) };
 }
 /**
  * The Run of a saved Request, when `input` is a replay of it: the same input, author and launch choices. Anything else
@@ -158,6 +164,7 @@ export class RequestService {
     const writer = new FileWriter(this.root), control = connection ? null : new ControlStore(this.root);
     let store: RunStore | undefined;
     let result: AdmissionReceipt;
+    let reviewWarnings: ChecklistWarning[] = [];
     try {
       const write = <T>(action: (db: DatabaseSync) => T): T => connection ? action(connection) : control!.write(action);
       result = write(db => {
@@ -178,6 +185,7 @@ export class RequestService {
           if (previous) {
             const existingRun = replayedRun(previous, input, context, author, cwd, task?.hash ?? null, db, tx);
             context.onReplay?.(db);
+            reviewWarnings = checklistReviewWarnings(db, input.taskId, requestReviewItems(db, previous.id));
             return { request: previous, run: existingRun };
           }
           assertRunReservation(this.root);
@@ -266,8 +274,8 @@ export class RequestService {
             if (automaticLimitReached(runSnapshot.requests, placement.id, ancestry, limits.automatic_per_placement))
               refuse(PROBLEM_CODE.automaticLimit, 'Automatic requests reached the placement limit', { kind: 'automatic_requests_reached_placement_limit' });
           }
-          if (head?.state === 'needs_review' || head?.reason === 'conversation_busy')
-            refuse(head.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
+          if (conversationRequiresReview(head))
+            refuse(head!.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
           if (mode === 'new' && runs.some(isUnfinished))
             refuse(PROBLEM_CODE.handoffPending, 'Cannot start a new conversation while a Run is unfinished', { kind: 'cannot_start_new_conversation_while_run_unfinished' });
           if (mode === 'continue' && cwdUnavailable)
@@ -320,7 +328,7 @@ export class RequestService {
           if (input.review !== undefined) {
             if (placement.responsible || !callerRun || callerRun.role !== 'owner' || callerRun.task !== task.id)
               throw new Problem(PROBLEM_CODE.forbidden, 'The task owner assigns review items to a member');
-            recordChecklistReview(db, request.id, task.id, input.review);
+            reviewWarnings = recordChecklistReview(db, request.id, task.id, input.review);
           }
           if (context.purpose === 'instruction') {
             const decisionContext = { task, source: request.id, at: request.submittedAt, actor: author, actorRun: callerRun?.id };
@@ -390,7 +398,7 @@ export class RequestService {
           context.onAdmitted?.(db, placement.id, tx, request, run);
           return { request: tx.getRequest(request.id)!, run };
         });
-        return receipt(saved.request, saved.run, context, db);
+        return receipt(saved.request, saved.run, context, db, reviewWarnings);
       });
     } finally { store?.close(); control?.close(); writer.close(); }
     return result;

@@ -107,6 +107,8 @@
   --sent-back: oklch(49.5% 0.155 52);
   --changed: oklch(50% 0.2 290);
   --new: var(--changed);
+  /* Tasks created by an automation: a cool teal distinct from working blue, done green, turn orange and unread violet. */
+  --auto: oklch(44% 0.095 195);
   --option-param: oklch(48% 0.19 265);
   --warn: var(--error);
   /* Who a History row was between (ReportFeed's PartyTag): you and the Coordinator by hues no state colour takes; a member
@@ -117,13 +119,20 @@
      Soft words keep 4.5:1 on both. */
   --you-ground: oklch(95.5% 0.022 225);
   --you-hover: oklch(93% 0.03 225);
-  /* The ground of a question put to you in History, in the turn's own hue, so it pairs with your rows' ground while
-     staying apart from it; a step deeper while it waits on your answer, and a step deeper again pointed at. Soft words
-     keep 4.5:1 on all four. */
-  --question-ground: oklch(97% 0.022 75);
-  --question-hover: oklch(95.8% 0.03 74);
+  /* Waiting ground shared by non-history attention bands and active automation run pills. */
   --question-wait: oklch(94.4% 0.05 68);
-  --question-wait-hover: oklch(93% 0.06 66);
+  /* Cool slate two-tier card frames for History turn outcomes (waiting reviews/questions vs past results/answered
+     questions) plus a recessed footer tray for turn checks and work details. Soft words keep 4.5:1 on every ground. */
+  --history-turn-ground: oklch(98.5% 0.005 260);
+  --history-turn-hover: oklch(96.6% 0.010 260);
+  --history-turn-line: var(--line);
+  --history-turn-wait: oklch(96.6% 0.018 255);
+  --history-turn-wait-hover: oklch(94.6% 0.024 255);
+  --history-turn-wait-line: oklch(70% 0.045 255);
+  --history-tray-ground: oklch(94.6% 0.011 255);
+  --history-tray-line: color-mix(in oklab, var(--ink) 8%, transparent);
+  /* Horizontal inset shared by timeline rows, framed records, and sticky day dividers. */
+  --history-inset: 1rem;
   /* How much ink a History row's words take at rest. */
   --row-words-share: 85%;
   /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a box of work, a quoted
@@ -191,6 +200,8 @@
   /* How strongly a row's badge (below, @theme) lays its ground: dark, where a thin tint all but vanishes, a step more. */
   --badge-strength: 6%;
   --turn-badge-strength: 8%;
+  --auto-badge-strength: 11%;
+  --auto-badge-line-strength: 26%;
   --verdict-wash-strength: 8%;
   --verdict-wash-hover-strength: 12%;
   --verdict-line-strength: 35%;
@@ -215,6 +226,8 @@
   --mention: color-mix(in oklch, var(--changed) 9%, var(--bg));
   --badge-strength: 9%;
   --turn-badge-strength: 14%;
+  --auto-badge-strength: 14%;
+  --auto-badge-line-strength: 30%;
   --verdict-wash-strength: 14%;
   --verdict-wash-hover-strength: 20%;
   --verdict-line-strength: 45%;
@@ -231,6 +244,7 @@
   --sent-back: oklch(78% 0.13 70);
   --changed: oklch(74% 0.12 290);
   --new: var(--changed);
+  --auto: oklch(76% 0.095 192);
   --option-param: oklch(78% 0.12 265);
   --warn: var(--error);
   --party-you: oklch(80% 0.08 195);
@@ -238,10 +252,15 @@
   /* About as light as the work's box and told from it by its hue alone: a lighter ground outweighed every record. */
   --you-ground: oklch(28.5% 0.022 202);
   --you-hover: oklch(31% 0.03 202);
-  --question-ground: oklch(28.3% 0.024 64);
-  --question-hover: oklch(30% 0.03 64);
   --question-wait: oklch(31.5% 0.046 66);
-  --question-wait-hover: oklch(33.3% 0.054 66);
+  --history-turn-ground: oklch(26.2% 0.009 260);
+  --history-turn-hover: oklch(28.5% 0.011 260);
+  --history-turn-line: var(--line);
+  --history-turn-wait: oklch(28.0% 0.018 255);
+  --history-turn-wait-hover: oklch(30.4% 0.022 255);
+  --history-turn-wait-line: oklch(50% 0.042 255);
+  --history-tray-ground: oklch(18.5% 0.008 258);
+  --history-tray-line: color-mix(in oklab, var(--ink) 9%, transparent);
   --row-words-share: 70%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
   --work-box: var(--hover);
@@ -278,9 +297,10 @@
    tone.ts gives its state the same grey. */
 [data-held] {
   --turn: var(--muted);
-  /* A held task's question waits in grey too: its waiting ground falls back to the ground a question already answered has. */
-  --question-wait: var(--question-ground);
-  --question-wait-hover: var(--question-hover);
+  /* A held task's waiting turn card steps back to a past outcome's quiet frame. */
+  --history-turn-wait: var(--history-turn-ground);
+  --history-turn-wait-hover: var(--history-turn-hover);
+  --history-turn-wait-line: var(--history-turn-line);
 }
 
 @theme inline {
@@ -298,10 +318,15 @@
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);
   --color-party-you: var(--party-you);
-  --color-question-ground: var(--question-ground);
-  --color-question-hover: var(--question-hover);
   --color-question-wait: var(--question-wait);
-  --color-question-wait-hover: var(--question-wait-hover);
+  --color-history-turn-ground: var(--history-turn-ground);
+  --color-history-turn-hover: var(--history-turn-hover);
+  --color-history-turn-line: var(--history-turn-line);
+  --color-history-turn-wait: var(--history-turn-wait);
+  --color-history-turn-wait-hover: var(--history-turn-wait-hover);
+  --color-history-turn-wait-line: var(--history-turn-wait-line);
+  --color-history-tray-ground: var(--history-tray-ground);
+  --color-history-tray-line: var(--history-tray-line);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);
@@ -313,6 +338,11 @@
   --color-todo: var(--todo);
   --color-new: var(--new);
   --color-changed: var(--changed);
+  --color-auto: var(--auto);
+  --color-auto-badge: color-mix(in oklab, var(--auto) var(--auto-badge-strength), transparent);
+  --color-auto-badge-line: color-mix(in oklab, var(--auto) var(--auto-badge-line-strength), transparent);
+  --color-trial-badge: color-mix(in oklab, var(--new) var(--auto-badge-strength), transparent);
+  --color-trial-badge-line: color-mix(in oklab, var(--new) var(--auto-badge-line-strength), transparent);
   /* Editable selection references in launch options; system references stay soft. */
   --color-option-param: var(--option-param);
   --color-warn: var(--warn);
@@ -615,6 +645,7 @@ body:not([data-surface="pip"]) {
     --text-base--line-height: var(--text-phone-base--line-height);
     --text-display: 1.625rem;
     --spacing-list-icon: calc(var(--spacing) * 4);
+    --history-inset: 0.75rem;
   }
 }
 /* A finger's round action is 44px wherever the pointer is coarse (inputFinger), the coordinator's own window too. */

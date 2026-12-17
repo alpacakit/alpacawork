@@ -11,6 +11,7 @@ import { errorText } from "@/data/client";
 import { api } from "@/data/resources";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { REF_TOUCH } from "./AutomationMark";
 import type { Automation } from "./shape";
 
 /**
@@ -80,11 +81,11 @@ function Destination({ project, name, host, ready, others, onEnter }: {
     return () => onEnter(false);
   }, [editing, onEnter]);
   return <div data-automation-destination={name} className="text-sm">
-    <p className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 narrow:pe-(--sheet-close-room)">
+    <p className="m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2">
       <span className="font-mono text-xs">{name}</span>
       {ready && host ? <span data-automation-destination-address className="min-w-0 [overflow-wrap:anywhere]">{host}</span>
         : <span data-automation-destination-missing className="text-error">{t("destination.missing")}</span>}
-      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled} className="narrow:min-h-11" onClick={() => setEditing(true)}>
+      {!editing && <Button ref={editButton} variant="ref" data-automation-destination-edit disabled={writeDisabled} className={REF_TOUCH} onClick={() => setEditing(true)}>
         {t(ready ? "destination.reenter" : "destination.enter")}</Button>}
     </p>
     {others.length > 0 && <p className="m-0 text-xs text-muted">{t("destination.usedBy", { list: others.join(t("listJoin")) })}</p>}

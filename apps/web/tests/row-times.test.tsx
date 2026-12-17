@@ -137,10 +137,10 @@ test("a running row says how long agents worked on it and under it, and its pres
     expect(time.classList.contains("text-working")).toBe(true);
     fireEvent.click(time);
     const tip = document.querySelector("[data-time-tip]")!;
-    expect(tip.querySelector("p")?.textContent).toBe("エージェントが動いた時間の合計");
-    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含めて3時間10分");
-    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクだけ1時間40分");
-    expect(time.getAttribute("aria-label")).toBe("エージェントが動いた時間の合計: 配下のタスクも含めて 3時間10分、このタスクだけ 1時間40分");
+    expect(tip.querySelector("p")?.textContent).toBe("エージェント総稼働時間");
+    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下を含む3時間10分");
+    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクのみ1時間40分");
+    expect(time.getAttribute("aria-label")).toBe("エージェント総稼働時間: 配下を含む 3時間10分、このタスクのみ 1時間40分");
     fireEvent.keyDown(tip, { key: "Escape" });
     // The running Run's time follows the clock.
     act(() => { vi.advanceTimersByTime(60 * minute); });
@@ -148,8 +148,8 @@ test("a running row says how long agents worked on it and under it, and its pres
     // Past an hour the minutes take two digits, so the two lines' figures stand under each other.
     act(() => { vi.advanceTimersByTime(53 * minute); });
     fireEvent.click(time);
-    expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含めて5時間03分");
-    expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("このタスクだけ3時間33分");
+    expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下を含む5時間03分");
+    expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("このタスクのみ3時間33分");
   } finally { phone.restore(); await i18n.changeLanguage("en"); }
 });
 

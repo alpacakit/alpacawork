@@ -86,7 +86,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await expect(next).toBeVisible();
       await expect(next).toBeDisabled();
       // Only Codex is enabled in the saved config, so there is no first-AI choice to make room for.
-      await expect(agents.getByText("First AI to use", { exact: true })).toHaveCount(0);
+      await expect(agents.getByText("Default AI", { exact: true })).toHaveCount(0);
     } finally {
       releaseInspection();
     }

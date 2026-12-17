@@ -10,8 +10,8 @@
   "beta": "Beta",
   "coordinatorCard": {
     "ai": {
-      "label": "IA com quem você fala no campo de mensagem: {{ai}}.",
-      "none": "Não há IA para falar no campo de mensagem, então nada pode ser enviado.",
+      "label": "IA coordenadora: {{ai}}.",
+      "none": "Nenhuma IA coordenadora configurada; não é possível enviar.",
       "settings": "Abrir as configurações de IA",
       "setUp": "Configurar IA"
     },
@@ -24,12 +24,11 @@
     "automationResult": {
       "created": "<open>{{id}}</open> criada",
       "edited": "<open>{{id}}</open> atualizada",
-      "notBadge": " (diferente da {{id}} selecionada)",
-      "notNew": " (atualizou uma existente em vez de criar uma nova)"
+      "notBadge": " (diferente da {{id}} selecionada)"
     },
     "clear": "Limpar conversa",
-    "clearAbout": "Apaga as mensagens e a nota. Não dá para desfazer",
-    "clearConfirm": "Clique de novo para limpar",
+    "clearAbout": "Apaga as mensagens e a nota. Não pode ser desfeito",
+    "clearConfirm": "Clique novamente para limpar",
     "clearFailed": "Não foi possível limpar a conversa.",
     "clearingHint": "Limpando a conversa",
     "clearUnknown": "Não foi possível confirmar se a conversa foi limpa.",
@@ -44,7 +43,7 @@
       "waiting": "Aparece depois da próxima resposta"
     },
     "conversationChanged": "A conversa mudou",
-    "coordinatorAiChanged": "Não foi enviado: a IA com quem você fala no campo de mensagem mudou. Confira as skills e envie de novo.",
+    "coordinatorAiChanged": "Não enviado: a IA coordenadora mudou. Confira as skills e envie novamente.",
     "copyAnswer": "Copiar resposta",
     "deliveryRefused": "O agente não pôde receber a mensagem. Ela continua na fila.",
     "done": "Concluir",
@@ -53,9 +52,9 @@
     "earlierCount_many": "{{count}} mensagens anteriores",
     "earlierCount_other": "{{count}} mensagens anteriores",
     "earlierFailed": "Não foi possível carregar.",
-    "earlierLimit": "Não dá para carregar mais (máx. {{limit}})",
+    "earlierLimit": "Não é possível carregar mais (máx. {{limit}})",
     "earlierLimitHelp": "Sobre o limite de mensagens",
-    "earlierLimitNote": "Só as {{limit}} mensagens mais recentes do coordenador são mantidas. As anteriores não podem ser vistas.",
+    "earlierLimitNote": "Apenas as {{limit}} mensagens mais recentes do coordenador são mantidas. As anteriores não podem ser exibidas.",
     "earlierMore": "Carregar anteriores",
     "earlierReading": "Carregando…",
     "error": {
@@ -92,7 +91,7 @@
       "openTask": "Abrir tarefa",
       "openTaskNamed": "Abrir tarefa {{task}}",
       "refused": "{{task}} não aceitou a instrução",
-      "resend": "envie de novo"
+      "resend": "envie novamente"
     },
     "height": "Altura do cartão",
     "heightHint": "Arraste para cima ou para baixo para redimensionar (deslize rápido para cima para tela cheia, para baixo para fechar)",
@@ -113,20 +112,20 @@
     "newAnswer": "Nova resposta",
     "notCarriedOut": "Não executada",
     "notReached": "a verificação não conseguiu acessar o servidor",
-    "open": "Falar com o coordenador",
+    "open": "Abrir coordenador",
     "openExchange": "Expandir a troca ({{time}})",
     "popOut": "Abrir em outra janela",
     "popOutFailed": "Não foi possível abrir outra janela",
-    "popOutHint": "Abrir em outra janela (fica por cima dos outros apps)",
+    "popOutHint": "Abrir em outra janela (permanece acima dos outros apps)",
     "posting": "Enviando…",
     "queuedLocally": "Na fila",
     "readerConfirmed": "Enviado para “{{tasks}}”.",
     "readerTargetSeparator": ", ",
     "readerUnconfirmed": "Não foi possível confirmar se a mensagem para “{{tasks}}” chegou. Verifique.",
-    "reattachFiles_one": "Anexe de novo {{count}} arquivo.",
-    "reattachFiles_many": "Anexe de novo {{count}} arquivos.",
-    "reattachFiles_other": "Anexe de novo {{count}} arquivos.",
-    "reattachNamedFiles": "Anexe de novo {{names}}.",
+    "reattachFiles_one": "Anexe novamente {{count}} arquivo.",
+    "reattachFiles_many": "Anexe novamente {{count}} arquivos.",
+    "reattachFiles_other": "Anexe novamente {{count}} arquivos.",
+    "reattachNamedFiles": "Anexe novamente {{names}}.",
     "refused": "Não enviada ({{reason}})",
     "refusedKept": "Não enviada ({{reason}}). Continua no chat.",
     "refusedRestored": "Não enviada ({{reason}}). Voltou para o campo de mensagem.",
@@ -140,7 +139,7 @@
     "reset": {
       "about": "As mensagens continuam; a IA recomeça da nota",
       "action": "Reiniciar",
-      "busy": "Dá para reiniciar depois da resposta",
+      "busy": "É possível reiniciar após a resposta",
       "done": "O coordenador foi reiniciado",
       "failed": "Não foi possível reiniciar o coordenador.",
       "memo": "Ver a nota repassada",
@@ -204,7 +203,7 @@
     "takeBack": "Voltar ao campo",
     "takeBackHint": "Esvazie o campo de mensagem para trazê-la de volta",
     "takeBackParked": "Voltar ao campo · {{task}}",
-    "thinking": "Trabalhando nisso…",
+    "thinking": "Processando…",
     "title": "Coordenador",
     "toLatest": "Ir para o mais recente",
     "unconfirmed": "Não foi possível confirmar se chegou.",
@@ -291,7 +290,7 @@
       "title": "Política"
     },
     "project_policy": {
-      "hint": "O que você escreve aqui entra, do jeito que está, nas instruções de todo trabalho deste projeto. Por exemplo: como você gosta que o trabalho seja feito (o que pode ficar com os agentes e o que perguntar a você) e o que não pode ser feito.",
+      "hint": "O que você escreve aqui entra, tal como está, nas instruções de todo trabalho deste projeto. Por exemplo: como prefere que o trabalho seja feito (o que pode ficar com os agentes e o que perguntar a você) e o que não pode ser feito.",
       "title": "Política do projeto"
     },
     "project_summary": {
@@ -326,22 +325,20 @@
     "copyProject": "Copiar {{id}}",
     "enterHint": "Enter para enviar · Shift+Enter para nova linha (⌘/Ctrl+Enter também envia)",
     "expand": "Aumentar o campo",
-    "newAutomation": "Nova automação",
     "noMatches": "Nenhum item encontrado",
     "openProject": "Ver na lista",
     "openTask": "Abrir",
     "placeholder": "Gerencie tarefas e solicite trabalho, tudo por aqui",
-    "placeholderAutomation": "Instruções ou perguntas sobre {{id}} (ex.: passe para 8:30)",
-    "placeholderAutomations": "Crie ou edite automações com palavras (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
+    "placeholderAutomation": "Instruções ou perguntas para {{id}} (ex.: altere o horário para 8:30)",
+    "placeholderAutomations": "Descreva uma automação para criar ou editar (ex.: crie uma automação para relatar tarefas aguardando revisão toda manhã às 9h)",
     "placeholderContinue": "Envie mais para continuar de onde parou",
     "placeholderFolded": "Peça o que precisar aqui",
-    "placeholderNewAutomation": "Descreva o que executar e quando (ex.: toda manhã às 9, relate as tarefas aguardando revisão)",
     "placeholderProject": "Instruções ou perguntas sobre este projeto",
     "placeholderTask": "Instruções ou perguntas sobre {{id}}",
     "placeholderTasks": "Instruções ou perguntas sobre {{id}} e outras",
     "project": "Projeto",
     "projects": "Projetos",
-    "questionsChanged": "As perguntas mudaram. Escolha suas respostas de novo.",
+    "questionsChanged": "As perguntas mudaram. Escolha suas respostas novamente.",
     "recording": "Gravando",
     "remove": "Remover",
     "shrink": "Diminuir o campo",
@@ -355,7 +352,7 @@
       "unreadable": "Não é possível ler um dos locais de skills"
     },
     "skills": "Usar uma skill",
-    "skillsChanged": "Escolha de novo entre as skills que este agente pode usar",
+    "skillsChanged": "Escolha novamente entre as skills que este agente pode usar",
     "skillsUnavailable": "Não foi possível verificar as skills disponíveis",
     "skipAnswer": "Deixar esta pergunta sem resposta",
     "snippetCategories": "Categorias",
@@ -421,9 +418,9 @@
       "children": "A execução atingiu o limite de solicitações. Revise o trabalho e envie outra instrução se precisar",
       "depth": "Limite de profundidade de solicitações atingido. Revise o resultado e envie uma nova instrução se precisar",
       "failed": "A execução do agente parou com um erro ou terminou sem relatório. Escolha entre continuar ou parar",
-      "limit_one": "As trocas automáticas pararam no limite ({{count}} aguardando)",
+      "limit_one": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "limit_many": "As trocas automáticas pararam no limite ({{count}} aguardando)",
-      "limit_other": "As trocas automáticas pararam no limite ({{count}} aguardando)",
+      "limit_other": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "noProfile": "Não há perfil de inicialização para este agente. Verifique as configurações e envie uma instrução",
       "notResumable": "Não é possível continuar a conversa anterior do agente. Envie uma instrução para começar uma nova conversa",
       "refused": "A solicitação de continuação foi recusada. Verifique o motivo e envie uma nova instrução",
@@ -498,13 +495,13 @@
   "inbox": {
     "railLabel": "Projetos e configurações",
     "railPin": {
-      "pin": "Manter ao lado da lista",
+      "pin": "Fixar barra lateral",
       "unpin": "Desafixar"
     },
     "allProjects": "Todos os projetos",
     "notifySection": "Notificações",
     "notifySettings": "Configurações de notificação…",
-    "howItWorks": "Como funciona",
+    "howItWorks": "Papéis",
     "projectSettings": "Configurações do projeto…",
     "allSettings": "Todas as configurações…",
     "view": {
@@ -513,7 +510,6 @@
       "automations": "Automações"
     },
     "backToInbox": "Voltar à entrada",
-    "showList": "Mostrar a lista de tarefas ({{counts}})",
     "otherHeading": "Outras tarefas",
     "searchOpen": "Pesquisar",
     "searchClose": "Fechar pesquisa",
@@ -536,21 +532,21 @@
       "context": "Contexto"
     },
     "rightPin": {
-      "pin": "Manter aberto",
+      "pin": "Fixar painel",
       "unpin": "Desafixar"
     },
-    "emptyHint": "Abra uma tarefa na lista à esquerda. Use o campo no canto inferior esquerdo para falar com o coordenador.",
+    "emptyHint": "Selecione uma tarefa na lista para abri-la. Use o campo abaixo para enviar mensagens ao coordenador a qualquer momento.",
     "chatHeightEdge": "Alterar a altura da conversa",
     "columnEdge": {
       "left": "Alterar a largura da lista",
-      "right": "Alterar a largura dos detalhes"
+      "right": "Alterar a largura do resumo"
     },
     "widgets": {
       "card": {
         "checklist": "Verificações",
         "artifacts": "Entregas",
         "automations": "Automações",
-        "stats": "Números",
+        "stats": "Estatísticas",
         "context": "Contexto"
       },
       "more": "mais {{n}}",
@@ -565,7 +561,7 @@
         "done": "Anterior"
       }
     },
-    "side": "Detalhes da tarefa",
+    "side": "Resumo",
     "history": "Histórico",
     "nothingChosen": "Nenhuma tarefa selecionada",
     "none": "Nenhuma",

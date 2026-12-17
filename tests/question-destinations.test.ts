@@ -459,7 +459,7 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   assert.equal((await h.current(h.leaf.id)).task.hash, before, 'invalid destination has no log or state effect');
   const q1 = await h.ask(h.worker, h.top.id), q2 = await h.ask(h.owner, h.top.id);
   const top = await h.current(h.top.id);
-  assert.deepEqual(new Set(top.incomingQuestions.map((q: { id: string }) => q.id)), new Set([q1, q2]));
+  assert.deepEqual(top.incomingQuestions.map((q: { id: string }) => q.id), [q1, q2]);
   assert.equal((await h.current(h.child.id)).incomingQuestions.length, 0, 'intermediate parent is not the answering seat');
   await assert.rejects(h.answer(h.leaf.id, q1, h.owner), { code: 'forbidden' });
   const { readControlSource } = await import('@alpacawork/backend/test-dist/control/task-views.js');
@@ -474,11 +474,25 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   assert.equal((await h.current(h.top.id)).incomingQuestions.length, 1);
   const question = await call(h.server.url, ['task', 'get', '--task', h.leaf.id, '--question', q1]);
   assert.deepEqual(question.question.destination, { kind: 'task', taskId: h.top.id });
+  assert.equal(question.question.state, 'answered');
+  assert.equal(question.question.applicable, false);
   assert.equal(question.question.answer, 'Approved scope');
+  assert.ok(typeof question.question.text === 'string' && question.question.text.length > 0);
   assert.ok((await h.current(h.child.id)).relevantAnswers.some((item: {id:string}) => item.id === q1));
   await h.f.commands.move({ id: h.leaf.id, parentId: other.id, expectedTaskHash: (await h.current(h.leaf.id)).task.hash });
   assert.equal((await h.current(h.child.id)).relevantAnswers.length, 0);
   assert.equal((await h.current(other.id)).relevantAnswers.length, 0, 'an answer outside the current fixed-seat path is only historical context');
+  const afterMove = await call(h.server.url, ['task', 'get', '--task', h.leaf.id, '--question', q1]);
+  assert.deepEqual([afterMove.question.destination, afterMove.question.state, afterMove.question.applicable, afterMove.question.answer, afterMove.question.text],
+    [{ kind: 'task', taskId: h.top.id }, 'answered', false, 'Approved scope', question.question.text]);
+  const leafA = await h.f.task('Leaf A', { parentId: h.child.id });
+  const leafB = await h.f.task('Leaf B', { parentId: h.child.id });
+  const workerA = await h.f.work(leafA, h.owner), workerB = await h.f.work(leafB, h.owner);
+  const qA = await h.ask(workerA, h.top.id), qB = await h.ask(workerB, h.top.id);
+  // Answer higher-numbered leafB before lower-numbered leafA to verify answersGiven stays in task-number order.
+  await h.answer(leafB.id, qB, h.parent);
+  await h.answer(leafA.id, qA, h.parent);
+  assert.deepEqual((await h.current(h.top.id)).answersGiven.map((item: { id: string }) => item.id), [q1, qA, qB]);
 });
 
 test('answer identity ignores unrelated changes; moving an open ancestor question expires its fixed seat', async t => {

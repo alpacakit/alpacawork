@@ -53,6 +53,10 @@ import { useSteadyControl } from '@/lib/steady-control';
 /** The open frame is a pane (tokens.css): its rounding is its round action's radius plus the 8px the row keeps round it,
  * so the action's circle and the frame's corner share one centre, and the conversation and the detail beside it round as it does. */
 const FRAME_ROUND = 'rounded-pane';
+/** Shared box frame for the open coordinator composer and its loading skeleton. */
+export const COMPOSER_FRAME_CLASS = cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND);
+/** Shared tool row geometry for the open coordinator composer and its loading skeleton. */
+export const COMPOSER_TOOLS_ROW = 'flex min-h-10 flex-none flex-wrap items-center gap-1 px-2 pb-2 narrow:min-h-13 narrow:gap-0 narrow:px-2 narrow:pb-2 pointer-coarse:min-h-13 pointer-coarse:gap-0 pointer-coarse:px-2 pointer-coarse:pb-2';
 /** While the expand button stands in the frame's top corner (inside its rounding, its centre over the round action's),
  * the words and the attachment cards (whose remove marks stand out past their corner) end short of it rather than
  * running under it. */
@@ -354,7 +358,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   // Its words (the # and / tools' signs, the AI's name, a recording's state) are each boxed to their
   // capitals (cap-box), so centring them puts their letters on the marks' centre line, whatever the font's room above
   // and below.
-  const row = 'flex min-h-10 flex-none flex-wrap items-center gap-1 px-2 pb-2 narrow:min-h-13 narrow:gap-0 narrow:px-2 narrow:pb-2 pointer-coarse:min-h-13 pointer-coarse:gap-0 pointer-coarse:px-2 pointer-coarse:pb-2';
+  const row = COMPOSER_TOOLS_ROW;
   const tool = inputTool;
   return <div data-one-input-area data-input-tall={tall || undefined} className="flex min-h-0 shrink flex-col border-t border-rule bg-raised p-2">
     {/* What stands over the words is what lasts about them (a draft that cannot be kept, notify.ts); a send that did not
@@ -363,7 +367,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     <form className="flex min-h-0 flex-col" onSubmit={e => { e.preventDefault(); void send(); }}>
       {/* The frame is as wide as the coordinator; what is written and its moves stand in the column the conversation is read
           in (reading-column.ts), so a line written and a line read are one measure. */}
-      <div data-composer-frame data-input-long={long || undefined} className={cn('relative flex min-h-0 flex-col border-hairline border-lit-line bg-raised', FRAME_ROUND, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
+      <div data-composer-frame data-input-long={long || undefined} className={cn(COMPOSER_FRAME_CLASS, EXPAND_ROOM, files.frame.dropping && 'ring-2 ring-ink')}
         onPaste={files.onPaste}>
         <div data-reading-column className={cn(COLUMN.body, 'flex min-h-0 flex-1 flex-col [&>[data-attachments]]:flex-none', CARDS_ROOM)}>
         {files.frame.files}
@@ -375,7 +379,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {voice.state === 'recording' && <i className="mr-1 size-2 flex-none rounded-full bg-error" />}
           <span role="status" className="cap-box whitespace-nowrap text-sm">{t(voice.state === 'connecting' ? 'reader:voiceInput.connecting' : voice.state === 'recording' ? 'input.recording' : 'input.transcribing')}</span>
           {voice.state === 'recording' && <span data-voice-elapsed className="ml-1 cap-box text-xs text-muted tabular-nums">{Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, '0')}</span>}
-          <span className="min-w-0 flex-1">{voice.state === 'recording' && <span data-voice-waveform className="mx-1 flex h-5 items-center gap-0.5 overflow-hidden" aria-hidden="true">{[4, 9, 16, 8, 12, 20, 10, 6].map((height, at) => <i key={at} style={{ height }} className="w-0.5 flex-none bg-muted motion-safe:animate-pulse" />)}</span>}</span>
+          <span className="min-w-0 flex-1">{voice.state === 'recording' && <span data-voice-waveform className="mx-1 flex h-5 items-center gap-0.5 overflow-hidden" aria-hidden="true">{[4, 9, 16, 8, 12, 20, 10, 6].map((height, at) => <i key={at} style={{ height }} className="w-0.5 flex-none bg-muted motion-safe:animate-recording" />)}</span>}</span>
           <Button type="button" className={action} aria-label={t('reader:voiceInput.stop')} onClick={voice.stop} disabled={voice.state === 'finalizing'}><Icon name="check" className="size-4" /></Button>
         </div> : <div className={row} data-composer-tools={!narrow || undefined}>
           {files.frame.attach}

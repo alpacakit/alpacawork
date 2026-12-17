@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "en la tarea desencadenante o en una tarea creada por esta automatización",
+        "automation_direct": "en una tarea creada directamente por esta automatización",
         "held": "mientras la tarea está en pausa",
         "project": "en un proyecto",
         "project_above": "para un proyecto superior al suyo",
@@ -36,6 +38,8 @@
       "required": "Solo {{grants}} puede ejecutar {{action}}",
       "seat": {
         "asked": "el destinatario de la pregunta",
+        "automation_ai": "una ejecución de IA de automatización",
+        "automation_coordinator": "una ejecución de coordinador de automatización",
         "human": "el usuario",
         "own": "la ejecución del responsable de la tarea",
         "parent": "la ejecución del responsable de la tarea superior",
@@ -46,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "Se actualizó el destino del archivo adjunto.",
-      "automatic_limit": "Los intercambios automáticos llegaron a su límite. Una instrucción de una persona o del $t(ui:role.coordinator) los reanuda.",
+      "automatic_limit": "Las ejecuciones automáticas alcanzaron su límite. Una instrucción de una persona o del $t(ui:role.coordinator) las reanuda.",
       "conflict": "Otro cambio entra en conflicto con este.",
       "finished_branch": "Una tarea terminada no puede tener debajo tareas sin terminar.",
       "forbidden": "No tienes permiso para esta operación.",
@@ -569,8 +573,10 @@
       "workspace_root_moved_during_initialization": "El directorio del espacio de trabajo inicializado se movió. No se creó ningún registro de instalación",
       "workspace_selection_changed": "El espacio de trabajo seleccionado cambió antes de la inicialización",
       "write_requires_operation_id": "Esta escritura requiere un ID de operación",
-      "automation_builtin_delete": "Las automatizaciones incluidas no se pueden eliminar. Puedes desactivarlas.",
-      "automation_builtin_ai_unavailable": "Para evaluar instrucciones se necesita Claude y una IA configurada para las tareas."
+      "automation_builtin_delete": "Las automatizaciones integradas no se pueden eliminar. Desactívalas.",
+      "automation_tasks_per_run_limit": "Esta ejecución de automatización alcanzó su límite de tareas ({{limit}}).",
+      "automation_builtin_ai_unavailable": "Se necesita una IA activada para extraer reglas de las instrucciones.",
+      "automation_review_unacknowledged": "Revisa y confirma los resultados de la revisión antes de activar esta automatización."
     },
     "retry": {
       "check": "Comprueba si el cambio se guardó.",

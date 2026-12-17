@@ -156,11 +156,11 @@
 }
 
 [data-inbox] [data-inbox-widget-skeleton="primary"] {
-  height: calc(var(--inbox-row-h) * 3 + var(--inbox-pad-section) * 2);
+  min-height: calc(var(--inbox-row-h) * 3 + var(--inbox-pad-section) * 2);
 }
 
 [data-inbox] [data-inbox-widget-skeleton="secondary"] {
-  height: calc(var(--inbox-row-h) * 3);
+  min-height: calc(var(--inbox-row-h) * 3);
 }
 
 [data-inbox] :is([data-inbox-widget="context"], [data-inbox-widget="files"]) {
@@ -227,6 +227,10 @@
   margin-block: var(--inbox-sp-2);
   border-radius: var(--inbox-r-full);
   overflow: hidden;
+}
+
+[data-inbox] [data-widget-share]:empty {
+  background: var(--line);
 }
 
 [data-inbox] [data-widget-share] [data-part] {

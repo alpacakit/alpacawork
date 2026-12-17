@@ -1,7 +1,7 @@
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
 import { flowParticipants } from "../src/domain/flow-participants";
-import { capAt, flowSizes, layoutTurnFlow, placePinches, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
+import { capAt, flowSizes, layoutTurnFlow, placePinches, waitDots, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
 import { workItems } from "../src/domain/history-turns";
 import { historyRows, type HistoryRow } from "../src/domain/history-rows";
 import type { ReportEvent } from "../src/domain/report-events";
@@ -48,6 +48,12 @@ test("a report carries its settled result and follows the recorded request to an
   const outside = { ...verdict, actorTask: "T9" };
   expect(judgeSeat(asked, outside, work([], [...seats, seat("p", "parent", { task: "T9" })]))).toBe("p");
   expect(judgeSeat(asked, outside, work([], [...seats, seat("p", "parent", { task: "T9" }), seat("p2", "parent", { task: "T9", effort: "low" })]))).toBeNull();
+});
+
+test("work that says no time is no row, so every row has a time for the flow to place", () => {
+  const timeless = job("timeless", 1, "o1", { seat: "o1", request: null, requests: [], runs: ["R1" as never], skills: ["s"] });
+  const rows = rowsFor(work([timeless, job("asked", 2, "o1")], seats));
+  expect(rows.map(row => [row.key, row.at])).toEqual([["request:asked:asked", at(2)]]);
 });
 
 test("work that only used something is said under the first record its Run wrote, and stands as a note of its own where none is here", () => {
@@ -100,6 +106,10 @@ test("compactions keep their order, clear an expanded panel and group when space
     expect(marks.map(mark => mark.y)).toEqual([y(36), y(48)]);
     expect(marks.map(mark => mark.events.map(event => event.id))).toEqual([["1"], ["2", "3", "4"]]);
   }
+});
+
+test("wait dots sit whole on one grid in either direction, and a wait between grid points draws none", () => {
+  expect(waitDots([[7, 26], [40, 31], [13, 17]], 6)).toEqual([[12, 24], [36, 36]]);
 });
 
 test("a compaction leaves extra space for the live dot in either order", () => {

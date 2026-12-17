@@ -17,11 +17,6 @@ export type TaskState = "todo" | "doing" | "error" | "waiting" | "held" | "done"
 /** Base workflow state of a task (excludes the hold overlay). */
 export type TaskBaseState = "todo" | "doing" | "error" | "waiting" | "done" | "stopped";
 
-/** Lifecycle state reported by a run.state_changed event. */
-export type TaskRunState = "running" | "succeeded" | "failed" | "stopped";
-
-export type AutomationEventKind = "schedule" | "task.state_changed" | "task.message" | "run.state_changed" | "signal";
-
 /** Automation and run that created a task. */
 export type AutomationOrigin = {
   /** ID of the automation that created the task. */
@@ -31,6 +26,225 @@ export type AutomationOrigin = {
   /** Run number of the automation that created the task. */
   runNumber: number;
 };
+
+/** Whose turn the task is waiting on, or null when finished, stopped, failed, held, idle, or needing human attention. */
+export type WaitingFor = "ai" | "answer" | "review" | null;
+
+/** Current lifecycle state of a run ("cancelled" is reported as "stopped"). */
+export type RunState = "queued" | "running" | "succeeded" | "failed" | "stopped" | "needs_review";
+
+/** Reason why a run reply is present or null. */
+export type RunReplyStatus = "present" | "pending" | "missing" | "too_large" | "unreadable";
+
+/** Automation metadata for runs started by agent.run or coordinator.run. */
+export type RunAutomation = {
+  /** ID of the automation that started this run, or null for an unsaved preview. */
+  automationId: string | null;
+  /** Automation run number that started this run, or null during a preview. */
+  runNumber: number | null;
+  /** Kind of automation AI run (agent.run or coordinator.run). */
+  kind: "agent" | "coordinator";
+};
+
+/** Summary of an AI run returned in TaskDetail.lastRun and extended by RunDetail. */
+export type Run = {
+  /** Run ID as requested (for example, R35192, or preview-run-1 during preview). */
+  id: string;
+  /** Actual run that executed the work after following joined and superseded runs (same as id if none). */
+  actualRunId: string;
+  /** Task ID this run belongs to, or null for automation-owned runs. */
+  taskId: string | null;
+  /** Current lifecycle state of the actual run. */
+  state: RunState;
+  /** Failure or stop reason recorded on the actual run, or null if none. */
+  reason: string | null;
+  /** Configured agent name that executed the actual run. */
+  agent: string;
+  /** Model name used for the actual run, or null if not set. */
+  model: string | null;
+  /** Effort level used for the actual run, or null if not set. */
+  effort: string | null;
+  /** ISO 8601 UTC start time of the actual run, or null if not yet started. */
+  startedAt: string | null;
+  /** ISO 8601 UTC end time of the actual run, or null if unfinished. */
+  endedAt: string | null;
+  /** True if this is a simulated preview run; false for a real run. */
+  preview: boolean;
+};
+
+/** Detailed AI run information returned by runs.get. */
+export type RunDetail = {
+  /** Run ID as requested (for example, R35192, or preview-run-1 during preview). */
+  id: string;
+  /** Actual run that executed the work after following joined and superseded runs (same as id if none). */
+  actualRunId: string;
+  /** Task ID this run belongs to, or null for automation-owned runs. */
+  taskId: string | null;
+  /** Current lifecycle state of the actual run. */
+  state: RunState;
+  /** Failure or stop reason recorded on the actual run, or null if none. */
+  reason: string | null;
+  /** Configured agent name that executed the actual run. */
+  agent: string;
+  /** Model name used for the actual run, or null if not set. */
+  model: string | null;
+  /** Effort level used for the actual run, or null if not set. */
+  effort: string | null;
+  /** ISO 8601 UTC start time of the actual run, or null if not yet started. */
+  startedAt: string | null;
+  /** ISO 8601 UTC end time of the actual run, or null if unfinished. */
+  endedAt: string | null;
+  /** True if this is a simulated preview run; false for a real run. */
+  preview: boolean;
+  /** Automation metadata for agent.run or coordinator.run runs, or null for task runs. */
+  automation: RunAutomation | null;
+  /** Final reply text of the actual run, or null when unavailable. */
+  reply: string | null;
+  /** Availability status of the final reply. */
+  replyStatus: RunReplyStatus;
+};
+
+/** AI owner currently assigned to a task. */
+export type TaskOwner = {
+  /** Configured agent name of the task owner. */
+  agent: string;
+  /** Model name selected for the owner, or null if default. */
+  model: string | null;
+  /** Effort level selected for the owner, or null if default. */
+  effort: string | null;
+};
+
+/** Latest completion report recorded by the task owner. */
+export type TaskReport = {
+  /** ISO 8601 UTC timestamp when the completion report was recorded. */
+  at: string;
+  /** Completion report title. */
+  title: string;
+  /** Untruncated completion report description written by the owner. */
+  description: string;
+};
+
+/** Open question addressed to the user. */
+export type TaskQuestion = {
+  /** Question ID. */
+  id: string;
+  /** Question title. */
+  title: string;
+  /** Question body and options. */
+  description: string;
+};
+
+/** One history record on a task. */
+export type TaskRecord = {
+  /** ISO 8601 UTC timestamp when the record was written. */
+  at: string;
+  /** Actor category that wrote the record. */
+  by: "human" | "ai" | "automation";
+  /** Kind of task history record. */
+  kind: "report" | "question" | "answer" | "send_back" | "accept" | "instruction" | "comment";
+  /** Record title, or an empty string if none. */
+  title: string;
+  /** Record body text, truncated to 16,384 UTF-8 bytes. */
+  description: string;
+  /** Whether description was truncated at 16,384 UTF-8 bytes. */
+  truncated: boolean;
+};
+
+/** Skills observed on runs of a task. */
+export type TaskSkills = {
+  /** Sorted unique skill names observed across runs of the task. */
+  names: string[];
+  /** Whether skill tallying has finished for every run of the task. */
+  complete: boolean;
+};
+
+/** Summary of a task returned by tasks.list and extended by TaskDetail. */
+export type Task = {
+  /** Task ID (for example, T12), or a simulated preview ID (preview-1 through preview-5) during preview. */
+  id: string;
+  /** Project ID that owns this task (for example, P1). */
+  projectId: string;
+  /** Parent task ID, or null when directly under the project. */
+  parentId: string | null;
+  /** Current task title. */
+  title: string;
+  /** Current base state of the task (waiting means awaiting user review). */
+  state: TaskBaseState;
+  /** Whether a person has placed the task on hold. */
+  held: boolean;
+  /** Whose turn the task is waiting on, or null when idle, finished, stopped, failed, held, or needing human attention. */
+  waitingFor: WaitingFor;
+  /** Whether the task was requested directly by the user or created with awaitReview: true. */
+  userRequested: boolean;
+  /** Automation that created the task (inherited by child tasks), or null for non-automated tasks. */
+  origin: AutomationOrigin | null;
+  /** ISO 8601 UTC timestamp when the task was created. */
+  createdAt: string;
+  /** ISO 8601 UTC timestamp when the task content last changed. */
+  updatedAt: string;
+  /** True if this is a simulated task created in the current preview; false for a real task. */
+  preview: boolean;
+};
+
+/** Full task details returned by tasks.get and tasks.wait. */
+export type TaskDetail = {
+  /** Task ID (for example, T12), or a simulated preview ID (preview-1 through preview-5) during preview. */
+  id: string;
+  /** Project ID that owns this task (for example, P1). */
+  projectId: string;
+  /** Parent task ID, or null when directly under the project. */
+  parentId: string | null;
+  /** Current task title. */
+  title: string;
+  /** Current base state of the task (waiting means awaiting user review). */
+  state: TaskBaseState;
+  /** Whether a person has placed the task on hold. */
+  held: boolean;
+  /** Whose turn the task is waiting on, or null when idle, finished, stopped, failed, held, or needing human attention. */
+  waitingFor: WaitingFor;
+  /** Whether the task was requested directly by the user or created with awaitReview: true. */
+  userRequested: boolean;
+  /** Automation that created the task (inherited by child tasks), or null for non-automated tasks. */
+  origin: AutomationOrigin | null;
+  /** ISO 8601 UTC timestamp when the task was created. */
+  createdAt: string;
+  /** ISO 8601 UTC timestamp when the task content last changed. */
+  updatedAt: string;
+  /** True if this is a simulated task created in the current preview; false for a real task. */
+  preview: boolean;
+  /** Currently assigned owner AI, or null if unassigned. */
+  owner: TaskOwner | null;
+  /** Latest owner run (excluding worker runs), or null if none. */
+  lastRun: Run | null;
+  /** Whether this caller can currently send tasks.request to the task. */
+  canRequest: boolean;
+  /** Latest completion report from the owner, or null if none. */
+  report: TaskReport | null;
+  /** Open user-addressed question on the task, or null if none. */
+  question: TaskQuestion | null;
+  /** Task field values (such as goal or conclusion). */
+  values: { [key: string]: Json };
+  /** Up to 50 most recent history records on the task, newest first. */
+  records: TaskRecord[];
+  /** Observed skills on runs of the task, or null if no runs have been tallied yet. */
+  skills: TaskSkills | null;
+};
+
+/** AI selection for placing a task owner via the external SDK. */
+export type Ai = {
+  /** Configured agent name from server settings. */
+  agent: string;
+  /** Optional model name for the agent (defaults to the agent setting). */
+  model?: string;
+  /** Optional effort level for the agent (defaults to the agent setting). */
+  effort?: string;
+};
+
+/** Lifecycle state reported by a run.state_changed event. */
+export type TaskRunState = "running" | "succeeded" | "failed" | "stopped";
+
+/** Trigger event kind identifier. */
+export type AutomationEventKind = "schedule" | "task.state_changed" | "task.message" | "run.state_changed" | "signal";
 
 /** Task metadata for the event (title is read at event-read time; state falls back to current state if absent from history). */
 export type EventTask = {
@@ -82,7 +296,7 @@ export type TaskRun = {
 };
 
 /** Who sent a signal delivery. */
-export type SignalSender = 
+export type SignalSender =
   | {
       /** Signal sent by a person. */
       kind: "human";
@@ -114,35 +328,147 @@ export type SignalItem = {
   data: Json;
 };
 
+/** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
 export type AutomationEventReference = {
   /** Unique event reference ID. */
   ref: string;
   /** False for automatic live triggers; true for all other runs (previews, trials, and manual runs). */
   manual: boolean;
+  /** Trigger event kind identifier. */
   kind: AutomationEventKind;
 };
 
+/** Failure details recorded by the automation runtime. */
 export type AutomationRunError = {
-  code: "limit" | "forbidden" | "invalid" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing" | "interrupted" | "timeout" | "program_start_failed" | "program_no_result" | null;
+  /** Failure code recorded by the runtime, or null when the error is a plain message. */
+  code: "limit" | "forbidden" | "invalid" | "not_found" | "conflict" | "temporary" | "unknown_result" | "timeout" | "aborted" | "ai_unavailable" | "destination_missing" | "interrupted" | "program_start_failed" | "program_no_result" | null;
+  /** Redacted error message when code is null, or null when code is set. */
   message: string | null;
+  /** Bundle-relative source file where the error occurred, or null when unknown. */
   file: string | null;
+  /** Line number in file where the error occurred, or null when unknown. */
   line: number | null;
 };
 
+/** Result returned by automations.signal and the automation signal hook. */
 export type AutomationSignalResult = {
+  /** Automation that received the signal. */
   automation: {
+    /** Automation ID (for example, A1). */
     id: string;
+    /** Project ID that owns the automation, or null for a project-less automation. */
     project: string | null;
   };
+  /** Receipt describing the signal delivery. */
   receipt: {
+    /** Receipt ID for this signal delivery. */
     id: string;
+    /** ISO 8601 UTC timestamp when the signal was received. */
     at: string;
+    /** Whether the signal was accepted, coalesced into a pending batch, or skipped. */
     status: "accepted" | "coalesced" | "skipped";
+    /** Machine-readable reason code when the signal was skipped, or null otherwise. */
     reasonKind: string | null;
   };
+  /** True when the same key and data were already received while their receipt record remains; false for a newly recorded signal. */
   duplicate: boolean;
 };
 
+/** Coordinator memo and subsequent user messages. */
+export type CoordinatorContext = {
+  /** Current coordinator memo, or null if none is set or no conversation is open. */
+  memo:
+    | {
+        /** Current coordinator memo text. */
+        text: string;
+        /** ISO 8601 UTC timestamp when the memo was last updated. */
+        updatedAt: string;
+      }
+    | null;
+  /** User messages sent after the memo, ordered oldest first (up to 8 messages and 8 KiB total). */
+  messages: ({
+    /** ISO 8601 UTC timestamp when the user sent this message. */
+    at: string;
+    /** User message text. */
+    text: string;
+  })[];
+  /** True if older user messages were omitted to stay within the 8-message or 8 KiB limit. */
+  truncated: boolean;
+};
+
+/** Result returned by tasks.create. */
+export type TaskCreateResult = {
+  /** Created task ID. */
+  taskId: string;
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
+  preview: boolean;
+};
+
+/** Result returned by tasks.request. */
+export type TaskRequestResult = {
+  /** Task ID. */
+  taskId: string;
+  /** Created AI run ID. */
+  runId: string;
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
+  preview: boolean;
+};
+
+/** Result returned by tasks.createAndRequest. */
+export type TaskCreateAndRequestResult = {
+  /** Created task ID. */
+  taskId: string;
+  /** Created AI run ID. */
+  runId: string;
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
+  preview: boolean;
+};
+
+/** Result returned by tasks.stop. */
+export type TaskStopResult = {
+  /** Stopped task ID. */
+  taskId: string;
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
+  preview: boolean;
+};
+
+/** Result returned by tasks.comment. */
+export type TaskCommentResult = {
+  /** Task ID where the comment was recorded. */
+  taskId: string;
+  /** ISO 8601 UTC timestamp when the comment was recorded. */
+  at: string;
+  /** True when the operation was simulated during an automation preview; false in live and trial runs. */
+  preview: boolean;
+};
+
+/** Result returned by tasks.answer. */
+export type TaskAnswerResult = {
+  /** ID of the task whose question was answered. */
+  taskId: string;
+};
+
+/** Result returned by tasks.get. */
+export type TaskGetResult = {
+  /** Task details. */
+  task: TaskDetail;
+};
+
+/** Paginated list of matching active tasks returned by tasks.list. */
+export type TaskListResult = {
+  /** Matching active tasks, ordered newest first. */
+  tasks: Task[];
+  /** Cursor for the next page, or null when no further pages exist. */
+  nextCursor: string | null;
+};
+
+/** Result returned by runs.get. */
+export type RunGetResult = {
+  /** AI run details and final reply. */
+  run: RunDetail;
+};
+
+/** Current lifecycle state of this run. */
 export type AutomationRunState = "waiting" | "running" | "done" | "skipped" | "failed" | "stopped";
 
 /** Occurs when a scheduled cron time is reached. */
@@ -184,7 +510,7 @@ export type TaskStateChangedEvent = {
 };
 
 /** Occurs when a person, coordinator, or AI sends a message on a task (ordinary comments do not fire this event). */
-export type TaskMessageEvent = 
+export type TaskMessageEvent =
   | {
       /** Task log entry ID that recorded the message. */
       ref: string;
@@ -278,53 +604,89 @@ export type SignalEvent = {
   items: SignalItem[];
 };
 
+/** Trigger event delivered to an automation. */
 export type AutomationEvent = ScheduleEvent | TaskStateChangedEvent | TaskMessageEvent | RunStateChangedEvent | SignalEvent;
 
-export type AutomationOperationCode = "limit" | "forbidden" | "invalid" | "temporary" | "unknown_result" | "ai_unavailable" | "destination_missing";
+/** Operation failure or rejection code recorded in operation records. */
+export type AutomationOperationCode = "limit" | "forbidden" | "invalid" | "not_found" | "conflict" | "temporary" | "unknown_result" | "timeout" | "aborted" | "ai_unavailable" | "destination_missing";
 
+/** Operation recorded by a run, in order. */
 export type AutomationRunOperation = {
+  /** Operation name (for example, agent.run or tasks.create). */
   name: string;
+  /** Target recorded for the operation, or null when it has no target. */
   target: Json | null;
   /** Any JSON value. */
   input: Json;
+  /** True when this write operation was simulated during an automation preview; false when it ran in a live or trial run. */
   replaced: boolean;
+  /** Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here. */
   result: Json | null;
+  /** Failure code when outcome is "failed", or null otherwise. */
   code: AutomationOperationCode | null;
-  usage: 
+  /** AI usage recorded for this operation, or null for non-AI operations and previews. */
+  usage:
     | {
+        /** Model name used for the AI call, or null if not recorded. */
         model: string | null;
+        /** Estimated cost of the call in USD, or null if not recorded. */
         costUsd: number | null;
+        /** Input token count, or null if not recorded. */
         inputTokens: number | null;
+        /** Output token count, or null if not recorded. */
         outputTokens: number | null;
       }
     | null;
+  /** Whether the operation is still running, completed successfully, or failed. */
   outcome: "running" | "done" | "failed";
+  /** 1-based order of this operation within the run. */
   ordinal: number;
+  /** ISO 8601 UTC timestamp when the operation started. */
   at: string;
+  /** Duration of the operation in milliseconds, or null while it is still running. */
   durationMs: number | null;
+  /** Base state of the task touched by the operation, or null when not applicable. */
   taskState: TaskState | null;
 };
 
 /** One run of an automation (`automation run get`). */
 export type AutomationRun = {
+  /** Run number within its automation (starting at 1). */
   number: number;
+  /** Run record version; pass this as expectedRunVersion to automations.runs.stop. */
   version: number;
+  /** Digest of the saved automation version this run executes. */
   digest: string;
+  /** Activation revision that admitted this run, or null if not activated. */
   activationRevision: number | null;
+  /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
   event: AutomationEventReference;
-  mode: "live" | "trial" | "preview";
+  /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
+  mode: "live" | "trial";
+  /** Current lifecycle state of this run. */
   state: AutomationRunState;
-  phase: "trigger" | "run" | "stopping" | null;
+  /** Active phase of a running automation (condition, run, or stopping), or null when waiting or finished. */
+  phase: "condition" | "run" | "stopping" | null;
+  /** ISO 8601 UTC timestamp when the run was created. */
   at: string;
+  /** ISO 8601 UTC timestamp of the latest recorded activity for this run. */
   lastAt: string;
+  /** ISO 8601 UTC timestamp when execution was first claimed, or null if not started. */
   startedAt: string | null;
+  /** ISO 8601 UTC timestamp when the current phase started, or null if none. */
   phaseStartedAt: string | null;
+  /** ISO 8601 UTC timestamp when the run phase started after the condition passed, or null if it did not. */
   runStartedAt: string | null;
+  /** ISO 8601 UTC timestamp when the run finished, or null while waiting or running. */
   finishedAt: string | null;
+  /** Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it. */
   count: number;
+  /** Machine-readable reason code for a skipped, stopped, or failed run, or null if none. */
   reasonKind: string | null;
+  /** Human-readable reason recorded for the run outcome, or null if none. */
   reason: string | null;
-  trigger: 
+  /** Condition decision recorded for this run, or null when no decision was recorded. */
+  condition:
     | {
         /** Whether to proceed to run(). */
         run: boolean;
@@ -332,37 +694,63 @@ export type AutomationRun = {
         reason: string;
       }
     | null;
+  /** Single-line summary returned by run(), or null when none was recorded. */
   summary: string | null;
+  /** Detailed report text returned by run(), or null when none was recorded. */
   report: string | null;
+  /** Whether this run requested a completion notification; always false for trials. */
   notify: boolean;
+  /** Failure details when the run failed, or null otherwise. */
   error: AutomationRunError | null;
+  /** Operations executed by this run, in order. */
   operations: AutomationRunOperation[];
+  /** Captured standard output and error chunks from the run. */
   output: ({
+    /** Captured output stream. */
     stream: "stdout" | "stderr";
+    /** Text captured from the stream. */
     text: string;
   })[];
 };
 
 /** One row of `automation run list`: a run without its report, operations and output. */
 export type AutomationRunSummary = {
+  /** Run number within its automation (starting at 1). */
   number: number;
+  /** Run record version; pass this as expectedRunVersion to automations.runs.stop. */
   version: number;
+  /** Digest of the saved automation version this run executes. */
   digest: string;
+  /** Activation revision that admitted this run, or null if not activated. */
   activationRevision: number | null;
+  /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
   event: AutomationEventReference;
-  mode: "live" | "trial" | "preview";
+  /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
+  mode: "live" | "trial";
+  /** Current lifecycle state of this run. */
   state: AutomationRunState;
-  phase: "trigger" | "run" | "stopping" | null;
+  /** Active phase of a running automation (condition, run, or stopping), or null when waiting or finished. */
+  phase: "condition" | "run" | "stopping" | null;
+  /** ISO 8601 UTC timestamp when the run was created. */
   at: string;
+  /** ISO 8601 UTC timestamp of the latest recorded activity for this run. */
   lastAt: string;
+  /** ISO 8601 UTC timestamp when execution was first claimed, or null if not started. */
   startedAt: string | null;
+  /** ISO 8601 UTC timestamp when the current phase started, or null if none. */
   phaseStartedAt: string | null;
+  /** ISO 8601 UTC timestamp when the run phase started after the condition passed, or null if it did not. */
   runStartedAt: string | null;
+  /** ISO 8601 UTC timestamp when the run finished, or null while waiting or running. */
   finishedAt: string | null;
+  /** Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it. */
   count: number;
+  /** Machine-readable reason code for a skipped, stopped, or failed run, or null if none. */
   reasonKind: string | null;
+  /** Human-readable reason recorded for the run outcome, or null if none. */
   reason: string | null;
-  trigger: 
+  /** Condition decision recorded for this run, or null when no decision was recorded. */
+  condition:
     | {
         /** Whether to proceed to run(). */
         run: boolean;
@@ -370,36 +758,118 @@ export type AutomationRunSummary = {
         reason: string;
       }
     | null;
+  /** Single-line summary returned by run(), or null when none was recorded. */
   summary: string | null;
+  /** Whether this run requested a completion notification; always false for trials. */
   notify: boolean;
+  /** Failure details when the run failed, or null otherwise. */
   error: AutomationRunError | null;
+  /** Tasks created or requested by this run. */
   tasks: ({
+    /** Task ID (for example, T12). */
     id: string;
+    /** Current task title. */
     title: string;
+    /** Current base state of the task, or null if unavailable. */
     state: TaskState | null;
   })[];
+  /** HTTP status from the last destination operation in this run, or null if none. */
   httpStatus: number | null;
+  /** ID of the automation that owns this run. */
   automationId: string;
 };
 
+/** Result returned by automation/run/list. */
 export type AutomationRunListResult = {
+  /** Matching automation runs, newest first. */
   runs: AutomationRunSummary[];
+  /** Opaque cursor for the next page, or null when there are no more runs. */
   nextCursor: string | null;
 };
 
+/** Result returned by automation/run/get. */
 export type AutomationRunGetResult = {
+  /** The requested automation run. */
   run: AutomationRun;
+  /** Retained full event data when available, or null when the event was not retained; run.event is always the compact reference. */
   event: AutomationEvent | null;
 };
 
+/** Automation and run returned by automation/run/now, automation/try, and automation/run/stop. */
 export type AutomationRunStopResult = {
+  /** Automation that owns the run. */
   automation: {
+    /** Automation ID (for example, A1). */
     id: string;
+    /** Project ID that owns the automation, or null for a project-less automation. */
     project: string | null;
   };
-  run: AutomationRun;
+  /** The run after admission or stop request. */
+  run: {
+    /** Run number within its automation (starting at 1). */
+    number: number;
+    /** Run record version; pass this as expectedRunVersion to automations.runs.stop. */
+    version: number;
+    /** Digest of the saved automation version this run executes. */
+    digest: string;
+    /** Activation revision that admitted this run, or null if not activated. */
+    activationRevision: number | null;
+    /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
+    event: AutomationEventReference;
+    /** Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode. */
+    mode: "live" | "trial";
+    /** Current lifecycle state of this run. */
+    state: AutomationRunState;
+    /** Active phase of a running automation (condition, run, or stopping), or null when waiting or finished. */
+    phase: "condition" | "run" | "stopping" | null;
+    /** ISO 8601 UTC timestamp when the run was created. */
+    at: string;
+    /** ISO 8601 UTC timestamp of the latest recorded activity for this run. */
+    lastAt: string;
+    /** ISO 8601 UTC timestamp when execution was first claimed, or null if not started. */
+    startedAt: string | null;
+    /** ISO 8601 UTC timestamp when the current phase started, or null if none. */
+    phaseStartedAt: string | null;
+    /** ISO 8601 UTC timestamp when the run phase started after the condition passed, or null if it did not. */
+    runStartedAt: string | null;
+    /** ISO 8601 UTC timestamp when the run finished, or null while waiting or running. */
+    finishedAt: string | null;
+    /** Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it. */
+    count: number;
+    /** Machine-readable reason code for a skipped, stopped, or failed run, or null if none. */
+    reasonKind: string | null;
+    /** Human-readable reason recorded for the run outcome, or null if none. */
+    reason: string | null;
+    /** Condition decision recorded for this run, or null when no decision was recorded. */
+    condition:
+      | {
+          /** Whether to proceed to run(). */
+          run: boolean;
+          /** Single-line explanation recorded in run history (up to 300 characters). */
+          reason: string;
+        }
+      | null;
+    /** Single-line summary returned by run(), or null when none was recorded. */
+    summary: string | null;
+    /** Detailed report text returned by run(), or null when none was recorded. */
+    report: string | null;
+    /** Whether this run requested a completion notification; always false for trials. */
+    notify: boolean;
+    /** Failure details when the run failed, or null otherwise. */
+    error: AutomationRunError | null;
+    /** Operations executed by this run, in order. */
+    operations: AutomationRunOperation[];
+    /** Captured standard output and error chunks from the run. */
+    output: ({
+      /** Captured output stream. */
+      stream: "stdout" | "stderr";
+      /** Text captured from the stream. */
+      text: string;
+    })[];
+  };
 };
 
+/** Trigger event and filter declared by this version. */
 export type AutomationTriggerSummary = {
   /** Trigger kind of the version. */
   event: AutomationEventKind;
@@ -409,156 +879,335 @@ export type AutomationTriggerSummary = {
 
 /** Execution limits of the saved version. */
 export type AutomationLimits = {
+  /** Maximum live runs per day in the automation timezone. */
   perDay: number;
+  /** Minimum minutes between live runs. */
   cooldownMinutes: number;
+  /** Whether to wait while a task requested by the previous live run is still active. */
   waitForPrevious: boolean;
+  /** Inclusive last date for live runs, or null if none. */
   until: string | null;
+  /** Maximum minutes allowed for run(). */
   timeoutMinutes: number;
+  /** Maximum live agent.run and coordinator.run calls per day. */
   aiCallsPerDay: number;
+  /** Maximum distinct tasks created or requested per run. */
   tasksPerRun: number;
+  /** IANA timezone used for schedules and daily counts. */
   timezone: string;
 };
 
+/** Latest saved version. */
 export type AutomationVersionSummary = {
   /** Digest of the saved version. */
   digest: string;
   /** When the version was saved. */
   savedAt: string;
+  /** Facts extracted from the saved version. */
   facts: {
+    /** Trigger event and filter declared by this version. */
     when: AutomationTriggerSummary;
     /** Execution limits of the saved version. */
     limits: AutomationLimits;
   };
 };
 
+/** Summary of the latest run shown on an automation. */
 export type AutomationLastRun = {
+  /** Run number within its automation (starting at 1). */
   number: number;
+  /** Current lifecycle state of this run. */
   state: AutomationRunState;
+  /** ISO 8601 UTC timestamp when the run was created. */
   at: string;
+  /** ISO 8601 UTC timestamp of the latest recorded activity for this run. */
   lastAt: string;
+  /** HTTP status from the last destination operation in this run, or null if none. */
   httpStatus: number | null;
+  /** Tasks involved in the last run. */
   tasks: ({
+    /** Task ID (for example, T12). */
     id: string;
+    /** Current task title. */
     title: string;
   })[];
 };
 
+/** One automation row returned by automation/list. */
 export type AutomationListEntry = {
+  /** Automation ID (for example, A1). */
   id: string;
+  /** Project ID that owns this automation, or null for a project-less automation. */
   project: string | null;
+  /** Display name of the automation. */
   name: string;
+  /** Whether the automation has an enabled live version. */
   enabled: boolean;
+  /** Reason the automation was automatically disabled, or null if none. */
   disabledReason: string | null;
+  /** Whether a newer saved version is waiting to be enabled. */
   awaitingEnable: boolean;
+  /** Whether the automation has ever been enabled. */
   everEnabled: boolean;
+  /** Next scheduled run time, or null when none is scheduled. */
   nextAt: string | null;
-  hook: { exists: boolean };
-  pendingSignal: 
+  /** HTTP hook state. */
+  hook: {
+    /** Whether an HTTP hook is configured. */
+    exists: boolean;
+  };
+  /** Pending signal batch, or null when none is waiting. */
+  pendingSignal:
     | {
+        /** Number of pending signals. */
         count: number;
+        /** ISO 8601 UTC timestamp of the earliest pending signal. */
         firstAt: string;
+        /** ISO 8601 UTC timestamp of the latest pending signal. */
         lastAt: string;
       }
     | null;
+  /** Latest run summary, or null if the automation has not run. */
   lastRun: AutomationLastRun | null;
+  /** Summary of the latest saved version. */
   latest: {
+    /** Trigger event and filter declared by this version. */
     when: AutomationTriggerSummary;
+    /** IANA timezone used for schedules and daily counts. */
     timezone: string;
   };
-  live: 
+  /** Summary of the enabled version, or null when not enabled. */
+  live:
     | {
+        /** Trigger event and filter declared by this version. */
         when: AutomationTriggerSummary;
+        /** IANA timezone used for schedules and daily counts. */
         timezone: string;
       }
     | null;
 };
 
+/** The requested automation. */
 export type Automation = {
+  /** Automation ID (for example, A1). */
   id: string;
+  /** Project ID that owns this automation, or null for a project-less automation. */
   project: string | null;
+  /** Display name of the automation. */
   name: string;
+  /** Whether the automation has an enabled live version. */
   enabled: boolean;
+  /** Reason the automation was automatically disabled, or null if none. */
   disabledReason: string | null;
+  /** Whether a newer saved version is waiting to be enabled. */
   awaitingEnable: boolean;
+  /** Whether the automation has ever been enabled. */
   everEnabled: boolean;
+  /** Next scheduled run time, or null when none is scheduled. */
   nextAt: string | null;
-  hook: { exists: boolean };
-  pendingSignal: 
+  /** HTTP hook state. */
+  hook: {
+    /** Whether an HTTP hook is configured. */
+    exists: boolean;
+  };
+  /** Pending signal batch, or null when none is waiting. */
+  pendingSignal:
     | {
+        /** Number of pending signals. */
         count: number;
+        /** ISO 8601 UTC timestamp of the earliest pending signal. */
         firstAt: string;
+        /** ISO 8601 UTC timestamp of the latest pending signal. */
         lastAt: string;
       }
     | null;
-  lastRun: 
+  /** Latest run summary, or null if the automation has not run. */
+  lastRun:
     | {
+        /** Run number within its automation (starting at 1). */
         number: number;
+        /** Current lifecycle state of this run. */
         state: AutomationRunState;
+        /** ISO 8601 UTC timestamp when the run was created. */
         at: string;
+        /** ISO 8601 UTC timestamp of the latest recorded activity for this run. */
         lastAt: string;
+        /** HTTP status from the last destination operation in this run, or null if none. */
         httpStatus: number | null;
+        /** Tasks involved in the last run. */
         tasks: ({
+          /** Task ID (for example, T12). */
           id: string;
+          /** Current task title. */
           title: string;
         })[];
+        /** Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view. */
         event: AutomationEventReference;
       }
     | null;
+  /** Latest saved version. */
   latest: AutomationVersionSummary;
+  /** Currently enabled version, or null when not enabled. */
   live: AutomationVersionSummary | null;
 };
 
+/** Input for automations.list, with an optional project filter. */
 export type AutomationListInput = {
   /** Project ID (for example, P1). Omit to list every automation. */
-  under?: string;
+  projectId?: string;
 };
 
+/** Input for automations.get. */
 export type AutomationGetInput = {
   /** Automation ID (for example, A1). */
-  automation: string;
+  automationId: string;
 };
 
+/** Input for automations.signal. */
 export type AutomationSignalInput = {
   /** Automation ID (for example, A1). */
-  automation: string;
+  automationId: string;
   /** JSON reference data (up to 64 KiB, depth 8). Arrives as `event.items[].data`. */
   data?: Json;
   /** Retry key for this occurrence (1 to 512 characters). Arrives as `event.items[].key`. */
   key?: string;
 };
 
+/** Filters and pagination options for automations.runs.list. */
 export type AutomationRunListInput = {
   /** Only runs of this automation. */
-  automation?: string;
+  automationId?: string;
   /** Only runs that created this task. */
-  task?: string;
+  taskId?: string;
   /** Only runs in this project. */
-  under?: string;
+  projectId?: string;
   /** Maximum runs (1 to 200). Defaults to 50. */
   limit?: number;
   /** `nextCursor` of the previous page. */
   cursor?: string;
 };
 
+/** Input for automations.runs.get. */
 export type AutomationRunGetInput = {
   /** Automation ID (for example, A1). */
-  automation: string;
+  automationId: string;
   /** Run number within the automation. */
-  number: number;
+  runNumber: number;
 };
 
+/** Input for automations.runs.stop. */
 export type AutomationRunStopInput = {
   /** Automation ID (for example, A1). */
-  automation: string;
+  automationId: string;
   /** Run number within the automation. */
-  number: number;
+  runNumber: number;
   /** The `version` of the run you read; a run that changed since is refused (`conflict`). */
   expectedRunVersion: number;
 };
 
-export type AutomationListResult = { automations: AutomationListEntry[] };
+/** Input for tasks.create. */
+export type TaskCreateInput = {
+  /** Target project ID (for example, P1). */
+  projectId: string;
+  /** Title for the new task. */
+  title: string;
+  /** Whether the completed task waits for user review (defaults to false). */
+  awaitReview?: boolean;
+};
 
-export type AutomationGetResult = { automation: Automation };
+/** Input for tasks.request. */
+export type TaskRequestInput = {
+  /** Task ID (for example, T12). */
+  taskId: string;
+  /** Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank). */
+  instruction: string;
+  /** Optional JSON reference material saved with this request (up to 64 KiB; defaults to none). */
+  data?: Json;
+  /** AI or ordered fallback list of AIs when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner). */
+  ai?: Ai | readonly Ai[];
+};
+
+/** Input for tasks.createAndRequest. */
+export type TaskCreateAndRequestInput = {
+  /** Target project ID (for example, P1). */
+  projectId: string;
+  /** Title for the new task. */
+  title: string;
+  /** Whether the completed task waits for user review (defaults to false). */
+  awaitReview?: boolean;
+  /** Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank). */
+  instruction: string;
+  /** Optional JSON reference material saved with this request (up to 64 KiB; defaults to none). */
+  data?: Json;
+  /** AI or ordered fallback list of AIs when placing the owner (omit to use the workspace default AI stack). */
+  ai?: Ai | readonly Ai[];
+};
+
+/** Input for tasks.stop. */
+export type TaskStopInput = {
+  /** Task ID (for example, T12). */
+  taskId: string;
+};
+
+/** Input for tasks.comment. */
+export type TaskCommentInput = {
+  /** Task ID (for example, T12). */
+  taskId: string;
+  /** Comment title. */
+  title: string;
+  /** Comment body text (up to 16,384 UTF-8 bytes). */
+  description: string;
+};
+
+/** Input for tasks.answer. */
+export type TaskAnswerInput = {
+  /** Question ID returned in TaskDetail.question.id. */
+  questionId: string;
+  /** Answer text for the open user-addressed question (up to 160 KiB UTF-8; must not be blank). */
+  answer: string;
+};
+
+/** Input for tasks.get. */
+export type TaskGetInput = {
+  /** Task ID (for example, T12). */
+  taskId: string;
+};
+
+/** Filter options for tasks.list. */
+export type TaskListInput = {
+  /** Target project ID (omit to list across all accessible projects). */
+  projectId?: string;
+  /** Return only tasks directly created by this automation under a project, excluding child tasks. */
+  automationId?: string;
+  /** Exact task title to match (defaults to any title). */
+  title?: string;
+  /** Base state(s) to match (defaults to any base state). */
+  state?: TaskBaseState | readonly TaskBaseState[];
+  /** ISO 8601 UTC timestamp; return only tasks created strictly after this time (defaults to no lower bound). */
+  since?: string;
+  /** Maximum number of active tasks to return (1 to 100; defaults to 20). */
+  limit?: number;
+  /** Pagination cursor returned as nextCursor by a previous tasks.list call. */
+  cursor?: string;
+};
+
+/** Input for runs.get. */
+export type RunGetInput = {
+  /** Run ID (for example, R35192). */
+  runId: string;
+};
+
+/** Automations and optional pagination metadata returned by automation/list. */
+export type AutomationListResult = {
+  /** Automations matching the filters. */
+  automations: AutomationListEntry[];
+};
+
+/** Result returned by automation/get. */
+export type AutomationGetResult = {
+  /** The requested automation. */
+  automation: Automation;
+};
 
 /**
  * What to do next.
@@ -676,6 +1325,11 @@ export const PROBLEM_CODES = [
 
 export const RETRY_VALUES = ["fix", "reread", "later", "check"] as const satisfies readonly Retry[];
 
+/** Machine-readable failure category for AlpacaworkError. */
+export type AlpacaworkErrorCode = "limit" | "forbidden" | "invalid" | "not_found" | "conflict" | "temporary" | "unknown_result" | "timeout" | "aborted";
+
+export const ALPACAWORK_ERROR_CODES = ["limit", "forbidden", "invalid", "not_found", "conflict", "temporary", "unknown_result", "timeout", "aborted"] as const satisfies readonly AlpacaworkErrorCode[];
+
 export const automationShapes = {
   "Json": true,
   "TaskState": {
@@ -701,25 +1355,6 @@ export const automationShapes = {
       "stopped"
     ]
   },
-  "TaskRunState": {
-    "type": "enum",
-    "values": [
-      "running",
-      "succeeded",
-      "failed",
-      "stopped"
-    ]
-  },
-  "AutomationEventKind": {
-    "type": "enum",
-    "values": [
-      "schedule",
-      "task.state_changed",
-      "task.message",
-      "run.state_changed",
-      "signal"
-    ]
-  },
   "AutomationOrigin": {
     "type": "object",
     "required": [
@@ -738,6 +1373,681 @@ export const automationShapes = {
         "type": "number"
       }
     }
+  },
+  "WaitingFor": {
+    "type": "union",
+    "options": [
+      {
+        "type": "enum",
+        "values": [
+          "ai",
+          "answer",
+          "review"
+        ]
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "RunState": {
+    "type": "enum",
+    "values": [
+      "queued",
+      "running",
+      "succeeded",
+      "failed",
+      "stopped",
+      "needs_review"
+    ]
+  },
+  "RunReplyStatus": {
+    "type": "enum",
+    "values": [
+      "present",
+      "pending",
+      "missing",
+      "too_large",
+      "unreadable"
+    ]
+  },
+  "RunAutomation": {
+    "type": "object",
+    "required": [
+      "automationId",
+      "runNumber",
+      "kind"
+    ],
+    "properties": {
+      "automationId": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "runNumber": {
+        "type": "union",
+        "options": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "kind": {
+        "type": "enum",
+        "values": [
+          "agent",
+          "coordinator"
+        ]
+      }
+    }
+  },
+  "Run": {
+    "type": "object",
+    "required": [
+      "id",
+      "actualRunId",
+      "taskId",
+      "state",
+      "reason",
+      "agent",
+      "model",
+      "effort",
+      "startedAt",
+      "endedAt",
+      "preview"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "actualRunId": {
+        "type": "string"
+      },
+      "taskId": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "state": {
+        "ref": "RunState"
+      },
+      "reason": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "agent": {
+        "type": "string"
+      },
+      "model": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "effort": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "startedAt": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "endedAt": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
+  "RunDetail": {
+    "type": "object",
+    "required": [
+      "id",
+      "actualRunId",
+      "taskId",
+      "state",
+      "reason",
+      "agent",
+      "model",
+      "effort",
+      "startedAt",
+      "endedAt",
+      "preview",
+      "automation",
+      "reply",
+      "replyStatus"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "actualRunId": {
+        "type": "string"
+      },
+      "taskId": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "state": {
+        "ref": "RunState"
+      },
+      "reason": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "agent": {
+        "type": "string"
+      },
+      "model": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "effort": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "startedAt": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "endedAt": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "preview": {
+        "type": "boolean"
+      },
+      "automation": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "RunAutomation"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "reply": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "replyStatus": {
+        "ref": "RunReplyStatus"
+      }
+    }
+  },
+  "TaskOwner": {
+    "type": "object",
+    "required": [
+      "agent",
+      "model",
+      "effort"
+    ],
+    "properties": {
+      "agent": {
+        "type": "string"
+      },
+      "model": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "effort": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "TaskReport": {
+    "type": "object",
+    "required": [
+      "at",
+      "title",
+      "description"
+    ],
+    "properties": {
+      "at": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      }
+    }
+  },
+  "TaskQuestion": {
+    "type": "object",
+    "required": [
+      "id",
+      "title",
+      "description"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      }
+    }
+  },
+  "TaskRecord": {
+    "type": "object",
+    "required": [
+      "at",
+      "by",
+      "kind",
+      "title",
+      "description",
+      "truncated"
+    ],
+    "properties": {
+      "at": {
+        "type": "string"
+      },
+      "by": {
+        "type": "enum",
+        "values": [
+          "human",
+          "ai",
+          "automation"
+        ]
+      },
+      "kind": {
+        "type": "enum",
+        "values": [
+          "report",
+          "question",
+          "answer",
+          "send_back",
+          "accept",
+          "instruction",
+          "comment"
+        ]
+      },
+      "title": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "truncated": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskSkills": {
+    "type": "object",
+    "required": [
+      "names",
+      "complete"
+    ],
+    "properties": {
+      "names": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "complete": {
+        "type": "boolean"
+      }
+    }
+  },
+  "Task": {
+    "type": "object",
+    "required": [
+      "id",
+      "projectId",
+      "parentId",
+      "title",
+      "state",
+      "held",
+      "waitingFor",
+      "userRequested",
+      "origin",
+      "createdAt",
+      "updatedAt",
+      "preview"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "projectId": {
+        "type": "string"
+      },
+      "parentId": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": {
+        "type": "string"
+      },
+      "state": {
+        "ref": "TaskBaseState"
+      },
+      "held": {
+        "type": "boolean"
+      },
+      "waitingFor": {
+        "ref": "WaitingFor"
+      },
+      "userRequested": {
+        "type": "boolean"
+      },
+      "origin": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "AutomationOrigin"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "type": "string"
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskDetail": {
+    "type": "object",
+    "required": [
+      "id",
+      "projectId",
+      "parentId",
+      "title",
+      "state",
+      "held",
+      "waitingFor",
+      "userRequested",
+      "origin",
+      "createdAt",
+      "updatedAt",
+      "preview",
+      "owner",
+      "lastRun",
+      "canRequest",
+      "report",
+      "question",
+      "values",
+      "records",
+      "skills"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "projectId": {
+        "type": "string"
+      },
+      "parentId": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": {
+        "type": "string"
+      },
+      "state": {
+        "ref": "TaskBaseState"
+      },
+      "held": {
+        "type": "boolean"
+      },
+      "waitingFor": {
+        "ref": "WaitingFor"
+      },
+      "userRequested": {
+        "type": "boolean"
+      },
+      "origin": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "AutomationOrigin"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "createdAt": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "type": "string"
+      },
+      "preview": {
+        "type": "boolean"
+      },
+      "owner": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "TaskOwner"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "lastRun": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "Run"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "canRequest": {
+        "type": "boolean"
+      },
+      "report": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "TaskReport"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "question": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "TaskQuestion"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "values": {
+        "type": "record",
+        "values": true
+      },
+      "records": {
+        "type": "array",
+        "items": {
+          "ref": "TaskRecord"
+        }
+      },
+      "skills": {
+        "type": "union",
+        "options": [
+          {
+            "ref": "TaskSkills"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "TaskRunState": {
+    "type": "enum",
+    "values": [
+      "running",
+      "succeeded",
+      "failed",
+      "stopped"
+    ]
+  },
+  "AutomationEventKind": {
+    "type": "enum",
+    "values": [
+      "schedule",
+      "task.state_changed",
+      "task.message",
+      "run.state_changed",
+      "signal"
+    ]
   },
   "EventTask": {
     "type": "object",
@@ -1018,12 +2328,15 @@ export const automationShapes = {
               "limit",
               "forbidden",
               "invalid",
+              "not_found",
+              "conflict",
               "temporary",
               "unknown_result",
+              "timeout",
+              "aborted",
               "ai_unavailable",
               "destination_missing",
               "interrupted",
-              "timeout",
               "program_start_failed",
               "program_no_result"
             ]
@@ -1137,6 +2450,206 @@ export const automationShapes = {
       },
       "duplicate": {
         "type": "boolean"
+      }
+    }
+  },
+  "CoordinatorContext": {
+    "type": "object",
+    "required": [
+      "memo",
+      "messages",
+      "truncated"
+    ],
+    "properties": {
+      "memo": {
+        "type": "union",
+        "options": [
+          {
+            "type": "object",
+            "required": [
+              "text",
+              "updatedAt"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "at",
+            "text"
+          ],
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "truncated": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskCreateResult": {
+    "type": "object",
+    "required": [
+      "taskId",
+      "preview"
+    ],
+    "properties": {
+      "taskId": {
+        "type": "string"
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskRequestResult": {
+    "type": "object",
+    "required": [
+      "taskId",
+      "runId",
+      "preview"
+    ],
+    "properties": {
+      "taskId": {
+        "type": "string"
+      },
+      "runId": {
+        "type": "string"
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskCreateAndRequestResult": {
+    "type": "object",
+    "required": [
+      "taskId",
+      "runId",
+      "preview"
+    ],
+    "properties": {
+      "taskId": {
+        "type": "string"
+      },
+      "runId": {
+        "type": "string"
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskStopResult": {
+    "type": "object",
+    "required": [
+      "taskId",
+      "preview"
+    ],
+    "properties": {
+      "taskId": {
+        "type": "string"
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskCommentResult": {
+    "type": "object",
+    "required": [
+      "taskId",
+      "at",
+      "preview"
+    ],
+    "properties": {
+      "taskId": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string"
+      },
+      "preview": {
+        "type": "boolean"
+      }
+    }
+  },
+  "TaskAnswerResult": {
+    "type": "object",
+    "required": [
+      "taskId"
+    ],
+    "properties": {
+      "taskId": {
+        "type": "string"
+      }
+    }
+  },
+  "TaskGetResult": {
+    "type": "object",
+    "required": [
+      "task"
+    ],
+    "properties": {
+      "task": {
+        "ref": "TaskDetail"
+      }
+    }
+  },
+  "TaskListResult": {
+    "type": "object",
+    "required": [
+      "tasks",
+      "nextCursor"
+    ],
+    "properties": {
+      "tasks": {
+        "type": "array",
+        "items": {
+          "ref": "Task"
+        }
+      },
+      "nextCursor": {
+        "type": "union",
+        "options": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "RunGetResult": {
+    "type": "object",
+    "required": [
+      "run"
+    ],
+    "properties": {
+      "run": {
+        "ref": "RunDetail"
       }
     }
   },
@@ -1455,8 +2968,12 @@ export const automationShapes = {
       "limit",
       "forbidden",
       "invalid",
+      "not_found",
+      "conflict",
       "temporary",
       "unknown_result",
+      "timeout",
+      "aborted",
       "ai_unavailable",
       "destination_missing"
     ]
@@ -1635,7 +3152,7 @@ export const automationShapes = {
       "count",
       "reasonKind",
       "reason",
-      "trigger",
+      "condition",
       "summary",
       "report",
       "notify",
@@ -1671,8 +3188,7 @@ export const automationShapes = {
         "type": "enum",
         "values": [
           "live",
-          "trial",
-          "preview"
+          "trial"
         ]
       },
       "state": {
@@ -1684,7 +3200,7 @@ export const automationShapes = {
           {
             "type": "enum",
             "values": [
-              "trigger",
+              "condition",
               "run",
               "stopping"
             ]
@@ -1769,7 +3285,7 @@ export const automationShapes = {
           }
         ]
       },
-      "trigger": {
+      "condition": {
         "type": "union",
         "options": [
           {
@@ -1878,7 +3394,7 @@ export const automationShapes = {
       "count",
       "reasonKind",
       "reason",
-      "trigger",
+      "condition",
       "summary",
       "notify",
       "error",
@@ -1914,8 +3430,7 @@ export const automationShapes = {
         "type": "enum",
         "values": [
           "live",
-          "trial",
-          "preview"
+          "trial"
         ]
       },
       "state": {
@@ -1927,7 +3442,7 @@ export const automationShapes = {
           {
             "type": "enum",
             "values": [
-              "trigger",
+              "condition",
               "run",
               "stopping"
             ]
@@ -2012,7 +3527,7 @@ export const automationShapes = {
           }
         ]
       },
-      "trigger": {
+      "condition": {
         "type": "union",
         "options": [
           {
@@ -2186,7 +3701,246 @@ export const automationShapes = {
         }
       },
       "run": {
-        "ref": "AutomationRun"
+        "type": "object",
+        "required": [
+          "number",
+          "version",
+          "digest",
+          "activationRevision",
+          "event",
+          "mode",
+          "state",
+          "phase",
+          "at",
+          "lastAt",
+          "startedAt",
+          "phaseStartedAt",
+          "runStartedAt",
+          "finishedAt",
+          "count",
+          "reasonKind",
+          "reason",
+          "condition",
+          "summary",
+          "report",
+          "notify",
+          "error",
+          "operations",
+          "output"
+        ],
+        "properties": {
+          "number": {
+            "type": "number"
+          },
+          "version": {
+            "type": "number"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "activationRevision": {
+            "type": "union",
+            "options": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "ref": "AutomationEventReference"
+          },
+          "mode": {
+            "type": "enum",
+            "values": [
+              "live",
+              "trial"
+            ]
+          },
+          "state": {
+            "ref": "AutomationRunState"
+          },
+          "phase": {
+            "type": "union",
+            "options": [
+              {
+                "type": "enum",
+                "values": [
+                  "condition",
+                  "run",
+                  "stopping"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "type": "string"
+          },
+          "lastAt": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phaseStartedAt": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runStartedAt": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "type": "number"
+          },
+          "reasonKind": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "condition": {
+            "type": "union",
+            "options": [
+              {
+                "type": "object",
+                "required": [
+                  "run",
+                  "reason"
+                ],
+                "properties": {
+                  "run": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report": {
+            "type": "union",
+            "options": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "union",
+            "options": [
+              {
+                "ref": "AutomationRunError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "ref": "AutomationRunOperation"
+            }
+          },
+          "output": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "stream",
+                "text"
+              ],
+              "properties": {
+                "stream": {
+                  "type": "enum",
+                  "values": [
+                    "stdout",
+                    "stderr"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -2717,7 +4471,18 @@ export const automationResponseShapes = {
   signal: "AutomationSignalResult",
   runList: "AutomationRunListResult",
   runGet: "AutomationRunGetResult",
-  runStop: "AutomationRunStopResult"
+  runStop: "AutomationRunStopResult",
+  coordinatorGetContext: "CoordinatorContext",
+  automationOperate: "Json",
+  taskCreate: "TaskCreateResult",
+  taskRequest: "TaskRequestResult",
+  taskCreateAndRequest: "TaskCreateAndRequestResult",
+  taskStop: "TaskStopResult",
+  taskComment: "TaskCommentResult",
+  taskAnswer: "TaskAnswerResult",
+  taskGet: "TaskGetResult",
+  taskList: "TaskListResult",
+  runGetById: "RunGetResult"
 } as const;
 
 export const automationRoutes = {
@@ -2726,12 +4491,32 @@ export const automationRoutes = {
   signal: { method: "POST", path: "/api/commands/automation/signal" },
   runList: { method: "GET", path: "/api/commands/automation/run/list" },
   runGet: { method: "GET", path: "/api/commands/automation/run/get" },
-  runStop: { method: "POST", path: "/api/commands/automation/run/stop" }
+  runStop: { method: "POST", path: "/api/commands/automation/run/stop" },
+  coordinatorGetContext: { method: "GET", path: "/api/commands/coordinator/context/get" },
+  automationOperate: { method: "POST", path: "/api/commands/automation/operate" },
+  taskCreate: { method: "POST", path: "/api/commands/sdk/task/create" },
+  taskRequest: { method: "POST", path: "/api/commands/sdk/task/request" },
+  taskCreateAndRequest: { method: "POST", path: "/api/commands/sdk/task/create-and-request" },
+  taskStop: { method: "POST", path: "/api/commands/sdk/task/stop" },
+  taskComment: { method: "POST", path: "/api/commands/sdk/task/comment" },
+  taskAnswer: { method: "POST", path: "/api/commands/sdk/task/answer" },
+  taskGet: { method: "GET", path: "/api/commands/sdk/task/get" },
+  taskList: { method: "GET", path: "/api/commands/sdk/task/list" },
+  runGetById: { method: "GET", path: "/api/commands/sdk/run/get" }
 } as const;
 
 export const automationProjections = {
   list: "AutomationListResult",
   get: "AutomationGetResult"
+} as const;
+
+export const automationInputRenames = {
+  list: {"projectId":"under"},
+  get: {"automationId":"automation"},
+  signal: {"automationId":"automation"},
+  runList: {"automationId":"automation","taskId":"task","projectId":"under"},
+  runGet: {"automationId":"automation","runNumber":"number"},
+  runStop: {"automationId":"automation","runNumber":"number"}
 } as const;
 
 export const automationHookPath = /^\/hooks\/([A-Za-z0-9_-]{43})$/;

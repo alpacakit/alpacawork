@@ -1,7 +1,8 @@
 /** Jev's destination is a complete System One POST URL, not an SDK base URL. */
+import { deepFreeze } from '@alpacawork/core/freeze';
 import { z } from 'zod';
 
-export const DEFAULT_JEV_SETTINGS = Object.freeze({ endpoint: '', model: 'jev-latest', api_key_env: 'TYPESAFE_API_KEY' });
+export const DEFAULT_JEV_SETTINGS = deepFreeze({ endpoint: '', model: 'jev-latest', api_key_env: 'TYPESAFE_API_KEY' });
 export const jevSettingsSchema = z.object({
   endpoint: z.string().trim().refine(value => {
     if (!value) return true;

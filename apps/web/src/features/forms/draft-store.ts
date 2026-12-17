@@ -20,7 +20,7 @@ const entrySchema = z.object({
   status: z.enum(["editing", "saved"]),
 }).strict();
 export type DraftEntry = z.infer<typeof entrySchema>;
-const storageKey = "alpacawork-input-drafts-v10";
+const storageKey = "alpacawork-input-drafts-v11";
 const STORED_VERSION = 6;
 /** The inputs a draft is kept for; one of another (an input since removed, such as the body editor) is let go. */
 const INPUTS = ["coordinator", "project"] as const;

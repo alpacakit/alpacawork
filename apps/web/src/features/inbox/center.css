@@ -37,9 +37,10 @@
   height: var(--inbox-ctrl-sm-h);
 }
 
-/* Reader heading: the reading inset of the middle column. */
+/* Reader heading: the reading inset of the middle column. Its row has the same room over it (to the tab bar's line)
+   as under it (to its own line once the reports scroll under it), and the head keeps its height, so the title does not move. */
 [data-inbox-center-pane] [data-inbox-center] [data-reader-header] header {
-  padding: var(--inbox-sp-2) var(--inbox-pad-read) 0;
+  padding: var(--inbox-sp-1) var(--inbox-pad-read);
 }
 [data-inbox-center-pane] [data-inbox-center] [data-reader-head-row] {
   margin-inline: calc(var(--inbox-sp-2) * -1);
@@ -108,6 +109,7 @@
 [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
   background: var(--inbox-tint-strong);
 }
+
 /* Stage controls on touch/narrow viewports: keep --inbox-ctrl-h visual height while expanding hit area to 44px. */
 [data-inbox="sheet"] [data-stage-parts] {
   row-gap: var(--inbox-sp-2);
@@ -167,14 +169,24 @@
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
 }
-/* TaskStats and VersionJournal use the shared Seg control. */
-[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter]) [role="group"] button {
+/* TaskStats, VersionJournal and DeliverableModeToggle use the shared Seg control. */
+[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter]) [role="group"] button {
+[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button {
+  height: var(--inbox-ctrl-h);
+  padding-inline: var(--inbox-sp-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox] [data-deliverable-frame] [data-deliverable-modes] [role="group"] button {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
   border: 0;
   border-radius: var(--inbox-r-sm);
   background: transparent;
@@ -196,7 +208,7 @@
     font-weight: var(--inbox-fw-medium);
   }
 }
-[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter]) [data-tab-marker] {
+[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [data-tab-marker] {
   display: none;
 }
 [data-inbox] [data-widget-page] [data-run-stats] h3 {

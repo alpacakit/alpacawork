@@ -14,7 +14,7 @@ import { ControlStore, touch } from '@alpacawork/db';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { DEFAULT_LIMITS } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
-import { coordinatorRunRecordSchema, type CoordinatorRunRecord } from '@alpacawork/contract/run';
+import { coordinatorRunRecordSchema, isCoordinatorRun, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { inputUnsettled } from '@alpacawork/contract/run-protocol';
 import type { coordinatorMessageInputSchema, CoordinatorConversation as ConversationView,
   CoordinatorMessage, CoordinatorReadAck, CoordinatorSnapshot } from '@alpacawork/contract/coordinator';
@@ -75,7 +75,7 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
   if (request.withdrawn) return null;
   const row = db.prepare(currentRequestRun('?')).get(id);
   const run = row ? tx.runtimeGet(`R${row.id}`) : null;
-  if (run?.role !== 'coordinator') throw new Error(`Coordinator message ${id} has no Run`);
+  if (!run || !isCoordinatorRun(run)) throw new Error(`Coordinator message ${id} has no Run`);
   return run;
 }
 /**
@@ -84,9 +84,7 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
  */
 function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[]) {
   return [`Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`, body,
-    message.automation === undefined ? '' : message.automation === 'new'
-      ? 'Automation badge: new (the person asks for a new automation).'
-      : `Automation badge: ${message.automation} (the person's words are about this automation).`,
+    message.automation === undefined ? '' : `Automation badge: ${message.automation} (the person's words are about this automation).`,
     message.intent === null ? '' : `Screen action: ${JSON.stringify(message.intent)}`,
     message.answers === undefined ? '' : `Questions being answered: ${JSON.stringify(message.answers)}`,
     ...files.map(([name, file]) => `![${name}](${file})`)].filter(Boolean).join('\n');
@@ -394,7 +392,7 @@ export class CoordinatorConversation {
       if (request?.conversationId !== open.id || request.filesExpired || request.withdrawn) return null;
       const row = db.prepare(currentRequestRun('?')).get(id);
       const runtime = row ? store.runtimeGet(`R${row.id}`) : null;
-      const run = runtime?.role === 'coordinator' ? runtime : null;
+      const run = runtime && isCoordinatorRun(runtime) ? runtime : null;
       return run?.answerFiles?.some(file => file.state === 'ready' && file.name === name) ? open.id : null;
     });
     if (conversation === null) throw new Problem(PROBLEM_CODE.notFound, 'Answer file is not in this conversation', undefined, { reason: { kind: 'answer_file_not_conversation' } });

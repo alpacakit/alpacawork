@@ -36,7 +36,7 @@ export type SheetControl = {
   toggleWhole: () => void;
 };
 
-const restingHeight = (share: number | null, whole: boolean, screen: number) =>
+export const restingHeight = (share: number | null, whole: boolean, screen: number) =>
   whole ? screen : share === null ? null : Math.round(share * screen);
 
 /** Moves the shared frame. Callers own how long to keep the resting height and what closing means. */

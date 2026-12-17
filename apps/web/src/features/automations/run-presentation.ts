@@ -1,14 +1,17 @@
 import type { Operation, RunDetail } from "./shape";
 
 const isReadOnlyOperation = (op: Operation) =>
-  op.name.startsWith("tasks.list") || op.name.endsWith(".read");
+  op.name.startsWith("tasks.list") || op.name.endsWith(".read") || op.name === "coordinator.getContext";
+
+const isAiRunOperation = (op: Operation) =>
+  op.name === "agent.run" || op.name === "coordinator.run";
 
 /**
- * Whether an `ai.ask` operation ran during `trigger` (before `runStartedAt`).
- * When timestamps are absent, an `ai.ask` operation defaults to the trigger stage.
+ * Whether an `agent.run` operation ran during `condition` (before `runStartedAt`).
+ * When timestamps are absent, an AI run operation defaults to the condition stage.
  */
-export function isTriggerAsk(op: Operation, runStartedAt?: string | null): boolean {
-  if (op.name !== "ai.ask") return false;
+export function isConditionAsk(op: Operation, runStartedAt?: string | null): boolean {
+  if (!isAiRunOperation(op)) return false;
   if (op.at && runStartedAt) {
     const opAt = Date.parse(op.at);
     const runAt = Date.parse(runStartedAt);
@@ -20,11 +23,11 @@ export function isTriggerAsk(op: Operation, runStartedAt?: string | null): boole
 export type RunPresentation = {
   /** Task ID named in the triggering event's fields, if any. */
   eventTaskId: string | null;
-  /** `ai.ask` calls made while evaluating the trigger condition. */
-  triggerAsks: Operation[];
-  /** `ai.ask` calls made inside the run handler. */
+  /** `agent.run` calls made while evaluating the condition. */
+  conditionAsks: Operation[];
+  /** `agent.run` / `coordinator.run` calls made inside the run handler. */
   runAsks: Operation[];
-  /** Visible non-`ai.ask` operations (silent read-only reads are omitted unless they failed). */
+  /** Visible non-AI-run operations (silent read-only reads are omitted unless they failed). */
   runOperations: Operation[];
   /** Explicit program error banner, or fallback failure reason when no failed operation already explains it. */
   errorBanner: { message: string | null; file?: string | null; line?: number | null } | null;
@@ -43,15 +46,15 @@ export function presentRunDetail(
   fallbackReason: string | null,
   options?: { headline?: string | null },
 ): RunPresentation {
-  const triggerAsks: Operation[] = [];
+  const conditionAsks: Operation[] = [];
   const runAsks: Operation[] = [];
   const runOperations: Operation[] = [];
   let hasFailedOperation = false;
 
   for (const op of run.operations) {
     if (op.failed) hasFailedOperation = true;
-    if (op.name === "ai.ask") {
-      if (isTriggerAsk(op, run.runStartedAt)) triggerAsks.push(op);
+    if (isAiRunOperation(op)) {
+      if (isConditionAsk(op, run.runStartedAt)) conditionAsks.push(op);
       else runAsks.push(op);
     } else if (!isReadOnlyOperation(op) || op.failed) {
       runOperations.push(op);
@@ -85,5 +88,5 @@ export function presentRunDetail(
 
   const eventTaskId = run.event.fields?.find(([name]) => name === "task")?.[1] ?? null;
 
-  return { eventTaskId, triggerAsks, runAsks, runOperations, errorBanner, showDidNothing };
+  return { eventTaskId, conditionAsks, runAsks, runOperations, errorBanner, showDidNothing };
 }

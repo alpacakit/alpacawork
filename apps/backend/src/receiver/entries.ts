@@ -418,7 +418,7 @@ const implementations = {
     run: async (_root, input, context) => {
       const values = parseInput(personSettingsSetInput, input);
       const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
-      if (values.key === 'language' || values.key === 'ai.language') context.installBuiltins?.();
+      if (values.key === 'language') context.installBuiltins?.();
       context.personChanged?.('settings', result.revision);
       return result;
     },
@@ -465,9 +465,7 @@ export const serverCommandTree = commandTree<Context>((command, verify) => {
   const implementation = commands[command.id as JsonCommandName];
   if (command.kind !== 'read' && !implementation.act) throw new Error(`Missing write action for ${command.id}`);
   return async (input, context) => {
-    const result = verify(await implementation.run(requireRoot(context), input, context));
-    if (command.kind === 'write') context.changed?.();
-    return result;
+    return verify(await implementation.run(requireRoot(context), input, context));
   };
 });
 

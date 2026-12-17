@@ -1,59 +1,50 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
-import { deliverablePartPath, deliverableStoredPart, fileFormat } from "@alpacawork/contract";
+import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
-import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { useNarrow } from "@/state/view-store";
 import {
   AnnotatedDocument,
   AnnotatedImage,
   AnnotatedText,
-  ProseLineView,
-  parseProseLine,
   type MediaAnnotation,
+  type MediaCrop,
 } from "./AnnotatedMedia";
-import { CODE_CORNER, CodeBlock, CodeCopy, CodeFrame } from "./CodeBlock";
-import { lineMatchesEvidence, useDeliverableBytes, useEvidenceNeedles } from "./deliverable-data";
-import { WrapToggle } from "./WrapToggle";
-import { useDiffColours } from "./diff/diff-colours";
-import { describeDiff } from "./diff/diff-source";
-import type { DiffSpan } from "./diff/diff-types";
+import { CodeBlock } from "./CodeBlock";
+import { useDeliverableBytes } from "./deliverable-data";
+import {
+  classifyDeliverablePart,
+  isTextComparableKind,
+  rendersAsLineRows,
+  type CompareBaseOptions,
+  type DeliverableSlideKey,
+  type FocusComparison,
+} from "./deliverable-view";
+import { DeliverableMediaGallery } from "./DeliverableMediaGallery";
+import { ExpandableTaskVideo, TaskAudio } from "./TaskMedia";
+import { VerdictSquare } from "./VerdictSquare";
+import { UnifiedFileDiff } from "./diff/DiffPages";
+import { readsAsProse } from "./diff/diff-files";
 import { DelimitedTable } from "./files/DelimitedFile";
-import { HtmlFrame, isHtml } from "./files/HtmlFrame";
+import { HtmlFrame } from "./files/HtmlFrame";
 import { MarkdownFile } from "./files/MarkdownFile";
+import { FileLines } from "./viewer/FileLines";
+import { DiffLayoutToggle } from "./viewer/Viewer";
 
 export type StoredPart = z.infer<typeof deliverableStoredPart>;
-
-type PartMediaKind = "image" | "video" | "audio" | "html" | "markdown" | "delimited" | "json" | "diff" | "text" | "binary" | "ref";
 
 export type TextHighlight = {
   excerptUrl: string;
   label?: string;
   tone: "ng" | "ok";
 };
-
-function classifyPart(part: StoredPart): PartMediaKind {
-  if (part.kind !== "file") return "ref";
-  const name = (part.path ?? part.label).toLowerCase();
-  if (isHtml(name)) return "html";
-  const format = fileFormat(name);
-  if (format?.kind === "image") return "image";
-  if (format?.kind === "video") return "video";
-  if (format?.kind === "audio") return "audio";
-  if (format?.kind === "diff") return "diff";
-  if (/\.(md|mdx|markdown)$/.test(name)) return "markdown";
-  if (/\.(csv|tsv)$/.test(name)) return "delimited";
-  if (/\.json$/.test(name)) return "json";
-  if (format && !format.kind) return "text";
-  if (/\.(txt|log|yml|yaml|toml|ini|conf|env|sql|sh|ts|tsx|js|jsx|py|go|rs|css|xml|svg)$/.test(name)) return "text";
-  return "binary";
-}
 
 export function deliverableTypeBadge(path: string | null | undefined): string {
   if (!path) return "FILE";
@@ -71,317 +62,93 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
   return "TXT";
 }
 
-function isTextComparableKind(kind: PartMediaKind): boolean {
-  return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
-}
+/** A picture or inline diff fills the width it is given up to this height, fitting one screen while keeping text readable. */
+const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
 
-export function isProsePath(path: string | null | undefined): boolean {
-  if (!path) return false;
-  return /\.(md|mdx|markdown|txt)$/i.test(path);
-}
-
-type DiffRowItem = {
-  key: string;
-  kind: "add" | "del" | "ctx" | "hunk" | "raw";
-  rawLine: string;
-  bodyFrom: number;
-  lineIndex: number | null;
-};
-
-/** Flattens a parsed diff into unified display rows, shared by DeliverableTextDiff and DocumentTextDiff. */
-function flattenDiffRows(
-  diff: ReturnType<typeof describeDiff>,
-  text: string,
-  formatHunk: ((lineNo: number) => string) | null,
-): { firstFilePath: string | null; stats: { added: number; deleted: number } | null; rows: DiffRowItem[] } {
-  const out: DiffRowItem[] = [];
-  if (diff.kind === "structured") {
-    const firstFile = diff.files[0];
-    const placeByHunk = new Map<number, number | null>();
-    if (formatHunk) {
-      for (const file of diff.files) {
-        for (const hunk of file.hunks) {
-          const atStart = (hunk.oldCount ? hunk.oldStart === 1 : hunk.oldStart === 0)
-            && (hunk.newCount ? hunk.newStart === 1 : hunk.newStart === 0);
-          placeByHunk.set(hunk.id, hunk === file.hunks[0] && atStart ? null : hunk.newCount ? hunk.newStart : hunk.oldStart);
-        }
-      }
-    }
-    for (const part of diff.parts) {
-      if (part.kind === "file") continue;
-      if (part.kind === "body") {
-        const src = diff.lines[part.line]!;
-        const rawLine = diff.text.slice(src.start, src.contentEnd);
-        const hasPrefix = part.change === "add" || part.change === "del" || part.change === "ctx";
-        out.push({
-          key: `b-${part.line}`,
-          kind: part.change,
-          rawLine,
-          bodyFrom: hasPrefix ? 1 : 0,
-          lineIndex: part.line,
-        });
-      } else if (part.kind === "hunk") {
-        if (formatHunk) {
-          const lineNo = placeByHunk.get(part.hunk);
-          if (lineNo !== null && lineNo !== undefined) {
-            out.push({ key: `h-${part.hunk}`, kind: "hunk", rawLine: formatHunk(lineNo), bodyFrom: 0, lineIndex: null });
-          }
-        } else if (out.length > 0) {
-          out.push({ key: `h-${part.hunk}`, kind: "hunk", rawLine: "", bodyFrom: 0, lineIndex: null });
-        }
-      } else if (part.kind === "raw") {
-        for (let i = part.source[0]; i < part.source[1]; i++) {
-          const src = diff.lines[i]!;
-          out.push({
-            key: `r-${i}`,
-            kind: "raw",
-            rawLine: diff.text.slice(src.start, src.contentEnd),
-            bodyFrom: 0,
-            lineIndex: null,
-          });
-        }
-      }
-    }
-    return {
-      firstFilePath: firstFile?.newPath ?? firstFile?.oldPath ?? null,
-      stats: firstFile?.stats ?? null,
-      rows: out,
-    };
-  }
-
-  if (diff.kind === "lines") {
-    let added = 0;
-    let deleted = 0;
-    diff.changes.forEach((kind, line) => {
-      const src = diff.lines[line]!;
-      const rawLine = diff.text.slice(src.start, src.contentEnd);
-      if (kind === "add") added++;
-      else if (kind === "del") deleted++;
-      const hasPrefix = kind === "add" || kind === "del" || kind === "ctx";
-      out.push({ key: `l-${line}`, kind, rawLine, bodyFrom: hasPrefix ? 1 : 0, lineIndex: null });
+/**
+ * Shared renderer for focused change parts, reused by DeliverableFrame and DeliverableStage.
+ * Multiple image/video change parts route through DeliverableMediaGallery (fixed-height box + thumbnail strip);
+ * single parts or text parts stack cleanly without gallery chrome.
+ */
+export function DeliverableChangeStack({
+  id,
+  version,
+  parts,
+  full,
+  titlePrefix,
+  onFollow,
+  onOpenPart,
+  triggerPropsFor,
+  textHighlight,
+  showSource = false,
+}: {
+  id: string;
+  version: number;
+  parts: readonly StoredPart[];
+  full: boolean;
+  titlePrefix: string;
+  onFollow?: (taskId: string) => void;
+  onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
+  triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
+  textHighlight?: TextHighlight | null;
+  showSource?: boolean;
+}) {
+  const allVisualMedia =
+    parts.length > 1 &&
+    parts.every(part => {
+      const kind = classifyDeliverablePart(part);
+      return kind === "image" || kind === "video";
     });
-    return { firstFilePath: null, stats: { added, deleted }, rows: out };
-  }
 
-  text.split(/\r?\n/).forEach((line, idx) => {
-    out.push({ key: `p-${idx}`, kind: "raw", rawLine: line, bodyFrom: 0, lineIndex: null });
-  });
-  return { firstFilePath: null, stats: null, rows: out };
-}
-
-function paintDiffSpans(line: string, spans: readonly DiffSpan[] | null, from: number): ReactNode {
-  if (!spans?.length) return line.slice(from);
-  const parts: ReactNode[] = [];
-  let at = from;
-  for (const [start, end, light, dark] of spans) {
-    if (start < at || end > line.length || start >= end) continue;
-    if (start > at) parts.push(line.slice(at, start));
-    parts.push(
-      <span
-        key={start}
-        className="text-(--code-light) dark:text-(--code-dark)"
-        style={{ "--code-light": light, "--code-dark": dark } as CSSProperties}
-      >
-        {line.slice(start, end)}
-      </span>,
+  if (allVisualMedia) {
+    return (
+      <div data-change-parts="">
+        <DeliverableMediaGallery
+          kind="parts"
+          id={id}
+          version={version}
+          titlePrefix={titlePrefix}
+          parts={parts}
+          onOpenPart={onOpenPart}
+          triggerPropsFor={triggerPropsFor}
+        />
+      </div>
     );
-    at = end;
   }
-  if (at < line.length) parts.push(line.slice(at));
-  return parts;
-}
-
-/**
- * Deliverable-focused unified diff viewer built on the shared diff parser and theme colours:
- * - Separates the diff +/- sign into a dedicated hairline gutter column so Markdown `- ` bullets never look like `--` or `+-`.
- * - Wraps lines by default so narrow center panes and 390px mobile never clip text off the right edge.
- * - Highlights lines matching NG text evidence directly inline with a crisp red accent and short badge.
- */
-function DeliverableTextDiff({
-  text,
-  fileName,
-  textHighlight,
-}: {
-  text: string;
-  fileName?: string;
-  textHighlight?: TextHighlight | null;
-}) {
-  const { t } = useTranslation("reader");
-  const diff = useMemo(() => describeDiff(text), [text]);
-  const [wrapped, setWrapped] = useState(true);
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
-  const colours = useDiffColours(diff.kind === "structured" ? diff : null, frame);
-  const painted = diff.kind === "structured" && colours?.length === diff.lines.length ? colours : null;
-  const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
-
-  const { headerName, stats, rows } = useMemo(() => {
-    const flat = flattenDiffRows(diff, text, lineNo => `⋯ ${t("diff.line", { line: lineNo })}`);
-    return {
-      headerName: fileName ?? flat.firstFilePath ?? "",
-      stats: flat.stats,
-      rows: flat.rows,
-    };
-  }, [diff, fileName, t, text]);
 
   return (
-    <CodeFrame ref={setFrame} data-deliverable-diff="" className="overflow-hidden p-0">
-      <div className="flex items-center gap-(--inbox-sp-2) border-b border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-1.5 font-sans">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-ink">{headerName || "diff"}</span>
-        {stats && (stats.added > 0 || stats.deleted > 0) && (
-          <span className="shrink-0 text-xs tabular-nums">
-            {stats.added > 0 && <span className="text-done">+{stats.added}</span>}
-            {stats.added > 0 && stats.deleted > 0 && " "}
-            {stats.deleted > 0 && <span className="text-error">−{stats.deleted}</span>}
-          </span>
-        )}
-        <span className="flex shrink-0 items-center gap-1.5">
-          <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={CODE_CORNER} />
-          <CodeCopy text={text} className={CODE_CORNER} />
-        </span>
-      </div>
-
-      <div className={cn("font-mono text-xs", !wrapped && "overflow-x-auto")}>
-        {rows.map(row => {
-          if (row.kind === "hunk") {
-            return (
-              <div key={row.key} className="border-y border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-1) font-sans text-xs text-aside">
-                {row.rawLine}
-              </div>
-            );
-          }
-          const bodyText = row.rawLine.slice(row.bodyFrom);
-          const flagged =
-            !!textHighlight &&
-            (row.kind === "add" || row.kind === "ctx") &&
-            lineMatchesEvidence(bodyText, needles);
-          const gutterSign = row.kind === "add" ? "+" : row.kind === "del" ? "−" : "";
-          const spans = row.lineIndex !== null ? (painted?.[row.lineIndex] ?? null) : null;
-          return (
-            <div
-              key={row.key}
-              data-diff-line={row.kind}
-              data-diff-flagged={flagged ? textHighlight.tone : undefined}
-              className={cn(
-                "flex min-w-0 items-stretch",
-                flagged && (textHighlight.tone === "ng"
-                  ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash"
-                  : "border-l-2 border-done bg-verdict-ok-wash"),
-                !flagged && row.kind === "add" && "border-l-2 border-transparent bg-diff-add",
-                !flagged && row.kind === "del" && "border-l-2 border-transparent bg-diff-del",
-                !flagged && (row.kind === "ctx" || row.kind === "raw") && "border-l-2 border-transparent",
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "flex w-6 shrink-0 select-none items-start justify-center border-r border-line py-0.5 text-xs font-semibold",
-                  row.kind === "add" ? "text-done" : row.kind === "del" ? "text-error" : "text-soft",
-                )}
-              >
-                {gutterSign}
-              </span>
-              <span
-                className={cn(
-                  "min-w-0 flex-1 px-(--inbox-sp-2) py-0.5 text-ink",
-                  wrapped ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre",
-                  row.kind === "raw" && "text-aside",
-                )}
-              >
-                {paintDiffSpans(row.rawLine, spans, row.bodyFrom) || " "}
-              </span>
-              {flagged && (
-                <span
-                  className={cn(
-                    "mr-2 my-0.5 shrink-0 self-start rounded-(--inbox-r-sm) px-1.5 py-0.5 font-sans text-micro font-semibold text-(--inbox-on-status,var(--lit))",
-                    textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
-                  )}
-                >
-                  {textHighlight.label || t("deliverable.verdictNg")}
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </CodeFrame>
-  );
-}
-
-/**
- * Human-readable prose diff for Markdown and plain-text deliverables.
- * Keeps the single diff parser (`describeDiff`) while stripping developer diff chrome
- * (filename headers, +/- counts, hunk line numbers, wrap/copy toolbar, raw Markdown syntax).
- */
-function DocumentTextDiff({
-  text,
-  textHighlight,
-}: {
-  text: string;
-  textHighlight?: TextHighlight | null;
-}) {
-  const { t } = useTranslation("reader");
-  const diff = useMemo(() => describeDiff(text), [text]);
-  const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
-
-  const rows = useMemo(() => flattenDiffRows(diff, text, null).rows, [diff, text]);
-
-  return (
-    <div
-      data-document-diff=""
-      className="flex flex-col gap-(--inbox-sp-1) rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4) font-sans text-ink"
-    >
-      {rows.map(row => {
-        if (row.kind === "hunk") {
-          return <hr key={row.key} className="my-1.5 border-0 border-t border-dashed border-line" />;
-        }
-        const body = row.rawLine.slice(row.bodyFrom);
-        const parsed = parseProseLine(body);
-        if (parsed.kind === "blank") return <div key={row.key} className="h-1.5" aria-hidden="true" />;
-        const flagged =
-          !!textHighlight &&
-          (row.kind === "add" || row.kind === "ctx") &&
-          lineMatchesEvidence(body, needles);
-        const isDel = row.kind === "del";
-        const isAdd = row.kind === "add";
-
+    <div data-change-parts="" className={cn("flex min-w-0 flex-col", full ? "gap-(--inbox-sp-4)" : "gap-(--inbox-sp-3)")}>
+      {parts.map((cp, idx) => {
+        const slideKey = `change:${cp.label}`;
         return (
           <div
-            key={row.key}
-            data-diff-line={row.kind}
-            data-diff-flagged={flagged ? textHighlight.tone : undefined}
+            key={cp.label}
             className={cn(
-              "flex flex-wrap items-start justify-between gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) rounded-r-(--inbox-r-sm) px-(--inbox-sp-2) py-(--inbox-sp-1)",
-              flagged && (textHighlight.tone === "ng"
-                ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
-                : "border-l-2 border-done bg-verdict-ok-wash text-ink"),
-              !flagged && isAdd && "border-l-2 border-diff-add-line bg-diff-add text-ink",
-              !flagged && isDel && "border-l-2 border-diff-del-line bg-diff-del text-muted",
-              !flagged && !isAdd && !isDel && "border-l-2 border-transparent text-soft",
+              "flex min-w-0 flex-col gap-(--inbox-sp-2)",
+              idx > 0 && (full ? "border-t border-line pt-(--inbox-sp-4)" : "border-t border-line pt-(--inbox-sp-3)"),
             )}
           >
-            <div className="min-w-0 flex-1 basis-40">
-              <ProseLineView parsed={parsed} struck={isDel} />
-            </div>
-            {flagged && (
-              <span
-                className={cn(
-                  "max-w-full shrink-0 self-center wrap-anywhere rounded-(--inbox-r-sm) px-1.5 py-0.5 text-xs font-semibold text-(--inbox-on-status,var(--lit))",
-                  textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
-                )}
-              >
-                {textHighlight.label || t("deliverable.verdictNg")}
-              </span>
+            {parts.length > 1 && (
+              <p className="m-0 text-xs font-semibold text-ink">{cp.label}</p>
             )}
+            <DeliverablePartView
+              id={id}
+              version={version}
+              part={cp}
+              full={full}
+              title={parts.length > 1 ? `${titlePrefix} · ${cp.label}` : titlePrefix}
+              onFollow={onFollow}
+              onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+              mediaTriggerProps={triggerPropsFor?.(slideKey)}
+              textHighlight={textHighlight}
+              showSource={showSource}
+            />
           </div>
         );
       })}
     </div>
   );
 }
-
-/** A picture fills the width it is given up to this height: a tall phone screenshot stays readable in a report's column
- * and still fits one screen; pressing it enlarges it in place. */
-const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
 
 export function DeliverablePartView({
   id,
@@ -391,10 +158,12 @@ export function DeliverablePartView({
   title,
   onFollow,
   imageAnnotations,
-  imageExpanded,
-  onImageExpandedChange,
+  imageCrop,
+  onOpenMedia,
+  mediaTriggerProps,
   proseLines,
   textHighlight,
+  showSource = false,
 }: {
   id: string;
   version: number;
@@ -403,16 +172,19 @@ export function DeliverablePartView({
   title?: string;
   onFollow?: (taskId: string) => void;
   imageAnnotations?: readonly MediaAnnotation[];
-  imageExpanded?: boolean;
-  onImageExpandedChange?: (next: boolean) => void;
+  imageCrop?: MediaCrop | null;
+  onOpenMedia?: (from: HTMLElement | null) => void;
+  mediaTriggerProps?: Record<string, string | undefined>;
   proseLines?: boolean;
   textHighlight?: TextHighlight | null;
+  showSource?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const name = part.path ?? part.label;
-  const kind = classifyPart(part);
+  const kind = classifyDeliverablePart(part);
   const url = deliverablePartPath(id, version, part.label);
-  const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
+  const usesFileLines = full && rendersAsLineRows(part, showSource, !!textHighlight);
+  const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);
 
   const formattedText = useMemo(() => {
@@ -453,7 +225,7 @@ export function DeliverablePartView({
     );
   }
 
-  if (kind === "html") return <HtmlFrame url={url} name={name} />;
+  if (kind === "html" && !showSource) return <HtmlFrame url={url} name={name} />;
 
   if (kind === "image") {
     const imageAlt = title
@@ -464,26 +236,61 @@ export function DeliverablePartView({
         src={url}
         alt={imageAlt}
         annotations={imageAnnotations ?? []}
-        expanded={imageExpanded}
-        onExpandedChange={onImageExpandedChange}
+        crop={imageCrop}
+        onOpen={onOpenMedia}
+        triggerProps={mediaTriggerProps}
         maxHeightClass={PICTURE_CAP}
       />
     );
   }
 
-  if (kind === "video") return <video className="w-full rounded-(--inbox-r-md) border border-line" controls src={url} />;
-  if (kind === "audio") return <audio className="w-full" controls src={url} />;
+  if (kind === "video") {
+    const videoAlt = title
+      ? `${title} · ${t("deliverable.version", { n: version })}`
+      : t("deliverable.version", { n: version });
+    return (
+      <ExpandableTaskVideo
+        src={url}
+        label={videoAlt}
+        className={cn("block max-w-full rounded-(--inbox-r-md) border border-line object-contain", PICTURE_CAP)}
+        onExpand={onOpenMedia}
+        triggerProps={mediaTriggerProps}
+      />
+    );
+  }
+
+  if (kind === "audio") {
+    const audioAlt = title
+      ? `${title} · ${t("deliverable.version", { n: version })}`
+      : t("deliverable.version", { n: version });
+    return <TaskAudio src={url} label={audioAlt} className="w-full" />;
+  }
 
   if (needsBytes) {
     if (bytes.isPending) return <RegionSkeleton shape="text" />;
     if (bytes.data && formattedText !== null) {
-      if (kind === "diff") return <DeliverableTextDiff text={formattedText} fileName={name} textHighlight={textHighlight} />;
-      if ((proseLines || textHighlight) && isProsePath(name)) {
-        return <AnnotatedDocument url={url} {...textHighlight} />;
+      if (usesFileLines) {
+        return <FileLines path={name} text={formattedText} />;
+      }
+      if (kind === "diff") {
+        return (
+          <UnifiedFileDiff
+            diff={formattedText}
+            fileName={name}
+            split={false}
+            showSource={showSource}
+            full={full}
+            textHighlight={textHighlight}
+            onFollow={onFollow}
+          />
+        );
+      }
+      if ((proseLines || textHighlight) && readsAsProse(name)) {
+        return <AnnotatedDocument url={url} embedded={!full} {...textHighlight} />;
       }
       if (kind === "markdown") {
         return (
-          <div className={cn("rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)", !full && "max-h-80 overflow-auto")}>
+          <div className={cn(!full && "max-h-80 overflow-auto")}>
             <MarkdownFile text={formattedText} task={null} sourceFile={name} onFollow={onFollow ?? (() => {})} />
           </div>
         );
@@ -533,12 +340,26 @@ export function DeliverablePartCompare({
   fromPart,
   toPart,
   diff,
-  changeParts,
+  focusComparisons = [],
+  compareWhole,
+  preferWholeCompare = false,
+  compareBaseOptions,
+  onCompareBaseChange,
+  showSource = false,
+  split,
+  onSplitChange,
+  full = true,
   onFollow,
+  onCompareWholeChange,
+  onOpenPart,
+  triggerPropsFor,
   fromImageAnnotations,
   fromTextHighlight,
   toImageAnnotations,
   toTextHighlight,
+  fromVerdictBadge,
+  toVerdictBadge,
+  fromNote,
 }: {
   id: string;
   title?: string;
@@ -547,128 +368,271 @@ export function DeliverablePartCompare({
   fromPart: StoredPart | null;
   toPart: StoredPart | null;
   diff: string | null;
-  changeParts?: readonly StoredPart[];
+  focusComparisons?: readonly FocusComparison<StoredPart>[];
+  compareWhole?: boolean;
+  preferWholeCompare?: boolean;
+  compareBaseOptions?: CompareBaseOptions | null;
+  onCompareBaseChange?: (baseVersion: number) => void;
+  showSource?: boolean;
+  /** Controlled split state (managed by DeliverableStage's top bar); omitted in inline frames. */
+  split?: boolean;
+  onSplitChange?: (split: boolean) => void;
+  full?: boolean;
   onFollow?: (taskId: string) => void;
+  onCompareWholeChange?: (showWhole: boolean) => void;
+  onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
+  triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
   fromImageAnnotations?: readonly MediaAnnotation[];
   fromTextHighlight?: TextHighlight | null;
   toImageAnnotations?: readonly MediaAnnotation[];
   toTextHighlight?: TextHighlight | null;
+  fromVerdictBadge?: "ng" | "ok";
+  toVerdictBadge?: "ng" | "ok";
+  fromNote?: string | null;
 }) {
   const { t } = useTranslation("reader");
+  const narrow = useNarrow();
   const sample = toPart ?? fromPart;
-  const kind = sample ? classifyPart(sample) : "binary";
+  const kind = sample ? classifyDeliverablePart(sample) : "binary";
   const textComparable = isTextComparableKind(kind);
-  const prose = isProsePath(sample?.path);
-  const [sideBySide, setSideBySide] = useState(false);
-  const [expandedSide, setExpandedSide] = useState<"from" | "to" | null>(null);
+  const [localSplit, setLocalSplit] = useState(false);
+  const splitControlled = split !== undefined;
+  const effectiveSplit = !narrow && (splitControlled ? split : localSplit);
+  const showWhole = compareWhole ?? preferWholeCompare;
 
-  const showUnifiedDiff = !!diff && textComparable && !sideBySide;
+  const hasFocus = focusComparisons.length > 0;
+  const hasWhole = !!(fromPart || toPart);
+  const usingFocus = hasFocus && !showWhole;
+  const showUnifiedDiff = !!diff && textComparable;
   const labeledDiff = useMemo(() => {
     if (!diff) return null;
-    const targetPath = sample?.path;
+    const targetPath = sample?.path ?? sample?.label;
     if (!targetPath) return diff;
     return diff
       .replace(/^--- (?:a\/)?before\b/m, `--- ${targetPath}`)
       .replace(/^\+\+\+ (?:b\/)?after\b/m, `+++ ${targetPath}`);
-  }, [diff, sample?.path]);
+  }, [diff, sample?.path, sample?.label]);
+
+  const showQuickBaseButtons =
+    !!compareBaseOptions &&
+    !!onCompareBaseChange &&
+    compareBaseOptions.previous !== compareBaseOptions.initial;
+  const showBaseSelect =
+    !!compareBaseOptions &&
+    !!onCompareBaseChange &&
+    (compareBaseOptions.all.length > 2 || !showQuickBaseButtons);
 
   return (
     <div className="@container/comparison flex min-w-0 flex-col gap-(--inbox-sp-3)">
-      <div className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2)">
-        <span className="text-sm font-semibold tabular-nums text-ink">
+      <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
+        <span data-compare-range="" className="text-xs font-medium tabular-nums text-muted">
           {t("deliverable.range", { from: fromVersion, to: toVersion })}
         </span>
-        {diff && textComparable && (
-          <Button
-            variant="quiet"
-            data-stage-toggle=""
-            data-compare-side-by-side=""
-            aria-pressed={sideBySide}
-            onClick={() => setSideBySide(prev => !prev)}
-            className="min-h-(--inbox-ctrl-h) gap-1.5 px-(--inbox-sp-2) text-xs whitespace-nowrap narrow:min-h-11"
+
+        {compareBaseOptions && onCompareBaseChange && (
+          <div
+            role="group"
+            aria-label={t("deliverable.compareAgainst")}
+            data-compare-base-controls=""
+            className="flex flex-wrap items-center gap-1"
           >
-            <Icon name="columns" className="size-3.5" />
-            <span>{t("deliverable.sideBySide")}</span>
-          </Button>
+            {showQuickBaseButtons && (
+              <>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  data-stage-toggle=""
+                  data-compare-base-previous=""
+                  aria-pressed={fromVersion === compareBaseOptions.previous}
+                  onClick={() => onCompareBaseChange(compareBaseOptions.previous)}
+                  className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-(--inbox-sp-2) text-xs whitespace-nowrap"
+                >
+                  {t("deliverable.comparePrevious", { n: compareBaseOptions.previous })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  data-stage-toggle=""
+                  data-compare-base-initial=""
+                  aria-pressed={fromVersion === compareBaseOptions.initial}
+                  onClick={() => onCompareBaseChange(compareBaseOptions.initial)}
+                  className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-(--inbox-sp-2) text-xs whitespace-nowrap"
+                >
+                  {t("deliverable.compareInitial")}
+                </Button>
+              </>
+            )}
+            {showBaseSelect && (
+              <select
+                data-compare-base-select=""
+                aria-label={t("deliverable.compareAgainst")}
+                value={fromVersion}
+                onChange={event => onCompareBaseChange(Number(event.target.value))}
+                className="h-(--inbox-ctrl-sm-h) cursor-pointer rounded-(--inbox-r-sm) border border-line bg-lit px-1.5 text-xs tabular-nums text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
+              >
+                {compareBaseOptions.all.map(ver => (
+                  <option key={ver} value={ver}>
+                    {t("deliverable.version", { n: ver })}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         )}
+
+        <div className="ms-auto flex items-center gap-(--inbox-sp-1)">
+          {!splitControlled && !narrow && showUnifiedDiff && (
+            <DiffLayoutToggle
+              split={localSplit}
+              onChange={next => {
+                setLocalSplit(next);
+                onSplitChange?.(next);
+              }}
+              variant="stage"
+              dataTestAttr="data-compare-split-toggle"
+            />
+          )}
+          {hasFocus && hasWhole && (
+            <Button
+              type="button"
+              variant="quiet"
+              data-stage-toggle=""
+              data-compare-whole=""
+              aria-pressed={showWhole}
+              onClick={() => onCompareWholeChange?.(!showWhole)}
+              className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-(--inbox-sp-2) text-xs whitespace-nowrap"
+            >
+              <span>{t("deliverable.compareWhole")}</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {showUnifiedDiff && labeledDiff ? (
-        prose ? (
-          <DocumentTextDiff text={labeledDiff} textHighlight={toTextHighlight} />
-        ) : (
-          <DeliverableTextDiff
-            text={labeledDiff}
-            fileName={sample?.path ?? sample?.label}
-            textHighlight={toTextHighlight}
-          />
-        )
+        <UnifiedFileDiff
+          diff={labeledDiff}
+          fileName={sample?.path ?? sample?.label}
+          split={effectiveSplit}
+          showSource={showSource}
+          full={full}
+          textHighlight={toTextHighlight}
+          onFollow={onFollow}
+        />
+      ) : usingFocus ? (
+        <div data-focus-compare="">
+          {focusComparisons.length > 1 ? (
+            <DeliverableMediaGallery
+              kind="focus"
+              id={id}
+              fromVersion={fromVersion}
+              toVersion={toVersion}
+              titlePrefix={title}
+              comparisons={focusComparisons}
+              onOpenPart={onOpenPart}
+              triggerPropsFor={triggerPropsFor}
+            />
+          ) : (() => {
+            const fc = focusComparisons[0]!;
+            return (
+              <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-(--inbox-sp-3) @max-[30rem]/comparison:grid-cols-1">
+                {([
+                  ["from", fromVersion, fc.fromPart, fc.crop],
+                  ["to", toVersion, fc.toPart, null],
+                ] as const).map(([side, ver, part, crop]) => {
+                  const slideKey = `focus:${fc.label}:${side}`;
+                  return (
+                    <div key={side} className="flex min-w-0 flex-col gap-(--inbox-sp-1)">
+                      <span className={cn("text-micro font-medium tabular-nums", side === "to" ? "text-ink" : "text-muted")}>
+                        {t("deliverable.version", { n: ver })}
+                      </span>
+                      <DeliverablePartView
+                        id={id}
+                        version={ver}
+                        part={part}
+                        full
+                        title={title}
+                        onFollow={onFollow}
+                        imageCrop={crop}
+                        onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+                        mediaTriggerProps={triggerPropsFor?.(slideKey)}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
       ) : (
         // In a narrow column text stacks, and so do wide pictures, which side by side would be too small to read; tall
         // pictures (phone screens) stay side by side, so both versions are seen at once.
-        <div className={cn("grid grid-cols-2 gap-(--inbox-sp-3)", kind === "image"
+        <div className={cn("grid grid-cols-[repeat(2,minmax(0,1fr))] gap-(--inbox-sp-3)", kind === "image"
           ? "@max-[30rem]/comparison:has-[[data-picture=wide]]:grid-cols-1"
           : "@max-[30rem]/comparison:grid-cols-1")}>
           {([
-            ["from", fromVersion, fromPart],
-            ["to", toVersion, toPart],
-          ] as const).map(([side, ver, part]) => {
-            const isSideExpanded = expandedSide === side;
+            ["from", fromVersion, fromPart, fromVerdictBadge],
+            ["to", toVersion, toPart, toVerdictBadge],
+          ] as const).map(([side, ver, part, verdictBadge]) => {
+            const slideKey = `compare:${side}:${part?.label ?? ""}`;
             return (
               <div
                 key={side}
                 className={cn(
-                  "flex min-w-0 flex-col gap-(--inbox-sp-2)",
+                  "flex min-w-0 flex-col gap-(--inbox-sp-1)",
                   // A picture has its own frame; a second box around it only takes width from it.
-                  kind !== "image" && "rounded-(--inbox-r-md) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
-                  isSideExpanded && "col-span-full",
+                  kind !== "image" && "rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
                 )}
               >
-                <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
-                  <span className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: ver })}</span>
-                  {side === "to" && !fromPart && <span className="text-done">{t("deliverable.added", { n: ver })}</span>}
-                  {side === "to" && !toPart && <span className="text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
+                <div className="flex items-center justify-between gap-(--inbox-sp-2)">
+                  {verdictBadge ? (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold",
+                        verdictBadge === "ng" ? "text-(--sent-back)" : "text-done",
+                      )}
+                    >
+                      <VerdictSquare kind={verdictBadge} />
+                      <span>{t(verdictBadge === "ng" ? "deliverable.verdictNg" : "deliverable.verdictOk")}</span>
+                    </span>
+                  ) : null}
+                  <span
+                    className={cn(
+                      "text-micro font-medium tabular-nums",
+                      verdictBadge ? "ms-auto text-muted" : side === "to" ? "text-ink" : "text-muted",
+                    )}
+                  >
+                    {t("deliverable.version", { n: ver })}
+                  </span>
+                  {side === "to" && !fromPart && <span className="text-micro text-done">{t("deliverable.added", { n: ver })}</span>}
+                  {side === "to" && !toPart && <span className="text-micro text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
                 </div>
                 {part ? (
                   <DeliverablePartView
                     id={id}
                     version={ver}
                     part={part}
-                    full
+                    full={full}
                     title={title}
                     onFollow={onFollow}
                     imageAnnotations={side === "to" ? toImageAnnotations : fromImageAnnotations}
-                    imageExpanded={isSideExpanded}
-                    onImageExpandedChange={next => setExpandedSide(next ? side : null)}
+                    onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+                    mediaTriggerProps={triggerPropsFor?.(slideKey)}
                     proseLines={!!(fromTextHighlight || toTextHighlight)}
                     textHighlight={side === "to" ? toTextHighlight : fromTextHighlight}
+                    showSource={showSource}
                   />
                 ) : (
-                  <Message tone="empty" size="line" title="—" className="justify-center py-(--inbox-sp-4)" />
+                  <p className="m-0 py-(--inbox-sp-4) text-center text-xs text-muted">—</p>
+                )}
+                {side === "from" && fromNote && (
+                  <p className="m-0 mt-1 rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2.5 py-1.5 text-xs text-ink">
+                    {fromNote}
+                  </p>
                 )}
               </div>
             );
           })}
         </div>
-      )}
-
-      {changeParts && changeParts.length > 0 && (
-        <section aria-label={t("deliverable.change")} className="flex min-w-0 flex-col gap-(--inbox-sp-2) border-t border-line pt-(--inbox-sp-3)">
-          <span className="text-xs font-medium text-muted">{t("deliverable.change")}</span>
-          <div className="flex flex-col gap-(--inbox-sp-2)">
-            {changeParts.map(cp => (
-              <DeliverablePartView
-                key={cp.label}
-                id={id}
-                version={toVersion}
-                part={cp}
-                full={false}
-                title={title}
-                onFollow={onFollow}
-              />
-            ))}
-          </div>
-        </section>
       )}
     </div>
   );

@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { platform } from '@alpacawork/core';
 
-import { DATABASES, checkDatabaseFiles, certifySnapshot, controlRecoveryEvidence, fileHash, holdControlWriter, assertControlQuiescent, snapshotDatabase, openMaintenanceStage, replaceDatabase, raiseRecoverySequences, type RecoveryEvidence } from '@alpacawork/db';
+import { DATABASES, checkDatabaseFiles, certifySnapshot, controlRecoveryEvidence, fileHash, holdControlWriter, assertControlQuiescent, prepareControlConnection, snapshotDatabase, openMaintenanceStage, replaceDatabase, raiseRecoverySequences, type RecoveryEvidence } from '@alpacawork/db';
 import { atomicJson } from './atomic-json.js';
 import { blobDirectory, copySnapshotBlobs } from '../control/deliverable-blobs.js';
 import { FileJournal } from '../control/file-journal.js';
@@ -130,7 +130,7 @@ export function applyRecoveryFloor(root: string, backup: string, failure: string
   const before=readGroup(backup,root), failed=readGroup(failure,root), evidence={...failed.evidence};
   for (const key of ['taskNext','runNext','taskMax','runMax'] as const) evidence[key]=Math.max(evidence[key],before.evidence[key]);
   pathEvidence(root,evidence);
-  const db=new DatabaseSync(join(root,DATABASES[0].path),{timeout:1000});
+  const db=prepareControlConnection(new DatabaseSync(join(root,DATABASES[0].path),{timeout:1000}));
   try { certifySnapshot(db,'control'); raiseRecoverySequences(db,evidence); } finally { db.close(); }
   return evidence;
 }

@@ -5,14 +5,23 @@ import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
-import { RUN_STATE_REASONS } from './run-contract.js';
-import { digestSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
+import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 
-export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: 65_536, totalBytes: 262_144, entry: 'main.ts' } as const;
+export const AUTOMATION_MAX_BYTES = 65_536;
+export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: AUTOMATION_MAX_BYTES, totalBytes: 262_144, entry: 'main.ts' } as const;
 export const AUTOMATION_BUNDLE_EXTENSIONS = ['.ts', '.mts', '.js', '.mjs', '.json'] as const;
 export const AUTOMATION_DECLARATION_PATHS = ['alpacawork.d.ts', 'alpacawork-zod.d.ts'] as const;
 
-export const AUTOMATION_SDK_CONTRACT_VERSION = 2;
+export const AUTOMATION_FOLDER_LIMITS = { fileBytes: AUTOMATION_MAX_BYTES, files: 50, totalBytes: 1_048_576, edits: 20 } as const;
+export const automationFolderPath = (id: string) => 'automations/' + automationIdSchema.parse(id);
+export const isAutomationFolderPath = (path: string) => path.split('/')[0]?.toLowerCase() === 'automations';
+export const automationFolderFilePathSchema = z.string().min(1).max(1024).regex(
+  /^(?:(?!\.{1,2}\/)[a-zA-Z0-9._-]+\/){0,2}[a-zA-Z0-9._-]+\.(?:md|txt|json|jsonl|csv)(?![\s\S])/,
+  'Use a relative text file path up to three segments deep',
+);
+
+export const AUTOMATION_SDK_CONTRACT_VERSION = 4;
 export const AUTOMATION_DESTINATION_MAX_CHARS = 8192;
 
 const declarationTypeRegistry = z.registry<{ typeName: string }>();
@@ -57,12 +66,66 @@ const task = namedSchema('EventTask', z.strictObject({
   userRequested: z.boolean().describe('Whether the task was requested directly by the user.'),
   origin: origin.nullable().describe('Automation that created the task, or null for non-automated tasks.'),
 }).describe('Task metadata for the event (title is read at event-read time; state falls back to current state if absent from history).'), 'output');
-const taskHead = namedSchema('TaskListItem', z.strictObject({
-  id: z.string().describe('Task ID (for example, T12).'),
-  title: z.string().describe('Task title.'),
-  state: state.describe('Current base state of the task.'),
-  origin: origin.nullable().describe('Automation that created the task, or null for non-automated tasks.'),
-}).describe('Summary of a task returned by tasks.list.'), 'output');
+const waitingFor = namedSchema('WaitingFor', z.enum(['ai', 'answer', 'review']).nullable()
+  .describe('Whose turn the task is waiting on, or null when finished, stopped, failed, held, idle, or needing human attention.'), 'output');
+export const sdkRunStates = ['queued', 'running', 'succeeded', 'failed', 'stopped', 'needs_review'] as const;
+const sdkRunState = namedSchema('RunState', z.enum(sdkRunStates)
+  .describe('Current lifecycle state of a run ("cancelled" is reported as "stopped").'), 'output');
+export const runReplyStatuses = runResultStateSchema.options;
+const runReplyStatus = namedSchema('RunReplyStatus', z.enum(runReplyStatuses)
+  .describe('Reason why a run reply is present or null.'), 'output');
+const runAutomation = namedSchema('RunAutomation', z.strictObject({
+  automationId: automationIdSchema.nullable().describe('ID of the automation that started this run, or null for an unsaved preview.'),
+  runNumber: positive.nullable().describe('Automation run number that started this run, or null during a preview.'),
+  kind: automationSdkRunKindSchema.describe('Kind of automation AI run (agent.run or coordinator.run).'),
+}).describe('Automation metadata for runs started by agent.run or coordinator.run.'), 'output');
+const sdkRun = namedSchema('Run', z.strictObject({
+  id: z.string().describe('Run ID as requested (for example, R35192, or preview-run-1 during preview).'),
+  actualRunId: z.string().describe('Actual run that executed the work after following joined and superseded runs (same as id if none).'),
+  taskId: z.string().nullable().describe('Task ID this run belongs to, or null for automation-owned runs.'),
+  state: sdkRunState.describe('Current lifecycle state of the actual run.'),
+  reason: z.string().nullable().describe('Failure or stop reason recorded on the actual run, or null if none.'),
+  agent: name.describe('Configured agent name that executed the actual run.'),
+  model: name.nullable().describe('Model name used for the actual run, or null if not set.'),
+  effort: name.nullable().describe('Effort level used for the actual run, or null if not set.'),
+  startedAt: date.nullable().describe('ISO 8601 UTC start time of the actual run, or null if not yet started.'),
+  endedAt: date.nullable().describe('ISO 8601 UTC end time of the actual run, or null if unfinished.'),
+  preview: z.boolean().describe('True if this is a simulated preview run; false for a real run.'),
+}).describe('Summary of an AI run returned in TaskDetail.lastRun and extended by RunDetail.'), 'output');
+const sdkRunDetail = namedSchema('RunDetail', sdkRun.extend({
+  automation: runAutomation.nullable().describe('Automation metadata for agent.run or coordinator.run runs, or null for task runs.'),
+  reply: z.string().nullable().describe('Final reply text of the actual run, or null when unavailable.'),
+  replyStatus: runReplyStatus.describe('Availability status of the final reply.'),
+}).describe('Detailed AI run information returned by runs.get.'), 'output');
+const taskOwner = namedSchema('TaskOwner', z.strictObject({
+  agent: name.describe('Configured agent name of the task owner.'),
+  model: name.nullable().describe('Model name selected for the owner, or null if default.'),
+  effort: name.nullable().describe('Effort level selected for the owner, or null if default.'),
+}).describe('AI owner currently assigned to a task.'), 'output');
+const taskReport = namedSchema('TaskReport', z.strictObject({
+  at: date.describe('ISO 8601 UTC timestamp when the completion report was recorded.'),
+  title: z.string().describe('Completion report title.'),
+  description: z.string().describe('Untruncated completion report description written by the owner.'),
+}).describe('Latest completion report recorded by the task owner.'), 'output');
+const taskQuestion = namedSchema('TaskQuestion', z.strictObject({
+  id: z.string().describe('Question ID.'),
+  title: z.string().describe('Question title.'),
+  description: z.string().describe('Question body and options.'),
+}).describe('Open question addressed to the user.'), 'output');
+const sdkTaskSummary = namedSchema('Task', z.strictObject({
+  id: z.string().describe('Task ID (for example, T12), or a simulated preview ID (preview-1 through preview-5) during preview.'),
+  projectId: taskIdSchema.describe('Project ID that owns this task (for example, P1).'),
+  parentId: taskIdSchema.nullable().describe('Parent task ID, or null when directly under the project.'),
+  title: z.string().describe('Current task title.'),
+  state: state.describe('Current base state of the task (waiting means awaiting user review).'),
+  held: z.boolean().describe('Whether a person has placed the task on hold.'),
+  waitingFor: waitingFor.describe('Whose turn the task is waiting on, or null when idle, finished, stopped, failed, held, or needing human attention.'),
+  userRequested: z.boolean().describe('Whether the task was requested directly by the user or created with awaitReview: true.'),
+  origin: origin.nullable().describe('Automation that created the task (inherited by child tasks), or null for non-automated tasks.'),
+  createdAt: date.describe('ISO 8601 UTC timestamp when the task was created.'),
+  updatedAt: date.describe('ISO 8601 UTC timestamp when the task content last changed.'),
+  preview: z.boolean().describe('True if this is a simulated task created in the current preview; false for a real task.'),
+}).describe('Summary of a task returned by tasks.list and extended by TaskDetail.'), 'output');
 const eventBase = z.strictObject({
   ref: text(256).describe('Unique event reference ID.'),
   at: date.describe('ISO 8601 UTC timestamp of the event.'),
@@ -71,7 +134,7 @@ const eventBase = z.strictObject({
 const words = {
   task: task.describe('Task metadata for the event.'),
   title: z.string().describe('Log entry title, falling back to the task title when absent.'),
-  description: bytes(65_536).describe('Event description text, truncated to 65,536 UTF-8 bytes.'),
+  description: bytes(AUTOMATION_MAX_BYTES).describe('Event description text, truncated to 65,536 UTF-8 bytes.'),
   descriptionTruncated: z.boolean().describe('Whether description was truncated at 65,536 UTF-8 bytes.'),
 };
 const taskFilter = {
@@ -195,7 +258,7 @@ const taskMessageCommon = eventBase.extend({
   kind: z.literal('task.message').describe('Trigger event kind identifier.'),
   ...words,
   task: task.describe('Task metadata for the message event.'),
-  description: bytes(65_536)
+  description: bytes(AUTOMATION_MAX_BYTES)
     .describe('Message body (answer, request, question with options, or report), truncated to 65,536 UTF-8 bytes.'),
 });
 
@@ -229,7 +292,7 @@ export const automationEvents = {
       kind: z.literal('task.state_changed').describe('Trigger event kind identifier.'),
       ...words,
       task: task.describe('Task metadata for the state-change event.'),
-      description: bytes(65_536).describe('Log entry description text, truncated to 65,536 UTF-8 bytes.'),
+      description: bytes(AUTOMATION_MAX_BYTES).describe('Log entry description text, truncated to 65,536 UTF-8 bytes.'),
       from: state.describe('Base state before the transition.'),
       to: state.describe('Base state after the transition.'),
     }).describe('Occurs when a task changes its base workflow state (hold changes do not fire this event).'),
@@ -285,7 +348,7 @@ export const automationEvents = {
       ...words,
       task: task.describe('Task metadata for the run state-change event.'),
       title: z.string().describe('Instruction title (or first line of the request body up to 120 characters) when running, or the first line of the final reply (up to 120 characters, empty if absent) when ended.'),
-      description: bytes(65_536)
+      description: bytes(AUTOMATION_MAX_BYTES)
         .describe('Request body when running, or the final reply text when ended (empty if unavailable), truncated to 65,536 UTF-8 bytes.'),
       to: runState.describe('New run state that triggered this event.'),
       run: run.describe('Details of the run attempt.'),
@@ -337,16 +400,16 @@ type AutomationEventRow = (typeof automationEvents)[keyof typeof automationEvent
 const eventSchemas = automationEventSchemas(Object.values(automationEvents) as [AutomationEventRow, ...AutomationEventRow[]]);
 export const automationOnSchema = namedSchema('AutomationTrigger',
   eventSchemas.on.describe('Trigger event and filter configuration in config.on.'), 'input');
-export const automationEventSchema = eventSchemas.event;
+export const automationEventSchema = eventSchemas.event.describe('Trigger event delivered to an automation.');
 export type ProgramAutomationEvent = z.infer<typeof automationEventSchema>;
 export type ProgramAutomationOn = z.infer<typeof automationOnSchema>;
-export const automationEventKindSchema = z.enum(Object.keys(automationEvents) as (keyof typeof automationEvents)[]);
+export const automationEventKindSchema = z.enum(Object.keys(automationEvents) as (keyof typeof automationEvents)[]).describe('Trigger event kind identifier.');
 export type AutomationEventKind = z.infer<typeof automationEventKindSchema>;
 export function automationEventSource(kind: unknown) {
   const result = automationEventKindSchema.safeParse(kind);
   return result.success ? automationEvents[result.data].source : undefined;
 }
-export const automationEventReferenceSchema = eventBase.pick({ ref: true, manual: true }).extend({ kind: automationEventKindSchema });
+export const automationEventReferenceSchema = eventBase.pick({ ref: true, manual: true }).extend({ kind: automationEventKindSchema }).describe('Compact reference to the trigger event that started a run; retained full event data is returned separately as the outer event field of the run view.');
 
 export function automationEventMatches(on: ProgramAutomationOn, event: ProgramAutomationEvent, evidence?: MatchEvidence): boolean {
   // The shared discriminator ties each event's shape to that row's where filter.
@@ -365,11 +428,11 @@ export function automationWrittenEvent(kind: AutomationEventKind, at: string, va
 }
 
 const ai = namedSchema('AiConfig', z.strictObject({
-  agent: name.describe('Configured agent name (must be a Claude agent for ai.ask).'),
-  model: name.nullable().describe('Model name, or null to use the agent default (non-null required for ai.ask).'),
-  effort: name.nullable().describe('Effort level, or null to use the agent default (non-null required for ai.ask).'),
+  agent: name.describe('Configured agent name.'),
+  model: name.nullable().describe('Model name, or null to use the agent default.'),
+  effort: name.nullable().describe('Effort level, or null to use the agent default.'),
 }).describe('AI agent configuration declared in config.uses.ai.'), 'input');
-export const automationJudgeAiSchema = ai.extend({ model: name, effort: name });
+export const AUTOMATION_MAX_PHASE_MINUTES = 60;
 export type AutomationAi = z.infer<typeof ai>;
 const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   perDay: z.number().int().min(1).max(200).describe('Maximum live runs per day in the automation timezone (1 to 200).'),
@@ -379,25 +442,27 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
     .describe('Whether to wait while a task requested by the previous live run is held or in todo, doing, or error (defaults to true; unheld waiting tasks do not block).'),
   until: z.iso.date().optional()
     .describe('Inclusive stop date in YYYY-MM-DD evaluated in the automation timezone (defaults to no end date).'),
-  timeoutMinutes: z.number().int().min(1).max(60).optional()
-    .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; trigger() always has 60 seconds).'),
+  timeoutMinutes: z.number().int().min(1).max(AUTOMATION_MAX_PHASE_MINUTES).optional()
+    .describe('Maximum minutes allowed for run() (1 to 60; defaults to 10; condition() always has 60 seconds).'),
   aiCallsPerDay: z.number().int().min(1).max(200).optional()
-    .describe('Maximum live ai.ask calls per day for this automation (1 to 200; defaults to 20).'),
+    .describe('Maximum live agent.run and coordinator.run calls per day for this automation (1 to 200; defaults to 20).'),
   tasksPerRun: z.number().int().min(0).max(5).optional()
-    .describe('Maximum tasks created per run (0 to 5; defaults to 0; must be 0 when includeAutomated is true).'),
+    .describe('Maximum distinct tasks created or requested per run (0 to 5; defaults to 0; must be 0 when includeAutomated is true).'),
 }).describe('Execution limits and safety guards for an automation.'), 'input');
 const automationUsesSchema = namedSchema('AutomationUses', z.strictObject({
-  ai: z.record(name, ai).optional().describe('Named AI configurations available to ai.ask and tasks.create (defaults to none).'),
+  ai: z.record(name, ai).optional().describe('Named AI configurations available to agent.run, coordinator.run, tasks.request, and tasks.createAndRequest (defaults to none).'),
   destinations: z.array(declaredName).refine(names => new Set(names).size === names.length, 'Use each destination once')
     .optional().describe('Unique names of project HTTP destinations available to destinations.get and destinations.send (defaults to none; can be saved in drafts before configuring destinations, required before enabling).'),
-}).describe('External AI models and HTTP destinations declared for the automation.'), 'input');
+  coordinator: z.boolean().optional()
+    .describe('Allow reading coordinator context (memo and subsequent user messages) and running as the coordinator (defaults to false).'),
+}).describe('External AI models, HTTP destinations, and coordinator access declared for the automation.'), 'input');
 export const automationConfigSchema = z.strictObject({
   on: automationOnSchema.describe('Trigger event and filter conditions.'),
   timezone: text(128).optional()
     .describe('IANA timezone for cron, limits.until, and daily counts (defaults to the host timezone).'),
   limits: automationLimitsSchema.describe('Daily run cap, cooldown, timeout, and creation limits.'),
   uses: automationUsesSchema.optional()
-    .describe('AI models and HTTP destinations declared for this automation (defaults to none).'),
+    .describe('AI models, HTTP destinations, and coordinator access declared for this automation (defaults to none).'),
 }).describe('Top-level configuration exported as config from main.ts.')
   .refine(({ on, limits }) => !(on.where && 'includeAutomated' in on.where && on.where.includeAutomated && (limits.tasksPerRun ?? 0) > 0),
     { path: ['limits', 'tasksPerRun'], message: 'Automations triggered by automated tasks cannot create tasks' });
@@ -416,16 +481,33 @@ const taskSkillsSchema = namedSchema('TaskSkills', z.strictObject({
   names: z.array(z.string()).describe('Sorted unique skill names observed across runs of the task.'),
   complete: z.boolean().describe('Whether skill tallying has finished for every run of the task.'),
 }).describe('Skills observed on runs of a task.'), 'output');
-const sdkTask = z.strictObject({
-  id: z.string().describe('Task ID, or a simulated preview ID (preview-1 through preview-5) during preview.'),
-  title: z.string().describe('Current task title.'),
-  state: state.describe('Current base state of the task.'),
-  userRequested: z.boolean().describe('Whether the task was requested directly by the user.'),
-  origin: origin.nullable().describe('Automation that created the task, or null for non-automated tasks.'),
+const sdkTaskDetail = namedSchema('TaskDetail', sdkTaskSummary.extend({
+  owner: taskOwner.nullable().describe('Currently assigned owner AI, or null if unassigned.'),
+  lastRun: sdkRun.nullable().describe('Latest owner run (excluding worker runs), or null if none.'),
+  canRequest: z.boolean().describe('Whether this caller can currently send tasks.request to the task.'),
+  report: taskReport.nullable().describe('Latest completion report from the owner, or null if none.'),
+  question: taskQuestion.nullable().describe('Open user-addressed question on the task, or null if none.'),
+  values: z.record(z.string(), automationJson).describe('Task field values (such as goal or conclusion).'),
   records: z.array(automationTaskRecordSchema).max(50).describe('Up to 50 most recent history records on the task, newest first.'),
   skills: taskSkillsSchema.nullable().describe('Observed skills on runs of the task, or null if no runs have been tallied yet.'),
-  preview: z.boolean().describe('True if this is a simulated task created in the current preview; false for a real task.'),
-}).describe('Task details and recent history returned by tasks.get.');
+}).describe('Full task details returned by tasks.get and tasks.wait.'), 'output');
+export type SdkWaitingFor = z.infer<typeof waitingFor>;
+export type SdkRun = z.infer<typeof sdkRun>;
+export type SdkRunDetail = z.infer<typeof sdkRunDetail>;
+export type SdkTask = z.infer<typeof sdkTaskSummary>;
+export type SdkTaskDetail = z.infer<typeof sdkTaskDetail>;
+export const coordinatorContextSchema = namedSchema('CoordinatorContext', z.strictObject({
+  memo: z.strictObject({
+    text: z.string().describe('Current coordinator memo text.'),
+    updatedAt: date.describe('ISO 8601 UTC timestamp when the memo was last updated.'),
+  }).nullable().describe('Current coordinator memo, or null if none is set or no conversation is open.'),
+  messages: z.array(z.strictObject({
+    at: date.describe('ISO 8601 UTC timestamp when the user sent this message.'),
+    text: z.string().describe('User message text.'),
+  })).describe('User messages sent after the memo, ordered oldest first (up to 8 messages and 8 KiB total).'),
+  truncated: z.boolean().describe('True if older user messages were omitted to stay within the 8-message or 8 KiB limit.'),
+}).describe('Coordinator memo and subsequent user messages.'), 'output');
+export type CoordinatorContext = z.infer<typeof coordinatorContextSchema>;
 const destination = {
   to: name.describe('Name of an HTTP destination declared in config.uses.destinations.'),
   path: z.string().max(8192).optional()
@@ -450,75 +532,310 @@ const destinationSendResponse = z.discriminatedUnion('preview', [
     body: z.null().describe('Always null during preview.'),
   }),
 ]).describe('HTTP response returned by destinations.send, or a preview placeholder when simulated.');
+const project = taskIdSchema.regex(/^P/, 'Use a project ID');
 const instruction = bytes(MAX_INSTRUCTION_BYTES);
+const nonblankInstruction = instruction.refine(value => !!value.trim(), 'Provide an instruction');
 const taskTitle = text(MAX_TITLE_LENGTH);
-const taskCreateCommon = {
-  title: taskTitle.describe('Title for the new task.'),
-  awaitReview: z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).'),
-  urgent: z.boolean().optional()
-    .describe('Whether to mark the request urgent in live runs (defaults to false; ignored in trials or when request is false).'),
-  data: jsonBytes(65_536).optional().describe('Optional JSON reference material saved with the task (up to 64 KiB; defaults to none).'),
+const taskTitleField = taskTitle.describe('Title for the new task.');
+const taskAwaitReviewField = z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).');
+const taskInstructionField = nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).');
+const taskDataField = jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).');
+export const automationAiPurposeSchema = z.string().trim().min(1).max(40).refine(value => !/[\r\n]/.test(value), 'Write one line')
+  .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a call with spread properties gets no pill, and a variable value shows the kind of use instead.');
+const taskCommentBodyFields = {
+  title: taskTitle.describe('Comment title.'),
+  description: bytes(16_384).describe('Comment body text (up to 16,384 UTF-8 bytes).'),
 };
-const taskCreateInput = z.union([
-  z.strictObject({
-    ...taskCreateCommon,
-    instruction: instruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when requesting work with data; must not be blank when requesting work).'),
-    ai: name.describe('Name of an AI declared in config.uses.ai.'),
-    request: z.boolean().optional().describe('Whether to assign the AI and request work immediately (defaults to true).'),
-  }).refine(input => input.request === false || !!input.instruction.trim(),
-    { path: ['instruction'], message: 'Provide a declared AI and an instruction when making a request' }),
-  z.strictObject({
-    ...taskCreateCommon,
-    request: z.literal(false).describe('Create the task without assigning an AI or requesting work.'),
-    instruction: instruction.optional().describe('Optional work instruction (up to 160 KiB UTF-8; unused when request is false).'),
-    ai: name.optional().describe('Optional declared AI name (unused when request is false).'),
-  }),
-], { error: 'Provide a declared AI and an instruction when making a request' }).describe('Input for tasks.create.');
+const taskListCommonFields = {
+  title: taskTitle.optional().describe('Exact task title to match (defaults to any title).'),
+  state: z.union([state, z.array(state).min(1)]).optional().describe('Base state(s) to match (defaults to any base state).'),
+  since: date.optional().describe('ISO 8601 UTC timestamp; return only tasks created strictly after this time (defaults to no lower bound).'),
+};
+const aiChoice = z.union([
+  name,
+  z.array(name).min(1).max(20).refine(values => new Set(values).size === values.length, 'Choose each AI once'),
+]).describe('An AI name declared in config.uses.ai, or an ordered fallback array of 1 to 20 distinct AI names.');
+const taskCreateFields = {
+  title: taskTitleField,
+  projectId: project.optional()
+    .describe('Target project ID (defaults to the automation project, or the event task project for global task-event automations; required for global schedule or signal automations).'),
+  awaitReview: taskAwaitReviewField,
+};
+const taskRequestFields = {
+  instruction: taskInstructionField,
+  data: taskDataField,
+  ai: aiChoice.optional().describe('Name or ordered fallback list of 1 to 20 distinct AI names declared in config.uses.ai when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
+  purpose: automationAiPurposeSchema.optional(),
+  urgent: z.boolean().optional()
+    .describe('Whether to mark the request urgent in live runs (defaults to false; ignored in trials).'),
+};
 
 type RecordedInput = Record<string, unknown>;
 const recordInput = (input: RecordedInput) => ({ target: null, input });
 const recordTaskInput = (input: RecordedInput) => ({ target: { task: input.taskId }, input });
 const recordNamedInput = (name: unknown, input: RecordedInput) => ({ target: { name }, input });
 
+const folderPath = automationFolderFilePathSchema.describe('Relative UTF-8 text file path within this automation’s folder.');
+const folderProjectId = projectIdSchema.optional()
+  .describe('Project ID whose automation folder to access (defaults to the automation’s project, or the event task’s project for a global automation; required for global schedule and signal automations).');
+const folderLocation = namedSchema('FolderLocation', z.strictObject({
+  projectId: projectIdSchema.describe('Project ID that contains the automation folder.'),
+  path: z.string().describe('Relative folder path within the project files (automations/<automationId>).'),
+}).describe('Location of this automation’s folder within the project’s files.'), 'output');
+const folderFile = namedSchema('FolderFile', z.strictObject({
+  path: folderPath,
+  bytes: count.describe('Byte length of the UTF-8 file.'),
+  digest: digestSchema.describe('SHA-256 digest of the file.'),
+  updatedAt: date.describe('ISO 8601 UTC timestamp when the file was last updated.'),
+}).describe('Metadata of a file within the automation’s folder.'), 'output');
+const folderWrite = namedSchema('FolderWrite', z.strictObject({
+  path: folderPath,
+  bytes: count.describe('Byte length of the saved UTF-8 text.'),
+  digest: digestSchema.describe('SHA-256 digest of the saved text; supply it as expectedDigest to replace or edit the file.'),
+  preview: z.boolean().describe('True when the write was simulated in a preview and not saved to disk; false when saved.'),
+}).describe('Metadata of a saved automation folder text file. During preview the change is visible only to that preview.'), 'output');
+const folderEdit = namedSchema('FolderEdit', z.strictObject({
+  oldText: z.string().describe('Text that must occur exactly once in the current file, or an empty string to append to the end.'),
+  newText: z.string().describe('Replacement text, or text to append when oldText is empty.'),
+}).describe('One ordered text replacement applied to the result of the preceding edit.'), 'input');
+const folderOperation = { phase: 'both', grant: 'folder' } as const;
+const recordFolderInput = ({ path, projectId }: RecordedInput) =>
+  recordInput(projectId === undefined ? { path } : { path, projectId });
+
+const listCursor = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/);
+const taskListCursorField = listCursor.optional().describe('Pagination cursor returned as nextCursor by a previous tasks.list call.');
+const taskGetOutputSchema = z.strictObject({
+  task: sdkTaskDetail.describe('Task details.'),
+}).describe('Result returned by tasks.get.');
+const runGetOutputSchema = z.strictObject({
+  run: sdkRunDetail.describe('AI run details and final reply.'),
+}).describe('Result returned by runs.get.');
+const taskListOutputSchema = (tasksDescription: string) => z.strictObject({
+  tasks: z.array(sdkTaskSummary).describe(tasksDescription),
+  nextCursor: listCursor.nullable().describe('Cursor for the next page, or null when no further pages exist.'),
+}).describe('Paginated list of matching active tasks returned by tasks.list.');
+export const automationTaskListCursorSchema = z.tuple([date, positive.max(Number.MAX_SAFE_INTEGER)]);
+const recordRunInput = (input: RecordedInput) => ({ target: { run: input.runId }, input });
+
+export const sdkAiSchema = namedSchema('Ai', z.strictObject({
+  agent: name.describe('Configured agent name from server settings.'),
+  model: name.optional().describe('Optional model name for the agent (defaults to the agent setting).'),
+  effort: name.optional().describe('Optional effort level for the agent (defaults to the agent setting).'),
+}).describe('AI selection for placing a task owner via the external SDK.'), 'input');
+export type SdkAi = z.infer<typeof sdkAiSchema>;
+const sdkAiChoice = z.union([
+  sdkAiSchema,
+  z.array(sdkAiSchema).min(1).max(20),
+]);
+const sdkTaskId = taskIdSchema.describe('Task ID (for example, T12).');
+const sdkProjectId = project.describe('Target project ID (for example, P1).');
+const sdkRunId = runIdSchema.describe('Run ID (for example, R35192).');
+const sdkQuestionId = z.string().min(1).max(256).describe('Question ID returned in TaskDetail.question.id.');
+const sdkPreviewFalse = z.boolean().describe('True when the operation was simulated during an automation preview; false in live and trial runs.');
+const sdkTaskCreateInput = z.strictObject({
+  projectId: sdkProjectId,
+  title: taskTitleField,
+  awaitReview: taskAwaitReviewField,
+}).describe('Input for tasks.create.');
+const sdkTaskRequestInput = z.strictObject({
+  taskId: sdkTaskId,
+  instruction: taskInstructionField,
+  data: taskDataField,
+  ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
+}).describe('Input for tasks.request.');
+const sdkTaskCreateAndRequestInput = z.strictObject({
+  projectId: sdkProjectId,
+  title: taskTitleField,
+  awaitReview: taskAwaitReviewField,
+  instruction: taskInstructionField,
+  data: taskDataField,
+  ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing the owner (omit to use the workspace default AI stack).'),
+}).describe('Input for tasks.createAndRequest.');
+const sdkTaskStopInput = z.strictObject({
+  taskId: sdkTaskId,
+}).describe('Input for tasks.stop.');
+const sdkTaskCommentInput = z.strictObject({
+  taskId: sdkTaskId,
+  ...taskCommentBodyFields,
+}).describe('Input for tasks.comment.');
+const sdkTaskAnswerInput = z.strictObject({
+  questionId: sdkQuestionId,
+  answer: nonblankInstruction.describe('Answer text for the open user-addressed question (up to 160 KiB UTF-8; must not be blank).'),
+}).describe('Input for tasks.answer.');
+const sdkTaskGetInput = z.strictObject({
+  taskId: sdkTaskId,
+}).describe('Input for tasks.get.');
+const sdkTaskListInput = z.strictObject({
+  projectId: project.optional().describe('Target project ID (omit to list across all accessible projects).'),
+  automationId: automationIdSchema.optional().describe('Return only tasks directly created by this automation under a project, excluding child tasks.'),
+  ...taskListCommonFields,
+  limit: z.coerce.number().int().min(1).max(100).optional().describe('Maximum number of active tasks to return (1 to 100; defaults to 20).'),
+  cursor: taskListCursorField,
+}).describe('Filter options for tasks.list.');
+const sdkRunGetInput = z.strictObject({
+  runId: sdkRunId,
+}).describe('Input for runs.get.');
+
+export const sdkCommandInputs = {
+  taskCreate: sdkTaskCreateInput,
+  taskRequest: sdkTaskRequestInput,
+  taskCreateAndRequest: sdkTaskCreateAndRequestInput,
+  taskStop: sdkTaskStopInput,
+  taskComment: sdkTaskCommentInput,
+  taskAnswer: sdkTaskAnswerInput,
+  taskGet: sdkTaskGetInput,
+  taskList: sdkTaskListInput,
+  runGet: sdkRunGetInput,
+} as const;
+
+export const sdkCommandOutputs = {
+  taskCreate: z.strictObject({
+    taskId: taskIdSchema.describe('Created task ID.'),
+    preview: sdkPreviewFalse,
+  }).describe('Result returned by tasks.create.'),
+  taskRequest: z.strictObject({
+    taskId: taskIdSchema.describe('Task ID.'),
+    runId: runIdSchema.describe('Created AI run ID.'),
+    preview: sdkPreviewFalse,
+  }).describe('Result returned by tasks.request.'),
+  taskCreateAndRequest: z.strictObject({
+    taskId: taskIdSchema.describe('Created task ID.'),
+    runId: runIdSchema.describe('Created AI run ID.'),
+    preview: sdkPreviewFalse,
+  }).describe('Result returned by tasks.createAndRequest.'),
+  taskStop: z.strictObject({
+    taskId: taskIdSchema.describe('Stopped task ID.'),
+    preview: sdkPreviewFalse,
+  }).describe('Result returned by tasks.stop.'),
+  taskComment: z.strictObject({
+    taskId: taskIdSchema.describe('Task ID where the comment was recorded.'),
+    at: date.describe('ISO 8601 UTC timestamp when the comment was recorded.'),
+    preview: sdkPreviewFalse,
+  }).describe('Result returned by tasks.comment.'),
+  taskAnswer: z.strictObject({
+    taskId: taskIdSchema.describe('ID of the task whose question was answered.'),
+  }).describe('Result returned by tasks.answer.'),
+  taskGet: taskGetOutputSchema,
+  taskList: taskListOutputSchema('Matching active tasks, ordered newest first.'),
+  runGet: runGetOutputSchema,
+} as const;
+
 export const automationOperations = {
+  'folder.list': {
+    ...folderOperation, write: false, input: z.strictObject({ projectId: folderProjectId }),
+    output: z.strictObject({ location: folderLocation.nullable(), files: z.array(folderFile) }),
+    record: recordInput,
+    description: 'List text files in path order. Unsaved automations have no folder location.',
+  },
+  'folder.get': {
+    ...folderOperation, write: false, input: z.strictObject({ path: folderPath, projectId: folderProjectId }),
+    output: z.strictObject({ path: folderPath, content: z.string().nullable(), digest: digestSchema.nullable() }),
+    record: recordFolderInput,
+    description: 'Read a text file. Content and digest are null when the file is missing.',
+  },
+  'folder.put': {
+    ...folderOperation, write: true,
+    input: z.strictObject({
+      path: folderPath,
+      content: z.string().describe('UTF-8 text content to save (at most 64 KiB per file).'),
+      expectedDigest: digestSchema.nullable()
+        .describe('SHA-256 digest of the version read, or null to create a new file. A different current digest throws AlpacaworkError code "conflict".'),
+      projectId: folderProjectId,
+    }),
+    output: folderWrite, record: recordFolderInput,
+    description: 'Save up to 64 KiB of UTF-8 text; the folder holds up to 50 files and 1 MiB. Throws AlpacaworkError code "conflict" if the file changed, "limit" if folder limits are exceeded, "invalid" for an invalid path or input, "forbidden" when no project folder applies, and "not_found" when the project does not exist.',
+  },
+  'folder.edit': {
+    ...folderOperation, write: true,
+    input: z.strictObject({
+      path: folderPath,
+      expectedDigest: digestSchema.describe('SHA-256 digest of the version read; a different current digest throws AlpacaworkError code "conflict".'),
+      edits: z.array(folderEdit).min(1)
+        .describe('1 to 20 ordered replacements; all oldText and newText values together are at most 64 KiB.'),
+      projectId: folderProjectId,
+    }),
+    output: folderWrite, record: recordFolderInput,
+    description: 'Apply 1 to 20 ordered edits and save once. Throws AlpacaworkError code "invalid" if a non-empty oldText does not occur exactly once, "limit" if edits exceed 20 or the file exceeds 64 KiB, "conflict" if the file has changed, "forbidden" when no project folder applies, and "not_found" when the project does not exist.',
+  },
+  'automation.get': {
+    input: z.strictObject({}),
+    output: z.strictObject({
+      today: z.strictObject({
+        runs: count.describe('Live runs started today.'),
+        tasksCreated: count.describe('Tasks created today within the execution project.'),
+        aiCalls: count.describe('Live AI calls made today.'),
+      }).describe('Today’s counts in the automation timezone.'),
+    }),
+    phase: 'both', write: false, grant: 'self', record: recordInput,
+    description: 'Read today’s live run, task creation, and AI counts in the automation timezone. Task creation is counted within the execution project. Has no input object: its first argument is options (OperationOptions).',
+  },
   'tasks.get': {
     input: z.strictObject({
-      taskId: name.describe('ID of the task to read (within the scoped project or workspace for global non-task automations, or a preview task ID during preview).'),
+      taskId: name.describe('ID of the task to read (within the scoped project or workspace for global automations, or a preview task ID during preview).'),
     }).describe('Input for tasks.get.'),
-    output: sdkTask, phase: 'both', write: false, grant: 'project',
+    output: taskGetOutputSchema,
+    phase: 'both', write: false, grant: 'project',
     record: recordTaskInput,
-    description: 'Read one task and its recent records within scope. Throws AlpacaworkError with code "forbidden" if the task does not exist or is outside scope.',
+    description: 'Read one task, its turn state, owner, latest owner run, completion report, open question, field values, and recent records within scope. Throws AlpacaworkError with code "not_found" if the task does not exist or is outside scope, or "forbidden" during preview if outside the caller\'s read scope.',
   },
   'tasks.list': {
     input: z.strictObject({
-      createdByThis: z.boolean().optional().describe('Return only tasks created by this automation (defaults to false).'),
-      title: taskTitle.optional().describe('Exact task title to match (defaults to any title).'),
-      state: z.union([state, z.array(state).min(1)]).optional().describe('Base state(s) to match (defaults to any base state).'),
-      since: date.optional().describe('ISO 8601 UTC timestamp; return only tasks created strictly after this time (defaults to no lower bound).'),
+      projectId: project.optional()
+        .describe('Target project ID (defaults to the automation project, event task project for global task-event automations, or all projects for global schedule/signal automations; naming another project in a project-scoped automation throws "forbidden").'),
+      createdByThis: z.boolean().optional().describe('Return only tasks directly created by this automation under a project, excluding child tasks (defaults to false).'),
+      ...taskListCommonFields,
       createdToday: z.boolean().optional().describe('Return only tasks created today in the automation timezone (defaults to false).'),
       limit: positive.max(100).optional().describe('Maximum number of active tasks to return (1 to 100; defaults to 20).'),
+      cursor: taskListCursorField,
     }).describe('Filter options for tasks.list.'),
-    output: z.strictObject({
-      tasks: z.array(taskHead).describe('Matching active tasks within scope, ordered newest first.'),
-    }).describe('List of matching active tasks returned by tasks.list.'),
+    output: taskListOutputSchema('Matching active tasks within scope, ordered newest first.'),
     phase: 'both', write: false, grant: 'project',
     record: recordInput,
-    description: 'Read recent active tasks within scope, newest first. Today uses the automation’s timezone. The default limit is 20.',
+    description: 'Read active tasks within scope, newest first, with cursor pagination. Today uses the automation’s timezone. Default limit is 20 (max 100).',
   },
-  'ai.ask': {
+  'tasks.wait': {
     input: z.strictObject({
-      ai: name.describe('Name of a Claude AI declared in config.uses.ai with non-null model and effort.'),
-      prompt: bytes(4096).describe('Instruction for the AI (up to 4,096 UTF-8 bytes; JSON of prompt and data combined up to 16 KiB).'),
-      data: jsonBytes(16_384).optional()
-        .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 16 KiB; defaults to none).'),
+      taskId: name.describe('ID of the task to wait on, or a preview task ID during preview.'),
+    }).describe('Input for tasks.wait.'),
+    output: z.strictObject({
+      task: sdkTaskDetail.describe('Task details once waitingFor is no longer "ai".'),
+    }).describe('Result returned by tasks.wait.'),
+    phase: 'both', write: false, grant: 'project',
+    record: recordTaskInput,
+    description: 'Wait until task.waitingFor is no longer "ai" and return the task details. Returns immediately if already not waiting on AI or for a preview task. Requires timeoutMs in the second argument (capped to 5 seconds before remaining phase time). Throws "not_found", "timeout", or "aborted".',
+  },
+  'runs.get': {
+    input: z.strictObject({
+      runId: name.describe('ID of the AI run to read (for example, R35192), or a preview run ID (preview-run-1) during preview.'),
+    }).describe('Input for runs.get.'),
+    output: runGetOutputSchema,
+    phase: 'both', write: false, grant: 'project',
+    record: recordRunInput,
+    description: 'Read one AI run and its final reply, following joined and superseded runs while keeping the requested id and reporting actualRunId. Throws "not_found" if the run does not exist or is outside scope, or "forbidden" during preview if outside the caller\'s read scope.',
+  },
+  'agent.run': {
+    input: z.strictObject({
+      prompt: bytes(131_072).describe('Instruction for the AI (JSON of prompt and data combined up to 128 KiB).'),
+      data: jsonBytes(131_072).optional()
+        .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
       schema: automationJson.optional()
-        .describe('Optional context.z Zod schema representable as JSON Schema for a validated JSON reply (defaults to a plain text string).'),
-    }).describe('Input for ai.ask.'),
-    output: automationJson.describe('Validated JSON value or string returned by ai.ask.'), phase: 'both', write: false, grant: 'ai',
-    record: ({ ai }: RecordedInput) => recordNamedInput(ai, { ai }),
-    description: 'Ask the declared AI without tools. Supply a Zod schema for a validated JSON reply. ' +
-      'Throws "invalid" if the schema cannot be converted to JSON Schema, prompt and data exceed 16 KiB, or the reply fails validation; ' +
-      '"limit" at the daily cap; and "temporary" if the AI is unavailable or times out (30s).',
+        .describe('Optional context.z Zod schema that must be convertible to JSON Schema for a validated JSON reply (defaults to a plain text string).'),
+      ai: name.optional()
+        .describe('Optional name of an AI declared in config.uses.ai (defaults to the workspace task AI stack).'),
+      purpose: automationAiPurposeSchema.optional(),
+      projectId: project.optional()
+        .describe('Optional project ID (defaults to the automation or event task project; required for global schedule or signal automations).'),
+    }).describe('Input for agent.run.'),
+    output: z.strictObject({
+      reply: automationJson.describe('Plain text reply, or validated JSON value when schema is supplied.'),
+      runId: runIdSchema.describe('ID of the automation Run executed for this call (for example, R42).'),
+    }).describe('Reply and Run ID returned by agent.run.'),
+    phase: 'both', write: false, grant: 'ai',
+    record: ({ ai }: RecordedInput) => recordNamedInput(ai ?? null, { ai: ai ?? null }),
+    description: 'Run an AI without creating a task and wait for its final reply. The AI answers only and cannot perform alpacawork write operations. ' +
+      'Supply a Zod schema for a validated JSON reply. ' +
+      'Throws "invalid" with detail.phase ("input" before launch or "output" with detail.runId when the reply fails schema validation), ' +
+      '"forbidden" for an undeclared AI or another project, "limit" at the daily cap, "temporary" if no AI is available or the run fails, "timeout", or "aborted".',
   },
   'destinations.get': {
     input: z.strictObject(destination).describe('Input for destinations.get.'),
@@ -527,38 +844,125 @@ export const automationOperations = {
     description: 'Read from a declared destination with an optional relative path. ' +
       'Throws "invalid" if path violates relative path rules, and "temporary" if the destination is unconfigured, being updated, or fails after retries (60s total).',
   },
-  'tasks.create': {
-    input: taskCreateInput,
+  'coordinator.getContext': {
+    input: z.strictObject({}),
+    output: coordinatorContextSchema, phase: 'both', write: false, grant: 'coordinator',
+    record: recordInput,
+    description: 'Read the coordinator memo and subsequent user messages (up to 8 messages and 8 KiB). Has no input object: its first argument is options (OperationOptions). ' +
+      'Requires config.uses.coordinator: true; throws "forbidden" otherwise.',
+  },
+  'coordinator.run': {
+    input: z.strictObject({
+      prompt: bytes(131_072).refine(value => !!value.trim(), 'Provide a prompt')
+        .describe('Instruction for the coordinator AI (JSON of prompt and data combined up to 128 KiB).'),
+      data: jsonBytes(131_072).optional()
+        .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
+      ai: aiChoice.optional()
+        .describe('Optional AI alias or ordered fallback list of 1 to 20 distinct AI names declared in config.uses.ai (defaults to the workspace coordinator AI stack).'),
+      purpose: automationAiPurposeSchema.optional(),
+      projectId: project.optional()
+        .describe('Target project ID (defaults to the automation project, or the event task project for global task-event automations; required for global schedule or signal automations).'),
+      awaitReview: z.boolean().optional()
+        .describe('Whether tasks created during this call wait for user review (defaults to false).'),
+    }).describe('Input for coordinator.run.'),
     output: z.strictObject({
-      id: z.string().describe('Created task ID, or preview-1 through preview-5 during preview.'),
+      reply: z.string().describe('Final reply written by the coordinator AI.'),
+      runId: z.string().describe('Run ID of the coordinator Run (last Run if fallback occurred, or preview-run-N during preview).'),
+      taskIds: z.array(taskIdSchema).describe('Task IDs created or requested by the coordinator AI during this call.'),
+      refusedByLimit: count.describe('Number of task creation or request attempts refused by limits.tasksPerRun during this call.'),
+      preview: z.boolean().describe('True during preview without running the AI; false when executed live.'),
+    }).describe('Result returned by coordinator.run.'),
+    phase: 'run', write: true, grant: 'coordinator',
+    record: ({ ai, projectId, awaitReview }: RecordedInput) =>
+      recordNamedInput(Array.isArray(ai) ? ai[0] ?? null : ai ?? null, {
+        ...(ai !== undefined ? { ai } : {}),
+        ...(projectId !== undefined ? { projectId } : {}),
+        ...(awaitReview !== undefined ? { awaitReview } : {}),
+      }),
+    description: 'Run an AI as a project coordinator using coordinator.md, the coordinator memo and recent user messages, and the project policy chain. ' +
+      'The AI may create top-level tasks in the bound project, assign enabled agents, request work on tasks created by this automation, and comment on those tasks or the trigger task. ' +
+      'Requires config.uses.coordinator: true and remaining limits.tasksPerRun > 0. Does not run the AI during preview.',
+  },
+  'tasks.create': {
+    input: z.strictObject(taskCreateFields).describe('Input for tasks.create.'),
+    output: z.strictObject({
+      taskId: z.string().describe('Created task ID, or preview-1 through preview-5 during preview.'),
       preview: z.boolean().describe('True when simulated during preview; false when a real task was created.'),
     }).describe('Created task reference returned by tasks.create.'),
     phase: 'run', write: true, grant: 'create',
+    record: recordInput,
+    description: 'Create a task without assigning an AI or requesting work. ' +
+      'Throws "invalid" in global schedule/signal automations when projectId is omitted, "forbidden" when a project-scoped automation names another project, ' +
+      '"not_found" when the target project does not exist, and "limit" when tasksPerRun is reached.',
+  },
+  'tasks.request': {
+    input: z.strictObject({
+      taskId: name.describe('ID of a task directly created by this automation, or a preview task ID during preview.'),
+      ...taskRequestFields,
+    }).describe('Input for tasks.request.'),
+    output: z.strictObject({
+      taskId: z.string().describe('Target task ID, or preview-1 through preview-5 during preview.'),
+      runId: z.string().describe('Run ID created for the request, or preview-run-1 through preview-run-N during preview.'),
+      preview: z.boolean().describe('True when simulated during preview; false when a real request was submitted.'),
+    }).describe('Submitted request reference returned by tasks.request.'),
+    phase: 'run', write: true, grant: 'request',
+    record: ({ data: _data, ...input }: RecordedInput) => recordTaskInput(input),
+    description: 'Request work on a task directly created by this automation, placing an owner first if none is assigned. ' +
+      'Omit ai when the task already has an owner (passing ai throws "invalid") or to use the workspace default AI stack. ' +
+      'Throws "not_found" for missing or out-of-scope tasks, "forbidden" for tasks not directly created by this automation or undeclared AI names, ' +
+      '"conflict" when the task is held, stopped, awaiting review, has an open user question, or failed with awaitReview: true, ' +
+      '"limit" when tasksPerRun is reached, and "temporary" if no usable AI is available.',
+  },
+  'tasks.createAndRequest': {
+    input: z.strictObject({
+      ...taskCreateFields,
+      ...taskRequestFields,
+    }).describe('Input for tasks.createAndRequest.'),
+    output: z.strictObject({
+      taskId: z.string().describe('Created task ID, or preview-1 through preview-5 during preview.'),
+      runId: z.string().describe('Run ID created for the request, or preview-run-1 through preview-run-N during preview.'),
+      preview: z.boolean().describe('True when simulated during preview; false when a real task and request were created.'),
+    }).describe('Created task and request reference returned by tasks.createAndRequest.'),
+    phase: 'run', write: true, grant: 'create',
     record: ({ data: _data, ...input }: RecordedInput) => recordInput(input),
-    description: 'Create a task in the scoped project. Set request: false to make a task without starting an AI. ' +
-      'Throws "invalid" in global automations without a task event or when a requested task instruction exceeds 160 KiB. ' +
-      'The reference-data note added for data counts toward that limit only when the task is really created, so preview does not check it. Throws ' +
-      '"limit" when tasksPerRun is reached, and "temporary" if the declared AI is unavailable.',
+    description: 'Atomically create a task and request work on it in one save; if refused, no task, owner, or request remains. ' +
+      'Throws "invalid" in global schedule/signal automations when projectId is omitted or when instruction plus reference-data note exceeds 160 KiB, ' +
+      '"forbidden" for another project in a project-scoped automation or an undeclared AI name, "not_found" when the target project does not exist, ' +
+      '"limit" when tasksPerRun is reached, and "temporary" if no usable AI is available.',
+  },
+  'tasks.stop': {
+    input: z.strictObject({
+      taskId: name.describe('ID of a task directly created by this automation, or a preview task ID during preview.'),
+    }).describe('Input for tasks.stop.'),
+    output: z.strictObject({
+      taskId: z.string().describe('Stopped task ID, or preview-1 through preview-5 during preview.'),
+      preview: z.boolean().describe('True when simulated during preview; false when the task was stopped.'),
+    }).describe('Stopped task reference returned by tasks.stop.'),
+    phase: 'run', write: true, grant: 'stop',
+    record: recordTaskInput,
+    description: 'Stop a task directly created by this automation, along with its descendant tasks and active runs. ' +
+      'Throws "not_found" for missing or out-of-scope tasks, "forbidden" for tasks not directly created by this automation, ' +
+      'and "conflict" when the task is awaiting review or failed with awaitReview: true.',
   },
   'tasks.comment': {
     input: z.strictObject({
       taskId: name.describe('ID of the trigger task or a task created by this automation.'),
-      title: taskTitle.describe('Comment title.'),
-      description: bytes(16_384).describe('Comment body text (up to 16,384 UTF-8 bytes).'),
+      ...taskCommentBodyFields,
     }).describe('Input for tasks.comment.'),
     output: z.strictObject({
+      taskId: z.string().describe('ID of the task where the comment was recorded.'),
       at: date.describe('ISO 8601 UTC timestamp when the comment was recorded.'),
       preview: z.boolean().describe('True when simulated during preview; false when written to the task.'),
     }).describe('Recorded comment metadata returned by tasks.comment.'),
     phase: 'run', write: true, grant: 'comment',
     record: recordTaskInput,
-    description: 'Record a comment on the trigger task or a task created by this automation. Throws "forbidden" for missing, out-of-scope, or unrelated tasks.',
+    description: 'Record a comment on the trigger task or a task created by this automation. Throws "not_found" for missing or out-of-scope tasks and "forbidden" for unrelated tasks.',
   },
   'destinations.send': {
     input: z.strictObject({
       ...destination,
       method: z.enum(['POST', 'PUT', 'PATCH']).optional().describe('HTTP method to use (POST, PUT, or PATCH; defaults to POST).'),
-      body: jsonBytes(65_536).optional().describe('Optional JSON payload to send (up to 64 KiB; defaults to an empty body).'),
+      body: jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON payload to send (up to 64 KiB; defaults to an empty body).'),
     }).describe('Input for destinations.send.'),
     output: destinationSendResponse, phase: 'run', write: true, grant: 'destinations',
     record: ({ to, method, body }: RecordedInput) => recordNamedInput(to, { to, method: method ?? 'POST', body: body ?? null }),
@@ -573,21 +977,33 @@ export const automationOperations = {
     }).describe('Result returned by automation.disable.'),
     phase: 'run', write: true, grant: 'self',
     record: recordInput,
-    description: 'Turn off this automation and stop its active run.',
+    description: 'Turn off this automation and stop its active run. Has no input object: its first argument is options (OperationOptions).',
   },
 } as const;
 
 export type AutomationOperation = keyof typeof automationOperations;
 export type AutomationOperationInput<N extends AutomationOperation> = z.infer<typeof automationOperations[N]['input']>;
-export const automationOperationErrorCodes = ['limit', 'forbidden', 'invalid', 'temporary', 'unknown_result'] as const;
-const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable', 'destination_missing']);
+export function isNoInputAutomationOperation(name: AutomationOperation): boolean {
+  return Object.keys(automationOperations[name].input.shape).length === 0;
+}
+/** Operations counted as automation AI calls (daily limits, usage summaries, and cost hints). */
+export const AUTOMATION_AI_CALL_OPERATIONS = ['agent.run', 'coordinator.run'] as const satisfies readonly AutomationOperation[];
+export type AutomationAiCallOperation = (typeof AUTOMATION_AI_CALL_OPERATIONS)[number];
+export function isAutomationAiCallOperation(name: string): name is AutomationAiCallOperation {
+  return (AUTOMATION_AI_CALL_OPERATIONS as readonly string[]).includes(name);
+}
+export const automationOperationErrorCodes = [
+  'limit', 'forbidden', 'invalid', 'not_found', 'conflict', 'temporary', 'unknown_result', 'timeout', 'aborted',
+] as const;
+const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable', 'destination_missing'])
+  .describe('Operation failure or rejection code recorded in operation records.');
 export type AutomationOperationRecordCode = z.infer<typeof operationRecordCode>;
-export const automationTriggerResultSchema = z.strictObject({
+export const automationConditionResultSchema = z.strictObject({
   run: z.boolean().describe('Whether to proceed to run().'),
   reason: line.describe('Single-line explanation recorded in run history (up to 300 characters).'),
   data: jsonBytes(16_384).optional()
-    .describe('Optional JSON value passed to run() as triggerData (up to 16 KiB; defaults to null in run()).'),
-}).describe('Decision returned by trigger().');
+    .describe('Optional JSON value passed to run() as conditionData (up to 16 KiB; defaults to null in run()).'),
+}).describe('Decision returned by condition().');
 export const automationRunResultSchema = z.strictObject({
   summary: line.describe('Single-line summary shown in run history (up to 300 characters).'),
   report: bytes(16_384).optional().describe('Optional detailed report body (up to 16,384 UTF-8 bytes; defaults to none).'),
@@ -597,44 +1013,67 @@ export const automationRunResultSchema = z.strictObject({
 export const automationDeclarationDocs = {
   AutomationEvent: 'Union of all automation trigger events.',
   AutomationOperation: 'Operation names supported by the automation context.',
-  AutomationErrorCode: 'Error codes reported on AlpacaworkError (uncaught "limit" skips in trigger or stops in run without failing).',
+  AutomationErrorCode: 'Error codes reported on AlpacaworkError (uncaught "limit" skips in condition or stops in run without failing).',
   AlpacaworkError: {
     description: 'Error thrown when an automation operation fails or is rejected.',
     fields: {
       code: 'Machine-readable category of the failure.',
       operation: 'Operation that failed.',
+      opId: 'Write operation deduplication key (always null inside automations).',
+      detail: 'Structured failure detail from the server (for example, { phase: "input" } or { phase: "output", runId }), or null if none.',
+    },
+  },
+  OperationOptions: {
+    description: 'Optional timeout and cancellation controls passed as the second argument to any automation operation.',
+    fields: {
+      timeoutMs: 'Maximum time in milliseconds for this call before throwing AlpacaworkError with code "timeout" (defaults to the remaining phase time).',
+      abortSignal: 'Optional AbortSignal to cancel this call with AlpacaworkError code "aborted".',
+    },
+  },
+  WaitOptions: {
+    description: 'Options for tasks.wait (timeoutMs is required).',
+    fields: {
+      timeoutMs: 'Maximum time in milliseconds to wait before throwing AlpacaworkError with code "timeout" (capped to 5 seconds before the remaining phase time).',
+      abortSignal: 'Optional AbortSignal to cancel waiting with AlpacaworkError code "aborted" without stopping the task.',
     },
   },
   EventFor: 'Trigger event type narrowed to the event declared in config.on.event.',
   context: {
-    z: 'Build a Zod schema for a structured AI answer.',
+    z: 'Build a Zod schema for a structured AI answer; a schema passed to agent.run must be convertible to JSON Schema.',
     groups: {
-      trigger: {
+      condition: {
         tasks: 'Read-only task operations.',
-        ai: 'AI judgment operations.',
+        runs: 'Read-only AI run operations.',
+        agent: 'Answer-only AI run operations.',
+        folder: 'Read and write this automation’s project folder.',
         destinations: 'Read-only HTTP destination operations.',
+        coordinator: 'Read-only coordinator context operations.',
+        automation: 'Read this automation’s usage.',
       },
       run: {
         tasks: 'Task read and write operations.',
-        ai: 'AI judgment operations.',
+        runs: 'Read-only AI run operations.',
+        agent: 'Answer-only AI run operations.',
+        folder: 'Read and write this automation’s project folder.',
         destinations: 'HTTP destination read and write operations.',
+        coordinator: 'Coordinator operations.',
         automation: 'Operations on this automation itself.',
       },
     },
-    triggerFields: {
-      abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds the 60-second trigger timeout.',
+    conditionFields: {
+      abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds the 60-second condition timeout.',
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
     runFields: {
-      triggerData: 'JSON value returned as trigger().data, or null if trigger() was omitted or returned no data.',
+      conditionData: 'JSON value returned as condition().data, or null if condition() was omitted or returned no data.',
       abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds limits.timeoutMinutes.',
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
     },
   },
-  TriggerContext: 'Read-only operations and execution metadata passed as the second argument to trigger().',
+  ConditionContext: 'Read and folder operations and execution metadata passed as the second argument to condition().',
   RunContext: 'Read/write operations and execution metadata passed as the second argument to run().',
-  TriggerHandler: 'Function signature for the optional trigger export.',
-  RunHandler: 'Function signature for the required run export.',
+  ConditionHandler: 'Function signature for the optional condition export. Returning a value that does not match ConditionResult fails the run with AlpacaworkError code "invalid".',
+  RunHandler: 'Function signature for the required run export. Returning a value that does not match RunResult fails the run with AlpacaworkError code "invalid".',
 } as const;
 
 export const automationBundleFileSchema = z.strictObject({ path: z.string().min(1).max(1024), source: z.string() });
@@ -645,9 +1084,9 @@ export const automationProgramDocSchema = z.strictObject({
   summary: text(80), body: z.string(), params: z.array(z.strictObject({ name: z.string(), text: z.string() })),
   returns: z.string().nullable(), throws: z.array(z.string()),
 });
-export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, trigger: automationProgramDocSchema.nullable() });
+export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, condition: automationProgramDocSchema.nullable() });
 export const automationOutsideEffectKindSchema = z.enum(['file', 'network', 'process', 'other']);
-export const automationAiUseSchema = z.enum(['ai.ask', 'trigger.ai.ask', 'run.ai.ask', 'tasks.create']);
+export const automationAiUseSchema = z.enum(['agent.run', 'condition.agent.run', 'run.agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
 export const automationReviewResultSchema = z.strictObject({
   state: z.enum(['ok', 'fix', 'unavailable', 'running']),
   findings: z.array(z.strictObject({ level: z.enum(['must', 'note']), file: z.string(), line: positive, title: line, text: z.string(),
@@ -656,45 +1095,77 @@ export const automationReviewResultSchema = z.strictObject({
   acknowledged: z.strictObject({ by: z.unknown(), at: date }).nullable(),
 });
 export const automationProgramLimitsSchema = z.strictObject({
-  perDay: positive, cooldownMinutes: count, waitForPrevious: z.boolean(), until: z.iso.date().nullable(),
-  timeoutMinutes: positive, aiCallsPerDay: positive, tasksPerRun: count, timezone: z.string(),
-});
+  perDay: positive.describe('Maximum live runs per day in the automation timezone.'),
+  cooldownMinutes: count.describe('Minimum minutes between live runs.'),
+  waitForPrevious: z.boolean().describe('Whether to wait while a task requested by the previous live run is still active.'),
+  until: z.iso.date().nullable().describe('Inclusive last date for live runs, or null if none.'),
+  timeoutMinutes: positive.describe('Maximum minutes allowed for run().'),
+  aiCallsPerDay: positive.describe('Maximum live agent.run and coordinator.run calls per day.'),
+  tasksPerRun: count.describe('Maximum distinct tasks created or requested per run.'),
+  timezone: z.string().describe('IANA timezone used for schedules and daily counts.'),
+}).describe('Execution limits of a saved automation version.');
 export const automationProgramFactsSchema = z.strictObject({
   when: z.strictObject({ event: automationEventKindSchema, where: automationJson.nullable(), textKey: z.string(), filter: z.string().nullable() }),
   limits: automationProgramLimitsSchema,
-  ai: z.array(ai.extend({ name, uses: z.array(automationAiUseSchema).min(1).nullable(), costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable() })),
+  ai: z.array(ai.extend({
+    name: name.nullable(),
+    uses: z.array(automationAiUseSchema).min(1).nullable(),
+    purpose: z.string().nullable().describe('Short description of this AI call written in the program, or null when none was written as a literal string.'),
+    costHint: z.strictObject({ perCallUsd: z.number().nonnegative() }).nullable(),
+  })),
   outside: z.array(z.strictObject({ name, host: z.string().nullable(), ready: z.boolean() })),
   directNetwork: z.boolean(),
+  coordinator: z.boolean(),
 });
-const operationUsage = z.strictObject({ model: z.string().nullable(), costUsd: z.number().nonnegative().nullable() });
+const operationUsage = z.strictObject({
+  model: z.string().nullable().describe('Model name used for the AI call, or null if not recorded.'),
+  costUsd: z.number().nonnegative().nullable().describe('Estimated cost of the call in USD, or null if not recorded.'),
+});
 export const automationPreviewOperationSchema = z.strictObject({
-  name, target: automationJson.nullable(), input: automationJson, replaced: z.boolean(), result: automationJson.nullable(),
-  code: operationRecordCode.nullable(), usage: operationUsage.nullable(), outcome: z.enum(['running', 'done', 'failed']),
+  name: name.describe('Operation name (for example, agent.run or tasks.create).'),
+  target: automationJson.nullable().describe('Target recorded for the operation, or null when it has no target.'),
+  input: automationJson,
+  replaced: z.boolean().describe('True when this write operation was simulated during an automation preview; false when it ran in a live or trial run.'),
+  result: automationJson.nullable().describe('Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here.'),
+  code: operationRecordCode.nullable().describe('Failure code when outcome is "failed", or null otherwise.'),
+  usage: operationUsage.nullable().describe('AI usage for an agent.run or coordinator.run operation, or null for other operations.'),
+  outcome: z.enum(['running', 'done', 'failed']).describe('Whether the operation is still running, completed successfully, or failed.'),
 });
-const programErrorCode = z.enum([...operationRecordCode.options, 'interrupted', 'timeout', 'program_start_failed', 'program_no_result']);
+const programErrorCode = z.enum([...operationRecordCode.options, 'interrupted', 'program_start_failed', 'program_no_result']);
 export type AutomationProgramErrorCode = z.infer<typeof programErrorCode>;
 export const automationProgramErrorSchema = z.strictObject({
-  code: programErrorCode.nullable(), message: z.string().nullable(), file: z.string().nullable(), line: positive.nullable(),
-}).refine(({ code, message }) => (code === null) !== (message === null), 'Return a system code or a program message');
+  code: programErrorCode.nullable().describe('Failure code recorded by the runtime, or null when the error is a plain message.'),
+  message: z.string().nullable().describe('Redacted error message when code is null, or null when code is set.'),
+  file: z.string().nullable().describe('Bundle-relative source file where the error occurred, or null when unknown.'),
+  line: positive.nullable().describe('Line number in file where the error occurred, or null when unknown.'),
+}).refine(({ code, message }) => (code === null) !== (message === null), 'Return a system code or a program message')
+  .describe('Failure details recorded by the automation runtime.');
 export type AutomationProgramError = z.infer<typeof automationProgramErrorSchema>;
 export const automationProgramOutcomeSchema = z.strictObject({
-  state: z.enum(['done', 'skipped', 'stopped', 'failed']), summary: z.string().nullable(), report: z.string().nullable(),
-  notify: z.boolean(), error: automationProgramErrorSchema.nullable(),
+  state: z.enum(['done', 'skipped', 'stopped', 'failed']).describe('Outcome state of the run or preview.'),
+  summary: z.string().nullable().describe('Short summary returned by run(), or null when none was recorded.'),
+  report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
+  notify: z.boolean().describe('Whether a completion notification is requested.'),
+  error: automationProgramErrorSchema.nullable().describe('Failure details when the outcome failed, or null otherwise.'),
 });
 export const automationProgramPreviewSchema = z.strictObject({
   hash: digestSchema, at: date, by: z.unknown(),
   trial: z.literal(true).optional(),
   event: automationEventReferenceSchema, ran: z.boolean(),
-  trigger: automationTriggerResultSchema.omit({ data: true }).nullable(),
+  condition: automationConditionResultSchema.omit({ data: true }).nullable(),
   operations: z.array(automationPreviewOperationSchema), outcome: automationProgramOutcomeSchema,
 });
 const automationPreviewIntentSchema = automationPreviewOperationSchema.pick({ name: true, code: true, outcome: true }).extend({
   target: z.strictObject({ task: z.string().nullable(), name: z.string().nullable(), host: z.string().nullable() }).nullable(),
-  input: z.strictObject({ title: z.string().nullable(), instruction: z.string().nullable(), ai: z.string().nullable() }),
+  input: z.strictObject({
+    title: z.string().nullable(),
+    instruction: z.string().nullable(),
+    ai: z.union([z.string(), z.array(z.string())]).nullable(),
+  }),
   httpStatus: z.number().nullable(),
 });
 export const automationSavedPreviewSchema = z.strictObject({ intents: z.array(automationPreviewIntentSchema) });
-export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, ran: true, trigger: true }).extend({
+export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick({ hash: true, ran: true, condition: true }).extend({
   intents: z.array(automationPreviewIntentSchema.extend({ request: z.boolean().nullable() })),
   judgments: z.array(automationPreviewOperationSchema.pick({ result: true, usage: true }).extend({ durationMs: count.nullable() })),
   outcome: automationProgramOutcomeSchema.pick({ state: true, summary: true }).extend({
@@ -704,13 +1175,29 @@ export const automationTrialPreviewSchema = automationProgramPreviewSchema.pick(
 export type AutomationProgramPreview = z.infer<typeof automationProgramPreviewSchema>;
 export type AutomationTrialPreview = z.infer<typeof automationTrialPreviewSchema>;
 export const automationVersionSchema = z.strictObject({
-  digest: digestSchema, contractVersion: positive, savedAt: date, savedBy: z.unknown(),
-  files: z.array(z.strictObject({ path: z.string(), bytes: count })),
-  facts: automationProgramFactsSchema, docs: automationProgramDocsSchema, parts: z.array(z.string()),
-  outsideEffects: z.array(z.strictObject({ kind: automationOutsideEffectKindSchema, text: z.string() })),
-  sourceRequest: z.strictObject({ id: z.string(), text: z.string() }).nullable(),
-  missingDestinations: z.array(name), review: automationReviewResultSchema, preview: automationSavedPreviewSchema.nullable(),
-});
+  digest: digestSchema.describe('Digest of the saved version.'),
+  contractVersion: positive.describe('SDK contract version used to save the version.'),
+  savedAt: date.describe('ISO 8601 UTC timestamp when the version was saved.'),
+  savedBy: z.unknown().describe('Actor that saved the version (person, coordinator, agent, or system).'),
+  files: z.array(z.strictObject({
+    path: z.string().describe('Bundle-relative file path.'),
+    bytes: count.describe('Source size in bytes.'),
+  })).describe('Saved bundle files.'),
+  facts: automationProgramFactsSchema.describe('Facts extracted from the saved version.'),
+  docs: automationProgramDocsSchema.describe('JSDoc summaries extracted from the saved version.'),
+  parts: z.array(z.string()).describe('Node.js built-in modules imported by the saved version.'),
+  outsideEffects: z.array(z.strictObject({
+    kind: automationOutsideEffectKindSchema.describe('Kind of outside effect.'),
+    text: z.string().describe('Part that declares the effect.'),
+  })).describe('Effects outside the automation context declared by the saved version.'),
+  sourceRequest: z.strictObject({
+    id: z.string().describe('Source request ID.'),
+    text: z.string().describe('Source request text.'),
+  }).nullable().describe('Request that supplied the version, or null if none.'),
+  missingDestinations: z.array(name).describe('Declared destination names that are not configured yet.'),
+  review: automationReviewResultSchema.describe('AI review state and findings for this version.'),
+  preview: automationSavedPreviewSchema.nullable().describe('Latest saved preview intent summary, or null if none.'),
+}).describe('One saved automation version.');
 export const automationVersionsResultSchema = z.strictObject({ versions: z.array(
   automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ timeoutMinutes: positive }),
 ) });
@@ -741,82 +1228,179 @@ export function isAutomationBundlePath(path: string): boolean {
 }
 
 export const automationProgramRunSchema = z.strictObject({
-  number: positive, version: positive, digest: digestSchema, activationRevision: positive.nullable(),
+  number: positive.describe('Run number within its automation (starting at 1).'),
+  version: positive.describe('Run record version; pass this as expectedRunVersion to automations.runs.stop.'),
+  digest: digestSchema.describe('Digest of the saved automation version this run executes.'),
+  activationRevision: positive.nullable().describe('Activation revision that admitted this run, or null if not activated.'),
   event: automationEventReferenceSchema,
-  mode: z.enum(['live','trial','preview']),
-  state: z.enum(['waiting','running','done','skipped','failed','stopped']),
-  phase: z.enum(['trigger','run','stopping']).nullable(), at: date, lastAt: date, startedAt: date.nullable(),
-  phaseStartedAt: date.nullable(), runStartedAt: date.nullable(), finishedAt: date.nullable(), count: positive,
-  reasonKind: z.string().nullable(), reason: z.string().nullable(),
-  trigger: automationTriggerResultSchema.omit({ data: true }).nullable(),
-  summary: z.string().nullable(), report: z.string().nullable(), notify: z.boolean(), error: automationProgramErrorSchema.nullable(),
+  mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
+  state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
+  phase: z.enum(['condition','run','stopping']).nullable()
+    .describe('Active phase of a running automation (condition, run, or stopping), or null when waiting or finished.'),
+  at: date.describe('ISO 8601 UTC timestamp when the run was created.'),
+  lastAt: date.describe('ISO 8601 UTC timestamp of the latest recorded activity for this run.'),
+  startedAt: date.nullable().describe('ISO 8601 UTC timestamp when execution was first claimed, or null if not started.'),
+  phaseStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the current phase started, or null if none.'),
+  runStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run phase started after the condition passed, or null if it did not.'),
+  finishedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run finished, or null while waiting or running.'),
+  count: positive.describe('Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it.'),
+  reasonKind: z.string().nullable().describe('Machine-readable reason code for a skipped, stopped, or failed run, or null if none.'),
+  reason: z.string().nullable().describe('Human-readable reason recorded for the run outcome, or null if none.'),
+  condition: automationConditionResultSchema.omit({ data: true }).nullable()
+    .describe('Condition decision recorded for this run, or null when no decision was recorded.'),
+  summary: z.string().nullable().describe('Single-line summary returned by run(), or null when none was recorded.'),
+  report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
+  notify: z.boolean().describe('Whether this run requested a completion notification; always false for trials.'),
+  error: automationProgramErrorSchema.nullable().describe('Failure details when the run failed, or null otherwise.'),
   operations: z.array(automationPreviewOperationSchema.extend({
-    ordinal: positive, at: date, durationMs: count.nullable(),
-    taskState: taskStateSchema.nullable(),
-    usage: z.strictObject({ model: z.string().nullable(), costUsd: z.number().nonnegative().nullable(),
-      inputTokens: count.nullable(), outputTokens: count.nullable() }).nullable(),
-  })),
-  output: z.array(z.strictObject({ stream: z.enum(['stdout','stderr']), text: z.string() })),
-});
+    ordinal: positive.describe('1-based order of this operation within the run.'),
+    at: date.describe('ISO 8601 UTC timestamp when the operation started.'),
+    durationMs: count.nullable().describe('Duration of the operation in milliseconds, or null while it is still running.'),
+    taskState: taskStateSchema.nullable().describe('Base state of the task touched by the operation, or null when not applicable.'),
+    usage: z.strictObject({
+      model: z.string().nullable().describe('Model name used for the AI call, or null if not recorded.'),
+      costUsd: z.number().nonnegative().nullable().describe('Estimated cost of the call in USD, or null if not recorded.'),
+      inputTokens: count.nullable().describe('Input token count, or null if not recorded.'),
+      outputTokens: count.nullable().describe('Output token count, or null if not recorded.'),
+    }).nullable().describe('AI usage recorded for this operation, or null for non-AI operations and previews.'),
+  }).describe('Operation recorded by a run, in order.')).describe('Operations executed by this run, in order.'),
+  output: z.array(z.strictObject({
+    stream: z.enum(['stdout','stderr']).describe('Captured output stream.'),
+    text: z.string().describe('Text captured from the stream.'),
+  })).describe('Captured standard output and error chunks from the run.'),
+}).describe('One run of an automation.');
 export type AutomationProgramRun = z.infer<typeof automationProgramRunSchema>;
-const automationRunTaskSchema = z.strictObject({ id: taskIdSchema, title: z.string(), state: taskStateSchema.nullable() });
-const runListExtras = { tasks: z.array(automationRunTaskSchema), httpStatus: z.number().nullable() };
+const automationRunTaskSchema = z.strictObject({
+  id: taskIdSchema.describe('Task ID (for example, T12).'),
+  title: z.string().describe('Current task title.'),
+  state: taskStateSchema.nullable().describe('Current base state of the task, or null if unavailable.'),
+});
+const runListExtras = {
+  tasks: z.array(automationRunTaskSchema).describe('Tasks created or requested by this run.'),
+  httpStatus: z.number().nullable().describe('HTTP status from the last destination operation in this run, or null if none.'),
+};
 export const automationRunSummarySchema = automationProgramRunSchema.omit({ report: true, output: true, operations: true })
-  .extend(runListExtras);
+  .extend(runListExtras).describe('One row of automation run list: a run without its report, operations and output.');
 export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
 const lastRunSchema = automationRunSummarySchema.pick({ number: true, state: true, at: true, lastAt: true, httpStatus: true })
-  .extend({ tasks: z.array(automationRunTaskSchema.omit({ state: true })) });
+  .extend({ tasks: z.array(automationRunTaskSchema.omit({ state: true }).describe('Task involved in the run.')).describe('Tasks involved in the last run.') })
+  .describe('Summary of the latest run shown on an automation.');
 export const automationAttentionSchema = z.array(z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('failed'), at: date, run: positive, reason: z.string().nullable(), reasonKind: z.string().nullable() }),
-  z.strictObject({ kind: z.enum(['disabled','awaiting_enable','stopping']), at: date }),
-]));
+  z.strictObject({
+    kind: z.literal('failed').describe('A failed run needing attention.'),
+    at: date.describe('ISO 8601 UTC timestamp when the failed run finished.'),
+    run: positive.describe('Run number that failed.'),
+    reason: z.string().nullable().describe('Failure reason text, or null if none.'),
+    reasonKind: z.string().nullable().describe('Failure reason code, or null if none.'),
+  }),
+  z.strictObject({
+    kind: z.enum(['disabled','awaiting_enable','stopping']).describe('Automation state needing attention (disabled, awaiting enable, or stopping).'),
+    at: date.describe('ISO 8601 UTC timestamp when the state was recorded.'),
+  }),
+])).describe('Current attention items for this automation.');
 export const automationWeekSchema = z.strictObject({
-  matched: count, started: count, done: count, skipped: count, failed: count, stopped: count, busiestDay: count,
-  skippedBy: z.array(z.strictObject({ reason: z.string(), count })),
-  operations: z.array(z.enum(["notify", "tasks.comment"])),
+  matched: count.describe('Number of matched events in the recent week.'),
+  started: count.describe('Number of runs started in the recent week.'),
+  done: count.describe('Number of runs completed successfully in the recent week.'),
+  skipped: count.describe('Number of runs skipped in the recent week.'),
+  failed: count.describe('Number of runs failed in the recent week.'),
+  stopped: count.describe('Number of runs stopped in the recent week.'),
+  busiestDay: count.describe('Highest number of runs started on one day in the recent week.'),
+  skippedBy: z.array(z.strictObject({
+    reason: z.string().describe('Machine-readable skip reason code.'),
+    count: count.describe('Number of skipped runs with this reason.'),
+  })).describe('Skipped runs grouped by reason in the recent week.'),
+  operations: z.array(z.enum(["notify", "tasks.comment"])).describe('Notifiable operations used in the recent week.'),
 });
 export const automationDaySchema = z.strictObject({
-  arrivals: count, done: count, failed: count, skipped: count, tasks: count,
+  arrivals: count.describe('Number of signal deliveries today.'),
+  done: count.describe('Number of runs completed today.'),
+  failed: count.describe('Number of runs failed today.'),
+  skipped: count.describe('Number of runs skipped today.'),
+  tasks: count.describe('Number of tasks created today.'),
 });
 export const automationStatsSchema = z.strictObject({
-  calls: count, durationMs: count, tokens: count,
+  calls: count.describe('Total number of runs.'),
+  durationMs: count.describe('Total run duration in milliseconds.'),
+  tokens: count.describe('Total tokens used by AI operations.'),
 });
 export const automationProgramViewSchema = z.strictObject({
-  builtin: name.nullable(),
-  id: automationIdSchema, project: taskIdSchema.nullable(), name, hash: digestSchema, enabled: z.boolean(), disabledReason: z.string().nullable(),
-  latest: automationVersionSchema, live: automationVersionSchema.nullable(), awaitingEnable: z.boolean(),
-  everEnabled: z.boolean(), nextAt: date.nullable(), day: automationDaySchema, week: automationWeekSchema, stats: automationStatsSchema.nullable(),
-  hook: z.strictObject({ exists: z.boolean() }), pendingSignal: z.strictObject({ count: positive, firstAt: date, lastAt: date }).nullable(),
-  lastRun: lastRunSchema.extend({ event: automationEventReferenceSchema }).nullable(), attention: automationAttentionSchema,
-  failureDetails: z.strictObject({ digest: digestSchema, error: automationProgramErrorSchema.nullable(),
-    httpStatus: z.number().nullable(), destinationFailed: z.boolean(), aiAlias: z.string().nullable() }).nullable(),
-});
+  builtin: name.nullable().describe('Built-in automation identifier, or null for user automations.'),
+  id: automationIdSchema.describe('Automation ID (for example, A1).'),
+  project: taskIdSchema.nullable().describe('Project ID that owns this automation, or null for a project-less automation.'),
+  name: name.describe('Display name of the automation.'),
+  hash: digestSchema.describe('Current automation record hash; pass it as expectedHash to automation write operations.'),
+  enabled: z.boolean().describe('Whether the automation has an enabled live version.'),
+  disabledReason: z.string().nullable().describe('Reason the automation was automatically disabled, or null if none.'),
+  latest: automationVersionSchema.describe('Latest saved version.'),
+  live: automationVersionSchema.nullable().describe('Currently enabled version, or null when not enabled.'),
+  lastEnabledDigest: digestSchema.nullable().describe('Digest of the most recently enabled version, or null when never enabled.'),
+  awaitingEnable: z.boolean().describe('Whether a newer saved version is waiting to be enabled.'),
+  everEnabled: z.boolean().describe('Whether the automation has ever been enabled.'),
+  needsBeforeEnable: z.boolean().describe('Whether enabling the latest saved version requires the before-enable confirmation band.'),
+  nextAt: date.nullable().describe('Next scheduled run time, or null when none is scheduled.'),
+  day: automationDaySchema.describe('Today’s run counts in the automation timezone.'),
+  week: automationWeekSchema.describe('Recent 7-day run counts and operations.'),
+  stats: automationStatsSchema.nullable().describe('Aggregated usage statistics, or null when unavailable.'),
+  hook: z.strictObject({ exists: z.boolean().describe('Whether an HTTP hook is configured.') }).describe('HTTP hook state.'),
+  pendingSignal: z.strictObject({
+    count: positive.describe('Number of pending signals.'),
+    firstAt: date.describe('ISO 8601 UTC timestamp of the earliest pending signal.'),
+    lastAt: date.describe('ISO 8601 UTC timestamp of the latest pending signal.'),
+  }).nullable().describe('Pending signal batch, or null when none is waiting.'),
+  lastRun: lastRunSchema.extend({ event: automationEventReferenceSchema }).nullable()
+    .describe('Latest run summary, or null if the automation has not run.'),
+  attention: automationAttentionSchema,
+  failureDetails: z.strictObject({
+    digest: digestSchema.describe('Digest of the failed version.'),
+    error: automationProgramErrorSchema.nullable().describe('Failure details, or null when unavailable.'),
+    httpStatus: z.number().nullable().describe('HTTP status from the failed destination operation, or null.'),
+    destinationFailed: z.boolean().describe('Whether a destination operation failed.'),
+    aiAlias: z.string().nullable().describe('AI alias associated with the failure, or null.'),
+  }).nullable().describe('Details of the currently unresolved failure, or null if none.'),
+}).describe('Automation details including components, versions, statistics, and current attention.');
 export type AutomationProgramView = z.infer<typeof automationProgramViewSchema>;
-export const automationProgramViewResultSchema = z.strictObject({ automation: automationProgramViewSchema });
-export const automationProgramSaveResultSchema = automationProgramViewResultSchema.extend({ saved: automationVersionSchema });
+export const automationProgramViewResultSchema = z.strictObject({
+  automation: automationProgramViewSchema.describe('The requested automation.'),
+}).describe('Result returned by automation/get.');
+export const automationProgramSaveResultSchema = automationProgramViewResultSchema.extend({
+  saved: automationVersionSchema.describe('The version saved by this operation.'),
+}).describe('Automation and saved version returned by automation/new and automation/save.');
 const listedVersion = z.strictObject({
-  when: automationProgramFactsSchema.shape.when, timezone: z.string(),
-  hasTasks: z.boolean(), hasAi: z.boolean(), hasDestinations: z.boolean(), hasCondition: z.boolean(),
-});
+  when: automationProgramFactsSchema.shape.when.describe('Trigger event and filter declared by this version.'),
+  timezone: z.string().describe('IANA timezone used for schedules and daily counts.'),
+  hasTasks: z.boolean().describe('Whether this version may create or request tasks.'),
+  hasAi: z.boolean().describe('Whether this version declares any AI.'),
+  hasDestinations: z.boolean().describe('Whether this version declares any HTTP destination.'),
+  hasCondition: z.boolean().describe('Whether this version exports a condition().'),
+}).describe('Summary of a saved automation version.');
 export const automationListEntrySchema = automationProgramViewSchema.pick({
   builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
-  awaitingEnable: true, everEnabled: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
+  awaitingEnable: true, everEnabled: true, needsBeforeEnable: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
 }).extend({
-  latest: listedVersion, live: listedVersion.nullable(),
-  lastRun: lastRunSchema.nullable(),
-  week: automationWeekSchema.pick({ operations: true }),
-});
+  latest: listedVersion.describe('Summary of the latest saved version.'),
+  live: listedVersion.nullable().describe('Summary of the enabled version, or null when not enabled.'),
+  lastRun: lastRunSchema.nullable().describe('Latest run summary, or null if the automation has not run.'),
+  week: automationWeekSchema.pick({ operations: true }).describe('Notifiable operations used in the recent week.'),
+}).describe('One automation row returned by automation/list.');
 export type AutomationListEntry = z.infer<typeof automationListEntrySchema>;
 export const automationProgramListResultSchema = z.strictObject({
-  automations: z.array(automationListEntrySchema),
-  removed: z.array(automationIdSchema).optional(), cursor: z.string().optional(),
-  counts: z.strictObject({ enabled: count, draft: count, stopped: count }).optional(),
-  today: z.strictObject({ aiCalls: count, outside: count }).optional(),
-});
+  automations: z.array(automationListEntrySchema).describe('Automations matching the filters.'),
+  removed: z.array(automationIdSchema).optional().describe('Automation IDs removed since the cursor snapshot.'),
+  cursor: z.string().optional().describe('Opaque cursor for the next list page.'),
+  counts: z.strictObject({
+    enabled: count.describe('Number of enabled automations.'),
+    draft: count.describe('Number of draft automations.'),
+    stopped: count.describe('Number of stopped automations.'),
+  }).optional().describe('Automation counts when included.'),
+  today: z.strictObject({
+    aiCalls: count.describe('Live AI calls today.'),
+    outside: count.describe('Live outside operations today.'),
+  }).optional().describe('Today’s usage counts when included.'),
+}).describe('Automations and optional pagination metadata returned by automation/list.');
 export const automationProgramEventInput = z.strictObject({ event: text(256).optional(), syntheticEvent: automationJson.optional() })
   .refine(input => input.event === undefined || input.syntheticEvent === undefined, 'Select an event or supply an event file');
 
-const project = taskIdSchema.regex(/^P/, 'Use a project ID');
 const selection = z.strictObject({ automation: automationIdSchema });
 const expected = selection.extend({ expectedHash: digestSchema });
 const versionReference = selection.extend({ version: digestSchema });
@@ -845,7 +1429,11 @@ export const automationProgramInputs = {
     before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
     .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
       'Use before only with one automation and without a cursor'),
-  operate: z.strictObject({ operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]), input: automationJson }),
+  operate: z.strictObject({
+    operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]),
+    input: automationJson,
+    timeoutMs: z.number().finite().positive().optional(),
+  }),
   new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
   save: expected.extend({ files: automationBundleSchema, sourceRequest }),
   pull: selection.extend({ version: digestSchema.optional() }),
@@ -870,13 +1458,22 @@ export const automationProgramInputs = {
     'Provide a URL or a delivered message'),
   destinations: z.strictObject({ under: project }),
 };
-export const automationProgramRunViewSchema = z.strictObject({ run: automationProgramRunSchema, event: automationEventSchema.nullable() });
+export const automationProgramRunViewSchema = z.strictObject({
+  run: automationProgramRunSchema.describe('The requested automation run.'),
+  event: automationEventSchema.nullable().describe('Retained full event data when available, or null when the event was not retained; run.event is always the compact reference.'),
+}).describe('Result returned by automation/run/get.');
 export const automationProgramRunsViewSchema = z.strictObject({
-  runs: z.array(automationRunSummarySchema.extend({ automationId: automationIdSchema })),
-  nextCursor: runCursor.nullable(),
-});
-export const automationProgramRunReceiptSchema = z.strictObject({ automation: z.strictObject({ id: automationIdSchema, project: project.nullable() }),
-  run: automationProgramRunSchema });
+  runs: z.array(automationRunSummarySchema.extend({ automationId: automationIdSchema.describe('ID of the automation that owns this run.') }))
+    .describe('Matching automation runs, newest first.'),
+  nextCursor: runCursor.nullable().describe('Opaque cursor for the next page, or null when there are no more runs.'),
+}).describe('Result returned by automation/run/list.');
+export const automationProgramRunReceiptSchema = z.strictObject({
+  automation: z.strictObject({
+    id: automationIdSchema.describe('Automation ID (for example, A1).'),
+    project: project.nullable().describe('Project ID that owns the automation, or null for a project-less automation.'),
+  }).describe('Automation that owns the run.'),
+  run: automationProgramRunSchema.describe('The run after admission or stop request.'),
+}).describe('Automation and run returned by automation/run/now, automation/try, and automation/run/stop.');
 export const automationDestinationListSchema = z.strictObject({
   destinations: z.array(z.strictObject({ name, host: z.string(), ready: z.boolean(), usedBy: z.array(z.strictObject({ id: automationIdSchema, name })) })),
 });

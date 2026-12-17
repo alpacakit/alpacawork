@@ -9,6 +9,7 @@ export type EvidencePartRef = {
   kind: string;
   path?: string | null;
   source_version?: string | null;
+  source_label?: string | null;
   area_x?: number | null;
   area_y?: number | null;
   area_w?: number | null;
@@ -35,6 +36,7 @@ export function collectAreaAnnotations(
   subjectDeliverable: string,
   tone: "ng" | "ok",
   subjectVersion?: number,
+  targetPartLabel?: string,
 ): MediaAnnotation[] {
   const out: MediaAnnotation[] = [];
   const exactVersionKey = subjectVersion != null ? `${subjectDeliverable}@${subjectVersion}` : null;
@@ -57,6 +59,8 @@ export function collectAreaAnnotations(
             ? part.source_version === exactVersionKey
             : part.source_version.startsWith(deliverablePrefix));
         if (!matchesSubject) continue;
+        // Coordinates were measured on one specific whole part; never project them onto a different part.
+        if (targetPartLabel && part.source_label && part.source_label !== targetPartLabel) continue;
 
         const baseId = `${ev.deliverable}@${ev.version}:${part.label}`;
         out.push({
@@ -99,14 +103,37 @@ export function findTextEvidence(
   return null;
 }
 
-/** A verdict belongs to the version that was checked, even after a newer version passes. */
-export function versionEvidence(checks: z.infer<typeof deliverableChecks> | undefined, id: string, version?: number) {
+export function finalVerdictKind(v: { role?: unknown; kind?: unknown; final?: unknown }): "ok" | "ng" | null {
+  if (v.role !== "subject" || v.final !== true) return null;
+  return v.kind === "ok" || v.kind === "ng" ? v.kind : null;
+}
+
+export function hasActiveNg(
+  verdicts: readonly { role?: unknown; kind?: unknown; final?: unknown; inEffect?: unknown }[],
+): boolean {
+  return verdicts.some(v => finalVerdictKind(v) === "ng" && v.inEffect === true);
+}
+
+/**
+ * Each checklist item has one final result per subject deliverable version. The red band and area marks use only
+ * results that still decide the item's current state; the previous side of a comparison shows every final NG result
+ * for that version. Evidence versions carry no results.
+ */
+export function versionEvidence(
+  checks: z.infer<typeof deliverableChecks> | undefined,
+  id: string,
+  version?: number,
+  scope: "active" | "final" = "active",
+) {
   const ngVerdicts = version && checks ? checks.items.flatMap(({ task, item, text, verdicts }) =>
-    verdicts.filter(v => v.version === version && v.kind === "ng").map(v => ({ task, item, text, ...v })),
+    verdicts.filter(v => v.version === version && v.kind === "ng" && v.final &&
+      (scope === "final" || v.inEffect)).map(v => ({ task, item, text, ...v })),
   ) : [];
+  const annotationsForLabel = (partLabel: string): MediaAnnotation[] =>
+    collectAreaAnnotations(ngVerdicts, id, "ng", version, partLabel);
   return {
     ngVerdicts,
-    imageAnnotations: collectAreaAnnotations(ngVerdicts, id, "ng", version),
+    annotationsForLabel,
     textHighlight: findTextEvidence(ngVerdicts, "ng"),
   };
 }

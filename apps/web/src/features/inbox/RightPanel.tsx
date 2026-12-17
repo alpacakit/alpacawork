@@ -7,7 +7,7 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { useWaited } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
@@ -26,7 +26,8 @@ import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
-import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { EMPTY_CHECKLIST, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
@@ -127,6 +128,7 @@ export type WidgetFacts = {
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
   hasStats: boolean;
+  hasTurns?: boolean;
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -200,13 +202,13 @@ function childShares(progress: { done: number; total: number }, going: readonly 
  * waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns } = facts;
   const list: Widget[] = [];
 
-  if (checklist && countChecks(checklist.summary) > 0) {
+  if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
     const { ok, ng } = checklist.summary;
     const total = countChecks(checklist.summary);
-    const tone: WidgetBrief["tone"] = ng > 0 ? "ng" : ok === total ? "done" : undefined;
+    const tone: WidgetBrief["tone"] = ng > 0 ? "ng" : total > 0 && ok === total ? "done" : undefined;
     type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item, path: group.path ?? null })))
@@ -372,7 +374,9 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   const root = useWorkspaceInfo((info) => info.root);
   const { id } = task;
   const history = useTaskHistory(root, id);
-  const lastCheck = history.data?.pages[0]?.checklist;
+  const pages = history.data?.pages;
+  const turns = useMemo(() => turnBoundaries(pages), [pages]);
+  const lastCheck = pages?.[0]?.checklist;
   const checkQuery = useChecklistRead(id, lastCheck);
   const noChecklist = !!history.data && lastCheck === undefined;
   const checksLoading = !noChecklist && (history.isPending || checkQuery.isPending);
@@ -385,15 +389,24 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   );
   const { self } = useTaskMarks(id);
   const hasStats = self !== undefined;
-  const checklist = checkQuery.data?.checklist;
+  const hasTurns = turns.length > 0;
+  const checklist = checkQuery.data?.checklist ?? (noChecklist && task.kind === "task" && hasTurns ? EMPTY_CHECKLIST : undefined);
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns],
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;
-  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist };
+  return {
+    widgets,
+    loading: detailLoading || checksLoading || automationLoading,
+    checklist,
+    turns,
+    hasOlderTurns: !!history.hasNextPage,
+    loadOlderTurns: history.fetchNextPage,
+    loadingOlderTurns: history.isFetchingNextPage,
+  };
 }
 
 /**
@@ -461,6 +474,44 @@ function FreshMark() {
   );
 }
 
+/** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
+export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: RightPlacement }) {
+  if (placement === "pinned") {
+    return (
+      <div aria-hidden="true" data-inbox-right="pinned" data-inbox-right-skeleton className="animate-placeholder">
+        <div data-inbox-right-panel data-state="pinned">
+          <div data-inbox-right-head className="items-center">
+            <Bar className="h-3.5 w-10" />
+            <span className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+              <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            </span>
+          </div>
+          <div data-widget-right className="overflow-hidden">
+            <div data-inbox-widget-skeleton="primary"><OverviewWidgetFace primary /></div>
+            <div data-inbox-widget-skeleton="secondary"><OverviewWidgetFace primary={false} /></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div aria-hidden="true" data-inbox-right="closed" data-inbox-right-skeleton className="animate-placeholder">
+      <div data-inbox-right-strip>
+        <span className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+          <Bar className="size-(--inbox-sp-4) rounded-xs" />
+        </span>
+        <div data-inbox-right-strip-widgets>
+          {[0, 1, 2, 3].map((index) => (
+            <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+              <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { placement: RightPlacement }) {
   const { task, detail, shelves, index, lists, deliverables, deliverableEntities } = useSideTaskData();
   const { t } = useTranslation("ui");
@@ -485,17 +536,22 @@ type ReadySnapshot = {
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
 };
 
 function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: RightPlacement }) {
   const { task, detail, shelves, index, lists } = data;
-  const { widgets, loading, checklist } = useWidgets(data);
+  const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
   const { t } = useTranslation("ui");
   // Keep the last complete set inert until the shared loading delay elapses, adjusting state during render so ready updates commit once.
   const waited = useWaited(loading);
+  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   const ready = useMemo(
-    () => (loading ? null : { task, detail, shelves, index, lists, widgets, checklist }),
-    [loading, task, detail, shelves, index, lists, widgets, checklist],
+    () => (loading ? null : { task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns: loadOlder, loadingOlderTurns }),
+    [loading, task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlder, loadingOlderTurns],
   );
   const [held, setHeld] = useState<ReadySnapshot | null>(ready);
   if (ready !== null && held !== ready) setHeld(ready);
@@ -512,8 +568,8 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
     >
       {({ arrived }) => !shown ? (
         <>
-          <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="rows" /></div>
-          <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="rows" /></div>
+          <div data-inbox-widget-skeleton="primary"><RegionSkeleton shape="overviewPrimary" /></div>
+          <div data-inbox-widget-skeleton="secondary"><RegionSkeleton shape="overviewSecondary" /></div>
         </>
       ) : !hasRightContent(shown.widgets, shown.detail) ? (
         <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
@@ -528,6 +584,10 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
             lists={shown.lists}
             widgets={shown.widgets}
             checklist={shown.checklist}
+            turns={shown.turns}
+            hasOlderTurns={shown.hasOlderTurns}
+            loadOlderTurns={shown.loadOlderTurns}
+            loadingOlderTurns={shown.loadingOlderTurns}
             arrived={arrived}
           />
         </TurnWordsScope>
@@ -770,6 +830,10 @@ export const Widgets = memo(function Widgets({
   lists,
   widgets,
   checklist,
+  turns,
+  hasOlderTurns,
+  loadOlderTurns,
+  loadingOlderTurns,
   arrived,
 }: {
   task: Task;
@@ -779,6 +843,10 @@ export const Widgets = memo(function Widgets({
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
   arrived: Arrived;
   phone?: boolean;
 }) {
@@ -827,6 +895,10 @@ export const Widgets = memo(function Widgets({
               label={label}
               checklist={checklist}
               deliverableNames={deliverableNames}
+              turns={turns}
+              hasOlderTurns={hasOlderTurns}
+              loadOlderTurns={loadOlderTurns}
+              loadingOlderTurns={loadingOlderTurns}
               arrived={arrived}
               phone={phone}
             />
@@ -934,6 +1006,10 @@ function ChecklistWidgetCard({
   label,
   checklist,
   deliverableNames,
+  turns,
+  hasOlderTurns,
+  loadOlderTurns,
+  loadingOlderTurns,
   arrived,
   phone,
 }: {
@@ -942,12 +1018,20 @@ function ChecklistWidgetCard({
   label: string;
   checklist: TaskChecklistView | undefined;
   deliverableNames: ReadonlyMap<string, string>;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
   arrived: Arrived;
   phone?: boolean;
 }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
+  const isHistory = useViewStore((state) => !tabFromView(taskId, state.reader.pane, state.view));
+  const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
+  const focusedTurn = useInboxStore((state) => state.turnJump?.taskId === taskId ? state.turnJump.turnKey : null);
+  const jumpToTurn = useInboxStore((state) => state.jumpToTurn);
   const activeCheck = useActiveTabKey(taskId, "checklist");
   const activeDeliverable = useActiveTabKey(taskId, "deliverable");
   const openChecks = useOpenTabKeys(taskId, "checklist");
@@ -983,9 +1067,8 @@ function ChecklistWidgetCard({
   const restFresh = card.rest.some((item) => arrived(card.key, item.key));
   const foldedFresh = card.folded.some((item) => arrived(card.key, item.key));
 
-  return (
-    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
-      {checklist && <CheckFigure summary={checklist.summary} />}
+  const flatList = (
+    <>
       <ul className="m-0 flex list-none flex-col p-0">
         {card.rows.map((item) => row(card, item))}
       </ul>
@@ -1019,6 +1102,25 @@ function ChecklistWidgetCard({
           />
         </>
       )}
+    </>
+  );
+  return (
+    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
+      {checklist && <CheckFigure summary={checklist.summary} />}
+      {checklist && turns.length > 0 ? (
+        <TurnCheckIndexList
+          taskId={taskId}
+          checklist={checklist}
+          turns={turns}
+          mode={turnMode}
+          hasOlderTurns={hasOlderTurns}
+          onLoadOlder={loadOlderTurns}
+          loadingOlder={loadingOlderTurns}
+          onSelectItem={(itemId) => openInboxCheck(taskId, itemId)}
+          onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey)}
+          focusedTurn={turnMode === "index" ? focusedTurn : null}
+        />
+      ) : flatList}
     </WidgetSection>
   );
 }

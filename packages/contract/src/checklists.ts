@@ -2,7 +2,7 @@ import { deliverableId, evidenceInput, versionRef } from './deliverables.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
-import { agentNameSchema, runRoleSchema } from './run-contract.js';
+import { agentNameSchema, runRoleSchema, taskRunRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
 const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
@@ -155,9 +155,17 @@ export const checklistSubmissionSchema = z.strictObject({
   tasks: z.array(z.strictObject({ task: taskIdSchema, through: revision })), summary: checklistSummarySchema,
 });
 
+export const checklistWarningSchema = z.strictObject({
+  kind: z.literal('newer_version_after_ng'),
+  deliverable: deliverableId,
+  version,
+  message: z.string().min(1),
+});
+export type ChecklistWarning = z.output<typeof checklistWarningSchema>;
 export const checklistDetailSchema = z.strictObject({ task: taskIdSchema, item: checklistItemSchema,
   deliverables: z.array(deliverableId), verdictVersions: z.array(z.strictObject({ seq: version, role: z.enum(['subject', 'evidence']), version: versionRef })),
-  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable() });
+  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable(),
+  warnings: z.array(checklistWarningSchema).optional() });
 const group = z.strictObject({ path: z.string().nullable(), summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary: checklistSummarySchema, groups: z.array(group),
   similar: z.array(z.strictObject({ task: taskIdSchema, item: checklistIdSchema, text: z.string() })).optional(),
@@ -183,7 +191,7 @@ export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummar
   path: z.string().nullable(), summary: checklistSummarySchema,
   items: z.array(checklistItemSchema.extend({ ngs: revision,
     events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
-})), senders: z.record(z.string(), z.strictObject({ role: runRoleSchema.exclude(['coordinator']), agent: agentNameSchema,
+})), senders: z.record(z.string(), z.strictObject({ role: taskRunRoleSchema, agent: agentNameSchema,
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })),
   verdictVersions: z.record(z.string(), z.array(checklistVerdictVersionRefSchema)).optional() });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
@@ -218,7 +226,7 @@ export type ChecklistRunTally = z.output<typeof checklistRunTallySchema>;
 
 export const checklistRunContextSchema = z.strictObject({
   id: z.string().min(1),
-  role: runRoleSchema.exclude(['coordinator']),
+  role: taskRunRoleSchema,
   agent: agentNameSchema,
   modelId: z.string().min(1).nullable(),
   effort: z.string().min(1).nullable(),

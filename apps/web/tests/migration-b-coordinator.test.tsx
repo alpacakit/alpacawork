@@ -22,7 +22,7 @@ test('draft storage failure explains duplicates, disables Send and keeps copyabl
   transport();
   const put = Storage.prototype.setItem;
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-    if (key === 'alpacawork-input-drafts-v10') throw new DOMException('Full', 'QuotaExceededError');
+    if (key === 'alpacawork-input-drafts-v11') throw new DOMException('Full', 'QuotaExceededError');
     return put.call(this, key, value);
   });
   await mountCoordinator();
@@ -75,7 +75,7 @@ test('unconfigured voice: native editor, no voice wrapper or shortcut, retained 
   const editorField = await activateEditor();
   act(() => editorField.editor.commands.setContent('<p>Ordinary input without voice configuration</p>'));
   expect(field().textContent).toBe('Ordinary input without voice configuration');
-  const saved = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries;
+  const saved = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries;
   view.unmount(); useDraftStore.setState({ entries: saved }); await mountCoordinator();
   expect(field().textContent).toContain('Ordinary input without voice configuration');
 });

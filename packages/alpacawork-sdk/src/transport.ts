@@ -1,11 +1,10 @@
 import {
-  AlpacaworkApiError, AlpacaworkConnectionError, AlpacaworkUnconfirmedWriteError,
-  type AlpacaworkConnectionErrorKind,
+  AlpacaworkError, isAlpacaworkErrorCode, type AlpacaworkErrorCode,
 } from './errors.ts';
 import {
-  PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, automationHookStatus, initialRestoreId,
-  recoveryProtocol, restoreHeader,
-  type AutomationSignalResult, type Issue, type Json, type ProblemCode, type Retry,
+  PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, automationHookStatus,
+  automationRoutes, initialRestoreId, recoveryProtocol, restoreHeader,
+  type AutomationSignalResult, type Json, type ProblemCode, type Retry,
 } from './contract.generated.ts';
 import type { SendHookResult } from './hook.ts';
 import { hasAnswerShape } from './project.ts';
@@ -21,33 +20,185 @@ export interface CallOptions {
   timeoutMs?: number;
 }
 
+export interface WriteCallOptions extends CallOptions {
+  opId?: string;
+}
+
 export interface Budget {
   deadline: number;
   abortSignal: AbortSignal | undefined;
 }
 
+export type CallerAuth =
+  | { readonly mode: 'human'; readonly authorization: null; readonly restoreId: null }
+  | { readonly mode: 'run'; readonly authorization: string; readonly restoreId: null }
+  | { readonly mode: 'program'; readonly authorization: string; readonly restoreId: string };
+
 /** A single attempt may use at most this long; the call's budget includes retries and waits. */
 const ATTEMPT_MS = 30_000;
 
-/** Read at each call so a test can shorten the wait without changing the public API. */
-export const transportTiming = { retryDelaysMs: [250, 1000] as readonly number[] };
+/** Read at each call so a test can shorten waits without changing the public API. */
+export const transportTiming = {
+  retryDelaysMs: [250, 1000] as readonly number[],
+  waitPollMs: [200, 500, 1000] as readonly number[],
+};
 
-export function validateTimeoutMs(value: number): number {
+const PROBLEM_CODE_MAP: Record<ProblemCode, AlpacaworkErrorCode> = {
+  invalid_input: 'invalid',
+  invalid_option: 'invalid',
+  invalid_path: 'invalid',
+  invalid_root: 'invalid',
+  invalid_settings: 'invalid',
+  invalid_yaml: 'invalid',
+  invalid_document: 'invalid',
+  voice_too_large: 'invalid',
+  voice_empty: 'invalid',
+  too_large: 'invalid',
+  too_deep: 'invalid',
+  unsafe_endpoint: 'invalid',
+  unsafe_path: 'invalid',
+  unknown_command: 'invalid',
+  unsupported_platform: 'invalid',
+  urgent_to_user: 'invalid',
+  not_found: 'not_found',
+  missing_document: 'not_found',
+  forbidden: 'forbidden',
+  sandboxed_caller: 'forbidden',
+  conflict: 'conflict',
+  idempotency_conflict: 'conflict',
+  restore_changed: 'conflict',
+  already_initialized: 'conflict',
+  question_closed: 'conflict',
+  question_expired: 'conflict',
+  question_stopped: 'conflict',
+  attachment_request_replaced: 'conflict',
+  finished_branch: 'conflict',
+  not_resumable: 'conflict',
+  responsible_missing: 'conflict',
+  conversation_busy: 'conflict',
+  coordinator_busy: 'conflict',
+  handoff_pending: 'conflict',
+  handover_required: 'conflict',
+  publication_pending: 'conflict',
+  publication_needs_review: 'conflict',
+  automatic_limit: 'limit',
+  too_many_children: 'limit',
+  id_exhausted: 'limit',
+  busy: 'temporary',
+  database_unavailable: 'temporary',
+  runs_unavailable: 'temporary',
+  parent_unavailable: 'temporary',
+  unavailable: 'temporary',
+  unstable: 'temporary',
+  io_failure: 'temporary',
+  read_failed: 'temporary',
+  voice_recognition_failed: 'temporary',
+  save_unconfirmed: 'unknown_result',
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RUN_ID = /^R[1-9][0-9]*$/;
+const HEX_64 = /^[a-f0-9]{64}$/;
+
+function readEnv(): Record<string, string | undefined> {
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  return proc?.env ?? {};
+}
+
+/**
+ * Resolves only the two alpacawork credentials (`ALPACAWORK_PROGRAM_TOKEN` and `ALPACAWORK_RUN` +
+ * `ALPACAWORK_RUN_TOKEN`). Claude Code and Codex session environment variables are deliberately ignored.
+ */
+export function resolveCallerAuth(operation: string, opId: string | null = null): CallerAuth {
+  const env = readEnv();
+  const program = env.ALPACAWORK_PROGRAM_TOKEN;
+  const run = env.ALPACAWORK_RUN;
+  const runToken = env.ALPACAWORK_RUN_TOKEN;
+  if (program !== undefined) {
+    if (run !== undefined || runToken !== undefined || !HEX_64.test(program)) {
+      throw new AlpacaworkError('forbidden', operation, 'Invalid or ambiguous automation program credential.', opId);
+    }
+    const restoreId = env.ALPACAWORK_PROGRAM_RESTORE_ID;
+    if (restoreId === undefined) {
+      throw new AlpacaworkError('forbidden', operation, 'Missing automation program restore identity.', opId);
+    }
+    if (restoreId !== initialRestoreId && !UUID.test(restoreId)) {
+      throw new AlpacaworkError('forbidden', operation, 'Invalid automation program restore identity.', opId);
+    }
+    return { mode: 'program', authorization: `Alpacawork-Program ${program}`, restoreId };
+  }
+  if ((run === undefined) !== (runToken === undefined)) {
+    throw new AlpacaworkError('forbidden', operation,
+      'ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must be supplied together.', opId);
+  }
+  if (run !== undefined && runToken !== undefined) {
+    if (!RUN_ID.test(run) || !HEX_64.test(runToken)) {
+      throw new AlpacaworkError('forbidden', operation, 'Invalid Run credential.', opId);
+    }
+    return { mode: 'run', authorization: `Alpacawork-Run ${run}:${runToken}`, restoreId: null };
+  }
+  return { mode: 'human', authorization: null, restoreId: null };
+}
+
+export function validateConfigTimeoutMs(value: number): number {
   if (!Number.isInteger(value) || value <= 0) throw new TypeError('timeoutMs must be a positive integer.');
   return value;
 }
 
-export function resolveTimeoutMs(value: number | null | undefined, fallback: number): number {
-  if (value === undefined) return validateTimeoutMs(fallback);
+export function resolveConfigTimeoutMs(value: number | null | undefined, fallback: number): number {
+  if (value === undefined) return validateConfigTimeoutMs(fallback);
   if (value === null) throw new TypeError('timeoutMs must be a positive integer, not null.');
-  return validateTimeoutMs(value);
+  return validateConfigTimeoutMs(value);
 }
 
-export function budget(base: TransportOptions, options: CallOptions = {}): Budget {
-  return {
-    deadline: Date.now() + resolveTimeoutMs(options.timeoutMs, base.timeoutMs),
-    abortSignal: options.abortSignal,
-  };
+function validateOperationTimeoutMs(value: unknown, operation: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+    throw new AlpacaworkError('invalid', operation, 'timeoutMs must be a positive integer.');
+  }
+  return value;
+}
+
+function validateAbortSignal(value: unknown, operation: string): AbortSignal | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null || typeof (value as AbortSignal).aborted !== 'boolean') {
+    throw new AlpacaworkError('invalid', operation, 'abortSignal must be an AbortSignal.');
+  }
+  return value as AbortSignal;
+}
+
+const OP_ID_PATTERN = /^[!-~]+$/;
+
+export function resolveOpId(options: WriteCallOptions | undefined, operation: string): string {
+  if (options === undefined || options.opId === undefined) return globalThis.crypto.randomUUID();
+  const value = options.opId;
+  if (typeof value !== 'string' || value.length < 1 || value.length > 256 || !OP_ID_PATTERN.test(value)) {
+    throw new AlpacaworkError('invalid', operation,
+      'opId must be 1 to 256 visible ASCII characters.');
+  }
+  return value;
+}
+
+export function budgetForOperation(base: TransportOptions, operation: string, options: CallOptions = {}): Budget {
+  if (options !== undefined && !isRecord(options)) {
+    throw new AlpacaworkError('invalid', operation, 'options must be an object.');
+  }
+  const timeoutMs = options.timeoutMs === undefined
+    ? base.timeoutMs
+    : validateOperationTimeoutMs(options.timeoutMs, operation);
+  const abortSignal = validateAbortSignal(options.abortSignal, operation);
+  return { deadline: Date.now() + timeoutMs, abortSignal };
+}
+
+export function requireWaitBudget(operation: string, options: unknown): Budget {
+  if (!isRecord(options)) {
+    throw new AlpacaworkError('invalid', operation, 'options with a positive integer timeoutMs are required.');
+  }
+  const timeoutMs = validateOperationTimeoutMs(options.timeoutMs, operation);
+  const abortSignal = validateAbortSignal(options.abortSignal, operation);
+  return { deadline: Date.now() + timeoutMs, abortSignal };
 }
 
 type ProblemError = {
@@ -58,22 +209,17 @@ type ProblemBody = { error: ProblemError };
 type RawAnswer =
   | { state: 'response'; status: number; body: unknown; empty: boolean }
   | { state: 'problem'; status: number; problem: ProblemBody }
-  | { state: 'invalid'; status: number; error: AlpacaworkConnectionError }
-  | { state: 'lost'; error: AlpacaworkConnectionError }
-  | { state: 'not_sent'; error: AlpacaworkConnectionError }
-  | { state: 'unreachable'; error: AlpacaworkConnectionError }
-  | { state: 'redirected'; error: AlpacaworkConnectionError };
+  | { state: 'invalid'; status: number; error: AlpacaworkError; reason: string }
+  | { state: 'lost'; error: AlpacaworkError; reason: string }
+  | { state: 'not_sent'; error: AlpacaworkError }
+  | { state: 'unreachable'; error: AlpacaworkError }
+  | { state: 'redirected'; error: AlpacaworkError };
 
 type Settled<T> =
   | { kind: 'done'; value: T }
   | { kind: 'disabled'; value: T }
-  | { kind: 'refused'; error: AlpacaworkApiError | AlpacaworkConnectionError }
-  | { kind: 'unknown'; error: AlpacaworkApiError | AlpacaworkConnectionError };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  | { kind: 'refused'; error: AlpacaworkError }
+  | { kind: 'unknown'; error: AlpacaworkError; reason: string };
 
 function isLoopback(hostname: string): boolean {
   if (hostname === 'localhost' || hostname === '[::1]') return true;
@@ -116,18 +262,14 @@ export function validateHookUrl(value: string | URL): URL {
 function buildUrl(server: string, path: string, query: Record<string, unknown>): string {
   const url = new URL(path, server);
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) url.searchParams.append(key, String(value));
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) url.searchParams.append(key, String(item));
+    } else {
+      url.searchParams.append(key, String(value));
+    }
   }
   return url.href;
-}
-
-function connection(kind: AlpacaworkConnectionErrorKind, retry: Retry, operationId: string | null,
-  message: string, cause?: unknown): AlpacaworkConnectionError {
-  return new AlpacaworkConnectionError(kind, retry, operationId, message, cause === undefined ? undefined : { cause });
-}
-
-function invalidAnswer(operationId: string | null, message: string, cause?: unknown): AlpacaworkConnectionError {
-  return connection('invalid_answer', 'later', operationId, message, cause);
 }
 
 function readProblem(body: unknown): ProblemBody | undefined {
@@ -139,13 +281,70 @@ function readProblem(body: unknown): ProblemBody | undefined {
   return body as unknown as ProblemBody;
 }
 
-function apiError(status: number, problem: ProblemBody, operationId: string | null, retry?: Retry): AlpacaworkApiError {
+function isOperateProblemDetail(
+  rawDetail: unknown,
+): rawDetail is { code: AlpacaworkErrorCode; operation: string; detail?: Json } {
+  if (!isRecord(rawDetail)) return false;
+  if (!isAlpacaworkErrorCode(rawDetail.code) || typeof rawDetail.operation !== 'string') return false;
+  for (const key of Object.keys(rawDetail)) {
+    if (key !== 'code' && key !== 'operation' && key !== 'detail') return false;
+  }
+  return true;
+}
+
+function problemDetail(problem: ProblemBody): Json | null {
   const error = problem.error;
-  const reason = isRecord(error.reason) && typeof error.reason.kind === 'string'
-    ? error.reason as { kind: string; [field: string]: Json } : null;
-  const issues = Array.isArray(error.issues) ? error.issues as Issue[] : [];
-  const detail = error.detail === undefined ? null : error.detail as Json;
-  return new AlpacaworkApiError(status, error.code, reason, issues, detail, retry ?? error.retry, operationId, error.message);
+  const rawDetail = error.detail;
+  if (isOperateProblemDetail(rawDetail)) {
+    return rawDetail.detail === undefined ? null : rawDetail.detail;
+  }
+  if (rawDetail !== undefined && rawDetail !== null && !isRecord(rawDetail)) {
+    return rawDetail as Json;
+  }
+  const out: Record<string, Json> = {};
+  if (isRecord(rawDetail)) {
+    for (const [key, value] of Object.entries(rawDetail)) {
+      if (key === 'code' && isAlpacaworkErrorCode(value)) continue;
+      if (value !== undefined) out[key] = value as Json;
+    }
+  }
+  if (out.reason === undefined) {
+    if (isRecord(error.reason) && typeof error.reason.kind === 'string') {
+      out.reason = error.reason.kind;
+    } else {
+      out.reason = error.code;
+    }
+  }
+  if (Array.isArray(error.issues) && error.issues.length > 0 && out.issues === undefined) {
+    out.issues = error.issues as Json;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function problemToError(problem: ProblemBody, operation: string, opId: string | null): AlpacaworkError {
+  const error = problem.error;
+  const code: AlpacaworkErrorCode =
+    isRecord(error.detail) && isAlpacaworkErrorCode(error.detail.code)
+      ? error.detail.code
+      : PROBLEM_CODE_MAP[error.code];
+  return new AlpacaworkError(code, operation, error.message, opId, problemDetail(problem));
+}
+
+function invalidAnswer(operation: string, opId: string | null, message: string, cause?: unknown): AlpacaworkError {
+  return new AlpacaworkError('temporary', operation, message, opId, { reason: 'invalid_answer' },
+    cause === undefined ? undefined : { cause });
+}
+
+function unconfirmedWrite(operation: string, opId: string | null, reason: string, attempts: number,
+  cause: AlpacaworkError): AlpacaworkError {
+  return new AlpacaworkError(
+    'unknown_result',
+    operation,
+    'The write was sent but its result is not confirmed. Retry with the same opId and input, or check the result before writing again.',
+    opId,
+    { reason, attempts },
+    { cause },
+  );
 }
 
 interface AttemptRequest {
@@ -155,16 +354,72 @@ interface AttemptRequest {
   body?: string;
 }
 
-async function attempt(base: TransportOptions, request: AttemptRequest, call: Budget,
-  operationId: string | null): Promise<RawAnswer> {
+function classifyAttemptFault(
+  error: unknown,
+  call: Budget,
+  timeout: AbortSignal,
+  operation: string,
+  opId: string | null,
+  checkUnreachable: boolean,
+): RawAnswer {
   if (call.abortSignal?.aborted) {
-    return { state: 'not_sent', error: connection('aborted', 'later', operationId, 'The call was cancelled.',
-      call.abortSignal.reason) };
+    return {
+      state: 'lost',
+      reason: 'aborted',
+      error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', opId, null,
+        { cause: call.abortSignal.reason }),
+    };
+  }
+  if (timeout.aborted) {
+    return {
+      state: 'lost',
+      reason: 'timeout',
+      error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', opId),
+    };
+  }
+  if (checkUnreachable) {
+    const code = (error as { cause?: { code?: string } }).cause?.code;
+    if (code === 'ECONNREFUSED' || code === 'ENOTFOUND') {
+      return {
+        state: 'unreachable',
+        error: new AlpacaworkError('temporary', operation, 'The server was not reached.', opId,
+          { reason: 'unreachable' }, { cause: error }),
+      };
+    }
+  }
+  return {
+    state: 'lost',
+    reason: 'no_answer',
+    error: new AlpacaworkError('temporary', operation, 'No whole answer came back.', opId,
+      { reason: 'no_answer' }, { cause: error }),
+  };
+}
+
+async function attempt(
+  base: TransportOptions,
+  request: AttemptRequest,
+  call: Budget,
+  operation: string,
+  opId: string | null,
+  capAttempt = true,
+): Promise<RawAnswer> {
+  if (call.abortSignal?.aborted) {
+    return {
+      state: 'not_sent',
+      error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', opId, null,
+        { cause: call.abortSignal.reason }),
+    };
   }
   const remaining = call.deadline - Date.now();
-  if (remaining <= 0) return { state: 'not_sent', error: connection('timeout', 'later', operationId, 'The call budget ran out.') };
+  if (remaining <= 0) {
+    return {
+      state: 'not_sent',
+      error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', opId),
+    };
+  }
   // Passing only the timeout signal when no caller signal exists keeps `AbortSignal.any` out of the common path.
-  const timeout = AbortSignal.timeout(Math.min(ATTEMPT_MS, remaining));
+  const timeoutMs = capAttempt ? Math.min(ATTEMPT_MS, remaining) : remaining;
+  const timeout = AbortSignal.timeout(timeoutMs);
   const signal = call.abortSignal ? AbortSignal.any([call.abortSignal, timeout]) : timeout;
   const init: RequestInit = { method: request.method, headers: request.headers, redirect: 'manual', signal };
   if (request.body !== undefined) init.body = request.body;
@@ -172,148 +427,189 @@ async function attempt(base: TransportOptions, request: AttemptRequest, call: Bu
   try {
     response = await base.fetch(request.url, init);
   } catch (error) {
-    if (call.abortSignal?.aborted) {
-      return { state: 'lost', error: connection('aborted', 'later', operationId, 'The call was cancelled.',
-        call.abortSignal.reason) };
-    }
-    if (timeout.aborted) return { state: 'lost', error: connection('timeout', 'later', operationId, 'The call budget ran out.') };
-    const code = (error as { cause?: { code?: string } }).cause?.code;
-    if (code === 'ECONNREFUSED' || code === 'ENOTFOUND') {
-      return { state: 'unreachable', error: connection('unreachable', 'later', operationId, 'The server was not reached.', error) };
-    }
-    return { state: 'lost', error: connection('no_answer', 'later', operationId, 'No whole answer came back.', error) };
+    return classifyAttemptFault(error, call, timeout, operation, opId, true);
   }
   if (response.status >= 300 && response.status < 400) {
-    return { state: 'redirected', error: connection('redirected', 'fix', operationId,
-      'The server answered with a redirect, which is never followed.') };
+    return {
+      state: 'redirected',
+      error: new AlpacaworkError('invalid', operation,
+        'The server answered with a redirect, which is never followed.', opId,
+        { reason: 'redirected', status: response.status }),
+    };
   }
   let text: string;
   try { text = await response.text(); }
   catch (error) {
-    if (call.abortSignal?.aborted) {
-      return { state: 'lost', error: connection('aborted', 'later', operationId, 'The call was cancelled.',
-        call.abortSignal.reason) };
-    }
-    if (timeout.aborted) return { state: 'lost', error: connection('timeout', 'later', operationId, 'The call budget ran out.') };
-    return { state: 'lost', error: connection('no_answer', 'later', operationId, 'No whole answer came back.', error) };
+    return classifyAttemptFault(error, call, timeout, operation, opId, false);
   }
   if (text.length === 0) {
     return { state: 'response', status: response.status, body: undefined, empty: true };
   }
   let body: unknown;
   try { body = JSON.parse(text); }
-  catch (error) { return { state: 'invalid', status: response.status, error: invalidAnswer(operationId,
-    'The answer was not an alpacawork answer.', error) }; }
+  catch (error) {
+    return {
+      state: 'invalid',
+      status: response.status,
+      reason: 'invalid_answer',
+      error: invalidAnswer(operation, opId, 'The answer was not an alpacawork answer.', error),
+    };
+  }
   if (!response.ok) {
     const problem = readProblem(body);
     if (problem) return { state: 'problem', status: response.status, problem };
-    return { state: 'invalid', status: response.status, error: invalidAnswer(operationId,
-      'The answer was not an alpacawork answer.') };
+    return {
+      state: 'invalid',
+      status: response.status,
+      reason: 'invalid_answer',
+      error: invalidAnswer(operation, opId, 'The answer was not an alpacawork answer.'),
+    };
   }
   if (!isRecord(body)) {
-    return { state: 'invalid', status: response.status, error: invalidAnswer(operationId,
-      'The answer was not an alpacawork answer.') };
+    return {
+      state: 'invalid',
+      status: response.status,
+      reason: 'invalid_answer',
+      error: invalidAnswer(operation, opId, 'The answer was not an alpacawork answer.'),
+    };
   }
   return { state: 'response', status: response.status, body, empty: false };
 }
 
-function settleRead(raw: RawAnswer, shapeName: string): unknown {
+function settleRead(raw: RawAnswer, operation: string, shapeName: string): unknown {
   if (raw.state === 'response') {
     if (!hasAnswerShape(shapeName, raw.body)) {
-      throw invalidAnswer(null, 'The answer did not have the fields this call returns.');
+      throw invalidAnswer(operation, null, 'The answer did not have the fields this call returns.');
     }
     return raw.body;
   }
   if (raw.state === 'problem') {
-    // A read has nothing to save, so an unconfirmed `check` becomes `later` for the caller.
-    const retry = raw.problem.error.retry === 'check' ? 'later' : raw.problem.error.retry;
-    throw apiError(raw.status, raw.problem, null, retry);
+    throw problemToError(raw.problem, operation, null);
   }
   throw raw.error;
 }
 
-export async function readJson<T>(base: TransportOptions, path: string, query: Record<string, unknown>,
-  call: Budget, shapeName: string): Promise<T> {
-  const raw = await attempt(base, { url: buildUrl(base.server, path, query), method: 'GET', headers: new Headers() }, call, null);
-  return settleRead(raw, shapeName) as T;
+export async function readJson<T>(
+  base: TransportOptions,
+  path: string,
+  query: Record<string, unknown>,
+  call: Budget,
+  shapeName: string,
+  operation: string,
+  auth: CallerAuth,
+): Promise<T> {
+  const headers = new Headers();
+  if (auth.authorization !== null) headers.set('Authorization', auth.authorization);
+  const raw = await attempt(base, { url: buildUrl(base.server, path, query), method: 'GET', headers }, call, operation, null);
+  return settleRead(raw, operation, shapeName) as T;
 }
 
-async function readRecovery(base: TransportOptions, call: Budget, operationId: string): Promise<string> {
-  const raw = await attempt(base, { url: buildUrl(base.server, '/api/runtime/recovery', {}), method: 'GET',
-    headers: new Headers() }, call, operationId);
+async function resolveRestoreId(
+  base: TransportOptions,
+  call: Budget,
+  operation: string,
+  opId: string | null,
+  auth: CallerAuth,
+): Promise<string> {
+  if (auth.mode === 'program') return auth.restoreId;
+  // /api/runtime/recovery is public metadata used by human and Run callers.
+  const headers = new Headers();
+  if (auth.mode === 'run') headers.set('Authorization', auth.authorization);
+  const raw = await attempt(base, {
+    url: buildUrl(base.server, '/api/runtime/recovery', {}), method: 'GET', headers,
+  }, call, operation, opId);
   if (raw.state !== 'response') {
-    if (raw.state === 'problem') {
-      const retry = raw.problem.error.retry === 'check' ? 'later' : raw.problem.error.retry;
-      throw apiError(raw.status, raw.problem, operationId, retry);
-    }
-    if (raw.error.kind === 'invalid_answer') {
-      throw connection('invalid_answer', 'fix', operationId, 'The recovery identity answer was not an alpacawork answer.',
-        raw.error);
-    }
+    if (raw.state === 'problem') throw problemToError(raw.problem, operation, opId);
     throw raw.error;
   }
   if (!isRecord(raw.body) || raw.body.protocol !== recoveryProtocol || typeof raw.body.restoreId !== 'string' ||
       !(raw.body.restoreId === initialRestoreId || UUID.test(raw.body.restoreId))) {
-    throw connection('invalid_answer', 'fix', operationId, 'The recovery identity answer was not an alpacawork answer.');
+    throw invalidAnswer(operation, opId, 'The recovery identity answer was not an alpacawork answer.');
   }
   return raw.body.restoreId;
 }
 
-function settleCommandWrite(raw: RawAnswer, operationId: string | null, shapeName: string): Settled<unknown> {
-  if (raw.state === 'response') {
-    if (!hasAnswerShape(shapeName, raw.body)) {
-      return { kind: 'unknown', error: invalidAnswer(operationId, 'The answer did not have the fields this call returns.') };
-    }
-    return { kind: 'done', value: raw.body };
-  }
+function settleNonResponse<T>(
+  raw: Exclude<RawAnswer, { state: 'response' }>,
+  operation: string,
+  opId: string | null,
+): Settled<T> {
   if (raw.state === 'problem') {
-    const error = apiError(raw.status, raw.problem, operationId);
-    return error.retry === 'check' ? { kind: 'unknown', error } : { kind: 'refused', error };
+    const error = problemToError(raw.problem, operation, opId);
+    if (raw.problem.error.retry === 'check' || error.code === 'unknown_result') {
+      return { kind: 'unknown', reason: raw.problem.error.code, error };
+    }
+    return { kind: 'refused', error };
   }
   if (raw.state === 'not_sent' || raw.state === 'unreachable' || raw.state === 'redirected') {
     return { kind: 'refused', error: raw.error };
   }
-  return { kind: 'unknown', error: raw.error };
+  return { kind: 'unknown', reason: raw.reason, error: raw.error };
 }
 
-function busyError(status: number, operationId: string | null): AlpacaworkApiError {
-  return new AlpacaworkApiError(status, 'busy', null, [], null, 'later', operationId,
-    'The server did not accept the request; try again shortly.');
+function settleCommandWrite(raw: RawAnswer, operation: string, opId: string | null, shapeName: string): Settled<unknown> {
+  if (raw.state === 'response') {
+    if (!hasAnswerShape(shapeName, raw.body)) {
+      return {
+        kind: 'unknown',
+        reason: 'invalid_answer',
+        error: invalidAnswer(operation, opId, 'The answer did not have the fields this call returns.'),
+      };
+    }
+    return { kind: 'done', value: raw.body };
+  }
+  return settleNonResponse(raw, operation, opId);
 }
 
-function settleHook(raw: RawAnswer, _operationId: string | null, shapeName: string): Settled<SendHookResult> {
+function settleHook(raw: RawAnswer, operation: string, _opId: string | null, shapeName: string): Settled<SendHookResult> {
   const status = raw.state === 'response' || raw.state === 'problem' || raw.state === 'invalid' ? raw.status : undefined;
-  if (status === 408 || status === 429) return { kind: 'refused', error: busyError(status, null) };
+  if (status === 408 || status === 429) {
+    return {
+      kind: 'refused',
+      error: new AlpacaworkError('temporary', operation,
+        'The server did not accept the request; try again shortly.', null, { reason: 'busy', status }),
+    };
+  }
   if (raw.state === 'response') {
     if (raw.status === automationHookStatus.disabled) {
-      if (!raw.empty) return { kind: 'unknown', error: invalidAnswer(null, 'The disabled answer had a body.') };
+      if (!raw.empty) {
+        return {
+          kind: 'unknown',
+          reason: 'invalid_answer',
+          error: invalidAnswer(operation, null, 'The disabled answer had a body.'),
+        };
+      }
       return { kind: 'disabled', value: { automationEnabled: false, result: null } };
     }
     if (raw.status === automationHookStatus.received || raw.status === automationHookStatus.duplicate) {
       if (raw.empty || !hasAnswerShape(shapeName, raw.body)) {
-        return { kind: 'unknown', error: invalidAnswer(null, 'The answer did not have the fields this call returns.') };
+        return {
+          kind: 'unknown',
+          reason: 'invalid_answer',
+          error: invalidAnswer(operation, null, 'The answer did not have the fields this call returns.'),
+        };
       }
       const duplicate = (raw.body as { duplicate: unknown }).duplicate;
       if ((raw.status === automationHookStatus.received && duplicate !== false) ||
           (raw.status === automationHookStatus.duplicate && duplicate !== true)) {
-        return { kind: 'unknown', error: invalidAnswer(null, 'The hook status and duplicate field disagree.') };
+        return {
+          kind: 'unknown',
+          reason: 'invalid_answer',
+          error: invalidAnswer(operation, null, 'The hook status and duplicate field disagree.'),
+        };
       }
       return { kind: 'done', value: { automationEnabled: true, result: raw.body as AutomationSignalResult } };
     }
-    return { kind: 'unknown', error: invalidAnswer(null, 'The hook answered with an unexpected status.') };
+    return {
+      kind: 'unknown',
+      reason: 'invalid_answer',
+      error: invalidAnswer(operation, null, 'The hook answered with an unexpected status.'),
+    };
   }
-  if (raw.state === 'problem') {
-    const error = apiError(raw.status, raw.problem, null);
-    return error.retry === 'check' ? { kind: 'unknown', error } : { kind: 'refused', error };
-  }
-  if (raw.state === 'invalid') return { kind: 'unknown', error: raw.error };
-  if (raw.state === 'not_sent' || raw.state === 'unreachable' || raw.state === 'redirected') {
-    return { kind: 'refused', error: raw.error };
-  }
-  return { kind: 'unknown', error: raw.error };
+  return settleNonResponse(raw, operation, null);
 }
 
-function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(signal.reason); return; }
     let timer: ReturnType<typeof setTimeout>;
@@ -328,58 +624,133 @@ interface WriteRequest {
   method: 'POST';
   headers: Headers;
   body: string;
-  operationId: string | null;
+  operation: string;
+  opId: string | null;
   shapeName: string;
-  settle: (raw: RawAnswer, operationId: string | null, shapeName: string) => Settled<unknown>;
+  settle: (raw: RawAnswer, operation: string, opId: string | null, shapeName: string) => Settled<unknown>;
 }
 
 async function writeLoop(base: TransportOptions, request: WriteRequest, call: Budget): Promise<unknown> {
-  let unknown: AlpacaworkApiError | AlpacaworkConnectionError | undefined;
-  for (let number = 0; number < 3; number++) {
+  let unknown: { error: AlpacaworkError; reason: string; attempts: number } | undefined;
+  const maxAttempts = transportTiming.retryDelaysMs.length + 1;
+  for (let number = 0; number < maxAttempts; number++) {
     if (number > 0) {
+      if (call.abortSignal?.aborted && unknown) {
+        throw unconfirmedWrite(request.operation, request.opId, 'aborted', unknown.attempts, unknown.error);
+      }
       const delay = transportTiming.retryDelaysMs[number - 1] ?? 0;
       if (Date.now() + delay >= call.deadline) break;
       try { await sleep(delay, call.abortSignal); }
       catch {
-        if (unknown) throw new AlpacaworkUnconfirmedWriteError(unknown, request.operationId);
-        throw connection('aborted', 'later', request.operationId, 'The call was cancelled.');
+        if (unknown) throw unconfirmedWrite(request.operation, request.opId, 'aborted', unknown.attempts, unknown.error);
+        throw new AlpacaworkError('aborted', request.operation, 'The call was cancelled.', request.opId, null,
+          { cause: call.abortSignal?.reason });
       }
     }
-    const raw = await attempt(base, request, call, request.operationId);
-    const settled = request.settle(raw, request.operationId, request.shapeName);
+    const raw = await attempt(base, request, call, request.operation, request.opId);
+    const settled = request.settle(raw, request.operation, request.opId, request.shapeName);
     if (settled.kind === 'done') return settled.value;
     if (settled.kind === 'disabled') {
-      if (unknown) throw new AlpacaworkUnconfirmedWriteError(unknown, request.operationId);
+      if (unknown) throw unconfirmedWrite(request.operation, request.opId, unknown.reason, number + 1, unknown.error);
       return settled.value;
     }
     if (settled.kind === 'refused') {
       // The refusal is the last attempt's failure; the earlier unknown attempt is why it is unconfirmed.
-      if (unknown) throw new AlpacaworkUnconfirmedWriteError(settled.error, request.operationId);
+      if (unknown) throw unconfirmedWrite(request.operation, request.opId, unknown.reason, number + 1, settled.error);
       throw settled.error;
     }
-    unknown = settled.error;
+    unknown = { error: settled.error, reason: settled.reason, attempts: number + 1 };
+    if (call.abortSignal?.aborted) {
+      throw unconfirmedWrite(request.operation, request.opId, 'aborted', unknown.attempts, unknown.error);
+    }
   }
-  throw new AlpacaworkUnconfirmedWriteError(unknown ?? connection('timeout', 'later', request.operationId,
-    'The call budget ran out.'), request.operationId);
+  const fallback = unknown ?? {
+    error: new AlpacaworkError('timeout', request.operation, 'The call budget ran out.', request.opId),
+    reason: 'timeout',
+    attempts: maxAttempts,
+  };
+  throw unconfirmedWrite(request.operation, request.opId, fallback.reason, fallback.attempts, fallback.error);
 }
 
-export async function writeCommand<T>(base: TransportOptions, path: string, input: Record<string, unknown>,
-  call: Budget, operationId: string, shapeName: string): Promise<T> {
-  const restoreId = await readRecovery(base, call, operationId);
+export async function writeCommand<T>(
+  base: TransportOptions,
+  path: string,
+  input: Record<string, unknown>,
+  call: Budget,
+  opId: string,
+  shapeName: string,
+  operation: string,
+  auth: CallerAuth,
+): Promise<T> {
+  const restoreId = await resolveRestoreId(base, call, operation, opId, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
-  headers.set('X-Alpacawork-Op-Id', operationId);
+  headers.set('X-Alpacawork-Op-Id', opId);
   headers.set(restoreHeader, restoreId);
-  return writeLoop(base, { url: buildUrl(base.server, path, {}), method: 'POST', headers,
-    body: JSON.stringify(input), operationId, shapeName, settle: settleCommandWrite }, call) as Promise<T>;
+  if (auth.authorization !== null) headers.set('Authorization', auth.authorization);
+  return writeLoop(base, {
+    url: buildUrl(base.server, path, {}),
+    method: 'POST',
+    headers,
+    body: JSON.stringify(input),
+    operation,
+    opId,
+    shapeName,
+    settle: settleCommandWrite,
+  }, call) as Promise<T>;
 }
 
-export async function writeHook(base: TransportOptions, url: URL, key: string, body: string,
-  call: Budget, shapeName: string): Promise<SendHookResult> {
+/** Routes a read or write operation through `automation/operate` when running with `ALPACAWORK_PROGRAM_TOKEN`. */
+export async function operateProgram<T>(
+  base: TransportOptions,
+  operation: string,
+  input: Record<string, unknown>,
+  call: Budget,
+  shapeName: string,
+  auth: CallerAuth & { readonly mode: 'program' },
+  options: { readonly write: boolean; readonly opId?: string; readonly timeoutMs?: number; readonly capAttempt?: boolean },
+): Promise<T> {
+  const wireOpId = options.write ? (options.opId ?? globalThis.crypto.randomUUID()) : globalThis.crypto.randomUUID();
+  const visibleOpId = options.write ? wireOpId : null;
+  const restoreId = await resolveRestoreId(base, call, operation, visibleOpId, auth);
+  const headers = new Headers();
+  headers.set('Content-Type', 'application/json');
+  headers.set('Authorization', auth.authorization);
+  headers.set('X-Alpacawork-Op-Id', wireOpId);
+  headers.set(restoreHeader, restoreId);
+  const payload: Record<string, unknown> = { operation, input };
+  if (options.timeoutMs !== undefined) payload.timeoutMs = options.timeoutMs;
+  const url = buildUrl(base.server, automationRoutes.automationOperate.path, {});
+  const body = JSON.stringify(payload);
+  if (options.write) {
+    return writeLoop(base, {
+      url, method: 'POST', headers, body, operation, opId: wireOpId, shapeName, settle: settleCommandWrite,
+    }, call) as Promise<T>;
+  }
+  const raw = await attempt(base, { url, method: 'POST', headers, body }, call, operation, null, options.capAttempt ?? true);
+  return settleRead(raw, operation, shapeName) as T;
+}
+
+export async function writeHook(
+  base: TransportOptions,
+  url: URL,
+  key: string,
+  body: string,
+  call: Budget,
+  shapeName: string,
+): Promise<SendHookResult> {
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set(automationHookKeyHeader, key);
-  const result = await writeLoop(base, { url: url.href, method: 'POST', headers, body, operationId: null, shapeName,
-    settle: settleHook }, call);
+  const result = await writeLoop(base, {
+    url: url.href,
+    method: 'POST',
+    headers,
+    body,
+    operation: 'sendHook',
+    opId: null,
+    shapeName,
+    settle: settleHook,
+  }, call);
   return result as SendHookResult;
 }

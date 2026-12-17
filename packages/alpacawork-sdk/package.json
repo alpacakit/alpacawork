@@ -22,7 +22,7 @@
     "url": "git+https://github.com/alpacakit/alpacawork.git",
     "directory": "packages/alpacawork-sdk"
   },
-  "homepage": "https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/sdk.md",
+  "homepage": "https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/sdk/README.md",
   "publishConfig": {
     "access": "public",
     "tag": "beta",

@@ -75,7 +75,7 @@ export function labelAccessibleText(node: Inline): string {
   if (node.type === 'taskLabel') return formatTask(node.attrs.id, node.attrs.title);
   if (node.type === 'answerLabel') return `${node.attrs.task} ${node.attrs.answer}`;
   if (node.type === 'skillLabel') return `${node.attrs.invocation}${node.attrs.name}`;
-  if (node.type === 'automationLabel') return node.attrs.id === 'new' ? '' : node.attrs.id;
+  if (node.type === 'automationLabel') return node.attrs.id;
   return '';
 }
 

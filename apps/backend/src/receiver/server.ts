@@ -5,9 +5,10 @@ import { commandUpload, deliverableFileResponse } from './deliverable-transport.
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
-import { BundleRuntime } from '../automations/bundle-runtime.js';
+import { CommittedRefusal } from '../control/task-transition.js';
+import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
+import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
 import { BundleReviews } from '../automations/bundle-review.js';
-import type { AutomationJudgeTransport } from '../agents/adapters/judge-claude.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
 import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
@@ -58,7 +59,7 @@ import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
 import { defaultSettings } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
@@ -76,6 +77,7 @@ import { ExplicitMigrationRequired } from '@alpacawork/db';
 import { refuseSandboxedCaller } from '../runs/entry.js';
 import { RunReviewState } from '../runs/reviews.js';
 import { publishWorkspaceIdentity, importLocalStops } from '../runs/local-stops.js';
+import { abortOrphanedAutomationRuns, hasDueAutomationRun } from '../runs/automation-lifetime.js';
 import { StopDeliveryOwner, inspectExecution } from '../runs/execution-control.js';
 import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
@@ -116,13 +118,14 @@ import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 import { authorize, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
 import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
-import { RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
+import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
 import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
-export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; automationJudge?: AutomationJudgeTransport; hostSource?: HostSource; environmentFile?: EnvironmentFile;
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean };
+export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean;
+  automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
   if (request.headers.get('content-type') !== 'application/json')
@@ -172,6 +175,36 @@ function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
   } finally { runs.close(); }
 }
 /** Recorded words are optional; authorization never reads or verifies their content. */
+function authorizeWriteAct(
+  db: DatabaseSync,
+  caller: Caller,
+  act: import('../entries.js').WriteAct,
+  options?: { withQuote?: boolean; message?: string },
+) {
+  const quote = options?.withQuote ? recordedQuote(caller, act.quote) : null;
+  const decision = authorize(db, caller, act.action, {
+    task: act.task,
+    quote,
+    ...(options?.message !== undefined ? { message: options.message } : {}),
+  });
+  if (decision.readOnly) {
+    throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission');
+  }
+  return decision;
+}
+
+function authorizeWriteCommand(
+  db: DatabaseSync,
+  caller: Caller,
+  command: Pick<import('../entries.js').ServerCommand<Record<string, unknown>>, 'preAct' | 'act'>,
+  input: Record<string, unknown>,
+  reading: import('../entries.js').WriteReading,
+  options?: { withQuote?: boolean; message?: string },
+) {
+  if (command.preAct) authorizeWriteAct(db, caller, command.preAct, options);
+  return authorizeWriteAct(db, caller, command.act!(input, reading), options);
+}
+
 function recordedQuote(caller: Caller, text: string | undefined): string | null {
   if (text === undefined) return null;
   if (caller.kind !== 'coordinator')
@@ -297,7 +330,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
   }
   root = initial.root;
   migrationVerifying = isMigrationVerifying(root);
+  let closeServerWriter: (() => void) | undefined;
+  const openWriter = () => {
+    if (closeServerWriter) return;
+    closeServerWriter = openServerWriter(root);
+    startupCleanup.push(() => { try { closeServerWriter?.(); } finally { closeServerWriter = undefined; } });
+  };
   if (!migrationVerifying) {
+    openWriter();
     const blobStore = new ControlStore(root);
     try { blobStore.write(db => cleanBlobDirectory(root, db)); } finally { blobStore.close(); }
   }
@@ -365,7 +405,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   startupCleanup.push(() => analysis.close());
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopAnalysisWarm: (() => void) | undefined;
   const context: Context = { root, push, presence, analysis, agentInspection: options.agentInspection,
-    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root, options.automationJudge) };
+    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
   const stopDelivery = new StopDeliveryOwner(runStore());
@@ -374,6 +414,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readAbort.abort(new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } }));
     projection?.pause();
     automationEngine?.close();
+    await context.bundleReviews?.close();
     await context.bundleRuntime?.close();
   });
   /** One read of the control database, on its own connection. */
@@ -410,6 +451,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const streams = new Set<Subscriber>();
   const arrival = new AsyncLocalStorage<{ floor: ChangeSeq }>();
   const fileVersions = new Map<string, { version: string | null; observed: ChangeSeq }>();
+  const runFileVersions = new Map<import('@alpacawork/contract').RunId, string | null>();
   type FileReadQueue = { tail: Promise<void>; publication?: { nextVersion?: string } };
   const fileReads = new Map<string, FileReadQueue>();
   let fileWorkerAvailable = false, fileAvailabilityObserved = changes.log.latest;
@@ -417,6 +459,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (!fileWorkerAvailable) return null;
     const observation = fileVersions.get(task);
     return observation ? observation.version : '';
+  };
+  const runFileVersion = (run: import('@alpacawork/contract').RunId): string | null => {
+    if (!fileWorkerAvailable) return null;
+    return runFileVersions.get(run) ?? '';
   };
   const fileFaults = new Map<string, ControlTreeDTO['errors'][number]>();
   const watchedRuns = new Map<string, Map<string, { id: import('@alpacawork/contract').RunId; task: string; state: string }>>();
@@ -430,6 +476,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (observation.available !== undefined) fileWorkerAvailable = observation.available;
     if (observation.available === false) {
       fileVersions.clear();
+      runFileVersions.clear();
       fileFaults.clear();
       for (const queue of fileReads.values()) queue.publication = undefined;
     }
@@ -444,9 +491,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
       path: fault.path ?? (fault.task ? taskFolder(fault.task) : 'tasks'), message: fault.message, reason: faultReason(new Error(fault.message)) });
     const keys: ChangeKey[] = observation.keys.filter(key => key.kind !== 'files' || !fileReads.get(key.id)?.publication);
     if (availabilityChanged && projection?.current) {
-      for (const task of projection.current.records.taskIds()) keys.push({ kind: 'files', id: task });
+      for (const task of projection.current.records.taskIds()) {
+        keys.push({ kind: 'files', id: task });
+        for (const run of projection.current.records.taskFact(task, 'watchedRuns') ?? [])
+          keys.push({ kind: 'activity', id: run.id });
+      }
     }
     if (observation.faults.length || fileFaults.size !== previousFaults) keys.push({ kind: 'person', id: 'file-health' });
+    for (const { run, version } of observation.runFileVersions) runFileVersions.set(run, version);
     const observed = changes.log.append(keys);
     if (availabilityChanged) fileAvailabilityObserved = observed;
     for (const { task, version } of observation.fileVersions) {
@@ -523,8 +575,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
   const newTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
-    observations: { fileVersion, tallies: () => newTallies },
-    run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
+    observations: { fileVersion, runFileVersion, tallies: () => newTallies },
+    run: work => lifecycle.run(work), write: work => ordered(work), accepting: () => lifecycle.state === 'accepting', readOnly: () => migrationVerifying, personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
       pruneKeptTasks(root);
@@ -543,7 +595,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
         for (const run of old.keys()) if (!next.has(run)) runRemovals.push(run as import('@alpacawork/contract').RunId);
         if (next.size) watchedRuns.set(id, next); else watchedRuns.delete(id);
       }
-      if (runUpserts.length || runRemovals.length) watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
+      if (runUpserts.length || runRemovals.length) {
+        const upserted = new Set(runUpserts.map(item => item.id));
+        for (const run of runRemovals) if (!upserted.has(run)) runFileVersions.delete(run);
+        watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
+      }
       const event = full ? 'index' : 'patch', body = full ? projection.index() : frame.patch && JSON.stringify(frame.patch);
       if (body) for (const subscriber of streams) publish(subscriber, frame, projection.rev, event, body);
       queuePushObservation();
@@ -560,8 +616,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return false;
     });
   startupCleanup.push(() => routing.close());
-  context.readFrame = (floor, retain) => projection.read(
-    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain);
+  context.readFrame = (floor, retain, after) => projection.read(
+    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain, after);
   context.readTaskFiles = async task => {
     const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
     const prior = queue.tail;
@@ -618,7 +674,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const runningRoots = (): RunRoot[] => {
     const records = projection.current?.records;
     return readUnfinishedRunRecords(root).flatMap(run => run.state === 'running' && run.pids.agent !== null ? [{
-      runId: run.id, taskId: run.task, title: run.task === null ? '' : records?.summary(run.task)?.title ?? '', role: run.role,
+      runId: run.id, taskId: run.task,
+      title: isAutomationRun(run) ? automationRunTitle(run.automation)
+        : run.task === null ? '' : records?.summary(run.task)?.title ?? '',
+      role: run.role,
       model: launchModelAndEffort(run.launch).modelId, pid: run.pids.agent }] : []);
   };
   const host = new HostMonitor({ root, runs: runningRoots, source: options.hostSource,
@@ -925,8 +984,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const caller = pinned!;
         const input = checkedValues as Record<string, unknown>;
         readControl(db => {
-          const act = implementation.act!(input, { root, db, caller, cwd });
-          authorize(db, caller, act.action, { task: act.task, quote: null });
+          authorizeWriteCommand(db, caller, implementation, input, { root, db, caller, cwd });
         });
         automationIngress.take(implementation.automationIngress(input));
       }
@@ -937,8 +995,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const values = checkedValues as Record<string, unknown>, caller = pinned!;
         const { actor } = readControl(db => {
           screenRunning(db, caller);
-          const act = implementation.act!(values, { root, db, caller, cwd });
-          return authorize(db, caller, act.action, { task: act.task, quote: null });
+          return authorizeWriteCommand(db, caller, implementation, values, { root, db, caller, cwd });
         });
         // Self-journaled commands compare their prepared input with their own receipt.
         if (implementation.journaled || !operationRecorded(opId)) {
@@ -987,10 +1044,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
             fileChanged: attachmentChanged };
           if (runs) {
             const caller = callerOf(c.req.raw);
-            const { actor } = readControl(db => {
-              const action = implementation!.act!(values as Record<string, unknown>, { root, db, caller, cwd });
-              return authorize(db, caller, action.action, { task: action.task, quote: null });
-            });
+            const { actor } = readControl(db =>
+              authorizeWriteCommand(db, caller, implementation!, values as Record<string, unknown>, { root, db, caller, cwd }));
             const output = await route.handler(values as never, { ...requestContext, actor } as never);
             return c.json(links(output), 200, jsonHeaders);
           }
@@ -1003,8 +1058,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
               // It keeps its own operation record, so it is authorized on a read of the control database.
               const { actor } = readControl(db => {
                 screenRunning(db, caller);
-                const act = implementation.act!(values as Record<string, unknown>, { root, db, caller, cwd });
-                return authorize(db, caller, act.action, { task: act.task, quote: null });
+                return authorizeWriteCommand(db, caller, implementation, values as Record<string, unknown>, { root, db, caller, cwd });
               });
               if (preparationFault) throw preparationFault.error;
               const saved = await route.handler(values as never, { ...requestContext, actor, opId } as never);
@@ -1030,9 +1084,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const sourceRequest = values && typeof values === 'object' && 'sourceRequest' in values
                   ? values.sourceRequest as string | undefined : undefined;
                 const message = recordMessage(db, current, sourceRequest);
-                const act = implementation!.act!(values as Record<string, unknown>, { root, db, caller: current, cwd }), action = act.action;
-                const quote = recordedQuote(current, act.quote);
-                const decision = authorize(db, current, action, { task: act.task, quote, message });
+                const decision = authorizeWriteCommand(db, current, implementation!, values as Record<string, unknown>,
+                  { root, db, caller: current, cwd }, { withQuote: true, message });
                 return { current, actor: decision.actor };
               };
               // Operation IDs belong to the program attempt that supplied them.
@@ -1045,17 +1098,24 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const { current, actor } = authorized ?? authorizeWrite();
                 // An in-flight retry must still replay a receipt committed while its preparation was running.
                 if (preparationFault) throw preparationFault.error;
-                const body = await route.handler(values as never,
-                  { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined,
-                    afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
-                return { status: 200, body };
+                try {
+                  const body = await route.handler(values as never,
+                    { ...requestContext, caller: () => current, actor, opId: receiptId,
+                      afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
+                  return { status: 200, body };
+                } catch (error) {
+                  if (error instanceof CommittedRefusal) {
+                    return { status: failure(error).status, body: errorBody(error) };
+                  }
+                  throw error;
+                }
               }, implementation?.automationIngress || caller.kind === 'program' ? () => {
                 authorized = authorizeWrite();
               } : undefined);
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
-              return c.json(links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
+              return c.json(receipt.status >= 400 ? receipt.body : links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
           const result = await route.handler(values as never, requestContext as never);
@@ -1096,6 +1156,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const opened = await orderedWrite(() => {
       const result = commitMigrationOpen(root);
       migrationVerifying = false;
+      if (!closeServerWriter) closeServerWriter = openServerWriter(root);
       activateWritableServices();
       republish('migration-verify');
       return result;
@@ -1288,9 +1349,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     publishWorkspaceIdentity(runStore());
     if (startupRunsReadable) {
       importLocalStops(runStore());
+      abortOrphanedAutomationRuns(runStore());
       stopDelivery.gate();
       new RunEventImporter(runStore()).pass();
     }
+    bundleNowWrite(root, settleRecoveredFolderWrites);
     context.installBuiltins?.();
   }
   function activateWritableServices() {
@@ -1300,7 +1363,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
     stopUpdates = monitorUpdates(root, error => console.error('Update discovery needs attention', error));
     stopTelemetry = monitorTelemetry(telemetry);
     context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
-      prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge,
+      prepareHttp: options.prepareAutomationHttp,
+      timing: options.automationTiming,
+      changed: attachmentChanged,
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {
@@ -1338,6 +1403,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await stopUpdates?.();
       clearInterval(timer);
       automationEngine?.close();
+      await context.bundleReviews?.close();
       await context.bundleRuntime?.close();
       recordLoopDelay(); loopDelay?.disable();
       releaseExecutionDemand();
@@ -1360,6 +1426,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const rejected = released.find(result => result.status === 'rejected');
       if (rejected?.status === 'rejected') throw rejected.reason;
       } finally {
+        try { closeServerWriter?.(); } finally { closeServerWriter = undefined; }
         releaseRecords();
         releaseAutomationListReplay(); changes.close();
         releaseWriter();
@@ -1397,7 +1464,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       projection.checkCalendar(now);
       if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
-      const executionDue = executionPrompt || !settling && new RunEventImporter(runStore()).hasPublishedTail();
+      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() || hasDueAutomationRun(runStore(), now));
       if (!settling && (settleDue || executionDue)) {
         executionPrompt = false;
         settling = lifecycle.run(async () => {
@@ -1409,6 +1476,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
             if (settleDue) {
               lastPeriodicSettle = Date.now();
               coordinator.sweepAttachments(lastPeriodicSettle);
+              projection.pruneRecordChanges();
             }
             timing?.({ step: 'settle', settleMs: performance.now() - started });
           });
@@ -1421,7 +1489,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!auditing && now - lastAudit >= projection.auditInterval) {
         lastAudit = now;
         auditing = lifecycle.run(() => projection.audit(16)).catch(error => console.error('Projection audit failed', error))
-          .finally(() => { auditing = undefined; });
+          .finally(() => {
+            auditing = undefined;
+            if (lifecycle.state === 'accepting') {
+              void lifecycle.run(() => ordered(async () => { projection.pruneRecordChanges(); }))
+                .catch(error => console.error('Record changes prune failed', error));
+            }
+          });
       }
       if (now - lastCheck >= 10_000) {
         lastCheck = now;

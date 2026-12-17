@@ -19,10 +19,10 @@
     "end": "End",
     "example": "This is a demo to try the alpacawork flow.\nCreate an HTML page that shows \"Hello\" in two fonts, then ask me which one is better.",
     "moreExample": "Make one more version so I can compare them.",
-    "next": "Got it",
+    "next": "Next",
     "openNotifications": "Open notification settings",
     "openSteps": "Open the steps",
-    "over": "That's the end of the tutorial. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
+    "over": "The tutorial is complete. You can show it again from {{settings}} → {{tab}}, under “{{guide}}”.",
     "reopen": "Undo",
     "roles": {
       "task": "Task",
@@ -42,7 +42,7 @@
       "phoneQuestion": "Choose an answer, then swipe right to send it, or left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "phoneResult": "Swipe right for “{{finish}}”, left for “{{hold}}”. Bring your finger back partway and nothing happens.",
       "question": "<b>Your turn.</b> The AI on the task has a question. Press this row to open it.",
-      "received": "<b>The front-desk AI (the coordinator)</b> received your message. It's the AI you chat with, and it answers short questions right here. For work requests, <b>it creates a task and assigns an AI as its owner.</b>",
+      "received": "<b>The front-desk AI (the coordinator)</b> received your message. It is the AI you chat with, and it answers short questions right here. For work requests, <b>it creates a task and assigns an AI as its owner.</b>",
       "result": "<b>A report arrived.</b> It means the AI on the task has finished its work. Press this row to open it.",
       "send": "This is the only input box, where every request and instruction goes to the front-desk AI (the coordinator). <b>Start by pressing the button below to insert a demo prompt, then send it to try the flow.</b>",
       "sendAnswer": "Press this button to <b>send your answer to the coordinator.</b>",
@@ -79,7 +79,7 @@
     "help": "How to read the output speed",
     "helpBars": "The bars show the last minute in 5-second steps.",
     "helpSpeed": "How fast the working agents output tokens (the average of the latest 5 seconds they were outputting). Counts arrive as each reply ends, so the last speed stays, faded, for up to a minute until the next.",
-    "helpZero": "If it stays at 0, the agent may be waiting for a command or similar process to finish (such as a screen recording or a GitHub run). Open the task to see what it's waiting for.",
+    "helpZero": "If it stays at 0, the agent may be waiting for a command or similar process to finish (such as a screen recording or a GitHub run). Open the task to see what it is waiting for.",
     "perSecond": "/s",
     "rowTip": "Output speed {{rate}} tok/s (average of the latest 5 seconds of output)\nLast minute's average, waits included: {{mean}}",
     "totalTip_one": "Total output speed of {{count}} task in progress (average of the latest 5 seconds of output)",
@@ -117,7 +117,7 @@
       "minutes_other": "{{count}}m"
     },
     "long": {
-      "reason": "{{length}} since this came up",
+      "reason": "{{length}} since this occurred",
       "since": "In this state for {{length}}"
     },
     "queued": "Queued",
@@ -153,9 +153,9 @@
       "failed": "Failed",
       "limit": "Limit hit",
       "noProfile": "No launch profile",
-      "notResumable": "Can't resume",
+      "notResumable": "Cannot resume",
       "refused": "Refused",
-      "responsibleUnavailable": "Can't start",
+      "responsibleUnavailable": "Cannot start",
       "unconfirmed": "Receipt unconfirmed"
     },
     "unclear": "Status unknown",

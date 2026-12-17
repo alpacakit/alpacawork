@@ -73,7 +73,7 @@ class FixtureWorker extends EventEmitter {
   }
   async terminate() { this.emit('exit', 1); return 1; }
   ready() {
-    this.emit('message', { kind: 'observation', observation: { fileVersions: [], keys: [], paths: [],
+    this.emit('message', { kind: 'observation', observation: { fileVersions: [], runFileVersions: [], keys: [], paths: [],
       repair: true, healthy: true, faults: [] } } satisfies FileWorkerMessage);
     this.emit('message', { kind: 'ready' } satisfies FileWorkerMessage);
   }
@@ -99,7 +99,7 @@ test('the first file list for an empty Task succeeds when the worker is still st
   t.mock.method(WorkspaceFileThread, 'start', (workspace: string, observed: Parameters<typeof start>[1]) => {
     const thread = start(workspace, observed, () => worker);
     queueMicrotask(() => worker.emit('message', { kind: 'observation', observation: {
-      fileVersions: [{ task: 'T1', version: 'present' }], keys: [{ kind: 'files', id: 'T1' }],
+      fileVersions: [{ task: 'T1', version: 'present' }], runFileVersions: [], keys: [{ kind: 'files', id: 'T1' }],
       paths: [], repair: false, healthy: true, faults: [],
     } } satisfies FileWorkerMessage));
     const timer = setTimeout(finishInitialization, 200);
@@ -219,7 +219,9 @@ test('an unexpected real worker exit restores watches and Task files through HTT
   await writeFile(join(root, '.alpacawork', 'runs', 'R2', RUN_FILES.activity), '{}');
   await writeFile(join(root, tail), '{}');
   await writeFile(join(root, 'tasks', task, 'work', 'polled.md'), 'active work');
-  await until(() => observations.some(value => value.keys.some(key => key.kind === 'activity' && key.id === 'R2')), 'replacement worker lost its Run watches');
+  await until(() => observations.some(value => value.keys.some(key => key.kind === 'activity' && key.id === 'R2')
+    && value.runFileVersions.some(entry => entry.run === 'R2' && typeof entry.version === 'string' && entry.version.length > 0)),
+    'replacement worker lost its Run watches');
   await until(() => observations.some(value => value.paths.includes(tail)), 'replacement worker lost execution-tail watches');
   await until(() => !!latest(observations, task), 'replacement worker lost active Task polling');
   assert.ok((await readFiles()).files.some(file => file.name === 'work/polled.md'), 'the HTTP files read receives file observations from the replacement worker');
@@ -347,4 +349,66 @@ test('active Run polling notices activity and unwatched work, execution tails an
   worker.updateRuns({ upsert: [{ id: 'R1' as RunId, task: 'T1', state: 'running' }], remove: [] });
   assert.equal(worker.healthy, false);
   await assert.rejects(worker.observeTask('T1'), /closing/);
+});
+
+test('late observations for unwatched Runs drop their runFileVersions and activity keys at the thread boundary', async t => {
+  const observations: WorkspaceFileObservation[] = [];
+  const worker = new FixtureWorker();
+  const thread = WorkspaceFileThread.start('/fixture', value => observations.push(value), () => {
+    queueMicrotask(() => worker.ready());
+    return worker;
+  });
+  t.after(() => thread.close());
+  await thread.initialized;
+
+  thread.observeRuns([
+    { id: 'R1' as RunId, task: 'T1', state: 'running' },
+    { id: 'R2' as RunId, task: 'T1', state: 'running' },
+  ]);
+  thread.updateRuns({ upsert: [], remove: ['R1' as RunId] });
+  observations.length = 0;
+
+  worker.emit('message', {
+    kind: 'observation',
+    observation: {
+      fileVersions: [{ task: 'T1', version: 'task-v1' }],
+      runFileVersions: [
+        { run: 'R1' as RunId, version: 'late-r1' },
+        { run: 'R2' as RunId, version: 'live-r2' },
+      ],
+      keys: [
+        { kind: 'activity', id: 'R1' },
+        { kind: 'activity', id: 'R2' },
+        { kind: 'files', id: 'T1' },
+      ],
+      paths: [],
+      repair: false,
+      healthy: true,
+      faults: [],
+    },
+  } satisfies FileWorkerMessage);
+
+  assert.equal(observations.length, 1);
+  assert.deepEqual(observations[0]!.runFileVersions, [{ run: 'R2' as RunId, version: 'live-r2' }]);
+  assert.deepEqual(observations[0]!.keys, [{ kind: 'activity', id: 'R2' }, { kind: 'files', id: 'T1' }]);
+  assert.deepEqual(observations[0]!.fileVersions, [{ task: 'T1', version: 'task-v1' }]);
+
+  thread.observeRuns([]);
+  observations.length = 0;
+  worker.emit('message', {
+    kind: 'observation',
+    observation: {
+      fileVersions: [],
+      runFileVersions: [{ run: 'R2' as RunId, version: 'late-r2' }],
+      keys: [{ kind: 'activity', id: 'R2' }],
+      paths: [],
+      repair: false,
+      healthy: true,
+      faults: [],
+    },
+  } satisfies FileWorkerMessage);
+
+  assert.equal(observations.length, 1);
+  assert.deepEqual(observations[0]!.runFileVersions, []);
+  assert.deepEqual(observations[0]!.keys, []);
 });

@@ -29,7 +29,7 @@ function placeholderSignals(doc: Document): PlaceholderSignals {
 }
 
 function formatPlaceholder(signals: PlaceholderSignals, t: TFunction<'ui'>, kindOf: (id: string) => LabelKind, folded = false, automations = false): string {
-  if (signals.automationId) return signals.automationId === 'new' ? t('ui:input.placeholderNewAutomation') : t('ui:input.placeholderAutomation', { id: signals.automationId });
+  if (signals.automationId) return t('ui:input.placeholderAutomation', { id: signals.automationId });
   if (signals.first !== undefined && signals.multiple) return t('ui:input.placeholderTasks', { id: signals.first });
   if (signals.first === undefined) return t(automations ? 'ui:input.placeholderAutomations' : folded ? 'ui:input.placeholderFolded' : 'ui:input.placeholder');
   switch (kindOf(signals.first)) {

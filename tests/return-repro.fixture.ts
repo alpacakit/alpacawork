@@ -28,7 +28,7 @@ import { reconcileLinks } from './return-handling.fixture.ts';
 import { stringify } from 'yaml';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { preserveTestFailure } from './helpers/failure-workspace.ts';
-import { POLL_INTERVAL_MS } from '@alpacawork/backend/test-dist/poll-interval.js';
+import { startServerWithoutPolling } from './helpers/start-server-without-polling.ts';
 
 const config = (limit = 20, adapter: 'claude' | 'codex' = 'claude') => stringify({
   limits: { parallel: 1, automatic_per_placement: limit },
@@ -249,10 +249,7 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
   const personReport = async (id: string, state: 'held' | 'doing' | 'waiting' | 'stopped', title: string) =>
     call(root, ['task', 'report', '--task', id, '--state', state, '--title', title, '--expected-task-hash', await hashOf(id)]);
   const runOf = (requestId: string) => store.readRequests().find(item => item.id === requestId)!.runId!;
-  const interval = globalThis.setInterval;
-  globalThis.setInterval = ((callback: Parameters<typeof setInterval>[0], ms?: number, ...args: unknown[]) =>
-    interval(callback, ms === POLL_INTERVAL_MS ? 3600000 : ms, ...args)) as typeof setInterval;
-  try { app = await startServer(root, 0); } finally { globalThis.setInterval = interval; }
+  app = await startServerWithoutPolling(root, 0);
   servers.set(root, app);
   projection=setInterval(()=>new RunEventImporter(store).pass(),100);
   const restart = async () => { await app!.close(); app=await startServer(root,0); servers.set(root,app); return app; };

@@ -1,4 +1,4 @@
-import type { Config, Json, RunHandler, TriggerHandler } from 'alpacawork';
+import type { Config, Json, RunHandler, ConditionHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'signal' },
@@ -17,7 +17,7 @@ function failure(data: Json): data is { [name: string]: Json; result: 'failed' }
  *
  * @returns Whether the batch contains a failure.
  */
-export const trigger: TriggerHandler<typeof config> = event => {
+export const condition: ConditionHandler<typeof config> = event => {
   const failed = event.items.some(({ data }) => failure(data));
   return { run: failed, reason: failed ? 'CI reported a failure.' : 'No CI failure in the batch.' };
 };
@@ -33,11 +33,11 @@ export const run: RunHandler<typeof config> = async (event, context) => {
   const item = event.items.find(({ data }) => failure(data));
   if (!item || !failure(item.data)) return { summary: 'No CI failure to investigate.' };
   const workflow = typeof item.data.workflow === 'string' ? item.data.workflow.slice(0, 200) : null;
-  const task = await context.tasks.create({
+  const { taskId } = await context.tasks.createAndRequest({
     ai: 'investigator',
     title: 'Investigate a CI failure',
     instruction: 'Check the CI job at its source and report the failure cause and a suggested fix.',
     data: { at: item.at, key: item.key, workflow },
   });
-  return { summary: `Requested a CI investigation in ${task.id}.` };
+  return { summary: `Requested a CI investigation in ${taskId}.` };
 };

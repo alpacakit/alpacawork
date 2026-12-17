@@ -12,9 +12,10 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
 import { useRef } from "react";
-import { checklistOpening, TaskChecklist } from "@/features/reader/turns/Checklist";
-import { TurnCheckFold } from "@/features/reader/turns/TurnChecks";
+import { checklistOpening, Folders, TaskChecklist } from "@/features/reader/turns/Checklist";
+import { PastTurnCheckFooter, QuestionTurnChecks, TurnCheckList } from "@/features/reader/turns/TurnChecks";
 import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
+import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { heldReport, keepPressedRow, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { useViewStore } from "@/state/view-store";
@@ -35,7 +36,14 @@ const summary = (items: Item[]) => Object.fromEntries((["unchecked", "ok", "ng",
   [status, items.filter(each => each.status === status).length])) as TaskChecklistView["summary"];
 const group = (path: string, items: Item[]) => ({ path, summary: summary(items), items });
 const ui = (children: React.ReactNode) => <QueryClientProvider client={new QueryClient()}>
-  <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}><Today.Provider value={0}>{children}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
+  <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
+    <Today.Provider value={0}>
+      <FeedChosenContext.Provider value={new FeedChosenStore("T1")}>
+        <FeedTurnKey.Provider value="turn:test">{children}</FeedTurnKey.Provider>
+      </FeedChosenContext.Provider>
+    </Today.Provider>
+  </FeedWords.Provider>
+</QueryClientProvider>;
 function HistoryChecklist() {
   const area = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
@@ -74,79 +82,21 @@ const again = item("again", "ok", [added("2026-12-04T09:00:00Z"), sent(9, "ok", 
 const waiting = item("waiting", "ok", [added("2026-12-04T09:00:00Z"), sent(5, "ok", "2026-12-04T11:20:00Z")]);
 
 /** Each folder of a list of checks: its name, then each check's name and the results its line shows. */
-const foldersOf = (list: Element) => [...list.querySelectorAll(":scope > li:not(:has(> [data-passed-before]))")].map(folder => [folder.querySelector("div")!.textContent,
+const foldersOf = (list: Element) => [...list.querySelectorAll(":scope > li")].map(folder => [folder.querySelector("div")!.textContent,
   ...[...folder.querySelectorAll(":scope > ul > li > button")].map(row => {
     const runs = row.querySelector("[data-check-runs]");
     const name = row.textContent!.replace(runs?.textContent ?? "", "").replace(/turns\.checklist\.status\.(ng|ok|unchecked)/g, "");
     return runs ? `${name}: ${[...runs.children].map(run => run.lastElementChild!.textContent).join(" > ")}` : name;
   })]);
 
-test("a record's count opens to the checks it counts under their folders, each with the results it had then", async () => {
-  const list = { summary: summary([passed, retried, again, kept, waiting, fixed]), senders: {},
-    groups: [group("Screen", [passed, retried, again]), group("Words", [kept, waiting, fixed])] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  const count = fold.querySelector(":scope > button") as HTMLButtonElement;
-  expect(count.getAttribute("aria-expanded")).toBe("false");
-  count.click();
-  await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
-  // The folder with what it left NG or to check first, and in it the NG first. A check sent back once then shows no
-  // results of its own, though it passed since; one sent back twice before it passed in the request says so.
-  expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Words", "sentBack", "waiting"],
-    ["Screen", "passed", "retried: turns.checklist.times 2 > turns.checklist.status.ok", "again"]]);
-  // Under them, what had passed before the request, under its folder too, opened in place rather than on another page.
-  const before = fold.querySelector("[data-passed-before]") as HTMLButtonElement;
-  expect(before.textContent).toBe("turns.checklist.passedBefore 1");
-  expect(before.getAttribute("aria-expanded")).toBe("false");
-  const pane = useViewStore.getState().reader.pane;
-  before.click();
-  await waitFor(() => expect(before.getAttribute("aria-expanded")).toBe("true"));
-  expect(useViewStore.getState().reader.pane).toBe(pane);
-  expect(foldersOf(before.parentElement!.querySelector("ul")!)).toEqual([["Words", "kept"]]);
-});
-
-test("a record whose check is still NG opens to every check it counts", () => {
-  const items = [passed, kept, waiting, sentBack];
-  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("true");
-  expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Screen", "sentBack", "waiting", "passed"]]);
-  expect(fold.querySelector("[data-passed-before]")!.textContent).toBe("turns.checklist.passedBefore 1");
-});
-
-test("a still-NG record's checks that come while it stands open come closed", () => {
-  const items = [passed, sentBack];
-  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} ngFirst={false} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("false");
-});
-
-test("a record whose request added no check says so, and opens straight to every check", async () => {
-  const list = { summary: summary([kept]), senders: {}, groups: [group("Screen", [kept])] };
-  const checks = turnChecks(list, from, to)!;
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={checks} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  const count = fold.querySelector(":scope > button") as HTMLButtonElement;
-  expect(count.textContent).toBe("turns.checklist.turn.none");
-  count.click();
-  await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
-  expect(fold.querySelector("[data-passed-before]")).toBeNull();
-  expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Screen", "kept"]]);
-});
-
-const said = (row: Element) => row.parentElement!.querySelector("[data-check-said]")?.textContent ?? "";
-const shown = (row: Element) => row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")?.textContent ?? "";
-const trail = (row: Element) => row.querySelector("[data-check-trail]");
-const tryMarks = (row: Element) => [...row.parentElement!.querySelectorAll("[data-check-tries] button")] as HTMLButtonElement[];
-
 test("a check in a record opens to the result that set its mark then, and every result can be read in its place", async () => {
   const list = { summary: summary([fixed]), senders: {}, groups: [group("Screen", [fixed])] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
-  (container.querySelector("[data-turn-check-fold] > button") as HTMLButtonElement).click();
-  await waitFor(() => expect(container.querySelector("[data-turn-check-fold] ul ul > li > button")).not.toBeNull());
-  const row = container.querySelector("[data-turn-check-fold] ul ul > li > button") as HTMLButtonElement;
+  const checks = turnChecks(list, { from, to, inclusive: true })!;
+  const statusOf = new Map(checks.active.map(entry => [entry.item.id, entry.status] as const));
+  const { container } = render(ui(<ChecklistOf.Provider value={list}>
+    <Folders list={list} shown={item => { const status = statusOf.get(item.id); return status ? { item, status, at: to } : undefined; }} />
+  </ChecklistOf.Provider>));
+  const row = container.querySelector<HTMLButtonElement>('[data-check-item="sentBack"]')!;
   row.click();
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(said(row)).toContain("turns.checklist.nth 1");
@@ -169,6 +119,76 @@ test("a check in a record opens to the result that set its mark then, and every 
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
 });
+
+test("a turn lists targets before added checks, tags transitions, and selects a check when its row is pressed", () => {
+  const items = [
+    item("fixed", "ok", [added("2026-12-04T09:00:00Z"), sent(1, "ng", "2026-12-04T10:10:00Z"), sent(2, "ok", "2026-12-04T10:50:00Z")]),
+    item("retried", "ok", [added("2026-12-04T09:00:00Z"), sent(3, "ng", "2026-12-04T10:05:00Z"), sent(4, "ng", "2026-12-04T10:10:00Z"), sent(5, "ok", "2026-12-04T10:40:00Z")]),
+    item("reopened", "ng", [added("2026-12-04T09:00:00Z"), sent(6, "ok", "2026-12-04T09:30:00Z"), { ...pin, kind: "reopened", seq: 7, item: 1,
+      at: "2026-12-04T10:05:00Z", run: null, because: null, uncounted: null, detail: pin }, sent(8, "ng", "2026-12-04T10:20:00Z")]),
+    item("added", "ok", [{ ...added("2026-12-04T10:10:00Z"), seq: 9 }, { ...sent(10, "ok", "2026-12-04T10:30:00Z") }]),
+    kept,
+  ];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const checks = turnChecks(list, { from, to, inclusive: true })!;
+  const selected: string[] = [];
+  const { container } = render(ui(<TurnCheckList checks={checks} cap={6} onSelectItem={id => selected.push(id)} />));
+  const text = container.textContent!;
+  expect(text).toContain("turns.checklist.turnView.targetSection 3");
+  expect(text).toContain("turns.checklist.turnView.addedSection 1");
+  const rows = [...container.querySelectorAll<HTMLButtonElement>("[data-turn-check-row]")];
+  expect(rows.map(row => row.dataset.turnCheckRow)).toEqual(["reopened", "fixed", "retried", "added"]);
+  expect(container.querySelector('[data-turn-check-row="retried"] [data-turn-check-tag="ok"]')?.textContent).toBe("turns.checklist.turnView.tagNgTimesOk 2");
+  expect(container.querySelector('[data-turn-check-row="fixed"] [data-turn-check-tag="ok"]')?.textContent).toBe("turns.checklist.turnView.tagNgOk");
+  expect(container.querySelector('[data-turn-check-row="reopened"] [data-turn-check-tag="recheck"]')?.textContent).toBe("turns.checklist.turnView.tagRecheck");
+  container.querySelector<HTMLButtonElement>('[data-turn-check-row="retried"]')!.click();
+  expect(selected).toEqual(["retried"]);
+});
+
+test("a question's checks stay folded until pressed, and a turn with no active checks draws a static empty footer", async () => {
+  const items = [passed, kept, waiting, sentBack];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const checks = turnChecks(list, { from, to, inclusive: true });
+  const { container, unmount } = render(ui(<QuestionTurnChecks checks={checks} turnNumber={1} onSelectItem={() => {}} />));
+  const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(container.querySelector("[data-turn-check-row]")).toBeNull();
+  toggle.click();
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+  expect([...container.querySelectorAll<HTMLElement>("[data-turn-check-row]")].map(row => row.dataset.turnCheckRow))
+    .toEqual(["sentBack", "waiting", "passed"]);
+  unmount();
+
+  const onlyKept = { summary: summary([kept]), senders: {}, groups: [group("Screen", [kept])] };
+  const emptyChecks = turnChecks(onlyKept, { from, to, inclusive: true });
+  expect(emptyChecks.total).toBe(0);
+  const empty = render(ui(<PastTurnCheckFooter checks={emptyChecks} turnNumber={1} onSelectItem={() => {}} />));
+  expect(empty.container.querySelector("[data-turn-check-footer]")).not.toBeNull();
+  expect(empty.container.querySelector('[data-turn-check-static="past"]')).not.toBeNull();
+  expect(empty.container.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
+  expect(empty.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+});
+
+test("a past turn's checks footer expands beside the record and selects a check from its list", async () => {
+  const items = [passed, kept];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const checks = turnChecks(list, { from, to, inclusive: true })!;
+  const selected: string[] = [];
+  const { container } = render(ui(<PastTurnCheckFooter checks={checks} turnNumber={2} onSelectItem={id => selected.push(id)} />));
+  const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(container.textContent).toContain("turns.checklist.turnView.turnLabel");
+  toggle.click();
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+  const row = container.querySelector<HTMLButtonElement>('[data-turn-check-row="passed"]')!;
+  row.click();
+  expect(selected).toEqual(["passed"]);
+});
+
+const said = (row: Element) => row.parentElement!.querySelector("[data-check-said]")?.textContent ?? "";
+const shown = (row: Element) => row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")?.textContent ?? "";
+const trail = (row: Element) => row.querySelector("[data-check-trail]");
+const tryMarks = (row: Element) => [...row.parentElement!.querySelectorAll("[data-check-tries] button")] as HTMLButtonElement[];
 
 test("a check opens to the last thing said of it once, numbered among its results, each earlier one a press away", async () => {
   const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };

@@ -2,7 +2,10 @@ import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
-import { bundleCommands } from './automations/bundle-commands.js';
+import { withCoordinatorTaskBudget } from './automations/automation-task-records.js';
+import { bundleCommands, operateProblem } from './automations/bundle-commands.js';
+import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
+import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
@@ -27,6 +30,7 @@ import { removeTaskAttachment, moveTaskAttachments } from './control/task-files.
 import type { CommandInput, CommandName } from '@alpacawork/contract/commands';
 import { setMessageTasks } from './coordinator/message-tasks.js';
 import { readCoordinatorMemo, setCoordinatorMemo } from './coordinator/memo.js';
+import { readCoordinatorContextForCaller } from './coordinator/continuation.js';
 import { replySource, replyPage } from './coordinator/reply.js';
 import { mayReadReply } from './coordinator/messages.js';
 import { initializeInstallation } from './installation/setup.js';
@@ -43,7 +47,7 @@ import { requestStop } from './runs/entry.js';
 import { readRunFiles } from './runs/view.js';
 import { readRunStepIndex } from './runs/run-steps.js';
 import { readConditionsView } from './runs/conditions.js';
-import { RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
+import { isCoordinatorRun, RUN_STEPS_PAGE_LIMIT } from '@alpacawork/contract/run';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { emptyInput, chooseFolderInput, foldersInput, makeFolderInput } from '@alpacawork/contract/inputs';
 import { deleteField, listFields, readSchema, setField } from './control/field-commands.js';
@@ -51,19 +55,19 @@ import { readValuesAt, readValuesChange } from './control/task-values-store.js';
 import { now } from '@alpacawork/raw';
 import { ReturnRouter } from './control/return-router.js';
 import { readTaskReturns } from './control/return-views.js';
-import { ControlTaskStore, TaskRepository, TaskTree } from './control/task-store.js';
-import { withControlWrite } from './control/task-transition.js';
+import { assertActive, ControlTaskStore, TaskRepository, TaskTree } from './control/task-store.js';
+import { tasksIn, withControlWrite } from './control/task-transition.js';
 import { ControlTaskCommands } from './control/task-commands.js';
 import { reportedTask, TaskReportService } from './control/report.js';
 import { decideTask } from './control/task-decide.js';
 import { TaskRequestService } from './control/task-request.js';
-import { comment } from './control/task-questions.js';
+import { answer, comment } from './control/task-questions.js';
 import { replyQuestion } from './control/question-rules.js';
 import { readTaskListView, readTaskView } from './control/task-views.js';
 import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
 import { resolveCaller, type CallerClaim } from './control/credentials.js';
-import { authorize, commandAction, decide, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
+import { authorize, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
@@ -152,9 +156,10 @@ export function entryActFor(handler: object): Action | null | undefined {
  */
 export const SCREEN: Action = { name: 'screen' };
 /** What a write is to authorize: its act, the Task it acts on (Target.task) and optional words to record. */
-type WriteAct = { action: Action; task: string | null; quote?: string };
+export type WriteAct = { action: Action; task: string | null; quote?: string };
 /** Where a write's act is read: the write's connection, its caller, and the working directory a person's CLI sent. */
-type WriteReading = { root: string; db: DatabaseSync; caller: Caller; cwd: string | null };
+export type WriteReading = { root: string; db: DatabaseSync; caller: Caller; cwd: string | null };
+const SDK_WRITE_ACT: WriteAct = { action: { name: 'sdk.write' }, task: null };
 
 export function requireRoot(context: Context, intent: 'inspect' | 'existing' = 'inspect'): string {
   if (context.cli) {
@@ -220,9 +225,7 @@ function endpoint<Schema extends Input, Result extends object>(name: string, par
   const entry = defineEntry({ name, parameters, project: ({ values }) => values });
   return defineEntryEndpoint(entry, {
     handler: async (input: Record<string, unknown>, context: Context) => {
-      const result = await run(requireRoot(context), parseInput(schema, input), context);
-      if (method === 'POST') context.changed?.();
-      return result;
+      return run(requireRoot(context), parseInput(schema, input), context);
     },
     channels: [bindHttpEntry({ method })],
   });
@@ -258,6 +261,18 @@ function runTask(root: string, db: DatabaseSync, runId: string): string {
     return task;
   } finally { store.close(); }
 }
+/**
+ * Target Task for `run/stop`: the Task ID for a Task Run, `null` for an automation Run (so only humans/coordinators
+ * satisfy `run.stop`'s `user` grant and Task Runs are refused), and `not_found` for missing or coordinator Runs.
+ */
+function stoppableRunTask(root: string, db: DatabaseSync, runId: string): string | null {
+  const store = new RunStore(root, { busyTimeoutMs: 0 }, true, db);
+  try {
+    const run = store.runtimeGet(runId);
+    if (!run || isCoordinatorRun(run)) throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', { run: runId }, { reason: { kind: 'run_does_not_exist' } });
+    return run.task;
+  } finally { store.close(); }
+}
 function answerTask(db: DatabaseSync, question: string, supplied?: string): string {
   const row = db.prepare("SELECT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id=? AND l.kind='asked'").get(question);
   if (!row || supplied !== undefined && row.external_id !== supplied)
@@ -282,6 +297,7 @@ function isWorker(root: string, db: DatabaseSync, task: string, placementId: str
 function creationParent(root: string, db: DatabaseSync, parent: string | undefined, caller: Caller,
   cwd: string | null): string | null {
   if (parent !== undefined) return parent === 'none' ? null : parent;
+  if (caller.kind === 'automation_coordinator_run') return caller.projectId;
   if (caller.kind === 'run')
     throw new Problem(PROBLEM_CODE.invalidInput, 'A Run creates below its own Task and names it with --parent', undefined,
       { reason: { kind: 'run_creates_below_own_task_and_names_it_with_parent' }, issues: [{ path: 'parent', code: 'required', message: '--parent is required' }] });
@@ -301,6 +317,7 @@ function responsibleRevision(value: number | undefined): number {
 function schemaTask(root: string, task: string | undefined, context: Context): string | null {
   const caller = requireCaller(context);
   const named = task ?? (caller.kind === 'run' ? caller.taskId
+    : isAutomationAiCaller(caller) ? caller.projectId
     : readControl(root, db => projectAtCwd(root, db, context.cwd ?? null, 'task')));
   if (named !== null) authorizeRead(root, context, { name: 'task.read' }, named);
   return named;
@@ -354,6 +371,8 @@ export const foldersNode = defineEntryNode({ name: 'folders',
 export type JsonCommandName = Exclude<CommandName, `task/file/${string}` | 'task/attachment/put'>;
 export type ServerCommand<Input, C extends Context = Context> = {
   run: (root: string, input: Input, context: C) => unknown;
+  /** Authorized before `act` resolves database facts, so unauthorized callers are refused before target lookups. */
+  preAct?: WriteAct;
   act?: (input: Input, reading: WriteReading) => WriteAct;
   limit?: number;
   journaled?: true;
@@ -385,6 +404,7 @@ function authorizeAnalysisSubject(root: string, context: Context, subject: Analy
 
 function checkProject(root: string, db: DatabaseSync, project: string | undefined, caller: Caller, cwd: string | null): string {
   const selected = project ?? (caller.kind === 'run' ? new TaskRepository(root, db).projectFor(caller.taskId)
+    : isAutomationAiCaller(caller) ? caller.projectId
     : projectAtCwd(root, db, cwd, 'task'));
   if (!selected) throw new Problem(PROBLEM_CODE.invalidInput, 'Select a project with --project');
   return selected;
@@ -489,6 +509,167 @@ export const checklistCommands = {
 
 export const taskCommands = {
   ...bundleCommands,
+  'sdk/task/create': {
+    act: () => SDK_WRITE_ACT,
+    run: (root, input, context) => {
+      const actor = requireActor(context);
+      return withControlWrite(root, tx => {
+        const created = ControlTaskCommands.createTaskInTx(tx, actor, {
+          project: input.projectId,
+          title: input.title,
+          awaitReview: input.awaitReview ?? false,
+        });
+        return { taskId: created.id, preview: false };
+      });
+    },
+  },
+  'sdk/task/request': {
+    act: () => SDK_WRITE_ACT,
+    run: (root, input, context) => {
+      const actor = requireActor(context);
+      try {
+        return withControlWrite(root, tx => {
+          const task = tasksIn(tx).get(input.taskId);
+          if (task.meta.kind === 'project') {
+            throw new Problem(PROBLEM_CODE.invalidInput, 'Cannot request work on a project');
+          }
+          assertActive(task);
+          const hasOwner = tx.runs.responsiblePlacement(task.id) !== null;
+          const ai = resolveExternalTaskAi(root, 'tasks.request', input.ai, hasOwner);
+          const result = requestSdkTask(tx, actor, {
+            operation: 'tasks.request',
+            taskId: task.id,
+            instruction: input.instruction,
+            data: input.data,
+            ai,
+            at: new Date(),
+          });
+          return { taskId: result.task.id, runId: result.runId, preview: false };
+        });
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+    limit: LARGE_REQUEST_LIMIT,
+  },
+  'sdk/task/create-and-request': {
+    act: () => SDK_WRITE_ACT,
+    run: (root, input, context) => {
+      const actor = requireActor(context);
+      try {
+        return withControlWrite(root, tx => {
+          const created = ControlTaskCommands.createTaskInTx(tx, actor, {
+            project: input.projectId,
+            title: input.title,
+            awaitReview: input.awaitReview ?? false,
+          });
+          const ai = resolveExternalTaskAi(root, 'tasks.createAndRequest', input.ai, false);
+          const result = requestSdkTask(tx, actor, {
+            operation: 'tasks.createAndRequest',
+            taskId: created.id,
+            instruction: input.instruction,
+            data: input.data,
+            ai,
+            at: new Date(),
+          });
+          return { taskId: result.task.id, runId: result.runId, preview: false };
+        });
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+    limit: LARGE_REQUEST_LIMIT,
+  },
+  'sdk/task/stop': {
+    act: () => SDK_WRITE_ACT,
+    run: (root, input, context) => {
+      const actor = requireActor(context), id = operationId(context);
+      return withControlWrite(root, tx => {
+        const stopped = stopSdkTask(tx, actor, { taskId: input.taskId, opId: id });
+        return { taskId: stopped.id, preview: false };
+      });
+    },
+  },
+  'sdk/task/comment': {
+    act: input => ({ action: { name: 'task.comment', urgent: false }, task: input.taskId }),
+    run: (root, input, context) => {
+      const caller = requireCaller(context), actor = requireActor(context), id = operationId(context);
+      return withControlWrite(root, tx => {
+        const task = tasksIn(tx).get(input.taskId);
+        if (task.meta.kind === 'project') {
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Cannot comment on a project');
+        }
+        comment(tx, {
+          actor,
+          runId: caller.kind === 'run' ? caller.runId : null,
+          taskId: task.id,
+          opId: id,
+          expectedTaskHash: task.hash,
+          title: input.title,
+          description: input.description,
+        });
+        const updated = tasksIn(tx).get(task.id);
+        const entry = updated.meta.log.find(item => item.id === id);
+        return { taskId: updated.id, at: new Date(entry ? entry.at : now()).toISOString(), preview: false };
+      });
+    },
+  },
+  'sdk/task/answer': {
+    preAct: SDK_WRITE_ACT,
+    act: (input, { root, db }) => {
+      const task = answerTask(db, input.questionId);
+      const question = replyQuestion(task, new TaskRepository(root, db).get(task).meta.log, input.questionId);
+      return taskAct('task.answer', { task }, { askedTo: question.asked.askedTo, closed: question.closing !== null });
+    },
+    run: (root, input, context) => {
+      const actor = requireActor(context), id = operationId(context);
+      return withControlWrite(root, (tx, db) => {
+        const taskId = answerTask(db, input.questionId);
+        answer(tx, {
+          actor,
+          taskId,
+          questionId: input.questionId,
+          body: input.answer,
+          opId: id,
+          decision: {},
+          actorRun: null,
+        }, input.answer);
+        return { taskId };
+      });
+    },
+    limit: LARGE_REQUEST_LIMIT,
+  },
+  'sdk/task/get': {
+    run: (root, input, context) => {
+      const caller = requireCaller(context);
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      try {
+        return readControl(root, db => ({ task: readExternalSdkTask(root, db, caller, readScope, input.taskId) }));
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
+  'sdk/task/list': {
+    run: (root, input, context) => {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      try {
+        return readControl(root, db => listExternalSdkTasks(root, db, readScope, input));
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
+  'sdk/run/get': {
+    run: (root, input, context) => {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      try {
+        return readControl(root, db => ({ run: readExternalSdkRun(root, db, readScope, input.runId) }));
+      } catch (error) {
+        operateProblem(error);
+      }
+    },
+  },
   'task/get': {
     run: async (root, input, context) => {
       const { readScope } = authorizeRead(root, context, { name: 'task.read' }, input.task);
@@ -522,10 +703,20 @@ export const taskCommands = {
     action: commandAction('task.new', input),
     task: creationParent(root, db, input.parent, caller, cwd), quote: input.quote }),
     run: async (root, input, context) => {
+      const caller = requireCaller(context);
       const parentId = readControl(root, db =>
-        creationParent(root, db, input.parent, requireCaller(context), context.cwd ?? null));
+        creationParent(root, db, input.parent, caller, context.cwd ?? null));
       const drafts = input.plan ?? [{ title: input.title!, values: input.values, analysisSubject: input.analysisSubject }];
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
+      if (caller.kind === 'automation_coordinator_run') {
+        const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
+          new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
+            kind: input.kind, color: input.color, parentId,
+            userRequested: caller.awaitReview, tasks: drafts,
+            expectedParentHash: input.expectedParentHash,
+          }, origin).tasks);
+        return input.plan !== undefined ? { tasks } : { task: tasks[0]! };
+      }
       const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, parentId,
         userRequested: input.fromUser ?? null, tasks: drafts,
         expectedParentHash: input.expectedParentHash });
@@ -594,11 +785,11 @@ export const taskCommands = {
     },
   },
   'dependency/set': {
-    act: input => taskAct('task.request', input),
+    act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
     run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies(input),
   },
   'dependency/clear': {
-    act: input => taskAct('task.request', input),
+    act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
     run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies({ ...input, after: [] }),
   },
   'task/move': {
@@ -691,7 +882,7 @@ export const taskCommands = {
     readThread: () => true,
   },
   'run/stop': {
-    act: (input, { root, db }) => ({ action: commandAction('run.stop', input), task: runTask(root, db, input.run), quote: input.quote }),
+    act: (input, { root, db }) => ({ action: commandAction('run.stop', input), task: stoppableRunTask(root, db, input.run), quote: input.quote }),
     run: async (root, input, context) => {
       const actor = requireActor(context);
       const { result } = requestStop(root, input, context.opId);
@@ -759,6 +950,9 @@ export const taskCommands = {
   },
   'coordinator/memo/get': {
     run: (root, _input, context) => readControl(root, db => readCoordinatorMemo(db, requireCaller(context))),
+  },
+  'coordinator/context/get': {
+    run: (root, _input, context) => readControl(root, db => readCoordinatorContextForCaller(db, requireCaller(context))),
   },
   'coordinator/memo/set': {
     act: () => ({ action: { name: 'coordinator.memo' }, task: null }),

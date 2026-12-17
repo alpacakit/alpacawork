@@ -10,8 +10,8 @@
   "beta": "Beta",
   "coordinatorCard": {
     "ai": {
-      "label": "IA con la que hablas en el cuadro de texto: {{ai}}.",
-      "none": "No hay una IA con la que hablar en el cuadro de texto, así que no se puede enviar.",
+      "label": "IA coordinadora: {{ai}}.",
+      "none": "No hay ninguna IA coordinadora configurada, por lo que no se puede enviar.",
       "settings": "Abrir la configuración de IA",
       "setUp": "Configurar IA"
     },
@@ -24,8 +24,7 @@
     "automationResult": {
       "created": "Se creó <open>{{id}}</open>",
       "edited": "Se actualizó <open>{{id}}</open>",
-      "notBadge": " (distinta de {{id}}, que estaba seleccionada)",
-      "notNew": " (se actualizó una existente en lugar de crear una nueva)"
+      "notBadge": " (distinta de {{id}}, que estaba seleccionada)"
     },
     "clear": "Borrar conversación",
     "clearAbout": "Borra los mensajes y la nota. No se puede deshacer",
@@ -44,7 +43,7 @@
       "waiting": "Aparecerá tras la próxima respuesta"
     },
     "conversationChanged": "La conversación cambió",
-    "coordinatorAiChanged": "No se envió: cambió la IA con la que hablas en el cuadro de texto. Revisa las skills y vuelve a enviar.",
+    "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
     "done": "Completar",
@@ -113,7 +112,7 @@
     "newAnswer": "Nueva respuesta",
     "notCarriedOut": "No se llevó a cabo",
     "notReached": "la comprobación no pudo conectar con el servidor",
-    "open": "Hablar con el coordinador",
+    "open": "Abrir coordinador",
     "openExchange": "Expandir el intercambio ({{time}})",
     "popOut": "Abrir en una ventana aparte",
     "popOutFailed": "No se pudo abrir una ventana aparte",
@@ -204,7 +203,7 @@
     "takeBack": "Volver a editar",
     "takeBackHint": "Vacía el cuadro de texto para devolverlo",
     "takeBackParked": "Volver a editar · {{task}}",
-    "thinking": "Trabajando en ello…",
+    "thinking": "Procesando…",
     "title": "Coordinador",
     "toLatest": "Ir a lo más reciente",
     "unconfirmed": "No se pudo confirmar si llegó.",
@@ -326,16 +325,14 @@
     "copyProject": "Copiar {{id}}",
     "enterHint": "Enter para enviar · Shift+Enter para una línea nueva (⌘/Ctrl+Enter también envía)",
     "expand": "Agrandar el cuadro de texto",
-    "newAutomation": "Nueva automatización",
     "noMatches": "Ningún elemento coincide",
     "openProject": "Ver en la lista",
     "openTask": "Abrir",
     "placeholder": "Gestiona tareas y pide trabajo, todo desde aquí",
-    "placeholderAutomation": "Instrucciones o preguntas sobre {{id}} (p. ej., que sea a las 8:30)",
-    "placeholderAutomations": "Crea o edita automatizaciones con palabras (p. ej., cada mañana a las 9, informa sobre las tareas por revisar)",
+    "placeholderAutomation": "Instrucciones o preguntas para {{id}} (p. ej.: cambia el horario a las 8:30)",
+    "placeholderAutomations": "Describe una automatización para crear o editar (p. ej.: crea una automatización para informar tareas pendientes de revisión cada mañana a las 9)",
     "placeholderContinue": "Envía más para continuar desde donde quedó",
     "placeholderFolded": "Pide aquí lo que necesites",
-    "placeholderNewAutomation": "Indica qué ejecutar y cuándo (p. ej., cada mañana a las 9, informa sobre las tareas por revisar)",
     "placeholderProject": "Instrucciones o preguntas sobre este proyecto",
     "placeholderTask": "Instrucciones o preguntas sobre {{id}}",
     "placeholderTasks": "Instrucciones o preguntas sobre {{id}} y otras",
@@ -421,9 +418,9 @@
       "children": "La ejecución alcanzó su límite de solicitudes. Revisa el trabajo y envía una instrucción aparte si hace falta",
       "depth": "Se alcanzó el límite de profundidad de las solicitudes. Revisa el resultado y envía una nueva instrucción si hace falta",
       "failed": "La ejecución del agente se detuvo con un error o terminó sin informe. Elige si seguir o detener",
-      "limit_one": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
+      "limit_one": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "limit_many": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
-      "limit_other": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
+      "limit_other": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "noProfile": "No hay un perfil de inicio para este agente. Revisa la configuración y envía una instrucción",
       "notResumable": "La conversación anterior del agente no se puede continuar. Envía una instrucción para iniciar una conversación nueva",
       "refused": "Se rechazó la solicitud de continuación. Comprueba el motivo y envía una nueva instrucción",
@@ -498,13 +495,13 @@
   "inbox": {
     "railLabel": "Proyectos y configuración",
     "railPin": {
-      "pin": "Mantener junto a la lista",
+      "pin": "Fijar barra lateral",
       "unpin": "Desfijar"
     },
     "allProjects": "Todos los proyectos",
     "notifySection": "Notificaciones",
     "notifySettings": "Configuración de notificaciones…",
-    "howItWorks": "Cómo funciona",
+    "howItWorks": "Roles",
     "projectSettings": "Configuración del proyecto…",
     "allSettings": "Toda la configuración…",
     "view": {
@@ -513,7 +510,6 @@
       "automations": "Automatizaciones"
     },
     "backToInbox": "Volver a pendientes",
-    "showList": "Mostrar la lista de tareas ({{counts}})",
     "otherHeading": "Otras tareas",
     "searchOpen": "Buscar",
     "searchClose": "Cerrar búsqueda",
@@ -536,21 +532,21 @@
       "context": "Contexto"
     },
     "rightPin": {
-      "pin": "Mantener abierto",
+      "pin": "Fijar panel",
       "unpin": "Desfijar"
     },
-    "emptyHint": "Abre una tarea desde la lista de la izquierda. Puedes escribir al coordinador desde el cuadro inferior izquierdo.",
+    "emptyHint": "Selecciona una tarea de la lista para abrirla. Usa el campo inferior para escribir al coordinador en cualquier momento.",
     "chatHeightEdge": "Cambiar la altura de la conversación",
     "columnEdge": {
       "left": "Cambiar el ancho de la lista",
-      "right": "Cambiar el ancho de los detalles"
+      "right": "Cambiar el ancho del resumen"
     },
     "widgets": {
       "card": {
         "checklist": "Comprobaciones",
         "artifacts": "Entregables",
         "automations": "Automatizaciones",
-        "stats": "Cifras",
+        "stats": "Estadísticas",
         "context": "Contexto"
       },
       "more": "{{n}} más",
@@ -565,7 +561,7 @@
         "done": "Previa"
       }
     },
-    "side": "Detalles de la tarea",
+    "side": "Resumen",
     "history": "Historial",
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",

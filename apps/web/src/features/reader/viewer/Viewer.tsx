@@ -199,23 +199,45 @@ function useCodeFile(target: FileViewerTarget, enabled: boolean): Read {
 }
 
 /**
+ * Full-screen phone sheet shared by the file/diff viewer and deliverable stage.
+ * A finger pulling down from its top carries it down as a sheet (`useSlideAway`),
+ * and closing by any means (Back, ×, Esc, swipe, browser Back) runs `closeView`.
+ */
+export function PhoneViewerSheet({
+  children,
+  escapeLayer = ESCAPE_LAYER.dialog,
+  className,
+  ...contentProps
+}: Omit<React.ComponentProps<typeof DialogContent>, "aria-describedby"> & {
+  escapeLayer?: number;
+}) {
+  useEscapeLayer(true, escapeLayer, () => closeView());
+  const inside = useSlideAway();
+  return <DialogPrimitive.Root open onOpenChange={next => { if (!next) closeView(); }}>
+    <DialogContent aria-describedby={undefined}
+      // It covers the whole screen at once: rising over a dimmed page would show the page's words through it for a moment.
+      // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
+      // edge's room is kept unseen at rest, so what it shows does not move as it is taken. What it uncovers is not
+      // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
+      className={cn(
+        "flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent",
+        className,
+      )}
+      {...contentProps}>
+      <div ref={inside} className="contents" />
+      {children}
+    </DialogContent>
+  </DialogPrimitive.Root>;
+}
+
+/**
  * A phone's viewer: the whole screen over the page. A finger takes it down as it takes a phone's sheet down
  * (useSlideAway), and closed by any way, it goes down as a sheet goes.
  */
 function ViewerDialog({ target, reading, address }: { target: FileViewerTarget; reading: Reading; address: string }) {
-  useEscapeLayer(true, ESCAPE_LAYER.image, () => closeView());
-  const inside = useSlideAway();
-  return <DialogPrimitive.Root open onOpenChange={next => { if (!next) closeView(); }}>
-    <DialogContent aria-describedby={undefined} data-viewer={target.reads} data-diff-viewer={target.reads === "diff" ? "" : undefined}
-      // It covers the whole screen at once: rising over a dimmed page would show the page's words through it for a moment.
-        // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
-        // edge's room is kept unseen at rest, so what it shows does not move as it is taken. What it uncovers is not
-        // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
-        className="flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent">
-      <div ref={inside} className="contents" />
-      <FileViewer target={target} reading={reading} desktop={false} address={address} />
-    </DialogContent>
-  </DialogPrimitive.Root>;
+  return <PhoneViewerSheet escapeLayer={ESCAPE_LAYER.image} data-viewer={target.reads} data-diff-viewer={target.reads === "diff" ? "" : undefined}>
+    <FileViewer target={target} reading={reading} desktop={false} address={address} />
+  </PhoneViewerSheet>;
 }
 
 /**
@@ -236,7 +258,7 @@ function useSlideAway() {
     const whole = () => { surface.style.height = ""; };
     const hand = sheetHand(motion, { pull: true, stand: () => innerHeight, rests: () => null, rested: whole,
       land: (landing, speed) => { if (landing.to === "away") { sent.current = speed; closeView(); } else motion.settle(innerHeight, whole, () => innerHeight, speed); } });
-    const stop = listenSheetPress(surface, (event, target) => pullsFrom(event, target, surface) ? hand : null);
+    const stop = listenSheetPress(surface, (event, target) => !target.closest("[data-image-slider-modal]") && pullsFrom(event, target, surface) ? hand : null);
     return () => {
       // It goes down from where it is drawn now (a finger's hand still holding it there), before it is put back.
       if (!useViewStore.getState().view && matchMedia(NARROW_QUERY).matches) leaveSheet(surface, sent.current);
@@ -341,6 +363,105 @@ function IconChoice({ label, options, chosen, onChoose, name }: { label: string;
       className="relative flex h-full w-7 cursor-pointer items-center justify-center rounded-[3px] text-muted after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:text-ink aria-pressed:bg-hover aria-pressed:text-ink narrow:w-10">
       <Icon name={icon} className="size-4" /></button>)}
   </div>;
+}
+
+/**
+ * Shared rendered/source view toggle used by CenterFileViewer and DeliverableStage so both surfaces
+ * keep one label group, icon pair, and pressed state contract.
+ */
+export function SourceViewToggle({
+  showSource,
+  onChange,
+  variant = "inbox",
+  dataTestAttr,
+}: {
+  showSource: boolean;
+  onChange: (source: boolean) => void;
+  variant?: "inbox" | "stage";
+  dataTestAttr?: string;
+}) {
+  const { t } = useTranslation("reader");
+  const isStage = variant === "stage";
+  return (
+    <div
+      role="group"
+      aria-label={t("viewer.sourceGroup")}
+      {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
+      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+    >
+      {([
+        { source: false, icon: "preview", label: t("viewer.rendered") },
+        { source: true, icon: "code", label: t("viewer.source") },
+      ] as const).map(({ source, icon, label }) => (
+        <button
+          key={icon}
+          type="button"
+          data-inbox-icon-button={!isStage ? "" : undefined}
+          data-stage-toggle={isStage ? "" : undefined}
+          aria-label={label}
+          aria-pressed={showSource === source}
+          title={label}
+          onClick={() => onChange(source)}
+          className={
+            isStage
+              ? "inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
+              : "flex cursor-pointer items-center justify-center"
+          }
+        >
+          <Icon name={icon} className={isStage ? "size-4" : "size-(--inbox-list-icon)"} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Shared side-by-side / single-column diff layout toggle matching SourceViewToggle's surface grammar.
+ */
+export function DiffLayoutToggle({
+  split,
+  onChange,
+  variant = "inbox",
+  dataTestAttr,
+}: {
+  split: boolean;
+  onChange: (split: boolean) => void;
+  variant?: "inbox" | "stage";
+  dataTestAttr?: string;
+}) {
+  const { t } = useTranslation("reader");
+  const isStage = variant === "stage";
+  return (
+    <div
+      role="group"
+      aria-label={t("viewer.splitGroup")}
+      {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
+      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+    >
+      {([
+        { split: true, icon: "columns", label: t("viewer.split") },
+        { split: false, icon: "rows", label: t("viewer.unified") },
+      ] as const).map(({ split: option, icon, label }) => (
+        <button
+          key={icon}
+          type="button"
+          data-inbox-icon-button={!isStage ? "" : undefined}
+          data-stage-toggle={isStage ? "" : undefined}
+          aria-label={label}
+          aria-pressed={split === option}
+          title={label}
+          onClick={() => onChange(option)}
+          className={
+            isStage
+              ? "inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
+              : "flex cursor-pointer items-center justify-center"
+          }
+        >
+          <Icon name={icon} className={isStage ? "size-4" : "size-(--inbox-list-icon)"} />
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** A file's name as a title: its name, folded where it is longer than the line. */

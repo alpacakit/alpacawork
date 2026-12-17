@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { TaskLabel } from "@/components/ui/state-label";
 import { Tag } from "@/components/ui/tag";
 import { TaskId } from "@/components/ui/task-id";
 import { ApiError } from "@/data/client";
@@ -19,12 +20,12 @@ import { COLUMN } from "@/features/reader/reading-column";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import { AutomationMark } from "./AutomationMark";
-import { useMadeTaskState, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
+import { useMadeTaskLook, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
 import { openAutomationInFace } from "./open";
 import { presentRunDetail, type RunPresentation } from "./run-presentation";
 import { askText, fieldWords } from "./RunParts";
 import type { Automation, Facts, Operation, Run, RunDetail, Version } from "./shape";
-import { operationText, outcomeWord, reasonText, runLine, statsDurationText, taskStateText, usd } from "./words";
+import { operationText, outcomeWord, reasonText, runLine, statsDurationText, usd } from "./words";
 
 const noop = () => {};
 
@@ -47,7 +48,7 @@ function durationMsOf(run: Pick<Run, "at" | "lastAt" | "startedAt" | "endedAt" |
 
 /**
  * Center-tab run stage: one automation run in the context of the task it ran on, in three steps (what arrived,
- * the trigger decision, what ran) with the automation's own window one step away.
+ * the condition decision, what ran) with the automation's own window one step away.
  */
 export function AutomationRunStage({ taskId, automationId, runNumber }: {
   taskId: string;
@@ -142,7 +143,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
     body = <>
       <RunEventStep run={full} />
       <FlowArrow />
-      <RunTriggerStep run={full} triggerAsks={presentation.triggerAsks} />
+      <RunConditionStep run={full} conditionAsks={presentation.conditionAsks} />
       <FlowArrow />
       <RunActionStep
         run={full}
@@ -251,7 +252,7 @@ function RunOverview({ taskId, automation, version, showNoRun }: {
   showNoRun: boolean;
 }) {
   const { t } = useTranslation("automations");
-  const summary = version.docs.run.summary || version.docs.trigger?.summary || automation.name;
+  const summary = version.docs.run.summary || version.docs.condition?.summary || automation.name;
   return (
     <section data-run-overview className="min-w-0 rounded-md border border-line bg-well/40 px-(--inbox-sp-3) py-(--inbox-sp-3)">
       <h3 className="m-0 mb-(--inbox-sp-1) text-xs font-semibold text-muted">{t("runTab.summary")}</h3>
@@ -348,23 +349,23 @@ function RunEventStep({ run }: { run: RunDetail }) {
   );
 }
 
-function RunTriggerStep({ run, triggerAsks }: { run: RunDetail; triggerAsks: readonly Operation[] }) {
+function RunConditionStep({ run, conditionAsks }: { run: RunDetail; conditionAsks: readonly Operation[] }) {
   const { t } = useTranslation("automations");
-  const rejected = !!run.trigger && !run.trigger.run;
+  const rejected = !!run.condition && !run.condition.run;
   return (
-    <StepCard step="trigger" title={t("runTab.stepTrigger")}>
-      <p data-run-trigger-result={run.trigger ? (run.trigger.run ? "pass" : "reject") : "none"}
+    <StepCard step="condition" title={t("runTab.stepCondition")}>
+      <p data-run-condition-result={run.condition ? (run.condition.run ? "pass" : "reject") : "none"}
         className="m-0 flex items-start gap-1.5 text-sm">
         <Icon name={rejected ? "close" : "check"} aria-hidden="true" className={cn("mt-0.5 size-3.5 flex-none", rejected ? "text-(--sent-back)" : "text-done")} />
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          {run.trigger
-            ? t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })
+          {run.condition
+            ? t(run.condition.run ? "try.pass" : "runs.rejected", { reason: run.condition.reason })
             : t("try.noCondition")}
         </span>
       </p>
-      {triggerAsks.length > 0 && (
+      {conditionAsks.length > 0 && (
         <div className="mt-(--inbox-sp-2) flex flex-col gap-(--inbox-sp-2)">
-          {triggerAsks.map((operation, index) => <AskCard key={index} operation={operation} />)}
+          {conditionAsks.map((operation, index) => <AskCard key={index} operation={operation} />)}
         </div>
       )}
     </StepCard>
@@ -461,8 +462,7 @@ function RunActionStep({ run, presentation, facts, reportOpen, setReportOpen, ou
 }
 
 function RunCreatedTask({ task }: { task: Run["tasks"][number] }) {
-  const { t } = useTranslation("automations");
-  const state = useMadeTaskState(task);
+  const look = useMadeTaskLook(task);
   return (
     <li>
       <button
@@ -473,7 +473,7 @@ function RunCreatedTask({ task }: { task: Run["tasks"][number] }) {
       >
         <TaskId id={task.id} className="flex-none text-xs font-medium text-muted tabular-nums" />
         <span dir="auto" className="min-w-0 flex-1 truncate text-ink">{task.title}</span>
-        {state && <span data-run-task-state className="flex-none text-xs whitespace-nowrap text-muted">{taskStateText(t, state)}</span>}
+        {look && <TaskLabel task={look} data-run-task-state />}
         <Icon name="right" aria-hidden="true" className="size-3.5 flex-none text-muted" />
       </button>
     </li>

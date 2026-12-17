@@ -2,6 +2,9 @@ import { create } from "zustand";
 import { automationRunAddress, checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
+import { foldConversation } from "@/features/coordinator/coordinator";
+import { scrollMotion } from "@/lib/motion";
+import { closeReaderStep } from "@/state/history-step";
 import { NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
 
 const isNarrowViewport = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
@@ -114,6 +117,9 @@ type InboxState = {
   /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
   sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
   setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
+  /** The latest overview turn jump into History's center column, as a fresh nonce for the same turn to light again. */
+  turnJump: { taskId: string; turnKey: string; nonce: number } | null;
+  jumpToTurn: (taskId: string, turnKey: string) => void;
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
@@ -155,6 +161,11 @@ export const useInboxStore = create<InboxState>((set) => ({
     set((state) => ({
       sourceCheckByTask: { ...state.sourceCheckByTask, [taskId]: source },
     })),
+  turnJump: null,
+  jumpToTurn: (taskId, turnKey) =>
+    set((state) => ({
+      turnJump: { taskId, turnKey, nonce: (state.turnJump?.nonce ?? 0) + 1 },
+    })),
 }));
 
 export function useTaskTabs(taskId: string | undefined): InboxTab[] {
@@ -178,7 +189,6 @@ export function openInboxDeliverable(
     useInboxStore.getState().recordTab(resolvedTask, deliverableTab(deliverableId, options));
   }
   useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
-  expandMobileSheetIfNarrow();
 }
 
 export function openDeliverableFromCheck(
@@ -190,7 +200,6 @@ export function openDeliverableFromCheck(
   useInboxStore.getState().setSourceCheck(taskId, { itemId, deliverableId });
   useInboxStore.getState().recordTab(taskId, deliverableTab(deliverableId, options));
   useViewStore.getState().setView(deliverableAddress(deliverableId, options), "task");
-  expandMobileSheetIfNarrow();
 }
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
@@ -280,6 +289,10 @@ export function pickInboxTarget(target: InboxNavTarget) {
     return;
   }
   const view = useViewStore.getState();
+  const narrow = isNarrowViewport();
   if (view.automations || view.analysis) view.showAutomations(null);
-  useInboxStore.getState().setListMode(target);
+  else if (narrow && (view.reader.open || view.automation)) closeReaderStep();
+  useInboxStore.getState().setListMode("inbox");
+  foldConversation(narrow);
+  document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
 }

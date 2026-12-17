@@ -48,6 +48,10 @@
     "./selection": {
       "types": "./dist/selection.d.ts",
       "default": "./dist/selection.js"
+    },
+    "./freeze": {
+      "types": "./dist/freeze.d.ts",
+      "default": "./dist/freeze.js"
     }
   },
   "scripts": {

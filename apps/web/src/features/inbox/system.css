@@ -88,7 +88,7 @@ html[data-inbox-page] {
   --inbox-list-day-h: 36px;     /* a phone's day heading that is only read: lower than a finger's target */
   --inbox-time-col: 3.25em;     /* right-aligned elapsed-time column on list rows */
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
-  --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet */
+  --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet and → the next tile */
   --inbox-rail-w: calc(var(--inbox-gutter) * 2 + var(--inbox-ctrl-h)); /* the far-left project rail: gutter, tile, gutter */
   --inbox-rail-flow: var(--inbox-rail-w); /* what the rail takes from the columns: its own width, or only the frame gap while it stays out of the way (below) */
   --inbox-rail-rest-in: 120ms;  /* the pointer rests this long on the window's edge before the rail comes out */
@@ -133,7 +133,6 @@ html[data-inbox-page] {
   --inbox-dur: 120ms;
   --inbox-dur-panel-in: 180ms;
   --inbox-dur-panel-out: 120ms;
-  --inbox-dur-arrival: 720ms;   /* the one ring round a count when a new wait arrives */
   --inbox-panel-shift: 12px;
 
   /* Layer of the right column while it lies over the middle: above the reader, below the app's popovers. */
@@ -180,7 +179,6 @@ html[data-theme="dark"][data-inbox-page] {
     --inbox-dur: 1ms;
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
-    --inbox-dur-arrival: 1ms;
     --inbox-panel-shift: 0px;
     --inbox-rail-rest-in: 0ms;
   }
@@ -207,7 +205,7 @@ html[data-inbox-page="columns"] body {
 [data-inbox="sheet"] {
   --inbox-here: var(--app-bg);
 }
-[data-inbox] :is([data-reader-mode="sheet"], [data-inbox-col]) {
+[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-col]) {
   --inbox-here: var(--inbox-sheet);
 }
 /* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface.
@@ -219,7 +217,7 @@ html[data-inbox-page] body > :not([id="root"]) {
 /* The ground. Every surface names it, History's ancestors included, so a part that paints the ground behind it (a
    sticky date heading, the ring round a dot on History's line) matches what it stands on. */
 [data-inbox],
-[data-inbox] :is([data-reader-mode="sheet"], [data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
 html[data-inbox-page] body > :not([id="root"]) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
   --lit: var(--inbox-here);
@@ -274,17 +272,17 @@ html[data-inbox-page] body > :not([id="root"]) {
   color: var(--inbox-ink);
 }
 /* A partially open sheet paints its edge without passing the inbox palette into History. */
-[data-inbox] :not([data-whole]:not([data-sheet-held])) > [data-reader-mode="sheet"] {
+[data-inbox] :not([data-whole]:not([data-sheet-held])) > :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton]) {
   border-top-color: var(--inbox-line-strong);
 }
 /* The phone shares the type scale, keeping the sheet and the capsule's own geometry. */
 html[data-inbox-page="sheet"] {
   --inbox-ctrl-h: 2.25rem;
 }
-[data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground]) {
+[data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground], [data-inbox-coordinator-skeleton="phone"]) {
   --foot-ground: var(--app-bg);
 }
-html[data-page-reader-sheet] [data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground]) {
+html[data-page-reader-sheet] [data-inbox="sheet"] :is([data-coordinator-card], [data-coordinator-ground], [data-inbox-coordinator-skeleton="phone"]) {
   --foot-ground: var(--inbox-sheet);
 }
 /* The type scale. On a computer the parts named here take it; on a phone every part does. History keeps the app's
@@ -859,7 +857,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-inline-form]
 /* Role: writing surface. The input is a box in the list's pane: an outline, no shadow. Folded (no task open) it
    keeps the same corners and edge, so focusing it changes its height, not its shape. Only the open conversation
    floats over the list. */
-html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule]) {
+html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule], [data-inbox-composer-skeleton]) {
   border: var(--inbox-hair) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-md);
   background: var(--inbox-raised);

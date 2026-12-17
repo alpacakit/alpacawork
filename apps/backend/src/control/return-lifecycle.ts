@@ -24,7 +24,7 @@ import { isUnfinished, PROJECT_REQUESTS_SQL, type ReturnDelivery, type RunTransa
   type StoredReturn } from '@alpacawork/runs';
 import { resolveUncertainInputs } from '../runs/execution-control.js';
 import { arrivingRequests, awaitsClosure, closureOf, cycleClosed, openRequests as openRequestsOf, ranToSuccess, requesterSeat,
-  returnFacts, returnIdOf, openRequestsBySeat, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
+  returnFacts, returnIdOf, taskFactsOf, openRequestsBySeat, urgentTarget as urgentTargetIn, type ReturnFacts, type ReturnNotice } from './return-rules.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from './wake.js';
 
 /** What a return's delivery and resolution facts make of it; there is no writable status. */
@@ -116,25 +116,31 @@ export function openObligationsOf(taskId: string, requests: readonly StoredReque
     returns: rows.filter(row => row.toTaskId === taskId && questionReturnApplicable(row, tasks) && returnDisposition(row) !== 'disposed') };
 }
 
-/** The only writer of returns, their deliveries and resolutions, and wait cycles. */
-export class ReturnLifecycle {
-  private readonly routing: RoutingTasks;
-  private reconciled?: ReturnLifecycle;
-  private revision = -1;
-  private runRevision = -1;
-  private readonly shared: { revision: number; runs: number; views: Map<string, ReturnLifecycle> };
+/** Read-only Run store surface required by ReturnLifecycle read queries (including `awaiting`). */
+export type ReturnLifecycleReadRuns = Pick<RunTransaction, 'getRequests' | 'decidingMany' | 'responsiblePlacements'>;
+
+/** Read-only return lifecycle projection over a single control connection and read-only Run queries. */
+export class ReturnLifecycleRead {
+  protected readonly routing: RoutingTasks;
+  protected reconciled?: ReturnLifecycleRead;
+  protected revision = -1;
+  protected runRevision = -1;
+  protected readonly shared: { revision: number; runs: number; views: Map<string, ReturnLifecycleRead> };
+  protected makeView(work: RoutingTasks): ReturnLifecycleRead {
+    return new ReturnLifecycleRead(this.db, this.tx, this.tasks, this.project, this.context, this.root, work, this.shared);
+  }
   /** Each seat set owns its read caches; a query never changes another operation's scope. */
-  private at(work: RoutingTasks): ReturnLifecycle {
+  protected at(work: RoutingTasks): this {
     const key = JSON.stringify([...work.tasks].sort());
     let view = this.shared.views.get(key);
     if (!view) {
-      view = new ReturnLifecycle(this.db, this.tx, this.tasks, this.project, this.context, this.root, work, this.shared);
+      view = this.makeView(work);
       this.shared.views.set(key, view);
     }
-    return view;
+    return view as this;
   }
-  private seat(taskId: string) { return this.at({ tasks: new Set([taskId]) }); }
-  private refresh(): void {
+  protected seat(taskId: string): this { return this.at({ tasks: new Set([taskId]) }); }
+  protected refresh(): void {
     if (this.runRevision !== this.shared.runs) {
       this.runRevision = this.shared.runs;
       this.runRecords = undefined; this.requestRecords = undefined; this.factIndex = undefined;
@@ -144,22 +150,22 @@ export class ReturnLifecycle {
       this.returnRecords = undefined; this.factIndex = undefined;
     }
   }
-  private runRecords?: RunRecord[];
-  private requestRecords?: StoredRequest[];
-  private returnRecords?: StoredReturn[];
-  private factIndex?: ReturnFacts;
-  private responsibleRecords: readonly StoredPlacement[] = [];
-  private questionIndex?: ReturnType<typeof questionSnapshot>;
-  private get questionTasks() { return this.questionIndex ??= questionSnapshot(this.tasks); }
-  private applicable(row: StoredReturn, at?: string) { return questionReturnApplicable(row, this.questionTasks, at); }
-  private logIndex?: Map<string, { log: TaskLog; task: TaskDecisionFacts }>;
+  protected runRecords?: RunRecord[];
+  protected requestRecords?: StoredRequest[];
+  protected returnRecords?: StoredReturn[];
+  protected factIndex?: ReturnFacts;
+  protected responsibleRecords: readonly StoredPlacement[] = [];
+  protected questionIndex?: ReturnType<typeof questionSnapshot>;
+  protected get questionTasks() { return this.questionIndex ??= questionSnapshot(this.tasks); }
+  protected applicable(row: StoredReturn, at?: string) { return questionReturnApplicable(row, this.questionTasks, at); }
+  protected logIndex?: Map<string, { log: TaskLog; task: TaskDecisionFacts }>;
   // These facts are stable within this Owner's transaction; only its own writes invalidate its read point.
-  private get records() {
+  protected get records() {
     this.refresh();
     return this.runRecords ??= this.routingRuns();
   }
   /** Ancestors supply user resets. Return rules read only a seed Run's direct caller and joined-into Run. */
-  private routingRuns(extra: readonly StoredReturn[] = []): RunRecord[] {
+  protected routingRuns(extra: readonly StoredReturn[] = []): RunRecord[] {
     // Keep Requests for automatic-limit accounting. A permanent closing Return
     // already answers their closure without reading the historical Run again.
     const closed = closedRequestIds(this.db, this.requests.map(request => request.id));
@@ -190,24 +196,24 @@ export class ReturnLifecycle {
     }
     return [...records.values()].sort(compareRunIds);
   }
-  private get requests() {
+  protected get requests() {
     this.refresh();
     return this.requestRecords ??= routingRequests(this.db, this.tx, this.routing, this.root);
   }
-  private get rows() { this.refresh(); return this.returnRecords ??= pendingReturns(this.db, [...this.routing.tasks], undefined, true); }
+  protected get rows() { this.refresh(); return this.returnRecords ??= pendingReturns(this.db, [...this.routing.tasks], undefined, true); }
   /** The return rules' facts of this read point, indexed once; a Task is responsible while a responsible holds it. */
-  private get facts(): ReturnFacts {
+  protected get facts(): ReturnFacts {
     this.refresh();
     if (this.factIndex) return this.factIndex;
     // With no Task there is no responsible to read.
     this.responsibleRecords = this.tasks.length === 0 ? [] : this.tx.responsiblePlacements(this.project, this.tasks.map(task => task.id));
     const responsible = new Set(this.responsibleRecords.map(placement => placement.taskId));
-    const facts = returnFacts(this.tasks.map(task => ({ ...task.meta, responsible: responsible.has(task.id) })), this.records, this.rows);
+    const facts = returnFacts(this.tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))), this.records, this.rows);
     facts.closedRequests = closedRequestIds(this.db, this.requests.map(request => request.id));
     return this.factIndex = facts;
   }
   /** Every log of the Tasks by its ID, with its Task. */
-  private get logs(): ReadonlyMap<string, { log: TaskLog; task: TaskDecisionFacts }> {
+  protected get logs(): ReadonlyMap<string, { log: TaskLog; task: TaskDecisionFacts }> {
     if (!this.logIndex) {
       this.logIndex = new Map();
       for (const task of this.tasks) for (const log of task.meta.log) this.logIndex.set(log.id, { log, task });
@@ -223,14 +229,121 @@ export class ReturnLifecycle {
   }
   /**
    * `project` is the project Task whose Runs, Requests and returns are read, as `tasks` were; none reads the whole
-   * workspace. `db` is the write's control connection, on which `tx` and the Task writes of the same transaction work.
+   * workspace. `db` is the control connection, on which `tx` and the Task reads work.
    */
-  constructor(readonly db: DatabaseSync, readonly tx: RunTransaction, readonly tasks: readonly TaskDecisionFacts[],
-    readonly project?: string, readonly context?: RoutingReadContext, private readonly root = '', work?: RoutingTasks,
-    shared?: { revision: number; runs: number; views: Map<string, ReturnLifecycle> }) {
+  constructor(readonly db: DatabaseSync, readonly tx: ReturnLifecycleReadRuns, readonly tasks: readonly TaskDecisionFacts[],
+    readonly project?: string, readonly context?: RoutingReadContext, protected readonly root = '', work?: RoutingTasks,
+    shared?: { revision: number; runs: number; views: Map<string, ReturnLifecycleRead> }) {
     this.routing = work ?? { tasks: new Set(tasks.map(task => task.id)) };
     this.shared = shared ?? { revision: 0, runs: 0, views: new Map() };
     if (!shared) this.shared.views.set(JSON.stringify([...this.routing.tasks].sort()), this);
+  }
+
+  /** Where an urgent note of the Task goes at this read point (return-rules urgentTarget); the user refuses it. */
+  urgentTarget(taskId: string): string {
+    return this.seat(taskId).urgentTargetSelected(taskId);
+  }
+  private urgentTargetSelected(taskId: string): string {
+    return urgentTargetIn(taskId, this.requests, this.facts);
+  }
+  /**
+   * The Requests a seat sent that have not closed: return-rules openRequests, derived by isOpen, over this
+   * transaction's facts; never a stored cycle. TaskTransition reads it to tell whether a Task can finish.
+   */
+  openRequests(taskId: string): StoredRequest[] {
+    return this.seat(taskId).openRequestsSelected(taskId);
+  }
+  private openRequestsSelected(taskId: string): StoredRequest[] {
+    return openRequestsOf(taskId, this.requests, this.facts);
+  }
+  /**
+   * The returns to a seat that nothing disposed and `runId` has not received: what a Task reporting from that Run still
+   * has to take (TaskTransition). Made of the returns' disposition and the receipt reconcile reads; no rule of its own.
+   */
+  undelivered(taskId: string, runId?: string): StoredReturn[] {
+    return this.seat(taskId).undeliveredSelected(taskId, runId);
+  }
+  private undeliveredSelected(taskId: string, runId?: string): StoredReturn[] {
+    const rows = this.rows.filter(row => row.toTaskId === taskId && this.applicable(row) && returnDisposition(row) !== 'disposed');
+    if (runId === undefined) return rows;
+    const deliveries = rows.flatMap(row => { const delivery = activeDelivery(row); return delivery ? [delivery] : []; });
+    const receipts = returnReceipts(this.db, deliveries.length ? this.records : [], deliveries);
+    return rows.filter(row => {
+      const delivery = activeDelivery(row);
+      if (!delivery) return true;
+      const receipt = receipts.get(delivery.wakeRequestId)!;
+      return !receipt.received || receipt.actual?.id !== runId;
+    });
+  }
+  /** Includes results closed before the router has written their Return; never treats absence as receipt. */
+  unreceived(taskId: string, runId?: string): number {
+    return this.seat(taskId).unreceivedSelected(taskId, runId);
+  }
+  private unreceivedSelected(taskId: string, runId?: string): number {
+    return this.undelivered(taskId, runId).length + arrivingRequests(this.requests, this.facts)
+      .filter(request => requesterSeat(request, this.facts) === taskId).length;
+  }
+  /**
+   * Whether the seat awaited a return when `runId` ended at `endedAt`, as it was then, so the Run's boundary reads the
+   * same at every later pass (TaskTransition boundary facts): a Request it had sent by then whose closing return, written
+   * yet or not, it had not taken by then, or a notice to it made by then that was neither resolved nor taken by then.
+   */
+  awaiting(taskId: string, runId: string, endedAt: string): boolean {
+    return this.seat(taskId).awaitingSelected(taskId, runId, endedAt);
+  }
+  private awaitingSelected(taskId: string, runId: string, endedAt: string): boolean {
+    const end = Date.parse(endedAt), rows = pendingReturns(this.db, [taskId], endedAt);
+    const closing = new Map(rows.flatMap(row => row.requestId === null ? [] : [[row.requestId, row] as const]));
+    const historical = this.tx.getRequests(rows.flatMap(row => row.requestId === null ? [] : [row.requestId]));
+    const sent = new Set(unclosedSent(this.db, this.root, [taskId]).get(taskId));
+    const requests = [...new Map([...this.requests.filter(request => sent.has(request.id)), ...historical.values()].map(request => [request.id, request])).values()]
+      .filter(request => !(Date.parse(request.submittedAt) > end) && awaitsClosure(request));
+    const notices = rows.filter(row => row.requestId === null && row.toTaskId === taskId && this.applicable(row, endedAt) &&
+      Date.parse(row.createdAt) <= end);
+    const resolved = (row: StoredReturn) => row.resolution !== null && Date.parse(row.resolution.at) <= end;
+    const candidates = [...requests.flatMap(request => {
+      const row = closing.get(request.id);
+      return row?.toTaskId === taskId ? [row] : [];
+    }), ...notices].filter(row => !resolved(row));
+    const deliveries = candidates.flatMap(row => row.deliveries);
+    let receipts: Map<string, ReturnReceipt<RunRecord>> | undefined;
+    // Keep the short-circuit read point: an unreceived return can answer before any Run record is needed.
+    const takenBy = (delivery: ReturnDelivery) => {
+      receipts ??= returnReceipts(this.db, this.routingRuns(rows), deliveries);
+      const { received, actual } = receipts.get(delivery.wakeRequestId)!;
+      return received && actual !== null && (actual.id === runId || ranToSuccess(actual) &&
+        actual.ended_at !== null && Date.parse(actual.ended_at) <= end);
+    };
+    const settled = (row: StoredReturn) => resolved(row) || row.deliveries.some(takenBy);
+    return requests.some(request => {
+      const row = closing.get(request.id);
+      // A closing return not written yet (the Request is open, or closed since the last reconcile) is still to come.
+      return row === undefined ? requesterSeat(request, this.facts) === taskId : row.toTaskId === taskId && !settled(row);
+    }) || notices.some(row => !settled(row));
+  }
+
+  /**
+   * What a new responsible takes over: openRequests, and the returns to the seat not disposed (pending, carried or in
+   * flight). The handover line draws it (return-lines).
+   */
+  openObligations(taskId: string): Obligations {
+    return this.seat(taskId).openObligationsSelected(taskId);
+  }
+  private openObligationsSelected(taskId: string): Obligations {
+    return openObligationsOf(taskId, this.requests, this.rows, this.facts, this.questionTasks);
+  }
+}
+
+/** The only writer of returns, their deliveries and resolutions, and wait cycles. */
+export class ReturnLifecycle extends ReturnLifecycleRead {
+  declare readonly tx: RunTransaction;
+  protected override makeView(work: RoutingTasks): ReturnLifecycle {
+    return new ReturnLifecycle(this.db, this.tx, this.tasks, this.project, this.context, this.root, work, this.shared);
+  }
+  constructor(db: DatabaseSync, tx: RunTransaction, tasks: readonly TaskDecisionFacts[],
+    project?: string, context?: RoutingReadContext, root = '', work?: RoutingTasks,
+    shared?: { revision: number; runs: number; views: Map<string, ReturnLifecycleRead> }) {
+    super(db, tx, tasks, project, context, root, work, shared);
   }
 
   /** All return writes invalidate the derived rows and record their changed facts in the transaction's ChangeScope. */
@@ -500,98 +613,5 @@ export class ReturnLifecycle {
       aborted = true;
     }
     if (aborted) this.runsChanged();
-  }
-  /** Where an urgent note of the Task goes at this read point (return-rules urgentTarget); the user refuses it. */
-  urgentTarget(taskId: string): string {
-    return this.seat(taskId).urgentTargetSelected(taskId);
-  }
-  private urgentTargetSelected(taskId: string): string {
-    return urgentTargetIn(taskId, this.requests, this.facts);
-  }
-  /**
-   * The Requests a seat sent that have not closed: return-rules openRequests, derived by isOpen, over this
-   * transaction's facts; never a stored cycle. TaskTransition reads it to tell whether a Task can finish.
-   */
-  openRequests(taskId: string): StoredRequest[] {
-    return this.seat(taskId).openRequestsSelected(taskId);
-  }
-  private openRequestsSelected(taskId: string): StoredRequest[] {
-    return openRequestsOf(taskId, this.requests, this.facts);
-  }
-  /**
-   * The returns to a seat that nothing disposed and `runId` has not received: what a Task reporting from that Run still
-   * has to take (TaskTransition). Made of the returns' disposition and the receipt reconcile reads; no rule of its own.
-   */
-  undelivered(taskId: string, runId?: string): StoredReturn[] {
-    return this.seat(taskId).undeliveredSelected(taskId, runId);
-  }
-  private undeliveredSelected(taskId: string, runId?: string): StoredReturn[] {
-    const rows = this.rows.filter(row => row.toTaskId === taskId && this.applicable(row) && returnDisposition(row) !== 'disposed');
-    if (runId === undefined) return rows;
-    const deliveries = rows.flatMap(row => { const delivery = activeDelivery(row); return delivery ? [delivery] : []; });
-    const receipts = returnReceipts(this.db, deliveries.length ? this.records : [], deliveries);
-    return rows.filter(row => {
-      const delivery = activeDelivery(row);
-      if (!delivery) return true;
-      const receipt = receipts.get(delivery.wakeRequestId)!;
-      return !receipt.received || receipt.actual?.id !== runId;
-    });
-  }
-  /** Includes results closed before the router has written their Return; never treats absence as receipt. */
-  unreceived(taskId: string, runId?: string): number {
-    return this.seat(taskId).unreceivedSelected(taskId, runId);
-  }
-  private unreceivedSelected(taskId: string, runId?: string): number {
-    return this.undelivered(taskId, runId).length + arrivingRequests(this.requests, this.facts)
-      .filter(request => requesterSeat(request, this.facts) === taskId).length;
-  }
-  /**
-   * Whether the seat awaited a return when `runId` ended at `endedAt`, as it was then, so the Run's boundary reads the
-   * same at every later pass (TaskTransition boundary facts): a Request it had sent by then whose closing return, written
-   * yet or not, it had not taken by then, or a notice to it made by then that was neither resolved nor taken by then.
-   */
-  awaiting(taskId: string, runId: string, endedAt: string): boolean {
-    return this.seat(taskId).awaitingSelected(taskId, runId, endedAt);
-  }
-  private awaitingSelected(taskId: string, runId: string, endedAt: string): boolean {
-    const end = Date.parse(endedAt), rows = pendingReturns(this.db, [taskId], endedAt);
-    const closing = new Map(rows.flatMap(row => row.requestId === null ? [] : [[row.requestId, row] as const]));
-    const historical = this.tx.getRequests(rows.flatMap(row => row.requestId === null ? [] : [row.requestId]));
-    const sent = new Set(unclosedSent(this.db, this.root, [taskId]).get(taskId));
-    const requests = [...new Map([...this.requests.filter(request => sent.has(request.id)), ...historical.values()].map(request => [request.id, request])).values()]
-      .filter(request => !(Date.parse(request.submittedAt) > end) && awaitsClosure(request));
-    const notices = rows.filter(row => row.requestId === null && row.toTaskId === taskId && this.applicable(row, endedAt) &&
-      Date.parse(row.createdAt) <= end);
-    const resolved = (row: StoredReturn) => row.resolution !== null && Date.parse(row.resolution.at) <= end;
-    const candidates = [...requests.flatMap(request => {
-      const row = closing.get(request.id);
-      return row?.toTaskId === taskId ? [row] : [];
-    }), ...notices].filter(row => !resolved(row));
-    const deliveries = candidates.flatMap(row => row.deliveries);
-    let receipts: Map<string, ReturnReceipt<RunRecord>> | undefined;
-    // Keep the short-circuit read point: an unreceived return can answer before any Run record is needed.
-    const takenBy = (delivery: ReturnDelivery) => {
-      receipts ??= returnReceipts(this.db, this.routingRuns(rows), deliveries);
-      const { received, actual } = receipts.get(delivery.wakeRequestId)!;
-      return received && actual !== null && (actual.id === runId || ranToSuccess(actual) &&
-        actual.ended_at !== null && Date.parse(actual.ended_at) <= end);
-    };
-    const settled = (row: StoredReturn) => resolved(row) || row.deliveries.some(takenBy);
-    return requests.some(request => {
-      const row = closing.get(request.id);
-      // A closing return not written yet (the Request is open, or closed since the last reconcile) is still to come.
-      return row === undefined ? requesterSeat(request, this.facts) === taskId : row.toTaskId === taskId && !settled(row);
-    }) || notices.some(row => !settled(row));
-  }
-
-  /**
-   * What a new responsible takes over: openRequests, and the returns to the seat not disposed (pending, carried or in
-   * flight). The handover line draws it (return-lines).
-   */
-  openObligations(taskId: string): Obligations {
-    return this.seat(taskId).openObligationsSelected(taskId);
-  }
-  private openObligationsSelected(taskId: string): Obligations {
-    return openObligationsOf(taskId, this.requests, this.rows, this.facts, this.questionTasks);
   }
 }

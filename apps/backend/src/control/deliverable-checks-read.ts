@@ -3,6 +3,7 @@ import { fileKind } from '@alpacawork/contract';
 import { runIdOf } from '@alpacawork/contract/run';
 import type { ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
+import { checklistVersionResultsForTask } from './checklist-events.js';
 import { owner } from './deliverable-reads.js';
 import { partsOf } from './deliverable-versions.js';
 
@@ -44,6 +45,8 @@ export type DeliverableCheckVerdict = {
   preview: DeliverablePartPreview | null;
   evidence: DeliverableEvidenceVersion[];
   addressedBy: number[];
+  final: boolean;
+  inEffect: boolean;
 };
 
 export type DeliverableCheckItemGroup = {
@@ -116,6 +119,8 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
       ORDER BY e.task_id, e.item, e.seq, dv.number`).all(id);
     if (!rows.length) return { id: 'D' + id, items: [] };
 
+    const resultsByTask = new Map([...new Set(rows.map(row => String(row.task_id)))]
+      .map(taskId => [taskId, checklistVersionResultsForTask(db, taskId)] as const));
     const seqs = [...new Set(rows.map(row => Number(row.seq)))];
     const placeholders = seqs.map(() => '?').join(',');
 
@@ -191,6 +196,7 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
       const versionId = Number(row.version_id);
       if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(db, versionId));
       const seq = Number(row.seq);
+      const result = resultsByTask.get(String(row.task_id))?.get(`${itemNum}:${versionId}`);
       group.verdicts.push({
         seq,
         kind: String(row.kind) as 'ok' | 'ng',
@@ -201,6 +207,8 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
         preview: previewCache.get(versionId) ?? null,
         evidence: evidenceBySeq.get(seq) ?? [],
         addressedBy: addressedBySeq.get(seq) ?? [],
+        final: result?.seq === seq,
+        inEffect: result?.seq === seq && result.inEffect,
       });
     }
 

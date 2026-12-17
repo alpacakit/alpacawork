@@ -20,7 +20,7 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
   const mode = useInboxStore(state => state.listMode);
 
   let content: ReactNode;
-  if (!ready) content = <RegionSkeleton shape="rows" />;
+  if (!ready) content = <RegionSkeleton shape={widthTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />;
   else if (place === "lookup" && project) content = <ListScroll overlaid={overlaid} data-inbox-list-scroll>
     <ListPlaceholder project={project} />
   </ListScroll>;

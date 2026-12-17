@@ -13,6 +13,8 @@ export type GraphFocus = { rows: ReadonlySet<string>; seats: ReadonlySet<string>
 
 type Measurement = { rows: readonly WorkRow[]; positions: ReadonlyMap<string, RowPosition>; now: number | null; height: number };
 const NOW_LINE_HEIGHT = 30;
+/** Diameter of a wait dot. */
+const WAIT_DOT = 2;
 /** Progressive mounting window for a turn's work rows: paint the first screen immediately and append across frames until all rows exist. */
 const INITIAL_ROWS = 10;
 const CHUNK_ROWS = 8;
@@ -170,26 +172,38 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
   /** The heading's working marks sit right above the track's top edge, with Now as the first line. */
   fromHead: boolean;
 }) {
-  const clip = useId();
+  const clip = useId(), dots = useId();
   const waits = new Map(columns.map(({ seat }) => [seat.key, seat.role === "user" ? [] : geometry.get(seat.key)!.waits]));
   const visibleY = focus ? [...focus.rows].flatMap(key => positions.get(key)?.y ?? []) : [];
   const from = visibleY.length ? Math.min(...visibleY) - size.roundGap : 0;
   const to = visibleY.length ? Math.max(...visibleY) + size.roundGap : height;
   const focusLane = (column: FlowColumn) => !focus || focus.seats.has(column.seat.key) || column.seat.role === "owner";
   return <svg aria-hidden data-flow-graph className="pointer-events-none absolute top-0 left-0 z-2" width={width} height={height}>
-      {focus && <defs>
-        <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>
-      </defs>}
+      <defs>
+        {focus && <clipPath id={clip}><rect x={0} y={from} width={width} height={Math.max(0, to - from)} /></clipPath>}
+        {/* One dot per tile, centred on each multiple of dotStep (the grid of `waitDots`) and on x 0; a lane's waits move
+            there with a translate, as the pattern takes the coordinates of whatever it fills. */}
+        <pattern id={dots} patternUnits="userSpaceOnUse" x={-WAIT_DOT / 2} y={-size.dotStep / 2} width={WAIT_DOT} height={size.dotStep}>
+          <circle cx={WAIT_DOT / 2} cy={size.dotStep / 2} r={WAIT_DOT / 2} fill="var(--flow-idle)" />
+        </pattern>
+      </defs>
       {columns.map(column => {
         const { seat } = column, lane = geometry.get(seat.key)!, x = coords.get(seat.key)!;
         const lit = focusLane(column);
         const limit = !!focus && lit && seat.role !== "owner";
-        const paths = (stroke: ReactNode) => limit
-          ? <><g className="flow-dim">{stroke}</g><g clipPath={`url(#${clip})`}>{stroke}</g></>
-          : stroke;
+        // The same group stays whether or not a focus limits the lane, and only its class changes; the lit copy inside
+        // the focused rows is the one part that comes and goes. A pointer moving over the rows changes the focus at
+        // every row, and the lane's strokes are not rebuilt each time.
+        const paths = (stroke: ReactNode) => <>
+          <g className={limit ? "flow-dim" : undefined}>{stroke}</g>
+          {limit && <g clipPath={`url(#${clip})`}>{stroke}</g>}
+        </>;
         return <g key={seat.key} data-flow-lane={seat.key} className={!lit ? "flow-dim" : undefined}>
-          {paths(waits.get(seat.key)!.map(([a, b], index) => <line key={index} data-flow-wait x1={x} x2={x} y1={a} y2={b}
-            stroke="var(--flow-idle)" strokeDasharray={`0 ${size.dotStep}`} strokeWidth={2} strokeLinecap="round" />))}
+          {/* A dot pattern, not a dashed stroke: phone GPUs draw a long zero-length dash pattern unevenly and drop dots. */}
+          {waits.get(seat.key)!.length > 0 && paths(<g transform={`translate(${x} 0)`}>
+            {waits.get(seat.key)!.map(([first, last]) => <rect key={first} data-flow-wait x={-WAIT_DOT / 2} y={first - size.dotStep / 2}
+              width={WAIT_DOT} height={last - first + size.dotStep} fill={`url(#${dots})`} />)}
+          </g>)}
           {lane.bars.map((bar, index) => {
             const pinches = [...bar.pinches].sort((a, b) => later * (a.y - b.y));
             const points = [bar.from, ...pinches.flatMap(mark => [mark.y - later * PINCH_HALF, mark.y + later * PINCH_HALF]), bar.to];

@@ -20,20 +20,20 @@
     "automations": "自动化",
     "automationsAttention_other": "{{count}} 个自动化需要处理",
     "label": "画面",
-    "use": "使用"
+    "use": "任务"
   },
   "gathered": {
     "markAllRead": "全部标为已读"
   },
   "howItWorks": {
-    "button": "工作方式",
+    "button": "角色说明",
     "child": "子任务的负责人把结果交给父任务的负责人，而不是交给你。",
-    "coordinator": "与你聊天的 AI。把你的请求变成任务，交给负责人。",
+    "coordinator": "在输入框中交互的 AI。将请求整理为任务并分配给负责人。",
     "hide": "隐藏此按钮",
     "hideHint": "可在{{settings}} → {{tab}}的“{{name}}”中重新显示。",
-    "member": "负责人在需要时叫来帮忙的 AI。结果交回给负责人。",
-    "owner": "每个任务一个 AI。负责推进工作，并向你发送问题和报告。大的工作会拆成子任务。",
-    "title": "谁做什么"
+    "member": "负责人按需调用的成员。将结果返回给负责人。",
+    "owner": "分配给每个任务的负责人。负责推进工作、提出问题并提交报告，将大型工作拆分为子任务。",
+    "title": "智能体角色"
   },
   "limits": {
     "barLabel": "AI 用量上限：{{agent}}，{{window}} 已用 {{percent}}",
@@ -90,10 +90,10 @@
     "hostMinutes_other": "{{count}} 分钟",
     "hostOpen": "查看",
     "hostTight": "主机负载过高",
-    "migrationOpen": "开始使用",
+    "migrationOpen": "开始正常使用",
     "migrationOpenCancel": "取消",
     "migrationOpenConfirmBody": "确认后将恢复写入、自动化和 Run 启动，之后将无法再通过 `npx alpacawork@0.2.0 migrate back` 回退。",
-    "migrationOpenConfirmTitle": "确定要开始使用吗？",
+    "migrationOpenConfirmTitle": "开始正常使用此工作区？",
     "migrationVerifying": "正在确认迁移结果",
     "migrationVerifyingDetail": "当前为只读模式。请确认任务和交付物无误后再开始正常使用。如有问题，可在终端运行 `npx alpacawork@0.2.0 migrate back` 回退。",
     "previousBoth": "正在使用之前的设置和状态。",

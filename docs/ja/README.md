@@ -9,13 +9,9 @@ alpacawork は、AI オーケストレーションツールです。PC の Claud
 - [はじめかた](getting-started.md) — 入れて、1件頼んで、確かめるまで
 - [使いかた](guide.md) — 頼む、質問に答える、報告を確かめる、保留や中止
 - [自分の仕事に合わせる](projects.md) — 既存のリポジトリ、方針、使う AI とモデル
-- [自動化](automation/README.md) — トリガーの種類、プログラムの構造、作成から有効化まで
-  - [トリガーと event](automation/triggers.md) — `where` 条件と `event` の仕様
-  - [context の操作](automation/context.md) — `context` で利用できる操作とエラー仕様
-  - [外部からの実行](automation/external-calls.md) — 連携方法の一覧、CLI・MCP からの実行、リモート接続手順、実行履歴の取得
-  - [SDK（ベータ）](automation/sdk.md) — Node.js からの呼び出し、自動化・実行履歴の取得、実行の中止、受信 URL への送信
-  - [受信 Webhook（HTTP 受信 URL）](automation/incoming-webhook.md) — 受信 URL の作成・送信、受付結果、重複防止と HTTP ステータス
-  - [送信 Webhook（外部への送信）](automation/outgoing-webhook.md) — 送信先の条件、署名鍵の登録、送信例と署名検証
+- [自動化](automation/README.md) — 決まったきっかけで動く小さなプログラム。目的別の目次
+  - [はじめての自動化](automation/tutorial.md) — 画面で依頼して、試して、有効にするまで
+  - [SDK（ベータ）](automation/sdk/README.md) — 外部の Node.js プログラムや CI から alpacawork を呼ぶ
 - [ブラウザとアプリを AI に操作させる](browser-and-desktop.md) — agent-browser と agent-desktop の入れ方、注意、消し方
 - [スマートフォンと通知](remote.md)
 - [困ったとき](troubleshooting.md) — タスクが止まった、画面が開かない

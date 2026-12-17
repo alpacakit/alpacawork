@@ -15,7 +15,7 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf } from "@/domain/viewer-target";
-import { HeadTakes, UrlViewer } from "@/features/reader/viewer/Viewer";
+import { HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
@@ -424,7 +424,7 @@ function CenterFileViewer({
   showSource: boolean;
   onShowSource: (source: boolean) => void;
 }) {
-  const { i18n, t } = useTranslation("reader");
+  const { i18n } = useTranslation("reader");
   const { body, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
@@ -447,27 +447,7 @@ function CenterFileViewer({
           )}
         </div>
         <div className="flex flex-none items-center gap-(--inbox-sp-1)">
-          {canToggleSource && (
-            <div role="group" aria-label={t("viewer.sourceGroup")} className="flex items-center gap-(--inbox-gap-seg)">
-              {([
-                { source: false, icon: "preview", label: t("viewer.rendered") },
-                { source: true, icon: "code", label: t("viewer.source") },
-              ] as const).map(({ source, icon, label }) => (
-                <button
-                  key={icon}
-                  type="button"
-                  data-inbox-icon-button
-                  aria-label={label}
-                  aria-pressed={showSource === source}
-                  onClick={() => onShowSource(source)}
-                  className="flex cursor-pointer items-center justify-center"
-                  {...inboxTip(label)}
-                >
-                  <Icon name={icon} className="size-(--inbox-list-icon)" />
-                </button>
-              ))}
-            </div>
-          )}
+          {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} variant="inbox" />}
           <HeadTakes takes={takes} words={!narrow} />
         </div>
       </div>

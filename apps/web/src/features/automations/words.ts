@@ -153,28 +153,31 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
+/** One label for each kind of AI use when the call has no purpose of its own. */
+const aiUsageLabel = {
+  ask: (t: T, ai: string) => t("ai.ask", { ai }),
+  coordinator: (t: T, ai: string) => t("ai.coordinator", { ai }),
+  task: (t: T, ai: string) => t("ai.workOnTasks", { ai }),
+} satisfies Record<NonNullable<Facts["ai"][number]["use"]>, (t: T, ai: string) => string>;
+
 /**
- * The AI rows split by stage: `trigger.ai.ask` models belong under Condition, `run`-stage AI calls
- * (`tasks.create` or `run.ai.ask`) belong under Run, shared AIs appear in both, and AIs whose stage
- * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
+ * The AI rows split by stage: `condition.agent.run` models belong under Condition, `run`-stage AI calls
+ * (`tasks.request`, `tasks.createAndRequest`, `coordinator.run`, or `run.agent.run`) belong under Run, shared AIs appear in both,
+ * and AIs whose stage could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
+ * A pill says the call's purpose when written, else the kind of use; the author's alias is never shown.
  */
-export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[]; other: string[] } {
-  const condition: string[] = [];
-  const run: string[] = [];
-  const other: string[] = [];
+export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[]; other: string[] } {
+  const condition = new Set<string>(), run = new Set<string>(), other = new Set<string>();
   for (const row of facts.ai) {
-    if (row.stage === "condition" || row.stage === "both") {
-      condition.push(t("ai.judge", { ai: aiName(row) }));
-    }
-    if (row.stage === "run" || row.stage === "both") {
-      if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
-      else run.push(t("ai.named", { name: row.name, ai: aiName(row) }));
-    }
-    if (!row.stage) {
-      other.push(t("ai.named", { name: row.name, ai: aiName(row) }));
-    }
+    const model = aiName(row);
+    const ai = row.ownerOrDefault ? t("ai.ownerOrDefault", { ai: model }) : model;
+    const label = row.purpose ? t("ai.purpose", { purpose: row.purpose, ai }) : row.use ? aiUsageLabel[row.use](t, ai) : null;
+    if (label === null) continue;
+    if (row.stage === "condition" || row.stage === "both") condition.add(label);
+    if (row.stage === "run" || row.stage === "both") run.add(label);
+    if (!row.stage) other.add(label);
   }
-  return { condition, run, other };
+  return { condition: [...condition], run: [...run], other: [...other] };
 }
 
 /** Description for a built-in automation, explaining what it does when known. */
@@ -186,14 +189,14 @@ export function builtinAbout(t: T, builtin: string): string {
 export const usd = (value: number) => value >= 1 ? value.toFixed(2).replace(/\.00$/, "") : value >= 0.01 ? value.toFixed(2) : value.toPrecision(1);
 
 /**
- * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `trigger` said, or the
+ * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `condition` said, or the
  * limit it met), what it is waiting for, or why it failed. Null when there is nothing more to say.
  */
-export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "reasonKind" | "reasonText" | "error" | "folded" | "httpStatus">): string | null {
+export function runLine(t: T, run: Pick<Run, "state" | "summary" | "condition" | "reasonKind" | "reasonText" | "error" | "folded" | "httpStatus">): string | null {
   const folded = run.folded ? t("runs.folded", { count: run.folded + 1 }) : "";
   if (run.state === "done" || run.state === "stopped" && run.summary) return run.summary;
   if (run.state === "skipped") {
-    const why = run.trigger && !run.trigger.run ? t("runs.rejected", { reason: run.trigger.reason }) : reasonText(t, run);
+    const why = run.condition && !run.condition.run ? t("runs.rejected", { reason: run.condition.reason }) : reasonText(t, run);
     return why && `${why}${folded}`;
   }
   if (run.state === "waiting") return !run.reasonKind || run.reasonKind === "previous_run_active"
@@ -218,13 +221,12 @@ const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 
 /** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
 export function reasonWords(t: T, kind: string): string | null {
-  if (kind === "limit:ai.ask") return t("runs.reason.limitAsk");
-  if (kind === "limit:tasks.create") return t("runs.reason.limitTasks");
+  if (kind === "limit:agent.run" || kind === "limit:coordinator.run") return t("runs.reason.limitAsk");
+  if (kind === "limit:tasks.create" || kind === "limit:tasks.createAndRequest" || kind === "limit:tasks.request") return t("runs.reason.limitTasks");
   if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
   switch (kind) {
     case "destination_missing": return t("runs.reason.destination_missing");
     case "timeout": return t("runs.reason.program_timeout");
-    case "program_wait_expired": return t("runs.reason.start_wait_expired");
     case "unavailable": return t("runs.reason.ai_unavailable");
     case "skipped": return t("runs.state.skipped");
     default: return knownWords(t, `runs.reason.${kind}`);
@@ -258,13 +260,27 @@ export function dayCounts(runs: readonly Pick<Run, "state" | "kind" | "folded">[
   };
 }
 
+function operationAiLabel(value: unknown, facts?: Facts): string | null {
+  const aliases = typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  if (!aliases.length) return null;
+  return aliases.map(alias => {
+    const row = facts?.ai.find(each => each.name === alias);
+    return row ? aiName(row) : alias;
+  }).join(", ");
+}
+
 /** An operation the program asked of alpacawork, in words: "made task T52 and asked gpt-6.2-sol(medium)", "sent to hooks.slack.com". */
 export function operationText(t: T, operation: Operation, facts?: Facts): string {
   const input = (operation.input ?? {}) as Record<string, unknown>;
   if (operation.failed) {
     const status = (operation.result as { status?: unknown } | null)?.status;
     const why = typeof status === "number" ? t("runs.reason.answered", { status }) : operation.code ? reasonWords(t, operation.code) ?? operation.code : null;
-    const what = operation.name === "tasks.create" ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
+    const what = operation.name === "tasks.create" || operation.name === "tasks.createAndRequest"
+      ? t("operation.createFailed", { title: typeof input.title === "string" ? input.title : "" })
+      : operation.name === "tasks.request"
+        ? (operation.target ? t("operation.requestFailed", { task: operation.target }) : t("operation.requestNewFailed"))
+      : operation.name === "tasks.stop"
+        ? (operation.target ? t("operation.stopFailed", { task: operation.target }) : t("operation.stopNewFailed"))
       : operation.name === "destinations.send" ? t("operation.sendFailed", { host: operation.target ?? "" })
       : operation.name === "destinations.get" ? t("operation.readFailed", { host: operation.target ?? "" })
       : t("operation.otherFailed", { name: operation.name });
@@ -272,13 +288,32 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   }
   const result = (operation.result ?? {}) as Record<string, unknown>;
   if (operation.name === "tasks.create") {
-    const id = typeof result.id === "string" ? result.id : operation.target, title = typeof input.title === "string" ? input.title : "";
-    const row = facts?.ai.find(each => each.name === input.ai);
-    if (operation.replaced) return row ? t("operation.wouldCreateAsk", { title, ai: aiName(row) }) : t("operation.wouldCreate", { title });
-    return row ? t("operation.createAsk", { task: id, ai: aiName(row) }) : t("operation.create", { task: id });
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
+    return operation.replaced ? t("operation.wouldCreate", { title }) : t("operation.create", { task: id });
   }
-  if (operation.name === "ai.ask") {
-    const answer = typeof result.reason === "string" ? result.reason : typeof result.answer === "string" ? result.answer : "";
+  if (operation.name === "tasks.createAndRequest") {
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
+    const ai = operationAiLabel(input.ai, facts);
+    if (operation.replaced) return ai ? t("operation.wouldCreateAsk", { title, ai }) : t("operation.wouldCreateAskDefault", { title });
+    return ai ? t("operation.createAsk", { task: id, ai }) : t("operation.createAskDefault", { task: id });
+  }
+  if (operation.name === "tasks.request") {
+    const ai = operationAiLabel(input.ai, facts);
+    if (operation.replaced) {
+      if (operation.target === null) return ai ? t("operation.wouldRequestNewAi", { ai }) : t("operation.wouldRequestNew");
+      return ai ? t("operation.wouldRequestAi", { task: operation.target, ai }) : t("operation.wouldRequest", { task: operation.target });
+    }
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target;
+    return ai ? t("operation.requestAi", { task: id, ai }) : t("operation.request", { task: id });
+  }
+  if (operation.name === "tasks.stop") {
+    if (operation.replaced) return operation.target === null ? t("operation.wouldStopNew") : t("operation.wouldStop", { task: operation.target });
+    const id = typeof result.taskId === "string" ? result.taskId : operation.target;
+    return t("operation.stop", { task: id });
+  }
+  if (operation.name === "agent.run" || operation.name === "coordinator.run") {
+    const answer = typeof result.reason === "string" ? result.reason
+      : typeof result.reply === "string" ? result.reply : "";
     return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
   }
   if (operation.name === "destinations.send")

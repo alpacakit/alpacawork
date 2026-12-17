@@ -5,17 +5,17 @@
     "import": "Imported on migration",
     "person": "Added manually",
     "change": "Changes",
+    "whole": "Whole",
     "compare": "Compare",
-    "readFailed": "Couldn't load the deliverable",
-    "compareFailed": "Couldn't load the comparison with version {{n}}",
-    "compareWith": "Compare with v{{n}}",
+    "compareWhole": "Compare whole",
+    "readFailed": "Could not load the deliverable",
+    "compareFailed": "Could not load the comparison with version {{n}}",
     "production": "Creation info",
     "open": "Open",
     "latest": "Latest: Version {{n}}",
     "added": "Added in version {{n}}",
     "removed": "Removed in version {{n}}",
     "noVersion": "No versions yet",
-    "onlyVersion": "Show only v{{n}}",
     "list": "Deliverables",
     "version": "Version {{n}}",
     "range": "Version {{from}} → Version {{to}}",
@@ -40,9 +40,13 @@
     "allVersions": "All",
     "verdictOnly": "With verdicts",
     "hourBucket": "{{hour}}:00",
-    "sideBySide": "Side by side",
     "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
-    "latestVerdict": "Latest: #{{n}} {{what}}"
+    "latestVerdict": "Latest: #{{n}} {{what}}",
+    "compareAgainst": "Compare against",
+    "comparePrevious": "Previous (Version {{n}})",
+    "compareInitial": "Initial (Version 1)",
+    "subjects": "Checked deliverables",
+    "thumbnails": "Thumbnails"
   },
   "answer": {
     "chosen": "Chosen",
@@ -207,7 +211,7 @@
       "no_report": "The work ended without a report, question or request.",
       "output": "The agent output could not be read.",
       "scope_invalidated": "The task scope changed after the request was accepted, so this work ended without starting.",
-      "stopped": "Stopped partway through the work.",
+      "stopped": "Stopped before completion.",
       "stopped_before_start": "Stopped before it began.",
       "timeout": "The time limit was reached. Work remains unfinished.",
       "unknown": "No stop reason was recorded."
@@ -260,8 +264,8 @@
     "diagramLoading": "Preparing diagram…"
   },
   "nextQuestion": {
-    "allAnswered": "You've answered everything awaiting review",
-    "allAnsweredHeld": "You've answered everything on hold",
+    "allAnswered": "You have answered everything awaiting review",
+    "allAnsweredHeld": "You have answered everything on hold",
     "autoSwipe": {
       "hint": "On: when you reply to a question or report under “$t(tree:home.turn)”, the card swipes away and you move to the next task. Off: sending stays on this task with the chat open.",
       "label": "Auto-swipe",
@@ -304,7 +308,7 @@
     "startedLead": "This task started after the following tasks",
     "stuck": {
       "error": "{{id}} stopped with an error. The wait ends once it is fixed and marked done or stopped, and its runs have ended.",
-      "held": "{{id}} is on hold. The wait ends once it is taken off hold and marked done or stopped, and its runs have ended."
+      "held": "{{id}} is on hold. The wait ends once the hold is removed and the task is marked done or stopped, and its runs have ended."
     },
     "tip": "What this task waits for",
     "waitedTip": "What waits for this task"
@@ -344,13 +348,13 @@
     "refusedDone": "Could not mark <subject>“<title>{{title}}</title>”</subject> as done",
     "refusedHold": "Could not put <subject>“<title>{{title}}</title>”</subject> on hold",
     "refusedRestore": "Could not move <subject>“<title>{{title}}</title>”</subject> back to awaiting review",
-    "refusedSend": "Your instruction for <subject>“<title>{{title}}</title>”</subject> didn't go through",
+    "refusedSend": "Your instruction for <subject>“<title>{{title}}</title>”</subject> was not accepted",
     "refusedStop": "Could not stop <subject>“<title>{{title}}</title>”</subject>",
-    "unknownDone": "Couldn't confirm whether marking <subject>“<title>{{title}}</title>”</subject> as done was saved",
-    "unknownHold": "Couldn't confirm whether putting <subject>“<title>{{title}}</title>”</subject> on hold was saved",
-    "unknownRestore": "Couldn't confirm whether restoring <subject>“<title>{{title}}</title>”</subject> was saved",
-    "unknownSend": "Couldn't confirm whether your instruction for <subject>“<title>{{title}}</title>”</subject> went through",
-    "unknownStop": "Couldn't confirm whether stopping <subject>“<title>{{title}}</title>”</subject> was saved"
+    "unknownDone": "Could not confirm whether marking <subject>“<title>{{title}}</title>”</subject> as done was saved",
+    "unknownHold": "Could not confirm whether putting <subject>“<title>{{title}}</title>”</subject> on hold was saved",
+    "unknownRestore": "Could not confirm whether restoring <subject>“<title>{{title}}</title>”</subject> was saved",
+    "unknownSend": "Could not confirm whether your instruction for <subject>“<title>{{title}}</title>”</subject> arrived",
+    "unknownStop": "Could not confirm whether stopping <subject>“<title>{{title}}</title>”</subject> was saved"
   },
   "reportFeed": {
     "childWorking": {
@@ -361,7 +365,7 @@
     "copy": "Copy",
     "empty": {
       "unassigned": {
-        "next": "Send what you want done on this task from the input box, and it starts.",
+        "next": "Send a request from the input box to start this task.",
         "title": "Not started yet"
       }
     },
@@ -468,21 +472,21 @@
   "swipe": {
     "choose": "Choose an option to send",
     "hold": "Hold",
-    "notAnswered": "Can't send: not answered yet",
-    "notSaid": "Can't send: no instruction after Other",
-    "notWritten": "Can't send: no answer written",
+    "notAnswered": "Cannot send: not answered yet",
+    "notSaid": "Cannot send: no instruction after Other",
+    "notWritten": "Cannot send: no answer written",
     "otherWords": "Write an instruction after Other to send",
     "send": "Send",
     "write": "Write an answer to send",
     "writeAfterOther": "Write an instruction after Other"
   },
   "taskActions": {
-    "continue": "Ask for more",
-    "continueHint": "Add {{id}} to the input box. Write and send instructions, and this task continues from where it left off"
+    "continue": "Continue",
+    "continueHint": "Add {{id}} to the input box. Send instructions to continue this task from where it stopped"
   },
   "turns": {
     "after": {
-      "asked": "asked to fix it",
+      "asked": "fix requested",
       "label": "Then",
       "later": "in the next request at {{at}}",
       "report": "reported again at {{at}}",
@@ -493,10 +497,10 @@
     "anew": "Started a new conversation",
     "answerNotReceived": "Not received yet",
     "asked": {
-      "none": "Asked"
+      "none": "Request"
     },
     "askedAgain": {
-      "none": "<b>Asked to fix it</b>"
+      "none": "<b>Fix requested</b>"
     },
     "askedFrom": "From",
     "because": {
@@ -522,9 +526,9 @@
       "follows": "Made from the global check {{check}}",
       "heading": "Checklist",
       "how": {
-        "review": "Another AI reviews it",
-        "self": "The working AI checks it itself",
-        "test": "Runs a test"
+        "review": "Review by another AI",
+        "self": "Self-check by working AI",
+        "test": "Test run"
       },
       "howHere": "In this project: {{how}}",
       "howHereCommand": "In this project, checked with this command",
@@ -536,7 +540,7 @@
       "ok": "Passed {{ok}}/{{total}}",
       "pass": "Pass criteria",
       "passedBefore": "Passed before this request ({{n}})",
-      "reasonLabel": "Why it's excluded",
+      "reasonLabel": "Exclusion reason",
       "source": {
         "catalog": "{{check}} in the list of checks",
         "global": "{{check}} in the list of checks (global)",
@@ -572,10 +576,10 @@
         "skillsNoneInPart": "none in the part of the record read",
         "skillsPartial": "from part of the record",
         "skillsPending": "no record",
-        "skillsUntracked": "this AI's record does not say",
+        "skillsUntracked": "not recorded by this AI",
         "skillsEarlier": "Already read earlier in this conversation: {{skills}}",
-        "unread": "Couldn't load extra timeline records (check results are still shown)",
-        "unreadBody": "Couldn't load the full text",
+        "unread": "Could not load extra timeline records (check results are still shown)",
+        "unreadBody": "Could not load the full text",
         "countResults_one": "{{count}} result",
         "countResults_other": "{{count}} results",
         "countSaid_one": "{{count}} message",
@@ -595,12 +599,34 @@
         "ok": "Passed {{n}}"
       },
       "unchecked": "Not checked yet {{n}}",
-      "unread": "Couldn't load the checklist",
+      "unread": "Could not load the checklist",
       "via": {
         "api": "Reported by the AI (API)",
         "migration": "Carried over from done conditions",
         "result": "Reported by the AI",
         "test": "Ran the test"
+      },
+      "turnView": {
+        "targetSection": "↻ Resolve / recheck ({{n}})",
+        "addedSection": "+ Added ({{n}})",
+        "showMore": "Show {{n}} more",
+        "collapse": "Show less",
+        "resolved": "Resolved {{n}}",
+        "toResolve": "To resolve {{n}}",
+        "newCount": "New {{n}}",
+        "noneInTurn": "None added or resolved",
+        "tagNgOk": "Fail→Pass",
+        "tagNgTimesOk": "Fail ×{{n}}→Pass",
+        "tagNgNth": "Fail #{{n}}",
+        "tagRecheck": "Recheck",
+        "turnLabel": "Turn {{n}} ({{k}})",
+        "turnOkLabel_one": "Turn {{n}} · Passed {{count}}",
+        "turnOkLabel_other": "Turn {{n}} · Passed {{count}}",
+        "currentTurn": "In progress",
+        "goToHistory": "To history",
+        "loadOlder": "Load older turns",
+        "earlier": "Earlier passed items ({{n}})",
+        "openCheck": "Open details for {{id}}"
       }
     },
     "close": "Close",
@@ -617,11 +643,11 @@
       "adopted": "Adopted",
       "dropped": "Set aside",
       "failed": "Ended with an error",
-      "interrupted": "Ended partway",
-      "leftSentBack": "Left sent back",
+      "interrupted": "Ended before completion",
+      "leftSentBack": "Ended while sent back",
       "reported": "Reported",
       "sentBack": "Sent back again",
-      "working": "Being fixed"
+      "working": "Fixing"
     },
     "field": {
       "conditions": "the done conditions",
@@ -634,8 +660,7 @@
       "all": "Everything",
       "clear": "Show everything",
       "jobs": "Requests and results only",
-      "label": "What to show",
-      "only": "Show only {{who}}"
+      "label": "Display filter"
     },
     "flow": {
       "again": "Re-request",
@@ -647,11 +672,11 @@
       "conversation": "Conversation",
       "decision": "Decision",
       "gap": "{{duration}} later",
-      "handoff": "Report used to start over: {{title}}",
+      "handoff": "Handoff report: {{title}}",
       "handoffFrom": "Following up on {{name}}’s report",
       "held": "On hold",
       "judgedBy": "{{judge}}: {{result}}",
-      "member": "Worker {{number}}",
+      "member": "Member {{number}}",
       "nextTurn": "Follow-up in the next request",
       "now": "Now",
       "participants": "Participants",
@@ -708,13 +733,15 @@
       "jobs_other": " (across {{count}} requests)"
     },
     "live": {
-      "asked": "Asked",
-      "exchanges": "Exchanges in this work so far",
-      "flow": "All work since the request at {{at}}",
-      "reported": "Reported at {{at}}"
+      "asked": "Request",
+      "askedAgain": "Fix request",
+      "exchanges": "Exchange history",
+      "flow": "History since {{at}} request",
+      "reports_one": "{{count}} report",
+      "reports_other": "{{count}} reports",
+      "reportsFailed_one": "({{count}} failed)",
+      "reportsFailed_other": "({{count}} failed)"
     },
-    "moreSeats_one": "Show {{count}} more agent",
-    "moreSeats_other": "Show {{count}} more agents",
     "noted": ": {{note}}",
     "nothing": "No work recorded",
     "order": {
@@ -745,14 +772,14 @@
     "requestAnswer": "Answered the question “{{title}}”",
     "requestAt": "Request at {{at}}",
     "responsible": {
-      "released": "The owner was released",
-      "replaced": "The owner was changed"
+      "released": "Owner released",
+      "replaced": "Owner changed"
     },
     "row": {
       "again": {
-        "between": "{{from}} <b>asked {{who}} to fix it</b>",
+        "between": "{{from}} <b>requested a fix from {{who}}</b>",
         "in": "<b>Fix requested</b> by {{who}}",
-        "out": "<b>Asked {{who}} to fix it</b>"
+        "out": "<b>Requested a fix from {{who}}</b>"
       },
       "answer": {
         "between": "{{from}} answered {{who}}",
@@ -775,9 +802,9 @@
         "out": "Reported to {{who}}"
       },
       "request": {
-        "between": "{{from}} asked {{who}}",
+        "between": "Request from {{from}} to {{who}}",
         "in": "Request from {{who}}",
-        "out": "Asked {{who}}"
+        "out": "Request to {{who}}"
       },
       "verdict": {
         "between": "{{who}}'s result <b>{{took}}</b> by {{from}}",
@@ -798,7 +825,7 @@
         "other": "Stopped from another task",
         "parent": "The parent task's owner stopped it",
         "self": "This task's owner stopped it",
-        "unknown": "Stopped partway",
+        "unknown": "Stopped before completion",
         "you": "You stopped it"
       },
       "stoppedBeforeStart": "Stopped before it began",
@@ -807,10 +834,10 @@
     },
     "skills": "Skills",
     "slip": {
-      "answer": "Answer passed to {{task}}",
-      "ownAnswer": "Answer passed to the owner",
-      "ownTo": "Request passed to the owner",
-      "to": "Request passed to {{task}}"
+      "answer": "Answer sent to {{task}}",
+      "ownAnswer": "Answer sent to owner",
+      "ownTo": "Request sent to owner",
+      "to": "Request sent to {{task}}"
     },
     "stats": {
       "cacheRead": "Cache read",
@@ -854,7 +881,7 @@
     },
     "took": {
       "adopted": "adopted",
-      "continue": "asked to go on",
+      "continue": "requested continuation",
       "dropped": "set aside",
       "fix": "sent back",
       "later": "held the decision",
@@ -862,10 +889,10 @@
     },
     "total": "{{tokens}} tokens in all",
     "trigger": {
-      "found": "Learned from the work",
-      "instruction": "Asked to",
-      "misjudged": "A failure or a wrong estimate",
-      "refine": "Wording only"
+      "found": "Learned from investigation",
+      "instruction": "Requested",
+      "misjudged": "Failure or misestimate",
+      "refine": "Wording refinement"
     },
     "triggerOf": "Why {{fields}} changed:",
     "unread": "Could not read the full text",

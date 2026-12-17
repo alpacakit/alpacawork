@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clipFramedBox, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
+import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -248,6 +248,40 @@ describe("motion rules", () => {
     }
   });
 
+  test("clipFramedBox hands an easing ground to its frame and back at once, so the ground never fades out and in", async () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const card = document.createElement("div");
+      card.style.backgroundColor = "rgb(80, 60, 40)";
+      card.style.transition = "background-color 150ms";
+      document.body.append(card);
+      const to = { left: 0, top: 0, width: 300, height: 240 };
+      setBox(card, to);
+      const grow = clipFramedBox(card, { ...to, height: 120 }, to, { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease-out" });
+      expect(grow).not.toBeNull();
+      expect([card.style.backgroundColor, card.style.transition]).toEqual(["transparent", "none"]);
+      for (const call of spy.calls) call.finish();
+      await grow!.finished;
+      expect([card.style.backgroundColor, card.style.transition]).toEqual(["rgb(80, 60, 40)", "background-color 150ms"]);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("a glide that may stack runs on the compositor unless something else already moves the row", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const row = document.createElement("div");
+      document.body.append(row);
+      const timing: KeyframeAnimationOptions = { duration: 120, composite: "add" };
+      flipTranslateY(row, -40, timing);
+      flipTranslateY(row, -20, timing);
+      expect(spy.calls.map(call => (call.options as KeyframeAnimationOptions).composite)).toEqual(["replace", "add"]);
+    } finally {
+      spy.restore();
+    }
+  });
+
   test("glideFramedBox smoothly glides open and closed without layout properties, eliminates end-of-close scroll jumps, and cleans up on finish", async () => {
     const spy = installAnimateSpy(false);
     try {
@@ -356,7 +390,7 @@ describe("motion rules", () => {
     }
   });
 
-  test("useListMotion moves following siblings with compositor transform instead of marginBottom when content grows", () => {
+  test("useListMotion moves following siblings and the surface edge with compositor transform instead of marginBottom when content grows", () => {
     const spy = installAnimateSpy(false);
     try {
       let bodyHeight = 60;
@@ -365,7 +399,7 @@ describe("motion rules", () => {
         useListMotion(list, [version], undefined, undefined, { watchesDrawing: true });
         return <div ref={list}>
           <div data-motion-key="working">
-            <div data-motion-ground style={{ backgroundColor: "rgb(240, 240, 240)" }}>
+            <div data-motion-ground data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
               <div data-motion-content><div data-body>{version}</div></div>
               <div data-below>controls</div>
             </div>
@@ -379,6 +413,10 @@ describe("motion rules", () => {
         if (this.hasAttribute("data-below")) return new DOMRect(0, bodyHeight, 320, 32);
         return new DOMRect(0, 0, 320, bodyHeight + 32);
       });
+      vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => 320);
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.getBoundingClientRect().height;
+      });
 
       const view = render(<Card version={1} />);
       spy.calls.length = 0;
@@ -391,6 +429,76 @@ describe("motion rules", () => {
       expect(parseTranslateY(belowCall!.frames[0]?.transform)).toBeCloseTo(-50, 1);
       const endTransform = belowCall!.frames[1]?.transform;
       expect(endTransform === "none" || parseTranslateY(endTransform) === 0).toBe(true);
+      // The card's own edge rides with the rows; a clip on the card would run on the main thread and lag behind them.
+      const surface = view.container.querySelector<HTMLElement>("[data-fold-surface]")!;
+      expect(spy.calls.some(call => call.target === surface)).toBe(false);
+      const edge = spy.calls.filter(call => call.target.closest("[data-surface-edge]"));
+      expect(edge.length).toBeGreaterThan(0);
+      expect(edge.every(call => call.frames.every(keyframe => typeof keyframe.clipPath !== "string"))).toBe(true);
+      expectNoLayoutAnimations(spy.calls);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("glideSurfaceEdge skips transparent top-divider surfaces and copies per-side borders on filled top-divider trays", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const card = document.createElement("div");
+      card.setAttribute("data-fold-surface", "");
+      Object.assign(card.style, { backgroundColor: "rgb(240, 240, 240)", border: "1px solid rgb(180, 190, 200)", borderRadius: "6px" });
+
+      const tray = document.createElement("div");
+      tray.setAttribute("data-fold-surface", "");
+      Object.assign(tray.style, {
+        backgroundColor: "rgb(230, 234, 240)",
+        borderTop: "1px solid rgb(190, 196, 204)",
+        borderBottomLeftRadius: "5px",
+        borderBottomRightRadius: "5px",
+      });
+
+      const transparent = document.createElement("div");
+      transparent.setAttribute("data-fold-surface", "");
+      Object.assign(transparent.style, { backgroundColor: "transparent", borderTop: "1px solid rgb(190, 196, 204)" });
+
+      const body = document.createElement("div");
+      transparent.append(body);
+      tray.append(transparent);
+      card.append(tray);
+      document.body.append(card);
+
+      for (const el of [card, tray, transparent, body]) {
+        setBox(el, { left: 0, top: 0, width: 320, height: 120 });
+        vi.spyOn(el, "offsetWidth", "get").mockReturnValue(320);
+        vi.spyOn(el, "offsetHeight", "get").mockReturnValue(120);
+      }
+
+      const flow = glideFlowAround(body, { from: -60, to: 0 }, { duration: 180, easing: "ease-out" });
+
+      // Transparent top-border-only element never creates a phantom box overlay.
+      expect(transparent.querySelector(":scope > [data-surface-edge]")).toBeNull();
+
+      // Filled top-border-only tray copies only its real top border (no fabricated left/right/bottom strokes).
+      const trayEdge = tray.querySelector<HTMLElement>(":scope > [data-surface-edge]");
+      expect(trayEdge).not.toBeNull();
+      const trayBox = trayEdge!.firstElementChild!.firstElementChild as HTMLElement;
+      expect(trayBox.style.borderTopWidth).toBe("1px");
+      expect(trayBox.style.borderRightWidth).toBe("0px");
+      expect(trayBox.style.borderBottomWidth).toBe("0px");
+      expect(trayBox.style.borderLeftWidth).toBe("0px");
+
+      // Enclosing 4-sided card keeps all four 1px borders.
+      const cardEdge = card.querySelector<HTMLElement>(":scope > [data-surface-edge]");
+      expect(cardEdge).not.toBeNull();
+      const cardBox = cardEdge!.firstElementChild!.firstElementChild as HTMLElement;
+      expect(cardBox.style.borderTopWidth).toBe("1px");
+      expect(cardBox.style.borderRightWidth).toBe("1px");
+      expect(cardBox.style.borderBottomWidth).toBe("1px");
+      expect(cardBox.style.borderLeftWidth).toBe("1px");
+
+      flow.cleanup();
+      expect(tray.querySelector(":scope > [data-surface-edge]")).toBeNull();
+      expect(card.querySelector(":scope > [data-surface-edge]")).toBeNull();
       expectNoLayoutAnimations(spy.calls);
     } finally {
       spy.restore();

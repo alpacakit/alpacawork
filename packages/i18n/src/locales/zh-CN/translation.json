@@ -22,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "（对象为触发任务或此自动化创建的任务时）",
+        "automation_direct": "（对象为此自动化直接创建的任务时）",
         "held": "（任务搁置期间）",
         "project": "（对象为项目时）",
         "project_above": "（对象为自己所属项目的上级项目时）",
@@ -36,6 +38,8 @@
       "required": "可以执行 {{action}} 的只有{{grants}}",
       "seat": {
         "asked": "提问的接收方",
+        "automation_ai": "自动化 AI 运行",
+        "automation_coordinator": "自动化协调员运行",
         "human": "用户",
         "own": "任务负责人的运行",
         "parent": "父任务负责人的运行",
@@ -46,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "附件的发送目标已更新。",
-      "automatic_limit": "自动往来已达到上限。由人或$t(ui:role.coordinator)发出指示后即可恢复。",
+      "automatic_limit": "自动执行已达上限。由用户或 $t(ui:role.coordinator) 发出指示后即可恢复。",
       "conflict": "与其他更改冲突。",
       "finished_branch": "已结束的任务下面不能有未结束的任务。",
       "forbidden": "你没有执行此操作的权限。",
@@ -570,7 +574,9 @@
       "workspace_selection_changed": "所选的工作区在初始化前发生了变化",
       "write_requires_operation_id": "此写入需要操作 ID",
       "automation_builtin_delete": "内置自动化无法删除，可以关闭。",
-      "automation_builtin_ai_unavailable": "评估指示需要 Claude，并且需要配置处理任务的 AI。"
+      "automation_tasks_per_run_limit": "此次自动化运行已达到任务数量上限（{{limit}}）。",
+      "automation_builtin_ai_unavailable": "从指示中提取规则需要已启用的 AI。",
+      "automation_review_unacknowledged": "启用此自动化之前，请先查看并确认审查结果。"
     },
     "retry": {
       "check": "请检查更改是否已保存。",

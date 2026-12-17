@@ -11,29 +11,26 @@ import { notify } from "@/lib/notify";
  * Opening a subscription (the page opening, a pull to refresh, a return to the page) flows along a faint track; out of
  * reach (`useOfflineShown`, never a subscription still opening) the line stands still in grey for as long as it
  * lasts, so the screen says it is not kept up to date wherever one looks, with or without anything read yet; going live
- * fills the line once and lets it go. What each phase draws is `LOOK`, and nowhere else.
+ * fills the line once and lets it go, as every wait the line shows ends. What each phase draws is `LOOK`, and nowhere
+ * else.
  *
  * No words stay on screen for it: the bar's offline mark explains it and reconnects. The moment it goes out of reach a
  * toast says so once (an info, which goes by itself: the mark and the line say it meanwhile), and going live takes that
  * toast away. Retrying goes on meanwhile.
  */
-type Phase = "idle" | "loading" | "offline" | "done" | "back" | "leaving";
-const LOOK: Record<Phase, "none" | "flow" | "still" | "fill" | "leave"> = {
+type Phase = "idle" | "loading" | "offline" | "done" | "back";
+const LOOK: Record<Phase, "none" | "flow" | "still" | "fill"> = {
   idle: "none",
   loading: "flow",
   offline: "still",
-  // Live again: `back` after being out of reach, `done` after a load.
+  // A wait over: `back` after being out of reach, `done` after a load (a place's read again included).
   done: "fill",
   back: "fill",
-  // A place's read again over: the flowing line fades where it stands.
-  leaving: "leave",
 };
-const FLOW = "w-2/5 animate-progress-flow bg-[linear-gradient(90deg,transparent,currentColor_35%,currentColor_65%,transparent)] motion-reduce:w-full motion-reduce:bg-none motion-reduce:bg-progress-track";
 const LOOK_CLASS = {
-  flow: FLOW,
+  flow: "w-2/5 animate-progress-flow bg-[linear-gradient(90deg,transparent,currentColor_35%,currentColor_65%,transparent)] motion-reduce:w-full motion-reduce:bg-none motion-reduce:bg-progress-track",
   still: "w-full bg-current",
   fill: "w-full origin-left animate-progress-fill bg-current",
-  leave: FLOW,
 };
 /** The toast slot of the moment the screen went out of reach. */
 export const OFFLINE_TOAST = "offline";
@@ -85,8 +82,8 @@ export const READING_HELD_MS = 400;
  * A place being read again shows it with the same line, at its own edge (the reader under its head), only while a
  * person waits for it: it flows once a read has lasted `READING_SHOWN_AFTER_MS`, stays `READING_HELD_MS` past the end of
  * the last read that lasted that long (and through a read under way when that runs out, until it proves quick), then
- * fades. Quick reads neither show it nor keep it: what is shown is current meanwhile. Drawn only over what was read: a
- * placeholder says its own wait.
+ * fills and goes as the screen's line does when it goes live. Quick reads neither show it nor keep it: what is shown is
+ * current meanwhile. Drawn only over what was read: a placeholder says its own wait.
  */
 export function ReadingLine({ reading, className }: { reading: boolean; className?: string }) {
   const [phase, setPhase] = useState<Phase>("idle");
@@ -94,7 +91,7 @@ export function ReadingLine({ reading, className }: { reading: boolean; classNam
   const active = useRef(false), slow = useRef(false), due = useRef(false);
   const hold = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    const leave = () => setPhase((was) => was === "loading" ? "leaving" : was);
+    const finish = () => setPhase((was) => was === "loading" ? "done" : was);
     active.current = reading;
     if (reading) {
       slow.current = false;
@@ -104,20 +101,20 @@ export function ReadingLine({ reading, className }: { reading: boolean; classNam
     // A slow read holds the line; a quick one only ends a hold that ran out while it was under way.
     if (slow.current) {
       slow.current = false;
-      hold.current = setTimeout(() => { if (active.current) due.current = true; else leave(); }, READING_HELD_MS);
-    } else if (due.current) { due.current = false; leave(); }
+      hold.current = setTimeout(() => { if (active.current) due.current = true; else finish(); }, READING_HELD_MS);
+    } else if (due.current) { due.current = false; finish(); }
   }, [reading]);
   useEffect(() => () => clearTimeout(hold.current), []);
-  return <Line phase={phase} name="reading-line" onEnded={() => setPhase((was) => was === "leaving" ? "idle" : was)} className={className} />;
+  return <Line phase={phase} name="reading-line" onEnded={() => setPhase("idle")} className={className} />;
 }
 
-/** The line as `phase` draws it (LOOK), marked `data-<name>` with its phase; a fill or a leave ends by calling `onEnded`. */
+/** The line as `phase` draws it (LOOK), marked `data-<name>` with its phase; a fill ends by calling `onEnded`. */
 function Line({ phase, name, onEnded, className }: { phase: Phase; name: string; onEnded: () => void; className?: string }) {
   const look = LOOK[phase];
   if (look === "none") return null;
   return <div aria-hidden="true" {...{ [`data-${name}`]: phase }} className={cn("pointer-events-none", className)}>
-    <div className={cn("overflow-hidden", phase === "offline" ? "h-1 text-muted" : "h-0.75 text-working", (look === "flow" || look === "leave") && "bg-progress-track",
-      look === "leave" && "animate-progress-leave")} onAnimationEnd={() => { if (look === "fill" || look === "leave") onEnded(); }}>
+    <div className={cn("overflow-hidden", phase === "offline" ? "h-1 text-muted" : "h-0.75 text-working", look === "flow" && "bg-progress-track")}
+      onAnimationEnd={() => { if (look === "fill") onEnded(); }}>
       <div className={cn("h-full", LOOK_CLASS[look])} />
     </div>
   </div>;

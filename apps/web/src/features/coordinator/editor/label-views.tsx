@@ -89,11 +89,10 @@ export function AnswerLabelView({
 
 export function AutomationLabelView({ id, name, remove }: { id: string; name: string; remove: () => void }) {
   const { t } = useTranslation('ui');
-  const labelName = id === 'new' ? t('input.newAutomation') : id;
   return <span className="inline" data-label="automation" data-automation={id}>
-    <LabelFace kind="task" contentEditable={false} className={AUTOMATION_FACE} title={id === 'new' ? labelName : formatTask(id, name)}>
+    <LabelFace kind="task" contentEditable={false} className={AUTOMATION_FACE} title={formatTask(id, name)}>
       <AutomationLabelText id={id} name={name} />
-      <LabelRemove name={t('coordinatorCard.removeTask', { id: labelName })} remove={remove} />
+      <LabelRemove name={t('coordinatorCard.removeTask', { id })} remove={remove} />
     </LabelFace>
   </span>;
 }

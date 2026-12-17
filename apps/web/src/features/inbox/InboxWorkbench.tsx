@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
-import { MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
+import { MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth, urlValue } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
@@ -10,9 +10,9 @@ import { InboxReader } from "./InboxReader";
 import { InboxCenterWorkspace } from "./CenterWorkspace";
 import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
-import { InboxRightPanel } from "./RightPanel";
+import { InboxRightPanel, RightPanelSkeleton } from "./RightPanel";
 import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageCanDock } from "./column-width";
-import { TenantRail } from "./TenantRail";
+import { TenantRail, TenantRailSkeleton } from "./TenantRail";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
 export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
@@ -31,8 +31,12 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const railMode = railPinned ? "pinned" : "hover";
   useInboxPage("columns");
   usePageFlag("data-page-inbox-rail-hover", railMode === "hover");
+  const urlOpensTask = Boolean(urlValue("task"));
+  const urlOpensDetail = urlOpensTask || Boolean(urlValue("automation"));
   const { placement, style: columnWidths } = useColumnWidths(mainRef);
-  const sideMode = regionReady && face === "use" && readerOpen ? (placement === "pinned" ? "pinned" : "strip") : undefined;
+  const showSide = regionReady ? face === "use" && readerOpen : urlOpensTask;
+  const sideMode = showSide ? (placement === "pinned" ? "pinned" : "strip") : undefined;
+  usePageFlag("data-page-inbox-tabbar", !regionReady && urlOpensDetail);
   const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
@@ -54,7 +58,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
     >
       {progress}
 
-      {ready && <TenantRail />}
+      {ready ? <TenantRail /> : <TenantRailSkeleton />}
 
       <main
         ref={mainRef}
@@ -113,7 +117,23 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
             )}
           </>
         ) : (
-          <RegionSkeleton shape="reader" />
+          <>
+            <div data-inbox-col className="flex min-h-0 min-w-0 flex-col">
+              <RegionSkeleton
+                shape={urlOpensDetail ? "reader" : "readerEmpty"}
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+              />
+            </div>
+            {urlOpensTask && (
+              <div
+                data-inbox-col
+                data-inbox-side={sideMode}
+                className="flex min-h-0 min-w-0 flex-col"
+              >
+                <RightPanelSkeleton placement={placement} />
+              </div>
+            )}
+          </>
         )}
       </main>
 

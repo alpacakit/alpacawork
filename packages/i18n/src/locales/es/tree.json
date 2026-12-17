@@ -19,7 +19,7 @@
     "end": "Terminar",
     "example": "Esta es una demostración para probar el recorrido de alpacawork.\nCrea un HTML que muestre \"Hello\" con dos fuentes y pregúntame cuál es mejor.",
     "moreExample": "Haz una versión más para que pueda compararlas.",
-    "next": "Entendido",
+    "next": "Siguiente",
     "openNotifications": "Configurar notificaciones",
     "openSteps": "Abrir los pasos",
     "over": "Aquí termina el tutorial. Puedes volver a mostrarlo desde {{settings}} → {{tab}}, en «{{guide}}».",

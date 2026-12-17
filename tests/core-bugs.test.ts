@@ -188,16 +188,14 @@ test('B1 RunStore snapshot retains placement, return and result metadata from it
         tx.finish({ ...tx.get(id)!, state: 'succeeded', ended_at: new Date().toISOString() }, { state: 'present', text: 'New reply' });
       }
       insertReturnFact(writer.connection, { id: `RET-${asked.id}`, requestId: asked.requestId, boundaryRunId: asked.id, outcome: 'succeeded', toTaskId: h.task.id, causeLogId: null, createdAt: new Date().toISOString() });
-      writer.connection.prepare('UPDATE agents SET created_at = ? WHERE id = ?').run('2026-10-07T00:00:00.000Z', h.placement.agentId);
       writer.connection.prepare('UPDATE placements SET revision = revision + 1 WHERE id = ?').run(h.placement.id);
     }); } finally { writer.close(); }
   });
-  assert.deepEqual(store.snapshot(), before, 'all six groups must describe the pre-commit read point');
+  assert.deepEqual(store.snapshot(), before, 'all snapshot groups must describe the pre-commit read point');
   assert.equal(injected(), true);
   const after = store.snapshot();
   assert.equal(after.resultStates.get(h.first.runId), 'present');
   assert.equal(after.returns.length, 1);
-  assert.equal(after.agents.find(agent => agent.id === h.placement.agentId)?.createdAt, '2026-10-07T00:00:00.000Z');
   assert.equal(after.placements.find(placement => placement.id === h.placement.id)?.revision, 2);
 });
 

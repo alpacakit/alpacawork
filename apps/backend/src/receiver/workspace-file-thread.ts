@@ -10,6 +10,7 @@ export type WatchedRunUpdate = { readonly upsert: readonly WatchedRun[]; readonl
 export type FileObservationFault = { readonly task?: string; readonly path?: string; readonly message: string; readonly code?: string };
 export type WorkspaceFileObservation = {
   readonly fileVersions: readonly { readonly task: string; readonly version: string | null }[];
+  readonly runFileVersions: readonly { readonly run: RunId; readonly version: string | null }[];
   readonly available?: boolean;
   readonly keys: readonly ChangeKey[];
   /** Workspace-relative notification hints. Execution import and stop delivery still belong to the main thread. */
@@ -88,7 +89,10 @@ export class WorkspaceFileThread {
         else request?.resolve(message.listing);
       } else if (!this.stopping && message.kind === 'observation') {
         this.complete = message.observation.healthy;
-        this.observed({ ...message.observation, healthy: message.observation.healthy && (!this.everReady || session.initialized) });
+        const runFileVersions = message.observation.runFileVersions.filter(entry => this.runs.has(entry.run));
+        const keys = message.observation.keys.filter(key => key.kind !== 'activity' || this.runs.has(key.id as RunId));
+        this.observed({ ...message.observation, runFileVersions, keys,
+          healthy: message.observation.healthy && (!this.everReady || session.initialized) });
       } else if (!this.stopping && message.kind === 'ready') {
         this.restore(session);
       } else if (message.kind === 'failed') {
@@ -113,7 +117,7 @@ export class WorkspaceFileThread {
     session.initialized = true;
     this.everReady = true;
     session.resolve();
-    this.observed({ available: true, fileVersions: [], keys: [], paths: [], repair: true, healthy: this.complete, faults: [] });
+    this.observed({ available: true, fileVersions: [], runFileVersions: [], keys: [], paths: [], repair: true, healthy: this.complete, faults: [] });
   }
   private rejectPending(session: Session, error: Error): void {
     for (const [id, request] of this.pending) if (request.session === session) { this.pending.delete(id); request.reject(error); }
@@ -125,7 +129,7 @@ export class WorkspaceFileThread {
     session.reject(error); this.rejectPending(session, error);
     void session.worker.terminate().catch(() => {});
     if (!this.everReady) return;
-    this.observed({ available: false, fileVersions: [], keys: [], paths: [], repair: false, healthy: false, faults: [{ message: error.message,
+    this.observed({ available: false, fileVersions: [], runFileVersions: [], keys: [], paths: [], repair: false, healthy: false, faults: [{ message: error.message,
       ...typeof (error as NodeJS.ErrnoException).code === 'string' ? { code: (error as NodeJS.ErrnoException).code } : {} }] });
     if (Date.now() - session.started >= 30_000) this.restarts = 0;
     this.scheduleRestart();

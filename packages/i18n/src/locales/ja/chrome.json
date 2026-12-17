@@ -6,7 +6,7 @@
       "attention": "設定（アップデートで対応が必要です）",
       "available": "設定（{{version}} があります）",
       "busy": "設定（アップデート中）",
-      "done": "設定（再読み込みすると新しい版になります）",
+      "done": "設定（再読み込みすると新しいバージョンになります）",
       "failed": "設定（アップデートに失敗しました）"
     }
   },
@@ -20,26 +20,26 @@
     "automations": "自動化",
     "automationsAttention_other": "対応待ちの自動化 {{count}}件",
     "label": "画面",
-    "use": "使う"
+    "use": "タスク"
   },
   "gathered": {
     "markAllRead": "すべて既読に"
   },
   "howItWorks": {
-    "button": "仕組み",
+    "button": "役割の説明",
     "child": "子タスクの責任者は、結果をあなたではなく親のタスクの責任者に返します。",
-    "coordinator": "あなたがチャットで話す AI。頼まれた仕事をタスクにして、責任者に渡します。",
+    "coordinator": "入力欄で対話する AI。依頼をタスク化し、責任者へ割り当てます。",
     "hide": "このボタンを隠す",
     "hideHint": "{{settings}} → {{tab}}の「{{name}}」で戻せます。",
-    "member": "責任者が要るときに呼ぶ手伝いの AI。結果は責任者に返します。",
-    "owner": "タスクに1人付く AI。仕事を進め、質問や報告をあなたに送ります。大きな仕事は子タスクに分けます。",
-    "title": "だれが何をするか"
+    "member": "責任者が必要に応じて呼び出す作業者。結果は責任者へ返します。",
+    "owner": "各タスクに配置される責任者。作業を進め、質問や報告を行います。大きな作業は子タスクに分割します。",
+    "title": "エージェントの役割"
   },
   "limits": {
     "barLabel": "AI の利用上限: {{agent}} の{{window}}は {{percent}} 使用",
     "barReset": "AI の利用上限: {{agent}} の上限はリセット済み（新しい使用量はまだ読んでいません）",
     "barStopped": "AI の利用上限: {{agent}} は{{state}}",
-    "barUnknown": "AI の利用上限: {{agent}} の上限は読めていません",
+    "barUnknown": "AI の利用上限: {{agent}} の上限を取得できません",
     "barUnlimited": "AI の利用上限: {{agent}} にいまかかっている上限はありません",
     "columns": {
       "reset": "リセット",
@@ -69,8 +69,8 @@
     "stoppedUntilShort": "{{when}} まで",
     "stoppedUntilTimeShort": "{{when}} まで",
     "title": "AI の利用上限",
-    "unavailable": "読めません。サインインを確かめてください",
-    "unsupported": "上限の値を取れません",
+    "unavailable": "取得できません。サインイン状態を確認してください",
+    "unsupported": "上限情報の取得に対応していません",
     "window": {
       "allModels": "{{period}}（全モデル）",
       "hours_other": "{{count}}時間",
@@ -90,12 +90,12 @@
     "hostMinutes_other": "{{count}}分",
     "hostOpen": "見る",
     "hostTight": "PC の負荷が高い",
-    "migrationOpen": "使い始める",
+    "migrationOpen": "通常運用を開始",
     "migrationOpenCancel": "キャンセル",
-    "migrationOpenConfirmBody": "書き込み・自動化・Run の起動が始まり、このあとは端末から `npx alpacawork@0.2.0 migrate back` で元に戻せなくなります。",
-    "migrationOpenConfirmTitle": "使い始めますか？",
-    "migrationVerifying": "移行の確かめ中",
-    "migrationVerifyingDetail": "書き込みを止めています。タスクや成果物を確かめてから使い始めてください。問題があるときは端末で `npx alpacawork@0.2.0 migrate back` を打つと元に戻せます。",
+    "migrationOpenConfirmBody": "書き込み・自動化・Run の起動が再開され、以降は端末から `npx alpacawork@0.2.0 migrate back` で元に戻せなくなります。",
+    "migrationOpenConfirmTitle": "通常運用を開始しますか？",
+    "migrationVerifying": "移行の検証中",
+    "migrationVerifyingDetail": "検証のため書き込みを停止しています。タスクや成果物を確認してから通常運用を開始してください。問題がある場合は端末で `npx alpacawork@0.2.0 migrate back` を実行すると元に戻せます。",
     "previousBoth": "前回の設定と状態を使っています。",
     "previousReads": "前回の状態で表示しています。",
     "previousSettings": "前回の設定を使っています。",
@@ -109,35 +109,35 @@
     "unreadableOne": "{{path}} を読み取れません"
   },
   "presence": {
-    "ariaAway": "通知: 離席中はすぐ送ります",
-    "ariaMuted": "通知: {{until}}止めています",
-    "ariaPresent": "通知: 在席中は送りません",
+    "ariaAway": "通知: 離席中は即時送信",
+    "ariaMuted": "通知: {{until}} 停止中",
+    "ariaPresent": "通知: 在席中は送信しない",
     "away": "離席",
     "menuLabel": "通知の状態",
     "mutedUntil": "今日 {{time}} まで",
     "mutedUntilTomorrow": "明日 {{time}} まで",
-    "notSent": "通知は送らない",
-    "pausedUntil": "{{until}}通知を止めています",
-    "pauseHour": "1時間止める",
-    "pauseMorning": "明日 {{time}} まで止める",
-    "pauseMorningToday": "今日 {{time}} まで止める",
-    "pauseTwoHours": "2時間止める",
+    "notSent": "通知オフ",
+    "pausedUntil": "{{until}} まで通知を停止中",
+    "pauseHour": "1時間停止",
+    "pauseMorning": "明日 {{time}} まで停止",
+    "pauseMorningToday": "今日 {{time}} まで停止",
+    "pauseTwoHours": "2時間停止",
     "present": "在席",
     "resume": "再開する",
     "saveFailed": "変更を保存できませんでした。",
-    "sentImmediately": "すぐ送る",
+    "sentImmediately": "即時通知",
     "settings": "通知の設定…"
   },
   "projects": {
     "all": "すべてのプロジェクト",
     "menu": "プロジェクト",
-    "new": "プロジェクトを作る",
+    "new": "プロジェクトを作成",
     "settings": "{{name}} の設定…",
     "settingsAll": "プロジェクトの設定…",
     "settingsOf": " の設定…"
   },
   "search": {
-    "clear": "すべて外す",
+    "clear": "条件をクリア",
     "count_other": "{{count}}件のタスク",
     "empty": "一致するタスクはありません。",
     "emptyHint": "条件を変えるか、すべて外してください。",
@@ -146,8 +146,8 @@
     "loading": "検索中…",
     "more": "続きを表示",
     "queryCondition": "「{{query}}」",
-    "removeCondition": "この条件を外す",
-    "removeNamedCondition": "{{name}}: この条件を外す"
+    "removeCondition": "この条件を解除",
+    "removeNamedCondition": "{{name}}: 条件を解除"
   },
   "toolbar": {
     "searchLabel": "タスクを検索",

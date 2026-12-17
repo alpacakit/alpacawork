@@ -112,8 +112,8 @@ test('notification menu opens settings and controls persist threshold and quiet 
   const h = await fixture(); fireEvent.click(trigger()); action('Notification settings…');
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'notifications', focus: 'notifications' }); h.showSettings();
   expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
-  const away = screen.getByLabelText('Away when idle') as HTMLSelectElement;
-  const from = screen.getByLabelText('Pause at') as HTMLSelectElement;
+  const away = screen.getByLabelText('Idle time before away') as HTMLSelectElement;
+  const from = screen.getByLabelText('Start time') as HTMLSelectElement;
   await waitFor(() => expect(away.disabled).toBe(false));
   expect(away.value).toBe('5'); expect(from.disabled).toBe(true);
   fireEvent.change(away, { target: { value: '2' } });
@@ -122,7 +122,7 @@ test('notification menu opens settings and controls persist threshold and quiet 
   await waitFor(() => expect(from.disabled).toBe(false));
   fireEvent.change(from, { target: { value: '21:30' } });
   await waitFor(() => expect(usePersonalSettings.getState().values['push.quietFrom']).toBe('21:30'));
-  fireEvent.change(screen.getByLabelText('Resume at'), { target: { value: '07:30' } });
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '07:30' } });
   await waitFor(async () => expect((await h.settings()).values).toMatchObject({
     'push.awayAfter': '2', 'push.quiet': true, 'push.quietFrom': '21:30', 'push.quietTo': '07:30', 'push.timeZone': 'Asia/Tokyo' }));
 });

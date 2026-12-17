@@ -94,10 +94,13 @@
   width: var(--inbox-sp-0);
   height: var(--inbox-sp-5);
 }
+/* The dot sits on the tile's rounded corner, its centre on the curve, so it marks the tile without covering its
+   letters; the ring of ground cuts it from the tile. The rail's gaps leave the ring clear of the tile above and of
+   the rail's edge. */
 [data-inbox] [data-inbox-rail] [data-inbox-rail-dot] {
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-block-start: calc(var(--inbox-sp-0) * -1);
+  inset-inline-end: calc(var(--inbox-sp-0) * -1);
   width: var(--inbox-sp-2);
   height: var(--inbox-sp-2);
   outline: var(--inbox-ring) solid var(--inbox-ground);
@@ -247,12 +250,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border: 0;
   padding: 0;
   margin: 0;
-  gap: var(--inbox-gap-seg);
+  gap: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
 }
 [data-inbox-view-count] {
   position: absolute;
-  inset-block-start: calc(var(--inbox-sp-0) * -1);
-  inset-inline-end: calc(var(--inbox-sp-0) * -1);
+  inset-block-start: calc(var(--inbox-sp-1) * -1);
+  inset-inline-end: calc(var(--inbox-sp-1) * -1);
+  z-index: 1;
   height: var(--inbox-sp-4);
   min-width: var(--inbox-sp-4);
   padding-inline: var(--inbox-sp-1);
@@ -263,6 +267,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
   background: var(--turn);
   color: var(--inbox-on-status);
   outline: var(--inbox-ring) solid var(--inbox-here);
+  pointer-events: none;
+}
+/* Shift the wider 99+ pill further toward the upper-right so the tray icon stays recognizable inside the bar. */
+[data-inbox-view-count][data-badge-capped] {
+  inset-block-start: calc(var(--inbox-sp-1) * -1 - var(--inbox-hair));
+  inset-inline-end: calc(var(--inbox-sp-2) * -1);
+  padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 
 /* Search line: the field's look is in system.css; the input only drops its own chrome. */
@@ -292,7 +303,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
    stand under the last one's when nothing is listed between them: the step, and the half of a heading's bar that is
    not its letters (a heading has that over its words, and the one over it has it under its own), less what already
    parts the list from the bar. One rule for a computer and a phone, whose step and bar differ. */
-[data-inbox-task-list] [data-inbox-list-scroll] {
+:is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
   padding-block-start: round(calc(var(--inbox-list-gap-section) + (var(--inbox-row-h) - var(--inbox-fs-ui)) / 2 - var(--inbox-list-bar-gap, 0px)), 1px);
 }
 [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
@@ -504,10 +515,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
   }
+  [data-inbox-views] {
+    gap: var(--inbox-sp-1);
+  }
 }
 
 /* The phone frame lays the same controls over the list. Its larger targets are local to these two parts. */
-[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-inbox-list-skeleton]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
   --spacing-list-text: calc(var(--inbox-list-lead) + var(--spacing-list-icon) * 4 / 24);
@@ -525,7 +539,32 @@ html[data-page-inbox-chat-held] [data-inbox] {
   height: var(--inbox-ctrl-h);
   margin-inline: 0;
 }
-[data-inbox="sheet"] [data-inbox-task-list] {
+/* Phone inbox button: 44px touch target wrapping a 32px circular face that matches desktop's inbox view button and anchors the upper-right badge cleanly inside the bar. */
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"],
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
+  background: transparent;
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-face] {
+  width: var(--inbox-sp-8);
+  height: var(--inbox-sp-8);
+  border-radius: var(--inbox-r-row);
+  color: var(--inbox-ink-2);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"][aria-pressed="true"] [data-inbox-waiting-face] {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+@media (hover: hover) {
+  [data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):hover [data-inbox-waiting-face] {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
+  background: var(--inbox-press);
+}
+[data-inbox="sheet"] :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-row-h: 44px;
   --inbox-list-row-h: 44px;
   --inbox-chip-h: 44px;
@@ -562,6 +601,7 @@ html[data-inbox-page] {
     line-height: var(--inbox-lh-ui);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill],
+  & [data-inbox-pill-skeleton],
   & [data-task-action-slot] button,
   & [data-coordinator-end] button,
   & [data-coordinator-panel-head] :is(button, [data-coordinator-size-area]),
@@ -693,55 +733,4 @@ html[data-inbox-page] {
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */
 [data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
   border-radius: var(--inbox-r-sm);
-}
-
-/* The list's counts among the open conversation's controls (CoveredCounts): the headings' own marks, names and
-   figures, the figures in the list's ink. A wait that arrived while its heading was out of sight tints the control in
-   the colour of "your turn" and rings it once (opacity and transform only); it stays tinted until that heading is read. */
-[data-inbox] [data-list-counts] {
-  transition:
-    background-color var(--inbox-dur) var(--inbox-ease-out),
-    border-color var(--inbox-dur) var(--inbox-ease-out),
-    color var(--inbox-dur) var(--inbox-ease-out);
-}
-[data-inbox] [data-list-counts] [data-list-count-value] {
-  font-weight: var(--inbox-fw-medium);
-  color: var(--inbox-ink);
-}
-/* What the line leaves out where it does not fit its room (CoveredCounts SAYS): the names, then the working count. */
-[data-inbox] [data-list-counts]:not([data-says="names"]) [data-list-count-name],
-[data-inbox] [data-list-counts][data-says="waiting"] [data-list-count="working"] {
-  display: none;
-}
-[data-inbox] [data-list-counts][data-arrived] {
-  background: color-mix(in oklab, var(--turn) 14%, var(--inbox-raised));
-  border-color: color-mix(in oklab, var(--turn) 44%, transparent);
-}
-[data-inbox] [data-list-counts][data-arrived] [data-list-count="waiting"] [data-list-count-value] {
-  font-weight: var(--inbox-fw-strong);
-  color: var(--turn);
-}
-@keyframes inbox-list-counts-arrival {
-  from {
-    opacity: 0.7;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.16, 1.44);
-  }
-}
-[data-inbox] [data-list-counts-arrival] {
-  position: absolute;
-  inset: calc(var(--inbox-hair) * -1);
-  border: var(--inbox-ring) solid var(--turn);
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  animation: inbox-list-counts-arrival var(--inbox-dur-arrival) var(--inbox-ease-out) 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-inbox] [data-list-counts-arrival] {
-    animation: none;
-  }
 }

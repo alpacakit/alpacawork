@@ -330,6 +330,99 @@ for (const locale of ['en-US', 'es-ES']) checklistTest.describe(locale, () => {
   });
 });
 
+const turnChecklistTest = readOnlyTest(root => {
+  projectRows(root, ['T111']);
+  seedReportRange(root);
+  seedInstruction(root);
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
+      appendChecklistEvent(db, String(id), { kind: 'added', item: 1, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
+        detail: { text: 'Check the saved file', pass: 'The file opens', how: 'self', path: null, source: { kind: 'none' } } });
+    });
+  } finally { control.close(); }
+});
+
+turnChecklistTest('a desktop checklist turn reveals its checks in History with one click', async ({ page, browser, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
+  const link = index.locator('[data-turn-index-row]').first();
+  await expect(link).toBeVisible();
+  const key = await link.getAttribute('data-turn-index-row');
+  const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
+  const toggle = turn.locator('[data-turn-check-toggle]');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const history = page.locator('[data-inbox-center-pane] [data-reader-content]');
+  await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(toggle).not.toBeInViewport();
+  const check = turn.getByRole('button', { name: /Check the saved file/ });
+  await link.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(check).toBeInViewport();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await link.click();
+  await expect(check).toBeInViewport();
+  await keepShot(page, 'desktop-turn-checks-revealed');
+
+  const current = index.locator('[data-turn-index-row]').last();
+  const currentKey = await current.getAttribute('data-turn-index-row');
+  expect(currentKey).not.toBe(key);
+  await current.click();
+  const currentTurn = page.locator(`[data-inbox-center-pane] [data-turn="${currentKey}"]`);
+  const currentToggle = currentTurn.locator('[data-turn-check-toggle]');
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(currentTurn.getByRole('button', { name: /Check the saved file/ })).toBeInViewport();
+  await keepShot(page, 'desktop-current-turn-checks-revealed');
+
+  // At the right panel's minimum 200px width in a longer locale (pt-BR), every metadata token
+  // and the trailing "to history" link stay readable without overlapping or clipping outside the panel.
+  const narrowCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR' });
+  try {
+    const narrowPage = await narrowCtx.newPage();
+    await narrowPage.addInitScript(() => { localStorage.setItem('alpacawork.inbox.rightWidth', '200'); });
+    await narrowPage.route('**/settings/get*', async route => {
+      const resp = await route.fetch();
+      const body = await resp.json();
+      if (body?.values) body.values.language = 'pt-BR';
+      await route.fulfill({ response: resp, json: body });
+    });
+    await open(narrowPage, runtime, '?task=T111&agent=1');
+    const narrowIndex = narrowPage.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
+    await expect(narrowIndex).toContainText('Em andamento');
+    await expect(narrowIndex).toContainText('Ir ao histórico');
+    const layoutIssues = await narrowPage.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('[data-inbox-right-panel]')!;
+      const panelRect = panel.getBoundingClientRect();
+      const issues: string[] = [];
+      for (const row of panel.querySelectorAll<HTMLElement>('[data-turn-index-row]')) {
+        const rowRect = row.getBoundingClientRect();
+        if (rowRect.right > panelRect.right + 1) issues.push(`row overflows panel: ${row.textContent}`);
+        const meta = row.querySelector<HTMLElement>('[data-turn-summary-meta]');
+        const metaParent = meta?.parentElement ?? row;
+        const tokens = [...(meta?.children ?? []), ...(meta && metaParent !== row ? [...metaParent.children].filter(el => el !== meta) : [])]
+          .filter((el): el is HTMLElement => el instanceof HTMLElement);
+        for (let i = 0; i < tokens.length; i++) {
+          const a = tokens[i]!.getBoundingClientRect();
+          if (a.right > panelRect.right + 1) issues.push(`token overflows panel: ${tokens[i]!.textContent}`);
+          for (let j = i + 1; j < tokens.length; j++) {
+            const b = tokens[j]!.getBoundingClientRect();
+            const overlaps = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+            if (overlaps) issues.push(`overlap: "${tokens[i]!.textContent}" vs "${tokens[j]!.textContent}"`);
+          }
+        }
+      }
+      return { panelWidth: Math.round(panelRect.width), issues };
+    });
+    expect(layoutIssues.panelWidth).toBeLessThanOrEqual(202);
+    expect(layoutIssues.issues).toEqual([]);
+  } finally {
+    await narrowCtx.close();
+  }
+});
+
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
 
 const checklistPlaceTest = readOnlyTest(root => {

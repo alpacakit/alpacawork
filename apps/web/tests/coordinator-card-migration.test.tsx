@@ -68,7 +68,7 @@ test('unsent words return from the folded capsule on a phone; an unanswered send
     expect(document.querySelector('[data-coordinator-capsule]')?.textContent).toContain('Draft');
     await write(); expect(field().textContent).toContain('Draft to send later');
     fireEvent.click(document.querySelector('[data-ask-send]')!);
-    await waitFor(() => expect(document.querySelector('[data-coordinator-pill]')?.textContent).toContain("Couldn't confirm whether it arrived"));
+    await waitFor(() => expect(document.querySelector('[data-coordinator-pill]')?.textContent).toContain("Could not confirm whether it arrived"));
     fireEvent.click(document.querySelector('[data-coordinator-pill]')!);
     await waitFor(() => expect(document.querySelector('[data-coordinator-local=unknown]')?.textContent).toContain('Draft to send later'));
     expect(field().textContent).toBe(''); expect(posted).toHaveLength(1);
@@ -126,7 +126,7 @@ for (const submitted of [false, true]) test(`clear preserves an unsent draft but
   const clear = document.querySelector('[data-coordinator-clear]')!; fireEvent.click(clear); fireEvent.click(clear);
   await waitFor(() => expect(useConversation.getState().conversation?.id).toBe('new-conversation'));
   expect(document.querySelector('[data-attachment-state=saved]')).toBeNull();
-  const retained = () => JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries[original[0]];
+  const retained = () => JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries[original[0]];
   expect(retained()).toEqual(submitted ? undefined : original[1]);
   const freshKey = draftKey(root, 'coordinator', 'new-conversation');
   await waitFor(() => expect(readDrafts().entries[freshKey]).toBeTruthy());

@@ -253,7 +253,9 @@ try {
     const custom=async(name:string,action:()=>Promise<unknown>,complete:string)=>measure(name,'custom',action,complete);
     for(let i=0;i<Number(args.rounds);i++) {
       await home();
-      await custom(`search-open-${i}`,()=>tap(page.locator('[data-search-toggle]')),`!!document.querySelector('[data-inbox-search]')`);
+      await tap(page.locator('[data-bar-menu-trigger]'));
+      await page.locator('[data-bar-menu-search]').waitFor();
+      await custom(`search-open-${i}`,()=>tap(page.locator('[data-bar-menu-search]')),`!!document.querySelector('[data-inbox-search]')`);
       const search=page.locator('input[data-search-input]');await search.focus();
       await custom(`search-query-${i}`,()=>page.keyboard.insertText('Synthetic task 17'),`document.querySelector('input[data-search-input]')?.value==='Synthetic task 17' && new URL(location.href).searchParams.get('q')==='Synthetic task 17' && !!document.querySelector('[data-result]') && !document.querySelector('[data-results-head] [role=status]')`);
       await page.screenshot({path:join(out,`search-${i}.png`)});

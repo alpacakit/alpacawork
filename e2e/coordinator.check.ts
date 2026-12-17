@@ -43,7 +43,7 @@ for (const phone of [true]) test.describe(phone ? 'phone' : 'pc', () => {
     expect(JSON.parse((await card.locator('[data-coordinator-turn]').last().locator('[data-ask-answer]').textContent())!).args).toEqual(['opus', 'low']);
     if (phone) await shown.tap(); else await shown.click();
     await page.locator('[data-coordinator-settings]').click();
-    const heading = page.getByRole('heading', { name: 'AI for the input box (coordinator)' });
+    const heading = page.getByRole('heading', { name: 'Coordinator AI' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
   });
@@ -67,6 +67,13 @@ test('the pinned coordinator card sends, resumes, attaches an image and starts o
     await expect(card.locator('[data-ask-answer]')).toHaveCount(1);
     const first = JSON.parse((await card.locator('[data-ask-answer]').first().textContent())!);
     expect(first.mode).toBe('start'); expect(first.imageBytes).toBe(PNG.length);
+    // Your words keep a ground of their own on the conversation's surface.
+    const [own, under] = await card.locator('[data-coordinator-origin]').first().evaluate(said => {
+      let at = said.parentElement;
+      while (at && getComputedStyle(at).backgroundColor === 'rgba(0, 0, 0, 0)') at = at.parentElement;
+      return [getComputedStyle(said).backgroundColor, at && getComputedStyle(at).backgroundColor];
+    });
+    expect(own).not.toBe(under);
     await input.fill('Follow-up question');
     const followUp = coordinatorMessage(page);
     await card.locator('[data-ask-send]').click();

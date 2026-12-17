@@ -5,17 +5,17 @@
     "import": "Importada en la migración",
     "person": "Añadida manualmente",
     "change": "Cambios",
+    "whole": "Completo",
     "compare": "Comparar",
+    "compareWhole": "Comparar todo",
     "readFailed": "No se pudo cargar el entregable",
     "compareFailed": "No se pudo cargar la comparación con la versión {{n}}",
-    "compareWith": "Comparar con v{{n}}",
     "production": "Datos de creación",
     "open": "Abrir",
     "latest": "Última versión: {{n}}",
     "added": "Añadido en la versión {{n}}",
     "removed": "Eliminado en la versión {{n}}",
     "noVersion": "Aún no hay versiones",
-    "onlyVersion": "Solo v{{n}}",
     "list": "Entregables",
     "version": "Versión {{n}}",
     "range": "Versión {{from}} → Versión {{to}}",
@@ -40,9 +40,13 @@
     "allVersions": "Todas",
     "verdictOnly": "Solo con dictamen",
     "hourBucket": "{{hour}}:00",
-    "sideBySide": "Lado a lado",
     "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
-    "latestVerdict": "Más reciente: #{{n}} {{what}}"
+    "latestVerdict": "Más reciente: #{{n}} {{what}}",
+    "compareAgainst": "Comparar con",
+    "comparePrevious": "Anterior (Versión {{n}})",
+    "compareInitial": "Inicial (Versión 1)",
+    "subjects": "Entregables revisados",
+    "thumbnails": "Miniaturas"
   },
   "answer": {
     "chosen": "Elegida",
@@ -378,7 +382,7 @@
     "copy": "Copiar",
     "empty": {
       "unassigned": {
-        "next": "Envía desde el cuadro de texto lo que quieres que se haga en esta tarea y empezará.",
+        "next": "Envía una solicitud desde el cuadro de entrada para iniciar esta tarea.",
         "title": "Aún no ha empezado"
       }
     },
@@ -495,12 +499,12 @@
     "writeAfterOther": "Escribe una instrucción después de Otra"
   },
   "taskActions": {
-    "continue": "Pedir más",
+    "continue": "Continuar",
     "continueHint": "Añade {{id}} al cuadro de texto. Escribe y envía instrucciones, y esta tarea continúa desde donde quedó"
   },
   "turns": {
     "after": {
-      "asked": "se pidió corregirlo",
+      "asked": "corrección solicitada",
       "label": "Después",
       "later": "en la solicitud siguiente a las {{at}}",
       "report": "informe corregido a las {{at}}",
@@ -514,7 +518,7 @@
       "none": "Solicitud"
     },
     "askedAgain": {
-      "none": "<b>Se pidió corregirlo</b>"
+      "none": "<b>Corrección solicitada</b>"
     },
     "askedFrom": "Origen",
     "because": {
@@ -540,9 +544,9 @@
       "follows": "Creada a partir de la comprobación global {{check}}",
       "heading": "Lista de comprobaciones",
       "how": {
-        "review": "La revisa otra IA",
-        "self": "La comprueba la propia IA que trabaja",
-        "test": "Ejecuta una prueba"
+        "review": "Revisión por otra IA",
+        "self": "Autoverificación de la IA asignada",
+        "test": "Ejecución de prueba"
       },
       "howHere": "En este proyecto: {{how}}",
       "howHereCommand": "En este proyecto se comprueba con este comando",
@@ -554,7 +558,7 @@
       "ok": "Aprobadas {{ok}}/{{total}}",
       "pass": "Criterio de aprobación",
       "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
-      "reasonLabel": "Por qué está excluida",
+      "reasonLabel": "Motivo de exclusión",
       "source": {
         "catalog": "{{check}} de la lista de comprobaciones",
         "global": "{{check}} de la lista de comprobaciones (global)",
@@ -590,7 +594,7 @@
         "skillsNoneInPart": "ninguno en la parte del registro leída",
         "skillsPartial": "según parte del registro",
         "skillsPending": "sin registro",
-        "skillsUntracked": "el registro de esta IA no lo indica",
+        "skillsUntracked": "sin registro en esta IA",
         "skillsEarlier": "Ya leídos antes en esta conversación: {{skills}}",
         "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)",
         "unreadBody": "No se pudo cargar el texto completo",
@@ -612,7 +616,7 @@
       "title": "Comprobaciones de esta solicitud",
       "tries": "Resultados",
       "turn": {
-        "none": "Todas las comprobaciones ya aprobadas",
+        "none": "Todas las comprobaciones ya estaban aprobadas antes de esta solicitud",
         "ok": "Aprobadas {{n}}"
       },
       "unchecked": "Sin comprobar {{n}}",
@@ -622,6 +626,29 @@
         "migration": "Traída de las condiciones de finalización",
         "result": "Informado por la IA",
         "test": "Ejecutó la prueba"
+      },
+      "turnView": {
+        "targetSection": "↻ Resolver / revisar ({{n}})",
+        "addedSection": "+ Añadidas ({{n}})",
+        "showMore": "Mostrar {{n}} más",
+        "collapse": "Mostrar menos",
+        "resolved": "Resueltas {{n}}",
+        "toResolve": "Por resolver {{n}}",
+        "newCount": "Nuevas {{n}}",
+        "noneInTurn": "Ninguna añadida ni resuelta",
+        "tagNgOk": "Fallo→Aprobada",
+        "tagNgTimesOk": "{{n}} fallos→Aprobada",
+        "tagNgNth": "Fallo n.º {{n}}",
+        "tagRecheck": "Revisar",
+        "turnLabel": "Turno {{n}} ({{k}})",
+        "turnOkLabel_one": "Turno {{n}} · {{count}} aprobada",
+        "turnOkLabel_many": "Turno {{n}} · {{count}} aprobadas",
+        "turnOkLabel_other": "Turno {{n}} · {{count}} aprobadas",
+        "currentTurn": "En curso",
+        "goToHistory": "Ir al historial",
+        "loadOlder": "Cargar turnos anteriores",
+        "earlier": "Aprobadas anteriormente ({{n}})",
+        "openCheck": "Abrir detalles de {{id}}"
       }
     },
     "close": "Cerrar",
@@ -655,8 +682,7 @@
       "all": "Todo",
       "clear": "Mostrar todo",
       "jobs": "Solo solicitudes y resultados",
-      "label": "Qué mostrar",
-      "only": "Mostrar solo {{who}}"
+      "label": "Filtro de vista"
     },
     "flow": {
       "again": "Nueva solicitud",
@@ -668,11 +694,11 @@
       "conversation": "Conversación",
       "decision": "Decisión",
       "gap": "{{duration}} después",
-      "handoff": "Informe usado para empezar de nuevo: {{title}}",
+      "handoff": "Informe de relevo: {{title}}",
       "handoffFrom": "Continuación del informe de {{name}}",
       "held": "En espera",
       "judgedBy": "{{judge}}: {{result}}",
-      "member": "Agente {{number}}",
+      "member": "Miembro {{number}}",
       "nextTurn": "Seguimiento en la siguiente solicitud",
       "now": "Ahora",
       "participants": "Participantes",
@@ -743,14 +769,17 @@
       "jobs_other": " (en {{count}} solicitudes)"
     },
     "live": {
-      "asked": "Encargo",
-      "exchanges": "Intercambios de este trabajo hasta ahora",
-      "flow": "Todo el trabajo desde la solicitud de las {{at}}",
-      "reported": "Informó a las {{at}}"
+      "asked": "Solicitud",
+      "askedAgain": "Solicitud de corrección",
+      "exchanges": "Historial de intercambios",
+      "flow": "Historial desde la solicitud de las {{at}}",
+      "reports_one": "{{count}} informe",
+      "reports_many": "{{count}} informes",
+      "reports_other": "{{count}} informes",
+      "reportsFailed_one": "({{count}} con error)",
+      "reportsFailed_many": "({{count}} con error)",
+      "reportsFailed_other": "({{count}} con error)"
     },
-    "moreSeats_one": "Mostrar {{count}} agente más",
-    "moreSeats_many": "Mostrar {{count}} agentes más",
-    "moreSeats_other": "Mostrar {{count}} agentes más",
     "noted": ": {{note}}",
     "nothing": "No hay trabajo registrado",
     "order": {
@@ -782,8 +811,8 @@
     "requestAnswer": "Respondió a la pregunta «{{title}}»",
     "requestAt": "Solicitud de las {{at}}",
     "responsible": {
-      "released": "Se liberó al responsable",
-      "replaced": "Cambió el responsable"
+      "released": "Responsable liberado",
+      "replaced": "Responsable cambiado"
     },
     "row": {
       "again": {
@@ -844,10 +873,10 @@
     },
     "skills": "Skills",
     "slip": {
-      "answer": "Respuesta pasada a {{task}}",
-      "ownAnswer": "Respuesta pasada al responsable",
-      "ownTo": "Solicitud pasada al responsable",
-      "to": "Solicitud pasada a {{task}}"
+      "answer": "Respuesta enviada a {{task}}",
+      "ownAnswer": "Respuesta enviada al responsable",
+      "ownTo": "Solicitud enviada al responsable",
+      "to": "Solicitud enviada a {{task}}"
     },
     "stats": {
       "cacheRead": "Lectura de caché",
@@ -960,7 +989,7 @@
     "connecting": "Conectando con el micrófono…",
     "failure": {
       "audio": "No se pudo iniciar el audio del micrófono",
-      "lost": "El reconocimiento de voz se detuvo a medias",
+      "lost": "El reconocimiento de voz se interrumpió antes de completarse",
       "noSpeech": "No se oyó ninguna voz",
       "permission": "El acceso al micrófono está bloqueado. Permítelo en la configuración del navegador",
       "refused": "No se pudo iniciar la entrada de voz. Revisa la configuración de voz",

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { DIFF_LIMITS } from '@alpacawork/contract/report-diff';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, openReadPointObserver } from '@alpacawork/db';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable,
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -57,7 +57,9 @@ test('lists whole labels on active and dropped deliverables and compares immutab
   assert.equal(list.find(d => d.id === other)?.latest, null);
   assert.equal(archived.updated_at, readDeliverable(store, human, id, 2).version?.created_at);
   assert.equal(list.find(d => d.id === other)?.updated_at, readDeliverable(store, human, other).deliverable.created_at);
-  const records = emptyWorkspaceRecords(store.root).load(store.connection, 1);
+  const observer = openReadPointObserver(store.root);
+  t.after(() => observer.close());
+  const records = emptyWorkspaceRecords(store.root).load(store.connection, 1, observer.marks());
   assert.equal(records.bundle(task)?.deliverableCount, 1);
   const { parts } = compareDeliverableVersions(store, human, id, 1, 2);
   const pair = (label: string) => parts.find(p => p.label === label)!;
@@ -90,8 +92,11 @@ test('history pages retain marked and selected versions and resolve actual neigh
       counters: { input: null, cacheRead: null, cacheWrite: null, output: 12 }, reason: null, final: true };
     db.prepare('INSERT INTO run_usage_observations(run_no,evidence) VALUES(?,?)').run(run,
       JSON.stringify({ issues: [], observations: [observation, { ...observation, id: 'unfinished', final: false }] }));
+    db.prepare(`INSERT INTO checklist_events(task_id,item,kind,at,because,detail)
+      VALUES(?,1,'added',?,'Missing',?)`).run(internal, at, JSON.stringify({ text: 'Check', pass: 'It holds', how: 'self', path: null, source: { kind: 'none' } }));
     const event = db.prepare(`INSERT INTO checklist_events(task_id,item,kind,at,because,detail)
-      VALUES(?,1,'ng',?,'Needs revision','{}')`).run(internal, at).lastInsertRowid;
+      VALUES(?,1,'ng',?,'Needs revision',?)`).run(internal, at, JSON.stringify({ version: 1, generation: 0,
+        receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng' })).lastInsertRowid;
     db.prepare("INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,'subject')").run(event, versions[2]!);
     db.prepare('INSERT INTO version_addresses(version_id,event_seq) VALUES(?,?)').run(versions[3]!, event);
   });

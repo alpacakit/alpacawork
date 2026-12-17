@@ -145,7 +145,7 @@ const read = (t2: Partial<ControlTask['meta']> = {}, childRequested = false, rec
   const tasks = [task('P1', { kind: 'project', parentId: null, state: 'todo' }),
     task('T2', { state: 'waiting', userRequested: true, log: reported, ...t2 }),
     task('T3', { parentId: 'T2', state: 'error', userRequested: childRequested, log: childLog(childRequested) })];
-  const seats = seatSourceOf(tasks, { records, runError: null, agents: [], placements: [placement], requests: [], returns: [],
+  const seats = seatSourceOf(tasks, { records, runError: null, placements: [placement], requests: [], returns: [],
     waitCycles: [], headRunIds: new Map([['P2', records.at(-1)?.id ?? null]]), resultStates: new Map(), questionClosures: new Map(),
     uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimit: 20 });
   return { tasks, source: ballSourceOf(seats, tasks) };

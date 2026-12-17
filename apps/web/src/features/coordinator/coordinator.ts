@@ -515,6 +515,21 @@ export const useConversation = Object.assign(<T = View>(select: (view: View) => 
   getState: conversationView, getInitialState: useConversationUi.getInitialState,
   setState: useConversationUi.setState, subscribe: subscribeConversation,
 });
+
+/**
+ * Fold the expanded coordinator conversation back into its input. On a phone (`releaseFocus`), let go of focus inside
+ * the conversation or its input as pulling the sheet down does (`PhoneSheet` handOver), so the keyboard goes down with
+ * it: a tap on a button there need not take focus (Safari's does not).
+ */
+export function foldConversation(releaseFocus = false) {
+  const conversation = useConversation.getState();
+  if (!conversation.expanded) return;
+  if (releaseFocus && document.activeElement instanceof HTMLElement
+    && document.activeElement.closest("[data-coordinator-card], [data-coordinator-panel]")) {
+    document.activeElement.blur();
+  }
+  conversation.setExpanded(false);
+}
 // Wait for reception without retaining a raw DTO or failure outside the Query owner.
 let latestRead: Promise<void> | undefined;
 let conversationObserver: QueryObserver<CoordinatorSnapshot, Error, CoordinatorSnapshot, CoordinatorSnapshot, readonly ['coordinator', string]> | undefined, observerRoot = '', stopObserver: (() => void) | undefined;

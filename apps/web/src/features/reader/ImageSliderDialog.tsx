@@ -15,6 +15,7 @@ import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
+import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia";
 import { AudioTile, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
 import { viewerButton, viewerPill, videoControlRowHeight } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
@@ -194,6 +195,8 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                   : <><span {...neighbor} data-video-poster className={cn("block max-h-[calc(100dvh-252px)] max-w-full overflow-hidden rounded-lg", look)}>
                       <VideoPoster src={item.src} className="max-h-[calc(100dvh-252px)] max-w-full" badge={false} />
                     </span><div aria-hidden="true" className={cn("mt-2 flex-none", videoControlRowHeight)} /></>
+                : current && item.annotations?.length
+                ? <SliderAnnotatedImage src={item.src} alt={item.alt} annotations={item.annotations} onError={broken} className={look} />
                 : <img {...neighbor} data-image-slider-large={current ? "" : undefined} src={item.src} alt={current ? item.alt : ""} draggable={false}
                   onError={broken}
                   className={cn("block h-auto min-h-0 max-h-[calc(100dvh-200px)] w-auto max-w-full object-contain", look)} />}
@@ -220,4 +223,67 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
       </div>}
     </div>
   </div>, container ?? at.body);
+}
+
+/**
+ * Fullscreen image slide with percentage-positioned annotations aligned tightly to the rendered image box,
+ * regardless of whether width or height constrains the image.
+ */
+function SliderAnnotatedImage({
+  src,
+  alt,
+  annotations,
+  onError,
+  className,
+}: {
+  src: string;
+  alt: string;
+  annotations: readonly MediaAnnotation[];
+  onError: () => void;
+  className?: string;
+}) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    setNatural(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0
+      ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+  }, [src]);
+
+  // Constrain the wrapper to the exact rendered pixel box of the image (never wider than the slide, taller than the
+  // stage, or larger than natural dimensions) so percentage annotations stay aligned on landscape and portrait images.
+  const boxStyle = natural
+    ? {
+        width: `min(100%, ${natural.w}px, calc((100dvh - 200px) * ${natural.w / natural.h}))`,
+        aspectRatio: `${natural.w} / ${natural.h}`,
+      }
+    : undefined;
+
+  return (
+    <div
+      data-image-slider-large=""
+      style={boxStyle}
+      className={cn("relative max-h-[calc(100dvh-200px)] max-w-full", className)}
+    >
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        draggable={false}
+        onLoad={event => {
+          const target = event.currentTarget;
+          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+            setNatural({ w: target.naturalWidth, h: target.naturalHeight });
+          }
+        }}
+        onError={onError}
+        className={cn(
+          "block object-contain",
+          natural ? "h-full w-full" : "h-auto min-h-0 max-h-[calc(100dvh-200px)] w-auto max-w-full",
+        )}
+      />
+      <ImageAnnotationsOverlay natural={natural} annotations={annotations} />
+    </div>
+  );
 }

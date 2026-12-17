@@ -22,6 +22,7 @@ import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { AgentNames } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
+import { followReference } from "@/state/reader-position";
 import { ReportBody } from "../ReportBody";
 import { meantEnding, ResultTag, SeatMark, seatModelLabel, shortModel, Use, useEndingWords, useTurnWords, WorkingTag } from "./turn-words";
 import { ConversationEvents, useConversationSummary } from "./TurnConversation";
@@ -111,7 +112,16 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
   const hasFields = !!(workingSince || assignee || events.length > 0 || request?.answers || request?.again?.at || verdict || detail.after || used);
   const fields = hasFields ? <dl className="flow-detail-fields text-xs">
     {workingSince && <><dt>{t("turns.flow.status")}</dt><dd><WorkingTag since={workingSince} /><span className="ml-1 text-soft">{clock(workingSince)}</span></dd></>}
-    {assignee && <><dt>{t("turns.flow.assignee")}</dt><dd><SeatMark role={assignee.role} />{name(assignee)}{model && <AgentLabel label={model} agent={assignee.agent ?? undefined} mark />}</dd></>}
+    {assignee && <><dt>{t("turns.flow.assignee")}</dt><dd>
+      {assignee.role === "child" && assignee.task
+        ? <button type="button" data-open-task={assignee.task} data-task-reference={assignee.task}
+            className="flow-detail-link inline-flex items-center gap-1"
+            onClick={event => followReference(event.currentTarget, assignee.task!, () => reading.onFollow(assignee.task!))}>
+            <SeatMark role={assignee.role} />{name(assignee)}
+          </button>
+        : <><SeatMark role={assignee.role} />{name(assignee)}</>}
+      {model && <AgentLabel label={model} agent={assignee.agent ?? undefined} mark />}
+    </dd></>}
     {events.length > 0 && <><dt>{t("turns.flow.conversation")}</dt><dd><ConversationEvents events={events} /></dd></>}
     {request?.answers && <><dt>{t("reportFeed.row.kind.answer")}</dt><dd>{t("turns.requestAnswer", { title: request.answers.title })}</dd></>}
     {request?.again?.at && <><dt>{t("turns.flow.previous")}</dt><dd>
@@ -263,7 +273,7 @@ export function DetailBody({ header, readingAnchor, readingSurface = "history", 
   const hasBody = children !== undefined && children !== null && children !== false && children !== "";
   const body = readingAnchor ? <div data-reading-anchor={readingAnchor} data-reading-surface={readingSurface}>{children}</div> : children;
   // Keep optional row metadata (`header`) outside the scrollable reading anchor so the report body starts at the same
-  // offset across the working card (`live-done`) and History (`live-flow` / `history`) during handoff.
+  // offset across the live flow (`live-flow`) and History (`history`) during handoff.
   if (header) {
     if (!hasBody) return <div ref={box} data-turn-detail data-turn-whole className="mb-2 rounded-md bg-lit px-3 py-2 text-sm">{header}</div>;
     return <div data-turn-detail className="mb-2 rounded-md bg-lit text-sm">
@@ -280,19 +290,6 @@ export function DetailBody({ header, readingAnchor, readingSurface = "history", 
   </div>;
 }
 
-/** Shared expanded report body for both DoneRow in the working card and WorkDetailRow in TurnFlow. */
-export function TurnReportBody({ job, text, home, reading, readingAnchor, close, say }: {
-  job: TurnJob; text: string; home: string; reading: WorkReading; readingAnchor?: string; close: () => void; say?: (state: string) => void;
-}) {
-  const noop = useCallback(() => {}, []);
-  if (!job.report?.failure && job.report?.more) {
-    return <Whole job={job} part={null} home={home} reading={reading} readingAnchor={readingAnchor} close={close} say={say ?? noop} />;
-  }
-  return <DetailBody readingAnchor={readingAnchor} readingSurface={reading.surface}>
-    <ReportBody text={text} sourceTaskId={home} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />
-  </DetailBody>;
-}
-
 /** Each row reads just its own full request or report on demand. */
 function Whole({ job, part, home, reading, readingAnchor, close, say, header }: {
   job: TurnJob; part: string | null; home: string; reading: WorkReading; readingAnchor?: string; close: () => void; say: (state: string) => void; header?: ReactNode;
@@ -306,7 +303,7 @@ function Whole({ job, part, home, reading, readingAnchor, close, say, header }: 
   const waiting = read.isPending || home !== reading.taskId && source.isPending;
   const file = reply.data?.files.find(each => each.kind === "result");
   const text = part === null ? file?.state === "present" ? file.text : null : words.data?.text ?? null;
-  // While a report's full result is still loading right after handoff from DoneRow, keep showing its known report words
+  // While a report's full result is still loading right after handoff from live-flow, keep showing its known report words
   // instead of a skeleton so the text never disappears from the DOM or collapses the reading anchor.
   const previewFallback = waiting && part === null && home === reading.taskId && job.report?.words ? job.report.words : null;
   const shownText = text ?? previewFallback;

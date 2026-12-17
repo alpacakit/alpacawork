@@ -5,19 +5,57 @@
  * routing. Which input reaches which Task is the dependency ledger's; the reverse indexes below are the ones it names.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
+import type { ChangeKey, ChangeSeq, ReadPointMarks } from '@alpacawork/db';
 export type { ChangeSeq } from '@alpacawork/db';
 import type { ControlTask } from '@alpacawork/raw';
 import type { Ball, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTotal, RunActivityView } from '@alpacawork/contract';
 import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, PlacementDTO, ProjectionVersion,
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
-import type { RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
+import type { ResetPosition, RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import type { RowPresentation } from './row-facts.js';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
+import type { Closing } from '../control/return-rules.js';
+
+export const PROOF_PART_NAMES = [
+  'task', 'placements', 'runs', 'runFiles', 'resultStates', 'headRunIds',
+  'requests', 'unclosedSent', 'returnCauseTasks', 'returns', 'waitCycles',
+  'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser',
+  'deliverableCount', 'fileVersion', 'checklist', 'checklistVerdictVersions',
+  'taskLog', 'reset', 'unfinished', 'schema', 'bundle',
+] as const;
+export type ProofPartName = TaskRecordPart | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
+export const TASK_SUMMARY_FIELDS = [
+  'id', 'parentId', 'kind', 'lifecycle', 'state', 'baseState', 'hold',
+  'title', 'userRequested', 'analysisSubject', 'path', 'fileVersion', 'color',
+] as const;
+export const PROOF_OWNER_INDEXES = [
+  'logOwner', 'placementOwner', 'requestOwner', 'returnOwner', 'closingReturnOwner',
+] as const;
+export type ProofOwnerIndex = (typeof PROOF_OWNER_INDEXES)[number];
+/**
+ * Flat exact-length derivation proof arrays. Layout is owned solely by `ProofRecorder.finalize` / `mergeFlat`
+ * (writer) and `forEachProofInput` (reader):
+ * - `tasks`: `[taskId, partMask, fieldMask, ...partTags (popcount(partMask)), ...fieldTags (popcount(fieldMask)), ...]`
+ * - `runs`: `[runId, runTag, ...]`
+ * - `runByRequest`: `[requestId, runId | undefined, ...]`
+ * - `owners`: per `PROOF_OWNER_INDEXES` in fixed order, `[count, key, owner, frozenTag, ...]` (or `[]` when all groups are empty)
+ */
+export interface TaskProof {
+  readonly tasks: readonly unknown[];
+  readonly runs: readonly unknown[];
+  readonly runByRequest: readonly unknown[];
+  readonly owners: readonly unknown[];
+  readonly hasSettings: boolean;
+  readonly settingsTag: object | undefined;
+  readonly runErrors: object | undefined;
+  readonly shelf: object | undefined;
+  readonly heldDerived: object | undefined;
+  readonly heldRecords: object | undefined;
+}
 
 /** A Task's public ID (T42, P3). */
 export type TaskId = string;
@@ -89,6 +127,8 @@ export interface TaskSummaryFacts {
   watchedRuns: readonly { id: RunId; state: 'running' | 'failed' }[];
   searchText: string;
   finishedAt: string | null;
+  reset: ResetPosition | null;
+  closings: readonly Closing[];
 }
 
 export interface TaskSummaryReader {
@@ -100,13 +140,25 @@ export interface TaskSummaryReader {
 
 /** The ball and seat rules read their inputs directly from the records at one projection point. */
 export type BallRecordsReader = Pick<RecordsReader,
-  'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
+  'summary' | 'parent' | 'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
   | 'seatSettings' | 'logOwner' | 'sentRequests' | 'taskFact'>;
 
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
 export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {
   execution?: DeepReadonly<CoordinatorRunRecord>;
 };
+
+/** Immutable screen message headline fields kept per coordinator request row. */
+export type ScreenMessage = Readonly<{ at: string; text: string }>;
+
+/** Scope-independent screen message facts cached per published records version. */
+export type MessageRow = Readonly<{
+  screen: ScreenMessage | undefined;
+  tasks: readonly TaskId[];
+  trials: readonly DeepReadonly<CoordinatorRunRecord>[];
+  next: readonly string[];
+  reply: DeepReadonly<CoordinatorRunRecord> | undefined;
+}>;
 
 /**
  * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
@@ -201,11 +253,14 @@ export interface RecordsReader extends TaskSummaryReader {
   // Facts that belong to no Task.
   /** A new tally published in this workspace session; older files are read on demand. */
   tallyReady?(run: RunId): boolean;
-  coordinatorRequestOfRun?(run: RunId): string | undefined;
-  screenMessage?(id: string): { at: string; text: string } | undefined;
-  coordinatorTrials?(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
+  coordinatorRequestOfRun(run: RunId): string | undefined;
+  screenMessage(id: string): ScreenMessage | undefined;
+  coordinatorTrials(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
+  messageRow(message: string): MessageRow;
   coordinatorRun(message: string): CoordinatorRunFact | undefined;
   catalog(): FieldCatalog;
+  /** The project's own declared schema fields, or undefined when inherited from an ancestor or default. */
+  schemaPart?(project: TaskId): readonly string[] | undefined;
   /** The schema a project's Tasks use and the project it comes from (null for the default). */
   schemaOf(project: TaskId): ControlTreeDTO['projectSchemas'][string];
   seatSettings(): ReturnType<typeof seatSettings>;
@@ -233,7 +288,7 @@ export interface RecordsChange {
  * the frame that holds these keeps reading them until the next one is published.
  */
 export interface WorkspaceRecords extends RecordsReader {
-  load(db: DatabaseSync, pv: ProjectionVersion): WorkspaceRecords;
+  load(db: DatabaseSync, pv: ProjectionVersion, marks: ReadPointMarks): WorkspaceRecords;
   advance(db: DatabaseSync, keys: readonly ChangeKey[], pv: ProjectionVersion): RecordsChange & { readonly next: WorkspaceRecords };
 }
 export function emptyWorkspaceRecords(): WorkspaceRecords {
@@ -271,7 +326,7 @@ export interface AggregateContribution {
   readonly running: boolean;
   /** An active placement with a running or queued Run (workingBelow). */
   readonly working: boolean;
-  /** A running Run (the home list's working). */
+  /** Work running or ready to proceed (home placement and its propagation to ancestors). */
   readonly homeWorking: boolean;
   /** Its ended Runs' usage, known and unknown Runs counted. */
   readonly usage: UsageTotal;
@@ -348,6 +403,10 @@ export interface PublishedFrame extends ProjectedSummaryReader {
   readonly records: RecordsReader;
   /** Read inside an operation. Full placement and Run presentation can require stored rows. */
   derived(task: TaskId): TaskDerived | undefined;
+  /** Optional derivation proof for lightweight audit; absent on synthetic test frames. */
+  proof?(task: TaskId): TaskProof | undefined;
+  /** Whether this Task received a partial or delta read since its last full bundle check (C9). */
+  hasC9Mark?(task: TaskId): boolean;
   readonly aggregate: ScreenAggregate;
   readonly requiredPv: RequiredPvDTO;
   /** What this frame changed from the previous one; null for the first frame of a generation or a resynchronization. */

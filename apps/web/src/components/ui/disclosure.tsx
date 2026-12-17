@@ -85,10 +85,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       if (!shown.current || !isFolding(box)) return;
       const to = whole();
       if (target.current !== null && Math.abs(to - target.current) < 1) return;
-      // The clip is as tall as what it holds, so growing has already drawn that much more of it: the move goes on from
-      // where it was drawn before, or the new rows would show at once ahead of the move.
-      const grown = target.current === null ? 0 : Math.max(0, to - target.current);
-      const from = Math.max(0, currentFoldHeight(box, innerClip) - grown);
+      const from = currentFoldHeight(box);
       target.current = to;
       // Already drawn at or past it (its body shrank to where the move had got): stop open at its natural height.
       if (to <= from + 1) {
@@ -121,7 +118,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       if (open || box.style.height === folded) return;
       if (box.style.height === "") { box.style.height = folded; return; }
       if (isDisclosureMoving(box)) {
-        const from = currentFoldHeight(box, innerClip);
+        const from = currentFoldHeight(box);
         target.current = preview;
         startFold({ body: box, clip: innerClip, held: inside, from, to: preview, finalHeight: folded });
         return;
@@ -130,7 +127,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
       return;
     }
     // From where it is drawn, a move turned back on the way included.
-    const from = currentFoldHeight(box, innerClip);
+    const from = currentFoldHeight(box);
     const to = open ? whole() : preview;
     const finalHeight = open ? "" : folded;
     target.current = to;
@@ -157,9 +154,11 @@ export function DisclosureBody({ open, least, swap, release, className, children
     }
   }, [open, least, release]);
   // The clip reaches 12px past the body's right edge (the reader's own room there), so a press ending on that edge is whole.
+  // The inner clip clips without becoming a scroll container, so where the body clips too (`overflow-clip`), a sticky
+  // heading inside (a turn's lane heading) still sticks to the reader's scroller.
   return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
     className={cn("-mr-3 overflow-hidden pr-3", className)}>
-    <div ref={clip} data-disclosure-clip className="overflow-hidden">
+    <div ref={clip} data-disclosure-clip className="overflow-clip">
       <div ref={held} className="flow-root">{open || seen || peeks ? children : null}</div>
     </div>
   </div>;

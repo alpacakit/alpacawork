@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite';
 import { controlDatabasePath, type ChangeKey, type ChangeLog } from '@alpacawork/db';
+import { recordKeyTables, recordTableKeyOfRow } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { unobservedColumns, unobservedTables } from './control-write-inventory.ts';
 
 type Row = Record<string, SQLOutputValue>;
@@ -23,9 +24,11 @@ const deliverableKey = (id: SQLOutputValue): ChangeKey => ({ kind: 'deliverable'
 const versionKey = (r: Row, db: DatabaseSync) => deliverableKey(db.prepare(
   'SELECT deliverable_id FROM deliverable_versions WHERE id=?',
 ).get(r.version_id!)!.deliverable_id!);
+const ledgerKeyOf: Record<string, (row: Row) => ChangeKey> = Object.fromEntries(
+  recordKeyTables.map(table => [table, (row: Row) => recordTableKeyOfRow(table, row)!]),
+);
 const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKey[]> = {
-  deliverables: r => deliverableKey(r.id!),
-  deliverable_versions: r => deliverableKey(r.deliverable_id!),
+  ...ledgerKeyOf,
   deliverable_checks: r => deliverableKey(r.deliverable_id!),
   version_parts: versionKey,
   verdict_versions: versionKey,
@@ -43,35 +46,14 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   automation_operations: operationKeys,
   automation_operation_data: (r, db) => operationKeys(db.prepare('SELECT * FROM automation_operations WHERE id=?').get(r.operation_id!)!, db),
   automation_task_inputs: r => ({ kind: 'task', id: String(r.task_id) }),
-  tasks: r => ({ kind: 'task', id: String(r.external_id) }),
-  task_log: r => ({ kind: 'log', id: String(r.id) }),
   task_log_question: r => ({ kind: 'log', id: String(r.log_id) }),
-  log_texts: r => ({ kind: 'log', id: String(r.log_id) }),
-  task_values: r => ({ kind: 'task_value', id: JSON.stringify([r.task_id, r.field_id]) }),
-  task_dependencies: r => ({ kind: 'dependency', id: JSON.stringify([r.task_id, r.after_task_id]) }),
-  result_decisions: r => ({ kind: 'decision', id: String(r.id) }),
-  placements: r => ({ kind: 'placement', id: String(r.id) }),
   // A compaction is its Run's fact.
   compactions: r => ({ kind: 'run', id: `R${r.run_no}` }),
-  wait_cycles: r => ({ kind: 'wait_cycle', id: String(r.id) }),
-  requests: r => ({ kind: 'request', id: String(r.id) }),
   task_start_grants: r => ({ kind: 'start_grant', id: String(r.request_id) }),
   task_stop_epochs: r => ({ kind: 'stop_epoch', id: String(r.task_id) }),
-  runs: r => ({ kind: 'run', id: `R${r.id}` }),
   run_events: r => ({ kind: 'run', id: `R${r.run_id}` }),
-  run_usage_observations: r => ({ kind: 'run', id: `R${r.run_no}` }),
-  run_attempts: r => ({ kind: 'attempt', id: String(r.attempt_id) }),
-  run_inputs: r => ({ kind: 'input', id: String(r.input_id) }),
-  returns: r => ({ kind: 'return', id: String(r.id) }),
-  return_deliveries: r => ({ kind: 'delivery', id: JSON.stringify([r.return_id, r.wake_request_id]) }),
-  return_resolutions: r => ({ kind: 'resolution', id: String(r.return_id) }),
-  task_dialogues: r => ({ kind: 'dialogue', id: JSON.stringify([r.task_uuid, r.request_id]) }),
   coordinator_resets: r => ({ kind: 'conversation', id: String(r.conversation_id) }),
-  coordinator_conversations: r => ({ kind: 'conversation', id: String(r.id) }),
-  coordinator_refusals: r => ({ kind: 'refusal', id: JSON.stringify([r.request_id, r.task_uuid]) }),
   field_defs: r => ({ kind: 'field_def', id: String(r.id) }),
-  project_fields: r => ({ kind: 'project_field', id: JSON.stringify([r.project_task_id, r.position]) }),
-  checklist_events: r => ({ kind: 'checklist', id: JSON.stringify([r.task_id, r.seq]) }),
 };
 const identify = (key: ChangeKey) => JSON.stringify([key.kind, key.id]);
 type Snapshot = Map<string, Map<string, { text: string; keys: ChangeKey[] }>>;

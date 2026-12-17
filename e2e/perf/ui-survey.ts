@@ -164,7 +164,15 @@ try {
         await run(`state-menu-close-${round}`, 700, () => page.keyboard.press('Escape'));
         await run(`project-menu-open-${round}`, 700, () => press(page.locator('[data-project-trigger]')));
         await run(`project-menu-close-${round}`, 700, () => page.keyboard.press('Escape'));
-        await run(`search-open-${round}`, 700, () => press(page.locator('[data-search-toggle]')));
+        if (phone) {
+          if (wanted(`search-open-${round}`)) {
+            await press(page.locator('[data-bar-menu-trigger]'));
+            await page.locator('[data-bar-menu-search]').waitFor();
+          }
+          await run(`search-open-${round}`, 700, () => press(page.locator('[data-bar-menu-search]')));
+        } else {
+          await run(`search-open-${round}`, 700, () => press(page.locator('[data-search-toggle]')));
+        }
         await run(`search-close-${round}`, 700, () => page.keyboard.press('Escape'));
         await page.keyboard.press('Escape'); await page.waitForTimeout(300);
         await run(`chat-open-${round}`, 1000, () => press(page.locator('[data-coordinator-expand]')), async () => await page.locator('[data-coordinator-fold]').count() > 0);

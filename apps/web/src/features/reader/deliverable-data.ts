@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { z } from "zod";
 import {
   deliverableChecks,
@@ -10,10 +11,21 @@ import {
   totalTokenCounters,
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
+import type { deliverableReference } from "@alpacawork/contract/report-media";
 import { useWorkspaceInfo } from "@/data/queries";
 import { api, FILE_READ_BYTES } from "@/data/resources";
+import { deliverableMediumId } from "@/domain/markdown";
 import { decodeText } from "@/domain/text-bytes";
-import { versionEvidence } from "./deliverable-evidence";
+import type { DeliverableMode } from "@/domain/viewer-target";
+import { hasActiveNg, versionEvidence } from "./deliverable-evidence";
+import {
+  defaultCompareAgainst,
+  resolveDeliverableMediaSlides,
+  resolveDeliverableView,
+  toSliderImages,
+  type DeliverableFrameOverride,
+} from "./deliverable-view";
+import type { SliderImage } from "./ImageSlider";
 
 export const historyPage = deliverableReadResult.options[1];
 export type HistoryRow = ReturnType<typeof historyPage.parse>[number];
@@ -22,15 +34,239 @@ export type HistoryFilter = "all" | "verdict";
 const listSchema = z.array(deliverableSummary);
 const EMPTY_NEEDLES: readonly string[] = [];
 
+/** Single authoritative query key and fetch options for deliverable reads, shared by hooks and cache readers. */
+export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>) {
+  const search = new URLSearchParams(params).toString();
+  return {
+    queryKey: ["deliverables", root, search, params.task ?? null] as const,
+    staleTime: params.version ? Infinity : 0,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      api.request(commandRoute("deliverable/get") + "?" + search, schema, signal),
+  };
+}
+
 export function useDeliverableRead<T>(schema: z.ZodType<T>, params: Record<string, string>, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  const search = new URLSearchParams(params).toString();
   return useQuery({
-    queryKey: ["deliverables", root, search, params.task ?? null],
+    ...deliverableReadOptions(root, schema, params),
     enabled: enabled && !!root,
-    staleTime: params.version ? Infinity : 0,
-    queryFn: ({ signal }) => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal),
   });
+}
+
+export type ParsedDeliverableRef = NonNullable<ReturnType<typeof deliverableReference>>;
+export type DeliverableFrameData = z.infer<typeof deliverableFrame>;
+export type DeliverableComparisonData = z.infer<typeof deliverableComparison>;
+export type DeliverableChecksData = z.infer<typeof deliverableChecks>;
+
+/**
+ * Single authoritative Owner for deriving a deliverable frame's base version, resolved view,
+ * comparison/check fetch conditions, and display heading — shared by DeliverableFrame,
+ * DeliverableStage, cached gallery slide resolution, and deep-link preloading.
+ */
+export function deriveDeliverableFrame({
+  data,
+  comparison,
+  requestedMode,
+  requestedPart,
+  against,
+  caption,
+}: {
+  data: DeliverableFrameData | undefined;
+  comparison?: DeliverableComparisonData | null;
+  requestedMode?: DeliverableMode | null;
+  requestedPart?: string | null;
+  against?: number | null;
+  caption?: string;
+}) {
+  const current = data?.version ?? null;
+  const base = defaultCompareAgainst(current, against);
+  const parts = data?.parts ?? [];
+
+  // Resolve preliminary mode before comparison loads so compare queries trigger only when needed.
+  const preliminary = resolveDeliverableView({
+    requestedMode,
+    requestedPart,
+    against,
+    version: current,
+    parts,
+    base,
+  });
+  const needsComparison = preliminary.mode === "compare" && !!base && !!current;
+  const view = comparison
+    ? resolveDeliverableView({
+        requestedMode,
+        requestedPart,
+        against,
+        version: current,
+        parts,
+        base,
+        comparisonParts: comparison.parts,
+      })
+    : preliminary;
+  const needsChecks = view.mode === "compare" || hasActiveNg(data?.verdicts ?? []);
+
+  const name = data?.deliverable.name ?? "";
+  const trimmedCaption = caption?.trim();
+  const named = trimmedCaption || (requestedPart && view.options.length > 1 ? view.part?.label : undefined);
+  const lead = named && named !== name ? named : undefined;
+
+  return {
+    current,
+    base,
+    view,
+    needsComparison,
+    needsChecks,
+    name,
+    lead,
+    displayTitle: lead ?? name,
+  };
+}
+
+/**
+ * Resolves the slider slides for an embedded deliverable from already-cached React Query data.
+ * Delegates view/title/check derivation to `deriveDeliverableFrame` (same single Owner as DeliverableFrame).
+ */
+export function resolveCachedDeliverableSlides(
+  ref: ParsedDeliverableRef,
+  {
+    key,
+    occurrence,
+    caption,
+    root,
+    queryClient,
+    override,
+    t,
+  }: {
+    key: string;
+    occurrence: number;
+    caption?: string;
+    root: string;
+    queryClient: QueryClient;
+    override?: DeliverableFrameOverride;
+    t: TFunction<"reader">;
+  },
+): SliderImage[] {
+  if (!root) return [];
+  const frameParams: Record<string, string> = ref.version ? { id: ref.id, version: String(ref.version) } : { id: ref.id };
+  const data = queryClient.getQueryData<DeliverableFrameData>(
+    deliverableReadOptions(root, deliverableFrame, frameParams).queryKey,
+  );
+  if (!data?.version) return [];
+
+  const requestedMode = override?.mode ?? ref.show;
+  const effectiveAgainst = override?.against ?? ref.against;
+  const initial = deriveDeliverableFrame({
+    data,
+    requestedMode,
+    requestedPart: ref.part,
+    against: effectiveAgainst,
+    caption,
+  });
+  const comparison = initial.needsComparison && initial.base && initial.current
+    ? queryClient.getQueryData<DeliverableComparisonData>(
+      deliverableReadOptions(root, deliverableComparison, {
+        id: ref.id,
+        from: String(initial.base),
+        to: String(initial.current.number),
+      }).queryKey,
+    )
+    : undefined;
+  const derived = comparison
+    ? deriveDeliverableFrame({
+        data,
+        comparison,
+        requestedMode,
+        requestedPart: ref.part,
+        against: effectiveAgainst,
+        caption,
+      })
+    : initial;
+  if (!derived.current) return [];
+
+  const checks = derived.needsChecks
+    ? queryClient.getQueryData<DeliverableChecksData>(
+      deliverableReadOptions(root, deliverableChecks, { id: ref.id, checks: "true" }).queryKey,
+    )
+    : undefined;
+  const review = versionEvidence(checks, ref.id, derived.current.number);
+  const previous = versionEvidence(
+    checks,
+    ref.id,
+    derived.view.mode === "compare" ? derived.base ?? undefined : undefined,
+    "final",
+  );
+
+  const slides = resolveDeliverableMediaSlides({
+    id: ref.id,
+    version: derived.current.number,
+    base: derived.base,
+    title: derived.displayTitle,
+    view: derived.view,
+    scope: "frame",
+    compareWhole: override?.compareWhole,
+    formatVersion: n => t("deliverable.version", { n }),
+    currentNgAnnotations: review.annotationsForLabel,
+    previousNgAnnotations: previous.annotationsForLabel,
+  });
+  return toSliderImages(slides, index => deliverableMediumId(key, occurrence, index));
+}
+
+/**
+ * Ensures the queries needed to resolve a deep-linked deliverable slide are fetched (even when its report row is
+ * collapsed). Returns true while a required query is still in flight so the URL is not cleared prematurely.
+ */
+export function ensureDeliverableSlidesLoaded(
+  ref: ParsedDeliverableRef,
+  {
+    root,
+    queryClient,
+    override,
+  }: {
+    root: string;
+    queryClient: QueryClient;
+    override?: DeliverableFrameOverride;
+  },
+): boolean {
+  if (!root) return false;
+  const ensureQuery = <T,>(opts: ReturnType<typeof deliverableReadOptions<T>>): { pending: boolean; data?: T } => {
+    const state = queryClient.getQueryState<T>(opts.queryKey);
+    if (!state) {
+      void queryClient.prefetchQuery(opts);
+      return { pending: true };
+    }
+    return { pending: state.status === "pending", data: state.data };
+  };
+
+  const frameParams: Record<string, string> = ref.version ? { id: ref.id, version: String(ref.version) } : { id: ref.id };
+  const frameQuery = ensureQuery(deliverableReadOptions(root, deliverableFrame, frameParams));
+  if (frameQuery.pending) return true;
+  if (!frameQuery.data?.version) return false;
+
+  const derived = deriveDeliverableFrame({
+    data: frameQuery.data,
+    requestedMode: override?.mode ?? ref.show,
+    requestedPart: ref.part,
+    against: override?.against ?? ref.against,
+  });
+  if (!derived.current) return false;
+
+  let pending = false;
+  if (derived.needsComparison && derived.base) {
+    const compareQuery = ensureQuery(deliverableReadOptions(root, deliverableComparison, {
+      id: ref.id,
+      from: String(derived.base),
+      to: String(derived.current.number),
+    }));
+    if (compareQuery.pending) pending = true;
+  }
+  if (derived.needsChecks) {
+    const checksQuery = ensureQuery(deliverableReadOptions(root, deliverableChecks, {
+      id: ref.id,
+      checks: "true",
+    }));
+    if (checksQuery.pending) pending = true;
+  }
+  return pending;
 }
 
 /** Both sides of a comparison share a single check history. */
@@ -41,7 +277,7 @@ export function useDeliverableReviews(
 ) {
   const checks = useDeliverableRead(deliverableChecks, { id, checks: "true" }, enabled);
   const review = useMemo(() => versionEvidence(checks.data, id, version), [checks.data, id, version]);
-  const previous = useMemo(() => versionEvidence(checks.data, id, base ?? undefined), [checks.data, id, base]);
+  const previous = useMemo(() => versionEvidence(checks.data, id, base ?? undefined, "final"), [checks.data, id, base]);
   return { review, previous };
 }
 
@@ -116,21 +352,23 @@ export function useHighlightedLines(url: string, excerptUrl?: string | null) {
 }
 
 /**
- * Shared frame/comparison read and derived part/token state used by both DeliverableStage and DeliverableFrame.
+ * Shared frame/comparison read and derived view/part/token state used by both DeliverableStage and DeliverableFrame.
  */
 export function useDeliverableFrameState({
   id,
   version,
   against,
-  comparing,
+  requestedMode,
   label,
+  caption,
   retainPrevious = false,
 }: {
   id: string;
   version?: number;
   against?: number;
-  comparing: boolean;
+  requestedMode?: DeliverableMode | null;
   label?: string;
+  caption?: string;
   retainPrevious?: boolean;
 }) {
   const read = useDeliverableRead(
@@ -143,30 +381,31 @@ export function useDeliverableFrameState({
   }, [retainPrevious, read.data]);
 
   const data = read.data ?? (retainPrevious && held?.deliverable.id === id ? held : undefined);
-  const current = data?.version ?? null;
   const run = data?.run ?? null;
-  const base = against ?? current?.based_on ?? (current && current.number > 1 ? current.number - 1 : null);
+  const initial = deriveDeliverableFrame({
+    data,
+    requestedMode,
+    requestedPart: label,
+    against,
+    caption,
+  });
 
   const comparison = useDeliverableRead(
     deliverableComparison,
-    { id, from: String(base), to: String(current?.number) },
-    comparing && !!base && !!current,
+    { id, from: String(initial.base), to: String(initial.current?.number) },
+    initial.needsComparison,
   );
 
-  const changeParts = data ? data.parts.filter(p => p.role === "change") : [];
-  const wholeParts = data ? data.parts.filter(p => p.role === "whole") : [];
-  const displayParts = wholeParts.length > 0 ? wholeParts : changeParts;
-  const compared = comparison.data?.parts ?? [];
-  const wholePairs = compared.filter(p => p.from?.role === "whole" || p.to?.role === "whole");
-  // Evidence can consist solely of a crop. Use the same fallback as the single-version view.
-  const pairs = wholePairs.length > 0 ? wholePairs : compared;
-  const canCompare = !!base && !!current;
-  const isComparing = comparing && canCompare;
-  // Until the comparison is read (or when it cannot be), the version's own parts stay chosen and shown.
-  const options = (isComparing && comparison.data ? pairs : displayParts).map(p => p.label);
-  const selected = label && options.includes(label) ? label : options[0];
-  const part = displayParts.find(p => p.label === selected) ?? null;
-  const pair = pairs.find(p => p.label === selected) ?? pairs[0] ?? null;
+  const derived = comparison.data
+    ? deriveDeliverableFrame({
+        data,
+        comparison: comparison.data,
+        requestedMode,
+        requestedPart: label,
+        against,
+        caption,
+      })
+    : initial;
 
   const taskId = typeof data?.deliverable.task_id === "string" ? data.deliverable.task_id : "";
 
@@ -185,18 +424,16 @@ export function useDeliverableFrameState({
     read,
     comparison,
     data,
-    current,
+    current: derived.current,
     run,
-    base,
-    changeParts: pair?.to?.role === "change" ? changeParts.filter(p => p.label !== pair.label) : changeParts,
-    displayParts,
-    pairs,
-    canCompare,
-    isComparing,
-    options,
-    selected,
-    part,
-    pair,
+    base: derived.base,
+    ...derived.view,
+    needsChecks: derived.needsChecks,
+    name: derived.name,
+    lead: derived.lead,
+    displayTitle: derived.displayTitle,
+    isComparing: derived.view.mode === "compare",
+    canCompare: derived.view.available.compare,
     taskId,
     tokens,
   };

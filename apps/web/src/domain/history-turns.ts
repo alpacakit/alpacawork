@@ -17,7 +17,7 @@ export type Told = { key: string; at: string; turn: string; /** Its job, by the 
 
 export const sameRows = (a: readonly HistoryRow[], b: readonly HistoryRow[]) => a.length === b.length && a.every((row, at) => sameRow(row, b[at]!));
 const samePassed = (a: FeedTurn["passed"], b: FeedTurn["passed"]) => a.size === b.size && [...a].every(([key, rows]) => sameRows(rows, b.get(key) ?? []));
-const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !!b && a.version === b.version && a.from === b.from && a.to === b.to && a.seats === b.seats && a.live === b.live && a.reasons.join() === b.reasons.join();
+const sameHead = (a: TurnHead | null, b: TurnHead | null) => a === b || !!a && !!b && a.number === b.number && a.version === b.version && a.from === b.from && a.to === b.to && a.seats === b.seats && a.live === b.live && a.reasons.join() === b.reasons.join();
 /** The rows (newest first) by turn, the turns newest first by when they started: a turn stays where it is however long it goes on. What is the same as `drawn` is that object, so a History read again draws only the turns it changed. */
 export function feedTurns(rows: readonly HistoryRow[], heads: ReadonlyMap<string, TurnHead>, told: readonly Told[] = [], drawn: readonly FeedTurn[] = []): FeedTurn[] {
   const turns = new Map<string, FeedTurn>();
@@ -81,6 +81,23 @@ export const adopted = (verdict: Pick<TurnVerdict, "code"> | null | undefined) =
 /** A verdict counts on a result that came back; a Run that failed says only that. */
 export const verdictsOf = (job: TurnJob) => job.verdicts.filter(verdict => verdict.question || job.report && !job.report.failure);
 export const verdictOf = (job: TurnJob) => verdictsOf(job).at(-1);
+/** Where one person's work stands now: a report's end, or `back` for a report sent back and not put right since. */
+export type Standing = Ends["end"] | "back";
+/**
+ * Where one person's work stands now, in one word: a Run of theirs that failed after their last report, else where that
+ * report stands — taken, set aside, failed, sent back (`back`), or sent back and where its fix got to; null while nobody
+ * has judged it. How it got there (each time it was sent back, and why) is said only where it is asked for.
+ */
+export function standing(report: TurnJob, outcome: Pick<SeatOutcome, "failed" | "afterFailure"> | null): Standing | null {
+  if (report.report?.failure || outcome?.failed && !outcome.afterFailure) return "failed";
+  const verdict = verdictOf(report);
+  if (adopted(verdict)) return "adopted";
+  if (setAside(verdict)) return "dropped";
+  if (!sentBack(verdict)) return null;
+  // A fix someone else reported, not judged yet, leaves this report where the verdict put it.
+  const fix = verdict!.next?.last.end;
+  return !fix || fix === "reported" ? "back" : fix;
+}
 export const isAsker = (seat: Pick<TurnSeat, "role">) => seat.role === "user" || seat.role === "coordinator" || seat.role === "parent";
 
 type Ends = { end: NonNullable<TurnVerdict["next"]>["last"]["end"] | "sentBack"; count: number; at: string | null };
@@ -172,7 +189,11 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
   // A known writing Run identifies its participant even when several use the same model.
   const ranBy = new Map(work.jobs.flatMap(job => job.runs.map(run => [run as string, job.seat])));
   return [
-    ...work.jobs.map((job): WorkItem => ({ key: job.id, at: job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at ?? "", seat: job.seat, kind: "job", job })),
+    // Work is listed at its result, its end, its last request, or with none of them, its Run's start. Work that says no time has no place among the rows.
+    ...work.jobs.flatMap((job): WorkItem[] => {
+      const at = job.report?.at ?? job.ending?.at ?? job.requests.at(-1)?.at ?? job.at;
+      return at ? [{ key: job.id, at, seat: job.seat, kind: "job", job }] : [];
+    }),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
     // A member's failed Run the work says as its result is said there; one whose work another Run took on stands by itself.
     ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
@@ -232,11 +253,11 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
  * a question (`answers`: what was passed on is the answer, or the words it was passed on of) and which ones
  * (`answering`, questionKey: one message can answer several), that what ended it stands right above it (`endAbove`: your confirmation, or the answer
- * to it), and that how the turn's result was taken stands under it (`verdicts`). A dialogue's reply (`reply`) is the
- * Coordinator's row right above your words. The turn's work (`work`) is the owner's row of its own, from `at`: under
- * the report or question it produced, or, until one comes, above the record it is of.
+ * to it), that how the turn's result was taken stands under it (`verdicts`), and whether the turn's work stands embedded
+ * inside its card (`work`). A dialogue's reply (`reply`) is the Coordinator's row right above your words. The turn's
+ * standalone work row (`work`) stands for a live working card or a resultless turn, from `at`.
  */
-export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean; work: boolean }
   | { part: "reply"; row: HistoryRow; handed: readonly HistoryRow[] } | { part: "work"; row: null; at: string });
 
 /** A record this Task's turn waits on you for: its own question to you, or the question or review its ball waits on. */
@@ -277,13 +298,14 @@ export const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer
 type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[] } | { part: "reply"; row: HistoryRow; handed: readonly HistoryRow[] } | { part: "work"; row: null };
 /**
  * A turn on the rail: each record where it was said, and for your words, the Coordinator's reply right above them,
- * which holds what was passed on of them (`handed`; a row of its own only where there is no reply); and when the turn shows its work (`worked`), that work as
- * the owner's row right under the report or question it produced or, until one comes, right above the record it is of.
+ * which holds what was passed on of them (`handed`; a row of its own only where there is no reply); and when the turn shows its work (`worked`), that work stands
+ * embedded inside the report or question it produced (`work: true` on `end`), or as a standalone owner row when no result
+ * has come yet (`standing`) or while the live working card stands for it (`now`).
  * Work going on now (`now`) is the newest thing of its turn: it stands at the top, and how a result was taken waits for
  * it to end, except while a question or review of the turn waits on you (waitsOnYou): that stands above it, and the
- * work stands where it will stay once it ends, under the report or question it produced (`settled`). `self` is the open
+ * working card stands under the report or question it produced (`settled`). `self` is the open
  * Task's owner's flow, the one the work has. A reply that passed your words on hands up as the request did, so
- * following the rail up from your words goes through the reply on to the work. Your answer stands where you gave it, in
+ * following the rail up from your words goes through the reply on to the work or its result. Your answer stands where you gave it, in
  * the turn it started; when that is right over its question, the question hands up to it (handedUp).
  */
 export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
@@ -309,7 +331,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     const answering = [...new Set([...passed.flatMap(answerOf), ...answerOf(row)])];
     if (reply) items.push({ part: "reply", row: reply.reply, handed: passed });
     items.push({ part: "record", row: reply?.words ?? row, passed: false, answers: passed.some(carriesAnswer), answering });
-    if (worked && (row === end || row === lead && standing || row === settled)) items.push(work);
+    if (worked && (row === lead && standing || row === settled)) items.push(work);
   }
   const flows = items.map(each => each.row?.flow ?? self);
   // A reply that tells what it passed on hands up as the request it passed to the row above did, whichever of its
@@ -321,7 +343,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     if (each.part === "work") return { part: each.part, row: each.row, hands: hands[at]!, at: hands[at + 1] && (sent(at + 1) ?? items[at + 1]?.row)?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { part: each.part, row: each.row, handed: each.handed, hands: hands[at]! };
     return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, answering: each.answering, hands: hands[at]!,
-      endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead };
+      endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead, work: worked && !!end && each.row === end };
   });
 }
 /** Whether the place right above a question (`over`) is an answer to it. */

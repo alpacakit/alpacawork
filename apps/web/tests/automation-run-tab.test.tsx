@@ -60,15 +60,15 @@ function seedRun(data: ReturnType<typeof screenData>) {
   seedAutomations(data, listOf([one]));
   const first = run(42, {
     automationId: "A1", at: "2026-12-13T00:52:00.000Z", state: "done", summary: "Created a check task",
-    trigger: { run: true, reason: "reusable guidance found" },
+    condition: { run: true, reason: "reusable guidance found" },
     tasks: [{ id: "T2", title: "Register the guidance", state: "waiting" }],
   });
   const second = run(43, { automationId: "A1", at: "2026-12-13T01:10:00.000Z", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "boom" });
   queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion], [second, first]);
   const operations: Operation[] = [
-    { name: "ai.ask", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
+    { name: "agent.run", target: null, input: { ai: "judge" }, replaced: false, result: { found: true, durationMs: 3200 }, code: null, failed: false,
       usage: { model: "haiku(low)", costUsd: 0.0038 }, at: "2026-12-13T00:52:01.000Z" },
-    { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { id: "T2" }, code: null, failed: false,
+    { name: "tasks.create", target: "T2", input: { title: "Register the guidance" }, replaced: false, result: { taskId: "T2" }, code: null, failed: false,
       usage: null, at: "2026-12-13T00:52:05.000Z" },
   ];
   const detail: RunDetail = {
@@ -89,8 +89,8 @@ test("the run tab shows the task's run in three steps and opens the automation f
   );
   await waitFor(() => expect(view.container.querySelector('[data-run-step="event"]')).toBeTruthy());
   expect(view.container.querySelector('[data-run-step="event"]')?.textContent).toContain("Please register the reusable check.");
-  expect(view.container.querySelector('[data-run-step="trigger"]')?.textContent).toContain("reusable guidance found");
-  expect(view.container.querySelector('[data-run-step="trigger"]')?.textContent).toContain("haiku(low)");
+  expect(view.container.querySelector('[data-run-step="condition"]')?.textContent).toContain("reusable guidance found");
+  expect(view.container.querySelector('[data-run-step="condition"]')?.textContent).toContain("haiku(low)");
   expect(view.container.querySelector('[data-run-step="run"]')?.textContent).toContain("Register the guidance");
   expect(view.container.querySelector('[data-run-task="T2"]')).toBeTruthy();
   expect(view.container.querySelectorAll("[data-run-other]")).toHaveLength(2);
@@ -124,7 +124,7 @@ test("an explicit runNumber outside the task's triggered runs (such as madeBy) s
   queryClient.setQueryData(["automation-task-runs", data.info.root, "T2", data.info.automationsVersion], []);
   const creatingRun = run(42, {
     automationId: "A1", at: "2026-12-13T00:52:00.000Z", state: "done", summary: "Created T2",
-    trigger: { run: true, reason: "matched" },
+    condition: { run: true, reason: "matched" },
     tasks: [{ id: "T2", title: "Created task", state: "waiting" }],
   });
   const detail: RunDetail = {
@@ -150,7 +150,7 @@ test("on wide screens in the automations or analysis face, openInboxAutomationRu
   expect(useViewStore.getState().view).toBeNull();
 });
 
-test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoids duplicating failed operation errors", () => {
+test("presentRunDetail separates condition and run agent.run by runStartedAt and avoids duplicating failed operation errors", () => {
   const base = run(5, {
     automationId: "A1", at: "2026-12-13T00:52:00.000Z", state: "failed", summary: null,
     reasonKind: "invalid", reasonText: null, error: { code: "invalid", message: null, file: null, line: null },
@@ -159,9 +159,11 @@ test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoid
     ...base,
     runStartedAt: "2026-12-13T00:52:03.000Z",
     operations: [
-      { name: "ai.ask", target: null, input: null, replaced: false, result: { ok: true }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:01.000Z" },
-      { name: "ai.ask", target: null, input: null, replaced: false, result: { note: "in run" }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.000Z" },
+      { name: "agent.run", target: null, input: null, replaced: false, result: { ok: true }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:01.000Z" },
+      { name: "agent.run", target: null, input: null, replaced: false, result: { note: "in run" }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.000Z" },
       { name: "tasks.list", target: null, input: null, replaced: false, result: [], code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.500Z" },
+      { name: "coordinator.getContext", target: null, input: null, replaced: false, result: { hasMemo: true, messageCount: 1, truncated: false }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.700Z" },
+      { name: "destinations.get", target: "status (status.example.com)", input: null, replaced: false, result: { status: 200 }, code: null, failed: false, usage: null, at: "2026-12-13T00:52:04.800Z" },
       { name: "tasks.create", target: null, input: null, replaced: false, result: null, code: "invalid", failed: true, usage: null, at: "2026-12-13T00:52:05.000Z" },
     ],
     report: null,
@@ -170,9 +172,9 @@ test("presentRunDetail separates trigger vs run ai.ask by runStartedAt and avoid
   };
   const presented = presentRunDetail(detail, "Invalid operation");
   expect(presented.eventTaskId).toBe("T1");
-  expect(presented.triggerAsks).toHaveLength(1);
+  expect(presented.conditionAsks).toHaveLength(1);
   expect(presented.runAsks).toHaveLength(1);
-  expect(presented.runOperations.map((op) => op.name)).toEqual(["tasks.create"]);
+  expect(presented.runOperations.map((op) => op.name)).toEqual(["destinations.get", "tasks.create"]);
   expect(presented.errorBanner).toBeNull();
   expect(presented.showDidNothing).toBe(false);
 });

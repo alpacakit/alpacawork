@@ -9,11 +9,11 @@ import { fileKind, isAbsolutePath } from "@alpacawork/contract";
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
 export type DeliverableMode = "whole" | "change" | "compare";
-/** How one deliverable is opened: which version, which of its parts, and whether it is compared or shown with its history. */
-export type DeliverableView = { version?: number; mode?: DeliverableMode; history?: boolean; part?: string };
+/** How one deliverable is opened: which version, which of its parts, and whether it is compared (and against which version) or shown with its history. */
+export type DeliverableView = { version?: number; mode?: DeliverableMode; against?: number; history?: boolean; part?: string };
 export type DeliverableViewerTarget = { kind: "deliverable"; id: string } & DeliverableView;
 /** The view alone, out of a target or a tab that carries it among other fields. */
-export const deliverableViewOf = ({ version, mode, history, part }: DeliverableView): DeliverableView => ({ version, mode, history, part });
+export const deliverableViewOf = ({ version, mode, against, history, part }: DeliverableView): DeliverableView => ({ version, mode, against, history, part });
 export type ChecklistViewerTarget = {
   kind: "checklist";
   task: string;
@@ -42,6 +42,8 @@ export function viewerTarget(value: string): ViewerTarget | null {
       const params = new URLSearchParams(deliverable[3]);
       const mode = params.get("mode");
       if (mode === "whole" || mode === "change" || mode === "compare") target.mode = mode;
+      const againstRaw = params.get("against");
+      if (againstRaw && /^[1-9]\d*$/.test(againstRaw)) target.against = Number(againstRaw);
       if (params.get("history") === "1") target.history = true;
       const part = params.get("part");
       if (part) target.part = part;
@@ -76,7 +78,8 @@ export function checklistAddress(task: string, item?: string, seq?: number): str
 export function deliverableAddress(id: string, options?: DeliverableView): string {
   const base = options?.version ? `deliverable:${id}@${options.version}` : `deliverable:${id}`;
   const params = new URLSearchParams();
-  if (options?.mode && options.mode !== "whole") params.set("mode", options.mode);
+  if (options?.mode) params.set("mode", options.mode);
+  if (options?.against) params.set("against", String(options.against));
   if (options?.history) params.set("history", "1");
   if (options?.part) params.set("part", options.part);
   const query = params.toString();

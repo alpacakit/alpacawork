@@ -13,9 +13,9 @@
     },
     "globalLinked": "グローバルのチェックに関連付け（{{entry}}）",
     "how": {
-      "review": "別の AI のレビュー",
+      "review": "別 AI によるレビュー",
       "self": "作業した AI の自己確認",
-      "test": "試験の実行"
+      "test": "テスト実行"
     },
     "itemExcluded": "チェックリストの項目を対象外に変更（{{item}}）"
   },
@@ -33,6 +33,9 @@
     "preview": "投入先: {{workspace}}\n{{current}} → {{target}}\n照合値: {{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "自動化のプレビュー",
+    "automationPreviewOf": "{{id}}（プレビュー）",
+    "automationReviewOf": "{{id}}（AI レビュー）",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "コーディネーター",
     "cpu": "CPU {{percent}}% が{{minutes}}分続いています",
@@ -45,12 +48,12 @@
     "title": "PC の負荷が高い"
   },
   "push": {
-    "automationConsecutiveFailures": "続けて3回失敗したため無効にしました。",
+    "automationConsecutiveFailures": "3 回連続で失敗したため無効にしました。",
     "automationDefinitionChanged": "alpacawork の更新で実行できなくなったため無効にしました。",
     "automationFailed": "{{automation}} が失敗しました",
     "automationFailureAction": "自動化を開いて理由を確認してください。",
     "automationOff": "{{automation}} が無効になりました",
-    "groupTitle": "{{updateCount}}件の知らせ",
+    "groupTitle": "{{updateCount}}件の通知",
     "reason": {
       "blocked": {
         "body": "起動できませんでした。理由を確認してください",
@@ -61,11 +64,11 @@
         "short": "完了"
       },
       "failed": {
-        "body": "エラーで止まりました。続けるか止めるか決めてください",
+        "body": "エラーで停止しました。続行するか中止するかを選択してください",
         "short": "エラー"
       },
       "limit": {
-        "body": "上限で止まりました。続けるか決めてください",
+        "body": "上限に達したため停止しました。続行するか選択してください",
         "short": "上限で停止"
       },
       "question": {
@@ -81,20 +84,20 @@
         "short": "中止"
       },
       "unconfirmed": {
-        "body": "届いたか分かりません。確かめてください",
-        "short": "届いたか不明"
+        "body": "送信内容が届いたか確認できません。状態を確認してください",
+        "short": "送信未確認"
       }
     },
     "withReport": "{{label}}：{{reportTitle}}"
   },
   "serviceCommands": {
-    "alreadyRunning": "alpacawork はすでに動いています。",
+    "alreadyRunning": "alpacawork はすでに稼働中です。",
     "conflict": "保存したサーバーの設定と一致しません。alpacawork setup で修復してください。",
     "failed": "サービスを操作できませんでした。alpacawork status で状態を確認してください。",
     "localOnly": "alpacawork の Run の外にあるターミナルで実行してください。",
     "repair": "alpacawork のサービスが見つかりません。alpacawork setup で修復してください。",
     "restarting": "alpacawork を再起動します。",
-    "running": "alpacawork は動いています。画面は {{url}}",
+    "running": "alpacawork は稼働中です。URL: {{url}}",
     "setup": "alpacawork setup でこの PC にサーバーを入れてください。",
     "starting": "alpacawork を起動します。",
     "stopped": "alpacawork は停止しています。",

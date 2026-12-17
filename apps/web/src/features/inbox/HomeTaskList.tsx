@@ -15,7 +15,6 @@ import type { TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
-import { MadeByMark } from "@/features/tree/MadeByMark";
 import { ROW_CONTROLS } from "@/features/tree/row-press";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { ReportTime, RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
@@ -27,7 +26,6 @@ import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
 import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
-import { COUNT_HEADING, useCountHeadingsWatch } from "./list-counts";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
@@ -78,7 +76,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useInboxStore((state) => state.setListMode);
-  useCountHeadingsWatch();
 
   const stacked = widthTier === "stacked";
   const compactSpeed = widthTier !== "wide";
@@ -188,7 +185,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       {/* In progress: one heading whether folded or opened, so the list keeps its place when it opens. */}
       <section data-inbox-section="doing">
         <InboxSectionHeading
-          ref={COUNT_HEADING.working}
           id="doing"
           name={sectionName(tt, "doing")}
           count={doingCount}
@@ -221,7 +217,6 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       {/* What waits for the person, in one group: stopped runs, failed automations and results to judge, by day. */}
       <section data-inbox-section="review">
         <InboxSectionHeading
-          ref={COUNT_HEADING.waiting}
           id="review"
           name={sectionName(tt, "review")}
           count={waitingCount}
@@ -231,7 +226,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
         />
         {openSections.review && (
           <>
-            <AutomationAttentionRows />
+            <AutomationAttentionRows stacked={stacked} />
             {waitingCount === 0 ? (
               <p className="m-0 py-(--inbox-sp-3) pl-list-text text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
                 {tt("home.turnNone")}
@@ -416,7 +411,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
     <TaskLine
       task={task}
       over={<SentArc task={task} say={!stacked} />}
-      marks={<><RowProjectTile project={task.projectId} /><MadeByMark task={task} /></>}
+      marks={<RowProjectTile project={task.projectId} />}
       end={<RowEnd id={endId} task={task} progress={progress} stacked={stacked} timeApart={timeApart} />}
       stacked={stacked ? {
         unread,

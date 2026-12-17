@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isRunEnded, type RunId } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
-import type { ChangeSeq } from '@alpacawork/db';
 import { openQuestions } from '@alpacawork/raw';
+import type { ResetPosition } from '@alpacawork/runs';
 import type { TaskBundle, TaskId, TaskSummary, TaskSummaryFacts } from './projection-contract.js';
-import { taskFactOf } from './task-summary.js';
+import { heldResetPosition, taskFactOf } from './task-summary.js';
 
 type Status = Pick<TaskSummary, 'kind' | 'state' | 'lifecycle' | 'hold'>;
 const ended = (task: Status) => !task.hold &&
@@ -26,29 +26,31 @@ export function freezeObstacle(bundle: TaskBundle, status: (id: TaskId) => Statu
   return undefined;
 }
 
-export function frozenFacts(bundle: TaskBundle): TaskSummaryFacts {
+export function frozenFacts(bundle: TaskBundle, previousReset?: ResetPosition | null): TaskSummaryFacts {
+  const reset = heldResetPosition(previousReset, taskFactOf(bundle, 'reset')!);
   return {
     unfinished: false, menuRunning: false, watchedRuns: taskFactOf(bundle, 'watchedRuns')!,
     searchText: taskFactOf(bundle, 'searchText')!, finishedAt: taskFactOf(bundle, 'finishedAt')!,
+    reset, closings: taskFactOf(bundle, 'closings')!,
   };
 }
 
 export class FrozenRecordsMoved extends Error {
-  constructor(readonly through: ChangeSeq) {
+  constructor(readonly records: object) {
     super('Frozen records require a newer publication');
   }
 }
 
-/** Retry from an applied floor. The final attempt first keeps the visited tasks resident. */
-export async function atFrozenReadPoint<T>(work: (floor?: ChangeSeq, retain?: ReadonlySet<TaskId>) => Promise<T>): Promise<T> {
-  let floor: ChangeSeq | undefined;
+/** Retry past the rejected publication's records. The final attempt first keeps the visited tasks resident. */
+export async function atFrozenReadPoint<T>(work: (after?: object, retain?: ReadonlySet<TaskId>) => Promise<T>): Promise<T> {
+  let after: object | undefined;
   const visited = new Set<TaskId>();
   for (let attempt = 0; ; attempt++) {
     try {
-      return await withFrozenReads(() => work(floor, attempt === 3 ? visited : undefined), visited);
+      return await withFrozenReads(() => work(after, attempt === 3 ? visited : undefined), visited);
     } catch (error) {
       if (!(error instanceof FrozenRecordsMoved) || attempt === 3) throw error;
-      floor = error.through;
+      after = error.records;
     }
   }
 }
@@ -103,7 +105,6 @@ export function frozenReadMemo<T>(version: object, key: string, read: () => T): 
 
 export function frozenParts<T, P>(version: object, id: TaskId, parts: ReadonlySet<P>,
   read: (before: T | undefined, missing: ReadonlySet<P>) => T): T {
-  visitedFrozenTask(id);
   const cached = frozenReadMemo(version, id, () => ({ loaded: new Set<P>(), value: undefined as T | undefined }));
   const missing = new Set([...parts].filter(part => !cached.loaded.has(part)));
   if (missing.size || cached.value === undefined) {

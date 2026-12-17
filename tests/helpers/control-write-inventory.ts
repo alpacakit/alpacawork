@@ -39,6 +39,8 @@ export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_
   'automation_cursor', 'automation_bundles', 'automation_save_requests', 'automation_pending_skill_events', 'analysis_run_skills', 'automation_signal_receipts', 'automation_trigger_receipts', 'control_schema_migrations', '__drizzle_migrations', 'task_value_versions',
   'task_value_versions_since', 'coordinator_reset_ops', 'check_catalog_events',
   'checklist_reviews', 'checklist_submissions',
+  // Audit log populated by SQLite triggers and pruned/reset by server maintenance.
+  'record_changes', 'sqlite_sequence',
   // Immutable content becomes observable through its version membership.
   'deliverable_parts', 'blobs']);
 /** These columns carry protocol progress, not screen or seat facts. */
@@ -58,7 +60,7 @@ export const protocolOnly = (site: WriteSite) => {
 };
 // These writes require a full storage budget. The fixture covers ordinary retention.
 const storageCapSite = (site: WriteSite) => site.file === 'apps/backend/src/automations/bundle-runs.ts'
-  && /^DELETE FROM automation_(?:run_data|signal_items|operation_data|previews|task_inputs) WHERE rowid IN \(SELECT value FROM json_each\(\?\)\)/.test(site.sql);
+  && /^(?:DELETE FROM automation_(?:run_data|signal_items|operation_data|previews)|UPDATE automation_task_inputs SET data = NULL) WHERE rowid IN \(SELECT value FROM json_each\(\?\)\)/.test(site.sql);
 export const writeSiteStatus = (site: WriteSite) => maintenanceFiles.has(site.file) ? 'maintenance'
   : unobservedTables.has(site.table) || protocolOnly(site) ? 'unobserved'
     : storageCapSite(site) ? 'storage-cap'

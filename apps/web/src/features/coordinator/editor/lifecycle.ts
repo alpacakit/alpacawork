@@ -105,8 +105,7 @@ export function afterSend(values: Values, remaining: Document): Values {
 }
 /**
  * Task recipients remain the context for the next message, including when it was already being written; so does the
- * automation badge left in it. A sent new automation's badge went with its message (input-ownership.ts), so one left
- * here was put in for the next.
+ * automation badge left in it.
  */
 function contextLabels(current: Document): Document {
   const labels = [...new Map(inlines(current).flatMap(node => node.type === 'taskLabel' ? [[node.attrs.id, node.attrs] as const] : [])).values()];
@@ -115,10 +114,10 @@ function contextLabels(current: Document): Document {
   return automation ? { type: 'doc', content: [{ type: 'paragraph', content: [automation, ...doc.content[0]!.content ?? []] }] } : doc;
 }
 /**
- * The screen names the automation the input is about (one opened, or a new one to ask for). With nothing of the
- * person's in the draft, the badge is all it holds, and it stays prepared, so the next opening takes its place. With
- * their words, only a press for that automation (`pressed`) puts its badge in place of another; an opening leaves
- * what they are writing addressed as it is. Null when nothing changes.
+ * The screen names the automation the input is about (one opened). With nothing of the person's in the draft, the badge
+ * is all it holds, and it stays prepared, so the next opening takes its place. With their words, only a press for that
+ * automation (`pressed`) puts its badge in place of another; an opening leaves what they are writing addressed as it
+ * is. Null when nothing changes.
  */
 export function badged(values: Values, badge: AutomationBadge, pressed = false): Values | null {
   if (composing(values) && !emptied(values))
@@ -129,8 +128,8 @@ export function badged(values: Values, badge: AutomationBadge, pressed = false):
   return { ...rest, phase: 'prepared', doc };
 }
 /**
- * The screen shows no automation but `kept` (an automation's ID, `new` for the page asking for one, or null for none):
- * a draft holding only another's badge, nothing written beside it, is empty again. Words keep their badge.
+ * The screen shows no automation but `kept` (an automation's ID, or null for none): a draft holding only another's
+ * badge, nothing written beside it, is empty again. Words keep their badge.
  */
 export function unbadged(values: Values, kept: string | null): Values | null {
   const left = inlines(draftDocument(values)).filter(node => node.type !== 'hardBreak' && (node.type !== 'text' || node.text.trim()));

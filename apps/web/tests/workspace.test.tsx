@@ -380,11 +380,15 @@ test.each(["pending", "retry", "stopped"])("before the first snapshot the %s sta
   const phase = { pending: "loading", retry: "offline", stopped: "offline" }[mode];
   await waitFor(() => expect(document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line")).toBe(phase), { timeout: 4000 });
   expect(document.querySelectorAll("header [data-offline-mark]")).toHaveLength(mode === "pending" ? 0 : 1);
-  await waitFor(() => expect(skeletons()).toEqual(["title", "rows", "reader"]));
+  await waitFor(() => expect(skeletons()).toEqual(["title", "inboxList", "readerEmpty"]));
   expect(screen.queryByRole("alert")).toBeNull();
   // The settings are read for the workspace the first snapshot names, so until then the name's place is its skeleton.
   await waitFor(() => expect(skeletons()).toContain("title"));
   expect(document.querySelector("[data-search-toggle]")).toBeTruthy();
+  expect(document.querySelector("[data-inbox-rail-skeleton]")).toBeTruthy();
+  expect(document.querySelector('[data-inbox-coordinator-skeleton="composer"]')).toBeTruthy();
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
+  expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(false);
   // The coordinator's input stands at the foot once the workspace it writes to is read; nothing stands for it before.
   expect(document.querySelector("[data-coordinator-card]")).toBeNull();
   expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
@@ -437,16 +441,45 @@ test("before the first snapshot, the offline mark's Reconnect after a refused op
   expect(document.querySelector("[data-offline-mark]")).toBeNull();
 });
 
-test("before the first snapshot a URL naming a task draws the detail panel's shape, and the list its rows", async () => {
+test("before the first snapshot a URL naming a task draws the 3-column detail/right skeleton and list", async () => {
   serveSettings();
   history.replaceState(null, "", "/?task=T1");
   mount();
   await waitFor(() => expect(document.querySelector('[data-skeleton="reader"]')).toBeTruthy());
-  expect(document.querySelector('[data-skeleton="rows"]')).toBeTruthy();
+  expect(document.querySelector('[data-skeleton="inboxList"]')).toBeTruthy();
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeTruthy();
+  expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(true);
   expect(screen.queryByRole("complementary")).toBeNull();
   await feed();
   await waitFor(() => expect(document.querySelector("[data-inbox-left] [data-skeleton], [data-inbox-center] [data-skeleton]")).toBeNull());
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
   expect(document.querySelector("aside[data-reader-mode]")).toBeTruthy();
+});
+
+test("before the first snapshot on a phone width the stacked list, foot capsule and sheet skeleton appear", async () => {
+  const original = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes("700px"),
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  try {
+    serveSettings();
+    history.replaceState(null, "", "/?task=T1");
+    mount();
+    await waitFor(() => expect(document.querySelector('[data-skeleton="sheetReader"]')).toBeTruthy(), { timeout: 2000 });
+    expect(document.querySelector('[data-skeleton="inboxListStacked"]')).toBeTruthy();
+    expect(document.querySelector('[data-inbox-coordinator-skeleton="phone"]')).toBeTruthy();
+    expect(document.querySelector("[data-coordinator-card]")).toBeNull();
+    expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
+  } finally {
+    window.matchMedia = original;
+  }
 });
 
 /** T1 is unread while its served row differs from what the reader last read (the server checkpoint and reads). */

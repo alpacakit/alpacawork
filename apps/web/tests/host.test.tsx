@@ -107,11 +107,30 @@ test("only the measures tight now are marked, not one that was tight earlier in 
 });
 
 test("the coordinator's Run is named in the screen's language, not by the title the server gave it", async () => {
-  const coordinator = { ...run(1, 31), taskId: null, title: "Unlocalized coordinator title" };
+  const coordinator = { ...run(1, 31), taskId: null, role: "coordinator" as const, title: "Unlocalized coordinator title" };
   vi.spyOn(api, "request").mockResolvedValue({ ...status, sample: { ...status.sample!, runs: [coordinator] } });
   render(<TestWorkspace data={screenData(tree())}><HostTab /></TestWorkspace>);
   expect(await screen.findByText("Coordinator", { selector: "[data-host-run] span" })).toBeTruthy();
   expect(screen.queryByText("Unlocalized coordinator title")).toBeNull();
+});
+
+test("an automation Run renders its automation title (or localized preview/review label) instead of being mislabeled as the coordinator", async () => {
+  const automation = { ...run(1, 31), taskId: null, role: "automation" as const, title: "A1 #3" };
+  const savedPreview = { ...run(2, 18), taskId: null, role: "automation" as const, title: "A1" };
+  const unsavedPreview = { ...run(3, 12), taskId: null, role: "automation" as const, title: "" };
+  const reviewRun = { ...run(4, 25), taskId: null, role: "automation" as const, title: "A1 review" };
+  vi.spyOn(api, "request").mockResolvedValue({ ...status, sample: { ...status.sample!, runs: [automation, savedPreview, unsavedPreview] } });
+  const first = render(<TestWorkspace data={screenData(tree())}><HostTab /></TestWorkspace>);
+  expect(await screen.findByText("A1 #3", { selector: "[data-host-run] span" })).toBeTruthy();
+  expect(screen.getByText(i18n.t("panels:host.automationPreviewOf", { id: "A1" }), { selector: "[data-host-run] span" })).toBeTruthy();
+  expect(screen.getByText(i18n.t("panels:host.automationPreview"), { selector: "[data-host-run] span" })).toBeTruthy();
+  expect(screen.queryByText("Coordinator", { selector: "[data-host-run] span" })).toBeNull();
+  first.unmount();
+
+  vi.spyOn(api, "request").mockResolvedValue({ ...status, sample: { ...status.sample!, runs: [reviewRun] } });
+  render(<TestWorkspace data={screenData(tree())}><HostTab /></TestWorkspace>);
+  expect(await screen.findByText(i18n.t("panels:host.automationReviewOf", { id: "A1" }), { selector: "[data-host-run] span" })).toBeTruthy();
+  expect(screen.queryByText("Coordinator", { selector: "[data-host-run] span" })).toBeNull();
 });
 
 test.each(["darwin", "win32"])("an unmeasured %s machine says so instead of empty meters", async (platform) => {

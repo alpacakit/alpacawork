@@ -12,7 +12,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { AGENT_ADAPTERS, builtinAdapterIdSchema } from '@alpacawork/contract/agent-adapters';
 import type { Compaction } from '@alpacawork/contract/control';
 import type { CompactionLaunch, CompactionOutcome } from '@alpacawork/contract/run-protocol';
-import { RUN_COMPACTION_LIMIT, runNumber, type RunCompaction, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, RUN_COMPACTION_LIMIT, runNumber, type RunCompaction, type RunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunTransaction } from '@alpacawork/runs';
 import { contextLimitsFor } from '../agents/context-limits.js';
 import type { AgentInvocation } from './launch-agent.js';
@@ -116,6 +116,7 @@ export function latestCompactions(db: DatabaseSync, placementIds: readonly strin
  */
 export function recordCompaction(tx: RunTransaction, db: DatabaseSync, root: string, run: RuntimeRunRecord,
   fill: CompactionObservation, at: string): void {
+  if (isAutomationRun(run)) return;
   const { automatic, reportedWindowTokens, ...reported } = fill;
   const asked = automatic !== true && !run.compactions?.some(item => item.trigger === 'asked') && !!db.prepare("SELECT 1 FROM compactions WHERE run_no=? AND state IN ('sent','compacted')")
     .get(runNumber(run.id));

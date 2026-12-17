@@ -30,6 +30,8 @@ export const eventTurnSchema = z.object({ key: turnKeySchema, part: turnPartSche
 export const turnReasonSchema = z.string().regex(/^(?:decision|placed|trigger):[a-z_]+$/);
 /** What a History window says of each turn its events are of, from the records it already holds. */
 export const turnHeadSchema = z.object({
+  /** 1-based canonical turn number across the entire Task history (oldest = 1). */
+  number: z.number().int().positive(),
   from: instant,
   /** When the next turn starts; null for the newest. */
   to: instant.nullable(),
@@ -114,7 +116,7 @@ const turnJobRequestSchema = z.strictObject({
 /** One piece of work: what was asked of a seat, and what came back. */
 export const turnJobSchema = z.object({
   id: z.string().min(1),
-  /** For a usage-only job, the Run's start time. The tally records counts, without times of individual calls. */
+  /** The Run's start time, on a job with no request, report or ending to say when it was. The tally records counts, without times of individual calls. */
   at: instant.optional(),
   seat: seatKey, asker: seatKey.nullable(), askerPlacement: z.string().min(1).optional(),
   /** Whose work it is, of those on the seat. */

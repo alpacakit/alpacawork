@@ -37,6 +37,52 @@
   --day-clear: calc(var(--day-head) + 0.5rem);
   margin-top: var(--day-gap);
 }
+/* Every History row directly under a day divider starts the same --ground-room below its rule,
+ * whether or not the row carries a ground of its own, while the rail line runs whole across the gap. */
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child {
+  padding-top: var(--ground-room);
+}
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
+  margin-top: 0;
+}
+/* Shared footer rows for History turn checks and embedded work details:
+ * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
+ * .history-footer-{band,head,title} own the single-line row rhythm and embedded title style. */
+[data-turn-footer-tray] > :not(:empty) ~ :not(:empty) {
+  border-top: 1px solid var(--color-history-tray-line);
+}
+.history-footer-band {
+  margin-inline: -0.25rem;
+  padding-block: 0.25rem;
+}
+.history-footer-head {
+  @apply text-xs;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem;
+  text-align: left;
+  @variant narrow { min-height: 2.75rem; }
+}
+.history-footer-title {
+  @apply text-xs;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.history-footer-title[data-done] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-done);
+}
+[data-turn-footer-tray] .turn-lines,
+[data-turn-footer-tray] .flow-head {
+  background: var(--color-history-tray-ground);
+}
 /* The first day starts under the column's own padding. */
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
@@ -123,10 +169,9 @@
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; HISTORY_INSET). */
-  padding-left: calc(var(--gutter) + 1rem);
-  padding-right: 1rem;
-  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); padding-right: 0.75rem; }
+  /* Its words start where the rows' do, aligned with --history-inset (HISTORY_INSET). */
+  padding-left: calc(var(--gutter) + var(--history-inset));
+  padding-right: var(--history-inset);
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }
@@ -196,28 +241,72 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   column-gap: 0.5rem;
-  min-height: 40px;
+  min-height: 2.5rem;
   background: var(--lit);
+  @variant narrow { min-height: 2.75rem; }
+}
+.flow-head-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+  @variant narrow { height: 2.75rem; }
+}
+.flow-head-icon {
+  width: 2rem;
+  justify-content: center;
+  padding-inline: 0;
+  @variant narrow { width: 2.75rem; }
+}
+.flow-head-button:active,
+.flow-head-button[data-state="open"] {
+  background: var(--card-hover);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .flow-head-button:hover {
+    background: var(--card-hover);
+    color: var(--ink);
+  }
+}
+.flow-head-button:focus-visible {
+  @variant keys {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
 }
 .flow-seats {
   position: relative;
-  align-self: flex-end;
+  align-self: stretch;
   width: var(--turn-track);
-  height: 40px;
+  min-height: 2.5rem;
+  @variant narrow { min-height: 2.75rem; }
 }
 .flow-seat {
   position: absolute;
   inset-block: 0;
   translate: -50% 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   width: var(--lane-pitch);
   color: var(--soft);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Keep seat marks centered with the right controls; tuck the optional agent badge into the headroom above. */
+.flow-seat-agent {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .flow-seat > span:last-child { display: flex; align-items: center; justify-content: center; }
 .flow-seat [data-icon] { width: 0.75rem; height: 0.75rem; }
@@ -230,18 +319,42 @@
   translate: -50% 0;
   border-radius: 2px 2px 0 0;
   width: var(--flow-bar);
-  height: 7px;
+  height: 6px;
   background: var(--flow-working);
 }
-button.flow-seat:hover, .flow-participants:hover, .flow-participant:hover { background: var(--row-hover); }
-button.flow-seat:focus-visible, .flow-participants:focus-visible, .flow-participant:focus-visible, .flow-detail-link:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-  border-radius: var(--radius-sm);
+.flow-filter-option {
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-align: start;
+  @variant narrow { min-height: 2.75rem; }
 }
-.flow-seat[aria-pressed=true], .flow-participant[aria-pressed=true] { background: var(--row-picked); }
-.flow-participants { min-height: 44px; min-width: 44px; }
-.flow-participant { display: block; width: 100%; min-height: 44px; padding: 4px 8px; text-align: start; }
+.flow-filter-participant {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.125rem;
+}
+@media (hover: hover) {
+  .flow-filter-option:hover { background: var(--row-hover); }
+}
+.flow-filter-option:active { background: var(--row-hover); }
+.flow-filter-option[aria-pressed="true"] {
+  background: var(--row-picked);
+  font-weight: 600;
+}
+.flow-filter-option:focus-visible, .flow-detail-link:focus-visible {
+  @variant keys {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+}
 .flow-result-adopted { --flow-result: var(--flow-adopted); }
 .flow-result-sentBack { --flow-result: var(--flow-sentback); }
 .flow-result-dropped { --flow-result: var(--flow-dropped); }
@@ -263,8 +376,8 @@ button.flow-seat:focus-visible, .flow-participants:focus-visible, .flow-particip
   font-weight: 600;
 }
 .flow-result-held { color: var(--soft); background: none; font-weight: 400; padding: 0; }
-.flow-working-label { color: color-mix(in oklab, var(--flow-working) 75%, var(--ink)); }
-.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--flow-working); }
+.flow-working-label { color: color-mix(in oklab, var(--working) 75%, var(--ink)); }
+.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--working); }
 .flow-gap, .flow-now {
   display: flex;
   align-items: center;

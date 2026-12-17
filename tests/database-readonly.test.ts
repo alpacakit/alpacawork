@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { RunStore } from '@alpacawork/runs';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 
 function database(t: TestContext) {
   const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'alpacawork-readonly-')));
@@ -18,7 +18,7 @@ function database(t: TestContext) {
     "import { openControlDatabase } from '@alpacawork/db'; openControlDatabase(process.argv[1], {busyTimeoutMs:0}, false, true).close();", root],
     { encoding: 'utf8', timeout: 10_000 });
   assert.equal(result.status, 0, result.stderr);
-  const file = controlDatabasePath(root), writer = new DatabaseSync(file);
+  const file = controlDatabasePath(root), writer = prepareControlConnection(new DatabaseSync(file));
   writer.prepare("INSERT INTO agents(id,created_at) VALUES('A1','2026-10-05')").run();
   return { root, file, writer };
 }

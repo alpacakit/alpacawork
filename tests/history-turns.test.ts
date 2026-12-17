@@ -741,6 +741,19 @@ test('an active continuation with no words keeps its working line without an emp
   assert.ok(!turns.start!.jobs.some(job => job.runs.includes('R4')));
 });
 
+test('a continuation that only compacted its conversation is a job said at its Run’s start', async () => {
+  const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child')],
+    requests: [request('child-work', 'T3', 'child', 3, owner, 'R3'),
+      request('wake', 'T3', 'child', 6, childActor, 'R4', { purpose: 'return_continuation' })],
+    runs: [run('R3', 'T3', 'child', 'child-work', 3, 5, { caller: { run: 'R1' } }),
+      run('R4', 'T3', 'child', 'wake', 6, 9, { resumes: 'R3', caller: { run: 'R3' },
+        compactions: [{ at: at(7), beforeTokens: 1000, afterTokens: 500, windowTokens: null }] })] };
+  const { turns } = await parentHistory(parentAsks(), child);
+  const job = turns.start!.jobs.find(job => job.runs.includes('R4'));
+  // The rows and the flow place it by this time: it has no request, report or ending to say when it was.
+  assert.deepEqual([job?.at, job?.requests.length, job?.report, job?.ending, job?.conversation.length], [at(6), 0, null, null, 1]);
+});
+
 test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {
   const asks = (id: string, n: number, runId: string) => entry(id, n, { kind: 'asked', actor: owner, askedTo: null, title: id, runId, decide: [{ decide_kind: 'choose', decide_question: id }] });
   const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), report('done', 20, 'R1')]),
@@ -837,6 +850,7 @@ test('analysis links a child return to the original words and accounts for share
     words: 'Do the original work.', answer: null }] };
   class SharedMessageRecords extends FakeRecords {
     messageTasks(id?: string) { return id === 'screen-words' ? ['T2', 'T4'] : []; }
+    screenMessage(id: string) { return id === 'screen-words' ? { at: at(1), text: 'Do the original work.' } : undefined; }
   }
   const point = frame(new SharedMessageRecords([bundle('P1'), bundle('P2', 'P1'), widget, child, other]));
   const reader = new AnalysisTurnReader();
@@ -895,4 +909,40 @@ test('a checklist relates requests by their receiving run and answers by their q
     ['req:first', 'first', 'user', 'R2'], ['req:joined', 'joined', 'owner', 'R2'], ['ans:original-answer', 'original-answer', 'user', 'R2'],
   ]);
   assert.deepEqual(Object.keys(result.runs), ['R2']);
+});
+
+test('TurnHead.number keeps the canonical 1-based turn index across paged History reads and live turns', () => {
+  const count = 45; // 45 turns × 2 events (request + report) > HISTORY_WINDOW_SIZE (80) so page 1 omits older turns.
+  const logs = [];
+  const requests = [];
+  const runs = [];
+  for (let i = 1; i <= count; i++) {
+    const base = i * 4;
+    const live = i === count;
+    requests.push(request(`t${i}`, 'T2', 'owner', base, human, `R${i}`));
+    runs.push(run(`R${i}`, 'T2', 'owner', `t${i}`, base, live ? base + 1 : base + 3, live ? { state: 'running', ended_at: null } : {}));
+    if (!live) logs.push(report(`r${i}`, base + 2, `R${i}`));
+  }
+  const current = {
+    ...bundle('T2', 'P1', logs),
+    placements: [place('T2', 'owner')],
+    requests,
+    runs,
+  };
+  const point = frame(new FakeRecords([bundle('P1'), current]));
+  const history = new ProjectedHistory();
+  // Page 1 (latest) stops before the oldest turns, yet assigns canonical 1-based numbers.
+  const newest = taskHistoryWindowSchema.parse(history.read(point, 'T2', { mode: 'latest' }));
+  assert.equal(newest.hasOlder, true, 'page 1 stops before the oldest turns');
+  assert.ok(newest.oldestKey);
+  assert.equal(newest.turns[`t${count}`]?.number, count);
+  assert.equal(newest.turns[`t${count - 1}`]?.number, count - 1);
+  assert.equal(newest.turns.t1, undefined, 'oldest turn is not in page 1');
+  assert.equal(newest.live?.key, `t${count}`);
+  assert.equal(newest.live?.head.number, count);
+  // Page 2 (older) preserves canonical numbering all the way back to Turn 1.
+  const older = taskHistoryWindowSchema.parse(history.read(point, 'T2', { mode: 'older', before: newest.oldestKey!, limit: 40 }));
+  assert.equal(older.turns.t1?.number, 1);
+  assert.equal(older.turns.t2?.number, 2);
+  assert.equal(older.live?.head.number, count);
 });

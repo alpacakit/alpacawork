@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { automationEventDisplay, automationEventMatches, automationEventSchema, automationEvents, automationSignalDataDisplay, automationSignalDisplay, automationSignalTitleKeys,
+import { AUTOMATION_MAX_BYTES, automationEventDisplay, automationEventMatches, automationEventSchema, automationEvents, automationSignalDataDisplay, automationSignalDisplay, automationSignalTitleKeys,
   type AutomationConfig, type ProgramAutomationEvent, type ProgramAutomationOn } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
@@ -19,7 +19,7 @@ export function wordsPrefix(value: string, bytes: number) {
   const encoded = Buffer.from(value);
   if (encoded.length <= bytes) return { text: value, truncated: false };
   let end = bytes;
-  while ((encoded[end]! & 0xc0) === 0x80) end--;
+  while (end > 0 && (encoded[end]! & 0xc0) === 0x80) end--;
   return { text: encoded.subarray(0, end).toString('utf8'), truncated: true };
 }
 
@@ -27,7 +27,7 @@ export function programTaskEvent(on: ProgramAutomationOn, source: TaskEvent): Ta
   const reader = automationEvents[on.event];
   if (reader.taskRecord?.event !== source.event) return null;
   const fields = Object.fromEntries(reader.taskRecord.fields.map(field => [field, source[field as keyof TaskEvent]]));
-  const text = wordsPrefix(source.description, 65_536);
+  const text = wordsPrefix(source.description, AUTOMATION_MAX_BYTES);
   const common = {
     ref: source.key, at: source.at, manual: false, title: source.title, description: text.text,
     descriptionTruncated: text.truncated,
