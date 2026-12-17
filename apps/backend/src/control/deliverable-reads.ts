@@ -72,6 +72,19 @@ function verdicts(db: DatabaseSync, versions: number[]) {
   return byVersion;
 }
 
+/**
+ * The versions of a deliverable that carry a verdict mark: a final counted result of some checklist item (the checklist
+ * fold decides which results count), the same rule the marks in `verdicts` are drawn by.
+ */
+function verdictMarkedVersions(db: DatabaseSync, id: number): number[] {
+  const tasks = db.prepare(`SELECT DISTINCT e.task_id FROM verdict_versions vv
+    JOIN deliverable_versions dv ON dv.id=vv.version_id JOIN checklist_events e ON e.seq=vv.event_seq
+    WHERE dv.deliverable_id=? AND vv.role='subject'`).all(id).map(row => String(row.task_id));
+  const marked = new Set<number>();
+  for (const task of tasks) for (const key of checklistVersionResultsForTask(db, task).keys()) marked.add(Number(key.split(':')[1]));
+  return [...marked];
+}
+
 /** Usage and elapsed time belong to the entire Run, including any other versions it produced. */
 export function deliverableRunMetadata(root: string, db: DatabaseSync, runId: number) {
   const row = db.prepare(`SELECT r.record,u.evidence,c.state AS compaction,
@@ -138,7 +151,9 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     if (only === 'marked') {
       filter += ' AND (v.change IS NOT NULL OR EXISTS (SELECT 1 FROM verdict_versions WHERE version_id=v.id))';
     } else if (only === 'verdict') {
-      filter += ` AND EXISTS (SELECT 1 FROM verdict_versions vv JOIN checklist_events e ON e.seq=vv.event_seq WHERE vv.version_id=v.id AND vv.role='subject' AND e.kind IN ('ok', 'ng'))`;
+      const marked = verdictMarkedVersions(db, id);
+      filter += ` AND v.id IN (${marked.map(() => '?').join(',')})`;
+      args.push(...marked);
     }
     const rows = db.prepare(`SELECT v.* FROM deliverable_versions v WHERE v.deliverable_id=?${filter}
       ORDER BY v.number DESC LIMIT ?`).all(...args, Math.min(positive(limit), 200));

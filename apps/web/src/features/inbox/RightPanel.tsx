@@ -1116,7 +1116,7 @@ function ChecklistWidgetCard({
           hasOlderTurns={hasOlderTurns}
           onLoadOlder={loadOlderTurns}
           loadingOlder={loadingOlderTurns}
-          onSelectItem={(itemId) => openInboxCheck(taskId, itemId)}
+          onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
           onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey)}
           focusedTurn={turnMode === "index" ? focusedTurn : null}
         />

@@ -119,11 +119,15 @@ export const checkItemVerdict = z.object({
   evidence: z.array(deliverableCheckEvidence),
   addressedBy: z.array(z.object({ deliverable: deliverableId, version: positive })),
 });
-/** The results that counted on one checklist item, oldest first: the n-th verdict is the item's n-th result. */
+/**
+ * The results that counted on one checklist item, oldest first: the n-th verdict is the item's n-th result. `current`:
+ * the verdict the item's state is decided by, null once the item was reopened or set aside.
+ */
 export const checkItemHistory = z.object({
   task: taskIdSchema,
   item: z.string(),
   text: z.string(),
   verdicts: z.array(checkItemVerdict),
+  current: positive.nullable(),
 });
 export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory]);

@@ -152,16 +152,25 @@ test('an opened check lists only the results the checklist counted, so its lates
   const store = new ControlStore(flow.root);
   t.after(() => store.close());
   const { actor, caller } = ownerOf(reviewer);
-  const send = (kind: 'ok' | 'ng', generation: number, note: string) => writeChecklist(flow.root, reviewer.id,
-    { kind, input: { item: 'C1', version: 1, generation, note } }, actor, caller, randomUUID());
+  const { id } = (await writeDeliverable(store, human, randomUUID(), { kind: 'add', target: { task: reviewer.id, name: 'Guide' },
+    parts: [{ kind: 'url', role: 'whole', label: 'page', ref: 'https://example.test/a' }] })).body;
+  await writeDeliverable(store, human, randomUUID(), { kind: 'add', target: { id }, basedOn: 1, change: 'Reworded',
+    parts: [{ kind: 'url', role: 'whole', label: 'page', ref: 'https://example.test/b' }] });
+  const send = (kind: 'ok' | 'ng', generation: number, note: string, saw: number) => writeChecklist(flow.root, reviewer.id,
+    { kind, input: { item: 'C1', version: 1, generation, note, saw: [`D${id}@${saw}`] } }, actor, caller, randomUUID());
   writeChecklist(flow.root, reviewer.id, { kind: 'add', input: { new: true, text: 'Guide works', pass: 'Runs', how: 'self' } },
     actor, caller, randomUUID());
-  send('ng', 0, 'First reviewer: broken');
+  send('ng', 0, 'First reviewer: broken', 1);
   // A second reviewer that started on the same round answers after the NG: kept in the record, not counted.
-  const late = send('ok', 0, 'Second reviewer: fine');
+  const late = send('ok', 0, 'Second reviewer: fine', 2);
   assert.equal(late.item.status, 'ng');
-  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1').verdicts.map(v => [v.kind, v.note]),
-    [['ng', 'First reviewer: broken']]);
+  assert.deepEqual(listDeliverableVersions(store, human, id, { only: 'verdict' }).map(v => v.number), [1]);
+  const history = readCheckItemHistory(store, human, reviewer.id, 'C1');
+  assert.deepEqual(history.verdicts.map(v => [v.kind, v.note]), [['ng', 'First reviewer: broken']]);
+  assert.equal(history.current, history.verdicts[0]!.seq);
+  // A reopened item has no standing result, so the opened check must not present the old NG as its state.
+  writeChecklist(flow.root, reviewer.id, { kind: 'reopen', input: { item: 'C1' } }, actor, caller, randomUUID());
+  assert.equal(readCheckItemHistory(store, human, reviewer.id, 'C1').current, null);
 });
 
 test('checklist updates touch every subject deliverable of another task, and an unversioned OK clears the active NG', async t => {

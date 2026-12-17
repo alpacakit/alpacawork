@@ -13,6 +13,7 @@ import {
   ChecklistOf,
   buildTurnCheckIndex,
   selectInitialEntries,
+  standingAt,
   turnHeadSpan,
   useTurnChecks,
   type IndexedTurn,
@@ -23,6 +24,8 @@ import {
 import { useTurnWords } from "./turn-words";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
+/** Opens a check on its state now, or on the result a row shows (`seq`) when a later one has replaced it, as in a past turn. */
+type OpenCheck = (itemId: string, seq?: number) => void;
 type Counts = { ok: number; ng: number; unchecked: number };
 
 const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
@@ -92,8 +95,8 @@ function useTransitionTag(entry: TurnCheckEntry) {
     const n = entry.ngTotalByEnd;
     return { label: n > 1 ? t("turns.checklist.turnView.tagNgTimesOk", { n }) : t("turns.checklist.turnView.tagNgOk"), tone: "ok" as const };
   }
-  if (entry.status === "ng" && entry.ngTotalByEnd > 1) {
-    return { label: t("turns.checklist.turnView.tagNgNth", { n: entry.ngTotalByEnd }), tone: "ng" as const };
+  if (entry.status === "ng" && entry.ngTotalByEnd > 1 && entry.result) {
+    return { label: t("turns.checklist.turnView.tagNgNth", { n: entry.result.n }), tone: "ng" as const };
   }
   if (entry.originKind === "reopened" && entry.status !== "ok") {
     return { label: t("turns.checklist.turnView.tagRecheck"), tone: "recheck" as const };
@@ -183,7 +186,7 @@ function TurnEntryRow({
   entry: TurnCheckEntry;
   freshSeq?: number;
   compact?: boolean;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
 }) {
   const tag = useTransitionTag(entry);
   return (
@@ -194,7 +197,7 @@ function TurnEntryRow({
       tag={tag ?? undefined}
       freshSeq={freshSeq}
       compact={compact}
-      onSelect={() => onSelectItem(entry.item.id)}
+      onSelect={() => onSelectItem(entry.item.id, entry.result && entry.result.event !== standingAt(entry.item) ? entry.result.event.seq : undefined)}
     />
   );
 }
@@ -218,7 +221,7 @@ export function TurnCheckList({
 }: {
   checks: TurnChecks;
   cap: number;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
   fresh?: ReadonlyMap<string, number>;
   compact?: boolean;
 }) {
@@ -521,7 +524,7 @@ export function WorkingTurnChecks({
   turnNumber: number | null;
   from: string | null;
   to?: string | null;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
 }) {
   const narrow = useNarrow();
   const { checks } = useTurnChecks(from ? turnHeadSpan({ from, to }) : null);
@@ -560,7 +563,7 @@ export function WorkingTurnChecks({
  * on a phone, six on a computer), using a green all-OK heading only when every check in the turn passed; otherwise
  * showing actual counts and an inline progress pill (or a static empty row when the turn has zero checks).
  */
-export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void; inTray?: boolean }) {
+export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: OpenCheck; inTray?: boolean }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(true);
@@ -592,7 +595,7 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray 
 }
 
 /** A waiting question's compact checks band inside the footer tray, folded until pressed so its choices stay in view. */
-export function QuestionTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void; inTray?: boolean }) {
+export function QuestionTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: OpenCheck; inTray?: boolean }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
@@ -629,7 +632,7 @@ export function PastTurnCheckFooter({
 }: {
   checks: TurnChecks;
   turnNumber: number;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
   embedded?: boolean;
   inTray?: boolean;
 }) {
@@ -667,7 +670,7 @@ export function PastTurnCheckFooter({
   );
 }
 
-function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: (itemId: string) => void }) {
+function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: OpenCheck }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
@@ -793,7 +796,7 @@ function AccordionTurnRow({
   row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
 }) {
   const empty = row.checks.total === 0;
   return (
@@ -868,7 +871,7 @@ export function TurnCheckIndexList({
   hasOlderTurns?: boolean;
   onLoadOlder?: () => void;
   loadingOlder?: boolean;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
   onJumpTurn?: (turnKey: string) => void;
   focusedTurn?: string | null;
 }) {

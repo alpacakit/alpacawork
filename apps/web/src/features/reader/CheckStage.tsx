@@ -56,6 +56,7 @@ export function CheckStage({
   });
 
   const verdicts = historyRead.data?.verdicts ?? [];
+  const currentSeq = historyRead.data?.current ?? null;
   const [selectedSeq, setSelectedSeq] = useState<number | undefined>(target.seq);
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
@@ -82,10 +83,11 @@ export function CheckStage({
     [verdicts],
   );
 
-  const activeEntry =
-    reversedVerdicts.find(entry => entry.verdict.seq === selectedSeq) ?? reversedVerdicts[0] ?? null;
-  const latestEntry = reversedVerdicts[0] ?? null;
-  const isPastVerdict = !!activeEntry && !!latestEntry && activeEntry.verdict.seq !== latestEntry.verdict.seq;
+  // Opened on the result the item's state is decided by; a reopened or set-aside item opens on its state, its past
+  // results one choice away in the history.
+  const latestEntry = reversedVerdicts.find(entry => entry.verdict.seq === currentSeq) ?? null;
+  const activeEntry = reversedVerdicts.find(entry => entry.verdict.seq === selectedSeq) ?? latestEntry;
+  const isPastVerdict = !!activeEntry && activeEntry !== latestEntry;
 
   useEffect(() => {
     setSelectedSubjectIdx(0);
@@ -124,7 +126,9 @@ export function CheckStage({
 
   const title = historyRead.data?.text || checklistItem?.text || target.item;
   const status = checklistItem?.status ?? (latestEntry?.verdict.kind ?? "unchecked");
-  const showHistoryStrip = verdicts.length > 1 && historyOpen;
+  // With no result in effect, the history is the only way to its past results, so one is enough to offer it.
+  const hasHistory = verdicts.length > (latestEntry ? 1 : 0);
+  const showHistoryStrip = hasHistory && historyOpen;
 
   const activeTextEvidence = activeEntry ? findTextEvidence([activeEntry.verdict], activeEntry.verdict.kind) : null;
   const multipleDeliverablesInHistory = useMemo(() => {
@@ -205,7 +209,7 @@ export function CheckStage({
             {title}
           </h2>
 
-          {verdicts.length > 1 && (
+          {hasHistory && (
             <Button
               variant="quiet"
               data-stage-toggle=""
@@ -306,7 +310,7 @@ export function CheckStage({
 
         <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
-            {isPastVerdict && activeEntry && latestEntry && (
+            {isPastVerdict && activeEntry && (
               <div
                 data-past-verdict-banner=""
                 className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
@@ -320,12 +324,14 @@ export function CheckStage({
                 <Button
                   variant="ref"
                   className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
-                  onClick={() => setSelectedSeq(latestEntry.verdict.seq)}
+                  onClick={() => setSelectedSeq(latestEntry?.verdict.seq)}
                 >
-                  {t("deliverable.latestVerdict", {
-                    n: latestEntry.round,
-                    what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                  })}
+                  {latestEntry
+                    ? t("deliverable.latestVerdict", {
+                        n: latestEntry.round,
+                        what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                      })
+                    : t(`turns.checklist.status.${status}`)}
                 </Button>
               </div>
             )}
@@ -417,7 +423,7 @@ export function CheckStage({
                 )}
               </>
             ) : (
-              <Message tone="empty" size="line" title={t("turns.checklist.status.unchecked")} />
+              <Message tone="empty" size="line" title={t(`turns.checklist.status.${status}`)} />
             )}
 
             {/* Compact collapsible pass criteria & method */}

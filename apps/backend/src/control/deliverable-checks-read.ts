@@ -259,13 +259,15 @@ export type CheckItemHistoryView = {
   item: string;
   text: string;
   verdicts: CheckItemVerdict[];
+  /** The verdict the item's state is decided by; null once it was reopened or set aside, or before any result. */
+  current: number | null;
 };
 
 /**
  * The results that counted on one checklist item, oldest first, with inspected deliverable snapshots, evidence areas,
  * and addressing versions. Which results count is the checklist fold's (`foldChecklist`): one sent from a check started
  * before the item's latest NG, reopening or setting aside stays out, as it does in the checklist itself, so the n-th
- * verdict here is the item's n-th result everywhere and the last one is the result the item's state was decided by.
+ * verdict here is the item's n-th result everywhere; `current` is the one the item's state is decided by, if any.
  */
 export function readCheckItemHistory(store: ControlStore, caller: Caller, task: string, item: string): CheckItemHistoryView {
   return store.read(db => {
@@ -274,9 +276,10 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
     const events = taskChecklistEvents(db, task, itemNum);
     const added = events.find(event => event.kind === 'added');
     const text = added?.kind === 'added' && added.detail.text ? added.detail.text : `C${itemNum}`;
-    const { counted } = foldChecklist(events);
+    const { counted, currentVerdictSeq } = foldChecklist(events);
+    const current = currentVerdictSeq.get(itemNum) ?? null;
     const results = events.filter((event): event is Extract<ChecklistEvent, { kind: 'ok' | 'ng' }> => counted.has(event.seq));
-    if (!results.length) return { task, item: `C${itemNum}`, text, verdicts: [] };
+    if (!results.length) return { task, item: `C${itemNum}`, text, verdicts: [], current };
 
     const seqs = results.map(event => event.seq);
     const placeholders = seqs.map(() => '?').join(',');
@@ -358,6 +361,6 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
       addressedBy: addressedBySeq.get(event.seq) ?? [],
     }));
 
-    return { task, item: `C${itemNum}`, text, verdicts };
+    return { task, item: `C${itemNum}`, text, verdicts, current };
   });
 }

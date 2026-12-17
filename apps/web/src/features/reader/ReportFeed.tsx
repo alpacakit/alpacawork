@@ -1069,7 +1069,7 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
   return <FeedTurnKey.Provider value={turn.key}><li data-turn={turn.key} className={`relative [&_article]:border-b-0 ${hasNextTurn ? TURN_ROOM : ""}`}>
     {checkOwner === "live-head" && turn.head && <div className={`${INSET} pl-(--gutter) has-[[data-working-turn-checks]]:pb-1`}>
       <WorkingTurnChecks turnKey={turn.key} turnNumber={turn.head.number} from={turn.head.from} to={turn.head.to}
-        onSelectItem={id => openInboxCheck(rowTask.id, id)} />
+        onSelectItem={(id, seq) => openInboxCheck(rowTask.id, id, seq)} />
     </div>}
     <ol className="m-0 flex list-none flex-col p-0">{places.map(place => {
       if (place.part === "work") {
@@ -1114,7 +1114,7 @@ function ResultlessTurnChecks({ taskId, head }: { taskId: string; head: TurnHead
   if (!checks) return null;
   return <div className={`relative ${ROW_ROOM} pl-(--gutter)`}>
     <div className={INSET}>
-      <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={id => openInboxCheck(taskId, id)} />
+      <PastTurnCheckFooter checks={checks} turnNumber={head.number} onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
     </div>
   </div>;
 }
@@ -1332,7 +1332,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // Opening a waiting question folds its foot away with the body, rather than dropping it at once: the answer place
   // stays first on a phone, and the head moves by the same motion as the body. Every other row keeps the foot open.
   const footFolded = open && !!report.question;
-  const openCheck = (itemId: string) => openInboxCheck(task.id, itemId);
+  const openCheck = (itemId: string, seq?: number) => openInboxCheck(task.id, itemId, seq);
   const ground = rowGround(row);
   const framed = ground === "turn-past" || ground === "turn-waiting";
   // Single card-footer slot for turn checks across waiting reviews, waiting questions, and past results.
@@ -1943,7 +1943,7 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
       {more.length > 0 && <li className="border-t border-rule"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
     </ul>}</WorkingSection>
-    {showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={id => openInboxCheck(task.id, id)} />}
+    {showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={(id, seq) => openInboxCheck(task.id, id, seq)} />}
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
     {inTurn ? <><RailLine />{LIVE_DOT}</> : WORK_DOT}
