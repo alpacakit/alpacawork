@@ -49,20 +49,26 @@ export function CheckStage({
   const root = useWorkspaceInfo(info => info.root);
   const narrow = useNarrow();
 
-  const historyRead = useDeliverableRead(checkItemHistory, { task: target.task, check: target.item });
+  const historyRead = useDeliverableRead(checkItemHistory, {
+    task: target.task, check: target.item, ...(target.seq === undefined ? {} : { at: String(target.seq) }),
+  });
   const checklistRead = useQuery({
     ...turnResources.checklist(root, target.task, ""),
     enabled: propChecklistItem === undefined && !!root && !!target.task,
   });
 
   const verdicts = historyRead.data?.verdicts ?? [];
-  const currentSeq = historyRead.data?.current ?? null;
-  const [selectedSeq, setSelectedSeq] = useState<number | undefined>(target.seq);
+  const now = historyRead.data?.now ?? null;
+  // A check opened at an event (a past row of a turn, a verdict mark) shows the item as it stood then, until a verdict
+  // or the present is chosen.
+  const [selectedSeq, setSelectedSeq] = useState<number | undefined>();
+  const [atOpenedPoint, setAtOpenedPoint] = useState(target.seq !== undefined);
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
 
   useEffect(() => {
-    setSelectedSeq(target.seq);
+    setSelectedSeq(undefined);
+    setAtOpenedPoint(target.seq !== undefined);
     setHistoryOpen(!!target.seq);
     setSelectedSubjectIdx(0);
   }, [target.task, target.item, target.seq]);
@@ -83,11 +89,18 @@ export function CheckStage({
     [verdicts],
   );
 
-  // Opened on the result the item's state is decided by; a reopened or set-aside item opens on its state, its past
-  // results one choice away in the history.
-  const latestEntry = reversedVerdicts.find(entry => entry.verdict.seq === currentSeq) ?? null;
-  const activeEntry = reversedVerdicts.find(entry => entry.verdict.seq === selectedSeq) ?? latestEntry;
-  const isPastVerdict = !!activeEntry && activeEntry !== latestEntry;
+  // The server's checklist fold says where the item stands now and where it stood at the opened point; the stage shows
+  // one of those or a chosen verdict, and says so whenever what it shows is not the item now.
+  const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
+  const latestEntry = entryOf(now?.verdict);
+  const pointStanding = atOpenedPoint ? historyRead.data?.asOf ?? null : null;
+  const activeEntry = selectedSeq !== undefined ? entryOf(selectedSeq) : pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
+  const shownStatus = selectedSeq !== undefined ? activeEntry?.verdict.kind : pointStanding?.status ?? now?.status;
+  const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
+  const showLatest = () => {
+    setSelectedSeq(undefined);
+    setAtOpenedPoint(false);
+  };
 
   useEffect(() => {
     setSelectedSubjectIdx(0);
@@ -125,7 +138,7 @@ export function CheckStage({
   }, [activeEntry, verdicts]);
 
   const title = historyRead.data?.text || checklistItem?.text || target.item;
-  const status = checklistItem?.status ?? (latestEntry?.verdict.kind ?? "unchecked");
+  const status = now?.status ?? "unchecked";
   // With no result in effect, the history is the only way to its past results, so one is enough to offer it.
   const hasHistory = verdicts.length > (latestEntry ? 1 : 0);
   const showHistoryStrip = hasHistory && historyOpen;
@@ -310,21 +323,23 @@ export function CheckStage({
 
         <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
-            {isPastVerdict && activeEntry && (
+            {isPastVerdict && (
               <div
                 data-past-verdict-banner=""
                 className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
               >
                 <span className="font-medium text-ink">
-                  {t("deliverable.viewingPastVerdict", {
-                    n: activeEntry.round,
-                    what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                  })}
+                  {activeEntry
+                    ? t("deliverable.viewingPastVerdict", {
+                        n: activeEntry.round,
+                        what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                      })
+                    : t("deliverable.viewingPastState", { state: t(`turns.checklist.status.${shownStatus ?? "unchecked"}`) })}
                 </span>
                 <Button
                   variant="ref"
                   className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
-                  onClick={() => setSelectedSeq(latestEntry?.verdict.seq)}
+                  onClick={showLatest}
                 >
                   {latestEntry
                     ? t("deliverable.latestVerdict", {
@@ -423,7 +438,7 @@ export function CheckStage({
                 )}
               </>
             ) : (
-              <Message tone="empty" size="line" title={t(`turns.checklist.status.${status}`)} />
+              <Message tone="empty" size="line" title={t(`turns.checklist.status.${shownStatus ?? status}`)} />
             )}
 
             {/* Compact collapsible pass criteria & method */}

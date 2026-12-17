@@ -51,20 +51,28 @@ function versionOf(db: DatabaseSync, id: number, number?: number) {
 }
 
 const eventFields = 'e.seq,t.external_id AS task,e.item,e.kind,e.at,e.run_id,e.because,e.detail';
-function verdicts(db: DatabaseSync, versions: number[]) {
+/** The checklist results of each Task one read asks about, each folded once however many versions ask for it. */
+function taskResults(db: DatabaseSync) {
+  const folded = new Map<string, ReturnType<typeof checklistVersionResultsForTask>>();
+  return (task: string) => {
+    const results = folded.get(task) ?? checklistVersionResultsForTask(db, task);
+    folded.set(task, results);
+    return results;
+  };
+}
+
+function verdicts(db: DatabaseSync, versions: number[], resultsOf = taskResults(db)) {
   const byVersion = new Map<number, Record<string, unknown>[]>();
   if (!versions.length) return byVersion;
   const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,${eventFields} FROM verdict_versions v
     JOIN checklist_events e ON e.seq=v.event_seq JOIN tasks t ON t.id=e.task_id
     WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
-  const resultsByTask = new Map([...new Set(rows.map(row => String(row.task_uuid)))]
-    .map(taskId => [taskId, checklistVersionResultsForTask(db, taskId)] as const));
   for (const row of rows) {
     const id = Number(row.version_id);
     const group = byVersion.get(id) ?? [];
     const { version_id, task_uuid, ...event } = row;
     const seq = Number(event.seq);
-    const result = resultsByTask.get(String(task_uuid))?.get(`${Number(event.item)}:${id}`);
+    const result = resultsOf(String(task_uuid)).get(`${Number(event.item)}:${id}`);
     const final = result?.seq === seq;
     group.push({ ...event, final, inEffect: final && result!.inEffect });
     byVersion.set(id, group);
@@ -76,13 +84,12 @@ function verdicts(db: DatabaseSync, versions: number[]) {
  * The versions of a deliverable that carry a verdict mark: a final counted result of some checklist item (the checklist
  * fold decides which results count), the same rule the marks in `verdicts` are drawn by.
  */
-function verdictMarkedVersions(db: DatabaseSync, id: number): number[] {
-  const tasks = db.prepare(`SELECT DISTINCT e.task_id FROM verdict_versions vv
+function verdictMarkedVersions(db: DatabaseSync, id: number, resultsOf: ReturnType<typeof taskResults>): number[] {
+  const links = db.prepare(`SELECT DISTINCT e.task_id,e.item,dv.id AS version_id FROM verdict_versions vv
     JOIN deliverable_versions dv ON dv.id=vv.version_id JOIN checklist_events e ON e.seq=vv.event_seq
-    WHERE dv.deliverable_id=? AND vv.role='subject'`).all(id).map(row => String(row.task_id));
-  const marked = new Set<number>();
-  for (const task of tasks) for (const key of checklistVersionResultsForTask(db, task).keys()) marked.add(Number(key.split(':')[1]));
-  return [...marked];
+    WHERE dv.deliverable_id=? AND vv.role='subject'`).all(id);
+  const marked = links.filter(link => resultsOf(String(link.task_id)).has(`${Number(link.item)}:${Number(link.version_id)}`));
+  return [...new Set(marked.map(link => Number(link.version_id)))];
 }
 
 /** Usage and elapsed time belong to the entire Run, including any other versions it produced. */
@@ -142,7 +149,8 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     checkRead(db, caller, id);
     const { before, only, selected, limit = 50 } = options;
     if (only !== undefined && only !== 'marked' && only !== 'verdict') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter');
-    const args = [id];
+    const args: (number | string)[] = [id];
+    const resultsOf = taskResults(db);
     let filter = '';
     if (before !== undefined) {
       filter += ' AND v.number<?';
@@ -151,9 +159,8 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     if (only === 'marked') {
       filter += ' AND (v.change IS NOT NULL OR EXISTS (SELECT 1 FROM verdict_versions WHERE version_id=v.id))';
     } else if (only === 'verdict') {
-      const marked = verdictMarkedVersions(db, id);
-      filter += ` AND v.id IN (${marked.map(() => '?').join(',')})`;
-      args.push(...marked);
+      filter += ' AND v.id IN (SELECT value FROM json_each(?))';
+      args.push(JSON.stringify(verdictMarkedVersions(db, id, resultsOf)));
     }
     const rows = db.prepare(`SELECT v.* FROM deliverable_versions v WHERE v.deliverable_id=?${filter}
       ORDER BY v.number DESC LIMIT ?`).all(...args, Math.min(positive(limit), 200));
@@ -167,7 +174,7 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     }
     if (!rows.length) return [];
     const ids = rows.map(row => Number(row.id));
-    const events = verdicts(db, ids);
+    const events = verdicts(db, ids, resultsOf);
     const thumbnails = new Map<number, string>();
     const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
       JOIN deliverable_parts p ON p.id=vp.part_id

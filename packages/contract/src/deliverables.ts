@@ -32,9 +32,11 @@ export const exportInput = z.strictObject({ id: versionRef });
 export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), active: z.boolean().optional(), check: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
   version: positive.optional(), versions: z.boolean().optional(), before: positive.optional(), limit: positive.optional(),
   only: z.enum(['marked', 'verdict']).optional(), selected: positive.optional(), from: positive.optional(), to: positive.optional(),
+  at: positive.optional(),
 }).refine(v => {
   const history = v.before || v.limit || v.only || v.selected;
   const compare = v.from || v.to;
+  if (v.at && !v.check) return false;
   if (v.check) return !!v.task && !v.id && !v.versions && !history && !compare && !v.version && !v.checks && !v.active;
   if (!v.id) return !v.versions && !history && !compare && !v.version;
   if (v.task || v.active || (v.id.includes('@') && (v.version || v.versions || v.checks || compare))) return false;
@@ -119,15 +121,20 @@ export const checkItemVerdict = z.object({
   evidence: z.array(deliverableCheckEvidence),
   addressedBy: z.array(z.object({ deliverable: deliverableId, version: positive })),
 });
+/** A checklist item's state. */
+export const checklistStatus = z.enum(['unchecked', 'ok', 'ng', 'excluded']);
+/** Where a checklist item stands: its state and the verdict that decides it (null when it was reopened or set aside, or before any result). */
+const checkItemStanding = z.object({ status: checklistStatus, verdict: positive.nullable() });
 /**
- * The results that counted on one checklist item, oldest first: the n-th verdict is the item's n-th result. `current`:
- * the verdict the item's state is decided by, null once the item was reopened or set aside.
+ * The results that counted on one checklist item, oldest first: the n-th verdict is the item's n-th result. `now`:
+ * where the item stands; `asOf`: where it stood just after the event asked for with `at`.
  */
 export const checkItemHistory = z.object({
   task: taskIdSchema,
   item: z.string(),
   text: z.string(),
   verdicts: z.array(checkItemVerdict),
-  current: positive.nullable(),
+  now: checkItemStanding,
+  asOf: checkItemStanding.nullable(),
 });
 export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory]);

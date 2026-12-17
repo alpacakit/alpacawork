@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { fileKind } from '@alpacawork/contract';
+import { checklistId, fileKind, type ChecklistItem } from '@alpacawork/contract';
 import { runIdOf } from '@alpacawork/contract/run';
 import type { ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
@@ -93,7 +93,8 @@ export function deliverableCheckCount(db: DatabaseSync, deliverableId: number): 
 }
 
 function primaryPreview(db: DatabaseSync, versionId: number): DeliverablePartPreview | null {
-  const parts = partsOf(db, versionId).filter(part => part.role === 'whole');
+  const parts = db.prepare(`SELECT v.label,p.kind,p.path,p.ref FROM version_parts v JOIN deliverable_parts p ON p.id=v.part_id
+    WHERE v.version_id=? AND v.role='whole' ORDER BY v.ordinal`).all(versionId);
   const chosen = parts.find(part => part.kind === 'file' && typeof part.path === 'string' && fileKind(part.path) === 'image') ?? parts[0];
   if (!chosen) return null;
   return {
@@ -259,9 +260,17 @@ export type CheckItemHistoryView = {
   item: string;
   text: string;
   verdicts: CheckItemVerdict[];
-  /** The verdict the item's state is decided by; null once it was reopened or set aside, or before any result. */
-  current: number | null;
+  now: CheckItemStanding;
+  asOf: CheckItemStanding | null;
 };
+
+/** Where a checklist item stands: its state and the verdict that decides it (null when reopened, set aside or unchecked). */
+type CheckItemStanding = { status: ChecklistItem['status']; verdict: number | null };
+
+function standingOf({ items, currentVerdictSeq }: ReturnType<typeof foldChecklist>, item: number): CheckItemStanding | null {
+  const folded = items.find(each => each.id === checklistId(item));
+  return folded ? { status: folded.status, verdict: currentVerdictSeq.get(item) ?? null } : null;
+}
 
 /**
  * The results that counted on one checklist item, oldest first, with inspected deliverable snapshots, evidence areas,
@@ -269,17 +278,22 @@ export type CheckItemHistoryView = {
  * before the item's latest NG, reopening or setting aside stays out, as it does in the checklist itself, so the n-th
  * verdict here is the item's n-th result everywhere; `current` is the one the item's state is decided by, if any.
  */
-export function readCheckItemHistory(store: ControlStore, caller: Caller, task: string, item: string): CheckItemHistoryView {
+/**
+ * One checklist item's counted results and where it stands, now and, with `at`, just after that event: the checklist fold
+ * decides all of them, so the opened check agrees with every list of checks.
+ */
+export function readCheckItemHistory(store: ControlStore, caller: Caller, task: string, item: string, at?: number): CheckItemHistoryView {
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task, quote: null });
     const itemNum = Number(item.replace(/^C/, ''));
     const events = taskChecklistEvents(db, task, itemNum);
     const added = events.find(event => event.kind === 'added');
     const text = added?.kind === 'added' && added.detail.text ? added.detail.text : `C${itemNum}`;
-    const { counted, currentVerdictSeq } = foldChecklist(events);
-    const current = currentVerdictSeq.get(itemNum) ?? null;
-    const results = events.filter((event): event is Extract<ChecklistEvent, { kind: 'ok' | 'ng' }> => counted.has(event.seq));
-    if (!results.length) return { task, item: `C${itemNum}`, text, verdicts: [], current };
+    const folded = foldChecklist(events);
+    const now = standingOf(folded, itemNum) ?? { status: 'unchecked', verdict: null };
+    const asOf = at === undefined ? null : standingOf(foldChecklist(events.filter(event => event.seq <= at)), itemNum);
+    const results = events.filter((event): event is Extract<ChecklistEvent, { kind: 'ok' | 'ng' }> => folded.counted.has(event.seq));
+    if (!results.length) return { task, item: `C${itemNum}`, text, verdicts: [], now, asOf };
 
     const seqs = results.map(event => event.seq);
     const placeholders = seqs.map(() => '?').join(',');
@@ -361,6 +375,6 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
       addressedBy: addressedBySeq.get(event.seq) ?? [],
     }));
 
-    return { task, item: `C${itemNum}`, text, verdicts, current };
+    return { task, item: `C${itemNum}`, text, verdicts, now, asOf };
   });
 }

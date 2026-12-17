@@ -250,7 +250,8 @@ describe("deliverable media slider", () => {
           addressedBy: [],
         },
       ],
-      current: 2,
+      now: { status: "ok", verdict: 2 },
+      asOf: { status: "ok", verdict: 2 },
     }));
 
     const ngButton = await waitFor(() => {
@@ -426,7 +427,8 @@ describe("deliverable media slider", () => {
           addressedBy: [],
         },
       ],
-      current: 1,
+      now: { status: "ok", verdict: 1 },
+      asOf: null,
     }));
 
     // Subject switcher shows both inspected deliverables.

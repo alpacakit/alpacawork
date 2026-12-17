@@ -24,7 +24,7 @@ import {
 import { useTurnWords } from "./turn-words";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
-/** Opens a check on its state now, or on the result a row shows (`seq`) when a later one has replaced it, as in a past turn. */
+/** Opens a check on its state now, or as it stood after the event a row ends on (`seq`) when the item has moved on since, as in a past turn. */
 type OpenCheck = (itemId: string, seq?: number) => void;
 type Counts = { ok: number; ng: number; unchecked: number };
 
@@ -197,7 +197,7 @@ function TurnEntryRow({
       tag={tag ?? undefined}
       freshSeq={freshSeq}
       compact={compact}
-      onSelect={() => onSelectItem(entry.item.id, entry.result && entry.result.event !== standingAt(entry.item) ? entry.result.event.seq : undefined)}
+      onSelect={() => onSelectItem(entry.item.id, entry.latestSeq !== standingAt(entry.item)?.seq ? entry.latestSeq : undefined)}
     />
   );
 }

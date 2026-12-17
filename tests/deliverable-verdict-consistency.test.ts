@@ -167,10 +167,14 @@ test('an opened check lists only the results the checklist counted, so its lates
   assert.deepEqual(listDeliverableVersions(store, human, id, { only: 'verdict' }).map(v => v.number), [1]);
   const history = readCheckItemHistory(store, human, reviewer.id, 'C1');
   assert.deepEqual(history.verdicts.map(v => [v.kind, v.note]), [['ng', 'First reviewer: broken']]);
-  assert.equal(history.current, history.verdicts[0]!.seq);
-  // A reopened item has no standing result, so the opened check must not present the old NG as its state.
+  const ng = history.verdicts[0]!.seq;
+  assert.deepEqual(history.now, { status: 'ng', verdict: ng });
+  // A reopened item has no standing result, so the opened check must not present the old NG as its state; opened at
+  // an earlier point (a past turn's row), it shows the item as it stood then, before any result included.
   writeChecklist(flow.root, reviewer.id, { kind: 'reopen', input: { item: 'C1' } }, actor, caller, randomUUID());
-  assert.equal(readCheckItemHistory(store, human, reviewer.id, 'C1').current, null);
+  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1').now, { status: 'unchecked', verdict: null });
+  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1', ng).asOf, { status: 'ng', verdict: ng });
+  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1', ng - 1).asOf, { status: 'unchecked', verdict: null });
 });
 
 test('checklist updates touch every subject deliverable of another task, and an unversioned OK clears the active NG', async t => {
