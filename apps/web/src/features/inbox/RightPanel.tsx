@@ -34,7 +34,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
+import { CHECK_MARK, CHECK_TONE, CHECK_RANK, CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
@@ -889,6 +889,7 @@ export const Widgets = memo(function Widgets({
             <ChecklistWidgetCard
               key={card.key}
               taskId={task.id}
+              projectId={task.projectId}
               card={card}
               label={label}
               checklist={checklist}
@@ -1000,6 +1001,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
 
 function ChecklistWidgetCard({
   taskId,
+  projectId,
   card,
   label,
   checklist,
@@ -1012,6 +1014,7 @@ function ChecklistWidgetCard({
   phone,
 }: {
   taskId: string;
+  projectId: string;
   card: Widget;
   label: string;
   checklist: TaskChecklistView | undefined;
@@ -1103,7 +1106,8 @@ function ChecklistWidgetCard({
     </>
   );
   return (
-    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
+    <WidgetSection card={card} label={label} count={card.count} folds={phone}
+      action={<CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-1/2" />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
       {checklist && turns.length > 0 ? (
         <TurnCheckIndexList
@@ -1452,19 +1456,26 @@ function ScanFileRow({
  * A card's frame: its heading over what it lists. Where cards fold (the phone's details), a card with a gist stands
  * folded to it: pressed anywhere it unfolds in place to what it lists, and its heading folds it back.
  */
-function WidgetSection({ card, label, count, folds, children }: {
+function WidgetSection({ card, label, count, folds, action, children }: {
   card: Widget;
   label: string;
   count?: ReactNode;
   folds?: boolean;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const gist = folds ? card.gist : undefined;
+  const actionRow = action && (
+    <div data-widget-caption-action className="pointer-events-none relative z-2 flex justify-end py-1 narrow:py-1.5 [&>button]:pointer-events-auto">
+      {action}
+    </div>
+  );
   if (!gist) {
     return (
       <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
         <Caption icon={card.icon} label={label} count={count} />
+        {actionRow}
         {children}
       </section>
     );
@@ -1478,6 +1489,7 @@ function WidgetSection({ card, label, count, folds, children }: {
         figure={<GistFigure gist={gist} hidden={open} />}
         fold={{ open, toggle: () => setOpen((prev) => !prev) }}
       />
+      {actionRow}
       <DisclosureBody open={!open}>
         <GistBody gist={gist} />
       </DisclosureBody>

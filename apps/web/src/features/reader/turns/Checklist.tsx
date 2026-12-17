@@ -47,6 +47,17 @@ export const WORDS_MARK = "mr-1 inline-flex h-lh items-center align-top";
 /** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
 export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
+/** The list of reusable checks, opened from a checklist heading. */
+export function CheckCatalogButton({ taskId, projectId, className = "" }: { taskId: string; projectId: string; className?: string }) {
+  const { t } = useTurnWords();
+  return <Button type="button" variant="quiet" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
+    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
+    className={`gap-0.5 px-1.5 text-xs font-medium text-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}>
+    <span className="truncate">{t("checkCatalog.title")}</span>
+    <Icon name="right" className="size-3 flex-none" />
+  </Button>;
+}
+
 /** The task and project whose catalog a check opens. */
 const CatalogScope = createContext<{ task: string; project: string } | null>(null);
 function useCatalogScope() {
@@ -134,12 +145,7 @@ function ChecklistBody({ taskId, projectId, read, last, turns, hasOlderTurns, on
   const [focusedCheck, setFocusedCheck] = useState<{ id: string; nonce: number } | null>(null);
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = read.isError && read.data?.of !== last;
-  const catalog = <Button type="button" variant="quiet" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
-    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
-    className="ms-auto max-w-1/2 gap-0.5 px-1.5 text-xs font-medium text-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11">
-    <span className="truncate">{t("checkCatalog.title")}</span>
-    <Icon name="right" className="size-3 flex-none" />
-  </Button>;
+  const catalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-1/2" />;
   const reading = useViewerReading();
   const turnMode = !!list && !!turns?.length;
   return <CatalogScope value={{ task: taskId, project: projectId }}>

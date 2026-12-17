@@ -24,7 +24,11 @@ import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence
 import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
 import { useImageViewer, type SliderImage } from "./ImageSlider";
 import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
+import { useChecklistTimeline } from "./turns/ChecklistTimeline";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
+import { resultSkillNames } from "./turns/checklist-timeline-rows";
+import { ResultSkills } from "./turns/ResultSkills";
+import { TurnWordsScope } from "./turns/task-facts";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
@@ -80,6 +84,12 @@ export function CheckStage({
   const reversedVerdicts = useMemo(
     () => verdicts.map((v, idx) => ({ verdict: v, round: idx + 1 })).reverse(),
     [verdicts],
+  );
+
+  const timelineRead = useChecklistTimeline(target.task, checklistItem, true);
+  const skillNamesBySeq = useMemo(
+    () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
+    [checklistItem, timelineRead.data],
   );
 
   const activeEntry =
@@ -356,18 +366,25 @@ export function CheckStage({
                 )}
               </div>
 
-              {/* Reason callout */}
-              {activeEntry.verdict.note && (
-                <div
-                  data-verdict-note={activeEntry.verdict.kind}
-                  className={cn(
-                    "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
-                    activeEntry.verdict.kind === "ng"
-                      ? "border-(--sent-back) bg-verdict-ng-wash"
-                      : "border-done bg-verdict-ok-wash",
+              {/* Reason callout and the skills confirmed before this verdict */}
+              {(activeEntry.verdict.note || (skillNamesBySeq.get(activeEntry.verdict.seq)?.length ?? 0) > 0) && (
+                <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
+                  {activeEntry.verdict.note && (
+                    <div
+                      data-verdict-note={activeEntry.verdict.kind}
+                      className={cn(
+                        "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
+                        activeEntry.verdict.kind === "ng"
+                          ? "border-(--sent-back) bg-verdict-ng-wash"
+                          : "border-done bg-verdict-ok-wash",
+                      )}
+                    >
+                      <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
+                    </div>
                   )}
-                >
-                  <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
+                  <TurnWordsScope>
+                    <ResultSkills key={activeEntry.verdict.seq} names={skillNamesBySeq.get(activeEntry.verdict.seq) ?? []} />
+                  </TurnWordsScope>
                 </div>
               )}
 

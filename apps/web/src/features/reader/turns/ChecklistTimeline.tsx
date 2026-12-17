@@ -11,8 +11,6 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
-import { Tip } from "@/components/ui/tip";
-import { UseMark } from "@/components/ui/use-mark";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
@@ -22,6 +20,7 @@ import { AgentLabel } from "@/features/people/AgentLabel";
 import { scrollReport } from "../scroll-report";
 import { keepPressedRow } from "../reading-position";
 import { resultSkillNames, timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
+import { ResultSkills } from "./ResultSkills";
 import type { Try } from "./turn-checks";
 import { SeatMark, Use, useTurnWords } from "./turn-words";
 
@@ -101,11 +100,11 @@ export function ChecklistActor({ actor, quiet = false }: { actor: ChecklistTimel
 }
 
 /** On-demand read of recorded context (run starts, skill reads, compactions, instructions) for an opened check item. */
-export function useChecklistTimeline(taskId: string | null, item: Item, open: boolean) {
+export function useChecklistTimeline(taskId: string | null, item: Item | null | undefined, open: boolean) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({
-    ...turnResources.checklistTimeline(root, taskId ?? "", item.id, item.events.at(-1)?.seq ?? 0),
-    enabled: open && !!taskId,
+    ...turnResources.checklistTimeline(root, taskId ?? "", item?.id ?? "", item?.events.at(-1)?.seq ?? 0),
+    enabled: open && !!taskId && !!item,
   });
 }
 
@@ -401,22 +400,6 @@ function ResultMeta({ at, n, kind, what, actor, run, after }: {
     {run && actor && <span className="text-soft tabular-nums narrow:hidden">{run}</span>}
     {after && <span className="rounded-sm border border-dashed border-line px-1 text-soft whitespace-nowrap">{t("turns.checklist.afterThis")}</span>}
   </>;
-}
-
-/** A result's confirmed skills behind a book icon; pressing it opens their names. */
-function ResultSkills({ names, className = "" }: { names: readonly string[]; className?: string }) {
-  const { t } = useTurnWords();
-  if (names.length === 0) return null;
-  const label = t("turns.skills");
-  return <div data-check-result-skills className={`flex justify-end ${className}`}>
-    <Tip heading={label} aria-label={label}
-      body={<ul className="m-0 list-none p-0 wrap-anywhere">{names.map(name => <li key={name}>{name}</li>)}</ul>}>
-      <button type="button" aria-label={label}
-        className="relative flex size-8 flex-none items-center justify-center rounded-md before:absolute before:-inset-1.5 before:content-[''] hover:bg-row-pointed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
-        <UseMark kind="skill" />
-      </button>
-    </Tip>
-  </div>;
 }
 
 /**

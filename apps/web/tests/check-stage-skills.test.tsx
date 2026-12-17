@@ -1,0 +1,67 @@
+import { beforeAll, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { startI18n } from "@alpacawork/i18n";
+import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
+
+const read = vi.hoisted(() => ({ timeline: vi.fn() }));
+vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
+vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
+  checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task], queryFn: async () => ({ of: last, checklist: null }) }),
+  checklistTimeline: (_root: string, task: string, item: string, seq: number) => ({ queryKey: ["timeline", task, item, seq], queryFn: read.timeline, retry: false }),
+} }));
+vi.mock("@/features/reader/deliverable-data", async original => {
+  const actual = await original<object>();
+  const verdict = (seq: number, kind: "ok" | "ng", note: string) => ({ seq, kind, at: `2026-12-04T10:0${seq}:00Z`, run_id: "R1", note, subjects: [], evidence: [], addressedBy: [] });
+  return { ...actual, useDeliverableRead: () => ({ data: { task: "T1", item: "C1", text: "Skill check", verdicts: [verdict(2, "ng", "first note"), verdict(3, "ok", "second note")] },
+    isPending: false, error: null, refetch: vi.fn() }) };
+});
+import { CheckStage } from "@/features/reader/CheckStage";
+
+beforeAll(async () => { document.documentElement.dataset.language = "ja"; await startI18n(); });
+
+type Item = TaskChecklistView["groups"][number]["items"][number];
+const pin = { version: 1, generation: 1 };
+const item = (): Item => ({
+  id: "C1", text: "Skill check", pass: "Skill check", how: "self", path: null, source: { kind: "none" },
+  ...pin, status: "ok", ngs: 1, events: [
+    { seq: 1, item: 1, kind: "added", at: "2026-12-04T10:00:00Z", run: null, because: null, uncounted: null,
+      detail: { pass: "p", how: "self", path: null, text: "Skill check", source: { kind: "none" } } },
+    { seq: 2, item: 1, kind: "ng", at: "2026-12-04T10:03:00Z", run: "R1", because: null, uncounted: null, detail: { ...pin, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ng", note: "first note" } },
+    { seq: 3, item: 1, kind: "ok", at: "2026-12-04T10:07:00Z", run: "R1", because: null, uncounted: null, detail: { ...pin, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok", note: "second note" } },
+  ],
+} as unknown as Item);
+
+const entry = (id: string, at: string, skills: string[]) => ({ kind: "skill_read" as const, id, at, run: "R1",
+  actor: { role: "owner" as const, agent: "claude" }, skills, timeSource: "reported" as const, state: "done" as const });
+read.timeline.mockResolvedValue({
+  task: "T1", item: "C1", runs: {},
+  entries: [
+    entry("before", "2026-12-04T10:02:00Z", ["alpacawork"]),
+    entry("between", "2026-12-04T10:06:00Z", ["askmeclearly"]),
+    entry("after", "2026-12-04T10:08:00Z", ["letmesketch"]),
+  ],
+} as TaskChecklistTimeline);
+
+test("the check stage book opens only the skills confirmed before the shown verdict and changes them with the verdict", async () => {
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={item()} />
+  </QueryClientProvider>);
+  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const skills = await waitFor(() => within(stage).getByRole("button", { name: "スキル" }));
+  fireEvent.click(skills);
+  const latest = await within(document.body).findByRole("dialog", { name: "スキル" });
+  expect(within(latest).getAllByRole("listitem").map(row => row.textContent)).toEqual(["askmeclearly"]);
+  fireEvent.keyDown(latest, { key: "Escape" });
+  await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "スキル" })).toBeNull());
+
+  fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
+  const older = await within(stage).findByRole("button", { name: /1回目 NG/ });
+  fireEvent.click(older);
+  await waitFor(() => expect(within(stage).getByText("first note")).toBeTruthy());
+  const olderSkills = await waitFor(() => within(stage).getByRole("button", { name: "スキル" }));
+  fireEvent.click(olderSkills);
+  const earlier = await within(document.body).findByRole("dialog", { name: "スキル" });
+  expect(within(earlier).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork"]);
+  cleanup();
+});
