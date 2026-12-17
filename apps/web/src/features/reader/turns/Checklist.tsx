@@ -147,12 +147,13 @@ function ChecklistBody({ taskId, projectId, read, last, turns, hasOlderTurns, on
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = read.isError && read.data?.of !== last;
   const catalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-1/2" />;
+  const standaloneCatalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-full" />;
   const reading = useViewerReading();
   const turnMode = !!list && !!turns?.length;
   return <CatalogScope value={{ task: taskId, project: projectId }}>
     {face === "read" ? <>{behind && failure}
       {turnMode ? <>
-        <div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
+        <div className="flex justify-end py-1 narrow:py-1.5">{standaloneCatalog}</div>
         <TurnCheckIndexList
           checklist={list}
           turns={turns!}
@@ -169,7 +170,7 @@ function ChecklistBody({ taskId, projectId, read, last, turns, hasOlderTurns, on
         </ul>}
       </> : <ul className="m-0 list-none p-0"><Folders list={list!} inWell shown={item => ({ item, status: item.status })} counts={list!.groups.length > 1} headingAction={catalog} reading={reading} /></ul>}
       </>
-      : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
+      : <><div className="flex justify-end py-1 narrow:py-1.5">{standaloneCatalog}</div>
         {face === "failed" ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
   </CatalogScope>;
 }

@@ -65,7 +65,7 @@
     "follows": "La comprobación global {{check}}",
     "global": "Global",
     "noMatch": "Ninguna comprobación tiene estas palabras.",
-    "open": "Abrir la lista de comprobaciones",
+    "open": "Buscar comprobaciones comunes",
     "scope": "Comprobaciones que puede usar {{project}}",
     "search": "Filtrar por palabras",
     "sources": "Tareas de origen",

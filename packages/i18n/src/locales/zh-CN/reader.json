@@ -63,7 +63,7 @@
     "follows": "全局检查 {{check}}",
     "global": "全局",
     "noMatch": "没有包含这些文字的检查。",
-    "open": "打开检查列表",
+    "open": "查找共用检查",
     "scope": "{{project}} 可用的检查",
     "search": "按文字筛选",
     "sources": "来源任务",

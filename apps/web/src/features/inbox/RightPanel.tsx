@@ -1107,7 +1107,7 @@ function ChecklistWidgetCard({
   );
   return (
     <WidgetSection card={card} label={label} count={card.count} folds={phone}
-      action={<CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-1/2" />}>
+      action={<CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-full" />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
       {checklist && turns.length > 0 ? (
         <TurnCheckIndexList

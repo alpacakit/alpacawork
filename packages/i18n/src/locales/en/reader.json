@@ -64,7 +64,7 @@
     "follows": "The global check {{check}}",
     "global": "Global",
     "noMatch": "No checks match these keywords.",
-    "open": "Open the list of checks",
+    "open": "Find shared checks",
     "scope": "Checks {{project}} can use",
     "search": "Filter by keyword",
     "sources": "Source tasks",
