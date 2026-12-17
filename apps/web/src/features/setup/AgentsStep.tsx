@@ -41,7 +41,7 @@ const firstAgentHint = "m-0 mt-1 text-xs text-soft";
  * Step 2: the agents this PC has, switched on or off, the one requests go to first, and the usage-data choice. Next
  * saves in that order (the agents only when changed), and a failure stays on the step where it failed.
  */
-export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: () => void }) {
   const { t } = useTranslation("setup");
   const settings = useServerSettings(true);
   const status = useAgentStatus();
@@ -150,7 +150,7 @@ export function AgentsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
         title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
     </>}
     {asksConsent ? <Consent checked={consent} onChange={setConsent} /> : !consentState && <ConsentLoading />}
-    <StepButtons back={{ onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={t("agents.failed.save")} detail={failure.detail} />
+    <StepButtons back={onBack && { onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={t("agents.failed.save")} detail={failure.detail} />
       : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} /> : null}
       other={agentsReady && !usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={!canContinue} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
       <Button data-setup-next className={nextButton} disabled={!canContinue || !usable.length} onClick={() => void next()}>{t("next")}</Button>

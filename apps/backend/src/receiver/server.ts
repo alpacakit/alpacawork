@@ -57,7 +57,7 @@ import { type ContentfulStatusCode } from 'hono/utils/http-status';
 import { getRequestListener } from '@hono/node-server';
 import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
-import { defaultSettings } from '@alpacawork/contract';
+import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
 import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
@@ -83,7 +83,6 @@ import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
 import { ProjectionOwner } from './projection-owner.js';
 import { RoutingOwner } from './routing-owner.js';
-import type { PublishedFrame } from './projection-contract.js';
 import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
 import { ServeLifecycle } from './lifecycle.js';
 import { thisRelease } from '../release/location.js';
@@ -93,7 +92,7 @@ import { createPerformanceReceiver } from '../edition.js';
 import { createWebAssets } from './web-assets.js';
 import { installVoiceRoutes, readVoiceSettings } from '../voice.js';
 import { unreadEnvironmentFile } from '../environment-file.js';
-import { hostPushKey, pushReevaluationTasks, PushStore, type PushSender, type HeldNotice } from './push.js';
+import { hostPushKey, pushReevaluationTasks, PushStore, type PushSender, type HeldNotice, type DesktopPushConnection } from './push.js';
 import { HostMonitor } from '../host/monitor.js';
 import { AgentLimitsMonitor } from '../agents/limits.js';
 import type { HostSource } from '../host/measure.js';
@@ -360,7 +359,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
     finally { existing?.close(); }
   }
   // Push needs a contact for VAPID (RFC 8292); Apple rejects localhost, so the tailnet name is used when there is one.
-  const push = await PushStore.open(root, { subject: `https://${publicHost ?? 'localhost'}`, sender: options.pushSender, readOnly: migrationVerifying });
+  const desktopStreams = new Map<string, Set<DesktopPushConnection>>();
+  const push = await PushStore.open(root, { subject: `https://${publicHost ?? 'localhost'}`, sender: options.pushSender,
+    desktopConnection: token => desktopStreams.get(token)?.values().next().value, readOnly: migrationVerifying });
   startupCleanup.push(() => push.close());
   const telemetry = new TelemetryService(root);
   const presence = new Presence(() => performance.now(), () => telemetry.mark({ kind: 'activity' }));
@@ -614,7 +615,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
       }
       const event = full ? 'index' : 'patch', body = full ? projection.index() : frame.patch && JSON.stringify(frame.patch);
-      if (body) for (const subscriber of streams) publish(subscriber, frame, projection.rev, event, body);
+      if (body) for (const subscriber of streams) publish(subscriber, event, body, `${frame.generation}:${projection.rev}`);
       queuePushObservation();
     } });
   startupCleanup.push(() => projection.close());
@@ -710,19 +711,16 @@ export async function startServer(root: string, port: number, options: ServerOpt
   context.limits = new AgentLimitsMonitor({ environment: options.agentInspection,
     config: async () => { const settings = readAgentsSettings(root); return settings.ok ? settings.config : null; } });
   /** One SSE event. A subscriber that has stopped reading is dropped rather than buffered without bound. */
-  function publish(subscriber: Subscriber, feed: Pick<PublishedFrame, 'generation'>, rev: number, event: 'index' | 'patch', data: string) {
+  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT, data: string, id?: string): boolean {
     try {
-      if (subscriber.destroyed() || subscriber.backlog() > 4 * 1024 * 1024) {
-        streams.delete(subscriber);
-        subscriber.end();
-        return;
+      if (!subscriber.destroyed() && subscriber.backlog() <= 4 * 1024 * 1024) {
+        subscriber.write((id ? `id: ${id}\n` : '') + `event: ${event}\ndata: ${data}\n\n`);
+        return true;
       }
-      subscriber.write(`id: ${feed.generation}:${rev}\nevent: ${event}\ndata: ${data}\n\n`);
-    } catch {
-      // A disconnected viewer owns no publication progress and cannot reject a healthy screen read.
-      streams.delete(subscriber);
-      try { subscriber.end(); } catch { /* The socket is already closed. */ }
-    }
+    } catch { /* A disconnected viewer cannot reject a healthy screen read. */ }
+    streams.delete(subscriber);
+    try { subscriber.end(); } catch { /* The socket is already closed. */ }
+    return false;
   }
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
   context.personChanged = (kind, revision) => {
@@ -1042,6 +1040,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           }
           const values = checkedValues ?? (route.method === 'GET' ? route.input.parseQuery(c.req.queries()) : route.input.parse(rawValues!));
           const requestContext = { ...context, ...prepared, uploads: multipart?.uploads, caller: () => callerOf(c.req.raw), cwd,
+            desktopPushToken: c.req.header(DESKTOP_PUSH_HEADER),
             hookOrigin: publicHost === undefined ? commandOrigin(c.req.raw) : `https://${publicHost}`,
             cliTransport: c.req.header('x-alpacawork-client') === 'cli',
             readFrame: context.readFrame,
@@ -1315,14 +1314,32 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build);
         // The client may leave during the initial scan. Register cleanup before
         // awaiting it, or that response can enter streams after its close event.
-        res.once('close', () => streams.delete(subscriber));
+        const token = desktopPushTokenSchema.safeParse(req.headers[DESKTOP_PUSH_HEADER.toLowerCase()]).data;
+        const openedAt = z.coerce.number().int().positive().safeParse(req.headers[DESKTOP_PUSH_OPENED_AT_HEADER.toLowerCase()]).data;
+        const connection: DesktopPushConnection | undefined = token && openedAt !== undefined ? {
+          openedAt,
+          send: payload => publish(subscriber, DESKTOP_PUSH_EVENT, JSON.stringify(payload)),
+        } : undefined;
+        res.once('close', () => {
+          streams.delete(subscriber);
+          if (token && connection) {
+            const feeds = desktopStreams.get(token);
+            feeds?.delete(connection);
+            if (feeds?.size === 0) desktopStreams.delete(token);
+          }
+        });
         queuedReads++;
         try { await projection.read(floor, readAbort.signal); }
         finally { queuedReads--; }
         if (res.destroyed) return;
         subscriber.open();
         streams.add(subscriber);
-        publish(subscriber, projection.current!, projection.rev, 'index', projection.index());
+        if (publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`) && token && connection) {
+          // During a rejected switch the original window keeps receiving notices.
+          const feeds = desktopStreams.get(token) ?? new Set();
+          feeds.add(connection);
+          desktopStreams.set(token, feeds);
+        }
         return;
       }
       // Hono answers HEAD with the GET route; this service never registered HEAD, so keep it 404.

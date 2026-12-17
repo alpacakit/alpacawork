@@ -11,6 +11,7 @@ If you are new, start with "Getting started" below. In about 15 minutes, you'll 
 - [Fit it to your work](projects.md) — existing repositories, the policy, which AIs and models to use
 - [Let the AI use a browser and desktop apps](browser-and-desktop.md) — agent-browser and agent-desktop: install, cautions, removal
 - [Phone and notifications](remote.md)
+- [Run the AI on another PC](server.md) — install on a separate PC and connect from the app
 - [Troubleshooting](troubleshooting.md) — a task stopped, the screen doesn't open
 - [Reopen, stop and update](manage.md) — the URL, updating, uninstalling, where your data is
 - [Use it from Claude Code or Codex](chat.md) — request and check tasks, and ask for updates or restarts, from a conversation

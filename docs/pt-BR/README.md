@@ -11,6 +11,7 @@ Se é a primeira vez, comece por “Primeiros passos”, abaixo. Em uns 15 minut
 - [Adaptar ao seu trabalho](projects.md) — repositórios existentes, política do projeto, IAs e modelos
 - [Deixar a IA usar um navegador e apps do computador](browser-and-desktop.md) — agent-browser e agent-desktop: instalar, cuidados, remover
 - [Celular e notificações](remote.md)
+- [Rodar a IA em outro PC](server.md) — instalar em outro PC e conectar pelo app
 - [Solução de problemas](troubleshooting.md) — uma tarefa parou, a tela não abre
 - [Abrir de novo, parar e atualizar](manage.md) — URL, atualização, desinstalação, onde ficam os dados
 - [Usar pelo Claude Code ou Codex](chat.md) — pedir e conferir tarefas e pedir atualizações ou reinícios numa conversa

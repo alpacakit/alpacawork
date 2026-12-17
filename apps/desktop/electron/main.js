@@ -1,9 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, net, protocol, session, shell } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, net, Notification, protocol, session, shell } from 'electron';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { matchUiLocale } from '@alpacawork/core/ui-language';
 import { installationPath } from '@alpacawork/core/installation-path';
+import { pushPayloadSchema } from '@alpacawork/contract';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
 import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { editMenuItems } from './edit-menu.js';
@@ -11,6 +13,7 @@ import { runInstaller, supportsLocalInstall } from './installer.js';
 import { labels } from './labels.js';
 import { mayLeave } from './leave.js';
 import { onboardingChannels } from './onboarding-channels.js';
+import { openDesktopPreferences, serverGuide, themeSource } from './preferences.js';
 import { shouldWaitForServer } from './navigation.js';
 import { restrictPermissions } from './permissions.js';
 import { createWindowLifecycle } from './window-lifecycle.js';
@@ -29,12 +32,23 @@ let current;
 let settings;
 let changingConnection = false;
 let preference = null;
-let locale;
-let surfaceColor;
+let desktopPreferences;
+let serverAppearance;
 const leaving = new WeakSet();
+const workspaceBoot = new WeakMap();
+const activeNotifications = new Set();
 
 function fault(error) {
   console.error('alpacawork desktop:', error);
+}
+
+function preferencesFault(error) {
+  fault(error);
+  try {
+    const detail = error.cause ? `: ${error.cause.message}` : '';
+    appendFileSync(join(app.getPath('userData'), 'desktop.log'),
+      `${new Date().toISOString()} ${error.message}${detail}\n`, { mode: 0o600 });
+  } catch (logError) { fault(logError); }
 }
 
 function systemLocale() {
@@ -46,7 +60,22 @@ function assetsPath(...parts) {
 }
 
 function pageUrl(path, options) {
-  return onboardingOrigin + path + '?' + new URLSearchParams({ lang: locale, ...options });
+  const { language, theme } = desktopPreferences.appearance;
+  return onboardingOrigin + path + '?' + new URLSearchParams({ lang: language, theme, ...options });
+}
+
+function onboardingColor() {
+  return nativeTheme.shouldUseDarkColors ? '#07090c' : '#ebeff7';
+}
+
+function applyOnboardingAppearance(window, appearance) {
+  nativeTheme.themeSource = appearance.theme;
+  window?.setBackgroundColor(onboardingColor());
+  if (!current?.server && current?.window) {
+    current.window.setBackgroundColor(onboardingColor());
+    current.window.webContents.send(onboardingChannels.appearanceChanged, appearance);
+  }
+  setMenu();
 }
 
 function waitingServer() {
@@ -90,7 +119,7 @@ function createWindow(preload, options, closeWorkspace) {
   });
   windows.watch(window, closeWorkspace && (() => closeWorkspace(window)));
   window.webContents.on('context-menu', (_event, params) => {
-    const items = editMenuItems(params, labels[locale]);
+    const items = editMenuItems(params, labels[appLanguage()]);
     if (items.length) Menu.buildFromTemplate(items).popup({ window });
   });
   if (!mac) window.setMenuBarVisibility(false);
@@ -117,10 +146,10 @@ async function loadWindow(window, url, source) {
   }
 }
 
-function onboardingWindow(parent) {
+function onboardingWindow(parent, height = 480) {
   const window = createWindow(assetsPath('dist', 'onboarding.cjs'), {
-    width: 540, height: 480, parent, autoHideMenuBar: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#07090c' : '#ebeff7',
+    width: 540, height, parent, autoHideMenuBar: true,
+    backgroundColor: onboardingColor(),
   });
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -135,12 +164,15 @@ async function showSettings({ firstRun = false } = {}) {
     settings.focus();
     return;
   }
-  const window = onboardingWindow(parent);
+  const connected = !!current?.server;
+  firstRun = firstRun && !connected;
+  const window = onboardingWindow(parent, firstRun ? 570 : 480);
   settings = window;
   window.on('closed', () => { settings = undefined; });
-  // Connection settings follow the workspace theme even if Linux gives the new renderer the system theme.
-  const theme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
-  const loaded = await loadWindow(window, pageUrl(settingsPage, { theme, firstRun: firstRun ? '1' : '' }), source);
+  const loaded = await loadWindow(window, pageUrl(settingsPage, {
+    firstRun: firstRun ? '1' : '',
+    ...(serverAppearance && { lang: serverAppearance.language, theme: serverAppearance.theme }),
+  }), source);
   if (!loaded || loaded.signal.aborted) return;
   loaded.release();
   window.show();
@@ -156,10 +188,9 @@ function present(loaded, server) {
   window.once('closed', () => {
     if (current?.window === window) current = undefined;
   });
-  if (!server) {
-    surfaceColor = undefined;
-    nativeTheme.themeSource = 'system';
-  }
+  serverAppearance = undefined;
+  if (!server) applyOnboardingAppearance(window, desktopPreferences.appearance);
+  else setMenu();
   if (server && settings) window.showInactive();
   else window.show();
   previous?.destroy();
@@ -184,11 +215,21 @@ function openExternal(address) {
 async function openWorkspace(url, signal) {
   if (signal.aborted) return null;
   const area = current?.server ? current.window.getContentBounds() : { width: 1280, height: 800 };
+  const workspace = {
+    origin: url.origin,
+    setupAppearance: desktopPreferences.appearance,
+    notifications: Notification.isSupported() ? {
+      token: desktopPreferences.notificationToken(url.origin),
+      openedAt: Date.now(),
+      deviceName: hostname().trim().slice(0, 80),
+    } : undefined,
+  };
   const window = createWindow(assetsPath('dist', 'server-page.cjs'), {
-    ...area, backgroundColor: surfaceColor ?? '#767676', autoHideMenuBar: true,
+    ...area, backgroundColor: serverAppearance?.color ?? onboardingColor(), autoHideMenuBar: true,
     webPreferences: { partition: workspacePartition },
   }, window => leaveWorkspace(window, 'close', () => window.destroy()).catch(fault));
   const contents = window.webContents;
+  workspaceBoot.set(contents, workspace);
   contents.setWindowOpenHandler(({ url: target }) => {
     openExternal(target);
     return { action: 'deny' };
@@ -303,7 +344,7 @@ async function leaveWorkspace(window, action, leave, signal = windows.signalFor(
   if (connected) leaving.add(window);
   try {
     if (connected && !await mayLeave(deadline => readLeaveRisk(window, action, deadline), async () => {
-      const { leaveWarning, stayButton, leaveButton } = labels[locale];
+      const { leaveWarning, stayButton, leaveButton } = labels[appLanguage()];
       const { response } = await dialog.showMessageBox(action === 'switch' && settings ? settings : window, {
         type: 'question', message: leaveWarning, buttons: [stayButton, leaveButton], defaultId: 0, cancelId: 0, signal,
       });
@@ -361,9 +402,25 @@ function wireCommands() {
   onboardingCommand(onboardingChannels.install, settingsPage, (window, language) => changeConnection(() =>
     supportsLocalInstall ? windows.install(window, signal => installLocal(window, language, signal)) : 'unsupported'));
   onboardingCommand(onboardingChannels.cancelInstall, settingsPage, windows.cancelInstall);
+  onboardingCommand(onboardingChannels.saveAppearance, settingsPage, (window, key, value) => {
+    if (current?.server || new URL(window.webContents.getURL()).searchParams.get('firstRun') !== '1')
+      throw new Error('Desktop appearance is chosen during onboarding');
+    const appearance = desktopPreferences.saveAppearance(key, value);
+    applyOnboardingAppearance(window, appearance);
+    return appearance;
+  });
+  onboardingCommand(onboardingChannels.openServerGuide, settingsPage, () =>
+    shell.openExternal(serverGuide(appLanguage())));
   onboardingCommand(onboardingChannels.openLog, settingsPage, async () => {
     const error = await shell.openPath(logPath());
     if (error) throw new Error(error);
+  });
+  // A loading workspace needs its bootstrap values before it becomes the current window.
+  ipcMain.on(channels.bootstrap, event => {
+    const workspace = workspaceBoot.get(event.sender);
+    const frame = event.senderFrame;
+    event.returnValue = workspace && frame && frame === event.sender.mainFrame && frame.origin === workspace.origin
+      ? workspace : null;
   });
   ipcMain.handle(channels.openSettings, event => {
     if (!trustedWorkspace(event)) throw new Error('Unexpected workspace sender');
@@ -372,15 +429,37 @@ function wireCommands() {
   ipcMain.on(channels.appearance, (event, value) => {
     if (!trustedWorkspace(event) || !value || typeof value !== 'object') return;
     const language = matchUiLocale([value.locale]) ?? systemLocale();
-    if (language !== locale) {
-      locale = language;
-      setMenu();
-    }
-    const theme = value.theme === 'light' || value.theme === 'dark' ? value.theme : 'system';
+    const theme = themeSource(value.theme);
     const color = typeof value.color === 'string' && /^#[a-f0-9]{6}$/i.test(value.color) ? value.color : undefined;
-    surfaceColor = color;
+    const changedLanguage = language !== appLanguage();
+    serverAppearance = { color, language, theme };
     if (color) current.window.setBackgroundColor(color);
     nativeTheme.themeSource = theme;
+    if (changedLanguage) setMenu();
+  });
+  ipcMain.handle(channels.showNotification, (event, value) => {
+    if (!trustedWorkspace(event)) throw new Error('Unexpected workspace sender');
+    const payload = pushPayloadSchema.parse(value);
+    const { window, server } = current;
+    const target = new URL(payload.url, server);
+    if (target.origin !== server.origin || !Notification.isSupported()) return;
+    const notification = new Notification({
+      title: payload.title, body: payload.body, icon: assetsPath('build', 'icon.png'),
+    });
+    const release = () => { activeNotifications.delete(notification); };
+    notification.once('click', () => {
+      release();
+      if (current?.window !== window || connectedOrigin(window.webContents) !== target.origin) return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+      window.webContents.send(channels.openNotification, target.pathname + target.search);
+    });
+    notification.once('close', release);
+    notification.once('failed', (_event, error) => { release(); fault(error); });
+    activeNotifications.add(notification);
+    try { notification.show(); }
+    catch (error) { release(); throw error; }
   });
 }
 
@@ -390,7 +469,7 @@ async function installLocal(window, language, signal) {
     if (signal.aborted) return 'cancelled';
     if (local.state !== 'serving') {
       const script = app.isPackaged ? join(process.resourcesPath, 'unix.sh') : assetsPath('installers', 'unix.sh');
-      const outcome = await runInstaller(script, matchUiLocale([language]) ?? locale, logPath(),
+      const outcome = await runInstaller(script, matchUiLocale([language]) ?? desktopPreferences.appearance.language, logPath(),
         installationPath(process.env), signal, step => {
           if (!signal.aborted) window.webContents.send(onboardingChannels.installProgress, step);
         });
@@ -414,8 +493,13 @@ async function installLocal(window, language, signal) {
   }
 }
 
+/** The connected server's language wins over the first-screen choice. */
+function appLanguage() {
+  return serverAppearance?.language ?? desktopPreferences.appearance.language;
+}
+
 function setMenu() {
-  const text = labels[locale];
+  const text = labels[appLanguage()];
   const item = (role, key = role) => ({ role, label: text[key] });
   const separator = { type: 'separator' };
   const openSettings = { label: text.settings, accelerator: 'CmdOrCtrl+Shift+,', click: () => showSettings().catch(fault) };
@@ -459,7 +543,12 @@ function setMenu() {
 }
 
 async function start() {
-  locale = systemLocale();
+  desktopPreferences = openDesktopPreferences(join(app.getPath('userData'), 'desktop-preferences.json'), systemLocale(), preferencesFault);
+  nativeTheme.themeSource = desktopPreferences.appearance.theme;
+  nativeTheme.on('updated', () => {
+    settings?.setBackgroundColor(onboardingColor());
+    if (!current?.server) current?.window.setBackgroundColor(onboardingColor());
+  });
   initializeOnboarding();
   restrictPermissions(session.fromPartition(workspacePartition), connectedOrigin);
   wireCommands();

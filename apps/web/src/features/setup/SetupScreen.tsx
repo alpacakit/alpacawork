@@ -1,16 +1,20 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { installSetupTexts } from "@alpacawork/i18n/setup";
-import { setupSteps, type SetupStep } from "@alpacawork/contract";
+import type { SetupStep } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { cn } from "@/lib/utils";
 import { desktopApp, useDesktopApp } from "@/lib/desktop-app";
+import { desktopShell } from "@/lib/desktop-shell";
+import type { DesktopAppearance } from "@alpacawork/contract/desktop-workspace";
+import { usePersonalSettings } from "@/data/personal-settings";
 import { useFirstRun, useFirstRunChange } from "@/data/first-run";
 import { useFrameSelector } from "@/data/workspace-store";
 import { Loading, RecommendedMark, StepButtons } from "./parts";
 import { leaveSetup } from "./entrance";
+import { initialSetupAppearance, setupProgress } from "./progress";
 import { DisplayStep } from "./DisplayStep";
 import { AgentsStep } from "./AgentsStep";
 import { SkillsStep } from "./SkillsStep";
@@ -18,8 +22,8 @@ import { ProjectStep } from "./ProjectStep";
 import logo from "../../../public/icons/icon-192-2c.png?inline";
 
 /**
- * The setup a new workspace opens on, in four steps: the language and theme, the agents, the skills, the project. Each step saves when it is
- * left forward, and the step reached is recorded, so a reload opens where the person was. Finishing opens the page on
+ * Each step of a new workspace's setup saves when left forward, and the step reached is recorded for reloads.
+ * The desktop app has already asked for display settings. Finishing opens the page on
  * the project, in the same document; on a computer whose browser can make the page a desktop app, it first asks once
  * whether to (DesktopAppOffer).
  */
@@ -34,6 +38,9 @@ function Setup() {
   const read = useFirstRun();
   const change = useFirstRunChange();
   const state = read.data?.state;
+  const desktop = desktopShell();
+  const { steps, resume } = setupProgress(!!desktop, state?.step ?? "display");
+  const appearance = initialSetupAppearance(state, desktop?.setupAppearance);
   const [step, setStep] = useState<SetupStep | null>(null);
   // The project step keeps what was typed while the person goes back to an earlier step.
   const [projectSeen, setProjectSeen] = useState(false);
@@ -46,10 +53,14 @@ function Setup() {
     // Nothing to set up (made before setup existed, or finished on another screen): the page.
     if (finishing.current) return;
     if (!state || state.finishedAt) { leaveSetup(new URL("/", location.href)); return; }
-    setStep(was => was ?? state.step);
-  }, [read.data]);
+    if (!appearance) setStep(was => was ?? resume);
+  }, [read.data, appearance, resume]);
   useEffect(() => { if (step === "project") setProjectSeen(true); }, [step]);
   if (read.isError) return <Frame><ReadFailure what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
+  if (!step && appearance) return <SaveAppearance appearance={appearance} onSaved={async () => {
+    await change.mutateAsync({ kind: "step", step: resume });
+    setStep(resume);
+  }} />;
   if (!state || !step) return <Frame><Loading /></Frame>;
   /** Where to reopen is only remembered: a failure to note it is not said, and the step is shown all the same. */
   const go = (next: SetupStep) => {
@@ -65,35 +76,73 @@ function Setup() {
     if (app?.kind === "prompt" || app?.kind === "menu") setFinished({ to: url, way: app.kind });
     else leaveSetup(url);
   };
-  if (finished) return <DesktopAppOffer {...finished} />;
+  if (finished) return <DesktopAppOffer {...finished} steps={steps} />;
+  const index = steps.indexOf(step);
+  const previous = steps[index - 1], next = steps[index + 1];
+  const back = previous ? () => go(previous) : undefined;
+  const forward = () => { if (next) go(next); };
   const lead = { display: t("display.lead"), agents: t("agents.lead"), skills: t("skills.lead"), project: t("project.lead") }[step];
   // The step's name is the page's heading: it rises in again whenever the step changes, so a move is seen at once.
   return <Frame aside={<>
-    <Steps current={step} onPick={go} />
+    <Steps steps={steps} current={step} onPick={go} />
     <Heading key={step} title={{ display: t("display.title"), agents: t("agents.title"), skills: t("skills.title"), project: t("project.title") }[step]} lead={lead} />
   </>}>
-    {step === "display" && <DisplayStep onNext={() => go("agents")} />}
-    {step === "agents" && <AgentsStep onBack={() => go("display")} onNext={() => go("skills")} />}
-    {step === "skills" && <SkillsStep onBack={() => go("agents")} onNext={() => go("project")} />}
+    {step === "display" && <DisplayStep onNext={forward} />}
+    {step === "agents" && <AgentsStep onBack={back} onNext={forward} />}
+    {step === "skills" && <SkillsStep onBack={back} onNext={forward} />}
     {(step === "project" || projectSeen) && <div hidden={step !== "project"}>
-      <ProjectStep projectId={state.project} onBack={() => go("skills")} onFinish={finish} />
+      <ProjectStep projectId={state.project} onBack={back} onFinish={finish} />
     </div>}
   </Frame>;
+}
+
+/** Persist both choices before recording that the display step has been passed. */
+function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance; onSaved: () => Promise<void> }) {
+  const { t } = useTranslation("setup");
+  const settings = usePersonalSettings();
+  const ready = settings.status === "ready" && settings.fresh;
+  const started = useRef(false);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+
+  const save = async () => {
+    setFailure(null);
+    try {
+      if (!await settings.save("language", appearance.language) || !await settings.save("theme", appearance.theme)) {
+        throw new Error("Desktop appearance was not saved");
+      }
+      await onSaved();
+    } catch (error) {
+      setFailure({ error });
+    }
+  };
+  useEffect(() => {
+    if (!ready || started.current) return;
+    started.current = true;
+    void save();
+  }, [ready]);
+  if (settings.status === "error") return <Frame>
+    <ReadFailure what={t("display.title")} error={settings.loadError}
+      retry={() => { if (settings.root) void settings.load(settings.root, true); }} />
+  </Frame>;
+  if (failure) return <Frame>
+    <ReadFailure what={t("display.title")} error={failure.error} retry={() => void save()} disabled={!ready} />
+  </Frame>;
+  return <Frame><Loading /></Frame>;
 }
 
 /**
  * Where the person is, as a bar of one part per step under "Step 2 of 4": the parts up to this step filled, each named under
  * its part. A step done can be gone back to from its name; the ones ahead wait.
  */
-function Steps({ current, onPick }: { current: SetupStep | "done"; onPick?: (step: SetupStep) => void }) {
+function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; current: SetupStep | "done"; onPick?: (step: SetupStep) => void }) {
   const { t } = useTranslation("setup");
-  const at = current === "done" ? setupSteps.length : setupSteps.indexOf(current);
+  const at = current === "done" ? steps.length : steps.indexOf(current);
   const names = { display: t("steps.display"), agents: t("steps.agents"), skills: t("steps.skills"), project: t("steps.project") };
   return <nav aria-label={t("steps.label")}>
-    {current !== "done" && <p className="m-0 mb-2 text-sm font-semibold text-muted" data-setup-step-count>{t("steps.of", { at: at + 1, total: setupSteps.length })}</p>}
+    {current !== "done" && <p className="m-0 mb-2 text-sm font-semibold text-muted" data-setup-step-count>{t("steps.of", { at: at + 1, total: steps.length })}</p>}
     {/* Each part is at least as wide as its name, so no name breaks in the narrow column beside the settings. */}
     <ol className="m-0 flex list-none gap-1.5 p-0 text-sm" data-setup-steps>
-      {setupSteps.map((step, index) => <li key={step} data-setup-step={step} aria-current={index === at ? "step" : undefined} className="flex-[1_1_auto] whitespace-nowrap">
+      {steps.map((step, index) => <li key={step} data-setup-step={step} aria-current={index === at ? "step" : undefined} className="flex-[1_1_auto] whitespace-nowrap">
         <span aria-hidden className={cn("block h-1 rounded-full", index <= at ? "bg-ink" : "bg-line")} />
         {index < at && onPick ? <button type="button" onClick={() => onPick(step)} className="mt-1 inline-flex min-h-8 items-center gap-1 text-muted hover:text-ink pointer-coarse:min-h-11">
           <Icon name="check" className="size-3.5 flex-none" />{names[step]}</button>
@@ -124,7 +173,7 @@ function Heading({ title, lead }: { title: string; lead?: string }) {
  * there was when setup finished; asking uses the browser's offer up, so the words stay while it asks. Should the way
  * go otherwise (the app was installed from the browser's own button), there is nothing left to ask and the page opens.
  */
-function DesktopAppOffer({ to, way }: { to: URL; way: "prompt" | "menu" }) {
+function DesktopAppOffer({ to, way, steps }: { to: URL; way: "prompt" | "menu"; steps: readonly SetupStep[] }) {
   const { t } = useTranslation("setup");
   const app = useDesktopApp();
   const asks = way === "prompt";
@@ -138,7 +187,7 @@ function DesktopAppOffer({ to, way }: { to: URL; way: "prompt" | "menu" }) {
     try { await app.install(); } finally { open(); }
   };
   return <Frame aside={<>
-    <Steps current="done" />
+    <Steps steps={steps} current="done" />
     <Heading title={t("done.title")} />
   </>}>
     <div data-setup-desktop-app>

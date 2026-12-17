@@ -2,6 +2,7 @@ import { trackedFetch } from './request-activity';
 import { problemSchema } from '@alpacawork/contract/problem';
 import { apiError, mutationHeaders, requireWriteAccess } from './client';
 import { recordFailure } from '@/lib/notify';
+import { desktopShell } from '@/lib/desktop-shell';
 import { isAgentView } from '@/lib/agent-view';
 import { canSendWrites, useConnection, workspaceWriteBasis } from './connection';
 import { useEffect, useState } from 'react';
@@ -46,7 +47,9 @@ class ScreenPresence {
   private confirmed = 0;
   private sentGeneration: string | undefined;
   private touchedAt: number | null = null;
-  private hiddenAt: number | null = document.visibilityState === 'hidden' ? performance.now() : null;
+  private readonly desktop = !!desktopShell();
+  private hidden = () => document.visibilityState === 'hidden' || (this.desktop && !document.hasFocus());
+  private hiddenAt: number | null = this.hidden() ? performance.now() : null;
   private lastSent = -Infinity;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private send = (keepalive = false): Promise<void> => {
@@ -77,7 +80,7 @@ class ScreenPresence {
   };
   /** The first touch is reported at once; later ones within the interval share one trailing report. */
   private input = () => {
-    if (document.visibilityState !== 'visible') return;
+    if (this.hidden()) return;
     this.touched();
     const remaining = REPORT_INTERVAL - (performance.now() - this.lastSent);
     if (remaining <= 0) this.report();
@@ -90,11 +93,11 @@ class ScreenPresence {
   };
   /** Bringing the page back to the front is a touch; loading it is not. */
   private show = () => {
-    if (this.hiddenAt === null || document.visibilityState !== 'visible') return;
+    if (this.hiddenAt === null || this.hidden()) return;
     this.touched();
     this.report();
   };
-  private visibility = () => { if (document.visibilityState === 'hidden') this.hide(); else this.show(); };
+  private visibility = () => { if (this.hidden()) this.hide(); else this.show(); };
   /** The person says they are here: a touch whose refusal they must see. */
   present = (): Promise<void> => {
     this.touched();
@@ -114,6 +117,10 @@ class ScreenPresence {
     document.addEventListener('visibilitychange', this.visibility);
     window.addEventListener('pagehide', this.hide);
     window.addEventListener('pageshow', this.show);
+    if (this.desktop) {
+      window.addEventListener('focus', this.visibility);
+      window.addEventListener('blur', this.visibility);
+    }
     return () => {
       clearTimeout(this.timer); this.timer = undefined;
       stopConnection();
@@ -121,6 +128,10 @@ class ScreenPresence {
       document.removeEventListener('visibilitychange', this.visibility);
       window.removeEventListener('pagehide', this.hide);
       window.removeEventListener('pageshow', this.show);
+      if (this.desktop) {
+        window.removeEventListener('focus', this.visibility);
+        window.removeEventListener('blur', this.visibility);
+      }
     };
   };
 }
