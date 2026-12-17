@@ -98,50 +98,29 @@ function setOff(said: readonly Extract<GapLine, { kind: "said" }>[], work: Work)
 }
 
 /**
- * Skills confirmed read by each result's judgment time, keyed by the result event's seq.
- * A timed read counts only when it is done and at or before the judgment. A completed run's
- * untimed tally adds names not already seen in its reads. A later result in the same run
- * sees the reads since the previous counted event, as its timeline does.
+ * Skills confirmed read by each counted result's judgment time, keyed by the result event's seq.
+ * The one rule for every verdict, shared by the verdict screen and History: a Run's read counts
+ * when it finished successfully at or before that verdict. Later reads, failed or unfinished
+ * reads, other Runs, and untimed tallies never count; earlier verdicts and reopenings do not narrow it.
  */
 export function resultSkillNames(item: Item, data: TaskChecklistTimeline | undefined): Map<number, string[]> {
   const result = new Map<number, string[]>();
   if (!data) return result;
-  const byRun = new Map<string, ChecklistTimelineEntry[]>();
+  const readsByRun = new Map<string, SkillRead[]>();
   for (const entry of data.entries) {
-    if (!entry.run) continue;
-    const entries = byRun.get(entry.run);
-    if (entries) entries.push(entry);
-    else byRun.set(entry.run, [entry]);
+    if (entry.kind !== "skill_read" || entry.state !== "done") continue;
+    const reads = readsByRun.get(entry.run);
+    if (reads) reads.push(entry);
+    else readsByRun.set(entry.run, [entry]);
   }
-  for (const entries of byRun.values()) entries.sort((a, b) => time(a.at) - time(b.at));
-
-  const seenResult = new Set<string>();
-  let since = -Infinity;
+  for (const reads of readsByRun.values()) reads.sort((a, b) => time(a.at) - time(b.at));
   for (const event of item.events) {
-    if (event.uncounted) continue;
+    if (event.uncounted || (event.kind !== "ok" && event.kind !== "ng") || !event.run) continue;
     const until = time(event.at);
-    if (event.kind === "reopened" || event.kind === "excluded") seenResult.clear();
-    const run = event.run;
-    if ((event.kind === "ok" || event.kind === "ng") && run) {
-      const runEntries = byRun.get(run) ?? [];
-      const own = runEntries.filter(entry => time(entry.at) > since && time(entry.at) <= until);
-      const firstInRun = !seenResult.has(run);
-      const reads = (firstInRun ? runEntries : own).filter((entry): entry is SkillRead => entry.kind === "skill_read");
-      const names = new Set(reads
-        .filter(entry => entry.state === "done" && time(entry.at) <= until)
-        .flatMap(entry => entry.skills));
-      const runContext = data.runs[run];
-      // An untimed run total can establish which skills had been read only after the run ended.
-      if (firstInRun && runContext?.endedAt && time(runContext.endedAt) <= until) {
-        const observed = new Set([...reads.flatMap(entry => entry.skills), ...runContext.tally.stepSkillsUntimed]);
-        for (const name of runContext.tally.skills) {
-          if (!observed.has(name)) names.add(name);
-        }
-      }
-      result.set(event.seq, [...names]);
-      seenResult.add(run);
-    }
-    since = until;
+    const names = new Set((readsByRun.get(event.run) ?? [])
+      .filter(entry => time(entry.at) <= until)
+      .flatMap(entry => entry.skills));
+    result.set(event.seq, [...names]);
   }
   return result;
 }

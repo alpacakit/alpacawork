@@ -33,7 +33,7 @@ test("a person's words and their relay are one line, with the Run they started u
   expect([gap.said, gap.runs]).toEqual([1, 2]);
 });
 
-test("a result names the confirmed skills read by its judgment, and a later result in the same run only those since the previous one", () => {
+test("a result names the confirmed skills read by its Run up to its judgment, leaving out failed, later and other-Run reads", () => {
   type Item = TaskChecklistView["groups"][number]["items"][number];
   const resultEvent = (seq: number, time: string, run: string): Record<string, unknown> => ({ seq, at: at(time), run, because: null, uncounted: null, kind: "ng",
     detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ng", note: "" } });
@@ -42,18 +42,35 @@ test("a result names the confirmed skills read by its judgment, and a later resu
     resultEvent(1, "10:10:00", "R1"),
     resultEvent(2, "10:20:00", "R1"),
   ] } as unknown as Item;
-  const readEvent = (id: string, time: string, skills: string[], state: "done" | "failed"): ChecklistTimelineEntry =>
-    ({ ...read(id, time, "R1", skills), state }) as ChecklistTimelineEntry;
+  const readEvent = (id: string, time: string, run: string, skills: string[], state: "done" | "failed"): ChecklistTimelineEntry =>
+    ({ ...read(id, time, run, skills), state }) as ChecklistTimelineEntry;
   const data = {
     task: "T1", item: "C1", runs: {},
     entries: [
-      readEvent("first", "10:05:00", ["first-skill"], "done"),
-      readEvent("failed", "10:06:00", ["failed-skill"], "failed"),
-      readEvent("later", "10:15:00", ["later-skill"], "done"),
-      readEvent("after", "10:25:00", ["after-skill"], "done"),
+      readEvent("first", "10:05:00", "R1", ["first-skill"], "done"),
+      readEvent("failed", "10:06:00", "R1", ["failed-skill"], "failed"),
+      readEvent("other-run", "10:07:00", "R2", ["other-skill"], "done"),
+      readEvent("later", "10:15:00", "R1", ["later-skill"], "done"),
+      readEvent("after", "10:25:00", "R1", ["after-skill"], "done"),
     ],
   } as TaskChecklistTimeline;
-  expect([...resultSkillNames(item, data)]).toEqual([[1, ["first-skill"]], [2, ["later-skill"]]]);
+  expect([...resultSkillNames(item, data)]).toEqual([[1, ["first-skill"]], [2, ["first-skill", "later-skill"]]]);
+});
+
+test("a second verdict with no new reads keeps the skills its Run read before the first", () => {
+  type Item = TaskChecklistView["groups"][number]["items"][number];
+  const item = { id: "C1", events: [
+    { seq: 1, kind: "ng", at: at("10:03:00"), run: "R1", because: null, uncounted: null, detail: {} },
+    { seq: 2, kind: "ok", at: at("10:07:00"), run: "R1", because: null, uncounted: null, detail: {} },
+  ] } as unknown as Item;
+  const data = {
+    task: "T1", item: "C1", runs: {},
+    entries: [
+      { ...read("before", "10:02:00", "R1", ["alpacawork"]), state: "done" },
+      { ...read("after", "10:08:00", "R1", ["letmesketch"]), state: "done" },
+    ],
+  } as TaskChecklistTimeline;
+  expect([...resultSkillNames(item, data)]).toEqual([[1, ["alpacawork"]], [2, ["alpacawork"]]]);
 });
 
 test("what comes at a result's own time leads to it, what comes after the last result folds after it, and newest first turns both", () => {

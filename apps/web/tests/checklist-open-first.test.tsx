@@ -531,15 +531,13 @@ test("a chosen result opens the skills confirmed before its judgment from a book
   expect(within(skills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["timed-skill"]);
   fireEvent.keyDown(skills, { key: "Escape" });
   await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull());
-  // A completed run's untimed tally names its skills once the run had ended before the judgment.
+  // A completed run's untimed tally never establishes a skill at the judgment: no timed read, no icon.
   const completed = await opened(run({ status: "recorded", skills: ["completed-run-skill"], stepSkillsUntimed: ["untimed-step"] },
     "2026-12-04T10:04:00Z"), [runStart]);
-  const completedToggle = await waitFor(() => within(completed).getByRole("button", { name: "turns.skills" }));
-  completedToggle.click();
-  const completedSkills = await within(document.body).findByRole("dialog", { name: "turns.skills" });
-  expect(within(completedSkills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["completed-run-skill"]);
-  fireEvent.keyDown(completedSkills, { key: "Escape" });
-  await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull());
+  await waitFor(() => expect(completed.parentElement!.querySelector("[data-check-row=gap]")).toBeTruthy());
+  expect(within(completed).queryByRole("button", { name: "turns.skills" })).toBeNull();
+  expect(completed.textContent).not.toContain("completed-run-skill");
+  expect(completed.textContent).not.toContain("untimed-step");
   // No confirmed skill leaves no icon and no status sentence.
   const none = await opened(run({ status: "empty", priorSkills: ["alpacawork"] }), [runStart]);
   await waitFor(() => expect(none.parentElement!.querySelector("[data-check-row=gap]")).toBeTruthy());

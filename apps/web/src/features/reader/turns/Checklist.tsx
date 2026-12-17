@@ -50,10 +50,11 @@ export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 /** The list of reusable checks, opened from a checklist heading. */
 export function CheckCatalogButton({ taskId, projectId, className = "" }: { taskId: string; projectId: string; className?: string }) {
   const { t } = useTurnWords();
-  return <Button type="button" variant="quiet" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
+  const label = t("checkCatalog.open");
+  return <Button type="button" variant="quiet" data-check-catalog-open aria-label={label} title={label}
     onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
     className={`gap-0.5 px-1.5 text-xs font-medium text-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}>
-    <span className="truncate">{t("checkCatalog.title")}</span>
+    <span className="truncate">{label}</span>
     <Icon name="right" className="size-3 flex-none" />
   </Button>;
 }

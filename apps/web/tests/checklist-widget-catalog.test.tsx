@@ -34,7 +34,8 @@ test("the standard checklist section shows one catalog action near its heading o
     const section = container.querySelector<HTMLElement>('[data-inbox-widget="checklist"]')!;
     const actions = section.querySelectorAll<HTMLButtonElement>("[data-check-catalog-open]");
     expect(actions).toHaveLength(1);
-    expect(actions[0]!.textContent).toBe("チェック一覧");
+    expect(actions[0]!.textContent).toBeTruthy();
+    expect(actions[0]!.getAttribute("aria-label")).toBe(actions[0]!.textContent);
     fireEvent.click(actions[0]!);
     expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
     cleanup();

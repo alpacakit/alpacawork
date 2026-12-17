@@ -51,7 +51,7 @@ test("the check stage book opens only the skills confirmed before the shown verd
   const skills = await waitFor(() => within(stage).getByRole("button", { name: "スキル" }));
   fireEvent.click(skills);
   const latest = await within(document.body).findByRole("dialog", { name: "スキル" });
-  expect(within(latest).getAllByRole("listitem").map(row => row.textContent)).toEqual(["askmeclearly"]);
+  expect(within(latest).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork", "askmeclearly"]);
   fireEvent.keyDown(latest, { key: "Escape" });
   await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "スキル" })).toBeNull());
 
