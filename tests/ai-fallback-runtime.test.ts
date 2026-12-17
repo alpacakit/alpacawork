@@ -297,13 +297,59 @@ test('a request moved off a held AI before it starts carries the conversation it
   const prompt = (id: string) => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(id.slice(1)))?.prompt);
   assert.match(prompt(next), /Earlier conversation for context/);
   assert.match(prompt(next), /Report for Friday/);
+  assert.match(prompt(next), /the AI planned for this request has reached its limit, and it uses a different AI or model from the previous conversation/);
   const waiting = h.store.get(after)!;
   assert.equal(waiting.agent, 'claude');
   assert.equal(waiting.resumes, null);
   assert.match(prompt(after), /Report for Friday/);
   assert.match(prompt(after), new RegExp(`alpacawork run get --run ${next}\\b`));
+  assert.match(prompt(after), /because it uses a different AI or model from the previous conversation/);
+  assert.doesNotMatch(prompt(after), /moved to another AI/);
   h.release('next');
   h.release('fallback');
+});
+
+test('a request moved back to the previous conversation AI and model records unresumable', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    agents: { ...h.config.agents, claude: { ...h.config.agents.claude,
+      params: { model: ['opus', 'sonnet'], effort: ['medium', 'high'] } } },
+    aiStack: [{ agent: 'claude', values: { model: 'sonnet' } }, { agent: 'claude', values: { model: 'opus' } },
+      { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const task = seedFixtureTask(h.root, h.taskId, 'Held model work');
+  const placement = await assignResponsible(h.root, task, 'claude');
+  const service = new TaskRequestService(h.root);
+  const person = { kind: 'human' } as const;
+  const ask = async (plan: object, aiStack?: AiStackPrefix) => {
+    const admitted = await service.request({ task: task.id, opId: randomUUID(), body: JSON.stringify(plan), aiStack,
+      expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+    if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+    return admitted.outcome.request.runId;
+  };
+  const importer = new RunEventImporter(h.store);
+  const previous = await ask({ output: 'The title is "Report for Friday".' },
+    [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }, 'stop']);
+  await h.tick();
+  await until(() => { importer.pass([previous]); return h.store.get(previous)?.state === 'succeeded'; }, 'the first request answers');
+  const next = await ask({ gate: h.gate('next'), output: 'Used the title' });
+  const planned = h.store.get(next)!;
+  assert.equal(planned.resumes, previous);
+  assert.equal(planned.agent, 'claude');
+  assert.equal(planned.launch.values.model, 'sonnet');
+  holdAi(h, 'claude', { cause: 'model_limit', values: { model: 'sonnet' } });
+  await h.tick();
+  const moved = h.store.get(next)!;
+  assert.equal(moved.agent, 'claude');
+  assert.equal(moved.launch.values.model, 'opus');
+  assert.equal(moved.resumes, null);
+  assert.deepEqual(moved.newConversation, { because: 'unresumable' });
+  const prompt = String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(next.slice(1)))?.prompt);
+  assert.match(prompt, /the AI planned for this request has reached its limit/);
+  assert.match(prompt, /the previous conversation could not be resumed/);
+  assert.doesNotMatch(prompt, /different AI or model/);
+  h.release('next');
 });
 
 test('a coordinator replacement waiting to start moves off an AI another Run found at its limit', async t => {
@@ -508,7 +554,8 @@ test('a waiting worker whose resume cannot apply only an effort change records u
   assert.equal(rebound.resumes, null);
   assert.deepEqual(rebound.newConversation, { because: 'unresumable' });
   const prompt = String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(pending.id))?.prompt ?? '');
-  assert.match(prompt, /previous conversation could not be resumed/);
+  assert.match(prompt, /because the previous conversation could not be resumed/);
+  assert.doesNotMatch(prompt, /different AI or model/);
   assert.doesNotMatch(prompt, /moved to another AI/);
 });
 
@@ -610,11 +657,12 @@ test('a queued coordinator message follows the replacement conversation using th
   } finally { await app.close(); }
 });
 
-/** Another conversation's coordinator turn on this AI ends at its session limit, which holds it for every Run. */
-function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string) {
+/** Another conversation's coordinator turn on this AI ends at its limit, holding the AI or only the chosen model. */
+function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string,
+  hold: { cause?: 'session_limit' | 'model_limit'; values?: Record<string, string> } = {}) {
   const settings = readAgentsSettings(h.root);
   assert.ok(settings.ok);
-  const launch = coordinatorLaunchSnapshot(settings.config, agent, 'start', h.path);
+  const launch = coordinatorLaunchSnapshot(settings.config, agent, 'start', h.path, hold.values);
   assert.ok(launch.ok);
   h.store.write(tx => {
     const conversationId = randomUUID(), requestId = randomUUID(), at = new Date().toISOString();
@@ -624,8 +672,8 @@ function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string) {
     const run = tx.createCoordinatorRun({ conversationId, requestId, agent, resumes: null, session: null,
       cwd: h.root, launch: launch.launch, message: { context: null, intent: null, attachments: [] } }, 'Synthetic message');
     tx.update({ ...run, state: 'running', started_at: at });
-    tx.finish({ ...run, state: 'failed', reason: 'exit', started_at: at, ended_at: at, availability: { cause: 'session_limit' } },
-      { state: 'missing', text: null });
+    tx.finish({ ...run, state: 'failed', reason: 'exit', started_at: at, ended_at: at,
+      availability: { cause: hold.cause ?? 'session_limit' } }, { state: 'missing', text: null });
   });
 }
 

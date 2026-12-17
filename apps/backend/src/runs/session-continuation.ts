@@ -9,8 +9,9 @@ export function isConversationAgent(sessionRun: Pick<RuntimeRunRecord, 'agent'>,
 }
 
 export type ConversationLaunch = { agent: string; values: Selection };
+export type LaunchChangeReason = 'another_ai' | 'unresumable';
 /** Why an incompatible launch choice starts anew: another AI only when the profile or model actually changes. */
-export function unresumableLaunchReason(previous: ConversationLaunch, next: ConversationLaunch): 'another_ai' | 'unresumable' {
+export function unresumableLaunchReason(previous: ConversationLaunch, next: ConversationLaunch): LaunchChangeReason {
   return !isConversationAgent(previous, next.agent) || (previous.values.model ?? null) !== (next.values.model ?? null)
     ? 'another_ai' : 'unresumable';
 }
