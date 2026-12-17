@@ -1001,10 +1001,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       const affected = frozenReadMemo(this, `fence:${row.seq}`, () => {
         joined ??= joinedMessagesAt(db);
         const decoded = this.decodeRecordChange(db, row);
-        const keys = [
-          ...recordKeys(db, decoded.keys),
-          ...decoded.conversations.map(id => ({ kind: 'conversation' as const, id })),
-        ];
+        const keys = recordKeys(db, decoded.keys);
         let all = false;
         const tasks = new Set<TaskId>(decoded.extraOwners);
         for (const key of keys) {
@@ -1346,6 +1343,14 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return { owners: empty, reads: [], runs: [], fence: 'targets' as const };
 
     const identity = this.resolveIdentity(db, key), { before, after } = identity;
+    // Task bundles depend on conversation visibility (`id` existence and `cleared_at` in `dialoguesOf`).
+    // Keep returning `identity` so metadata edits still update `this.conversations` for audits.
+    if (key.kind === 'conversation') {
+      const previous = this.conversations.get(key.id);
+      const current = db.prepare('SELECT cleared_at FROM coordinator_conversations WHERE id=?').get(key.id);
+      if (previous !== undefined && current !== undefined && previous.cleared_at === current.cleared_at)
+        return { owners: empty, reads: [], runs: [], identity, fence: 'targets' };
+    }
     const identities = [before?.primary, before?.instruction, after?.primary, after?.instruction];
     const owners = unique([...identities.flatMap(owner => owner?.task ?? []), ...extraOwners]);
     const messages = new Set(identities.flatMap(owner => owner?.coordinator ?? []));
@@ -1459,7 +1464,6 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
                 for (const owner of decoded.extraOwners) set.add(owner);
               }
             }
-            for (const convId of decoded.conversations) addKey({ kind: 'conversation', id: convId });
           }
         }
       }

@@ -537,7 +537,7 @@ test('joined coordinator messages and every key owner retain their Task links ac
     assert.ok(refreshed.owners.has('T3'), `${key.kind} must also follow the joined Request`);
   }
   const before = records;
-  const answerFiles = [{ state: 'ready', href: './result.txt', name: 'result.txt', size: 12 }];
+  const answerFiles = [{ state: 'ready' as const, href: './result.txt', name: 'result.txt', size: 12 }];
   h.db.prepare("UPDATE runs SET record=?,result='Synthetic answer',result_state='present' WHERE id=8")
     .run(JSON.stringify({ ...actual, state: 'succeeded', ended_at: at, answerFiles }));
   records = records.advance(h.db, [{ kind: 'run', id: 'R8' }], pv(3)).next;
@@ -908,6 +908,7 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     const resolvedParts = new Map<string, Set<string>>();
     const resolvedSchemas = new Set<string>();
     const resolvedConversations = new Set<string>();
+    const resolvedKeys = new Set<string>();
     const addParts = (task: string, list: readonly string[]) => {
       const set = resolvedParts.get(task) ?? new Set<string>();
       for (const p of list) set.add(p);
@@ -916,9 +917,9 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     const joined = joinedMessagesAt(h.db);
     for (const row of unseen) {
       const decoded = held.decodeRecordChange(h.db, row);
-      for (const conv of decoded.conversations) resolvedConversations.add(conv);
       const normalized = recordKeys(h.db, decoded.keys);
       for (const key of normalized) {
+        resolvedKeys.add(`${key.kind}:${key.id}`);
         if (key.kind === 'project_field') resolvedSchemas.add(key.id);
         if (key.kind === 'conversation') resolvedConversations.add(key.id);
         const owner = key.kind in ownerLookup ? ownerLookup[key.kind as keyof typeof ownerLookup](h.db, [key.id]).get(key.id) : undefined;
@@ -975,14 +976,22 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     }
     const convSnap = (records: DatabaseWorkspaceRecords, cid: string) => ({
       conversation: records.conversation(cid),
-      records: records['conversationIdentities'].values(cid).map(key => {
+      records: records['conversationIdentities'].values(cid).map((key: string) => {
         const colon = key.indexOf(':'), kind = key.slice(0, colon), identity = key.slice(colon + 1);
-        return [key, kind === 'request' ? records['coordinatorRequests'].get(identity) : records['runs'].get(identity)];
+        return [key, kind === 'request' ? records['coordinatorRequests'].get(identity) : records['runs'].get(identity)] as const;
       }),
     });
     const allConvs = new Set([...beforeLoad.conversationIds(), ...freshLoad.conversationIds()]);
     for (const cid of allConvs) {
-      if (JSON.stringify(normalize(convSnap(beforeLoad, cid))) !== JSON.stringify(normalize(convSnap(freshLoad, cid)))) {
+      const before = convSnap(beforeLoad, cid), after = convSnap(freshLoad, cid);
+      const oldRows = new Map<string, unknown>(before.records), newRows = new Map<string, unknown>(after.records);
+      for (const key of new Set([...oldRows.keys(), ...newRows.keys()])) {
+        if (oldRows.has(key) !== newRows.has(key)
+          || JSON.stringify(normalize(oldRows.get(key))) !== JSON.stringify(normalize(newRows.get(key)))) {
+          assert.ok(resolvedKeys.has(key), `${label}: missing changed record ${key}`);
+        }
+      }
+      if (JSON.stringify(normalize(before.conversation)) !== JSON.stringify(normalize(after.conversation))) {
         assert.ok(resolvedConversations.has(cid), `${label}: changed conversation ${cid} missing from decoded resolution`);
       }
     }
@@ -1774,4 +1783,156 @@ test('writing an automation Run and its attempt, input, and usage rows does not 
     tx.finish({ ...running, state: 'succeeded', ended_at: '2026-11-16T00:01:00.000Z' }, { state: 'present', text: 'Done' });
   });
   assertFrozenReadable('after automation run finish');
+});
+
+test('ordinary coordinator updates scope Task reads to affected links while conversation visibility changes refresh all linked Tasks', t => {
+  const h = fixture(t);
+  const closeWriter = openServerWriter(h.root);
+  const control = new ControlStore(h.root);
+  const observer = openReadPointObserver(h.root);
+  t.after(() => { observer.close(); control.close(); closeWriter(); });
+
+  const convId = '00000000-0000-4000-8000-000000000401';
+  const answerFiles = [{ state: 'ready' as const, href: './result.txt', name: 'result.txt', size: 12 }];
+  const insertMessage = (db: DatabaseSync, id: string, turnNo: number, taskExt?: string) => {
+    db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
+      VALUES (?,?,'new','Synthetic message','instruction','{"kind":"human"}',?,'queued',?)`).run(id, convId, at, turnNo);
+    if (taskExt) {
+      db.prepare('INSERT INTO task_dialogues(task_uuid,request_id) SELECT id,? FROM tasks WHERE external_id=?').run(id, taskExt);
+    }
+  };
+  control.write(db => {
+    db.prepare("UPDATE tasks SET base_state='done',hold=0 WHERE external_id='T14'").run();
+    db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(convId, at);
+    insertMessage(db, 'scoped-msg-frozen', 1, 'T14');
+    db.prepare("INSERT INTO runs(id,record,prompt,result,result_state) VALUES (98,?,'Synthetic','Prior answer','present')")
+      .run(JSON.stringify(coordinatorRecord('R98', { requestId: 'scoped-msg-frozen', conversationId: convId, state: 'succeeded', started_at: at, ended_at: at, answerFiles })));
+    insertMessage(db, 'scoped-msg-host', 2, 'T3');
+    insertMessage(db, 'scoped-msg-joined', 3, 'T5');
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (99,?,'Synthetic')")
+      .run(JSON.stringify(coordinatorRecord('R99', { requestId: 'scoped-msg-host', conversationId: convId, state: 'running', started_at: at })));
+    db.prepare("INSERT INTO runs(id,record,prompt) VALUES (100,?,'Synthetic')")
+      .run(JSON.stringify(coordinatorRecord('R100', { requestId: 'scoped-msg-joined', conversationId: convId, state: 'joined', into: 'R99', ended_at: at })));
+    db.prepare("INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (99,'scoped-att-99','{}')").run();
+    db.prepare("INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES ('scoped-inp-100','scoped-att-99',100,'digest','taken',0)").run();
+  });
+
+  let version = 1;
+  let records = emptyWorkspaceRecords(h.root).load(h.db, pv(version), observer.marks());
+  records.seal(h.db, observer);
+  assert.equal(withFrozenReads(() => records.freezeTask('T14')), true, 'T14 should freeze');
+
+  const advance = (label: string, declared: readonly ChangeKey[], mutate: (db: DatabaseSync) => void,
+    expectFence: 'readable' | 'moved') => {
+    const before = records;
+    const beforeT14Version = before.frozenVersion('T14');
+    const beforeT3 = before.bundle('T3');
+    const beforeT5 = before.bundle('T5');
+    control.write(mutate);
+    if (expectFence === 'readable') {
+      assert.equal(withFrozenReads(() => before.bundle('T14'))?.task.id, 'T14',
+        `${label}: prior frozen T14 must stay readable`);
+    } else {
+      assert.throws(() => withFrozenReads(() => before.bundle('T14')), FrozenRecordsMoved,
+        `${label}: prior frozen T14 must fence on visibility change`);
+    }
+    const changes = before.changesSince(h.db, observer.marks());
+    assert.equal(changes.kind, 'described', `${label}: expected described record_changes`);
+    const result = before.advance(h.db, declared, pv(++version), [], { changes, marks: observer.marks() });
+    records = result.next;
+    records.seal(h.db, observer);
+    const fresh = emptyWorkspaceRecords(h.root).load(h.db, pv(version), observer.marks());
+    assert.deepEqual(withFrozenReads(() => snapshot(records)), snapshot(fresh), `${label}: snapshot mismatch`);
+    assert.equal(records.verifyConversation(h.db, convId), true, `${label}: verifyConversation`);
+    return { result, beforeT14Version, beforeT3, beforeT5 };
+  };
+
+  // 1. Unrelated message, Run, attempt, and input in the same conversation must not touch linked Tasks.
+  {
+    const { result, beforeT14Version, beforeT3, beforeT5 } = advance('unrelated message + run + attempt + input', [
+      { kind: 'request', id: 'scoped-msg-other' },
+      { kind: 'run', id: 'R101' },
+      { kind: 'attempt', id: 'scoped-att-101' },
+      { kind: 'input', id: 'scoped-inp-101' },
+    ], db => {
+      insertMessage(db, 'scoped-msg-other', 4);
+      db.prepare("INSERT INTO runs(id,record,prompt) VALUES (101,?,'Synthetic')")
+        .run(JSON.stringify(coordinatorRecord('R101', { requestId: 'scoped-msg-other', conversationId: convId, state: 'running', started_at: at })));
+      db.prepare("INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (101,'scoped-att-101','{}')").run();
+      db.prepare("INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES ('scoped-inp-101','scoped-att-101',101,'digest','taken',1)").run();
+    }, 'readable');
+    assert.deepEqual([...result.owners], [], 'unrelated coordinator writes must not reload any Task');
+    assert.equal(result.keys.some(key => key.kind === 'conversation'), false, 'unrelated coordinator writes must not fan out to a conversation key');
+    assert.equal(records.isFrozen('T14'), true);
+    assert.equal(records.frozenVersion('T14'), beforeT14Version);
+    assert.equal(records.bundle('T3'), beforeT3);
+    assert.equal(records.bundle('T5'), beforeT5);
+  }
+
+  // 2. Host Run completion and retry answer refresh only the host and joined message Tasks, leaving T14 untouched.
+  {
+    const { result, beforeT14Version } = advance('host run answer', [{ kind: 'run', id: 'R99' }], db => {
+      db.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.answerFiles',json(?)), result='First answer', result_state='present' WHERE id=99")
+        .run(at, JSON.stringify(answerFiles));
+    }, 'readable');
+    assert.deepEqual([...result.owners].sort(), ['T3', 'T5']);
+    assert.equal(result.keys.some(key => key.kind === 'conversation'), false);
+    assert.equal(records.isFrozen('T14'), true);
+    assert.equal(records.frozenVersion('T14'), beforeT14Version);
+    assert.equal(records.bundle('T3')!.dialogues[0]!.answer, 'First answer');
+    assert.equal(records.bundle('T5')!.dialogues[0]!.answer, 'First answer');
+    assert.deepEqual(records.bundle('T5')!.dialogues[0]!.answerFiles, { requestId: 'scoped-msg-host', files: answerFiles });
+  }
+  {
+    const { result, beforeT14Version } = advance('retry run answer', [{ kind: 'run', id: 'R102' }], db => {
+      db.prepare("INSERT INTO runs(id,record,prompt,result,result_state) VALUES (102,?,'Retry','Retry answer','present')")
+        .run(JSON.stringify(coordinatorRecord('R102', {
+          requestId: 'scoped-msg-host', conversationId: convId, state: 'succeeded', started_at: at, ended_at: at, firstRunId: 'R99', attempt: 1, answerFiles,
+        })));
+    }, 'readable');
+    assert.deepEqual([...result.owners].sort(), ['T3', 'T5']);
+    assert.equal(result.keys.some(key => key.kind === 'conversation'), false);
+    assert.equal(records.isFrozen('T14'), true);
+    assert.equal(records.frozenVersion('T14'), beforeT14Version);
+    assert.equal(records.bundle('T3')!.dialogues[0]!.answer, 'Retry answer');
+    assert.equal(records.bundle('T5')!.dialogues[0]!.answer, 'Retry answer');
+  }
+
+  // 3. Conversation metadata updates (memo, started_at) keep visibility unchanged and reload 0 Tasks even with an explicit conversation key.
+  {
+    const { result, beforeT14Version, beforeT3, beforeT5 } = advance('conversation memo update', [{ kind: 'conversation', id: convId }], db => {
+      db.prepare("UPDATE coordinator_conversations SET memo_text='Updated memo', memo_updated_at=?, memo_through_turn_no=4, started_at='2026-11-15T00:00:00.000Z' WHERE id=?")
+        .run(at, convId);
+    }, 'readable');
+    assert.deepEqual([...result.owners], [], 'memo update must not reload any Task');
+    assert.equal(records.isFrozen('T14'), true);
+    assert.equal(records.frozenVersion('T14'), beforeT14Version);
+    assert.equal(records.bundle('T3'), beforeT3);
+    assert.equal(records.bundle('T5'), beforeT5);
+    assert.equal(records.conversation(convId)?.memo_text, 'Updated memo');
+  }
+
+  // 4. Expiring attachments on one host Request refreshes only its host and joined Tasks.
+  {
+    const { result, beforeT14Version } = advance('host attachment expiry', [{ kind: 'request', id: 'scoped-msg-host' }], db => {
+      db.prepare("UPDATE requests SET coordinator_files_expired_at=? WHERE id='scoped-msg-host'").run(at);
+    }, 'readable');
+    assert.deepEqual([...result.owners].sort(), ['T3', 'T5']);
+    assert.equal(result.keys.some(key => key.kind === 'conversation'), false);
+    assert.equal(records.isFrozen('T14'), true);
+    assert.equal(records.frozenVersion('T14'), beforeT14Version);
+    assert.equal(records.bundle('T3')!.dialogues[0]!.answerFiles, undefined);
+    assert.equal(records.bundle('T5')!.dialogues[0]!.answerFiles, undefined);
+    assert.deepEqual(withFrozenReads(() => records.bundle('T14'))!.dialogues[0]!.answerFiles, { requestId: 'scoped-msg-frozen', files: answerFiles });
+  }
+
+  // 5. Clearing the conversation changes visibility, fences frozen reads, and refreshes every linked Task.
+  {
+    const { result } = advance('conversation clear', [{ kind: 'conversation', id: convId }], db => {
+      db.prepare('UPDATE coordinator_conversations SET cleared_at=? WHERE id=?').run(at, convId);
+    }, 'moved');
+    assert.deepEqual([...result.owners].sort(), ['T14', 'T3', 'T5']);
+    assert.equal(withFrozenReads(() => records.bundle('T14'))!.dialogues[0]!.answerFiles, undefined);
+    assert.equal(records.conversation(convId)?.cleared_at, at);
+  }
 });

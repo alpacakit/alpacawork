@@ -435,7 +435,6 @@ export interface DecodedRecordChange {
   readonly keys: readonly ChangeKey[];
   readonly extraOwners: readonly TaskId[];
   readonly closedRequests: readonly string[];
-  readonly conversations: readonly string[];
 }
 
 const parseJsonPair = (value: string | null): readonly [string | null, string | null] | null => {
@@ -447,7 +446,7 @@ const parseJsonPair = (value: string | null): readonly [string | null, string | 
   } catch { return null; }
 };
 
-/** Decode one `record_changes` row into ChangeKeys plus extra owner/request/conversation links retained across DELETE/move. */
+/** Decode one `record_changes` row into ChangeKeys plus extra owner/request links retained across DELETE/move. */
 export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   knownOwner?: (kind: 'run' | 'attempt' | 'return', id: string) => TaskId | null | undefined): DecodedRecordChange {
   const keys: ChangeKey[] = [];
@@ -458,7 +457,6 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   };
   const extraOwners = new Set<TaskId>();
   const closedRequests = new Set<string>();
-  const conversations = new Set<string>();
   const uuidToExternal = (uuid: string | null) => {
     if (!uuid) return undefined;
     const found = db.prepare('SELECT external_id FROM tasks WHERE id=?').get(uuid);
@@ -476,7 +474,6 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
     if (!spec?.keyKind || spec.rowKeySpec) return;
     addKey({ kind: spec.keyKind, id: pk });
     if (row.tbl === 'tasks') addExtOwner(pk);
-    if (row.tbl === 'coordinator_conversations') conversations.add(pk);
   };
   for (const pk of pks) decodePk(pk);
 
@@ -507,7 +504,6 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
         const pair = parseJsonPair(linkVal);
         if (!pair) continue;
         addExtOwner(pair[0]);
-        if (pair[0] === null && pair[1] !== null) conversations.add(pair[1]);
       }
       break;
     case 'run_usage_observations':
@@ -564,7 +560,7 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
       }
       break;
   }
-  return { keys, extraOwners: [...extraOwners], closedRequests: [...closedRequests], conversations: [...conversations] };
+  return { keys, extraOwners: [...extraOwners], closedRequests: [...closedRequests] };
 }
 const externalReads = [own('activity', 'runs'), own('files', 'fileVersion')];
 const partsByRoute = new Map<ChangeKey['kind'], Map<ReadRoute, Set<BundlePart>>>();
