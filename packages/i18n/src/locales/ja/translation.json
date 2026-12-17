@@ -575,7 +575,7 @@
       "write_requires_operation_id": "この書き込みには操作IDが必要です",
       "automation_builtin_delete": "内蔵の自動化は削除できません。無効にしてください。",
       "automation_tasks_per_run_limit": "この自動化の実行はタスク数の上限（{{limit}}件）に達しました。",
-      "automation_builtin_ai_unavailable": "指示の判定には Claude と、タスクを担当する AI の設定が必要です。",
+      "automation_builtin_ai_unavailable": "指示からルールを抽出するには有効な AI が必要です。",
       "automation_review_unacknowledged": "有効にする前に、AI レビューの内容を確認してください。"
     },
     "retry": {
