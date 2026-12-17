@@ -57,7 +57,7 @@ export const TenantRail = memo(function TenantRail() {
     >
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
       {/* Top: workspace / project tiles */}
-      <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-sp-2) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
+      <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
         {multi && (
           <RailTileButton
             active={currentProject === null}
@@ -129,7 +129,7 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
       className="animate-placeholder select-none"
     >
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
-        <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-sp-2) overflow-hidden px-(--inbox-sp-1)">
+        <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
           {[0, 1, 2].map((index) => (
             <div key={index} className="relative flex w-full items-center justify-center">
               <Bar className="size-(--inbox-ctrl-h) rounded-sm" />

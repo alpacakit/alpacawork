@@ -94,10 +94,13 @@
   width: var(--inbox-sp-0);
   height: var(--inbox-sp-5);
 }
+/* The dot sits on the tile's rounded corner, its centre on the curve, so it marks the tile without covering its
+   letters; the ring of ground cuts it from the tile. The rail's gaps leave the ring clear of the tile above and of
+   the rail's edge. */
 [data-inbox] [data-inbox-rail] [data-inbox-rail-dot] {
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-block-start: calc(var(--inbox-sp-0) * -1);
+  inset-inline-end: calc(var(--inbox-sp-0) * -1);
   width: var(--inbox-sp-2);
   height: var(--inbox-sp-2);
   outline: var(--inbox-ring) solid var(--inbox-ground);
