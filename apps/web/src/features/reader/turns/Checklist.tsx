@@ -392,7 +392,9 @@ export function CheckSourceMeta({ item, scope, t, labelClassName }: {
 }) {
   const projects = useProjects();
   const reused = item.source.kind === "catalog" ? item.source.check : null;
-  const registration = item.source.kind === "catalog" ? checkRegistration(item.source.project, scope?.project ?? null, projects) : null;
+  // A project check's scope waits until the current project is known; never label it as an ancestor meanwhile.
+  const registration = item.source.kind === "catalog" && (item.source.project === null || scope)
+    ? checkRegistration(item.source.project, scope?.project ?? null, projects) : null;
   const follows = item.source.kind === "catalog"
     ? followingGlobal(item.source.project, item.source.check, item.source.global) : undefined;
   return <>

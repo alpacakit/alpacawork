@@ -151,3 +151,16 @@ test("a check with no standing verdict shows no skill names even when its record
   expect(second.querySelector("[data-check-skills]")).toBeNull();
   expect(second.textContent).toContain("その時点の状態");
 });
+
+test("a catalog check whose task project is not known yet is not shown as an ancestor project", async () => {
+  read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
+  read.history.mockResolvedValue(history());
+  const catalogItem = { ...item(), source: { kind: "catalog" as const, check: "K7", project: "P1", revision: 1, catalogRevision: 1 } };
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={catalogItem} />
+  </QueryClientProvider>);
+  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  await waitFor(() => expect(stage.textContent).toContain("Pass condition text"));
+  expect(stage.querySelector("[data-check-registration]")).toBeNull();
+  expect(stage.textContent).not.toContain("上位プロジェクト");
+});

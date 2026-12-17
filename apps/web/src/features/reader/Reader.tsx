@@ -87,6 +87,8 @@ export type ReaderInline = {
   pane?: ReaderPane;
   /** True while the item panel renders the URL's view target in place of UrlViewer. */
   handlesUrlView: boolean;
+  /** True while a docked item panel stands over the inline details, owning any overlay opened from it. */
+  itemOpen?: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /**
@@ -213,7 +215,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
       <TaskActions task={task} phone={sheet} />
       </div>
       {/* The reader owns the check catalog when it is outside the three-column workspace's center pane. */}
-      {(sheet || tabs) && <CheckCatalogLayer task={task.id} />}
+      {!inline?.itemOpen && (tabs || sheet) && <CheckCatalogLayer task={task.id} />}
     </aside>
     <PreservedSurface shown={surfaceShown}>
       <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />

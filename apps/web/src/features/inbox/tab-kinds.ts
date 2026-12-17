@@ -20,6 +20,8 @@ export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
 export type ItemKind = Exclude<Kind, "history" | "overview">;
 export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
+/** The task a tab draws its content from: another task's item when the tab names an owner, else the reader's task. */
+export const tabOwner = (task: string, tab: TabRef<ItemKind>) => "owner" in tab && tab.owner ? tab.owner : task;
 type Target = ReturnType<typeof viewerTarget>;
 type Address = { pane: ReaderPane; view: string | null; path?: string };
 type Destination = "desk" | "phone";
@@ -52,7 +54,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       if (target.owner === task && target.reads === "file" && target.where === "task") return { kind: "file", path: target.path };
       return destination === "phone" ? { kind: "file", owner: target.owner, path: target.path } : null;
     },
-    address: (task, tab) => itemAddress(viewerAddress(tab.owner ?? task, tab.path)),
+    address: (task, tab) => itemAddress(viewerAddress(tabOwner(task, tab), tab.path)),
   },
   deliverable: {
     ...onRight, scope: "item",
@@ -72,7 +74,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     fromView: (task, _, target, destination) => target?.kind === "checklist" && (target.task === task || destination === "phone")
       ? { kind: "checklist", itemId: target.item ?? "", seq: target.seq, ...(target.task === task ? {} : { owner: target.task }) }
       : null,
-    address: (task, tab) => itemAddress(checklistAddress(tab.owner ?? task, tab.itemId || undefined, tab.seq)),
+    address: (task, tab) => itemAddress(checklistAddress(tabOwner(task, tab), tab.itemId || undefined, tab.seq)),
   },
   stats: {
     ...onRight, scope: "task",

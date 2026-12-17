@@ -2,9 +2,12 @@
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
+import type { TaskChecklistView } from '@alpacawork/contract';
 import { useUrlBootstrap } from '../src/state/bootstrap';
 import { useViewStore } from '../src/state/view-store';
 import { queryClient } from '../src/data/query-client';
+import { resources } from '../src/data/resources';
+import { turnResources } from '../src/data/turns';
 import { Workbench } from '../src/features/shell/Workbench';
 import { usePhoneTabs } from '../src/features/inbox/phone-tabs';
 import { TestWorkspace, dto, screenData, tree, at, narrowScreen } from './fixtures';
@@ -84,4 +87,79 @@ test('control: cross-branch task link keeps the list scope over reload',async()=
  const data=screenData(tree({tasks:[dto({id:'T1'}),dto({id:'T2',parentId:'T1'}),dto({id:'T3'}),dto({id:'T4',parentId:'T3'})]}));
  const mount=()=>render(<TestWorkspace data={data}><Bootstrap/></TestWorkspace>);
  history.replaceState(null,'','/?project=P100');mount();await flush();await open('T2');await open('T4');const before=nav();cleanup();useViewStore.setState(useViewStore.getInitialState());mount();await flush();expect(nav()).toEqual(before);
+});
+
+test("the phone check detail opens one catalog over its sheet, from the check's own task's project", async () => {
+  const mobile = narrowScreen(true);
+  try {
+    const data = screenData(tree({
+      tasks: [
+        dto({ id: "T1", title: "Reader task" }),
+        dto({ id: "T2", title: "Old check task", lifecycle: "archived" }),
+      ],
+    }));
+    const root = data.info.root;
+    const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+    const checklist = (text: string): TaskChecklistView => ({ summary, senders: {}, groups: [{ path: null, summary, items: [{
+      id: "C1", text, pass: "Pass", how: "self", path: null, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
+      source: { kind: "catalog", check: "K7", project: "P100", revision: 1, catalogRevision: 1 },
+    }] }] });
+    const seedCheck = (task: string, text: string) => {
+      queryClient.setQueryData(resources.history(root, task).queryKey, { pages: [{ events: [], nextBefore: null, live: null, checklist: "1:" }], pageParams: [null] });
+      queryClient.setQueryData(turnResources.checklist(root, task, "1:").queryKey, { of: "1:", checklist: checklist(text) });
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+      const url = new URL(typeof input === "string" ? input : input instanceof Request ? input.url : String(input), location.origin);
+      if (url.pathname.endsWith("checklist/list")) return Response.json({ projects: [], folders: [{ path: "Screens", when: "When", project: "P100", count: 1 }], checks: [], splitSuggested: false });
+      if (url.pathname.endsWith("deliverable/get")) {
+        const task = url.searchParams.get("task")!;
+        return Response.json({ task, item: "C1", text: task === "T2" ? "Old check" : "Reader check", verdicts: [], now: { status: "unchecked", verdict: null }, asOf: null });
+      }
+      if (url.pathname.endsWith("task/checklist/timeline")) {
+        const task = url.searchParams.get("task")!;
+        return Response.json({ task, item: "C1", runs: {}, entries: [] });
+      }
+      if (url.pathname.endsWith("task/checklist")) {
+        const task = url.searchParams.get("task")!;
+        return Response.json(checklist(task === "T2" ? "Old check" : "Reader check"));
+      }
+      return new Response("File text");
+    });
+    const catalog = () => document.querySelector<HTMLElement>("[data-check-catalog]");
+    render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+    await flush();
+    seedCheck("T1", "Reader check");
+    act(() => useViewStore.getState().openTask("T1", { reader: true }));
+    act(() => useViewStore.getState().setReaderSummary(true));
+    await flush();
+    // The overview gear still opens the catalog in the reader when no item panel stands over it.
+    const gear = await waitFor(() => { const el = document.querySelector<HTMLButtonElement>("[data-check-catalog-open]"); expect(el).not.toBeNull(); return el!; });
+    fireEvent.click(gear);
+    await waitFor(() => expect(catalog()).not.toBeNull());
+    expect(catalog()!.closest("[data-viewer-dock-sheet]")).toBeNull();
+    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
+    fireEvent.click(catalog()!.querySelector("button")!);
+    await waitFor(() => expect(catalog()).toBeNull());
+
+    // An unlisted task's check takes its project from that task's own read, not from the list.
+    seedCheck("T2", "Old check");
+    act(() => useViewStore.getState().setView("checklist:T2/C1", "task"));
+    await waitFor(() => expect(document.querySelector("[data-phone-panel]")).not.toBeNull());
+    await waitFor(() => expect(document.querySelector("[data-check-stage]")).not.toBeNull());
+    const sourceBtn = await waitFor(() => { const el = document.querySelector<HTMLButtonElement>("[data-check-source-btn]"); expect(el).not.toBeNull(); return el!; });
+    expect(document.querySelector("[data-check-meta-source]")?.textContent).toContain("This project");
+    fireEvent.click(sourceBtn);
+    await waitFor(() => expect(catalog()).not.toBeNull());
+    expect(catalog()!.closest("[data-viewer-dock-sheet]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
+
+    // A check the reader's own task owns draws one catalog in the sheet too, not a second one behind it.
+    act(() => useViewStore.getState().setView("checklist:T1/C1", "task"));
+    await waitFor(() => expect(document.querySelector("[data-check-stage]")?.textContent).toContain("Reader check"));
+    const ownSource = await waitFor(() => { const el = document.querySelector<HTMLButtonElement>("[data-check-source-btn]"); expect(el).not.toBeNull(); return el!; });
+    fireEvent.click(ownSource);
+    await waitFor(() => expect(catalog()).not.toBeNull());
+    expect(catalog()!.closest("[data-viewer-dock-sheet]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
+  } finally { mobile.restore(); }
 });
