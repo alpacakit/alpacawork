@@ -17,6 +17,12 @@ export const TASK_RECORD_COLUMNS = `l.id,l.entry,l.request_id,l.note_title,l.not
 export const TASK_RECORD_JOINS = `LEFT JOIN requests q ON q.id=l.request_id LEFT JOIN runs r ON r.request_id=q.id AND r.attempt=0`;
 const decode = storedJsonDecoder(storedTaskLogSchema);
 const decodeReason = storedJsonDecoder(requestActionReasonSchema);
+function decodeStoredTaskLog(id: unknown, text: string): TaskLog {
+  const rowId = String(id);
+  const event = decode(rowId, text);
+  if (event.id !== rowId) throw new Error(`Stored task log ${rowId} has mismatched id ${event.id}`);
+  return event;
+}
 type RequestEventFacts = {
   id: string; purpose: string; submittedAt: string; author: TaskLog['actor'];
   answersQuestion?: string | null; aboutRunId?: string | null; reason?: RequestActionReason;
@@ -32,7 +38,7 @@ export function requestEvent(request: RequestEventFacts, role: string, fromState
 }
 
 export function taskEvent(row: Record<string, unknown>, fromState: TaskLog['fromState']): TaskLog {
-  if (row.request_id === null) return decode(row.id, String(row.entry));
+  if (row.request_id === null) return decodeStoredTaskLog(row.id, String(row.entry));
   if (!row.role || !row.purpose || !row.author) throw new Error(`Request reference ${row.id} has no admitted Run`);
   return requestEvent({ id: String(row.id), purpose: String(row.purpose), submittedAt: String(row.submitted_at),
     author: JSON.parse(String(row.author)),
@@ -88,8 +94,9 @@ function shouldDecodeRoutingRow(row: Record<string, unknown>, rowId: string, isC
 
 /**
  * Sparse Requests need the preceding state before each Request's ordinal.
- * Stream preceding stored rows in ordinal order and validate/apply state transitions with the same
- * `JSON.parse` + `decode` + `stateAfter` pipeline used by full history, without keeping the full log.
+ * Scan backward per task along `UNIQUE(task_id, ordinal)` from each unresolved Request until the first
+ * state-setting row (`toState !== null`), sharing that validated result across earlier Requests in the
+ * scanned gap so no row is scanned more than once even with multiple Requests on the same task.
  */
 function requestStates(db: DatabaseSync, rows: readonly Record<string, unknown>[]): Map<string, TaskLog['fromState']> {
   const ordinal = (row: Record<string, unknown>) => BigInt(String(row.ordinal));
@@ -105,24 +112,27 @@ function requestStates(db: DatabaseSync, rows: readonly Record<string, unknown>[
   const statement = db.prepare(`SELECT p.id,CAST(p.ordinal AS TEXT) AS ordinal,p.entry
     FROM task_log p
     WHERE p.task_id=? AND p.ordinal<? AND p.entry IS NOT NULL
-    ORDER BY p.ordinal`);
+    ORDER BY p.ordinal DESC`);
   for (const [taskId, taskRequests] of requestsByTask) {
-    taskRequests.sort((a, b) => ordinal(a) < ordinal(b) ? -1 : ordinal(a) > ordinal(b) ? 1 : 0);
-    const last = ordinal(taskRequests.at(-1)!);
-    let position = 0;
-    let state: TaskLog['fromState'] = null;
-    for (const row of statement.iterate(taskId, last)) {
-      const rowOrdinal = ordinal(row);
-      while (position < taskRequests.length && ordinal(taskRequests[position]!) <= rowOrdinal) {
-        result.set(String(taskRequests[position]!.id), state);
-        position++;
+    taskRequests.sort((a, b) => ordinal(a) > ordinal(b) ? -1 : ordinal(a) < ordinal(b) ? 1 : 0);
+    let index = 0;
+    while (index < taskRequests.length) {
+      let state: TaskLog['fromState'] = null;
+      let boundary: bigint | null = null;
+      for (const row of statement.iterate(taskId, ordinal(taskRequests[index]!))) {
+        const text = String(row.entry);
+        if (!mayAffectState(JSON.parse(text))) continue;
+        const event = decodeStoredTaskLog(row.id, text);
+        if (event.toState !== null) {
+          state = stateAfter(event, null);
+          boundary = ordinal(row);
+          break;
+        }
       }
-      if (position >= taskRequests.length) break;
-      const text = String(row.entry);
-      if (mayAffectState(JSON.parse(text))) state = stateAfter(decode(row.id, text), state);
-    }
-    for (; position < taskRequests.length; position++) {
-      result.set(String(taskRequests[position]!.id), state);
+      while (index < taskRequests.length && (boundary === null || ordinal(taskRequests[index]!) > boundary)) {
+        result.set(String(taskRequests[index]!.id), state);
+        index++;
+      }
     }
   }
   return result;

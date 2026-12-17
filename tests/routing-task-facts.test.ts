@@ -371,6 +371,106 @@ test('routing history rejects malformed log rows and broken request references',
       db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-sib-prev-stage', sibUuid, 250,
         JSON.stringify({ id: 'bad-sib-prev-stage', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null, toState: null, stage: 'bad' }));
     });
+    expectReject('cause row with duplicate-key mismatched JSON id spoofing another task cause', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('note-A', relUuid, 200,
+        JSON.stringify({ id: 'note-A', kind: 'reported', at, actor: { kind: 'placement', placementId: relevantPlacement.id }, title: 'First', description: 'T1', fromState: null, toState: null, urgentReason: 'First' }));
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('note-B', sibUuid, 200,
+        `{"id":"note-B","kind":"reported","at":${JSON.stringify(at)},"actor":{"kind":"placement","placementId":${JSON.stringify(causeOnlyPlacement.id)}},"title":"Second","description":"T2","fromState":null,"toState":null,"urgentReason":"Second","id":"note-A"}`);
+      db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+        VALUES (?,NULL,?,'urgent',NULL,?,?)`).run('ret-note-A', relevant.id, 'note-A', at);
+      db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+        VALUES (?,NULL,?,'urgent',NULL,?,?)`).run('ret-note-B', relevant.id, 'note-B', at);
+      assert.throws(() => new TaskRepository(root, db).events(['note-B']), /mismatched id/);
+    }, /mismatched id/);
+  } finally { control.close(); }
+});
+
+test('sparse request predecessor lookup scans backward only to the nearest state transition without rescanning', t => {
+  const { root, project, relevant, causeOnly, causeOnlyPlacement } = routingFixture(t);
+  const control = new ControlStore(root), at = Date.now();
+  const iso = (offsetMs: number) => new Date(at + offsetMs).toISOString();
+  try {
+    control.write(db => {
+      const store = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
+      try {
+        store.write(tx => {
+          const sibUuid = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(causeOnly.id)!.id);
+          const insert = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)');
+          const add = (ordinal: number, entry: TaskLog) =>
+            insert.run(entry.id, sibUuid, ordinal, JSON.stringify(storedTaskLogSchema.parse(entry)));
+          const base: TaskLog = {
+            id: 'base', kind: 'reported', at: iso(0), actor: { kind: 'human' },
+            title: null, description: 'note', fromState: null, toState: null,
+          };
+
+          for (let i = 1; i <= 49; i++) add(i, { ...base, id: `pre-${i}`, at: iso(i) });
+          add(50, { ...base, id: 'state-doing', at: iso(50), toState: 'doing' });
+          for (let i = 51; i <= 59; i++) add(i, { ...base, id: `mid-note-${i}`, at: iso(i) });
+          insertRequestLog(root, db, store, tx, causeOnly.id, causeOnlyPlacement, 'req-mid-1', 60n, iso(60));
+          insertRequestLog(root, db, store, tx, causeOnly.id, causeOnlyPlacement, 'req-mid-2', 61n, iso(61));
+          for (let i = 62; i <= 219; i++) add(i, { ...base, id: `gap-${i}`, at: iso(i) });
+          add(220, {
+            ...base, id: 'state-held', at: iso(220), toState: 'held',
+            stage: { version: 1, baseState: 'doing', hold: true, policyVersion: 'v1', ruleId: 'hold', action: 'hold' },
+          });
+          add(221, {
+            ...base, id: 'stage-only-boundary', kind: 'linked', at: iso(221), toState: null, description: null,
+            stage: { version: 1, baseState: 'doing', hold: true, policyVersion: 'v1', ruleId: 'boundary', boundary: 'accepted_start', action: 'link' },
+          });
+          for (let i = 222; i <= 226; i++) add(i, { ...base, id: `tail-note-${i}`, at: iso(i) });
+          for (const [offset, id] of [[227n, 'req-tail-1'], [228n, 'req-tail-2'], [229n, 'req-tail-3'], [230n, 'req-tail-4']] as const) {
+            insertRequestLog(root, db, store, tx, causeOnly.id, causeOnlyPlacement, id, offset, iso(Number(offset)));
+          }
+          const insReturn = db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+            VALUES (?,NULL,?,'work_changed',NULL,?,?)`);
+          for (const id of ['req-mid-1', 'req-mid-2', 'req-tail-1', 'req-tail-2', 'req-tail-3', 'req-tail-4']) {
+            insReturn.run(`ret-${id}`, relevant.id, id, iso(300));
+          }
+        });
+      } finally { store.close(); }
+    });
+
+    control.read(db => {
+      const repo = new TaskRepository(root, db);
+      const fullLog = repo.get(causeOnly.id).meta.log;
+      const expectedOf = (ids: readonly string[]) => ids.map(id => fullLog.find(e => e.id === id)!.fromState);
+
+      let scannedRows = 0;
+      const wrapped = new WeakSet<object>();
+      const prepare = db.prepare.bind(db);
+      const hook = t.mock.method(db, 'prepare', function(sql: string) {
+        const statement = prepare(sql);
+        if (sql.includes('ORDER BY p.ordinal DESC') && !wrapped.has(statement)) {
+          wrapped.add(statement);
+          const iterate = statement.iterate.bind(statement);
+          statement.iterate = (...args) => {
+            const inner = iterate(...args);
+            return (function*() { for (const row of inner) { scannedRows++; yield row; } })();
+          };
+        }
+        return statement;
+      });
+      try {
+        const tailIds = ['req-tail-1', 'req-tail-2', 'req-tail-3', 'req-tail-4'];
+        const tailEvents = repo.events(tailIds);
+        assert.deepEqual(tailIds.map(id => tailEvents.get(id)?.fromState), expectedOf(tailIds));
+        assert.deepEqual(tailIds.map(id => tailEvents.get(id)?.fromState), ['held', 'held', 'held', 'held']);
+        assert.equal(scannedRows, 7, 'tail cluster scans backward once to the nearest transition (5 ordinary + 1 stage-only + 1 state)');
+
+        scannedRows = 0;
+        const allIds = ['req-mid-1', 'req-mid-2', ...tailIds];
+        const allEvents = repo.events(allIds);
+        assert.deepEqual(allIds.map(id => allEvents.get(id)?.fromState), expectedOf(allIds));
+        assert.deepEqual(allIds.map(id => allEvents.get(id)?.fromState), ['doing', 'doing', 'held', 'held', 'held', 'held']);
+        assert.equal(scannedRows, 17, 'two separated request clusters scan only their own gaps (7 + 10 rows) without rescanning');
+
+        scannedRows = 0;
+        const narrow = readRoutingTasks(db, [project, relevant.id, causeOnly.id], [relevant.id], root)
+          .find(item => item.id === causeOnly.id)!.meta.log;
+        assert.deepEqual(narrow.map(e => [e.id, e.fromState]), allIds.map(id => [id, fullLog.find(e => e.id === id)!.fromState]));
+        assert.equal(scannedRows, 17, 'cause-only routing shares the same bounded backward scan');
+      } finally { hook.mock.restore(); }
+    });
   } finally { control.close(); }
 });
 
