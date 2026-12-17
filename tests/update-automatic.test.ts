@@ -94,10 +94,11 @@ Object.defineProperty(performance, 'now', {value: () => now() + Number(readFileS
   // A visible screen has been idle for longer than the new threshold but less than the current one.
   writeFileSync(clock, '61000');
   unlinkSync(quietSample);
-  assert.equal(ok(await presence(1, null, 150_000)).state, 'present');
+  const observed = ok(await presence(1, null, 150_000)) as { state: string };
+  assert.equal(observed.state, 'present');
   await until(() => existsSync(quietSample), Boolean);
   assert.equal(existsSync(join(f.root, 'reservation-requested')), false);
-  const settings = ok(await f.call('/api/commands/settings/get'));
+  const settings = ok(await f.call('/api/commands/settings/get')) as { revision: number | null };
   ok(await f.call('/api/commands/settings/set', {
     key: 'push.awayAfter', value: '2', expectedRevision: settings.revision, timeZone: 'UTC',
   }, { 'X-Alpacawork-Op-Id': randomUUID() }));
