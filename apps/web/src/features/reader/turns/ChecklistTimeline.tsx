@@ -2,9 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import type {
-  ChecklistRunTally,
   ChecklistTimelineActor,
-  ChecklistTimelineEntry,
   TaskChecklistView,
 } from "@alpacawork/contract";
 import { ConversationMark } from "@/components/ui/conversation-mark";
@@ -13,6 +11,8 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
+import { Tip } from "@/components/ui/tip";
+import { UseMark } from "@/components/ui/use-mark";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { agentModelName, modelLabel } from "@/domain/agent-label";
@@ -21,7 +21,7 @@ import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { scrollReport } from "../scroll-report";
 import { keepPressedRow } from "../reading-position";
-import { timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
+import { resultSkillNames, timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
 import type { Try } from "./turn-checks";
 import { SeatMark, Use, useTurnWords } from "./turn-words";
 
@@ -192,6 +192,7 @@ export function ChecklistTimeline({
     return list;
   }, [drawn, item.events, until]);
   const segments = useMemo(() => timelineSegments(anchors, data?.entries ?? [], order), [anchors, data, order]);
+  const skillNames = useMemo(() => resultSkillNames(item, data), [item, data]);
   // Where each instruction is drawn: the fold it is in, and the line (a relay is drawn on the line of the words it passed on).
   const places = useMemo(() => new Map(segments.flatMap(segment => segment.kind !== "gap" ? [] : segment.lines.flatMap(line =>
     line.kind !== "said" ? [] : [line.entry, line.relayed].flatMap(entry => entry ? [[entry.id, { gap: segment.id, line: line.id }] as const] : [])))), [segments]);
@@ -257,7 +258,6 @@ export function ChecklistTimeline({
                 effort: data.runs[event.run]!.effort,
               }
             : null);
-          const runContext = event.run ? data?.runs[event.run] : undefined;
           const notePreview = event.detail.note ? compact(event.detail.note) : null;
           // Where the lead is drawn here, the chosen result says all of it once: the rest keep a line to pick from.
           const full = chosen ? detailBody : undefined;
@@ -295,14 +295,14 @@ export function ChecklistTimeline({
                       {t("turns.checklist.timeline.show")}
                     </span></span>}
                   </span>
-                  {/* The one shown keeps two lines and its Run's skills, the rest a line to pick from. In a record its
+                  {/* The one shown keeps two lines, the rest a line to pick from. In a record its
                       words are said whole just above, so it does not say them again. */}
                   {!full && notePreview && !(chosen && leadPlacement === "record") && <span className={`min-w-0 text-sm text-row-words ${chosen ? "line-clamp-2 wrap-anywhere" : "truncate"}`}>{notePreview}</span>}
-                  {!full && chosen && runContext && <RunSkills tally={runContext.tally} />}
                 </button>
+                {!full && chosen && <ResultSkills names={skillNames.get(event.seq) ?? []} className="px-2.5 pb-2" />}
                 {full && <div data-check-result-body className="flex flex-col gap-1 px-2.5 pb-2">
                   {full(event)}
-                  {runContext && <RunSkills tally={runContext.tally} />}
+                  <ResultSkills names={skillNames.get(event.seq) ?? []} />
                 </div>}
               </div>
           </RailRow>;
@@ -403,26 +403,20 @@ function ResultMeta({ at, n, kind, what, actor, run, after }: {
   </>;
 }
 
-/**
- * The skills the Run that gave a result read, said as the work's details say them. Where its record cannot name them,
- * the line says why instead: none were read, the record is not in yet, or this AI's record does not tell. The skills
- * read earlier in the same conversation follow, as the Run may still have them in mind.
- */
-function RunSkills({ tally }: { tally: ChecklistRunTally }) {
+/** A result's confirmed skills behind a book icon; pressing it opens their names. */
+function ResultSkills({ names, className = "" }: { names: readonly string[]; className?: string }) {
   const { t } = useTurnWords();
-  const comma = t("turns.and");
-  // Read in this Run: by its whole record, and by its steps where they keep no time.
-  const names = [...new Set([...tally.skills, ...tally.stepSkillsUntimed])].join(comma);
-  // Part of the record read with no skill in it says no more than that.
-  const said = tally.status === "pending" ? t("turns.checklist.timeline.skillsPending")
-    : tally.status === "unsupported" || tally.status === "out_of_scope" ? t("turns.checklist.timeline.skillsUntracked")
-    : tally.status === "partial" ? t("turns.checklist.timeline.skillsNoneInPart")
-    : t("turns.checklist.timeline.skillsNone");
-  return <span data-check-tally={tally.status} className="flex min-w-0 flex-col gap-0.5 text-xs">
-    <Use kind="skill" flow="hang" names={names || undefined} said={said}
-      then={tally.status === "partial" && names ? t("turns.checklist.timeline.skillsPartial") : undefined} />
-    {tally.priorSkills.length > 0 && <span className="ps-4.5 text-soft">{t("turns.checklist.timeline.skillsEarlier", { skills: tally.priorSkills.join(comma) })}</span>}
-  </span>;
+  if (names.length === 0) return null;
+  const label = t("turns.skills");
+  return <div data-check-result-skills className={`flex justify-end ${className}`}>
+    <Tip heading={label} aria-label={label}
+      body={<ul className="m-0 list-none p-0 wrap-anywhere">{names.map(name => <li key={name}>{name}</li>)}</ul>}>
+      <button type="button" aria-label={label}
+        className="relative flex size-8 flex-none items-center justify-center rounded-md before:absolute before:-inset-1.5 before:content-[''] hover:bg-row-pointed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+        <UseMark kind="skill" />
+      </button>
+    </Tip>
+  </div>;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { ChecklistTimelineEntry } from "@alpacawork/contract";
-import { timelineSegments, type Anchor, type Gap } from "@/features/reader/turns/checklist-timeline-rows";
+import type { ChecklistTimelineEntry, TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
+import { resultSkillNames, timelineSegments, type Anchor, type Gap } from "@/features/reader/turns/checklist-timeline-rows";
 
 const owner = { role: "owner" as const, agent: "claude" };
 const at = (time: string) => `2026-12-04T${time}Z`;
@@ -31,6 +31,29 @@ test("a person's words and their relay are one line, with the Run they started u
   expect(gap.next?.id).toBe("res:1");
   expect(lines(gap)).toEqual(["said asked+relay [R1* alpacawork,askmeclearly]", "work R2 doyourjob"]);
   expect([gap.said, gap.runs]).toEqual([1, 2]);
+});
+
+test("a result names the confirmed skills read by its judgment, and a later result in the same run only those since the previous one", () => {
+  type Item = TaskChecklistView["groups"][number]["items"][number];
+  const resultEvent = (seq: number, time: string, run: string): Record<string, unknown> => ({ seq, at: at(time), run, because: null, uncounted: null, kind: "ng",
+    detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ng", note: "" } });
+  const item = { id: "C1", events: [
+    { ...resultEvent(0, "09:00:00", ""), kind: "added", seq: 0, run: null },
+    resultEvent(1, "10:10:00", "R1"),
+    resultEvent(2, "10:20:00", "R1"),
+  ] } as unknown as Item;
+  const readEvent = (id: string, time: string, skills: string[], state: "done" | "failed"): ChecklistTimelineEntry =>
+    ({ ...read(id, time, "R1", skills), state }) as ChecklistTimelineEntry;
+  const data = {
+    task: "T1", item: "C1", runs: {},
+    entries: [
+      readEvent("first", "10:05:00", ["first-skill"], "done"),
+      readEvent("failed", "10:06:00", ["failed-skill"], "failed"),
+      readEvent("later", "10:15:00", ["later-skill"], "done"),
+      readEvent("after", "10:25:00", ["after-skill"], "done"),
+    ],
+  } as TaskChecklistTimeline;
+  expect([...resultSkillNames(item, data)]).toEqual([[1, ["first-skill"]], [2, ["later-skill"]]]);
 });
 
 test("what comes at a result's own time leads to it, what comes after the last result folds after it, and newest first turns both", () => {
