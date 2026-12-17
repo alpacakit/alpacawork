@@ -209,10 +209,15 @@ function TurnWorkFace({ rows = 2 }: { rows?: number }) {
 export const turnWorkRoom = (rows: number) => ({ className: "h-[calc(var(--room)+135px)] @xl:h-[calc(var(--room)+117px)] narrow:h-[calc(var(--room)+139px)]",
   style: { "--room": `${(rows - 1) * 37}px` } as CSSProperties });
 
-/** How tall a turn's work stands while it is one line: under its result it says only what it is, on one line at any width. */
-export const workLineRoom = (hung: boolean) => hung ? "h-10" : "h-10 narrow:h-11";
+/** How tall a turn's work stands while it is one line: embedded in its result card, or standalone for a resultless turn. */
+export const workLineRoom = (embedded: boolean) => embedded ? "h-10 narrow:h-13" : "h-10 narrow:h-11";
 /** A turn's work that is one line until it is opened. */
-const TurnWorkLine = ({ hung = false }: { hung?: boolean }) => <div className={cn("flex items-center px-4 narrow:px-3", workLineRoom(hung))}><Bar className="h-3 w-20" /><Bar className="ml-auto size-2.5" /></div>;
+const TurnWorkLine = ({ embedded = false }: { embedded?: boolean }) => (
+  <div className={cn("flex items-center", embedded ? "px-0" : "px-(--history-inset)", workLineRoom(embedded))}>
+    <Bar className="h-3 w-20" />
+    <Bar className="ml-auto size-2.5" />
+  </div>
+);
 
 /**
  * The analysis as it stands: its four numbers across the top (two by two on a phone), then under a rule how it is
@@ -371,7 +376,7 @@ const SHAPES = {
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
-  hungWorkLine: () => <TurnWorkLine hung />,
+  embeddedWorkLine: () => <TurnWorkLine embedded />,
   // The Task's figures on its Stats page: the choice of what they count, its two totals, then its models a row each.
   stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
     <div className="mt-4 flex gap-x-10">{[0, 1].map(each => <div key={each}><Bar className="h-3 w-14" /><Bar className="mt-2 h-8 w-36" /></div>)}</div>

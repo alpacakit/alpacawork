@@ -4,16 +4,16 @@ import { dayHeading } from "@/domain/day-clock";
 import { sameCalendarDay } from "@/domain/time";
 
 /**
- * Horizontal inset shared by timeline rows and `.day-words` in `reader.css` (`1rem`, `0.75rem` on narrow screens)
+ * Horizontal inset shared by timeline rows and `.day-words` in `reader.css` (from `--history-inset` in `tokens.css`)
  * so day headings, row text, and row disclosures align on one vertical line while row grounds keep breathing room.
  */
-export const HISTORY_INSET = "px-4 narrow:px-3";
+export const HISTORY_INSET = "px-(--history-inset)";
 
 /**
  * Bleeds a timeline list out to the scroller's edges so `DayHead` and `HISTORY_INSET` rows align with the title and
  * tabs above them while hover and selected row grounds span edge to edge.
  */
-export const HISTORY_BLEED = "-mx-4 narrow:-mx-3";
+export const HISTORY_BLEED = "-mx-(--history-inset)";
 
 /** Shared relative day name + calendar date words used by both sticky timeline `DayHead` and directory run lists. */
 export function DayWords({ at, today, children }: { at: number; today: number; children?: ReactNode }) {

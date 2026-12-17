@@ -74,7 +74,7 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total }: { rows: reado
     {rows.length > 1 && total !== null && <li data-turn-seats-total className={SEAT_ROW}><span className="min-w-0 flex-1 text-soft">{t("turns.stats.total")}</span>
       <span className={FIGURES}><span /><span className="text-ink"><Rising value={total} say={tokenText} /></span></span><span aria-hidden className="w-3.5 flex-none" /></li>}</ul>;
 });
-const SEAT_ROW = "flex min-h-9 items-center gap-2 border-t border-rule px-4 py-1.5 narrow:px-3";
+const SEAT_ROW = "flex min-h-9 items-center gap-2 border-t border-rule px-[var(--card-px,var(--history-inset))] py-1.5";
 
 const TALLIES = [["back", "reply", "var(--sent-back)", SENT_BACK_INK], ["failed", "error", "var(--error)", "var(--error)"], ["dropped", "close", "var(--stopped)", "var(--stopped)"], ["adopted", "check", "var(--done)", "var(--done)"]] as const;
 /** Counts by how they were taken: in words, or as a mark and a number whose words are read out. */

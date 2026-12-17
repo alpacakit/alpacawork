@@ -87,10 +87,9 @@ import { ReportBody } from "./ReportBody";
 import { ReplySlip, TaskSlip } from "@/features/coordinator/HandoffLines";
 import { carriesAnswer, feedTurns, meetAbove, replyKey, sameRows, turnEnd, turnRail, waitingTurnForWork, type FeedTurn, type RailPlace as TurnPlace, type Told } from "@/domain/history-turns";
 import type { Flow } from "@/domain/flow";
-import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, type TurnWorkProps } from "./turns/TurnWork";
+import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
-import { useNow } from "@/state/clock";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTurnChecks } from "./turns/turn-checks";
@@ -931,7 +930,7 @@ function layoutHasEvent(plan: FeedLayout, target: string): boolean {
           if (turn.told.includes(target) || turn.work.some(each => matchesHistoryRow(each, target))) return true;
         } else if (place.part === "reply") {
           if (matchesHistoryRow(place.row, target) || place.handed.some(each => matchesHistoryRow(each, target))) return true;
-        } else if (matchesHistoryRow(place.row, target)) {
+        } else if (matchesHistoryRow(place.row, target) || (place.work && (turn.told.includes(target) || turn.work.some(each => matchesHistoryRow(each, target))))) {
           return true;
         }
       }
@@ -1066,12 +1065,12 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnN
         }
         return <WorkRow key={`work:${turn.key}`} at={place.at} agent={agentAt(self.from, place.at, "from")}
           turnKey={turn.key} result={turn.above[0]?.key} head={turn.head!} liveWork={liveWork} records={turn.work}
-          named={named} task={rowTask} onFollow={onFollow} hang={end} />;
+          named={named} task={rowTask} onFollow={onFollow} />;
       }
       if (place.part === "reply") {
         const { row } = place;
         return <HistoryItem key={row.key} row={row} hands={place.hands} reply passed={false} answers={false}
-          handed={place.handed} verdicts={null} endAbove={false} figures={null}
+          handed={place.handed} verdicts={null} endAbove={false} figures={null} turnWork={null}
           task={rowTask} gallery={gallery} onFollow={onFollow} onToggle={onToggle} flash={flashKey === row.key}
           onSlip={onSlip} defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
       }
@@ -1079,9 +1078,11 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnN
       const verdicts: RowVerdicts | null = place.verdicts && turn.head ? { turn: turn.key, head: turn.head, result: turn.above[0]?.key } : null;
       const figures: TurnSpan | null = turn.head && !turn.head.live && row.key === endRow?.key
         ? { from: turn.head.from, tokens: turn.head.tokens } : null;
+      const turnWork: EmbeddedTurnWork | null = place.work && turn.head
+        ? { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, liveWork, records: turn.work, named } : null;
       return <HistoryItem key={row.key} row={row} hands={place.hands} reply={false} passed={place.passed} answers={place.answers}
         handed={NO_ROWS} verdicts={verdicts} endAbove={place.endAbove} figures={figures} turnNumber={turnNumber} turnHead={turn.head}
-        task={rowTask} gallery={gallery} onFollow={onFollow}
+        turnWork={turnWork} task={rowTask} gallery={gallery} onFollow={onFollow}
         onToggle={onToggle} flash={flashKey === row.key} onSlip={onSlip}
         defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
     })}{askedLive && <WorkingRow {...askedLive} rowTask={rowTask} onFollow={onFollow} inTurn />}</ol>
@@ -1115,17 +1116,16 @@ type WorkRowProps = {
   named: string | null;
   task: RowTask;
   onFollow: (id: string) => void;
-  hang?: boolean;
 };
 
 /**
- * A turn's work as the owner's row on the rail, between what handed it on and what came of it: its head as every row's
- * (when it started, what it is, whose), and the work under it, folded to its head line until a press opens it. It stands
- * under the report or question it produced (`hang`); until one comes, above the record it is of. Who it went to is the owner
+ * A resultless turn's work as the owner's row on the rail, above the record it is of: its head as every row's
+ * (when it started, what it is, whose), and the work under it, folded to its head line until a press opens it. Turns
+ * that ended with a report or question embed their work inside that result card instead. Who it went to is the owner
  * itself, so its head names only the owner. Its line runs on through the work's own room under it (TurnWork's frame).
  * Drawn again only when one of its props or its own disclosure state changes.
  */
-const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWork, records, named, task, onFollow, hang }: WorkRowProps) {
+const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWork, records, named, task, onFollow }: WorkRowProps) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
   const { open, explicitClosed, rowStates, openPeople, openWork: setOpen, setFlowRowOpen } = useTurnWorkChosen(turnKey);
@@ -1134,7 +1134,7 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
   const openWork = shown || (!explicitClosed && (openPeople.size > 0 || [...rowStates.values()].some(Boolean)));
   const turn: TurnWorkProps = {
     turnKey, result, head, liveWork, records, open, explicitClosed, rowStates, openPeople,
-    onRowOpenChange: setFlowRowOpen, named, setOpen, task, onFollow, hang,
+    onRowOpenChange: setFlowRowOpen, named, setOpen, task, onFollow,
   };
   return <li data-work-row={turn.turnKey} data-open-work={openWork ? "" : undefined} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
     {/* The whole row is its record (data-record). Folded, a press anywhere on it opens it, so pointed at anywhere its
@@ -1152,7 +1152,7 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
     </article>
     <RailLine />
   </li>;
-}, (a, b) => a.at === b.at && sameEndAgent(a.agent, b.agent) && a.hang === b.hang && a.turnKey === b.turnKey
+}, (a, b) => a.at === b.at && sameEndAgent(a.agent, b.agent) && a.turnKey === b.turnKey
   && a.result === b.result && a.head === b.head && a.liveWork === b.liveWork && a.records === b.records && a.named === b.named
   && a.task === b.task && a.onFollow === b.onFollow);
 
@@ -1173,22 +1173,32 @@ const TurnFigures = memo(function TurnFigures({ span: { from, tokens }, end }: {
     {tokens !== null && <span data-turn-tokens className="whitespace-nowrap"><span className="sr-only select-none">{t("turns.total", { tokens: tokenText(tokens) })}</span><span aria-hidden>{t("turns.stats.tokens", { tokens: tokenText(tokens) })}</span></span>}
   </span>;
 }, (a, b) => sameSpan(a.span, b.span) && a.end.kind === b.end.kind && a.end.at === b.end.at);
-/**
- * That a turn's work is still going on and for how long since it was asked, on its row's head: said where no card of the
- * work going on stands for it (the card says it itself), as when the turn waits between its Runs.
- */
-function WorkingSince({ from }: { from: string }) {
-  const { t, length } = useTurnWords(), now = useNow();
-  return <span data-work-live className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums"><span className="whitespace-nowrap">{t("turns.head.working")}</span>
-    <span className="whitespace-nowrap">{t("turns.head.since", { time: length(Math.max(0, now - Date.parse(from))) })}</span></span>;
-}
+/** Minimal turn work inputs embedded inside the turn's result card, compared by value rather than by turn reference. */
+type EmbeddedTurnWork = {
+  turnKey: string;
+  result?: string;
+  head: TurnHead;
+  liveWork?: TurnWorkDTO;
+  records: readonly HistoryRow[];
+  named: string | null;
+};
+const sameEmbeddedWork = (a: EmbeddedTurnWork | null | undefined, b: EmbeddedTurnWork | null | undefined) =>
+  a === b || !!a && !!b && a.turnKey === b.turnKey && a.result === b.result && a.head === b.head
+  && a.liveWork === b.liveWork && a.records === b.records && a.named === b.named;
 
 /** Each record handles hover in CSS and reads only its own disclosure from FeedChosenStore. */
-type HistoryItemProps = Omit<RowProps, "open" | "slipsOpen"> & RowPlace & { defaultOpen: boolean; flash: boolean; turnNumber?: number | null; turnHead?: TurnHead | null };
-const HistoryItem = memo(function HistoryItem({ row, hands, defaultOpen, flash, ...props }: HistoryItemProps) {
+type HistoryItemProps = Omit<RowProps, "open" | "slipsOpen" | "embeddedWork"> & RowPlace & { defaultOpen: boolean; flash: boolean; turnNumber?: number | null; turnHead?: TurnHead | null; turnWork: EmbeddedTurnWork | null };
+const HistoryItem = memo(function HistoryItem({ row, hands, defaultOpen, flash, turnWork, ...props }: HistoryItemProps) {
   const chosen = useRowChosen(row.key);
   const slipsOpen = useReplySlipsOpen(props.handed);
+  const workChosen = useTurnWorkChosen(turnWork?.turnKey ?? null);
   const open = chosen ?? defaultOpen;
+  const openWork = !!turnWork && (workChosen.open !== null || (!workChosen.explicitClosed && (workChosen.openPeople.size > 0 || [...workChosen.rowStates.values()].some(Boolean))));
+  const embeddedWork: TurnWorkProps | null = turnWork ? {
+    ...turnWork, embedded: true, open: workChosen.open, explicitClosed: workChosen.explicitClosed,
+    rowStates: workChosen.rowStates, openPeople: workChosen.openPeople,
+    onRowOpenChange: workChosen.setFlowRowOpen, setOpen: workChosen.openWork, task: props.task, onFollow: props.onFollow,
+  } : null;
   const report = row.report;
   // The current wait, and the row a jump lands on, say it on their own line and head, not on a line laid over them: in the
   // colour their mark has, full. A mark that says a state keeps that state's colour (RailTime); a plain one has its
@@ -1200,14 +1210,14 @@ const HistoryItem = memo(function HistoryItem({ row, hands, defaultOpen, flash, 
   const own = props.reply ? { "data-reply-of": report.key } : { "data-report-key": row.key };
   // It is the row of every record it holds: the repeats folded under it, and a reply's slips (the rows that stood for what
   // was passed on before the reply came), so a row taking them in moves where they stood rather than arriving over them.
-  return <li {...own} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
+  return <li {...own} data-open-work={openWork ? "" : undefined} data-motion-key={[...slipRecords(row), ...props.handed.flatMap(slipRecords)].join(" ")}
     className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT[tintOf(row)]} ${RAIL_INK}`}>
     {/* What it handed over the row right above took up, or nobody's row did: then its head says who it went to (`unmet`). */}
-    <RecordRow row={row} flash={flash} unmet={!hands} open={open} slipsOpen={slipsOpen} turnNumber={turnNumber} turnHead={turnHead} {...props} />
+    <RecordRow row={row} flash={flash} unmet={!hands} open={open} slipsOpen={slipsOpen} turnNumber={turnNumber} turnHead={turnHead} embeddedWork={embeddedWork} {...props} />
     <RailLine state={state} />
   </li>;
 }, (a, b) => sameRow(a.row, b.row) && a.hands === b.hands && a.reply === b.reply && a.passed === b.passed && a.answers === b.answers && sameRows(a.handed, b.handed) && a.onSlip === b.onSlip
-  && sameVerdicts(a.verdicts, b.verdicts) && a.endAbove === b.endAbove && sameSpan(a.figures, b.figures) && a.defaultOpen === b.defaultOpen && a.flash === b.flash && a.task === b.task
+  && sameVerdicts(a.verdicts, b.verdicts) && a.endAbove === b.endAbove && sameSpan(a.figures, b.figures) && sameEmbeddedWork(a.turnWork, b.turnWork) && a.defaultOpen === b.defaultOpen && a.flash === b.flash && a.task === b.task
   && a.turnNumber === b.turnNumber && a.turnHead === b.turnHead
   && a.gallery === b.gallery && a.onFollow === b.onFollow && a.onToggle === b.onToggle);
 
@@ -1227,7 +1237,7 @@ const sameVerdicts = (a: RowVerdicts | null, b: RowVerdicts | null) =>
  */
 type RowPlace = { hands: boolean; reply: boolean; passed: boolean; answers: boolean; handed: readonly HistoryRow[]; verdicts: RowVerdicts | null; endAbove: boolean; figures: TurnSpan | null };
 type RowProps = { row: HistoryRow; open: boolean; /** The target task ids of the `handed` slips that stand open, kept as a row's open state is. */ slipsOpen: string; onSlip: (records: readonly string[], wasOpen: boolean) => void;
-  onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, "hands">;
+  onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void; embeddedWork: TurnWorkProps | null } & Omit<RowPlace, "hands">;
 type RecordProps = RowProps & { /** A jump landed on it (LIT). */ flash: boolean; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
 const questionInBody = (report: ReportEvent) => report.note?.description ? undefined : report.question;
 const isWaitingReview = (report: ReportEvent) =>
@@ -1238,7 +1248,7 @@ const isWaitingReview = (report: ReportEvent) =>
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written keeps its
  * ink whatever points at it: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures, turnNumber, turnHead }: RecordProps & { turnNumber?: number | null; turnHead?: TurnHead | null }) {
+function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures, turnNumber, turnHead, embeddedWork }: RecordProps & { turnNumber?: number | null; turnHead?: TurnHead | null }) {
   const { reader: t, ui, locale } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
   const stateWords = (state: TaskState) => stateWord(state, ui);
@@ -1378,7 +1388,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const ground = rowGround(row);
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <ReaderCardFrame waiting={ground === "question-waiting"} data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
+    <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1416,6 +1426,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
     </div>}</DisclosureBody>
     {pastResult && checks && <PastTurnCheckFooter checks={checks} turnNumber={turnNumber} onSelectItem={openCheck} />}
+    {embeddedWork && <TurnWork {...embeddedWork} />}
     {/* Under the reply, closed or open, what was passed on of your words, one slip for each Task as the conversation
         has: each opens what the Task was told under itself. A jump to one of those records lands on its slip
         (readerEventElement), which History opens as it does a row. */}
@@ -1584,7 +1595,7 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * it takes that ground whatever it is, jumped to a ring as well (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
-const RECORD_BOX = `group/row relative ${INSET} ${GUTTER}`;
+const RECORD_BOX = `group/row relative ${GUTTER}`;
 /**
  * The ground of a row a press opens, pointed at (--row-pointed): a wash lighter than the grounds set in the row (a slip,
  * its box of work), which keep theirs and so stay told from it: nothing inside a row changes as the pointer comes onto it.
@@ -1597,21 +1608,22 @@ const POINTED = "data-opens:hover:bg-row-pointed";
  * or not the pointer is on the row it landed on.
  */
 const LIT = "data-lit:outline-2 data-lit:-outline-offset-2 data-lit:outline-muted";
-const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
+const RECORD = `${RECORD_BOX} ${INSET} [--card-px:var(--history-inset)] ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
 /**
  * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the
- * ground goes a step deeper and stays yours. A question put to you takes a warm ground beside these once it was
- * answered (QUESTION_RECORD); while it still waits on your answer, a step deeper (QUESTION_WAITING_RECORD).
+ * ground goes a step deeper and stays yours. A question put to you stands in a cool slate frame beside these once it
+ * was answered (QUESTION_RECORD), and takes a crisper frame while waiting on your answer (QUESTION_WAITING_RECORD).
  */
-const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+const YOUR_RECORD = `${RECORD_BOX} ${INSET} [--card-px:var(--history-inset)] ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+/** Framed History records absorb their 1px border inside --history-inset so rail marks, text, and chevrons align with unframed rows. */
+const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} border [--card-px:calc(var(--history-inset)-1px)] px-(--card-px) transition-colors`;
 /**
- * A question put to you that was answered stands on a warm ground of the turn's colour, open and closed alike. Pointed
- * at or lit from elsewhere, it goes a step deeper, as your own rows' ground does, and turns to that over a colour's own
- * length (transition-colors).
+ * A question put to you that was answered stands on a cool slate ground with a hairline border, open and closed alike.
+ * Pointed at or lit from elsewhere, it goes a step deeper, as your own rows' ground does.
  */
-const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-question-ground transition-colors data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${LIT}`;
-/** One that still waits on your answer stands a step deeper (ReaderCardFrame's waiting ground); pointed at or lit from elsewhere, a step deeper still. */
-const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} transition-colors data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
+const QUESTION_RECORD = `${FRAMED_RECORD_BOX} border-history-question-line bg-history-question-ground data-opens:hover:bg-history-question-hover [&[data-lit]:not(:hover)]:bg-history-question-hover ${LIT}`;
+/** One that still waits on your answer takes a deeper slate ground and crisper border; pointed at or lit from elsewhere, a step deeper still. */
+const QUESTION_WAITING_RECORD = `${FRAMED_RECORD_BOX} border-history-question-wait-line bg-history-question-wait data-opens:hover:bg-history-question-wait-hover [&[data-lit]:not(:hover)]:bg-history-question-wait-hover ${LIT}`;
 /** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
 const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, question: QUESTION_RECORD,
   "question-waiting": QUESTION_WAITING_RECORD };

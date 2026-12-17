@@ -200,9 +200,9 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
 
 /**
  * What ground a row stands on: yours (where you spoke), a question put to you that was answered or still waits on your
- * answer, or none. A row keeps its ground open and closed, so opening one moves nothing but what it shows: warm ground
- * marks a question put to you, a step deeper while it still waits on your answer. A question that closed without an
- * answer (withdrawn, expired, replaced by the next request) takes none: there is no answer to go back to.
+ * answer, or none. A row keeps its ground open and closed, so opening one moves nothing but what it shows: a cool slate
+ * framed ground marks a question put to you, with a crisper border while it still waits on your answer. A question that
+ * closed without an answer (withdrawn, expired, replaced by the next request) takes none: there is no answer to go back to.
  */
 export type RowGround = 'plain' | 'yours' | 'question' | 'question-waiting';
 export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>): RowGround {
