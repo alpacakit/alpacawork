@@ -12,8 +12,6 @@ declare module '@babel/traverse' {
 
   export interface Scope {
     path: NodePath;
-    parent: Scope | null | undefined;
-    getOwnBinding(name: string): Binding | undefined;
     getBinding(name: string): Binding | undefined;
   }
 

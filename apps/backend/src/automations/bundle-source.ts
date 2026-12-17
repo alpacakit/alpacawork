@@ -33,7 +33,7 @@ type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
 type AiUse = 'condition.agent.run' | 'run.agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
 export type RecordedAiCall = { use: AiUse; purpose: string | null };
 export type RecordedAiUses = { named: Record<string, RecordedAiCall[]>; default: RecordedAiCall[] };
-type Module = BundleSource & { script: Script; report: Report };
+type Module = BundleSource & { script: Script; runtimeScript: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
   | { kind: 'import'; source: string; name: string; anchor: Anchor };
@@ -58,10 +58,9 @@ function relativeImport(source: string, from: string): string | null {
   return isAutomationBundlePath(resolved) ? resolved : null;
 }
 
-function parseScript(file: BundleSource, report: Report): Module | null {
-  const typed = /\.m?ts$/.test(file.path);
+function parseProgram(source: string, typed: boolean, report: Report): Script | null {
   try {
-    const script = parse(file.source, {
+    const script = parse(source, {
       sourceType: 'module',
       plugins: typed ? ['typescript'] : [],
       createImportExpressions: true,
@@ -72,20 +71,32 @@ function parseScript(file: BundleSource, report: Report): Module | null {
       report('source', error.loc.line, 'Fix the module syntax');
       invalid = true;
     }
-    if (typed && !script.errors?.length) {
-      try { stripTypeScriptTypes(file.source); }
-      catch (error) {
-        const location = error instanceof SyntaxError ? /^:(\d+)\n/.exec(error.stack ?? '') : null;
-        report('source', location ? Number(location[1]) : 1, 'Use TypeScript syntax that Node.js can erase');
-        invalid = true;
-      }
-    }
-    return invalid ? null : { ...file, script, report };
+    return invalid ? null : script;
   } catch (error) {
     const parseError = error as Partial<ParseError>;
     report('source', parseError.loc?.line ?? 1, 'Fix the module syntax');
     return null;
   }
+}
+
+function parseScript(file: BundleSource, report: Report): Module | null {
+  const typed = /\.m?ts$/.test(file.path);
+  const script = parseProgram(file.source, typed, report);
+  if (!script) return null;
+  let runtimeScript = script;
+  if (typed) {
+    let stripped: string;
+    try { stripped = stripTypeScriptTypes(file.source); }
+    catch (error) {
+      const location = error instanceof SyntaxError ? /^:(\d+)\n/.exec(error.stack ?? '') : null;
+      report('source', location ? Number(location[1]) : 1, 'Use TypeScript syntax that Node.js can erase');
+      return null;
+    }
+    const parsed = parseProgram(stripped, false, report);
+    if (!parsed) return null;
+    runtimeScript = parsed;
+  }
+  return { ...file, script, runtimeScript, report };
 }
 
 function validateImports(module: Module, paths: ReadonlySet<string>, parts: Set<string>): void {
@@ -306,100 +317,30 @@ function readDoc(module: Module, anchor: Anchor, name: string): BundleDoc | null
   return doc;
 }
 
-const erasedExpressions = new Set(['TSAsExpression', 'TSNonNullExpression', 'TSTypeAssertion',
-  'TSSatisfiesExpression', 'TSInstantiationExpression', 'ParenthesizedExpression']);
-function sourceValue(node: t.Node | null | undefined): t.Node | null | undefined {
-  let current = node;
-  while (current && erasedExpressions.has(current.type)) {
-    const inner = (current as { expression?: t.Node | null }).expression;
-    if (!inner) break;
-    current = inner;
-  }
-  return current;
-}
 function literalString(node: t.Node | null | undefined): string | null {
-  const value = sourceValue(node);
-  if (t.isStringLiteral(value)) return value.value;
-  if (t.isTemplateLiteral(value) && value.expressions.length === 0) {
-    const cooked = value.quasis[0]?.value.cooked;
+  if (t.isStringLiteral(node)) return node.value;
+  if (t.isTemplateLiteral(node) && node.expressions.length === 0) {
+    const cooked = node.quasis[0]?.value.cooked;
     return typeof cooked === 'string' ? cooked : null;
   }
   return null;
 }
-function literalValue(node: t.Node | null | undefined): { value: unknown } | null {
-  const value = sourceValue(node);
-  if (!value) return null;
-  if (t.isStringLiteral(value)) return { value: value.value };
-  if (t.isTemplateLiteral(value)) {
-    if (value.expressions.length) return null;
-    const cooked = value.quasis[0]?.value.cooked;
-    return typeof cooked === 'string' ? { value: cooked } : null;
+type LiteralValue = { kind: 'string'; value: string } | { kind: 'non-string' };
+function literalValue(node: t.Node | null | undefined): LiteralValue | null {
+  if (!node) return null;
+  if (t.isStringLiteral(node)) return { kind: 'string', value: node.value };
+  if (t.isTemplateLiteral(node)) {
+    if (node.expressions.length) return null;
+    const cooked = node.quasis[0]?.value.cooked;
+    return typeof cooked === 'string' ? { kind: 'string', value: cooked } : null;
   }
-  if (t.isNumericLiteral(value) || t.isBooleanLiteral(value)) return { value: value.value };
-  if (t.isNullLiteral(value)) return { value: null };
-  if (t.isBigIntLiteral(value)) return { value: BigInt(value.value) };
-  if (t.isRegExpLiteral(value)) return { value: new RegExp(value.pattern, value.flags) };
-  if (t.isArrayExpression(value)) return { value: [] };
-  if (t.isObjectExpression(value)) return { value: {} };
-  if (t.isUnaryExpression(value) && ['-', '+', '!', '~'].includes(value.operator)) {
-    const argument = literalValue(value.argument);
-    if (!argument) return null;
-    if (value.operator === '!') return { value: !argument.value };
-    if (value.operator === '~') return { value: ~Number(argument.value) };
-    if (value.operator === '-') return { value: typeof argument.value === 'bigint' ? -argument.value : -Number(argument.value) };
-    return { value: Number(argument.value) };
+  if (t.isNumericLiteral(node) || t.isBooleanLiteral(node) || t.isNullLiteral(node) ||
+      t.isBigIntLiteral(node) || t.isRegExpLiteral(node) || t.isArrayExpression(node) ||
+      t.isObjectExpression(node)) return { kind: 'non-string' };
+  if (t.isUnaryExpression(node) && ['-', '+', '!', '~'].includes(node.operator) && literalValue(node.argument)) {
+    return { kind: 'non-string' };
   }
   return null;
-}
-type WriteTarget = 'assignment' | 'update' | 'for';
-function writeAt(reference: NodePath): WriteTarget | null {
-  let current = climbErased(reference);
-  for (;;) {
-    const parent = current.parentPath;
-    const node = parent?.node;
-    if (!parent || !node) return null;
-    if (t.isAssignmentExpression(node) && node.left === current.node) return 'assignment';
-    if (t.isUpdateExpression(node) && node.argument === current.node) return 'update';
-    if ((t.isForInStatement(node) || t.isForOfStatement(node)) && node.left === current.node) return 'for';
-    if ((t.isArrayPattern(node) && node.elements.some(element => element === current.node)) ||
-        (t.isObjectProperty(node) && node.value === current.node) ||
-        (t.isObjectPattern(node) && node.properties.some(property => property === current.node)) ||
-        (t.isRestElement(node) && node.argument === current.node) ||
-        (t.isAssignmentPattern(node) && node.left === current.node)) {
-      current = parent;
-      continue;
-    }
-    return null;
-  }
-}
-function typeOnlyBinding(binding: TraverseBinding): boolean {
-  const path = binding.path;
-  const node = path.node;
-  if (t.isImportSpecifier(node) || t.isImportDefaultSpecifier(node) || t.isImportNamespaceSpecifier(node)) {
-    if (t.isImportSpecifier(node) && node.importKind === 'type') return true;
-    const declaration = path.parentPath?.node;
-    return t.isImportDeclaration(declaration) && declaration.importKind === 'type';
-  }
-  if (t.isTSDeclareFunction(node) || t.isTSInterfaceDeclaration(node) || t.isTSTypeAliasDeclaration(node)) return true;
-  if ((node as { declare?: boolean }).declare === true) return true;
-  if (t.isVariableDeclarator(node)) {
-    const declaration = path.parentPath?.node;
-    return t.isVariableDeclaration(declaration) && declaration.declare === true;
-  }
-  return false;
-}
-function runtimeBinding(scope: Scope, name: string): TraverseBinding | undefined {
-  let current: Scope | null | undefined = scope;
-  let previousNode: t.Node | null | undefined;
-  while (current) {
-    const binding = current.getOwnBinding(name);
-    if (binding && !typeOnlyBinding(binding)) {
-      if (!(previousNode && t.isPattern(previousNode) && binding.kind !== 'param' && binding.kind !== 'local')) return binding;
-    }
-    previousNode = current.path.node;
-    current = current.parent;
-  }
-  return undefined;
 }
 function propertyName(node: t.ObjectProperty): string | undefined {
   if (node.computed) return undefined;
@@ -411,37 +352,23 @@ function memberPropertyName(node: t.MemberExpression | t.OptionalMemberExpressio
   if (node.computed) return t.isStringLiteral(node.property) ? node.property.value : undefined;
   return t.isIdentifier(node.property) ? node.property.name : undefined;
 }
-function climbErased(path: NodePath): NodePath {
-  let current = path;
-  for (;;) {
-    const parent = current.parentPath;
-    const parentNode = parent?.node;
-    if (!parent || !parentNode || !erasedExpressions.has(parentNode.type)) return current;
-    if ((parentNode as { expression?: t.Node | null }).expression !== current.node) return current;
-    current = parent;
-  }
-}
-
 type AiOperation = 'agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
 const aiOperations = new Set<string>(['agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
 
 function operationCall(reference: NodePath): { operation: AiOperation; call: t.CallExpression; scope: Scope } | null {
-  const receiver = climbErased(reference);
-  const groupPath = receiver.parentPath;
+  const groupPath = reference.parentPath;
   const groupNode = groupPath?.node;
-  if (!groupPath || !t.isMemberExpression(groupNode) || groupNode.object !== receiver.node ||
+  if (!groupPath || !t.isMemberExpression(groupNode) || groupNode.object !== reference.node ||
       groupNode.computed || !t.isIdentifier(groupNode.property)) return null;
-  const afterGroup = climbErased(groupPath);
-  const methodPath = afterGroup.parentPath;
+  const methodPath = groupPath.parentPath;
   const methodNode = methodPath?.node;
-  if (!methodPath || !t.isMemberExpression(methodNode) || methodNode.object !== afterGroup.node ||
+  if (!methodPath || !t.isMemberExpression(methodNode) || methodNode.object !== groupPath.node ||
       methodNode.computed || !t.isIdentifier(methodNode.property)) return null;
   const operation = `${groupNode.property.name}.${methodNode.property.name}`;
   if (!aiOperations.has(operation)) return null;
-  const afterMethod = climbErased(methodPath);
-  const callPath = afterMethod.parentPath;
+  const callPath = methodPath.parentPath;
   const callNode = callPath?.node;
-  if (!callPath || !t.isCallExpression(callNode) || callNode.callee !== afterMethod.node) return null;
+  if (!callPath || !t.isCallExpression(callNode) || callNode.callee !== methodPath.node) return null;
   return { operation: operation as AiOperation, call: callNode, scope: callPath.scope };
 }
 
@@ -450,8 +377,8 @@ function hasDirectEval(fnPath: NodePath): boolean {
   fnPath.traverse({
     CallExpression(path) {
       const node = path.node;
-      if (found || !t.isCallExpression(node) || !t.isIdentifier(sourceValue(node.callee), { name: 'eval' })) return;
-      if (runtimeBinding(path.scope, 'eval')) return;
+      if (found || !t.isCallExpression(node) || !t.isIdentifier(node.callee, { name: 'eval' })) return;
+      if (path.scope.getBinding('eval')) return;
       found = true;
     },
   });
@@ -464,25 +391,24 @@ function fetchAliasFromGlobal(binding: TraverseBinding): boolean {
   if (!t.isVariableDeclarator(declarator) || !t.isObjectPattern(declarator.id)) return false;
   const declaration = binding.path.parentPath?.node;
   if (!t.isVariableDeclaration(declaration, { kind: 'const' })) return false;
-  const host = sourceValue(declarator.init);
+  const host = declarator.init;
   if (!t.isIdentifier(host) || (host.name !== 'globalThis' && host.name !== 'global')) return false;
-  if (runtimeBinding(binding.scope, host.name) !== undefined) return false;
+  if (binding.scope.getBinding(host.name) !== undefined) return false;
   return declarator.id.properties.some(property =>
     t.isObjectProperty(property) && !property.computed &&
     propertyName(property) === 'fetch' && t.isIdentifier(property.value, { name: 'fetch' }));
 }
 
-function callsGlobalFetchIn(calleeNode: t.Node | null | undefined, scope: Scope): boolean {
-  const callee = sourceValue(calleeNode);
+function callsGlobalFetchIn(callee: t.Node | null | undefined, scope: Scope): boolean {
   if (t.isIdentifier(callee, { name: 'fetch' })) {
-    const binding = runtimeBinding(scope, 'fetch');
+    const binding = scope.getBinding('fetch');
     return binding === undefined || fetchAliasFromGlobal(binding);
   }
   if (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee)) {
-    const host = sourceValue(callee.object);
+    const host = callee.object;
     if (!t.isIdentifier(host) || (host.name !== 'globalThis' && host.name !== 'global')) return false;
     if (memberPropertyName(callee) !== 'fetch') return false;
-    return runtimeBinding(scope, host.name) === undefined;
+    return scope.getBinding(host.name) === undefined;
   }
   return false;
 }
@@ -500,21 +426,26 @@ function callsGlobalFetch(ast: t.File): boolean {
 }
 
 function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
-  const params = t.isIdentifier(fn.params[0], { name: 'this' }) ? fn.params.slice(1) : fn.params;
+  if (fn.start === null || fn.start === undefined) return [];
+  let fnPath: NodePath | undefined;
+  let params: t.Node[] = [];
+  traverse(module.runtimeScript as unknown as t.File, {
+    Function(path) {
+      if (fnPath) return;
+      const node = path.node;
+      if (!node || node.start !== fn.start) return;
+      if (!t.isFunctionDeclaration(node) && !t.isFunctionExpression(node) && !t.isArrowFunctionExpression(node)) return;
+      fnPath = path;
+      params = node.params;
+    },
+  });
+  if (!fnPath) return [];
   const param = params[1];
   const contextParam = t.isIdentifier(param) ? param.name
     : t.isAssignmentPattern(param) && t.isIdentifier(param.left) ? param.left.name : null;
   if (contextParam === null) return [];
-  let fnPath: NodePath | undefined;
-  traverse(module.script as unknown as t.File, {
-    Function(path) {
-      if (!fnPath && path.node === (fn as unknown as t.Node)) fnPath = path;
-    },
-  });
-  if (!fnPath) return [];
-  const binding = runtimeBinding(fnPath.scope, contextParam);
-  if (!binding || binding.constantViolations.length > 0 || binding.referencePaths.some(reference => writeAt(reference) !== null) ||
-      hasDirectEval(fnPath)) return [];
+  const binding = fnPath.scope.getBinding(contextParam);
+  if (!binding || binding.constantViolations.length > 0 || hasDirectEval(fnPath)) return [];
   const uses: Array<{ name: string | null; use: AiUse; purpose: string | null }> = [];
   const purposeIssues: Array<{ line: number; message: string }> = [];
 
@@ -538,15 +469,15 @@ function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | '
     const { operation, call, scope } = found;
     if (!(operation === 'agent.run' || phase === 'run' &&
         (operation === 'coordinator.run' || operation === 'tasks.request' || operation === 'tasks.createAndRequest'))) continue;
-    const input = sourceValue(call.arguments[0]);
+    const input = call.arguments[0];
     if (!t.isObjectExpression(input) || !input.properties.every(item => t.isObjectProperty(item) && !item.computed)) continue;
     const keys = [...input.properties as t.ObjectProperty[]].reverse();
-    const ai = sourceValue(keys.find(item => propertyName(item) === 'ai')?.value);
+    const ai = keys.find(item => propertyName(item) === 'ai')?.value;
     const purposeProperty = keys.find(item => propertyName(item) === 'purpose');
     const purposeLiteral = literalValue(purposeProperty?.value);
     let purpose: string | null = null;
     if (purposeLiteral !== null) {
-      const parsed = automationAiPurposeSchema.safeParse(purposeLiteral.value);
+      const parsed = automationAiPurposeSchema.safeParse(purposeLiteral.kind === 'string' ? purposeLiteral.value : null);
       if (parsed.success) purpose = parsed.data;
       else purposeIssues.push({ line: lineOf(purposeProperty), message: parsed.error.issues.map(issue => issue.message).join('; ') });
     }
@@ -554,7 +485,7 @@ function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | '
     const names = aiNames(ai, operation !== 'agent.run');
     if (names.length) {
       for (const name of names) uses.push({ name, use, purpose });
-    } else if (ai === undefined || t.isIdentifier(ai, { name: 'undefined' }) && runtimeBinding(scope, 'undefined') === undefined) {
+    } else if (ai === undefined || t.isIdentifier(ai, { name: 'undefined' }) && scope.getBinding('undefined') === undefined) {
       uses.push({ name: null, use, purpose });
     }
   }
@@ -664,7 +595,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
   if (issues.length || !run)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Fix the issues in the automation bundle', undefined,
       { reason: { kind: 'validation_error' }, issues });
-  const directFetch = [...modules.values()].some(module => callsGlobalFetch(module.script as unknown as t.File));
+  const directFetch = [...modules.values()].some(module => callsGlobalFetch(module.runtimeScript as unknown as t.File));
   const sortedCalls = (calls: RecordedAiCall[]) => [...calls].sort((a, b) =>
     a.use === b.use ? compareText(a.purpose ?? '', b.purpose ?? '') : compareText(a.use, b.use));
   const aiUses: RecordedAiUses = {

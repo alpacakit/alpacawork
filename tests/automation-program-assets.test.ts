@@ -306,12 +306,40 @@ test('typed writes, type-only declarations, duplicate declarations, and non-stri
     '};',
   ].join('\n');
   const noUses = { named: {}, default: [] };
-  const cases: { name: string; source: string; outcome: { aiUses?: unknown; directFetch?: boolean; error?: { path: string; line: number } } }[] = [
+  const cases: {
+    name: string;
+    files?: { path: string; source: string }[];
+    source?: string;
+    outcome: { aiUses?: unknown; directFetch?: boolean; error?: { path: string; line: number } };
+  }[] = [
     ...['aw! = {};', '(aw as any) = {};', 'aw!++;', 'for (aw! of []) {}'].map(body => ({
       name: `a typed write (${body})`,
       source: run([body, `await aw.agent.run({ purpose: ${JSON.stringify(long)} });`]),
       outcome: { aiUses: noUses },
     })),
+    {
+      name: 'a write after a declared local type is still a write to the context',
+      source: run([
+        'function helper(other: any) {',
+        '  declare var aw: any;',
+        '  aw! = other;',
+        '}',
+        'helper({});',
+        `await aw.agent.run({ purpose: ${JSON.stringify(long)} });`,
+      ]),
+      outcome: { aiUses: noUses },
+    },
+    {
+      name: 'a declared local type does not hide the context from a nested function',
+      source: run([
+        'function helper() {',
+        '  declare var aw: any;',
+        "  return aw.agent.run({ purpose: 'Nested helper' });",
+        '}',
+        'return helper();',
+      ]),
+      outcome: { aiUses: { named: {}, default: [{ use: 'run.agent.run', purpose: 'Nested helper' }] } },
+    },
     {
       name: 'a typed eval call',
       source: run([`(eval as any)('aw = {}');`, `await aw.agent.run({ purpose: ${JSON.stringify(long)} });`]),
@@ -354,12 +382,35 @@ test('typed writes, type-only declarations, duplicate declarations, and non-stri
       source: run(['await aw.agent.run({ purpose: null });']),
       outcome: { error: { path: 'main.ts:purpose', line: 4 } },
     },
+    {
+      name: 'an invalid regular expression purpose is refused with the file and line',
+      source: run(['await aw.agent.run({ purpose: /(/ });']),
+      outcome: { error: { path: 'main.ts:purpose', line: 4 } },
+    },
+    {
+      name: 'an invalid regular expression purpose in a re-exported JavaScript file is refused with its file and line',
+      files: [
+        { path: 'main.ts', source: "export { config, run } from './entry.js';" },
+        {
+          path: 'entry.js',
+          source: [
+            "export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };",
+            '/** Run an automation step. */',
+            'export const run = async (event, aw) => {',
+            '  await aw.agent.run({ purpose: /(/ });',
+            '};',
+          ].join('\n'),
+        },
+      ],
+      outcome: { error: { path: 'entry.js:purpose', line: 4 } },
+    },
   ];
 
-  for (const { name, source, outcome } of cases) {
+  for (const { name, source, files: fileList, outcome } of cases) {
+    const files = fileList ?? [{ path: 'main.ts', source: source! }];
     if (outcome.error) {
       assert.throws(
-        () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false),
+        () => prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'), false),
         (error: unknown) => {
           assert.ok(error instanceof Problem, name);
           assert.equal(error.code, PROBLEM_CODE.invalidInput, name);
@@ -370,7 +421,7 @@ test('typed writes, type-only declarations, duplicate declarations, and non-stri
         },
       );
     } else {
-      const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false);
+      const saved = prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'), false);
       if ('aiUses' in outcome) assert.deepEqual(saved.aiUses, outcome.aiUses, name);
       if ('directFetch' in outcome) assert.equal(saved.directFetch, outcome.directFetch, name);
     }
