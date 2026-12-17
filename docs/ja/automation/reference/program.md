@@ -83,13 +83,25 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 - 前の仕事と無関係に毎回処理する自動化や、コード自身で既存タスクの状態を確認して分岐する自動化では `waitForPrevious: false` を指定します。
 - 前の回の待機中や `cooldownMinutes` の間隔中に起きたイベントはスキップされます。外部呼び出し（`signal`）は待機中に受け付けた分をまとめ、実行可能になった時点で 1 回として実行します（待機中の `signal` は 7 日で期限切れになり、有効な版の切り替え時にもスキップされます）。`perDay` の上限に達したときや `until` を過ぎたときは `signal` もスキップされます。
 
+AI 呼び出し（`agent.run`・`coordinator.run`）には、自動化ごとの `aiCallsPerDay` に加えて次の日次上限があります。
+
+| 枠 | 上限 | 集計の区切り | 対象モード |
+| --- | --- | --- | --- |
+| 自動化ごと（`aiCallsPerDay`） | 既定 20・最大 200 | `config.timezone` | 本番（`live`）のみ |
+| プレビュー（プロジェクトごと） | 50 | サーバー PC のタイムゾーン | プレビューのみ（全プロジェクト向けはプロジェクトなし単位で集計） |
+| ワークスペース全体 | 200 | サーバー PC のタイムゾーン | 本番（`live`）とプレビューの合算 |
+
+テスト（`trial`）はこれらの日次 AI 呼び出し上限の判定対象外です。
+
 ### `config.uses`
 
-| 項目 | 型 | 説明 |
-| --- | --- | --- |
-| `ai` | `Record<string, { agent: string; model: string \| null; effort: string \| null }>` | 自動化内で使う AI の名前（最大 128 文字）と設定。設定画面で有効なエージェントを指定する。既定を使う `model`・`effort` は省略せず `null` を書く |
-| `coordinator` | `boolean` | `true` にすると `coordinator.getContext` と `coordinator.run` を使える（有効化前の確認に表示される） |
-| `destinations` | `string[]` | 使う送信先の名前一覧（重複不可、プロジェクトに属する自動化のみ） |
+各項目はいずれも省略できます。
+
+| 項目 | 型 | 省略時 | 説明 |
+| --- | --- | --- | --- |
+| `ai` | `Record<string, { agent: string; model: string \| null; effort: string \| null }>` | なし | 自動化内で使う AI の名前（最大 128 文字）と設定。設定画面で有効なエージェントを指定する。既定を使う `model`・`effort` は省略せず `null` を書く |
+| `coordinator` | `boolean` | `false` | `true` にすると `coordinator.getContext` と `coordinator.run` を使える（有効化前の確認に表示される） |
+| `destinations` | `string[]` | なし | 使う送信先の名前一覧（重複不可、プロジェクトに属する自動化のみ） |
 
 ```ts
 uses: {
@@ -114,7 +126,7 @@ uses: {
 | --- | --- | --- | --- |
 | `run` | `boolean` | 必須 | `true` なら `run` へ進む、`false` ならスキップ |
 | `reason` | `string` | 必須 | 履歴に表示する 1 行の理由（1〜300 文字） |
-| `data` | [`Json`](#json) | 任意 | `run` へ渡す値（UTF-8 で 16 KiB まで）。`run` では `aw.conditionData` に入る（省略時は `null`） |
+| `data` | [`Json`](#json) | 任意 | `run` へ渡す値（UTF-8 で 16 KiB・入れ子 64 段まで）。`run` では `aw.conditionData` に入る（省略時は `null`） |
 
 戻り値がこの形に合わない場合（必須項目の欠落・改行や文字数超過・サイズ超過など）は `invalid` エラーで失敗します。
 
@@ -142,6 +154,8 @@ uses: {
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 ```
 
+操作の入力や `condition()` の戻り値に渡す `Json` 値（`data`・`body` など）の入れ子は、外側の入力オブジェクトや戻り値オブジェクトではなくその値自身の最上位の配列・オブジェクトを 1 段目として 64 段までです（外部呼び出し `signal` の `data` は 8 段まで）。自動化プログラム内から超えた値を渡すと `invalid` になります。
+
 ## プレビューとテストの違い
 
 自動化の実行には「プレビュー」「テスト（`trial`）」「本番（`live`）」の 3 つのモードがあります。画面で「テスト実行」を押した直後がプレビュー、続けて「実行」を押すとテストとして 1 回実行されます。
@@ -161,7 +175,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 - プレビューで発行された仮 ID（`preview-1`・`preview-run-1` など）への `tasks.get`・`tasks.wait` はすぐ返り、`runs.get` は仮の Run を返します。待った結果を使って後続処理をする場合は `if (aw.preview) return { summary: '...' };` で早めに終えます。
 - プレビューの読み込み範囲は、プレビューを実行した呼び手が直接読める範囲に制限されます（範囲外は `forbidden`）。
-- `agent.run` はプレビューでも AI が実際に動き費用が発生します。プレビュー用の 1 日上限（50 回）があります。
+- `agent.run` はプレビューでも AI が実際に動き費用が発生します。プレビューはプロジェクトごとに 1 日 50 回までで、ワークスペース全体の日次 200 回にも合算されます（テスト（`trial`）は日次 AI 呼び出し上限の判定対象外です）。
 - `coordinator.run` はプレビューで AI は動きませんが、設定・引数の誤りや上限不足（`forbidden`・`invalid`・`not_found`・`limit`）はエラーになります。
 - `fetch` や `node:fs` などで直接行う処理は、その箇所まで進めばプレビューでも実行されます。画面ではそうしたコードを検出するとプレビューを行わず、CLI でのプレビューを案内します。
 

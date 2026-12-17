@@ -65,11 +65,11 @@ import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
 import { historyReads, requireListedTask } from './task-read-entries.js';
-import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
+import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim, requireOperationId } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { entryActFor, requestLimitFor, SCREEN } from '../entries.js';
+import { entryActFor, entryExecutionFor, requestLimitFor, SCREEN } from '../entries.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
 import { RunStore } from '@alpacawork/runs';
 import { controlDatabasePath } from '@alpacawork/db';
@@ -78,7 +78,7 @@ import { refuseSandboxedCaller } from '../runs/entry.js';
 import { RunReviewState } from '../runs/reviews.js';
 import { publishWorkspaceIdentity, importLocalStops } from '../runs/local-stops.js';
 import { abortOrphanedAutomationRuns, hasDueAutomationRun } from '../runs/automation-lifetime.js';
-import { StopDeliveryOwner, inspectExecution } from '../runs/execution-control.js';
+import { StopDeliveryOwner, inspectExecution, updateRunSequence } from '../runs/execution-control.js';
 import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
 import { ProjectionOwner } from './projection-owner.js';
@@ -351,7 +351,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let startupRunsReadable = true;
   if (!initial.errors.length && !migrationVerifying) {
     const existing = RunStore.openReadable(root, { busyTimeoutMs: 0 });
-    try { for (const run of existing?.read() ?? []) runReviews.cleanup(existing!, run); }
+    try {
+      // Validate every stored Run before cleaning any exchange file, keeping only ID and state.
+      const reviewed = existing?.readStates() ?? [];
+      for (const run of reviewed) runReviews.cleanup(existing!, run);
+    }
     catch (error) { startupRunsReadable = false; console.error('Startup Run review could not be read', error); }
     finally { existing?.close(); }
   }
@@ -404,7 +408,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const analysis = new AnalysisReader(root, tallySince, changes.log);
   startupCleanup.push(() => analysis.close());
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopAnalysisWarm: (() => void) | undefined;
-  const context: Context = { root, push, presence, analysis, agentInspection: options.agentInspection,
+  const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
     verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
@@ -431,6 +435,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const personSettings = createPersonSettings(root);
   const noticeState = createNoticeState(root);
   const snippets = createSnippets(root);
+  let updates: ReturnType<typeof monitorUpdates> | undefined;
   let latestSettings = defaultSettings();
   let settingsReadable = false;
   let pushNoticesError = false, automationPushDirty = true;
@@ -510,11 +515,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
   });
   const releaseExecutionDemand = changes.log.subscribe(() => {
     const range = changes.log.read('projection');
+    let updateRunsChanged = range.kind === 'overflow';
     if (range.kind === 'overflow') { executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
     else for (const batch of range.batches) if (batch.seq > lastDemand) {
       for (const key of batch.keys) {
         if (key.kind === 'automation' || key.kind === 'automation_run') automationPushDirty = true;
-        if (['request', 'run', 'attempt', 'start_grant', 'stop_epoch'].includes(key.kind)) executionPrompt = true;
+        if (['request', 'run', 'attempt', 'start_grant', 'stop_epoch'].includes(key.kind)) {
+          executionPrompt = true;
+          if (key.kind !== 'request') updateRunsChanged = true;
+        }
         if (['conversation', 'dialogue', 'refusal', 'config'].includes(key.kind) || key.kind === 'person' && key.id === 'coordinator') coordinatorDirty = true;
         if (!coordinatorDirty && ['run', 'activity', 'request'].includes(key.kind)) {
           coordinatorDirty = readControl(db => {
@@ -525,10 +534,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
         }
       }
     }
+    if (updateRunsChanged) updates?.runsChanged();
     lastDemand = range.through;
   });
   startupCleanup.push(() => watcher.close(), () => releaseExecutionDemand());
   function readPersonalSettings() {
+    const previousAwayAfter = settingsReadable ? latestSettings['push.awayAfter'] : null;
     try {
       latestSettings = personSettings.values();
       settingsReadable = true;
@@ -538,6 +549,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!pushSettingsError) console.error('Task Push settings could not be read', error);
       pushSettingsError = true;
     }
+    const awayAfter = settingsReadable ? latestSettings['push.awayAfter'] : null;
+    if (awayAfter !== previousAwayAfter) updates?.changed();
   }
   let observingPush: Promise<void> | undefined;
   const pushPending = new Map<string, number>();
@@ -664,7 +677,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   function publishPresence(current: PresenceStatus) {
     if (current.state !== publishedPresence.state || current.until !== publishedPresence.until) republish();
   }
-  context.presenceChanged = () => publishPresence(presence.status(latestSettings));
+  context.presenceChanged = () => {
+    publishPresence(presence.status(latestSettings));
+    updates?.changed();
+  };
   let hostNotice: HostNotice | null = null;
   let automationEngine: BundleEngine | undefined;
   /**
@@ -760,7 +776,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         !automationProgramCommands.some(id => id === command?.id))
       throw new Problem(PROBLEM_CODE.forbidden, 'This operation is outside the automation program grant');
     const isMigrationOpen = c.req.method === 'POST' && url.pathname === '/api/migration/open';
-    const isRuntimeControl = url.pathname === '/api/runtime/quiesce';
+    const isRuntimeControl = url.pathname === '/api/runtime/quiesce' || url.pathname === '/api/runtime/reserve-update';
     const isReadOnlyMethod = ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
     if (migrationVerifying && !isReadOnlyMethod && !isRuntimeControl && !isMigrationOpen) {
       throw new Problem(PROBLEM_CODE.conflict, 'Workspace is in migration verification mode; writes are disabled until opened', undefined,
@@ -787,7 +803,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       }
       assertRestoredMutation(root, sentRestoreId, operationId, operationRecorded);
     }
-    if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
+    if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/reserve-update','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
       throw new Problem(PROBLEM_CODE.unavailable,'Release maintenance is incomplete',undefined,{reason:{kind:'release_maintenance_incomplete'}});
     // A command's caller is resolved before it runs: a refused claim reads and writes nothing, and a coordinator Run's
     // session is imported before its write begins (resolveCaller). The screen's routes ask when they need.
@@ -945,16 +961,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } finally { control.close(); }
   };
   const automationIngress = new AutomationIngress();
-  function requireOperationId(value: string | undefined) {
-    if (!value || value.length > 256 || /[\r\n]/.test(value))
-      throw new Problem(PROBLEM_CODE.unavailable, 'Reload the client before checking or sending this operation: X-Alpacawork-Op-Id is required', undefined,
-        { reason: { kind: 'reload_client_before_checking_or_sending_operation_x_alpacawork_op_id_required' } });
-    return value;
-  }
   function register<Values extends RawValueMap, Input>(route: HttpRegistration<Values, Input, Context, unknown>,
     spec?: ReturnType<typeof serverCommands.get>) {
     const implementation = spec?.implementation;
     const writes = spec?.kind === 'write', runs = spec?.kind === 'run', act = spec ? null : entryActFor(route.handler);
+    const lifecycleEntry = entryExecutionFor(route.handler) === 'lifecycle';
     if (act === undefined) throw new Error(`An HTTP entry that is no CLI command declares its act: ${route.method} /api${route.path}`);
     api.on(route.method, '/api' + route.path, async (c) => {
       const { claim, cwd } = scopeOf(c.req.raw);
@@ -1132,7 +1143,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           throw error;
         }
       };
-      if (runs || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
+      if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
       return writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute();
     });
   }
@@ -1147,6 +1158,21 @@ export async function startServer(root: string, port: number, options: ServerOpt
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     return c.json(await lifecycle.quiesce(), 200, jsonHeaders);
   });
+  api.post('/api/runtime/reserve-update', async c => {
+    authorizeRead(callerOf(c.req.raw), RUNTIME);
+    if (!updates || migrationVerifying || lifecycle.state !== 'accepting') return c.json({ kind: 'deferred' }, 200, jsonHeaders);
+    const raw = await body(c.req.raw, 1024);
+    const input = z.object({ opId: z.uuid() }).strict().safeParse(raw);
+    if (!input.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected an update operation ID');
+    const result = await orderedWrite(() => {
+      readPersonalSettings();
+      const store = runStore();
+      return updates!.reserve(input.data.opId, () => ({ ...inspectExecution(store), sequence: updateRunSequence(store.connection) }));
+    });
+    return c.json(result, 200, jsonHeaders);
+  });
+  context.checkForUpdates = async () => { await updates?.check(); };
+  context.reconcileUpdates = () => updates?.reconcile();
   api.get('/api/runtime/preflight', c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     return c.json(inspectExecution(runStore()), 200, jsonHeaders);
@@ -1169,7 +1195,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     let configReadable = !(await readServerSettings(root)).error;
     try { readVoiceSettings(root); } catch { configReadable = false; }
     const execution = inspectExecution(runStore());
-    return c.json({ state: lifecycle.state, configReadable, generation, migrationVerify: migrationVerifying,
+    return c.json({ state: lifecycle.state, configReadable, generation, webBuild: web.build, migrationVerify: migrationVerifying,
       newRunLaunches: !migrationVerifying && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting' ? 'enabled' : 'paused',
       ...execution, pending: execution.contractUsers.length }, configReadable ? 200 : 503, jsonHeaders);
   });
@@ -1333,7 +1359,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
   server.headersTimeout = 5000;
   let timer: ReturnType<typeof setInterval> | undefined;
   let closing: Promise<void> | undefined;
-  let stopUpdates:(()=>Promise<void>)|undefined;
   let stopTelemetry:(()=>Promise<void>)|undefined;
   // The address everyone uses: its thread answers reads and passes everything else to `server`, on a port of its own.
   let readThread: ReadThread | undefined;
@@ -1360,7 +1385,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (writableServicesStarted) return;
     writableServicesStarted = true;
     runStartupRecovery();
-    stopUpdates = monitorUpdates(root, error => console.error('Update discovery needs attention', error));
+    updates = monitorUpdates(root, {
+      accepting: () => lifecycle.state === 'accepting',
+      awayIn: () => presence.updateAwayIn(settingsReadable ? latestSettings : null),
+      ordered: orderedWrite,
+      report: error => console.error('Update needs attention', error),
+    });
     stopTelemetry = monitorTelemetry(telemetry);
     context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
       prepareHttp: options.prepareAutomationHttp,
@@ -1400,7 +1430,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await stopAnalysisTally?.();
       analysis.close();
       await firstRunSkills.close();
-      await stopUpdates?.();
+      await updates?.close();
       clearInterval(timer);
       automationEngine?.close();
       await context.bundleReviews?.close();

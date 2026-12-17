@@ -9,7 +9,7 @@ import { ChangeLog, ControlStore, keepControlChanges } from '@alpacawork/db';
 import { INITIAL_RESTORE_ID, RECOVERY_PROTOCOL } from '@alpacawork/contract/recovery';
 import { prepareBlob } from '@alpacawork/backend/test-dist/control/deliverable-blobs.js';
 import { cliRun } from './helpers/http-cli.ts';
-import { readDeliverableChecks } from '@alpacawork/backend/test-dist/control/deliverable-checks-read.js';
+import { readCheckItemHistory, readDeliverableChecks } from '@alpacawork/backend/test-dist/control/deliverable-checks-read.js';
 import { listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { checklistVersionResults, type ChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
@@ -120,9 +120,10 @@ test('deliverable reads use the checklist fold marks per item and version, and e
   writeChecklist(flow.root, reviewer.id, { kind: 'ok', input: { item: 'C1', version: 1, generation: 1, note: 'Fits',
     saw: [`D${id}@2`] } }, actor, caller, randomUUID());
 
-  const results = readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
-    [v.version, v.kind, v.final, v.inEffect]);
-  assert.deepEqual(results, [[1, 'ng', true, false], [2, 'ok', true, true]]);
+  assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
+    [v.version, v.kind, v.final, v.inEffect]), [[2, 'ok', true, true]]);
+  assert.deepEqual(readDeliverableChecks(store, human, id, true).items[0]?.verdicts.map(v =>
+    [v.version, v.kind, v.final, v.inEffect]), [[1, 'ng', true, false], [2, 'ok', true, true]]);
   assert.deepEqual(listDeliverables(store, human, producer, { active: true }).find(item => item.id === id)?.verdict_summary,
     { ok: 1, ng: 0 });
   assert.deepEqual(readDeliverable(store, human, id, 1).verdicts.map(v => [v.role, v.final, v.inEffect]),
@@ -130,20 +131,53 @@ test('deliverable reads use the checklist fold marks per item and version, and e
   assert.deepEqual(readDeliverable(store, human, id, 2).verdicts.map(v => [v.role, v.final, v.inEffect]),
     [['subject', true, true]]);
   const history = listDeliverableVersions(store, human, id);
-  assert.deepEqual(history.map(row => [row.number, row.verdicts.map(v => [v.role, v.final, v.inEffect])]), [
-    [2, [['subject', true, true]]],
-    [1, [['subject', true, false]]],
+  assert.deepEqual(history.map(row => [row.number, row.verdict_counts]), [
+    [2, { ok: 1, ng: 0 }],
+    [1, { ok: 0, ng: 1 }],
   ]);
 
   // Version 2 becomes NG later, then the same version 2 is corrected to OK.
   writeChecklist(flow.root, reviewer.id, { kind: 'ng', input: { item: 'C1', version: 1, generation: 1,
     note: 'Still broken', saw: [`D${id}@2`] } }, actor, caller, randomUUID());
-  assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
+  assert.deepEqual(readDeliverableChecks(store, human, id, true).items[0]?.verdicts.map(v =>
     [v.version, v.kind, v.final, v.inEffect]), [[1, 'ng', true, false], [2, 'ok', false, false], [2, 'ng', true, true]]);
   writeChecklist(flow.root, reviewer.id, { kind: 'ok', input: { item: 'C1', version: 1, generation: 2, note: 'Corrected',
     saw: [`D${id}@2`] } }, actor, caller, randomUUID());
-  assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
+  assert.deepEqual(readDeliverableChecks(store, human, id, true).items[0]?.verdicts.map(v =>
     [v.version, v.kind, v.final, v.inEffect]), [[1, 'ng', true, false], [2, 'ok', false, false], [2, 'ng', false, false], [2, 'ok', true, true]]);
+  assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
+    [v.version, v.kind, v.final, v.inEffect]), [[2, 'ok', true, true]]);
+});
+
+test('an opened check lists only the results the checklist counted, so its latest is the item state', async t => {
+  const flow = await taskFlow(t);
+  const reviewer = await flow.work(await flow.task('Review twice at once'));
+  const store = new ControlStore(flow.root);
+  t.after(() => store.close());
+  const { actor, caller } = ownerOf(reviewer);
+  const { id } = (await writeDeliverable(store, human, randomUUID(), { kind: 'add', target: { task: reviewer.id, name: 'Guide' },
+    parts: [{ kind: 'url', role: 'whole', label: 'page', ref: 'https://example.test/a' }] })).body;
+  await writeDeliverable(store, human, randomUUID(), { kind: 'add', target: { id }, basedOn: 1, change: 'Reworded',
+    parts: [{ kind: 'url', role: 'whole', label: 'page', ref: 'https://example.test/b' }] });
+  const send = (kind: 'ok' | 'ng', generation: number, note: string, saw: number) => writeChecklist(flow.root, reviewer.id,
+    { kind, input: { item: 'C1', version: 1, generation, note, saw: [`D${id}@${saw}`] } }, actor, caller, randomUUID());
+  writeChecklist(flow.root, reviewer.id, { kind: 'add', input: { new: true, text: 'Guide works', pass: 'Runs', how: 'self' } },
+    actor, caller, randomUUID());
+  send('ng', 0, 'First reviewer: broken', 1);
+  // A second reviewer that started on the same round answers after the NG: kept in the record, not counted.
+  const late = send('ok', 0, 'Second reviewer: fine', 2);
+  assert.equal(late.item.status, 'ng');
+  assert.deepEqual(listDeliverableVersions(store, human, id, { only: 'verdict' }).map(v => v.number), [1]);
+  const history = readCheckItemHistory(store, human, reviewer.id, 'C1');
+  assert.deepEqual(history.verdicts.map(v => [v.kind, v.note]), [['ng', 'First reviewer: broken']]);
+  const ng = history.verdicts[0]!.seq;
+  assert.deepEqual(history.now, { status: 'ng', verdict: ng });
+  // A reopened item has no standing result, so the opened check must not present the old NG as its state; opened at
+  // an earlier point (a past turn's row), it shows the item as it stood then, before any result included.
+  writeChecklist(flow.root, reviewer.id, { kind: 'reopen', input: { item: 'C1' } }, actor, caller, randomUUID());
+  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1').now, { status: 'unchecked', verdict: null });
+  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1', ng).asOf, { status: 'ng', verdict: ng });
+  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1', ng - 1).asOf, { status: 'unchecked', verdict: null });
 });
 
 test('checklist updates touch every subject deliverable of another task, and an unversioned OK clears the active NG', async t => {
@@ -180,7 +214,8 @@ test('checklist updates touch every subject deliverable of another task, and an 
   assert.ok(passed.warnings?.length);
   assert.ok(keysSinceStart().some(key => key.kind === 'deliverable' && key.id === String(id)));
   assert.ok(journal.log.latest > before);
-  assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v => [v.kind, v.final, v.inEffect]),
+  assert.deepEqual(readDeliverableChecks(store, human, id).items, []);
+  assert.deepEqual(readDeliverableChecks(store, human, id, true).items[0]?.verdicts.map(v => [v.kind, v.final, v.inEffect]),
     [['ng', true, false]]);
   assert.deepEqual(listDeliverables(store, human, producer, { active: true }).find(item => item.id === id)?.verdict_summary,
     { ok: 0, ng: 0 });

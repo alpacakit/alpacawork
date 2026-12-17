@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
-import { automationSignalResultSchema } from '@alpacawork/contract/automation';
+import { automationInputResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
+import {
+  JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, automationEventSchema, automationOperations, automationPreviewOperationSchema, automationProgramEventInput, automationProgramInputs, jsonInput, jsonRecord, jsonValue,
+} from '@alpacawork/contract/automation-program';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, AlpacaworkError, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
 import { automationResponseShapes, automationShapes }
@@ -74,7 +77,7 @@ const summary = {
 } as const;
 
 const signal = {
-  automation: { id: 'A1', project }, receipt: { id: randomUUID(), at, status: 'accepted', reasonKind: null }, duplicate: false,
+  automation: { id: 'A1', project }, receipt: { id: randomUUID(), at, runNumber: 1, status: 'accepted', reasonKind: null }, duplicate: false,
 } as const;
 
 const sdkRun = {
@@ -219,6 +222,7 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('list', body => { body.automations[0].disabledReason = {}; });
   rejected('get', body => { body.automation.nextAt = 5; });
   rejected('signal', body => { body.duplicate = null; });
+  rejected('signal', body => { body.receipt.reasonKind = 'daily_limit'; });
   rejected('runList', body => { body.nextCursor = 5; });
   rejected('runGet', body => { body.event = {}; });
   rejected('runStop', body => { body.run.state = null; });
@@ -232,6 +236,76 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('taskGet', body => { body.task.values = []; });
   rejected('taskList', body => { body.nextCursor = 123; });
   rejected('runGetById', body => { body.run.replyStatus = 'unknown'; });
+  rejected('runGetById', body => { body.run.replyStatus = 'missing'; });
+});
+
+test('contract JSON values bound user values but not wrappers and records', () => {
+  const nested = (depth: number) => {
+    let value: unknown = 1;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const atLimit = nested(JSON_VALUE_DEPTH);
+  const overLimit = nested(JSON_VALUE_DEPTH + 1);
+  const veryDeep = nested(5000);
+  assert.equal(jsonValue.safeParse(atLimit).success, true);
+  assert.equal(jsonValue.safeParse(overLimit).success, false);
+  assert.equal(jsonValue.safeParse(veryDeep).success, false);
+  assert.equal(JSON_INPUT_DEPTH, JSON_VALUE_DEPTH * 2);
+  assert.equal(jsonInput.safeParse(nested(JSON_INPUT_DEPTH)).success, true);
+  assert.equal(jsonInput.safeParse(nested(JSON_INPUT_DEPTH + 1)).success, false);
+  assert.equal(jsonRecord.safeParse(veryDeep).success, true);
+  const cycle: Record<string, unknown> = {};
+  cycle.self = cycle;
+  assert.equal(jsonValue.safeParse(cycle).success, false);
+  assert.equal(jsonRecord.safeParse(cycle).success, false);
+  const symbolKey = { [Symbol('key')]: 1 };
+  const symbolArray = Object.assign([1], { [Symbol('key')]: 1 });
+  const extraArray = Object.assign([1], { extra: 1 });
+  for (const schema of [jsonValue, jsonRecord]) {
+    assert.equal(schema.safeParse(symbolKey).success, false);
+    assert.equal(schema.safeParse(symbolArray).success, false);
+    assert.equal(schema.safeParse(extraArray).success, false);
+  }
+  const taskRequest = automationOperations['tasks.request'].input;
+  const comparativeRequest = automationOperations['tasks.createAndRequest'].input;
+  const coordinatorRun = automationOperations['coordinator.run'].input;
+  const sendDestination = automationOperations['destinations.send'].input;
+  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: atLimit }).success, true);
+  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: overLimit }).success, false);
+  assert.equal(comparativeRequest.safeParse({ title: 'Task', instruction: 'Run', data: atLimit }).success, true);
+  assert.equal(comparativeRequest.safeParse({ title: 'Task', instruction: 'Run', data: overLimit }).success, false);
+  assert.equal(coordinatorRun.safeParse({ prompt: 'Plan', data: atLimit }).success, true);
+  assert.equal(coordinatorRun.safeParse({ prompt: 'Plan', data: overLimit }).success, false);
+  assert.equal(sendDestination.safeParse({ to: 'alerts', body: atLimit }).success, true);
+  assert.equal(sendDestination.safeParse({ to: 'alerts', body: overLimit }).success, false);
+  const operate = automationProgramInputs.operate;
+  assert.equal(operate.safeParse({
+    operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: atLimit },
+  }).success, true);
+  assert.equal(operate.safeParse({
+    operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: overLimit },
+  }).success, true);
+  assert.equal(operate.safeParse({
+    operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: veryDeep },
+  }).success, false);
+  const operation = {
+    name: 'coordinator.run', target: null, input: { prompt: 'Plan', data: overLimit }, replaced: false,
+    result: { nested: overLimit }, code: null, usage: null, outcome: 'done',
+  };
+  assert.equal(automationPreviewOperationSchema.safeParse(operation).success, true);
+  assert.equal(automationInputResultSchema.safeParse({ automation: null, run: null, data: overLimit }).success, true);
+  const signalEvent = (data: unknown) => {
+    const at = '2026-12-17T00:00:00.000Z';
+    return {
+      kind: 'signal', ref: 'synthetic-1', at, manual: true, count: 1, firstAt: at, lastAt: at,
+      items: [{ at, by: { kind: 'human' }, key: null, data }],
+    };
+  };
+  assert.equal(automationProgramEventInput.safeParse({ syntheticEvent: signalEvent(atLimit) }).success, true);
+  assert.equal(automationProgramEventInput.safeParse({ syntheticEvent: signalEvent(overLimit) }).success, false);
+  assert.equal(automationProgramEventInput.safeParse({ syntheticEvent: signalEvent(veryDeep) }).success, false);
+  assert.equal(automationEventSchema.safeParse(signalEvent(overLimit)).success, true);
 });
 
 test('the direct requests parse against the registered contract routes', async () => {
@@ -319,6 +393,17 @@ test('the direct requests parse against the registered contract routes', async (
   for (const request of calls.filter(request => request.method === 'POST' && !['sig-op-1', 'create-op', 'car-op', 'ans-op'].includes(request.headers.get('x-alpacawork-op-id') ?? ''))) {
     writeHeaders(request);
   }
+});
+
+test('optional input fields with undefined are omitted from requests', async () => {
+  const { fetch, requests } = fakeFetch(() => Response.json(responses.runList));
+  const client = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch });
+  const cursor: string | undefined = undefined;
+  const projectId: string | undefined = undefined;
+  await client.automations.runs.list({ projectId, cursor });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.url.search, '');
+  checkRequest(requests[0]!, 'runList', {});
 });
 
 test('sendHook sends exactly the shared hook request and maps its answers', async () => {

@@ -25,8 +25,8 @@ test('a saved pending record lists only this host target when the package lists 
     environment: { managedNodeVersion: process.version, target, edition: 'production' as const }, expectedActive: null, changes: 'unknown' as const,
   };
   const operation: UpdateOperation = { opId: randomUUID(), workspace: releases, candidate, reviewDigest: 'b'.repeat(64),
-    skills: { root: join(releases, 'skills'), place: ['alpacawork'] }, phase: 'fetching', controller: null, failure: null };
-  const state: UpdateRecord = { version: 3, offer: null, operation, lastResult: null };
+    skills: { root: join(releases, 'skills'), place: ['alpacawork'] }, origin: 'manual', stagedAt: null, requiresNoRuns: false, phase: 'fetching', controller: null, failure: null };
+  const state: UpdateRecord = { version: 4, offer: null, operation, lastResult: null, suppressedFailure: null, unreachableSince: null, lastCompletion: null };
   const unlock = holdReleases(releases);
   try { saveUpdateRecord(releases, state); } finally { unlock(); }
 

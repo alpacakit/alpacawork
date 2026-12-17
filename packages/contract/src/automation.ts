@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 import { taskIdSchema } from './fields.js';
+import { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonRecord, type JsonValue } from './json-value.js';
+export { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH };
 
 export { automationIdSchema };
 export const automationProjectSchema = taskIdSchema.regex(/^P/, 'Use a project ID');
@@ -19,8 +21,7 @@ export const signalSenderSchema = z.discriminatedUnion('kind', [
   }),
 ]).describe('Who sent a signal delivery.');
 export type SignalSender = z.infer<typeof signalSenderSchema>;
-type SignalJson = z.infer<ReturnType<typeof z.json>>;
-export type AutomationSignalData = Record<string, SignalJson>;
+export type AutomationSignalData = Record<string, JsonValue>;
 
 export const automationHookResultSchema = z.strictObject({ url: z.url() });
 export const automationBadgeTargetSchema = automationIdSchema;
@@ -38,21 +39,37 @@ const automationReference = z.strictObject({
   id: automationIdSchema.describe('Automation ID (for example, A1).'),
   project: automationProjectSchema.nullable().describe('Project ID that owns the automation, or null for a project-less automation.'),
 }).describe('Automation that received the signal.');
+const automationReceiptBase = {
+  id: z.uuid().describe('Receipt ID for this signal delivery.'),
+  at: date.describe('ISO 8601 UTC timestamp when the signal was received.'),
+  runNumber: z.number().int().positive().describe('Run number the receipt belongs to (the same number for a duplicate send). Same-day, same-reason skipped runs may be folded into an earlier run; automations.runs.get and automations.runs.wait resolve a folded number to the folded-into run, whose run.number can differ from this number.'),
+};
 export const automationSignalResultSchema = z.strictObject({
   automation: automationReference,
-  receipt: z.strictObject({
-    id: z.uuid().describe('Receipt ID for this signal delivery.'),
-    at: date.describe('ISO 8601 UTC timestamp when the signal was received.'),
-    status: z.enum(['accepted', 'coalesced', 'skipped']).describe('Whether the signal was accepted, coalesced into a pending batch, or skipped.'),
-    reasonKind: z.string().min(1).nullable().describe('Machine-readable reason code when the signal was skipped, or null otherwise.'),
-  }).describe('Receipt describing the signal delivery.'),
+  receipt: z.discriminatedUnion('status', [
+    z.strictObject({
+      ...automationReceiptBase,
+      status: z.literal('accepted').describe('The signal was accepted and a new run was queued.'),
+      reasonKind: z.null().describe('Always null when the signal was accepted.'),
+    }),
+    z.strictObject({
+      ...automationReceiptBase,
+      status: z.literal('coalesced').describe('The signal was added to a pending batch run.'),
+      reasonKind: z.null().describe('Always null when the signal was coalesced.'),
+    }),
+    z.strictObject({
+      ...automationReceiptBase,
+      status: z.literal('skipped').describe('The signal was skipped and recorded in a skipped run.'),
+      reasonKind: z.string().min(1).describe('Non-empty machine-readable reason code when the signal was skipped.'),
+    }),
+  ]).describe('Receipt describing the signal delivery.'),
   duplicate: z.boolean().describe('True when the same key and data were already received while their receipt record remains; false for a newly recorded signal.'),
 }).describe('Result returned by automations.signal and the automation signal hook.');
 export const automationInputInput = z.strictObject({ task: taskIdSchema, request: z.uuid().optional() });
 export const automationInputResultSchema = z.strictObject({
   automation: automationIdSchema.nullable(),
   run: revision.nullable(),
-  data: z.json(),
+  data: jsonRecord,
 });
 export type AutomationSignalResult = z.infer<typeof automationSignalResultSchema>;
 export const automationListInput = z.strictObject({ under: automationProjectSchema.optional(), cursor: z.string().max(256).optional() });

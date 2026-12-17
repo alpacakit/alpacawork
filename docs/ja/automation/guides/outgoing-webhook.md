@@ -27,7 +27,7 @@ URL と認証ヘッダーは保存後に画面には表示されません。画�
 printf 'whsec_%s\n' "$(openssl rand -base64 32)"
 ```
 
-自分の端末から `destination set` で登録します（認証ヘッダーが不要な場合は `--header` を、署名鍵が不要な場合は `--signing-key` を省きます）。
+自分の端末から `destination set` で登録します（認証ヘッダーが不要な場合は `--header` を、署名鍵が不要な場合は `--signing-key` を省きます）。URL や認証ヘッダーをコマンド引数へ直接書かずに渡したい場合は、代替オプション `--url-file`・`--header-file` を使えます。
 
 ```sh
 export RECEIVER_URL=https://receiver.example.com/hook
@@ -39,6 +39,23 @@ alpacawork automation destination set --under P1 --name notify \
   --signing-key "$WEBHOOK_SECRET"
 ```
 
+ファイルや標準入力から渡す例です。
+
+```sh
+printf '%s' "Authorization: Bearer ..." | \
+  alpacawork automation destination set --under P1 --name notify \
+    --url-file /abs/path/to/receiver-url.txt \
+    --header-file - \
+    --signing-key "$WEBHOOK_SECRET"
+```
+
+| オプション | 役割と指定条件 |
+| --- | --- |
+| `--url-file <path>` | `--url` の代わりに UTF-8 の通常ファイル（絶対パス）または `-`（標準入力）から URL を読む。`--url` とは併用不可 |
+| `--header-file <path>` | `--header` の代わりに UTF-8 の通常ファイル（絶対パス）または `-`（標準入力）から認証ヘッダーを読む。`--header` とは併用不可 |
+
+- 標準入力（`-`）は 1 回のコマンドで 1 項目にだけ使えます（`--url-file -` と `--header-file -` の併用は不可）。
+
 成功すると `{"destinations":[{"name":"notify","host":"receiver.example.com","ready":true,"usedBy":[]}]}` の形式で返ります（URL 全体・認証ヘッダー・署名鍵は応答に含まれません）。
 
 - `--signing-key` は、`whsec_` に続けて Base64 で表した 24〜64 バイトの共有鍵を受け付けます。
@@ -48,7 +65,7 @@ alpacawork automation destination set --under P1 --name notify \
 
 ### 登録時の接続確認で失敗するとき
 
-登録時にサーバーから送信先への HTTPS 接続確認が行われます。URL の形式検証や接続確認で失敗すると、`error.code` は `invalid_input` になり、具体的な原因が `error.reason.kind` に入ります。
+登録時にサーバーから送信先への接続確認が行われます。確認するのは名前解決・TCP 接続・TLS 証明書の検証のみで、指定パスへの HTTP リクエストは送りません。URL の形式検証や接続確認で失敗すると、`error.code` は `invalid_input` になり、具体的な原因が `error.reason.kind` に入ります。
 
 | `error.reason.kind` | 主な原因と確認点 |
 | --- | --- |
@@ -89,10 +106,10 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ## 配信仕様と再送
 
-- `destinations.send` では、`body` を指定すると `JSON.stringify` した UTF-8 本文として送信され、`Content-Type: application/json`・`Content-Length`・登録済みの認証ヘッダーが付きます（`body` を省略すると空の本文で送信します）。
+- `destinations.send` では、`body` を指定すると `JSON.stringify` した UTF-8 本文として送信され、`Content-Type: application/json`・`Content-Length`・登録済みの認証ヘッダーが付きます。`body` を省略した場合は空の本文で送信され、この場合も `Content-Type: application/json` と `Content-Length: 0` が付きます。
 - 1 回の HTTP 送受信の制限時間は 10 秒です。
 - `destinations.send` と `destinations.get` のどちらも、`429`・`500` 以上の応答、名前解決失敗・接続拒否などの再送可能な失敗では、初回を含め最大 3 回、全体で 60 秒まで試行します。再送間隔は通常 1 回目 250 ミリ秒、2 回目 500 ミリ秒で、有効な `Retry-After` があればその値に従います。
-- `destinations.send` で届いたか確認できず `unknown_result`（[操作のエラー](../reference/context.md#操作のエラーalpacaworkerror)）になった場合、alpacawork は自動再送しません。受信側で処理後に `5xx` が返るなどして同じ配信が再送されることもあるため、署名付き配信では `webhook-id` で重複を判定します。
+- `destinations.send` で届いたか確認できず `unknown_result`（[操作のエラー](../reference/context.md#操作のエラーalpacaworkerror)）になった場合、alpacawork は自動再送しません。受信側で処理後に `5xx` が返るなどして同じ配信が再送されることもあるため、署名付き配信では再送時も同じ `webhook-id` を維持し（`webhook-timestamp` と `webhook-signature` は各試行ごとに計算し直します）、受信側では `webhook-id` で重複を判定します。
 
 ## 受信側での署名検証
 

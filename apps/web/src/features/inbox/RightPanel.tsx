@@ -27,7 +27,7 @@ import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
-import { EMPTY_CHECKLIST, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { EMPTY_CHECKLIST, tries, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
@@ -35,7 +35,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
-import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
+import { CHECK_MARK, CHECK_TONE, CHECK_RANK, CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { ColumnEdge, type RightPlacement } from "./column-width";
@@ -911,6 +911,7 @@ export const Widgets = memo(function Widgets({
             <ChecklistWidgetCard
               key={card.key}
               taskId={task.id}
+              projectId={task.projectId}
               card={card}
               label={label}
               checklist={checklist}
@@ -1023,6 +1024,7 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
 
 function ChecklistWidgetCard({
   taskId,
+  projectId,
   card,
   label,
   checklist,
@@ -1035,6 +1037,7 @@ function ChecklistWidgetCard({
   phone,
 }: {
   taskId: string;
+  projectId: string;
   card: Widget;
   label: string;
   checklist: TaskChecklistView | undefined;
@@ -1123,7 +1126,8 @@ function ChecklistWidgetCard({
     </>
   );
   return (
-    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
+    <WidgetSection card={card} label={label} count={card.count} folds={phone}
+      action={<CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-full" />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
       {checklist && turns.length > 0 ? (
         <TurnCheckIndexList
@@ -1134,7 +1138,7 @@ function ChecklistWidgetCard({
           hasOlderTurns={hasOlderTurns}
           onLoadOlder={loadOlderTurns}
           loadingOlder={loadingOlderTurns}
-          onSelectItem={(itemId) => openInboxCheck(taskId, itemId)}
+          onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
           onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey)}
           focusedTurn={turnMode === "index" ? focusedTurn : null}
         />
@@ -1461,19 +1465,26 @@ function ScanFileRow({
  * A card's frame: its heading over what it lists. Where cards fold (the phone's details), a card with a gist stands
  * folded to it: pressed anywhere it unfolds in place to what it lists, and its heading folds it back.
  */
-function WidgetSection({ card, label, count, folds, children }: {
+function WidgetSection({ card, label, count, folds, action, children }: {
   card: Widget;
   label: string;
   count?: ReactNode;
   folds?: boolean;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const gist = folds ? card.gist : undefined;
+  const actionRow = action && (
+    <div data-widget-caption-action className="pointer-events-none relative z-2 flex justify-end py-1 narrow:py-1.5 [&>button]:pointer-events-auto">
+      {action}
+    </div>
+  );
   if (!gist) {
     return (
       <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
         <Caption icon={card.icon} label={label} count={count} />
+        {actionRow}
         {children}
       </section>
     );
@@ -1487,6 +1498,7 @@ function WidgetSection({ card, label, count, folds, children }: {
         figure={<GistFigure gist={gist} hidden={open} />}
         fold={{ open, toggle: () => setOpen((prev) => !prev) }}
       />
+      {actionRow}
       <DisclosureBody open={!open}>
         <GistBody gist={gist} />
       </DisclosureBody>
@@ -1775,20 +1787,21 @@ function CheckRow({
   onOpen: () => void;
 }) {
   const { t } = useTranslation("reader");
-  const verdicts = item.events.filter((e) => e.kind === "ok" || e.kind === "ng");
-  const latest = verdicts.at(-1);
+  const results = tries(item);
+  const latest = results.at(-1)?.event;
   const subjectRef = latest ? verdictVersions?.[String(latest.seq)]?.find((ref) => ref.role === "subject") : undefined;
   const subjectName = subjectRef ? (subjectRef.name ?? deliverableNames.get(subjectRef.deliverable) ?? null) : null;
   const subjectVersion = subjectRef?.number ?? null;
-  const ngCount = verdicts.filter((v) => v.kind === "ng").length;
+  const ngCount = results.filter(({ event }) => event.kind === "ng").length;
+  // As every list of checks: an item still to check or set aside is not repainted by a past result.
   const trail =
-    verdicts.length > 1
+    results.length > 1 && (item.status === "ok" || item.status === "ng")
       ? ngCount > 0 && item.status === "ok"
         ? ngCount > 1
           ? `NG ×${ngCount} → OK`
           : "NG → OK"
         : t("turns.checklist.timeline.nthResult", {
-            n: verdicts.length,
+            n: results.length,
             what: t(item.status === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
           })
       : null;

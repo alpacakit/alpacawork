@@ -89,6 +89,10 @@
       "types": "./dist/connection.d.ts",
       "default": "./dist/connection.js"
     },
+    "./desktop-workspace": {
+      "types": "./dist/desktop-workspace.d.ts",
+      "default": "./dist/desktop-workspace.js"
+    },
     "./default-server": {
       "types": "./dist/default-server.d.ts",
       "default": "./dist/default-server.js"

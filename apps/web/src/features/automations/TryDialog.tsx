@@ -55,8 +55,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const missing = latest.missingDestinations?.length || facts.outside.some(destination => !destination.ready);
   const directEffects = read.data?.trial.directEffects ?? candidates.data?.trial.directEffects;
   const blocked = missing || declined || failed || directEffects;
-  const asks = facts.ai.find(row => row.use === "ask");
-  const cost = asks?.costHint?.perCallUsd;
+  const agentRow = facts.ai.find(row => row.use === "agent");
+  const cost = agentRow?.costHint?.perCallUsd;
   const intents = shown?.intents ?? [];
   const succeeded = intents.filter(operation => !operation.failed);
   const destinations = [...new Set(succeeded.filter(operation => operation.name === "destinations.send").flatMap(operation => operation.target ? [operation.target] : []))];
@@ -105,7 +105,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             aria-invalid={checked?.value === null} onChange={change => setWritten(change.target.value)} rows={6}
             className="w-full rounded-md border border-line bg-bg p-2 font-mono text-xs" />}
         </>}
-        {asks && !directEffects && <p className="m-0 mt-1 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
+        {agentRow && !directEffects && <p className="m-0 mt-1 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
         {checked?.value === null && <p data-automation-try-input-error role="status" className="m-0 mt-1 text-sm text-error">{t("try.badData")}</p>}
         {(read.error || expired && !waiting) && <p role="status" className="m-0 mt-1 text-sm text-error">
           {t(expired ? "try.startFailed" : written !== null ? "try.badEvent" : "try.previewFailed")}{" "}

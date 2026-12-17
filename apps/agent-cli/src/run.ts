@@ -19,7 +19,8 @@ export type Runtime = {
   close(): void | Promise<void>;
 };
 export type RuntimeIO = {
-  emit(event: BridgeEvent): void;
+  /** Events given together go out in one write, so the backend reads them in the same poll unless its read limit falls inside it. */
+  emit(...events: BridgeEvent[]): void;
   started(id: string): void;
   idle(): void;
   fatal(error: Error): void;
@@ -34,7 +35,8 @@ export function run(create: (io: RuntimeIO) => Runtime, stopping?: AbortSignal):
   // Keep identity and receipt evidence after uncertainty: a delayed started still settles the same ID.
   const pending = new Map<string, Pending>();
   // Every line a bridge writes goes here, kept under the outcome reader's line limit whatever it holds.
-  const emit = (event: BridgeEvent) => process.stdout.write(`${JSON.stringify(boundBridgeEvent(event))}\n`);
+  const emit = (...events: BridgeEvent[]) =>
+    process.stdout.write(events.map(event => `${JSON.stringify(boundBridgeEvent(event))}\n`).join(''));
   const outcome = (id: string, message: string): void => {
     const input = pending.get(id)!;
     if (input.outcome === 'taken' || input.outcome === 'not_sent') return;

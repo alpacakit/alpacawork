@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { guardDialogLeave, type SettingsTab } from "@/state/dialog-store";
+import { desktopShell } from "@/lib/desktop-shell";
+import { useHoldReload } from "@/features/update/reload-holds";
 
 type Draft = { dirty: boolean; busy: boolean; tabs?: readonly SettingsTab[]; discard: () => void };
 type ReadDraft = () => Draft;
@@ -19,14 +21,16 @@ export function useSettingsDraft(draft: Draft) {
   const latest = useRef(draft);
   latest.current = draft;
   useLayoutEffect(() => register?.(() => latest.current), [register]);
+  const desktop = !!desktopShell();
+  useHoldReload(desktop && draft.dirty && !!register);
 
-  // A same-page Back uses the dialog. Only the browser can ask about leaving this document.
+  // The desktop reads the reload hold. In a browser, use the standard document-leave prompt.
   useLayoutEffect(() => {
-    if (!draft.dirty || !register) return;
+    if (desktop || !draft.dirty || !register) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [draft.dirty, register]);
+  }, [desktop, draft.dirty, register]);
 }
 
 /** A move is committed only when drafts are clean, or the person explicitly discards them. */

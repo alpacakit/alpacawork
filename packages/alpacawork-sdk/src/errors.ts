@@ -25,7 +25,7 @@ export class AlpacaworkError extends Error {
   override readonly name = 'AlpacaworkError';
   readonly code: AlpacaworkErrorCode;
   readonly operation: string;
-  /** The `X-Alpacawork-Op-Id` sent for a write operation, or null for reads and `sendHook`. */
+  /** The `X-Alpacawork-Op-Id` sent for a write operation, or null for reads, `sendHook`, and errors raised before the write was sent. */
   readonly opId: string | null;
   /** Structured server or transport reason detail, for example `{ reason: 'task_held' }` or `{ reason: 'no_ai' }`. */
   readonly detail: Json | null;

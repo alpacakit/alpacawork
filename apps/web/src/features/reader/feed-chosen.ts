@@ -7,7 +7,7 @@ import type { LiveDisclosure } from "./turns/LiveWork";
 
 /** The keys a turn's open work, detail rows, and live card disclosures are kept under among the rows' own. */
 const TURN_CHECKS = "turn-checks:";
-const WORK = "turn:", WORK_PART = "\n", WORK_ROW = "turn-row:", LIVE_PERSON = "live-person:", LIVE_MORE = "live-more:";
+const WORK = "turn:", WORK_PART = "\n", WORK_ROW = "turn-row:", LIVE_PERSON = "live-person:";
 const EMPTY_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const EMPTY_OPEN_PEOPLE: ReadonlySet<string> = new Set();
 const NOOP_SUBSCRIBE = () => () => {};
@@ -153,8 +153,6 @@ export class FeedChosenStore {
     return this.openPeopleCache.get(turnKey) ?? EMPTY_OPEN_PEOPLE;
   };
 
-  moreDone = (turnKey: string): boolean => this.map.get(`${LIVE_MORE}${turnKey}`) === true;
-
   private choose = (key: string, open: boolean) => {
     if (this.map.get(key) === open) return;
     this.commit(new Map(this.map).set(key, open));
@@ -227,35 +225,6 @@ export class FeedChosenStore {
 
   toggleLivePerson = (turnKey: string, person: string) => {
     const full = `${LIVE_PERSON}${turnKey}${WORK_PART}${person}`;
-    const workKey = `${WORK}${turnKey}${WORK_PART}${EVERYONE}`;
-    const next = new Map(this.map);
-    if (next.get(full)) {
-      next.delete(full);
-    } else {
-      next.set(full, true);
-      if (next.get(workKey) === false) next.delete(workKey);
-    }
-    this.commit(next);
-  };
-
-  toggleLiveReport = (turnKey: string, reportKey: string, person: string, currentlyOpen: boolean) => {
-    const full = `${WORK_ROW}${turnKey}${WORK_PART}${reportKey}`;
-    const personFull = `${LIVE_PERSON}${turnKey}${WORK_PART}${person}`;
-    const workKey = `${WORK}${turnKey}${WORK_PART}${EVERYONE}`;
-    const next = new Map(this.map);
-    if (currentlyOpen) {
-      next.set(full, false);
-      next.delete(personFull);
-    } else {
-      next.set(full, true);
-      next.set(personFull, true);
-      if (next.get(workKey) === false) next.delete(workKey);
-    }
-    this.commit(next);
-  };
-
-  toggleLiveMoreDone = (turnKey: string) => {
-    const full = `${LIVE_MORE}${turnKey}`;
     const next = new Map(this.map);
     if (next.get(full)) next.delete(full);
     else next.set(full, true);
@@ -290,19 +259,17 @@ export function useTurnWorkChosen(turnKey: string | null) {
   const subscribe = turnKey ? store.subscribe : NOOP_SUBSCRIBE;
   const workOpen = useSyncExternalStore(subscribe, () => (turnKey ? store.workOpen(turnKey) : undefined));
   const rowStates = useSyncExternalStore(subscribe, () => (turnKey ? store.rowStates(turnKey) : EMPTY_ROW_STATES));
-  const openPeople = useSyncExternalStore(subscribe, () => (turnKey ? store.openPeople(turnKey) : EMPTY_OPEN_PEOPLE));
   return {
     open: typeof workOpen === "string" ? workOpen : null,
     explicitClosed: workOpen === false,
     rowStates,
-    openPeople,
     openWork: store.openWork,
     setFlowRowOpen: store.setFlowRowOpen,
   };
 }
 
 /**
- * Subscribe a WorkingCard to only its own live turn's disclosures (open people, done report rows, and done overflow).
+ * Subscribe a WorkingCard to only its own live turn's active-agent disclosures.
  * Toggling an unrelated History row never invalidates this object.
  */
 export function useTurnLiveDisclosure(turnKey: string | null): LiveDisclosure {
@@ -310,12 +277,6 @@ export function useTurnLiveDisclosure(turnKey: string | null): LiveDisclosure {
   // LiveWork keys an unattached working card under "" before its turn exists.
   const key = turnKey ?? "";
   const people = useSyncExternalStore(store.subscribe, () => store.openPeople(key));
-  const rowStates = useSyncExternalStore(store.subscribe, () => store.rowStates(key));
-  const moreDone = useSyncExternalStore(store.subscribe, () => store.moreDone(key));
   const togglePerson = useCallback((person: string) => store.toggleLivePerson(key, person), [store, key]);
-  const toggleReport = useCallback((reportKey: string, person: string, currentlyOpen: boolean) => store.toggleLiveReport(key, reportKey, person, currentlyOpen), [store, key]);
-  const toggleMoreDone = useCallback(() => store.toggleLiveMoreDone(key), [store, key]);
-  return useMemo((): LiveDisclosure => ({
-    people, togglePerson, rowStates, toggleReport, moreDone, toggleMoreDone,
-  }), [people, togglePerson, rowStates, toggleReport, moreDone, toggleMoreDone]);
+  return useMemo((): LiveDisclosure => ({ people, togglePerson }), [people, togglePerson]);
 }

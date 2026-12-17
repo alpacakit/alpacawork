@@ -8,6 +8,8 @@ verifyDepsBeforeRun: false
 allowBuilds:
   '@swc/core': true
   esbuild: true
+  electron: true
+  electron-winstaller: false
   koffi: true
 patchedDependencies:
   embla-carousel@8.6.0: patches/embla-carousel@8.6.0.patch

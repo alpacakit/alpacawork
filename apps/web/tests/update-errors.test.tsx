@@ -10,13 +10,13 @@ beforeAll(async () => { await startI18n(); await activateLocale("ja"); });
 afterEach(() => { queryClient.clear(); useToasts.setState({ toasts: [] }); vi.restoreAllMocks(); });
 test("a refused update press says the one sentence for the person; the release's reason stays out of the notice", async () => {
   queryClient.clear(); useToasts.setState({ toasts: [] }); useUpdateLocal.setState({ sending: false, confirm: null });
-  seedPersonal({ root: "/fixture", values: { ...defaultSettings(), "update.confirm": false }, revision: "r1" });
+  seedPersonal({ root: "/fixture", values: { ...defaultSettings() }, revision: "r1" });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    if (String(url).includes("update/review")) return Response.json({ kind: "ready", candidateId: "c1", version: "0.10.0", reviewDigest: "a".repeat(64), skills: ["alpacawork"], resume: null });
+    if (String(url).includes("update/review")) return Response.json({ kind: "ready", candidateId: "c1", version: "0.10.0", reviewDigest: "a".repeat(64), skills: ["alpacawork"], automatic: true, confirmationRequired: false, resume: null });
     if (String(url).includes("update/confirm")) return Response.json({ error: { code: "conflict", message: "Update refused: stale", retry: "reread", detail: { reason: "stale" }, reason: { kind: "update_refused", reason: "stale" } } }, { status: 409 });
-    return Response.json({ kind: "none" });
+    return Response.json({ kind: "unmanaged" });
   });
-  await pressUpdate({ kind: "available", candidateId: "c1", version: "0.10.0", runs: 0, requiresNoRuns: false, changes: null, note: null });
+  await pressUpdate({ kind: "available", candidateId: "c1", version: "0.10.0", runs: 0, requiresNoRuns: false });
   const notices = useToasts.getState().toasts;
   expect(notices.length).toBeGreaterThan(0);
   expect(notices.map(toast => toast.detail).join("\n")).not.toContain("stale");
@@ -24,10 +24,10 @@ test("a refused update press says the one sentence for the person; the release's
 
 test("a refused start says its sentence, not a key", async () => {
   queryClient.clear(); useToasts.setState({ toasts: [] }); useUpdateLocal.setState({ sending: false, confirm: null });
-  seedPersonal({ root: "/fixture", values: { ...defaultSettings(), language: "ja", "update.confirm": false }, revision: "r1" });
+  seedPersonal({ root: "/fixture", values: { ...defaultSettings(), language: "ja" }, revision: "r1" });
   activateLocale("ja");
   vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ kind: "unavailable" }));
-  await pressUpdate({ kind: "available", candidateId: "c1", version: "0.10.0", runs: 0, requiresNoRuns: false, changes: null, note: null });
+  await pressUpdate({ kind: "available", candidateId: "c1", version: "0.10.0", runs: 0, requiresNoRuns: false });
   expect(useToasts.getState().toasts.map(toast => toast.text)).toEqual(["アップデートを始められませんでした。しばらくして、もう一度お試しください。"]);
 });
 
@@ -42,11 +42,11 @@ test("a refused Continue says its own sentence, not a key", async () => {
 
 test("a confirm whose answer is lost in the switch leaves no unknown-result notice", async () => {
   queryClient.clear(); useToasts.setState({ toasts: [] }); useUpdateLocal.setState({ sending: false, confirm: null });
-  seedPersonal({ root: "/fixture", values: { ...defaultSettings(), "update.confirm": false }, revision: "r1" });
+  seedPersonal({ root: "/fixture", values: { ...defaultSettings() }, revision: "r1" });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    if (String(url).includes("update/review")) return Response.json({ kind: "ready", candidateId: "c1", version: "0.10.0", reviewDigest: "a".repeat(64), skills: ["alpacawork"], resume: null });
+    if (String(url).includes("update/review")) return Response.json({ kind: "ready", candidateId: "c1", version: "0.10.0", reviewDigest: "a".repeat(64), skills: ["alpacawork"], automatic: true, confirmationRequired: false, resume: null });
     throw new TypeError("Failed to fetch");
   });
-  await pressUpdate({ kind: "available", candidateId: "c1", version: "0.10.0", runs: 0, requiresNoRuns: false, changes: null, note: null });
+  await pressUpdate({ kind: "available", candidateId: "c1", version: "0.10.0", runs: 0, requiresNoRuns: false });
   expect(useToasts.getState().toasts).toEqual([]);
 });

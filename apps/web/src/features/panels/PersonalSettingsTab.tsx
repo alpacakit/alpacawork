@@ -1,5 +1,5 @@
 import { RegionSkeleton } from '@/components/ui/skeleton';
-import { useRef, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { personalSettings, quietTimes, type SettingDefinition, type SettingValues } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import { useDialogStore } from '@/state/dialog-store';
 import { restartGuide } from '@/features/guide/guide-state';
 import { howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
 import { useGuideScreen } from '@/features/guide/use-guide';
+import { desktopShell } from '@/lib/desktop-shell';
 
 /**
  * What one row says and allows while its values are saved, a row of three as a row of one. A change made elsewhere or a
@@ -56,11 +57,6 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
-  // A way back (shownWhenChanged) appears once its value is changed and stays for this opening, so turning it back does
-  // not make it jump away under the pointer.
-  const changed = useRef(false);
-  if (value !== definition.defaultValue) changed.current = true;
-  if (definition.shownWhenChanged && !changed.current) return null;
   return <SettingRow id={id} label={label}
     hint={definition.helpKey ? t(definition.helpKey) : undefined} status={status} error={error}>
     {/* On a phone the way to read again stands under the choice, so the choice keeps its width beside the name. */}
@@ -176,6 +172,29 @@ function PersonalReadState() {
 
 const shown = (definitions: readonly SettingDefinition[]) => definitions.filter(item => item.owner === 'person' && !item.hidden);
 
+function DesktopConnectionRow() {
+  const shell = desktopShell();
+  const { t } = useTranslation('panels');
+  const [failed, setFailed] = useState(false);
+  if (!shell) return null;
+  const open = async () => {
+    setFailed(false);
+    try {
+      await shell.openConnectionSettings();
+    } catch {
+      setFailed(true);
+    }
+  };
+  return <div className="mb-6 border-b border-line">
+    <SettingRow id="desktop-connection" label={t('settings.desktopConnection.label')}
+      error={failed ? t('settings.desktopConnection.openFailed') : undefined}>
+      <Button variant="outline" aria-describedby="desktop-connection-label" onClick={() => void open()}>
+        {t('settings.desktopConnection.change')}
+      </Button>
+    </SettingRow>
+  </div>;
+}
+
 /**
  * General: who the values reach, how the screen looks, the guide shown again, How it works in the bar, then usage data, where settings lists usually keep it; what the
  * dialog adds (`children`, its Advanced options) closes the list.
@@ -184,6 +203,7 @@ export function GeneralSettingsTab({ definitions = personalSettings, children }:
   const { t } = useTranslation('panels');
   const loading = usePersonalLoading();
   return <>
+    <DesktopConnectionRow />
     <FieldHint className="mb-6">{t('settings.scope.server')}</FieldHint>
     <div className="border-b border-line">
       <PersonalReadState />

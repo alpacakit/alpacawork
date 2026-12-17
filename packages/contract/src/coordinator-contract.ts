@@ -11,12 +11,13 @@ import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { digestSchema, logIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 import { answerFileSchema } from './coordinator-files.js';
 import { automationBadgeTargetSchema, automationMessageChangeSchema } from './automation.js';
+import { jsonRecord } from './json-value.js';
 import { contextViewSchema, conversationBoundaryPolicySchema } from './agent-context.js';
 import { sha256Utf8 } from './options-base.js';
 
 const COORDINATOR_ATTACHMENT_LIMIT = 20;
 /** Immutable historical operation data. This is not an executable input contract. */
-export const recordedOperationSchema = z.record(z.string(), z.json());
+export const recordedOperationSchema = z.record(z.string(), jsonRecord);
 /**
  * A request on the screen (send back, continue, continue with the same AI or another), for the coordinator to carry out: the Task, the Run or question
  * it was about, and the versions the screen showed when it was pressed. The coordinator passes those to `--expected-*`

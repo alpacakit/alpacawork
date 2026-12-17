@@ -85,12 +85,15 @@ async function fixture(t: TestContext, ai = false, options?: Partial<Pick<Server
     server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, ...(options?.verifyAutomationHttp ? { verifyAutomationHttp: options.verifyAutomationHttp } : {}) });
   }
   await start();
-  function send(command: string, input?: object, query: Record<string, string> = {}): Promise<Response> {
+  function sendRaw(command: string, body: string | undefined, query: Record<string, string> = {}): Promise<Response> {
     const url = new URL('/api/commands/automation/' + command, server!.url);
     url.search = new URLSearchParams(query).toString();
-    return commandFetch(url, input && {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+    return commandFetch(url, body && {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body,
     });
+  }
+  function send(command: string, input?: object, query: Record<string, string> = {}): Promise<Response> {
+    return sendRaw(command, input && JSON.stringify(input), query);
   }
   async function request(command: string, input?: object, query?: Record<string, string>): Promise<unknown> {
     const response = await send(command, input, query);
@@ -126,7 +129,7 @@ async function fixture(t: TestContext, ai = false, options?: Partial<Pick<Server
     await server!.close();
     await start();
   }
-  return { ...flow, send, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, get prompts() { return stub.readPrompts(); } };
+  return { ...flow, send, sendRaw, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, get prompts() { return stub.readPrompts(); } };
 }
 
 test('trigger commands share the receipt limit and replay saved operations at capacity', async t => {
@@ -470,6 +473,26 @@ test('trial candidates send one example and previews show only the chosen input'
   const manual = await inspect({ syntheticEvent });
   assert.equal(manual.preview?.condition?.run, false);
   assert.equal(manual.preview?.condition?.reason, 'ignore');
+  const nested = (depth: number) => {
+    let value: unknown = 1;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const atLimit = automationWrittenEvent('signal', new Date().toISOString(), nested(64));
+  const limited = await inspect({ syntheticEvent: atLimit });
+  assert.equal(limited.preview?.condition?.run, true);
+  assert.equal(limited.preview?.condition?.reason, 'no service');
+  const overLimit = await f.send('preview', {
+    ...input, syntheticEvent: automationWrittenEvent('signal', new Date().toISOString(), nested(65)),
+  });
+  assert.equal(overLimit.status, 400);
+  assert.equal((await overLimit.json()).error.code, 'invalid_input');
+  const veryDeep = automationWrittenEvent('signal', new Date().toISOString(), '__DEEP__');
+  const rawVeryDeep = JSON.stringify({ ...input, syntheticEvent: veryDeep })
+    .replace('"__DEEP__"', '['.repeat(5000) + '1' + ']'.repeat(5000));
+  const tooDeep = await f.sendRaw('preview', rawVeryDeep);
+  assert.equal(tooDeep.status, 400);
+  assert.equal((await tooDeep.json()).error.code, 'invalid_input');
   assert.equal((await f.send('try', { automation: signal.id, previewHash: manual.preview!.hash })).status, 409);
   assert.equal((await f.send('preview', { ...input, event: 'nonexistent' })).status, 404);
   bundleNowWrite(f.root, db => {

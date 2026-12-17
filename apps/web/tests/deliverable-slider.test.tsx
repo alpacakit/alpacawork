@@ -6,6 +6,7 @@ import { queryClient } from "@/data/query-client";
 import { deliverableMediumId } from "@/domain/markdown";
 import { viewerTarget } from "@/domain/viewer-target";
 import { CheckStage } from "@/features/reader/CheckStage";
+import { DeliverableMediaGallery } from "@/features/reader/DeliverableMediaGallery";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { ReportFeed } from "@/features/reader/ReportFeed";
 import { useViewStore } from "@/state/view-store";
@@ -73,9 +74,11 @@ const COMPARE_D1_1_2 = {
   id: "D1",
   from: 1,
   to: 2,
+  summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
   parts: [
     {
       label: "phone",
+      status: "changed",
       from: { label: "phone", role: "whole", kind: "file", path: "phone-v1.png", ref: null },
       to: { label: "phone", role: "whole", kind: "file", path: "phone.png", ref: null },
       diff: null,
@@ -248,9 +251,21 @@ describe("deliverable media slider", () => {
           addressedBy: [],
         },
       ],
+      now: { status: "ok", verdict: 2 },
+      asOf: { status: "ok", verdict: 2 },
     }));
 
     const ngButton = await waitFor(() => {
+      const getCall = checkCalls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="));
+      if (getCall) {
+        checkCalls.splice(checkCalls.indexOf(getCall), 1);
+        getCall.answer(FRAME_D1_V2);
+      }
+      const cmpCall = checkCalls.find(c => c.url.includes("deliverable/get") && c.url.includes("from=1") && c.url.includes("to=2"));
+      if (cmpCall) {
+        checkCalls.splice(checkCalls.indexOf(cmpCall), 1);
+        cmpCall.answer(COMPARE_D1_1_2);
+      }
       const btn = checkView.container.querySelector<HTMLImageElement>('img[alt*="Version 1"]')?.closest("button") ?? null;
       expect(btn).not.toBeNull();
       return btn!;
@@ -259,7 +274,188 @@ describe("deliverable media slider", () => {
     await screen.findByText("1 of 2");
   });
 
-  test("text deliverables open the document stage instead of the image slider, and offer file-viewer controls inside the resource panel", async () => {
+  test("DeliverableMediaGallery previews on desktop mouse hover, pins on click/tap/step without sliding, and opens slider from main media only", () => {
+    const onOpenPart = vi.fn();
+    const parts = [
+      { label: "01-wide", role: "change" as const, kind: "file" as const, path: "wide.png", ref: null },
+      { label: "02-tall", role: "change" as const, kind: "file" as const, path: "tall.png", ref: null },
+      { label: "03-square", role: "change" as const, kind: "file" as const, path: "square.png", ref: null },
+    ];
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverableMediaGallery kind="parts" id="D9" version={2} titlePrefix="Gallery" parts={parts} onOpenPart={onOpenPart} />
+      </TestWorkspace>,
+    );
+
+    const label = () => container.querySelector("[data-gallery-active-label]")!.textContent;
+    const counter = () => container.querySelector("[data-gallery-counter]")!.textContent;
+    const strip = container.querySelector<HTMLElement>("[data-gallery-thumbs]")!;
+    const thumb1 = container.querySelector<HTMLButtonElement>('[data-gallery-thumb="1"]')!;
+    const thumb2 = container.querySelector<HTMLButtonElement>('[data-gallery-thumb="2"]')!;
+
+    expect(label()).toBe("01-wide");
+    expect(counter()).toBe("1 of 3");
+
+    // Touch pointerEnter does NOT preview (no hover on phones).
+    fireEvent.pointerEnter(thumb1, { pointerType: "touch" });
+    expect(label()).toBe("01-wide");
+
+    // Desktop mouse hover previews 02-tall without pinning, and leaving restores 01-wide.
+    fireEvent.pointerEnter(thumb1, { pointerType: "mouse" });
+    expect(label()).toBe("02-tall");
+    expect(counter()).toBe("2 of 3");
+    expect(thumb1.getAttribute("data-previewing")).toBe("true");
+    expect(onOpenPart).not.toHaveBeenCalled();
+
+    fireEvent.pointerLeave(strip, { pointerType: "mouse" });
+    expect(label()).toBe("01-wide");
+    expect(counter()).toBe("1 of 3");
+
+    // Click (or touch tap) pins 02-tall and stays pinned after mouse leave; does not open slider.
+    fireEvent.click(thumb1);
+    fireEvent.pointerLeave(strip, { pointerType: "mouse" });
+    expect(label()).toBe("02-tall");
+    expect(thumb1.getAttribute("aria-pressed")).toBe("true");
+    expect(onOpenPart).not.toHaveBeenCalled();
+
+    // Next button steps and pins to 03-square without opening slider.
+    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-gallery-next]")!);
+    expect(label()).toBe("03-square");
+    expect(thumb2.getAttribute("aria-pressed")).toBe("true");
+    expect(onOpenPart).not.toHaveBeenCalled();
+
+    // Pressing the main displayed image opens the shared full-screen slider at the active slide key.
+    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-deliverable-image-trigger]")!);
+    expect(onOpenPart).toHaveBeenCalledWith("change:03-square", expect.any(HTMLButtonElement));
+  });
+
+  test("DeliverableStage unifies file-viewer controls in compare mode and switches compare base to initial v1", async () => {
+    const calls = mockDeliverableTransport();
+    const docV4 = {
+      latest: 4,
+      deliverable: { id: "D2", name: "Design Spec", note: "", task_id: "T1" },
+      version: { number: 4, based_on: 3, change: "Refined summary", source: "agent", created_at: "2026-10-10T12:00:00Z" },
+      parts: [{ label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null }],
+      preceding: 3,
+      following: null,
+      verdicts: [],
+      addresses: [],
+      run: null,
+    };
+    const compare3to4 = {
+      id: "D2",
+      from: 3,
+      to: 4,
+      summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
+      parts: [{
+        label: "spec",
+        status: "changed",
+        from: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
+        to: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
+        diff: "--- a/spec.md\n+++ b/spec.md\n@@ -1,2 +1,2 @@\n # Spec\n-Old v3 line.\n+Final v4 line.\n",
+      }],
+    };
+    const compare1to4 = {
+      id: "D2",
+      from: 1,
+      to: 4,
+      summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
+      parts: [{
+        label: "spec",
+        status: "changed",
+        from: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
+        to: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
+        diff: "--- a/spec.md\n+++ b/spec.md\n@@ -1,2 +1,2 @@\n # Spec\n-Original v1 draft.\n+Final v4 line.\n",
+      }],
+    };
+
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverableStage target={{ kind: "deliverable", id: "D2", version: 4, mode: "compare" }} />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D2") && !c.url.includes("from="))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D2") && !c.url.includes("from="))!.answer(docV4));
+    await waitFor(() => expect(calls.some(c => c.url.includes("from=3") && c.url.includes("to=4"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("from=3") && c.url.includes("to=4"))!.answer(compare3to4));
+    const partUrl = deliverablePartPath("D2", 4, "spec");
+    const partCall = calls.find(c => c.url.includes(partUrl));
+    if (partCall) await act(async () => partCall.answerText("# Spec\nFinal v4 line.\n"));
+
+    // Desktop top bar uses CenterFileViewer's subbar with Rendered/Source, Split/Unified, Copy, and Download active in compare mode.
+    await waitFor(() => expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 3 → Version 4"));
+    expect(container.querySelector("[data-inbox-subbar]")).not.toBeNull();
+    expect(container.querySelector("[data-deliverable-source-toggle]")).not.toBeNull();
+    expect(container.querySelector("[data-deliverable-split-toggle]")).not.toBeNull();
+    expect(container.querySelector("[data-viewer-copy-text]")).not.toBeNull();
+    expect(container.querySelector("[data-viewer-download]")).not.toBeNull();
+
+    // Switching compare base to Initial (v1) fetches from=1&to=4 and updates the rendered word diff.
+    fireEvent.click(container.querySelector<HTMLButtonElement>("[data-compare-base-initial]")!);
+    await waitFor(() => expect(calls.some(c => c.url.includes("from=1") && c.url.includes("to=4"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("from=1") && c.url.includes("to=4"))!.answer(compare1to4));
+    await waitFor(() => expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 1 → Version 4"));
+    await screen.findByText(/Original v1 draft/);
+
+    // Toggling Source switches from prose word diff to source line diff.
+    const sourceButtons = container.querySelectorAll<HTMLButtonElement>("[data-deliverable-source-toggle] button");
+    fireEvent.click(sourceButtons[1]!);
+    await waitFor(() => expect(container.querySelector("[data-line-rows]")).not.toBeNull());
+  });
+
+  test("CheckStage switches cleanly across multiple N:M verdict subjects using embedded DeliverableStage", async () => {
+    const calls = mockDeliverableTransport();
+    const { container } = render(
+      <TestWorkspace>
+        <CheckStage target={{ kind: "checklist", task: "T1", item: "C2" }} checklistItem={null} />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(calls.some(c => c.url.includes("check=C2"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("check=C2"))!.answer({
+      task: "T1",
+      item: "C2",
+      text: "Screen and spec match",
+      verdicts: [
+        {
+          seq: 1,
+          kind: "ok",
+          at: "2026-10-10T11:00:00Z",
+          run_id: null,
+          note: "Both deliverables match",
+          subjects: [
+            { deliverable: "D1", name: "Slider screen", version: 2, preview: { label: "phone", kind: "file", path: "phone.png", ref: null } },
+            { deliverable: "D2", name: "Release Guide", version: 1, preview: { label: "guide", kind: "file", path: "guide.md", ref: null } },
+          ],
+          evidence: [],
+          addressedBy: [],
+        },
+      ],
+      now: { status: "ok", verdict: 1 },
+      asOf: null,
+    }));
+
+    // Subject switcher shows both inspected deliverables.
+    await waitFor(() => expect(container.querySelectorAll("[data-check-subjects] button").length).toBe(2));
+    expect(container.querySelector('[data-check-subject="D1"]')?.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="))!.answer(FRAME_D1_V2));
+    await waitFor(() => expect(container.querySelector('[data-deliverable-stage="D1"][data-deliverable-embedded]')).not.toBeNull());
+
+    // Switching to the second subject mounts the embedded DeliverableStage for D2.
+    fireEvent.click(container.querySelector<HTMLButtonElement>('[data-check-subject="D2"]')!);
+    expect(container.querySelector('[data-check-subject="D2"]')?.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D2") && !c.url.includes("from="))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D2") && !c.url.includes("from="))!.answer(FRAME_DOC_V1));
+    const guideUrl = deliverablePartPath("D2", 1, "guide");
+    await waitFor(() => expect(calls.some(c => c.url.includes(guideUrl))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes(guideUrl))!.answerText("# Matched Guide"));
+    await screen.findByText("Matched Guide");
+    expect(container.querySelector('[data-deliverable-stage="D2"][data-deliverable-embedded]')).not.toBeNull();
+  });
+
+  test("text deliverables open the document stage and offer file-viewer controls in the resource panel", async () => {
     const calls = mockDeliverableTransport();
     const data = screenData(tree({
       tasks: [dto()],
@@ -299,6 +495,55 @@ describe("deliverable media slider", () => {
     expect(sourceButtons.length).toBe(2);
     fireEvent.click(sourceButtons[1]!);
     await waitFor(() => expect(document.querySelector('[data-deliverable-stage] [data-line-rows]')).not.toBeNull());
+  });
 
+  test("single-version whole-only deliverable still shows version and creation timestamp on the desktop top bar", async () => {
+    const calls = mockDeliverableTransport();
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverableStage target={{ kind: "deliverable", id: "D2", version: 1 }} />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D2"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D2"))!.answer(FRAME_DOC_V1));
+    const partUrl = deliverablePartPath("D2", 1, "guide");
+    await waitFor(() => expect(calls.some(c => c.url.includes(partUrl))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes(partUrl))!.answerText("# Solo note"));
+
+    await screen.findByText("Solo note");
+    expect(container.querySelector("[data-deliverable-modebar]")).toBeNull();
+    const subbar = container.querySelector("[data-inbox-subbar]")!;
+    expect(subbar).not.toBeNull();
+    expect(subbar.textContent).toContain("Version 1");
+    const timeEl = subbar.querySelector("time");
+    expect(timeEl?.getAttribute("dateTime")).toBe("2026-10-10T12:00:00Z");
+    expect(timeEl?.textContent?.trim()).toBeTruthy();
+  });
+});
+
+describe("opened check points", () => {
+  const verdict = (seq: number, kind: "ok" | "ng", note: string) => ({
+    seq, kind, at: "2026-10-10T10:00:00Z", run_id: null, note, subjects: [], evidence: [], addressedBy: [],
+  });
+  const history = (at: { status: "ok" | "ng"; verdict: number } | null) => ({
+    task: "T1", item: "C3", text: "Guide works", verdicts: [verdict(1, "ng", "First NG note"), verdict(2, "ok", "Later OK note")],
+    now: { status: "ok", verdict: 2 }, asOf: at,
+  });
+
+  test("moving to another point of the same check shows no earlier verdict as the new one while it is read", async () => {
+    const calls = mockDeliverableTransport();
+    const target = (seq?: number) => ({ kind: "checklist" as const, task: "T1", item: "C3", seq });
+    const view = render(<TestWorkspace><CheckStage target={target()} checklistItem={null} /></TestWorkspace>);
+    await waitFor(() => expect(calls.some(c => c.url.includes("check=C3"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("check=C3"))!.answer(history(null)));
+    await waitFor(() => expect(screen.getByText("Later OK note")).toBeTruthy());
+
+    view.rerender(<TestWorkspace><CheckStage target={target(1)} checklistItem={null} /></TestWorkspace>);
+    await waitFor(() => expect(calls.some(c => c.url.includes("check=C3") && c.url.includes("at=1"))).toBe(true));
+    expect(screen.queryByText("Later OK note")).toBeNull();
+    await act(async () => calls.find(c => c.url.includes("at=1"))!.answer(history({ status: "ng", verdict: 1 })));
+    await waitFor(() => expect(screen.getByText("First NG note")).toBeTruthy());
+    expect(view.container.querySelector("[data-past-verdict-banner]")).not.toBeNull();
   });
 });

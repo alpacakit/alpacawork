@@ -120,14 +120,30 @@ function nextRunNumber(db: DatabaseSync, automation: BundleAutomation): number {
     .get(automation.uuid)!.next_run_number) - 1;
 }
 
+/** Resolves a folded run number to the run that holds its history. */
+export function resolveBundleRunNumber(db: DatabaseSync, automationId: string, number: number): number {
+  let current = number;
+  const seen = new Set<number>();
+  while (!seen.has(current)) {
+    seen.add(current);
+    const fold = db.prepare('SELECT into_number FROM automation_run_folds WHERE automation_id=? AND number=?')
+      .get(automationId, current);
+    if (!fold) return current;
+    current = Number(fold.into_number);
+  }
+  throw new Error(`Automation run fold cycle for ${automationId}`);
+}
+
 export function bundleRunRow(db: DatabaseSync, key: RunKey) {
-  return db.prepare('SELECT * FROM automation_runs WHERE automation_id=? AND number=?').get(key.uuid, key.number);
+  const number = resolveBundleRunNumber(db, key.uuid, key.number);
+  return db.prepare('SELECT * FROM automation_runs WHERE automation_id=? AND number=?').get(key.uuid, number);
 }
 
 export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomationEvent | null {
+  const number = resolveBundleRunNumber(db, key.uuid, key.number);
   const row = db.prepare(`SELECT r.trigger_kind,r.trigger_ref,r.at,r.last_at,r.count,d.event
     FROM automation_runs r LEFT JOIN automation_run_data d ON d.automation_id=r.automation_id AND d.run_number=r.number
-    WHERE r.automation_id=? AND r.number=?`).get(key.uuid, key.number);
+    WHERE r.automation_id=? AND r.number=?`).get(key.uuid, number);
   if (!row) return null;
   const event = json<ProgramAutomationEvent | null>(row.event, null);
   if (event) {
@@ -137,7 +153,7 @@ export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomatio
   const kind = automationEventKindSchema.safeParse(row.trigger_kind);
   if (!kind.success || !automationEvents[kind.data].coalesce) return null;
   const items = db.prepare('SELECT item FROM automation_signal_items WHERE automation_id=? AND run_number=? ORDER BY sequence DESC')
-    .all(key.uuid, key.number).map(row => JSON.parse(String(row.item)));
+    .all(key.uuid, number).map(row => JSON.parse(String(row.item)));
   return items.length ? automationEvents[kind.data].event.parse({
     kind: kind.data, ref: String(row.trigger_ref), at: String(row.last_at), manual: false, count: Number(row.count),
     firstAt: String(row.at), lastAt: String(row.last_at), items,
@@ -145,8 +161,9 @@ export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomatio
 }
 
 export function readTrialFolderSnapshot(db: DatabaseSync, key: RunKey): FolderSnapshot | null {
+  const number = resolveBundleRunNumber(db, key.uuid, key.number);
   const row = db.prepare("SELECT json_extract(event,'$.folderSnapshot') AS snapshot FROM automation_run_data WHERE automation_id=? AND run_number=?")
-    .get(key.uuid, key.number);
+    .get(key.uuid, number);
   const raw = json<unknown>(row?.snapshot, null);
   return raw === null ? null : folderSnapshotSchema.parse(raw);
 }
@@ -222,10 +239,13 @@ export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlemen
   };
 }
 
-export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, now: Date,
+export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, requestedNumber: number, now: Date,
   result: BundleSettlement, root?: string) {
-  const key = { uuid: automation.uuid, number }, row = bundleRunRow(db, key);
+  let number = requestedNumber;
+  let row = bundleRunRow(db, { uuid: automation.uuid, number });
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  number = Number(row.number);
+  const key = { uuid: automation.uuid, number };
   if (row.finished_at !== null) return { number, version: Number(row.version) };
   const at = now.toISOString(), live = row.mode === 'live';
   const outcome = safeBundleSettlement(result);
@@ -255,6 +275,11 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
       folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1)
       WHERE automation_id=? AND number=? RETURNING version`).get(Number(row.count), String(row.last_at), at, reason, condition && JSON.stringify(condition),
       matchedMinute, matchedMinute, automation.uuid, savedNumber)!.version);
+    db.prepare('UPDATE automation_run_folds SET into_number=? WHERE automation_id=? AND into_number=?')
+      .run(savedNumber, automation.uuid, number);
+    db.prepare(`INSERT INTO automation_run_folds(automation_id,number,into_number) VALUES (?,?,?)
+      ON CONFLICT(automation_id,number) DO UPDATE SET into_number=excluded.into_number`)
+      .run(automation.uuid, number, savedNumber);
     db.prepare('DELETE FROM automation_runs WHERE automation_id=? AND number=?').run(automation.uuid, number);
     touchBundleRun(db, automation, number);
   } else {
@@ -274,7 +299,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
     const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.round(now.getTime() - startedAt)) : 0;
     addAutomationStats(db, { uuid: automation.uuid }, { calls: Number(row.count), durationMs });
   }
-  settleBundleSignalReceipts(db, key, at, savedNumber);
+  settleBundleSignalReceipts(db, key, at);
   touchBundleRun(db, automation, savedNumber);
   if (live && root && outcome.state === 'failed' && automation.activationEpoch === row.activation_epoch && automation.enabled) {
     const recent = db.prepare(`SELECT state,resolved_at FROM automation_runs WHERE automation_id=? AND activation_epoch=?
@@ -286,9 +311,9 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   return { number: savedNumber, version };
 }
 
-export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: string, savedNumber = key.number): void {
-  db.prepare('UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
-    .run(at, savedNumber, key.uuid, key.number);
+export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: string): void {
+  db.prepare('UPDATE automation_signal_receipts SET settled_at=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
+    .run(at, key.uuid, key.number);
 }
 
 export function failRunningOperations(db: DatabaseSync, key?: RunKey | { previewId: string }): void {
@@ -377,7 +402,8 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
 }
 
 export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null): AutomationProgramRun {
-  const key = { uuid: automation.uuid, number }, scope = bundleRunScope(readProject);
+  const resolved = resolveBundleRunNumber(db, automation.uuid, number);
+  const key = { uuid: automation.uuid, number: resolved }, scope = bundleRunScope(readProject);
   const row = db.prepare(`SELECT r.* FROM automation_runs r WHERE r.automation_id=? AND r.number=? AND ${scope.owned('r')}`)
     .get(scope.params, key.uuid, key.number);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');

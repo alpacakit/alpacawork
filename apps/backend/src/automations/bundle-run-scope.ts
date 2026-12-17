@@ -45,13 +45,19 @@ export const isTaskCreateOperation = (name: string): name is (typeof AUTOMATION_
 export const isDestinationOperation = (name: string): name is (typeof AUTOMATION_DESTINATION_OPERATIONS)[number] =>
   (AUTOMATION_DESTINATION_OPERATIONS as readonly string[]).includes(name);
 
+/** SQL resolution of a run number stored on an evidence row through the same fold rule as resolveBundleRunNumber. */
+export function resolvedRunNumberSql(alias: string): string {
+  return `coalesce((SELECT fold.into_number FROM automation_run_folds fold
+    WHERE fold.automation_id=${alias}.automation_id AND fold.number=${alias}.run_number), ${alias}.run_number)`;
+}
+
 /** Shared definitions do not grant access to runs or their evidence. */
 export function bundleRunScope(project: string | null) {
   const projectId = project === null ? 'NULL' : '(SELECT id FROM tasks WHERE external_id=$readProject)';
   const owned = (alias: string) => project === null ? '1' : `${alias}.project_task_id=${projectId}`;
   const evidence = (alias: string) => project === null ? '1' : `EXISTS(
     SELECT 1 FROM automation_runs visible
-    WHERE visible.automation_id=${alias}.automation_id AND visible.number=${alias}.run_number AND ${owned('visible')})`;
+    WHERE visible.automation_id=${alias}.automation_id AND visible.number=${resolvedRunNumberSql(alias)} AND ${owned('visible')})`;
   const params: Record<string, string> = project === null ? {} : { $readProject: project };
   return { params, owned, evidence,
     operation: (alias: string) => project === null ? '1'

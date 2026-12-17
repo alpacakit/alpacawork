@@ -13,6 +13,7 @@ import {
   ChecklistOf,
   buildTurnCheckIndex,
   selectInitialEntries,
+  standingAt,
   turnHeadSpan,
   useTurnChecks,
   type IndexedTurn,
@@ -23,6 +24,8 @@ import {
 import { useTurnWords } from "./turn-words";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
+/** Opens a check on its state now, or as it stood after the event a row ends on (`seq`) when the item has moved on since, as in a past turn. */
+type OpenCheck = (itemId: string, seq?: number) => void;
 type Counts = { ok: number; ng: number; unchecked: number };
 
 const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
@@ -70,11 +73,15 @@ function TurnCounts({ counts }: { counts: Counts }) {
   );
 }
 
-function TurnProgress({ counts, thin = false }: { counts: Counts; thin?: boolean }) {
+function TurnProgress({ counts, thin = false, inline = false }: { counts: Counts; thin?: boolean; inline?: boolean }) {
   const total = counts.ok + counts.ng + counts.unchecked;
   const width = (n: number) => `${(n / total) * 100}%`;
   return (
-    <div data-turn-check-progress aria-hidden="true" className={`flex w-full overflow-hidden rounded-full bg-line ${thin ? "h-[3px]" : "h-1"}`}>
+    <div
+      data-turn-check-progress
+      aria-hidden="true"
+      className={`flex overflow-hidden rounded-full bg-line ${inline ? "h-1 w-14 flex-none" : `w-full ${thin ? "h-[3px]" : "h-1"}`}`}
+    >
       {total > 0 && counts.ok > 0 && <span className="bg-done transition-[width] duration-(--motion-base)" style={{ width: width(counts.ok) }} />}
       {total > 0 && counts.ng > 0 && <span className="bg-(--sent-back) transition-[width] duration-(--motion-base)" style={{ width: width(counts.ng) }} />}
       {total > 0 && counts.unchecked > 0 && <span className="bg-todo opacity-35 transition-[width] duration-(--motion-base)" style={{ width: width(counts.unchecked) }} />}
@@ -88,8 +95,8 @@ function useTransitionTag(entry: TurnCheckEntry) {
     const n = entry.ngTotalByEnd;
     return { label: n > 1 ? t("turns.checklist.turnView.tagNgTimesOk", { n }) : t("turns.checklist.turnView.tagNgOk"), tone: "ok" as const };
   }
-  if (entry.status === "ng" && entry.ngTotalByEnd > 1) {
-    return { label: t("turns.checklist.turnView.tagNgNth", { n: entry.ngTotalByEnd }), tone: "ng" as const };
+  if (entry.status === "ng" && entry.ngTotalByEnd > 1 && entry.result) {
+    return { label: t("turns.checklist.turnView.tagNgNth", { n: entry.result.n }), tone: "ng" as const };
   }
   if (entry.originKind === "reopened" && entry.status !== "ok") {
     return { label: t("turns.checklist.turnView.tagRecheck"), tone: "recheck" as const };
@@ -179,7 +186,7 @@ function TurnEntryRow({
   entry: TurnCheckEntry;
   freshSeq?: number;
   compact?: boolean;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
 }) {
   const tag = useTransitionTag(entry);
   return (
@@ -190,7 +197,7 @@ function TurnEntryRow({
       tag={tag ?? undefined}
       freshSeq={freshSeq}
       compact={compact}
-      onSelect={() => onSelectItem(entry.item.id)}
+      onSelect={() => onSelectItem(entry.item.id, entry.latestSeq !== standingAt(entry.item)?.seq ? entry.latestSeq : undefined)}
     />
   );
 }
@@ -214,7 +221,7 @@ export function TurnCheckList({
 }: {
   checks: TurnChecks;
   cap: number;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
   fresh?: ReadonlyMap<string, number>;
   compact?: boolean;
 }) {
@@ -281,10 +288,12 @@ function TurnHeader({
   counts,
   origin,
   progressThin,
+  progressInline = false,
+  footerRow = false,
+  quietTitle = false,
   showCounts = true,
   showProgress = true,
   done = false,
-  className = "",
   dataToggle,
   turnKey,
 }: {
@@ -294,20 +303,26 @@ function TurnHeader({
   counts: Counts;
   origin?: string;
   progressThin?: boolean;
+  progressInline?: boolean;
+  footerRow?: boolean;
+  quietTitle?: boolean;
   showCounts?: boolean;
   showProgress?: boolean;
   done?: boolean;
-  className?: string;
   dataToggle: string;
   turnKey: string | null;
 }) {
   const { t } = useTurnWords();
   const empty = counts.ok + counts.ng + counts.unchecked === 0;
+  const inlineProgress = showProgress && progressInline && !empty;
+  const heading = quietTitle
+    ? <span data-done={done || undefined} className="history-footer-title">{title}</span>
+    : <span className={`text-xs font-semibold ${done ? "inline-flex items-center gap-1 text-done" : "text-ink"}`}>{title}</span>;
   const content = (
     <>
       <span className="flex w-full min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={`text-xs font-semibold ${done ? "inline-flex items-center gap-1 text-done" : "text-ink"}`}>{title}</span>
+          {heading}
           {empty ? (
             <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
           ) : (
@@ -317,17 +332,23 @@ function TurnHeader({
             </>
           )}
         </span>
-        {onToggle && <DisclosureChevron open={open} />}
+        {(inlineProgress || onToggle) && (
+          <span className="ml-auto flex flex-none items-center gap-2">
+            {inlineProgress && <TurnProgress counts={counts} inline />}
+            {onToggle && <span className="flex w-3.5 justify-end"><DisclosureChevron open={open} /></span>}
+          </span>
+        )}
       </span>
-      {showProgress && <TurnProgress counts={counts} thin={progressThin} />}
+      {showProgress && !progressInline && <TurnProgress counts={counts} thin={progressThin} />}
     </>
   );
+  const baseClass = footerRow ? "history-footer-head" : TURN_HEADER_BASE;
   if (!onToggle) {
     return (
       <div
         data-turn-check-static={dataToggle}
         data-turn-check-for={turnKey ?? undefined}
-        className={`${TURN_HEADER_BASE} ${className}`}
+        className={baseClass}
       >
         {content}
       </div>
@@ -340,7 +361,7 @@ function TurnHeader({
       data-turn-check-for={turnKey ?? undefined}
       aria-expanded={open}
       onClick={onToggle}
-      className={`${TURN_HEADER_BASE} hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}
+      className={`${baseClass} hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink${footerRow ? "" : " narrow:min-h-11"}`}
     >
       {content}
     </button>
@@ -433,11 +454,12 @@ function TurnCheckDisclosure({
   title,
   origin,
   progressThin,
+  progressInline,
+  footerRow = false,
+  quietTitle = false,
   showCounts = true,
   showProgress = true,
   done = false,
-  headerClassName = "",
-  headerWrapperClassName,
   dataToggle,
   beforeBody,
   children,
@@ -449,11 +471,12 @@ function TurnCheckDisclosure({
   title: ReactNode;
   origin?: string;
   progressThin?: boolean;
+  progressInline?: boolean;
+  footerRow?: boolean;
+  quietTitle?: boolean;
   showCounts?: boolean;
   showProgress?: boolean;
   done?: boolean;
-  headerClassName?: string;
-  headerWrapperClassName?: string;
   dataToggle: string;
   beforeBody?: ReactNode;
   children: ReactNode;
@@ -468,16 +491,18 @@ function TurnCheckDisclosure({
       counts={countsOf(checks)}
       origin={origin}
       progressThin={progressThin}
+      progressInline={progressInline}
+      footerRow={footerRow}
+      quietTitle={quietTitle}
       showCounts={showCounts}
       showProgress={showProgress}
       done={done}
-      className={headerClassName}
       dataToggle={dataToggle}
     />
   );
   return (
     <>
-      {headerWrapperClassName ? <div className={headerWrapperClassName}>{header}</div> : header}
+      {footerRow ? <div className="history-footer-band">{header}</div> : header}
       {!empty && beforeBody}
       {!empty && <DisclosureBody open={open}>{children}</DisclosureBody>}
     </>
@@ -499,7 +524,7 @@ export function WorkingTurnChecks({
   turnNumber: number | null;
   from: string | null;
   to?: string | null;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
 }) {
   const narrow = useNarrow();
   const { checks } = useTurnChecks(from ? turnHeadSpan({ from, to }) : null);
@@ -534,23 +559,18 @@ export function WorkingTurnChecks({
 }
 
 /**
- * A waiting review's checks: a quiet green box under the report only when every check in the turn is OK,
- * expanded by default (three compact rows on a phone, six on a computer); otherwise a neutral box showing
- * the turn's actual counts and progress (or a neutral static box when the turn has zero checks).
+ * A waiting review's checks: rendered flat inside the turn card's footer tray (expanded by default: three compact rows
+ * on a phone, six on a computer), using a green all-OK heading only when every check in the turn passed; otherwise
+ * showing actual counts and an inline progress pill (or a static empty row when the turn has zero checks).
  */
-export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void }) {
+export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: OpenCheck; inTray?: boolean }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(true);
   const empty = checks.total === 0;
   const allOk = !empty && checks.ng.length === 0 && checks.unchecked.length === 0;
   return (
-    <div
-      data-review-turn-checks
-      className={`mt-2 rounded-lg border px-2.5 py-2 narrow:mt-1.5 narrow:px-2 narrow:py-1.5 ${
-        allOk ? "border-verdict-ok-line bg-verdict-ok-wash" : "border-line bg-well"
-      }`}
-    >
+    <div data-review-turn-checks data-turn-check-all-ok={allOk || undefined} className={inTray ? undefined : "border-t border-rule"}>
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
@@ -558,14 +578,15 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem }: { che
           ? <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.turnOkLabel", { n: turnNumber, count: checks.ok.length })}</>
           : turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
-        progressThin
+        progressInline
+        footerRow
+        quietTitle
         showCounts={!allOk}
-        showProgress={!allOk && !empty}
+        showProgress={!empty}
         done={allOk}
-        headerClassName="px-0.5 py-0.5"
         dataToggle="review"
       >
-        <div className="mt-1">
+        <div className="-mx-1.5 pb-1.5">
           <TurnCheckList checks={checks} cap={narrow ? 3 : 6} onSelectItem={onSelectItem} compact={narrow} />
         </div>
       </TurnCheckDisclosure>
@@ -573,23 +594,24 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem }: { che
   );
 }
 
-/** A waiting question's compact checks band, folded until pressed so its choices stay in view. */
-export function QuestionTurnChecks({ checks, turnNumber, onSelectItem }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void }) {
+/** A waiting question's compact checks band inside the footer tray, folded until pressed so its choices stay in view. */
+export function QuestionTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: OpenCheck; inTray?: boolean }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
   return (
-    <div data-question-turn-checks className="mt-2 overflow-hidden rounded-lg border border-line bg-well">
+    <div data-question-turn-checks className={inTray ? undefined : "border-t border-rule"}>
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
         title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
-        progressThin
-        headerWrapperClassName="px-2.5 py-1.5 narrow:px-2"
+        progressInline
+        footerRow
+        quietTitle
         dataToggle="question"
       >
-        <div className="border-t border-rule px-2 pt-1 pb-1.5">
+        <div className="-mx-1.5 pb-1.5">
           <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} />
         </div>
       </TurnCheckDisclosure>
@@ -605,38 +627,50 @@ export function PastTurnCheckFooter({
   checks,
   turnNumber,
   onSelectItem,
+  embedded = false,
+  inTray = false,
 }: {
   checks: TurnChecks;
   turnNumber: number;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
+  embedded?: boolean;
+  inTray?: boolean;
 }) {
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
   return (
-    <div data-turn-check-footer className="border-t border-rule">
+    <div data-turn-check-footer className={inTray ? undefined : "border-t border-rule"}>
       {/* The header's hover ground bleeds 4px past the row's words; the bleed is this wrapper's, since the header's own
-          width is its container's, so its ⌄ and progress line end where every History row's ⌄ does. */}
+          width is its container's, so its ⌄ ends where every History row's ⌄ does. Inside a result row (`embedded`),
+          the heading uses the quiet footer weight to match embedded TurnWork; on a resultless turn (`!embedded`), it
+          keeps semibold ink to match the standalone WorkRow header above it. */}
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
         title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
-        progressThin
-        headerWrapperClassName="-mx-1 py-1.5"
-        headerClassName="rounded-sm px-1 py-0.5"
+        progressInline
+        footerRow
+        quietTitle={embedded}
         dataToggle="past"
       >
-        <div className="pt-1 pb-2">
-          <div className="rounded-md bg-well px-1.5 py-1">
+        {inTray ? (
+          <div className="-mx-1.5 pb-1.5">
             <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
           </div>
-        </div>
+        ) : (
+          <div className="pt-1 pb-2">
+            <div className="rounded-md bg-well px-1.5 py-1">
+              <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
+            </div>
+          </div>
+        )}
       </TurnCheckDisclosure>
     </div>
   );
 }
 
-function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: (itemId: string) => void }) {
+function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: OpenCheck }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
@@ -762,7 +796,7 @@ function AccordionTurnRow({
   row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
 }) {
   const empty = row.checks.total === 0;
   return (
@@ -837,7 +871,7 @@ export function TurnCheckIndexList({
   hasOlderTurns?: boolean;
   onLoadOlder?: () => void;
   loadingOlder?: boolean;
-  onSelectItem: (itemId: string) => void;
+  onSelectItem: OpenCheck;
   onJumpTurn?: (turnKey: string) => void;
   focusedTurn?: string | null;
 }) {
@@ -905,8 +939,10 @@ function useHeldCount() {
 }
 
 /** The line while the checklist is read, opened: a pale block where the count will stand. */
-export function HeldCheckFold() {
-  return <div data-turn-check-held className="mt-3"><p className="m-0 flex min-h-8 w-full items-center text-xs narrow:min-h-11"><HeldWords words={useHeldCount()} shown /></p></div>;
+export function HeldCheckFold({ inTray = false }: { inTray?: boolean }) {
+  return inTray
+    ? <div data-turn-check-held className="history-footer-band"><p className="history-footer-head m-0"><HeldWords words={useHeldCount()} shown /></p></div>
+    : <div data-turn-check-held className="mt-3"><p className="m-0 flex min-h-8 w-full items-center text-xs narrow:min-h-11"><HeldWords words={useHeldCount()} shown /></p></div>;
 }
 
 /** The count's room beside the figures while the checklist is read: unseen, so the line breaks where it will. */

@@ -239,18 +239,21 @@ export class RequestService {
           const setting = settings.config.agents[profile];
           const handoff = placement.responsible ? handoffForRequest({ store: store!, runs: tx }, task, placement.id, runs) : null;
           const previousCwd = head && input.mode !== 'new' ? head.cwd : undefined;
-          const cwdUnavailable = previousCwd !== undefined && !canResumeInDirectory(this.root, previousCwd);
+          const directoryResume = previousCwd === undefined ? 'available' : canResumeInDirectory(this.root, previousCwd);
           const facts: Parameters<typeof conversationForRequest>[0] = { rotation, handoff, resolvesUnknown,
             agent: plan.continuationAgent, explicit: input.compact ? 'continue' : input.mode, head, direct: !fromPlacement,
-            resume: cwdUnavailable ? 'cwd_unavailable' : setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
+            resume: directoryResume === 'gone' ? 'directory_gone' : directoryResume === 'unusable' ? 'directory_unusable'
+              : setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
           const preferred = conversationForRequest(facts);
           const snapshotLaunch = (mode: 'new' | 'continue') => plan.snapshot(mode, process.env.PATH ?? '',
             () => initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode));
           const automaticReset = context.purpose === 'return_continuation' && plan.returnsToConfiguredValues &&
             preferred.mode === 'continue';
           const preparedResume = automaticReset ? launchIfResumable(() => snapshotLaunch('continue')) : undefined;
+          const plannedStart = automaticReset && !preparedResume ? snapshotLaunch('new') : undefined;
           const { mode, rotationFrom, unsentNew, newConversation } = automaticReset && !preparedResume
-            ? conversationForRequest({ ...facts, resume: 'choices_unavailable' }) : preferred;
+            ? conversationForRequest({ ...facts, resume: 'choices_unavailable',
+              next: plannedStart?.ok === true ? { agent: profile, values: plannedStart.launch.values } : undefined }) : preferred;
           // A compaction continues the same conversation, as the sender asked or as the seat's last report prepared it.
           // Asked for, it follows the rules of a new conversation: it is no reservation for after a Run ends.
           if (input.compact && mode !== 'continue')
@@ -278,7 +281,7 @@ export class RequestService {
             refuse(head!.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
           if (mode === 'new' && runs.some(isUnfinished))
             refuse(PROBLEM_CODE.handoffPending, 'Cannot start a new conversation while a Run is unfinished', { kind: 'cannot_start_new_conversation_while_run_unfinished' });
-          if (mode === 'continue' && cwdUnavailable)
+          if (mode === 'continue' && directoryResume !== 'available')
             refuse(PROBLEM_CODE.notResumable, `The previous Run directory is unavailable: ${previousCwd}`,
               { kind: 'continued_conversation_must_use_previous_run_directory' });
           if (mode === 'continue' && head && continuationSessionUnavailable(head))
@@ -298,7 +301,7 @@ export class RequestService {
             { kind: 'request_would_exceed_allowed_child_run_depth_continue_existing_run_or_simplify_delegation_chain' });
           if (limit) refuse(limit, 'This parent has reached its total child-run limit; completed children still count toward this limit.',
             { kind: 'parent_has_reached_total_child_run_limit_completed_children_still_count_toward_limit' });
-          const launch = preparedResume ?? snapshotLaunch(mode);
+          const launch = preparedResume ?? plannedStart ?? snapshotLaunch(mode);
           if (launch.ok === false) refuse(launch.code === 'not_resumable' ? PROBLEM_CODE.notResumable : PROBLEM_CODE.responsibleMissing, 'Responsible profile cannot launch this request', { kind: 'responsible_profile_cannot_launch_request' });
           const session = mode === 'continue' ? head!.session : assignedSession(launch.launch, profile);
           const deliveryState = admittedDelivery(mode === 'continue', session, runs);

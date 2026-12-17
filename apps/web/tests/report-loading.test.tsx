@@ -6,6 +6,7 @@ import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
 import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
+import { usePhoneReaderInline } from "../src/features/inbox/PhoneDetails";
 import { queryClient } from "../src/data/query-client";
 import { assessRead, indexKey, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
@@ -122,9 +123,13 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
   const comparison = () => calls.find(c => c.url.includes("from="));
   await waitFor(() => expect(comparison()).toBeDefined());
   const diff = "--- before\n+++ after\n@@ -1 +1 @@\n-North entrance\n+West entrance\n";
-  await act(async () => comparison()!.answer({ id: "D1", from: 1, to: 2, parts: [{ label: part.label, from: part, to: part, diff }] }));
-  await view.findByText("North entrance");
-  expect(view.getByText("West entrance")).toBeTruthy();
+  await act(async () => comparison()!.answer({
+    id: "D1", from: 1, to: 2, summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
+    parts: [{ label: part.label, status: "changed", from: part, to: part, diff }],
+  }));
+  await view.findByText("North");
+  expect(view.getByText("West")).toBeTruthy();
+  expect(view.getByText(/entrance/)).toBeTruthy();
 });
 
 test.each(["whole", "change"])("a quoted %s pair overrides the base and closes to the cited version and its findings", async role => {
@@ -144,7 +149,10 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
   const params = new URL(request("from")!.url, "https://example.org").searchParams;
   expect([params.get("from"), params.get("to")]).toEqual(["2", "4"]);
   await act(async () => {
-    request("from")!.answer({ id: "D1", from: 2, to: 4, parts: [{ label: "guide", from: link(2), to: link(4), diff: null }] });
+    request("from")!.answer({
+      id: "D1", from: 2, to: 4, summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
+      parts: [{ label: "guide", status: "changed", from: link(2), to: link(4), diff: null }],
+    });
     request("checks")!.answer({
       id: "D1", items: [{
         task: "T1", item: "C1", text: "Map", verdicts: [2, 3, 4].map(version => ({
@@ -240,6 +248,33 @@ test("a History still on its way shows only its placeholder, however long the vi
     await flush(READING_SHOWN_AFTER_MS * 2);
     expect([...document.querySelectorAll("[data-reading-column] [data-skeleton]")].map(each => each.getAttribute("data-skeleton"))).toEqual(["reports"]);
     expect(document.querySelector("[data-reading-line]")).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+function PhoneSheet() {
+  return <Reader mode="sheet" inline={usePhoneReaderInline()} />;
+}
+
+test("on a phone, the line of a Task read again runs under its tab row while the details replace History", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    const { value, data, index } = prepare();
+    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+    const calls = transport();
+    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+    act(() => useViewStore.getState().setReaderSummary(true));
+    render(<TestWorkspace data={data}><PhoneSheet /></TestWorkspace>);
+    act(() => { vi.advanceTimersToNextFrame(); });
+    await flush(0);
+    await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
+    await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
+    await flush(0);
+    act(() => { void queryClient.invalidateQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true }); });
+    await flush(READING_SHOWN_AFTER_MS * 2);
+    // Under the details it would cut across what they show; the tab row ends the head, as over History.
+    expect(document.querySelector("[data-phone-reading] [data-phone-nav] > [data-reading-line]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-reading-line]")).toHaveLength(1);
   } finally { vi.useRealTimers(); }
 });
 

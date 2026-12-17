@@ -3,7 +3,7 @@ import {
 } from './errors.ts';
 import {
   PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, automationHookStatus,
-  automationRoutes, initialRestoreId, recoveryProtocol, restoreHeader,
+  automationRoutes, initialRestoreId, jsonValueDepth, recoveryProtocol, restoreHeader,
   type AutomationSignalResult, type Json, type ProblemCode, type Retry,
 } from './contract.generated.ts';
 import type { SendHookResult } from './hook.ts';
@@ -16,12 +16,12 @@ export interface TransportOptions {
 }
 
 export interface CallOptions {
-  abortSignal?: AbortSignal;
-  timeoutMs?: number;
+  abortSignal?: AbortSignal | undefined;
+  timeoutMs?: number | undefined;
 }
 
 export interface WriteCallOptions extends CallOptions {
-  opId?: string;
+  opId?: string | undefined;
 }
 
 export interface Budget {
@@ -112,31 +112,31 @@ function readEnv(): Record<string, string | undefined> {
  * Resolves only the two alpacawork credentials (`ALPACAWORK_PROGRAM_TOKEN` and `ALPACAWORK_RUN` +
  * `ALPACAWORK_RUN_TOKEN`). Claude Code and Codex session environment variables are deliberately ignored.
  */
-export function resolveCallerAuth(operation: string, opId: string | null = null): CallerAuth {
+export function resolveCallerAuth(operation: string): CallerAuth {
   const env = readEnv();
   const program = env.ALPACAWORK_PROGRAM_TOKEN;
   const run = env.ALPACAWORK_RUN;
   const runToken = env.ALPACAWORK_RUN_TOKEN;
   if (program !== undefined) {
     if (run !== undefined || runToken !== undefined || !HEX_64.test(program)) {
-      throw new AlpacaworkError('forbidden', operation, 'Invalid or ambiguous automation program credential.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Invalid or ambiguous automation program credential.');
     }
     const restoreId = env.ALPACAWORK_PROGRAM_RESTORE_ID;
     if (restoreId === undefined) {
-      throw new AlpacaworkError('forbidden', operation, 'Missing automation program restore identity.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Missing automation program restore identity.');
     }
     if (restoreId !== initialRestoreId && !UUID.test(restoreId)) {
-      throw new AlpacaworkError('forbidden', operation, 'Invalid automation program restore identity.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Invalid automation program restore identity.');
     }
     return { mode: 'program', authorization: `Alpacawork-Program ${program}`, restoreId };
   }
   if ((run === undefined) !== (runToken === undefined)) {
     throw new AlpacaworkError('forbidden', operation,
-      'ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must be supplied together.', opId);
+      'ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must be supplied together.');
   }
   if (run !== undefined && runToken !== undefined) {
     if (!RUN_ID.test(run) || !HEX_64.test(runToken)) {
-      throw new AlpacaworkError('forbidden', operation, 'Invalid Run credential.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Invalid Run credential.');
     }
     return { mode: 'run', authorization: `Alpacawork-Run ${run}:${runToken}`, restoreId: null };
   }
@@ -170,6 +170,113 @@ function validateAbortSignal(value: unknown, operation: string): AbortSignal | u
 }
 
 const OP_ID_PATTERN = /^[!-~]+$/;
+
+type JsonTask =
+  | { kind: 'value'; value: unknown; depth: number; inArray: boolean }
+  | { kind: 'raw'; text: string }
+  | { kind: 'exit'; object: object };
+
+function jsonText(value: unknown, operation: string, what: string, maxDepth = jsonValueDepth): string | undefined {
+  const output: string[] = [];
+  const stack: JsonTask[] = [{ kind: 'value', value, depth: 1, inArray: false }];
+  const ancestors = new Set<object>();
+  while (stack.length) {
+    const task = stack.pop()!;
+    if (task.kind === 'raw') { output.push(task.text); continue; }
+    if (task.kind === 'exit') { ancestors.delete(task.object); continue; }
+    const current = task.value;
+    if (current === null) { output.push('null'); continue; }
+    switch (typeof current) {
+      case 'string':
+      case 'boolean':
+        output.push(JSON.stringify(current));
+        continue;
+      case 'number':
+        if (!Number.isFinite(current)) {
+          throw new AlpacaworkError('invalid', operation, `${what} must not contain a non-finite number.`);
+        }
+        output.push(JSON.stringify(current));
+        continue;
+      case 'undefined':
+        if (task.inArray) {
+          throw new AlpacaworkError('invalid', operation, `${what} must not contain undefined values in arrays.`);
+        }
+        return undefined;
+      case 'bigint':
+        throw new AlpacaworkError('invalid', operation, `${what} must not contain a BigInt.`);
+      case 'function':
+      case 'symbol':
+        throw new AlpacaworkError('invalid', operation, `${what} must not contain a ${typeof current}.`);
+      case 'object':
+        break;
+    }
+    const object = current as object;
+    if (ancestors.has(object)) {
+      throw new AlpacaworkError('invalid', operation, `${what} must not contain circular references.`);
+    }
+    if (maxDepth !== undefined && task.depth > maxDepth) {
+      throw new AlpacaworkError('invalid', operation, `${what} must not be nested deeper than ${maxDepth} levels.`);
+    }
+    if (Object.getOwnPropertySymbols(object).length > 0) {
+      throw new AlpacaworkError('invalid', operation, `${what} must not contain symbol keys.`);
+    }
+    ancestors.add(object);
+    stack.push({ kind: 'exit', object });
+    if (Array.isArray(object)) {
+      for (const key of Object.keys(object)) {
+        const index = Number(key);
+        if (!Number.isInteger(index) || index < 0 || index >= object.length || String(index) !== key) {
+          throw new AlpacaworkError('invalid', operation, `${what} must not contain extra array properties.`);
+        }
+      }
+      stack.push({ kind: 'raw', text: ']' });
+      for (let index = object.length - 1; index >= 0; index--) {
+        stack.push({ kind: 'value', value: object[index], depth: task.depth + 1, inArray: true });
+        if (index > 0) stack.push({ kind: 'raw', text: ',' });
+      }
+      stack.push({ kind: 'raw', text: '[' });
+      continue;
+    }
+    const prototype = Object.getPrototypeOf(object) as object | null;
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new AlpacaworkError('invalid', operation, `${what} must contain only plain objects and JSON values.`);
+    }
+    const entries = Object.entries(object).filter(([, entry]) => entry !== undefined);
+    stack.push({ kind: 'raw', text: '}' });
+    for (let index = entries.length - 1; index >= 0; index--) {
+      const [key, entry] = entries[index]!;
+      stack.push({ kind: 'value', value: entry, depth: task.depth + 1, inArray: false });
+      stack.push({ kind: 'raw', text: JSON.stringify(key) + ':' });
+      if (index > 0) stack.push({ kind: 'raw', text: ',' });
+    }
+    stack.push({ kind: 'raw', text: '{' });
+  }
+  return output.join('');
+}
+
+/**
+ * Validates that a value is representable as JSON and serializes it without silently changing values.
+ * Containers deeper than `maxDepth` (default: the contract's JSON value depth) are rejected.
+ */
+export function toJsonText(value: unknown, operation: string, what = 'input', maxDepth = jsonValueDepth): string {
+  const text = jsonText(value, operation, what, maxDepth);
+  if (text === undefined) {
+    throw new AlpacaworkError('invalid', operation, `${what} must be a JSON value.`);
+  }
+  return text;
+}
+
+/** Serializes a command input record, applying each field's contract depth limit when it has one; other fields use the JSON value depth. */
+export function toJsonRecordText(input: Record<string, unknown>, operation: string, what = 'input',
+  fieldMaxDepth: Readonly<Record<string, number | undefined>> = {}): string {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(input)) {
+    const text = jsonText(value, operation, `${what}.${key}`, fieldMaxDepth[key]);
+    if (text === undefined) continue;
+    parts.push(JSON.stringify(key) + ':' + text);
+  }
+  return '{' + parts.join(',') + '}';
+}
 
 export function resolveOpId(options: WriteCallOptions | undefined, operation: string): string {
   if (options === undefined || options.opId === undefined) return globalThis.crypto.randomUUID();
@@ -406,7 +513,7 @@ async function attempt(
   if (call.abortSignal?.aborted) {
     return {
       state: 'not_sent',
-      error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', opId, null,
+      error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', null, null,
         { cause: call.abortSignal.reason }),
     };
   }
@@ -414,7 +521,7 @@ async function attempt(
   if (remaining <= 0) {
     return {
       state: 'not_sent',
-      error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', opId),
+      error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', null),
     };
   }
   // Passing only the timeout signal when no caller signal exists keeps `AbortSignal.any` out of the common path.
@@ -508,7 +615,6 @@ async function resolveRestoreId(
   base: TransportOptions,
   call: Budget,
   operation: string,
-  opId: string | null,
   auth: CallerAuth,
 ): Promise<string> {
   if (auth.mode === 'program') return auth.restoreId;
@@ -517,14 +623,14 @@ async function resolveRestoreId(
   if (auth.mode === 'run') headers.set('Authorization', auth.authorization);
   const raw = await attempt(base, {
     url: buildUrl(base.server, '/api/runtime/recovery', {}), method: 'GET', headers,
-  }, call, operation, opId);
+  }, call, operation, null);
   if (raw.state !== 'response') {
-    if (raw.state === 'problem') throw problemToError(raw.problem, operation, opId);
+    if (raw.state === 'problem') throw problemToError(raw.problem, operation, null);
     throw raw.error;
   }
   if (!isRecord(raw.body) || raw.body.protocol !== recoveryProtocol || typeof raw.body.restoreId !== 'string' ||
       !(raw.body.restoreId === initialRestoreId || UUID.test(raw.body.restoreId))) {
-    throw invalidAnswer(operation, opId, 'The recovery identity answer was not an alpacawork answer.');
+    throw invalidAnswer(operation, null, 'The recovery identity answer was not an alpacawork answer.');
   }
   return raw.body.restoreId;
 }
@@ -643,7 +749,7 @@ async function writeLoop(base: TransportOptions, request: WriteRequest, call: Bu
       try { await sleep(delay, call.abortSignal); }
       catch {
         if (unknown) throw unconfirmedWrite(request.operation, request.opId, 'aborted', unknown.attempts, unknown.error);
-        throw new AlpacaworkError('aborted', request.operation, 'The call was cancelled.', request.opId, null,
+        throw new AlpacaworkError('aborted', request.operation, 'The call was cancelled.', null, null,
           { cause: call.abortSignal?.reason });
       }
     }
@@ -665,7 +771,7 @@ async function writeLoop(base: TransportOptions, request: WriteRequest, call: Bu
     }
   }
   const fallback = unknown ?? {
-    error: new AlpacaworkError('timeout', request.operation, 'The call budget ran out.', request.opId),
+    error: new AlpacaworkError('timeout', request.operation, 'The call budget ran out.', null),
     reason: 'timeout',
     attempts: maxAttempts,
   };
@@ -681,8 +787,10 @@ export async function writeCommand<T>(
   shapeName: string,
   operation: string,
   auth: CallerAuth,
+  fieldMaxDepth: Readonly<Record<string, number | undefined>> = {},
 ): Promise<T> {
-  const restoreId = await resolveRestoreId(base, call, operation, opId, auth);
+  const body = toJsonRecordText(input, operation, 'input', fieldMaxDepth);
+  const restoreId = await resolveRestoreId(base, call, operation, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set('X-Alpacawork-Op-Id', opId);
@@ -692,7 +800,7 @@ export async function writeCommand<T>(
     url: buildUrl(base.server, path, {}),
     method: 'POST',
     headers,
-    body: JSON.stringify(input),
+    body,
     operation,
     opId,
     shapeName,
@@ -711,17 +819,17 @@ export async function operateProgram<T>(
   options: { readonly write: boolean; readonly opId?: string; readonly timeoutMs?: number; readonly capAttempt?: boolean },
 ): Promise<T> {
   const wireOpId = options.write ? (options.opId ?? globalThis.crypto.randomUUID()) : globalThis.crypto.randomUUID();
-  const visibleOpId = options.write ? wireOpId : null;
-  const restoreId = await resolveRestoreId(base, call, operation, visibleOpId, auth);
+  const inputText = toJsonRecordText(input, operation, 'input');
+  const parts = [`"operation":${JSON.stringify(operation)}`, `"input":${inputText}`];
+  if (options.timeoutMs !== undefined) parts.push(`"timeoutMs":${toJsonText(options.timeoutMs, operation, 'timeoutMs')}`);
+  const body = `{${parts.join(',')}}`;
+  const restoreId = await resolveRestoreId(base, call, operation, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set('Authorization', auth.authorization);
   headers.set('X-Alpacawork-Op-Id', wireOpId);
   headers.set(restoreHeader, restoreId);
-  const payload: Record<string, unknown> = { operation, input };
-  if (options.timeoutMs !== undefined) payload.timeoutMs = options.timeoutMs;
   const url = buildUrl(base.server, automationRoutes.automationOperate.path, {});
-  const body = JSON.stringify(payload);
   if (options.write) {
     return writeLoop(base, {
       url, method: 'POST', headers, body, operation, opId: wireOpId, shapeName, settle: settleCommandWrite,

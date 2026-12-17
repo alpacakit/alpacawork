@@ -1,3 +1,4 @@
+import { assertUpdatePolicyReadable, changeUpdatePolicyLocked, policyAfterInstallation } from '../release/update-settings.js';
 import { applyEnvironmentFile } from '../environment-file.js';
 import type { InspectionEnvironment } from '../agents/availability.js';
 import { readAgentsSettings } from '../agents-settings.js';
@@ -10,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { runMaintenance } from '../release/maintenance-process.js';
 import { backendEntry, appRoot } from '../app-paths.js';
 import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost, type ServiceDefinition } from '@alpacawork/core';
+import { absolutePath, installationPath } from '@alpacawork/core/installation-path';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
@@ -19,8 +21,8 @@ import { publishSelfRelease } from '../release/build.js';
 import { assertUpdateHandoff } from '../release/update-capabilities.js';
 import { saveJournal, loadJournal, terminal as ended, recovering } from '../release/journal.js';
 import { parseTargets } from '../release/package-closure.js';
-import { absolutePath, assertProductDirectory } from './files.js';
-import { InstallationStore, installationPath } from './store.js';
+import { assertProductDirectory } from './files.js';
+import { InstallationStore } from './store.js';
 import { initializeInstallation, registerInstallation, validateInstallationPath, validateNewWorkspace, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
 import { skillLinkConflicts, confirmInstallation, displayInstallationPath, displaySetupPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
 import { ManagedSkillsWriter, SkillWriteFailure, equal, type SkillWriteRequest } from './skills.js';
@@ -32,13 +34,13 @@ import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { inspectMcpTailnet } from './tailnet-mcp.js';
 import { setupAgentName } from './setup-output.js';
 import { switchTo, ServiceStartRequired, ServiceNotReady, assertWorkspaceStopped, assertPortChangeable, replaceService } from '../release/switch.js';
-import { readUpdateRecord, completedUpdate } from '../release/update-record.js';
+import { readUpdateRecord, completedUpdate, isReplaceableAutomaticOperation } from '../release/update-record.js';
 
 export type InstallationResult = {installed:false;reason:string;plan?:unknown;confirm?:string} |
   {installed:true;operation?:'change'|'update';url?:string;port?:number;version:string;opId?:string;workspace?:string;release?:string;generation?:string};
 export type SetupArtifact = {facts: {name: string; version: string; source: string; edition: import('../release/layout.js').ReleaseKind; targets: string[]};
   publish: (releases: string, say: (line: string) => void) => Promise<string>};
-export type SetupRequest = Omit<WorkspaceRequest, 'record' | 'intent'> & { releases?: string; service?: string; port?: number; publicHost?: string; artifact?: SetupArtifact;
+export type SetupRequest = Omit<WorkspaceRequest, 'record' | 'intent'> & { method?: 'deploy'; releases?: string; service?: string; port?: number; publicHost?: string; artifact?: SetupArtifact;
   mcp?: boolean; confirmPrivateTailnet?: boolean; language?: string; yes?: boolean; onFailure?: (line: string) => void; onReady?: (url: string) => void };
 /** Read-only selection. The workspace Owner enforces all existing/explicit/default conflicts. */
 export function inspectSetup(request: SetupRequest) {
@@ -119,7 +121,8 @@ function pendingOperation(plan: SetupPlan): { what: string; finish: string } | n
   if (journal && !ended(journal)) return recovering(journal)
     ? { what: 'A database recovery', finish: 'resume the same recovery (alpacawork-backend release recover with its backup)' }
     : { what: 'A release switch', finish: 'run the alpacawork deploy or setup that started it again, or wait for the update shown on the screen' };
-  if (update && update.phase !== 'failed' && !completedUpdate(plan.releases, update, journal))
+  if (update && update.phase !== 'failed' && !completedUpdate(plan.releases, update, journal) &&
+      !isReplaceableAutomaticOperation(plan.releases, update, journal))
     return { what: 'An update', finish: 'wait for the update shown on the screen, or cancel it there' };
   return null;
 }
@@ -264,6 +267,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
     const settings = readAgentsSettings(plan.workspace);
     if (settings.ok) say(t('server:setup.agents.enabled', { names: Object.entries(settings.config.agents)
       .filter(([, setting]) => setting.enabled !== false).map(([name]) => name).join(', ') || t('server:setup.agents.none') }));
+    assertUpdatePolicyReadable(plan.releases);
     if (!equal(readSetupSkills(plan.releases), prior)) throw new Error('Setup journal changed after confirmation. Run setup again.');
     if (prepared.release !== writeRequest.release) throw new Error('Prepared release differs from the approved skill request.');
     const saved = prior ?? newSetupSkills(plan.workspace, root, writeRequest);
@@ -288,6 +292,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
         return result.ready;
       }});
     if (Number(new URL(ready.url).port || 80) !== installedService.port) throw new Error('HTTP-ready URL port differs from the approved installation port; preserve this installation.');
+    changeUpdatePolicyLocked(plan.releases, policy => policyAfterInstallation(policy, request.method ?? 'setup'));
     completeSetup(plan.releases, saved);
     say(t('server:setup.ready', { port: installedService.port, url: ready.url }));
     request.onReady?.(ready.url);

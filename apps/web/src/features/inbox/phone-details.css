@@ -32,7 +32,9 @@
   top: calc(-0.5rem - var(--reader-header-h, 0px));
 }
 
+/* Positioned (sticky while a view replaces History) so the task's reading line runs along its bottom edge. */
 [data-phone-nav] {
+  position: relative;
   margin-inline: calc(-1 * var(--inbox-sp-3));
   padding-inline: var(--inbox-sp-3);
   border-bottom: var(--inbox-hair) solid var(--inbox-line);

@@ -370,6 +370,7 @@
     "title": "Novo projeto"
   },
   "push": {
+    "unsupportedDesktop": "Indisponível no app de desktop.",
     "denied": "As notificações estão bloqueadas para este site. Permita-as nas configurações do navegador e tente novamente.",
     "devices": "Dispositivos registrados",
     "hint": "Avisa você sobre as mudanças escolhidas em “{{events}}”, mesmo com a tela fechada.",
@@ -385,6 +386,11 @@
     "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início)."
   },
   "settings": {
+    "desktopConnection": {
+      "change": "Alterar",
+      "label": "Conexão",
+      "openFailed": "Não foi possível abrir as configurações de conexão. Tente novamente."
+    },
     "apps": {
       "askBody": "No PC que executa o alpacawork, abra em um terminal um agente de IA, como o Claude Code ou o Codex, e cole esta instrução (escrita para o Tailscale). A IA prepara a URL HTTPS que o seu celular vai abrir.",
       "askPrompt": "Configure o alpacawork para que eu possa usá-lo no meu celular. Siga o guia de configuração da skill alpacawork (references/setup.md: “Connect” e a parte referente ao sistema operacional deste PC): crie o ponto de entrada HTTPS neste PC e informe o nome dele ao alpacawork com o setup. O app de VPN (Tailscale) está instalado e com login feito neste PC e no meu celular. Avise-me quando houver algo que só eu possa fazer, como um comando que precise de sudo. Não o exponha à internet.",
@@ -493,8 +499,7 @@
       "saving": "Salvando…",
       "theme": "Tema",
       "themeHelp": "“Sistema” segue a aparência deste dispositivo",
-      "timeZone": "Fuso horário",
-      "updateConfirm": "Confirmar antes de atualizar"
+      "timeZone": "Fuso horário"
     },
     "scope": {
       "server": "As alterações de idioma da interface ou de tema são salvas automaticamente e aplicadas a todos neste servidor."
@@ -714,40 +719,49 @@
     "waiting": "Aguardando (enviado após {{time}})"
   },
   "update": {
+    "serverVersion": "Servidor {{version}}",
+    "serverTitle": "Atualização do servidor",
+    "automatic": "Atualizar automaticamente",
+    "automaticFailed": "Não foi possível alterar a atualização automática. Tente novamente.",
     "card": {
-      "afterRuns": "Pode ser instalada quando os agentes pararem",
-      "afterRunsBody_one": "Esta versão só é instalada depois que o agente em execução parar. Envie ao coordenador a instrução de pausa: ele pede ao agente que pare em um ponto seguro, ou o interrompe se o agente não puder receber instruções enquanto trabalha.",
       "afterRunsBody_many": "Esta versão só é instalada depois que os {{count}} agentes em execução pararem. Envie ao coordenador a instrução de pausa: ele pede aos agentes em execução que parem em um ponto seguro e interrompe os que não podem receber instruções enquanto trabalham.",
+      "afterRunsBody_one": "Esta versão só é instalada depois que o agente em execução parar. Envie ao coordenador a instrução de pausa: ele pede ao agente que pare em um ponto seguro, ou o interrompe se o agente não puder receber instruções enquanto trabalha.",
       "afterRunsBody_other": "Esta versão só é instalada depois que os {{count}} agentes em execução pararem. Envie ao coordenador a instrução de pausa: ele pede aos agentes em execução que parem em um ponto seguro e interrompe os que não podem receber instruções enquanto trabalham.",
       "applying": "Trocando para a nova versão…",
       "applyingBody": "A tela fica indisponível por um momento e volta ao terminar.",
       "attention": "A troca foi interrompida antes de concluir",
       "attentionBody": "Continuar retoma de onde parou.",
+      "autoAway": "Atualiza quando você estiver ausente",
+      "autoRuns_one": "Atualiza quando o agente parar e você estiver ausente ({{count}} em execução)",
+      "autoRuns_many": "Atualiza quando os agentes pararem e você estiver ausente ({{count}} em execução)",
+      "autoRuns_other": "Atualiza quando os agentes pararem e você estiver ausente ({{count}} em execução)",
       "available": "Há uma nova versão",
+      "checkOverdue": "Não foi possível verificar se há atualizações",
       "done": "Você está na nova versão",
-      "doneBody": "Recarregue para atualizar esta tela também. Se você pausou agentes para a atualização, peça ao coordenador para retomá-los.",
-      "doneHeld": "A página precisa recarregar para usar a nova versão, mas está aguardando porque há texto não salvo. Salve ou descarte antes de recarregar.",
+      "doneBody": "Recarregue a página para usar a nova versão.",
       "failed": "A atualização não foi concluída",
       "failedBody": {
         "disk": "Falta espaço em disco neste PC. Libere espaço e tente novamente. Você pode continuar usando esta versão.",
         "network": "O download falhou. Verifique a conexão deste PC com a internet e tente novamente. Você pode continuar usando esta versão.",
         "other": "Tente novamente. Você pode continuar usando esta versão."
       },
-      "fetching": "Baixando…",
       "latest": "Você está na versão mais recente",
+      "overdue": "Atualização aguardando há mais de 24 horas",
+      "overdueRuns_one": "Ainda há um agente em execução. Copie a instrução de pausa e envie-a ao coordenador para atualizar quando ele parar.",
+      "overdueRuns_many": "Ainda há {{count}} agentes em execução. Copie a instrução de pausa e envie-a ao coordenador para atualizar quando pararem.",
+      "overdueRuns_other": "Ainda há {{count}} agentes em execução. Copie a instrução de pausa e envie-a ao coordenador para atualizar quando pararem.",
+      "preparing": "Preparando a nova versão…",
       "recovering": "Desfazendo a troca…",
       "runsActive": "Não é possível trocar enquanto agentes trabalham",
-      "runsActiveBody_one": "A troca poderá ser feita quando o trabalho terminar (há um agente em execução). Envie ao coordenador a instrução de pausa e tente novamente quando ele parar. Você pode continuar usando esta versão.",
       "runsActiveBody_many": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de pausa e tente novamente quando pararem. Você pode continuar usando esta versão.",
+      "runsActiveBody_one": "A troca poderá ser feita quando o trabalho terminar (há um agente em execução). Envie ao coordenador a instrução de pausa e tente novamente quando ele parar. Você pode continuar usando esta versão.",
       "runsActiveBody_other": "A troca poderá ser feita quando o trabalho terminar (há {{count}} agentes em execução). Envie ao coordenador a instrução de pausa e tente novamente quando pararem. Você pode continuar usando esta versão.",
-      "waiting": "Aguardando os agentes terminarem",
-      "waitingBody_one": "A versão será trocada automaticamente quando o agente em execução terminar.",
-      "waitingBody_many": "A versão será trocada automaticamente quando os {{count}} agentes em execução terminarem.",
-      "waitingBody_other": "A versão será trocada automaticamente quando os {{count}} agentes em execução terminarem.",
-      "withdrawn": "A versão {{version}} foi retirada, então você continua na versão atual.",
-      "withdrawnBefore": "A versão {{version}} anterior foi retirada."
+      "withdrawn": "A versão {{version}} foi retirada, então você continua na versão atual."
     },
     "changed": "O status da atualização mudou. Verifique o que ele mostra agora.",
+    "checkFailed": "Não foi possível verificar se há atualizações. Tente novamente.",
+    "checkNow": "Verificar agora",
+    "completed": "Atualizado para alpacawork {{version}}",
     "confirm": {
       "body": "A tela fica indisponível por um momento durante a troca de versão.",
       "bodyNoRuns": "Esta atualização só pode ser feita quando nenhum agente está trabalhando. A tela fica indisponível por um momento durante a troca de versão.",
@@ -760,7 +774,6 @@
       "overwrite_one": "A skill {{skills, list}} é substituída pela nova versão, e as alterações que você fez nela manualmente são perdidas.",
       "overwrite_many": "As skills {{skills, list}} são substituídas pela nova versão, e as alterações que você fez nelas manualmente são perdidas.",
       "overwrite_other": "As skills {{skills, list}} são substituídas pela nova versão, e as alterações que você fez nelas manualmente são perdidas.",
-      "showNextTime": "Mostrar esta confirmação na próxima vez",
       "title": "Atualizar para a versão {{version}}?"
     },
     "continue": "Continuar",
@@ -781,15 +794,11 @@
       "targetsNote": "O alpacawork e as skills incluídas são atualizados juntos para a nova versão. Não é necessário atualizar cada skill separadamente."
     },
     "pauseInstruction": "Atualizando o alpacawork para a versão {{version}}. Adie as tarefas que têm agentes em execução e peça a esses agentes que parem em um ponto seguro. Pare os agentes que não podem receber instruções enquanto trabalham.",
-    "postpone": "Mais tarde",
     "reload": "Recarregar",
-    "resumeHint": "Se você pausou agentes para a atualização, peça ao coordenador para retomá-los.",
+    "resumeHint": "Se você pausou agentes para atualizar, peça ao coordenador que os retome.",
     "retry": "Tentar novamente",
-    "settingNotSaved": {
-      "off": "Não foi possível salvar a desativação de “Mostrar esta confirmação na próxima vez”. Verifique o salvamento anterior e desative a opção novamente na próxima vez que a confirmação aparecer.",
-      "on": "Não foi possível salvar a ativação de “Mostrar esta confirmação na próxima vez”. Verifique o salvamento anterior e ative “Confirmar antes de atualizar” na aba Geral."
-    },
     "start": "Atualizar",
+    "startNow": "Atualizar agora",
     "unavailable": "Não é possível iniciar a atualização agora. Tente novamente em alguns instantes."
   },
   "workspaceStop": {

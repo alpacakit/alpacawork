@@ -42,6 +42,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
   // 2. Ask the AI to answer only; the program owns memory writes.
   const { reply } = await aw.agent.run({
+    purpose: '__AGENT_PURPOSE__',
     prompt: words.prompt,
     data: {
       instruction: event.description,
@@ -87,6 +88,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
     return { summary: counted === 1 ? words.countedOne : words.counted.replace('{count}', String(counted)) };
   }
   const { taskId } = await aw.tasks.createAndRequest({
+    purpose: '__TASK_PURPOSE__',
     title: words.title,
     instruction: words.instruction,
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },

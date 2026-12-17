@@ -18,7 +18,7 @@ import {
   automationDeclarationNamedTypes, automationDeclarationTypeName, automationEventKindSchema,
   automationEventReferenceSchema, automationOperationErrorCodes, automationProgramErrorSchema,
 } from '@alpacawork/contract/automation-program';
-import { automationSignalResultSchema } from '@alpacawork/contract/automation';
+import { AUTOMATION_SIGNAL_DEPTH, JSON_VALUE_DEPTH, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { issueSchema } from '@alpacawork/contract/problem';
 import { taskStateSchema } from '@alpacawork/contract/fields';
 import { commandCatalog } from '@alpacawork/contract/commands';
@@ -613,7 +613,12 @@ emit('AutomationRunSummary', runSummarySource, fieldsWithRef(runSummarySource, '
   { description: 'One row of `automation run list`: a run without its report, operations and output.' });
 emitResult('runList', 'AutomationRunListResult');
 emitResult('runGet', 'AutomationRunGetResult');
-emitResult('runStop', 'AutomationRunStopResult');
+emitResult('runStop', 'AutomationRunStopResult', {
+  object: {
+    automation: true,
+    run: { doc: 'The run after admission or stop request.', rule: { ref: 'AutomationRun' } },
+  },
+});
 
 // ---- trigger summary from the saved latest version of the list entry ----
 const triggerRule: FieldRule = {
@@ -697,19 +702,19 @@ emit('AutomationGetInput', commandSource('get', 'input'), inputRule({
 }), { io: 'input', shape: false, description: 'Input for automations.get.' });
 emit('AutomationSignalInput', commandSource('signal', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
-  data: { doc: 'JSON reference data (up to 64 KiB, depth 8). Arrives as `event.items[].data`.', rule: true },
+  data: { doc: `JSON reference data (up to 64 KiB, depth ${AUTOMATION_SIGNAL_DEPTH}). Arrives as \`event.items[].data\`.`, rule: true },
   key: { doc: 'Retry key for this occurrence (1 to 512 characters). Arrives as `event.items[].key`.', rule: true },
 }), { io: 'input', shape: false, description: 'Input for automations.signal.' });
 emit('AutomationRunListInput', commandSource('runList', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Only runs of this automation.' },
-  taskId: { from: 'task', doc: 'Only runs that created this task.' },
+  taskId: { from: 'task', doc: 'Only live runs triggered by this task.' },
   projectId: { from: 'under', doc: 'Only runs in this project.' },
   limit: { doc: 'Maximum runs (1 to 200). Defaults to 50.', rule: true },
   cursor: { doc: '`nextCursor` of the previous page.', rule: true },
 }), { io: 'input', shape: false, description: 'Filters and pagination options for automations.runs.list.' });
 emit('AutomationRunGetInput', commandSource('runGet', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
-  runNumber: { from: 'number', doc: 'Run number within the automation.' },
+  runNumber: { from: 'number', doc: 'Run number within the automation. A folded skipped run resolves to the run it was folded into.' },
 }), { io: 'input', shape: false, description: 'Input for automations.runs.get.' });
 emit('AutomationRunStopInput', commandSource('runStop', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
@@ -790,6 +795,8 @@ function render(): string {
     'export const automationHookKeyHeader = ' + JSON.stringify(AUTOMATION_HOOK_KEY_HEADER) + ';',
     'export const automationHookKeyMax = ' + AUTOMATION_HOOK_KEY_MAX + ';',
     'export const automationHookStatus = ' + JSON.stringify(AUTOMATION_HOOK_STATUS) + ' as const;',
+    'export const automationSignalDepth = ' + AUTOMATION_SIGNAL_DEPTH + ';',
+    'export const jsonValueDepth = ' + JSON_VALUE_DEPTH + ';',
   ].join('\n');
   const recovery = [
     'export const recoveryProtocol = ' + RECOVERY_PROTOCOL + ';',

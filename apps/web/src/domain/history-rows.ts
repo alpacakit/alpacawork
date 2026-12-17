@@ -199,18 +199,26 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
 }
 
 /**
- * What ground a row stands on: yours (where you spoke), a question put to you that was answered or still waits on your
- * answer, or none. A row keeps its ground open and closed, so opening one moves nothing but what it shows: a cool slate
- * framed ground marks a question put to you, with a crisper border while it still waits on your answer. A question that
- * closed without an answer (withdrawn, expired, replaced by the next request) takes none: there is no answer to go back to.
+ * What ground a row stands on: yours (where you spoke), a framed turn outcome that still waits on you (waiting review
+ * or open user question), a framed past turn outcome (owner report/review or answered user question), or plain. A row
+ * keeps its ground open and closed, so opening one moves nothing but what it shows. A question that closed without an
+ * answer (withdrawn, expired, replaced) or an intermediate `doing` report stays plain.
  */
-export type RowGround = 'plain' | 'yours' | 'question' | 'question-waiting';
+export type RowGround = 'plain' | 'yours' | 'turn-past' | 'turn-waiting';
 export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>): RowGround {
   if (flow.from.party === 'you') return 'yours';
-  // Only a question put to you stands out; one put to another AI reads as any row.
-  if (report.kind !== 'question' || report.askedTo !== 'user') return 'plain';
-  if (outcome?.kind === 'waiting' && outcome.on === 'you') return 'question-waiting';
-  return outcome?.kind === 'answered' ? 'question' : 'plain';
+  if (report.kind === 'question') {
+    if (report.userQuestion) return 'turn-waiting';
+    if (report.askedTo !== 'user') return 'plain';
+    if (outcome?.kind === 'waiting' && outcome.on === 'you') return 'turn-waiting';
+    return outcome?.kind === 'answered' ? 'turn-past' : 'plain';
+  }
+  if ((report.kind === 'review' || (report.kind === 'report' && report.set !== 'doing'))
+    && flow.from.party === 'self' && flow.from.role !== 'member') {
+    if (report.currentWait || (outcome?.kind === 'waiting' && outcome.on === 'you')) return 'turn-waiting';
+    return 'turn-past';
+  }
+  return 'plain';
 }
 
 /** Which row opens for each address: its own row, and the row of the repeat a record is part of. */

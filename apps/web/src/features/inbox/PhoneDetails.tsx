@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -41,16 +41,18 @@ export function usePhoneReaderInline(): ReaderInline {
     pane: "task",
     handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
     foldFlow: detailsOpen ? foldFlow : undefined,
-    render: (task) => (
-      <PhoneDetails task={task} open={detailsOpen}
+    render: (task, _pane, reading) => (
+      <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading}
         foldFlow={foldFlow} panel={task.id === selected ? panel : null} onChange={onChange} />
     ),
   }), [place, detailsOpen, selected, panel, onChange]);
 }
 
-export function PhoneDetails({ task, open, panel, onChange, foldFlow }: {
+export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }: {
   task: Task; open: boolean; panel: InboxTab | null; onChange: (open: boolean) => void;
   foldFlow: RefObject<HTMLDivElement | null>;
+  /** The task's reading line (Reader's TaskReadingLine) while Overview replaces History under the tab row. */
+  reading?: ReactNode;
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
@@ -145,6 +147,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow }: {
           </button>
         ) : null}
       </div>
+      {reading}
     </div>
     <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} overview={open} />
     {visited && <TurnWordsScope>

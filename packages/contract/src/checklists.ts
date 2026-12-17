@@ -1,4 +1,4 @@
-import { deliverableId, evidenceInput, versionRef } from './deliverables.js';
+import { checklistStatus, deliverableId, evidenceInput, versionRef } from './deliverables.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
@@ -124,8 +124,7 @@ export const checklistDefinitionSchema = z.strictObject({ ...storedDefinition, h
   ]),
 });
 export const checklistPinSchema = z.strictObject(pinned);
-const status = z.enum(['unchecked', 'ok', 'ng', 'excluded']);
-export const checklistItemSchema = checklistDefinitionSchema.extend({ id: checklistIdSchema, ...pinned, status, reason: text.optional() });
+export const checklistItemSchema = checklistDefinitionSchema.extend({ id: checklistIdSchema, ...pinned, status: checklistStatus, reason: text.optional() });
 const event = { seq: version, item: version, at: z.iso.datetime({ offset: true }), run: z.string().nullable(), because: z.string().nullable() };
 /** An event as stored, with `extra` beside it where a reader adds what it made of the event. */
 const eventSchema = <Extra extends z.ZodRawShape>(extra: Extra) => z.discriminatedUnion('kind', [
@@ -143,7 +142,7 @@ export type CheckMethod = z.infer<typeof how>;
 export type CheckDefinition = { text: string; pass: string; how: CheckMethod; command?: string };
 export type CatalogCheck = z.output<typeof catalogCheckSchema>;
 export type ChecklistDefinition = z.output<typeof checklistDefinitionSchema>;
-export type CheckStatus = z.output<typeof status>;
+export type CheckStatus = z.output<typeof checklistStatus>;
 export type CheckPin = z.output<typeof checklistPinSchema>;
 export type ChecklistItem = z.output<typeof checklistItemSchema>;
 export type ChecklistSummary = z.output<typeof checklistSummarySchema>;
@@ -210,20 +209,6 @@ export const checklistTimelineActorSchema = z.strictObject({
 });
 export type ChecklistTimelineActor = z.output<typeof checklistTimelineActorSchema>;
 
-/**
- * Run-wide skill tally as recorded in `tally.json`, kept distinct from timed step reads.
- * `out_of_scope`: the adapter's output format is not covered by the run-wide skill tally.
- * `empty`: the adapter is covered and tally completed with no recorded skill reads (carryover from prior runs is unknown).
- */
-export const checklistRunTallySchema = z.strictObject({
-  status: z.enum(['recorded', 'empty', 'out_of_scope', 'pending', 'partial', 'unsupported']),
-  skills: z.array(z.string().min(1)),
-  resumedFrom: z.string().min(1).nullable(),
-  priorSkills: z.array(z.string().min(1)),
-  stepSkillsUntimed: z.array(z.string().min(1)),
-});
-export type ChecklistRunTally = z.output<typeof checklistRunTallySchema>;
-
 export const checklistRunContextSchema = z.strictObject({
   id: z.string().min(1),
   role: taskRunRoleSchema,
@@ -233,7 +218,6 @@ export const checklistRunContextSchema = z.strictObject({
   startedAt: z.iso.datetime({ offset: true }).nullable(),
   endedAt: z.iso.datetime({ offset: true }).nullable(),
   resumes: z.string().min(1).nullable(),
-  tally: checklistRunTallySchema,
 });
 export type ChecklistRunContext = z.output<typeof checklistRunContextSchema>;
 
@@ -266,6 +250,7 @@ export const checklistTimelineEntrySchema = z.discriminatedUnion('kind', [
     run: z.string().min(1),
     actor: checklistTimelineActorSchema,
     skills: z.array(z.string().min(1)).min(1),
+    endedAt: timelineTime.nullable(),
     timeSource: z.enum(['reported', 'observed', 'transcript']),
     state: z.enum(['done', 'failed', 'running', 'unknown']),
   }),

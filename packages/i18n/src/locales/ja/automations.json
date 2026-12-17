@@ -19,10 +19,11 @@
     "disable": "無効にする"
   },
   "ai": {
-    "default": "既定の AI：{{ai}}",
-    "judge": "条件 AI：{{ai}}",
-    "named": "{{name}}：{{ai}}",
-    "task": "タスク依頼：{{ai}}"
+    "agent": "エージェントの実行：{{ai}}",
+    "coordinator": "コーディネーターの実行：{{ai}}",
+    "ownerOrDefault": "割り当て済みの AI（いなければ {{ai}}）",
+    "purpose": "{{purpose}}：{{ai}}",
+    "taskRequest": "タスクへの依頼：{{ai}}"
   },
   "attention": {
     "failedOff": "失敗により無効",

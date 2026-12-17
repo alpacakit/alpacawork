@@ -13,6 +13,8 @@ import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { CodeBlock } from "../CodeBlock";
+import { lineMatchesEvidence, useEvidenceNeedles } from "../deliverable-data";
+import { MarkdownFile } from "../files/MarkdownFile";
 import { COLUMN } from "../reading-column";
 import { LineRows, paint, SideRows, type Band, type Half, type Line, type SideLine } from "../viewer/LineRows";
 import type { Look, ViewerDocument } from "../viewer/Viewer";
@@ -102,13 +104,89 @@ function FileName({ file, line }: { file: DiffEntry; line: boolean }) {
   </span>;
 }
 
+export type DiffTextHighlight = {
+  excerptUrl: string;
+  label?: string;
+  tone: "ng" | "ok";
+};
+
+/**
+ * Single authoritative Owner for rendering a unified diff outside the multi-file Viewer (used by deliverable
+ * version comparisons, standalone diff parts, and unified check inspection). Reuses the exact same `readDiff`
+ * parser, word-level prose diff (`ProseColumn` / `ProseSides`), and syntax-colored code rows (`StructuredRows`)
+ * as the regular file diff viewer, with optional NG/OK evidence line flags.
+ */
+export function UnifiedFileDiff({
+  diff,
+  fileName,
+  split,
+  showSource,
+  full = true,
+  textHighlight,
+  onFollow,
+}: {
+  diff: string;
+  fileName?: string;
+  split: boolean;
+  showSource: boolean;
+  full?: boolean;
+  textHighlight?: DiffTextHighlight | null;
+  onFollow?: (taskId: string) => void;
+}) {
+  const parsed = useMemo(() => readDiff(diff), [diff]);
+  const renderProse = useMemo(
+    () => (words: string) => <MarkdownFile text={words} task={null} sourceFile={fileName ?? ""} onFollow={onFollow ?? (() => {})} />,
+    [fileName, onFollow],
+  );
+  const look: Look = { split, source: showSource };
+
+  if (parsed.kind === "raw") {
+    return (
+      <div data-unified-diff="" className={cn(!full && "max-h-[min(70vh,32rem)] overflow-auto")}>
+        {parsed.tooLarge ? <TooLarge name={(fileName ?? "diff").split("/").at(-1)!} /> : <DiffBlock text={parsed.text} />}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-unified-diff=""
+      className={cn(
+        "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit py-(--inbox-sp-3)",
+        !full && "max-h-[min(70vh,32rem)] overflow-auto",
+      )}
+    >
+      {parsed.files.map(file => (
+        <FileChanges
+          key={file.key}
+          file={file}
+          renderProse={renderProse}
+          look={look}
+          textHighlight={textHighlight}
+        />
+      ))}
+    </div>
+  );
+}
+
 /** What changed in one file, read out whole. */
-function FileChanges({ file, renderProse, look }: { file: DiffEntry; renderProse: (text: string) => ReactNode; look: Look }) {
+function FileChanges({
+  file,
+  renderProse,
+  look,
+  textHighlight,
+}: {
+  file: DiffEntry;
+  renderProse: (text: string) => ReactNode;
+  look: Look;
+  textHighlight?: DiffTextHighlight | null;
+}) {
   const { t } = useTranslation("reader");
   const whole = file.change === "new" || file.change === "deleted";
   const doc = useMemo(() => readDiffFile(file), [file]);
   const rows = useMemo(() => doc?.kind === "structured" && readsAsProse(file.path) ? proseRows(doc) : null, [doc, file.path]);
   const changes = useMemo(() => rows && !whole ? proseChanges(rows) : null, [rows, whole]);
+  const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
   // Why the file shows no rows: nothing changed in its lines (empty), or what was done instead (info).
   const note = (text: string, tone: MessageTone = "info") => <Message tone={tone} size="line" className="px-4 narrow:px-3" title={text} />;
   if (!file.kept) return <NotKept command={file.command} />;
@@ -118,7 +196,9 @@ function FileChanges({ file, renderProse, look }: { file: DiffEntry; renderProse
   if (!hasDiffRows(doc)) return file.change === "deleted" ? note(t("diffCard.deletedFile"))
     : file.oldPath ? note(t("diffCard.renamedOnly", { from: file.oldPath })) : note(t("diffCard.noRows"), "empty");
   // A document read by its lines, as code is (a computer's choice): the rows its patch holds.
-  if (look.source && readsAsProse(file.path) && file.patch) return <StructuredRows doc={doc} split={look.split} />;
+  if (look.source && readsAsProse(file.path) && file.patch) {
+    return <StructuredRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} />;
+  }
   // A new or deleted document as it reads, edged in its side's colour; side by side, on its own side, the other empty.
   if (readsAsProse(file.path) && whole) {
     const added = file.change === "new";
@@ -130,22 +210,67 @@ function FileChanges({ file, renderProse, look }: { file: DiffEntry; renderProse
     // do; with less, they stand inside it, its words 1rem in, which a wide table's reach takes back (`--inset`).
     return <ProseColumn>{text("[--inset:1rem] @min-[52rem]:-ms-4 @min-[52rem]:[--inset:0px]")}</ProseColumn>;
   }
-  if (!changes) return file.patch ? <StructuredRows doc={doc} split={look.split} /> : note(t("diffCard.noRows"), "empty");
+  if (!changes) return file.patch ? <StructuredRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} /> : note(t("diffCard.noRows"), "empty");
   if (!changes.length) return note(t("diffCard.blankOnly"));
+  const proseFlagged = (pieces: readonly ExcerptPiece[]) => {
+    if (!textHighlight || needles.length === 0) return false;
+    const activeText = pieces.map(p => (p.kind === "same" || p.kind === "add" ? p.text : "")).join("");
+    return lineMatchesEvidence(activeText, needles);
+  };
+  const flagBadge = textHighlight ? (
+    <span
+      className={cn(
+        "ms-2 inline-block align-middle rounded-(--inbox-r-sm) px-1.5 py-0.5 font-sans text-micro font-semibold text-(--inbox-on-status,var(--lit))",
+        textHighlight.tone === "ng" ? "bg-(--sent-back)" : "bg-done",
+      )}
+    >
+      {textHighlight.label || t("deliverable.verdictNg")}
+    </span>
+  ) : null;
   // Side by side (a computer): each changed paragraph as it was at the left, its removed words marked, and as it is now
   // at the right, its added words marked; a paragraph only added or only removed stands on its own side, the other empty.
   if (look.split) return <ProseSides>
     {changes.map((change, i) => {
       const side = (drop: "add" | "del") => change.pieces.filter(piece => piece.kind !== drop);
       const has = (kind: "add" | "del") => change.pieces.some(piece => piece.kind === kind || piece.kind === "same");
+      const flagged = proseFlagged(change.pieces);
       return [has("del") ? <p key={`${i}l`} className="m-0 text-base [overflow-wrap:anywhere]">{side("add").map((piece, j) => <Piece key={j} piece={piece} />)}</p> : <Empty key={`${i}l`} />,
-        has("add") ? <p key={`${i}r`} className="m-0 -ms-3 border-s border-rule ps-3 text-base [overflow-wrap:anywhere]">{side("del").map((piece, j) => <Piece key={j} piece={piece} />)}</p> : <Empty key={`${i}r`} />];
+        has("add") ? (
+          <p
+            key={`${i}r`}
+            data-diff-flagged={flagged && textHighlight ? textHighlight.tone : undefined}
+            className={cn(
+              "m-0 -ms-3 border-s border-rule ps-3 text-base [overflow-wrap:anywhere]",
+              flagged && textHighlight && (textHighlight.tone === "ng"
+                ? "rounded-r-(--inbox-r-sm) border-s-2 border-(--sent-back) bg-verdict-ng-wash py-1 pe-2"
+                : "rounded-r-(--inbox-r-sm) border-s-2 border-done bg-verdict-ok-wash py-1 pe-2"),
+            )}
+          >
+            {side("del").map((piece, j) => <Piece key={j} piece={piece} />)}
+            {flagged && flagBadge}
+          </p>
+        ) : <Empty key={`${i}r`} />];
     })}
   </ProseSides>;
   return <ProseColumn><div data-diff-prose="" className="flex flex-col gap-3">
-    {changes.map((change, i) => <p key={i} className="m-0 text-base [overflow-wrap:anywhere]">
-      {change.pieces.map((piece, j) => <Piece key={j} piece={piece} />)}
-    </p>)}
+    {changes.map((change, i) => {
+      const flagged = proseFlagged(change.pieces);
+      return (
+        <p
+          key={i}
+          data-diff-flagged={flagged && textHighlight ? textHighlight.tone : undefined}
+          className={cn(
+            "m-0 text-base [overflow-wrap:anywhere]",
+            flagged && textHighlight && (textHighlight.tone === "ng"
+              ? "rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2 py-1"
+              : "rounded-r-(--inbox-r-sm) border-l-2 border-done bg-verdict-ok-wash px-2 py-1"),
+          )}
+        >
+          {change.pieces.map((piece, j) => <Piece key={j} piece={piece} />)}
+          {flagged && flagBadge}
+        </p>
+      );
+    })}
   </div></ProseColumn>;
 }
 
@@ -168,7 +293,7 @@ function ProseColumn({ children }: { children: ReactNode }) {
  * letters), the two in the middle of a page wider than both, as a document one above the other stands (ProseColumn).
  */
 function ProseSides({ children }: { children: ReactNode }) {
-  return <div data-diff-prose="split" className="grid grid-cols-[repeat(2,minmax(0,42em))] justify-center gap-x-6 gap-y-3 px-4">{children}</div>;
+  return <div data-diff-prose="split" className="grid grid-cols-[repeat(2,minmax(0,42em))] justify-center gap-x-6 gap-y-3 px-4 narrow:grid-cols-1 narrow:px-3">{children}</div>;
 }
 
 /** The side a change has nothing on (a new file's old side, a removed paragraph's new one): filled grey and square, as an empty code row's is. */
@@ -178,7 +303,18 @@ function Empty() {
 
 const WORD = { add: "rounded-sm bg-diff-add-word", del: "rounded-sm bg-diff-del-word", ctx: "" } as const;
 /** A diff's rows as the viewer's lines (LineRows): numbers of both files, its +/− and ground, letters painted. */
-function StructuredRows({ doc, split }: { doc: StructuredDiffDocument; split: boolean }) {
+function StructuredRows({
+  doc,
+  split,
+  textHighlight,
+  needles = [],
+}: {
+  doc: StructuredDiffDocument;
+  split: boolean;
+  textHighlight?: DiffTextHighlight | null;
+  needles?: readonly string[];
+}) {
+  const { t } = useTranslation("reader");
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   // Rows are readable on their first frame; the worker adds colours without holding up the text.
   const colours = useDiffColours(doc, frame, true);
@@ -187,22 +323,54 @@ function StructuredRows({ doc, split }: { doc: StructuredDiffDocument; split: bo
   // A hunk's start: the function it is in, on one line (its line numbers are the rows' own under it); with none, a thin gap.
   const band = (row: (typeof read)[number]): Band | null => row.kind === "hunk" ? { kind: "band", id: `h${row.line}`,
       content: row.context ? <code title={row.context} className="block truncate font-mono">{row.context}</code> : null } : null;
-  const letters = (row: Extract<(typeof read)[number], { words: unknown }>) => paint(text(row.line), colours?.[row.line] ?? null, row.words, WORD[row.kind], 1);
-  const rows = useMemo(() => split ? null : read.map((row): Line | Band => row.kind === "hunk" ? band(row)! : {
-    kind: "line", id: `l${row.line}`, numbers: [row.old, row.next], phone: row.next, tone: row.kind === "ctx" ? undefined : row.kind, text: letters(row) }),
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `band` and `letters` read `doc` and `colours`
-  [read, colours, split]);
+  const rowFlag = (row: Extract<(typeof read)[number], { words: unknown }>): "ng" | "ok" | undefined => {
+    if (!textHighlight || needles.length === 0 || row.kind === "del") return undefined;
+    return lineMatchesEvidence(text(row.line).slice(1), needles) ? textHighlight.tone : undefined;
+  };
+  const letters = (row: Extract<(typeof read)[number], { words: unknown }>, flag?: "ng" | "ok"): ReactNode => {
+    const painted = paint(text(row.line), colours?.[row.line] ?? null, row.words, WORD[row.kind], 1);
+    if (!flag || !textHighlight) return painted;
+    return (
+      <>
+        {painted}
+        <span
+          className={cn(
+            "ms-2 inline-block align-middle rounded-(--inbox-r-sm) px-1.5 py-0.5 font-sans text-micro font-semibold text-(--inbox-on-status,var(--lit))",
+            flag === "ng" ? "bg-(--sent-back)" : "bg-done",
+          )}
+        >
+          {textHighlight.label || t("deliverable.verdictNg")}
+        </span>
+      </>
+    );
+  };
+  const rows = useMemo(() => split ? null : read.map((row): Line | Band => {
+    if (row.kind === "hunk") return band(row)!;
+    const flag = rowFlag(row);
+    return {
+      kind: "line",
+      id: `l${row.line}`,
+      numbers: [row.old, row.next],
+      phone: row.next,
+      tone: row.kind === "ctx" ? undefined : row.kind,
+      flag,
+      text: letters(row, flag),
+    };
+  }),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `band`, `rowFlag`, and `letters` read `doc`, `colours`, `textHighlight`, and `needles`
+  [read, colours, split, textHighlight, needles]);
   // Side by side: each row's old line at the left and its new one at the right (sideBySide).
   const sides = useMemo(() => !split ? null : sideBySide(read.map(row => ({ kind: row.kind, text: row.kind === "hunk" ? "" : text(row.line).slice(1) }))).map((step, at): SideLine | Band => {
     if (step.kind === "band") return band(read[step.row]!)!;
     const half = (index: number | null, side: "left" | "right"): Half | null => {
       if (index === null) return null;
       const row = read[index] as Extract<(typeof read)[number], { words: unknown }>;
-      return { number: side === "left" ? row.old : row.next, tone: row.kind === "ctx" ? undefined : row.kind, text: letters(row) };
+      const flag = side === "right" ? rowFlag(row) : undefined;
+      return { number: side === "left" ? row.old : row.next, tone: row.kind === "ctx" ? undefined : row.kind, flag, text: letters(row, flag) };
     };
     return { kind: "side", id: `s${at}`, left: half(step.left, "left"), right: half(step.right, "right") };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
-  }), [read, colours, split]);
+  }), [read, colours, split, textHighlight, needles]);
   return sides ? <SideRows frame={setFrame} rows={sides} /> : <LineRows frame={setFrame} rows={rows!} signs />;
 }
 

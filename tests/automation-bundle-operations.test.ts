@@ -10,7 +10,9 @@ import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { automationHookResultSchema } from '@alpacawork/contract/automation';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
+import { mcpWriteTool } from '@alpacawork/contract/mcp';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import {
   automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
@@ -21,11 +23,14 @@ import { parse, stringify } from 'yaml';
 import {
   automationServerFixture, DEFAULT_SCHEDULE_TRIGGER as scheduled, waitFor,
 } from './helpers/automation-fixture.ts';
+import { commandFetch } from './helpers/command-fetch.ts';
+import { cliRun } from './helpers/http-cli.ts';
 
 const reader = { agent: 'claude', model: 'haiku', effort: 'low' } as const;
 
-async function operationFixture(t: TestContext) {
+async function operationFixture(t: TestContext, options: { mcp?: boolean } = {}) {
   const f = await automationServerFixture(t, {
+    ...(options.mcp ? { mcp: true } : {}),
     stub: { reply: 'Synthetic answer', logPrompts: true, includeCodex: false },
     writeConfig: root => {
       const config = join(root, 'config.yaml');
@@ -347,6 +352,28 @@ export async function run(_event, context) {
       messages: [{ at: messageAt, text: 'Private preview message' }],
       truncated: false,
     });
+
+    const nested = (depth: number) => {
+      let value: unknown = 0;
+      for (let index = 0; index < depth; index++) value = [value];
+      return value;
+    };
+    const body = nested(64);
+    const destinationPreview = automationProgramPreviewResultSchema.parse(await f.json(f.post('preview', {
+      under: f.project,
+      run: true,
+      files: [{
+        path: 'main.ts',
+        source: `export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 10 }, uses: { destinations: ['slow'] } })};
+/** Send a payload at the JSON value limit. */
+export async function run(_event, context) {
+  return { summary: JSON.stringify(await context.destinations.send({ to: 'slow', body: ${JSON.stringify(body)} })) };
+}
+`,
+      }],
+    })));
+    assert.equal(destinationPreview.preview?.outcome.state, 'done');
+    assert.deepEqual(destinationPreview.preview?.operations[0]?.input, { to: 'slow', method: 'POST', body });
   } finally { await f.close(); }
 });
 
@@ -736,4 +763,149 @@ export async function run(_event, context) {
     assert.equal(run.operations.some(row => row.name === 'tasks.create'), false);
     assert.equal(String(journal.readTaskFile(f.project, file)), 'Changed after the trial started');
   } finally { await f.close(); }
+});
+
+test('deep external JSON inputs fail validation on every JSON route and MCP', { timeout: 45_000 }, async t => {
+  const f = await operationFixture(t, { mcp: true });
+  const credentialFile = join(f.root, 'deep-input-credential.json');
+  const automation = await f.enable('Deep JSON input boundaries', { on: { event: 'signal' }, limits: { perDay: 10 } }, `
+import { writeFile } from 'node:fs/promises';
+/** Offer the active program credential while the run is active. */
+export async function run(_event, context) {
+  await writeFile(${JSON.stringify(credentialFile)}, JSON.stringify({
+    token: process.env.ALPACAWORK_PROGRAM_TOKEN,
+    restoreId: process.env.ALPACAWORK_PROGRAM_RESTORE_ID,
+  }), { mode: 0o600 });
+  if (!context.abortSignal.aborted) {
+    await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
+  }
+  return { summary: 'Boundary run finished' };
+}
+`);
+  try {
+    const at = new Date().toISOString();
+    const signalEvent = { kind: 'signal', ref: 'deep-check', at, manual: true, count: 1, firstAt: at, lastAt: at, items: [] };
+    await f.runNow(automation, signalEvent);
+    const credential = await waitFor(() => {
+      if (!existsSync(credentialFile)) return undefined;
+      const raw = readFileSync(credentialFile, 'utf8');
+      return raw ? JSON.parse(raw) as { token: string; restoreId: string } : undefined;
+    }, 'the active program credential');
+    const view = (await f.getAutomation(automation)).automation;
+    await f.json(f.post('hook/new', { automation, expectedHash: view.hash }));
+    const hook = automationHookResultSchema.parse(await (await fetch(
+      new URL(`/api/automations/${automation}/hook`, f.server.url))).json());
+
+    const deep = '['.repeat(5000) + '1' + ']'.repeat(5000);
+    const deepBody = (value: unknown) => JSON.stringify(value).replace('"__DEEP__"', deep);
+    const post = async (path: string, value: unknown, headers: Record<string, string> = {}) => {
+      const response = await commandFetch(new URL(path, f.server.url), {
+        method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: deepBody(value),
+      });
+      const text = await response.text();
+      return { status: response.status, body: JSON.parse(text) as { error?: { code?: string } } };
+    };
+    const rows: Array<{ name: string; expectedStatus: number; expectedCode: string; run: () => Promise<{ status: number; code: string | undefined }> }> = [
+      {
+        name: '/api/commands/sdk/task/request', expectedStatus: 400, expectedCode: 'invalid_input',
+        run: async () => {
+          const response = await post('/api/commands/sdk/task/request', {
+            taskId: 'T1', instruction: 'Run', data: '__DEEP__',
+          });
+          return { status: response.status, code: response.body.error?.code };
+        },
+      },
+      {
+        name: '/api/commands/task/update (values)', expectedStatus: 400, expectedCode: 'invalid_input',
+        run: async () => {
+          const response = await post('/api/commands/task/update', {
+            task: 'T1', expectedTaskHash: 'a'.repeat(64), values: { goal: '__DEEP__' },
+          });
+          return { status: response.status, code: response.body.error?.code };
+        },
+      },
+      {
+        name: '/api/commands/automation/operate', expectedStatus: 400, expectedCode: 'invalid_input',
+        run: async () => {
+          const response = await post('/api/commands/automation/operate', {
+            operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: '__DEEP__' },
+          }, {
+            authorization: `Alpacawork-Program ${credential.token}`, [RESTORE_HEADER]: credential.restoreId,
+            'x-alpacawork-client': 'cli', [CONTRACT_HEADER]: String(CLI_CONTRACT),
+          });
+          return { status: response.status, code: response.body.error?.code };
+        },
+      },
+      {
+        name: '/api/commands/automation/signal', expectedStatus: 400, expectedCode: 'too_deep',
+        run: async () => {
+          const response = await post('/api/commands/automation/signal', { automation, data: '__DEEP__' });
+          return { status: response.status, code: response.body.error?.code };
+        },
+      },
+      {
+        name: '/hooks/<token>', expectedStatus: 400, expectedCode: 'too_deep',
+        run: async () => {
+          const response = await fetch(hook.url, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: deep,
+          });
+          return { status: response.status, code: (await response.json() as { error?: { code?: string } }).error?.code };
+        },
+      },
+      {
+        name: '/api/commands/automation/preview (syntheticEvent)', expectedStatus: 400, expectedCode: 'invalid_input',
+        run: async () => {
+          const response = await post('/api/commands/automation/preview', {
+            under: f.project, run: false,
+            syntheticEvent: {
+              kind: 'signal', ref: 'synthetic-deep', at, manual: true, count: 1, firstAt: at, lastAt: at,
+              items: [{ at, by: { kind: 'human' }, key: null, data: '__DEEP__' }],
+            },
+          });
+          return { status: response.status, code: response.body.error?.code };
+        },
+      },
+      {
+        name: 'MCP tools/call', expectedStatus: 200, expectedCode: 'invalid_input',
+        run: async () => {
+          const body = deepBody({
+            jsonrpc: '2.0', id: 'deep-mcp', method: 'tools/call',
+            params: {
+              name: mcpWriteTool,
+              arguments: {
+                command: 'automation signal', input: { automation, data: '__DEEP__' },
+                restoreId: credential.restoreId, opId: randomUUID(),
+              },
+            },
+          });
+          const response = await fetch(new URL('/mcp', f.server.url), {
+            method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body,
+          });
+          const payload = await response.json() as { result?: { isError?: boolean; content?: Array<{ text?: string }> } };
+          if (payload.result?.isError) {
+            const error = JSON.parse(payload.result.content?.[0]?.text ?? '{}') as { error?: { code?: string } };
+            return { status: response.status, code: error.error?.code };
+          }
+          return { status: response.status, code: undefined };
+        },
+      },
+      {
+        name: 'CLI --data', expectedStatus: 2, expectedCode: 'invalid_input',
+        run: async () => {
+          const result = await cliRun(f.server.url, ['automation', 'signal', '--automation', automation, '--data', deep]);
+          const error = JSON.parse(result.stderr) as { error?: { code?: string } };
+          return { status: result.code ?? 1, code: error.error?.code };
+        },
+      },
+    ];
+    for (const row of rows) {
+      const outcome = await row.run();
+      assert.notEqual(outcome.status, 503, row.name);
+      assert.equal(outcome.status, row.expectedStatus, row.name + ' status');
+      assert.equal(outcome.code, row.expectedCode, row.name + ' code');
+    }
+  } finally {
+    try { await f.json(f.post('disable', { automation })); } catch { /* run may already have ended */ }
+    await f.close();
+  }
 });

@@ -89,8 +89,11 @@ export type ReaderInline = {
   handlesUrlView: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
-  /** Renders the inline tab row and body under the task title. */
-  render: (task: Task, pane: ReaderPane) => ReactNode;
+  /**
+   * Renders the inline tab row and body under the task title. `reading` is the task's reading line (TaskReadingLine)
+   * while an inline view is shown: the tab row is then the head's last row, so the line goes along its bottom edge.
+   */
+  render: (task: Task, pane: ReaderPane, reading: ReactNode) => ReactNode;
 };
 
 export function Reader({ mode, chrome = "full", inline, children, deskHistory }: {
@@ -255,7 +258,7 @@ function ReaderSurface({
   readArea: RefObject<HTMLDivElement | null>;
   content: RefObject<HTMLDivElement | null>;
 }) {
-  const { detail, assessment, fetching, viewSettled, presentation } = detailRead;
+  const { detail, assessment, fetching, viewSettled } = detailRead;
   useAnswerCueLifetime(task.id, pane);
   // The reports do not wait for the opened view: a held History is drawn with the row, and what only the view says
   // (its questions, its review band, its images) joins it when the view arrives.
@@ -321,12 +324,8 @@ function ReaderSurface({
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
-  // What it shows being read again flows along the rule under the task's head (title and tabs), standing in for
-  // that rule as the screen's line does for the feed. It goes with the rule when that is scrolled away; each task's
-  // reads are its own. The line shows a refresh of readable content. Before content arrives, the placeholder or
-  // retry button shows the wait.
-  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.display : !!detail);
-  const reading = shownRead && <ReaderReadingLine key={task.id} root={root} taskId={task.id} reports={pane === "task"} />;
+  // An inline view puts the task's reading line under its tab row, which ends the head while that view is shown.
+  const reading = <TaskReadingLine key={task.id} taskId={task.id} pane={pane} />;
 
   return <div ref={readArea} data-reading-header="shown" className="reader-reading relative flex min-h-0 flex-1 flex-col">
     <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-lit">
@@ -341,9 +340,9 @@ function ReaderSurface({
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {inline ? inline.render(task, pane) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
+          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
           <ReaderPanelSlot />{!inlinePlace && notes}
-          <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{reading}
+          <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{!inlinePlace && reading}
         </div>
         <PreservedSurface shown={!inlinePlace}>
           <ReadingColumn
@@ -494,9 +493,15 @@ function ReaderBody({ stageBody, measuredTask, children }: { stageBody: boolean;
   return shown ? children : null;
 }
 
-/** Isolates refresh-status subscriptions so background fetch flips never redraw the Reader surface. */
-const ReaderReadingLine = memo(function ReaderReadingLine({ root, taskId, reports }: { root: string; taskId: string; reports: boolean }) {
-  const refreshing = useTaskRefreshing(root, taskId, reports);
+/**
+ * What an open task shows being read again (useTaskRefreshing: History's reads too on its pane), on the line along the
+ * bottom edge of the task's head: the rule between what names the task and the tab it shows and that tab's content, on
+ * every tab and every layout, as History's head has it. Place it last in that head, a positioned box. Its own component
+ * so background fetch flips never redraw the surface around it.
+ */
+export const TaskReadingLine = memo(function TaskReadingLine({ taskId, pane }: { taskId: string; pane: ReaderPane }) {
+  const root = useWorkspaceInfo((info) => info.root);
+  const refreshing = useTaskRefreshing(root, taskId, pane === "task");
   return <ReadingLine reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
 });
 

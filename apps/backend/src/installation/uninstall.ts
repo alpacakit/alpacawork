@@ -12,6 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { userConfigDirectory, userStateDirectory } from '@alpacawork/cli-kit';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { InstalledSkillsStore, SkillsRefused, skillsReceiptDirectory } from '@alpacawork/core/installed-skills';
 import { serverText, type ServerText } from '@alpacawork/i18n/server';
 import { releasesEntries, tryHoldReleases, users } from '../release/layout.js';
@@ -21,7 +22,7 @@ import { confirmUninstall, displayInstallationPath, uninstallKeptRows, type Inst
 import { DEFAULT_SERVICE_NAME, serviceDefinition, defaultReleases, installationSkillsRoot, underSudo } from './setup.js';
 import { inspectAgentSkillLinks, syncAgentSkillLinks } from './agent-skill-links.js';
 import { skillStage } from './skills.js';
-import { InstallationStore, installationPath, type Installation } from './store.js';
+import { InstallationStore, type Installation } from './store.js';
 import { assertFinishedJournalRemoval, removeFinishedJournal } from '../release/journal.js';
 
 type Env = Readonly<Record<string, string | undefined>>;

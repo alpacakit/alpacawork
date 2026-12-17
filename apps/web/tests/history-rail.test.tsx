@@ -32,7 +32,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
-    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
+    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", ...(asks ? { askedTo: "user" as const } : {}), at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
@@ -67,28 +67,29 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   // The older turn follows on the same rail, with nothing drawn between them and no room of their own: its rows' lines meet.
   expect(document.querySelector("[data-turn-head], [data-turn-rule], [data-turn-line]")).toBeNull();
   for (const key of ["D0", "D1"]) expect(turn(key).className).not.toMatch(/(^| )(pt|mt|pb|mb)-/);
-  // The report the turn ended with says them under its words; what each is in whole is said to a screen reader.
+  // The report the turn ended with puts its duration and tokens on the folded embedded work row inside its footer tray,
+  // so the figures appear once without repeating in the header.
   const figures = await waitFor(() => {
-    const found = row("E1").querySelector<HTMLElement>("[data-row-foot] [data-turn-figures]");
+    const found = row("E1").querySelector<HTMLElement>('[data-turn-footer-tray] [data-turn-work="D1"] [data-turn-work-head] [data-turn-figures]');
     expect(found?.querySelector("[data-turn-tokens]")).not.toBeNull();
     return found!;
   });
+  expect(row("E1").querySelector("[data-row-foot] [data-turn-figures]")).toBeNull();
   const seen = (part: Element) => [...part.childNodes].filter(node => !(node instanceof HTMLElement && node.classList.contains("sr-only"))).map(node => node.textContent).join("");
-  expect([...figures.children].map(seen)).toEqual(["Since the request: 9 min", "1.2M tokens"]);
+  expect([...figures.children].filter(el => el.hasAttribute("data-turn-took") || el.hasAttribute("data-turn-tokens")).map(seen)).toEqual(["Since the request: 9 min", "1.2M tokens"]);
   expect(figures.querySelector("[data-turn-took] .sr-only")?.textContent).toBe("Request to report: 9 min");
   expect(figures.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
-  // Only the record a turn ended with says them. Its embedded work says only what it is, folded or open.
+  // Only the record a turn ended with says them.
   expect(reply("D1").querySelector("[data-turn-figures]")).toBeNull();
   const work = await waitFor(() => { const head = row("E1").querySelector<HTMLElement>('[data-turn-work="D1"] [data-turn-work-head]'); expect(head).not.toBeNull(); return head!; });
   expect(work.getAttribute("aria-expanded")).toBe("false");
-  expect(work.textContent).not.toMatch(/9 min|1\.2M/);
   // Folded, its title and its chevron share one line at any width: nothing makes the title take a line of its own.
   expect(work.innerHTML).not.toContain("narrow:basis-full");
-  // Opened, it does not say them again either: each seat's stand in the list under its head, on its own work ground.
+  // Opened, the header switches to the column labels and drops the folded compact figures so they are not repeated.
   fireEvent.click(work);
   await waitFor(() => expect(work.getAttribute("aria-expanded")).toBe("true"));
-  expect(work.textContent).not.toMatch(/9 min|1\.2M/);
-  expect(work.closest("[data-turn-work]")?.querySelector(".bg-work-frame")).not.toBeNull();
+  expect(work.querySelector("[data-turn-figures]")).toBeNull();
+  expect(work.closest("[data-turn-work]")?.querySelector(".bg-work-frame")).toBeNull();
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
 });
@@ -99,19 +100,15 @@ test("a record that ended a request keeps the room of its check count while it i
   const { row, read, work } = await twoTurns({ reading: true });
   const open = row("E1"), closed = row("E0");
   expect(open.querySelector("[data-report-card-open]")).not.toBeNull();
-  // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens come with the
-  // turn's head, so they are said already and nothing waits for them. Closed, the count keeps its room beside the
-  // figures. The head keeps a held count unseen open too,
-  // so its height is the same either way.
-  const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] div[data-turn-check-held]");
-  expect(heldFold).not.toBeNull();
+  // Open or closed, the check placeholder holds its slot inside the shared footer tray while the checklist loads;
+  // tokens come with the turn's head and are shown immediately on the embedded work row.
+  const openTray = open.querySelector<HTMLElement>("[data-turn-footer-tray]")!;
+  const closedTray = closed.querySelector<HTMLElement>("[data-turn-footer-tray]")!;
+  expect(openTray.querySelector("[data-turn-check-held]")).not.toBeNull();
   expect(open.querySelector("[data-turn-check-footer]")).toBeNull();
-  const heldHead = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-check-held]");
-  expect(heldHead).not.toBeNull();
-  expect(heldHead!.parentElement?.className).toContain("invisible");
-  expect(heldHead!.parentElement?.getAttribute("aria-hidden")).toBe("true");
-  expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/);
-  expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).not.toBeNull();
+  expect(openTray.querySelector("[data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/);
+  expect(closedTray.querySelector("[data-turn-check-held]")).not.toBeNull();
+  expect(closedTray.querySelector("[data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/);
   // Once read, each takes the place kept for it, and nothing is kept any more.
   const added = (at: string) => ({ seq: 1, item: 1, at, run: null, because: null, uncounted: null, kind: "added",
     detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } });
@@ -126,12 +123,12 @@ test("a record that ended a request keeps the room of its check count while it i
   });
   const footer = await waitFor(() => { const found = open.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
   expect(footer.closest("[data-disclosure-body]")).toBeNull();
-  expect(footer.previousElementSibling?.matches("[data-disclosure-body]")).toBe(true);
+  expect(footer.closest("[data-turn-footer-tray]")?.previousElementSibling?.matches("[data-disclosure-body]")).toBe(true);
   expect(open.querySelector("button[aria-expanded]")!.contains(footer)).toBe(false);
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
   const closedFooter = await waitFor(() => { const found = closed.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
   expect(closedFooter.closest("[data-disclosure-body]")).toBeNull();
-  expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).toBeNull();
+  expect(closed.querySelector("[data-turn-check-held]")).toBeNull();
   expect(footer.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(footer.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
   await waitFor(() => expect(footer.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true"));
@@ -162,19 +159,20 @@ test("a record whose question waits shows its checks before the question, closed
   expect(last.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
   cleanup();
 
-  // A question that waits: its checks stand between what the record says and the question, folded for the NG so
-  // they do not push the choices down.
+  // A question that waits: its checks live in the recessed footer tray below the question choices, folded by default
+  // so they stay quiet beneath the primary action.
   const asked = await twoTurns({ asks: true, checklist });
   const question = asked.row("E1");
-  const before = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-question-turn-checks]"); expect(found).not.toBeNull(); return found!; });
+  const checks = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-question-turn-checks]"); expect(found).not.toBeNull(); return found!; });
   const card = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-waiting-report-actions]"); expect(found).not.toBeNull(); return found!; });
-  expect(before.nextElementSibling).toBe(card);
-  expect(expanded(before)).toBe("false");
-  expect(before.querySelector("[data-turn-check-row]")).toBeNull();
-  expect(before.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Failed 1");
-  fireEvent.click(before.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
-  await waitFor(() => expect(expanded(before)).toBe("true"));
-  expect(before.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
+  expect(checks.closest("[data-turn-footer-tray]")).not.toBeNull();
+  expect(card.compareDocumentPosition(checks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(expanded(checks)).toBe("false");
+  expect(checks.querySelector("[data-turn-check-row]")).toBeNull();
+  expect(checks.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Failed 1");
+  fireEvent.click(checks.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
+  await waitFor(() => expect(expanded(checks)).toBe("true"));
+  expect(checks.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
   // Opening folds the foot under the head rather than dropping it: closed, the foot stands; open, it stays in the DOM
   // and out of the reading while the head moves with the body instead of jumping.
   const press = question.querySelector<HTMLElement>("button[aria-expanded]")!;
@@ -528,10 +526,10 @@ test("history question rows keep the same surface open and closed and use cool s
   await waitFor(() => expect(row("Q2").querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(waitingCard.className).toBe(openSurface);
 
-  // History question surfaces stay cool slate (not warm orange).
-  const questionTokens = [...stylesheet.matchAll(/--history-question-(?:ground|hover|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
-  expect(questionTokens.length).toBeGreaterThanOrEqual(8);
-  for (const [, hue] of questionTokens) {
+  // History turn card and footer tray surfaces stay cool slate (not warm orange).
+  const turnTokens = [...stylesheet.matchAll(/--history-(?:turn|tray)-(?:ground|hover|line|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
+  expect(turnTokens.length).toBeGreaterThanOrEqual(12);
+  for (const [, hue] of turnTokens) {
     expect(Number(hue)).toBeGreaterThanOrEqual(200);
     expect(Number(hue)).toBeLessThanOrEqual(280);
   }

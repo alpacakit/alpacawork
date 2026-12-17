@@ -21,6 +21,8 @@
     "@alpacawork/raw": "workspace:*",
     "@alpacawork/runs": "workspace:*",
     "@babel/parser": "7.29.9",
+    "@babel/traverse": "7.29.8",
+    "@babel/types": "7.29.8",
     "@block65/webcrypto-web-push": "2.0.0",
     "@hono/node-server": "2.1.6",
     "croner": "11.0.1",

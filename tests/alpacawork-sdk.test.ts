@@ -17,6 +17,7 @@ import { runAutomationBundle } from '@alpacawork/backend/test-dist/automations/b
 import type { BundleLaunch } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { createBundleAutomation, prepareAutomationVersion, updateBundleReview }
   from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { startServerWithoutPolling } from './helpers/start-server-without-polling.ts';
@@ -140,23 +141,35 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
     const first = await client.automations.signal({ automationId: draft.id, key: 'sdk-1', data: { status: 'failed' } });
     assert.equal(first.automation.id, draft.id);
     assert.equal(first.duplicate, false);
+    assert.equal(typeof first.receipt.runNumber, 'number');
     const replay = await client.automations.signal({ automationId: draft.id, key: 'sdk-1', data: { status: 'failed' } });
     assert.equal(replay.duplicate, true);
+    assert.equal(replay.receipt.runNumber, first.receipt.runNumber);
 
-    const rows = await until(() => client.automations.runs.list({ automationId: draft.id }), page =>
-      page.runs.some(row => row.event.ref === first.receipt.id), 'the accepted run');
-    const row = rows.runs.find(item => item.event.ref === first.receipt.id)!;
-    const detail = await until(() => client.automations.runs.get({ automationId: draft.id, runNumber: row.number }),
-      value => value.run.finishedAt !== null, 'the run result');
+    const waited = await client.automations.runs.wait(
+      { automationId: draft.id, runNumber: first.receipt.runNumber }, { timeoutMs: 15_000 });
+    assert.deepEqual(Object.keys(waited), ['run']);
+    assert.equal(waited.run.number, first.receipt.runNumber);
+    assert.equal(waited.run.finishedAt !== null, true);
+    const rows = await client.automations.runs.list({ automationId: draft.id });
+    const row = rows.runs.find(item => item.number === first.receipt.runNumber)!;
+    assert.equal(row.event.ref, first.receipt.id);
+    const detail = await client.automations.runs.get({ automationId: draft.id, runNumber: row.number });
     assert.equal(detail.run.state, 'done');
     assert.equal(detail.event?.kind, 'signal');
 
     const delivered = await sendHook({ url: hookUrl, key: 'hook-1', data: { status: 'failed' } });
     assert.equal(delivered.automationEnabled, true);
-    if (delivered.automationEnabled) assert.equal(delivered.result.duplicate, false);
+    if (delivered.automationEnabled) {
+      assert.equal(delivered.result.duplicate, false);
+      assert.equal(typeof delivered.result.receipt.runNumber, 'number');
+    }
     const resent = await sendHook({ url: hookUrl, key: 'hook-1', data: { status: 'failed' } });
     assert.equal(resent.automationEnabled, true);
-    if (resent.automationEnabled) assert.equal(resent.result.duplicate, true);
+    if (resent.automationEnabled && delivered.automationEnabled) {
+      assert.equal(resent.result.duplicate, true);
+      assert.equal(resent.result.receipt.runNumber, delivered.result.receipt.runNumber);
+    }
     await edit('disable', { automation: draft.id });
     assert.deepEqual(await sendHook({ url: hookUrl, key: 'hook-2', data: {} }), { automationEnabled: false, result: null });
 
@@ -200,6 +213,50 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
   } finally {
     await server.close();
   }
+});
+
+test('folded skipped runs keep their receipt number and resolve to the folded-into run', { timeout: 60_000 }, async t => {
+  const { f, server, edit, view } = await realServer(t);
+  const files = `export const config = { on: { event: 'signal' }, limits: { perDay: 20 } };
+/** Skip this delivery. */
+export function condition() { return { run: false, reason: 'intentionally skipped' }; }
+/** Never reached. */
+export function run() { return { summary: 'unused' }; }`;
+  const draft = draftAt(f.root, f.project, 'SDK folded skips', files);
+  const client = new AlpacaworkClient({ server: server.url });
+  const current = await view(draft.id);
+  await edit('enable', { automation: draft.id, expectedHash: current.hash, acknowledgeReview: true });
+  try {
+    const first = await client.automations.signal({ automationId: draft.id, key: 'fold-1', data: { n: 1 } });
+    assert.equal(first.receipt.runNumber, 1);
+    const waitedFirst = await client.automations.runs.wait(
+      { automationId: draft.id, runNumber: first.receipt.runNumber }, { timeoutMs: 15_000 });
+    assert.equal(waitedFirst.run.number, 1);
+    assert.equal(waitedFirst.run.state, 'skipped');
+    assert.equal(waitedFirst.run.reasonKind, 'condition_rejected');
+    assert.equal(waitedFirst.run.count, 1);
+
+    const second = await client.automations.signal({ automationId: draft.id, key: 'fold-2', data: { n: 2 } });
+    assert.equal(second.receipt.runNumber, 2);
+    const waitedSecond = await client.automations.runs.wait(
+      { automationId: draft.id, runNumber: second.receipt.runNumber }, { timeoutMs: 15_000 });
+    assert.equal(waitedSecond.run.number, first.receipt.runNumber);
+    assert.equal(waitedSecond.run.state, 'skipped');
+    assert.equal(waitedSecond.run.count, 2);
+    const got = await client.automations.runs.get({ automationId: draft.id, runNumber: second.receipt.runNumber });
+    assert.equal(got.run.number, first.receipt.runNumber);
+    assert.equal(got.run.count, 2);
+    const resent = await client.automations.signal({ automationId: draft.id, key: 'fold-2', data: { n: 2 } });
+    assert.equal(resent.duplicate, true);
+    assert.equal(resent.receipt.runNumber, second.receipt.runNumber);
+  } finally {
+    await server.close();
+  }
+  const store = new ControlStore(f.root);
+  try {
+    store.write(db => pruneBundleHistory(db, new Date(Date.now() + 40 * 86_400_000)));
+    assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM automation_run_folds').get()!.n), 0);
+  } finally { store.close(); }
 });
 
 test('tasks.*, runs.get, opId deduplication, external data input, and Run credentials work against a real server',
@@ -260,6 +317,22 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         const parsedInput = automationInputResultSchema.parse(await inputResponse.json());
         assert.deepEqual(parsedInput, { automation: null, run: null, data: { test: 'retry.spec.ts' } });
       }
+      // Saved reference data deeper than the new input limit remains readable.
+      const deepInput = (() => { let value: unknown = 0; for (let index = 0; index < 65; index++) value = [value]; return value; })();
+      {
+        const store = new ControlStore(f.root);
+        try {
+          store.write(db => {
+            db.prepare('UPDATE automation_task_inputs SET data=? WHERE task_id=?').run(JSON.stringify(deepInput), firstCar.taskId);
+          });
+        } finally { store.close(); }
+      }
+      const deepResponse = await fetch(new URL(`/api/commands/automation/input?task=${firstCar.taskId}`, server.url));
+      assert.equal(deepResponse.status, 200, await deepResponse.clone().text());
+      assert.deepEqual(automationInputResultSchema.parse(await deepResponse.json()), {
+        automation: null, run: null, data: deepInput,
+      });
+
       // A purged input retains its request and returns data: null.
       {
         const store = new ControlStore(f.root);
@@ -643,11 +716,16 @@ export async function run(_event, context) {
 
       // Outside an automation, passing a string AI alias throws invalid.
       await assert.rejects(
-        client.tasks.createAndRequest({ projectId: f.project, title: 'Bad alias', instruction: 'No', ai: 'worker' }),
+        client.tasks.createAndRequest({ projectId: f.project, title: 'Bad alias', instruction: 'No', ai: 'worker' as never }),
         (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid' &&
           error.operation === 'tasks.createAndRequest',
       );
 
+      const nested = (depth: number) => {
+        let value: unknown = 0;
+        for (let index = 0; index < depth; index++) value = [value];
+        return value;
+      };
       await withEnv({ ALPACAWORK_PROGRAM_TOKEN: credential.token, ALPACAWORK_PROGRAM_RESTORE_ID: credential.restoreId }, async () => {
         // Inside an automation, passing an external { agent } object throws invalid.
         await assert.rejects(
@@ -658,13 +736,17 @@ export async function run(_event, context) {
             error.operation === 'tasks.createAndRequest',
         );
 
-        // Write operation with declared AI alias succeeds through automation/operate.
+        // Write operation with declared AI alias and data at the JSON value limit succeeds through automation/operate.
         const created = await client.tasks.createAndRequest({
-          projectId: f.project, title: 'Created via program token', instruction: 'Check it', ai: 'worker',
+          projectId: f.project, title: 'Created via program token', instruction: 'Check it', ai: 'worker' as never, data: nested(64) as never,
         });
         assert.equal(created.preview, false);
         assert.match(created.taskId, /^T[1-9][0-9]*$/);
         assert.match(created.runId, /^R[1-9][0-9]*$/);
+        await assert.rejects(client.tasks.createAndRequest({
+          projectId: f.project, title: 'Too deep via program token', instruction: 'No', ai: 'worker' as never, data: nested(65) as never,
+        }), (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid' &&
+          error.operation === 'tasks.createAndRequest' && error.opId === null);
 
         // Read operations (tasks.list and tasks.get) succeed through automation/operate.
         const listed = await client.tasks.list({ projectId: f.project });
@@ -706,7 +788,7 @@ async function fakeServer(t: TestContext, handler: (request: FakeRequest, respon
 const identity = { protocol: 2, restoreId: 'initial' } as const;
 const receipt = automationSignalResultSchema.parse({
   automation: { id: 'A1', project: null },
-  receipt: { id: randomUUID(), at: '2026-12-13T00:00:00.000Z', status: 'accepted', reasonKind: null },
+  receipt: { id: randomUUID(), at: '2026-12-13T00:00:00.000Z', runNumber: 1, status: 'accepted', reasonKind: null },
   duplicate: false,
 });
 
@@ -1036,14 +1118,25 @@ test('constructor errors throw TypeError and operation argument errors throw Alp
   assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: 500.5 }), TypeError);
   assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: 0 }), TypeError);
   assert.throws(() => new AlpacaworkClient({ server: 'http://127.0.0.1:4317', timeoutMs: null as unknown as number }), TypeError);
+  assert.throws(() => new AlpacaworkClient({
+    server: 'http://127.0.0.1:4317', fetch: 123 as unknown as typeof globalThis.fetch,
+  }), TypeError);
+  assert.throws(() => new AlpacaworkClient({
+    server: 'http://127.0.0.1:4317', fetch: null as unknown as typeof globalThis.fetch,
+  }), TypeError);
   let called = false;
   const fetch = async () => { called = true; return new Response(null, { status: AUTOMATION_HOOK_STATUS.disabled }); };
   const url = `http://127.0.0.1:4317/hooks/${'e'.repeat(43)}`;
   const isInvalid = (operation: string) => (error: unknown) =>
-    error instanceof AlpacaworkError && error.code === 'invalid' && error.operation === operation;
+    error instanceof AlpacaworkError && error.code === 'invalid' && error.operation === operation && error.opId === null;
   await assert.rejects(sendHook({ url, key: 'line\nbreak', data: {} }, { fetch }), isInvalid('sendHook'));
   await assert.rejects(sendHook({ url, key: '日本語', data: {} }, { fetch }), isInvalid('sendHook'));
   await assert.rejects(sendHook({ url, key: 'k', data: {} }, { fetch, timeoutMs: null as unknown as number }), isInvalid('sendHook'));
+  await assert.rejects(sendHook({ url, key: 'k', data: {} }, null as unknown as Parameters<typeof sendHook>[1]),
+    isInvalid('sendHook'));
+  await assert.rejects(sendHook({ url, key: 'k', data: {} }, {
+    fetch: 123 as unknown as typeof globalThis.fetch,
+  }), isInvalid('sendHook'));
   const client = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: fetch as typeof globalThis.fetch });
   await assert.rejects(client.automations.list({}, { timeoutMs: 1.5 }), isInvalid('automations.list'));
   await assert.rejects(client.automations.list({}, { timeoutMs: null as unknown as number }), isInvalid('automations.list'));
@@ -1052,9 +1145,209 @@ test('constructor errors throw TypeError and operation argument errors throw Alp
   await assert.rejects(client.tasks.create({ projectId: 'P1', title: 'T' }, { opId: 'has space' }), isInvalid('tasks.create'));
   await assert.rejects(client.tasks.create({ projectId: 'P1', title: 'T' }, { opId: '' }), isInvalid('tasks.create'));
   await assert.rejects(client.tasks.create({ projectId: 'P1', title: 'T' }, { opId: 'a'.repeat(257) }), isInvalid('tasks.create'));
+  await assert.rejects(client.tasks.request({ taskId: 'T1', instruction: 'Run', ai: 'worker' as never }, { opId: 'unsent-op' }),
+    isInvalid('tasks.request'));
+  await assert.rejects(client.automations.signal(
+    { automationId: 'A1', data: { score: Number.NaN } }, { opId: 'unsent-op' }), isInvalid('automations.signal'));
+  await assert.rejects(client.automations.signal(
+    { automationId: 'A1', automation: 'A2' } as never, { opId: 'unsent-op' }), isInvalid('automations.signal'));
   await assert.rejects(client.tasks.list({ state: [] }), isInvalid('tasks.list'));
   await assert.rejects(client.tasks.wait({ taskId: 'T1' }, {} as { timeoutMs: number }), isInvalid('tasks.wait'));
+  await withEnv({ ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: undefined }, async () => {
+    await assert.rejects(client.tasks.create({ projectId: 'P1', title: 'T' }, { opId: 'unsent-op' }),
+      (error: unknown) => error instanceof AlpacaworkError && error.code === 'forbidden' && error.opId === null);
+  });
   assert.equal(called, false);
+});
+
+test('write data is validated as JSON before any request is sent', async t => {
+  let calls = 0;
+  const fetch: typeof globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error('no request may be sent for invalid data');
+  };
+  const client = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch });
+  const url = `http://127.0.0.1:4317/hooks/${'e'.repeat(43)}`;
+  const cycle: Record<string, unknown> = {};
+  cycle.self = cycle;
+  const isInvalid = (operation: string) => (error: unknown) =>
+    error instanceof AlpacaworkError && error.code === 'invalid' && error.operation === operation && error.opId === null;
+  const nested = (depth: number) => {
+    let value: unknown = 1;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const symbolKey = { [Symbol('key')]: 1 };
+  const symbolArray = Object.assign([1], { [Symbol('key')]: 1 });
+  const extraArray = Object.assign([1], { extra: 1 });
+  const invalidCases: Array<[string, () => Promise<unknown>]> = [
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Number.NaN } })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: symbolKey })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: symbolArray as never })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: extraArray as never })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: symbolKey })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: symbolArray as never })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: symbolKey }, { fetch })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: symbolArray as never }, { fetch })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Infinity } })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: 1n } as never })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { fn: () => 1 } as never })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: cycle as never })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: [undefined] as never })],
+    ['tasks.createAndRequest', () => client.tasks.createAndRequest({
+      projectId: 'P1', title: 'Task', instruction: 'Run', data: { score: Number.NaN },
+    })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: { score: Number.NaN } })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: cycle as never })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: { big: 1n } as never })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: { score: Number.NaN } }, { fetch })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: cycle as never }, { fetch })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: { fn: () => 1 } as never }, { fetch })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: undefined as never }, { fetch })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(65) as never })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(5000) as never })],
+    ['tasks.createAndRequest', () => client.tasks.createAndRequest({
+      projectId: 'P1', title: 'Task', instruction: 'Run', data: nested(65) as never,
+    })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: nested(5000) as never })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: nested(5000) as never }, { fetch })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: nested(9) as never })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: nested(9) as never }, { fetch })],
+  ];
+  for (const [operation, call] of invalidCases) {
+    await assert.rejects(call(), isInvalid(operation));
+  }
+  await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'a'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
+    for (const call of [
+      () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Number.NaN } }),
+      () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(65) as never }),
+      () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(5000) as never }),
+    ]) {
+      await assert.rejects(call(), isInvalid('tasks.request'));
+    }
+  });
+  assert.equal(calls, 0);
+
+  let deepBody: string | undefined;
+  const deepFetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname === '/api/runtime/recovery') return Response.json(identity);
+    assert.equal(url.pathname, '/api/commands/sdk/task/request');
+    deepBody = String((init as RequestInit | undefined)?.body ?? '');
+    return Response.json({ taskId: 'T1', runId: 'R1', preview: false });
+  };
+  const deepClient = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: deepFetch });
+  const requested = await deepClient.tasks.request({
+    taskId: 'T1', instruction: 'Run', data: nested(64) as never,
+  });
+  assert.deepEqual(requested, { taskId: 'T1', runId: 'R1', preview: false });
+  assert.ok(deepBody?.includes('"data":' + '['.repeat(64) + '1' + ']'.repeat(64)),
+    'task data at the contract depth limit must be serialized and sent');
+
+  let programBody: string | undefined;
+  const programFetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname === '/api/runtime/recovery') return Response.json(identity);
+    assert.equal(url.pathname, '/api/commands/automation/operate');
+    programBody = String((init as RequestInit | undefined)?.body ?? '');
+    return Response.json({ taskId: 'T1', runId: 'R1', preview: false });
+  };
+  await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'a'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
+    const viaProgram = await new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: programFetch }).tasks.request({
+      taskId: 'T1', instruction: 'Run', data: nested(64) as never,
+    });
+    assert.deepEqual(viaProgram, { taskId: 'T1', runId: 'R1', preview: false });
+  });
+  assert.ok(programBody?.includes('"data":' + '['.repeat(64) + '1' + ']'.repeat(64)),
+    'task data at the contract depth limit must pass through automation/operate');
+
+  const g = await fakeServer(t, (request, response) => {
+    if (request.url.pathname === '/api/runtime/recovery') return json(response, 200, identity);
+    return json(response, 200, receipt);
+  });
+  const accepted = await new AlpacaworkClient({ server: g.url }).automations.signal(
+    { automationId: 'A1', data: nested(8) as never });
+  assert.equal(accepted.duplicate, false);
+});
+
+test('automations.runs.wait polls until a run finishes and follows the wait rules', async t => {
+  const at = '2026-12-17T00:00:00.000Z';
+  const run = (state: 'waiting' | 'running' | 'done') => ({
+    number: 3, version: 1, digest: 'a'.repeat(64), activationRevision: 1,
+    event: { ref: 'r1', manual: false, kind: 'signal' }, mode: 'live', state, phase: null,
+    at, lastAt: at, startedAt: state === 'waiting' ? null : at, phaseStartedAt: null,
+    runStartedAt: state === 'waiting' ? null : at, finishedAt: state === 'done' ? at : null,
+    count: 1, reasonKind: null, reason: null, condition: null, summary: state === 'done' ? 'Done' : null,
+    report: null, notify: false, error: null, operations: [], output: [],
+  });
+  let attempts = 0;
+  const recovering = await fakeServer(t, (request, response) => {
+    assert.equal(request.url.pathname, '/api/commands/automation/run/get');
+    assert.equal(request.url.searchParams.get('automation'), 'A1');
+    assert.equal(request.url.searchParams.get('number'), '3');
+    attempts += 1;
+    if (attempts === 1) { response.destroy(); return; }
+    if (attempts === 2) { problem(response, 503, 'unavailable', 'later'); return; }
+    json(response, 200, { run: run(attempts === 3 ? 'running' : 'done'), event: null });
+  });
+  const waited = await new AlpacaworkClient({ server: recovering.url }).automations.runs.wait(
+    { automationId: 'A1', runNumber: 3 }, { timeoutMs: 5_000 });
+  assert.deepEqual(Object.keys(waited), ['run']);
+  assert.equal(waited.run.state, 'done');
+  assert.equal(attempts, 4);
+
+  const running = await fakeServer(t, (_request, response) => {
+    json(response, 200, { run: run('running'), event: null });
+  });
+  await assert.rejects(
+    new AlpacaworkClient({ server: running.url }).automations.runs.wait({ automationId: 'A1', runNumber: 3 }, { timeoutMs: 40 }),
+    (error: unknown) => error instanceof AlpacaworkError && error.code === 'timeout' &&
+      error.operation === 'automations.runs.wait',
+  );
+  assert.ok(running.requests.length >= 2);
+  await assert.rejects(
+    new AlpacaworkClient({ server: running.url }).automations.runs.wait({ automationId: 'A1', runNumber: 3 }, {} as { timeoutMs: number }),
+    (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid' &&
+      error.operation === 'automations.runs.wait' && error.opId === null,
+  );
+  const controller = new AbortController();
+  setTimeout(() => controller.abort('stop-waiting'), 20);
+  await assert.rejects(
+    new AlpacaworkClient({ server: running.url }).automations.runs.wait(
+      { automationId: 'A1', runNumber: 3 }, { timeoutMs: 5_000, abortSignal: controller.signal }),
+    (error: unknown) => error instanceof AlpacaworkError && error.code === 'aborted' &&
+      error.operation === 'automations.runs.wait',
+  );
+});
+
+test('external tasks.request reopens a task awaiting review or with an open user question', { timeout: 60_000 }, async t => {
+  const { f, server } = await realServer(t, { configureAgents: true, disablePolling: true });
+  const client = new AlpacaworkClient({ server: server.url });
+  try {
+    const review = await f.task('Awaiting review task', { userRequested: true });
+    const reviewSeat = await f.work(review);
+    await f.report(reviewSeat, 'done');
+    f.end(reviewSeat);
+    assert.equal((await client.tasks.get({ taskId: review.id })).task.waitingFor, 'review');
+    const reopened = await client.tasks.request({ taskId: review.id, instruction: 'Continue after review' });
+    assert.match(reopened.runId, /^R[1-9][0-9]*$/);
+    const afterReopen = await client.tasks.get({ taskId: review.id });
+    assert.notEqual(afterReopen.task.state, 'waiting');
+    assert.equal(afterReopen.task.waitingFor, 'ai');
+
+    const asking = await f.task('Question task', { userRequested: true });
+    const seat = await f.work(asking);
+    const questionId = await f.ask(seat, 'user');
+    f.end(seat);
+    assert.equal((await client.tasks.get({ taskId: asking.id })).task.question?.id, questionId);
+    const answered = await client.tasks.request({ taskId: asking.id, instruction: 'Use your best judgment' });
+    assert.match(answered.runId, /^R[1-9][0-9]*$/);
+    const afterAnswer = await client.tasks.get({ taskId: asking.id });
+    assert.equal(afterAnswer.task.question, null);
+    assert.equal(afterAnswer.task.waitingFor, 'ai');
+  } finally {
+    await server.close();
+  }
 });
 
 test('tasks.wait retries transient outages until the deadline and preserves the cause on timeout', async t => {
@@ -1166,11 +1459,13 @@ test('the package has no runtime dependency and exposes only the public values',
   assert.match(packageJson.version ?? '', /^\d+\.\d+\.\d+-beta\.\d+$/);
   const exported = await import('../packages/alpacawork-sdk/dist/index.js');
   assert.deepEqual(Object.keys(exported).sort(), ['AlpacaworkClient', 'AlpacaworkError', 'sendHook']);
-  for (const file of readdirSync(join(root, 'packages/alpacawork-sdk/dist')).filter(name => name.endsWith('.js'))) {
+  for (const file of readdirSync(join(root, 'packages/alpacawork-sdk/dist')).filter(name => /\.(?:js|d\.ts)$/.test(name))) {
     const source = readFileSync(join(root, 'packages/alpacawork-sdk/dist', file), 'utf8');
-    for (const match of source.matchAll(/from\s+["']([^"']+)["']/g)) {
-      assert.ok(match[1]!.startsWith('./') || match[1]!.startsWith('../'),
-        `${file} imports ${match[1]} from outside the package`);
+    for (const match of source.matchAll(/(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g)) {
+      const specifier = match[1]!;
+      assert.ok(specifier.startsWith('./') || specifier.startsWith('../'),
+        `${file} imports ${specifier} from outside the package`);
+      assert.ok(specifier.endsWith('.js'), `${file} imports ${specifier} without a .js extension`);
     }
   }
 });

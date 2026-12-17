@@ -50,10 +50,17 @@ test('request history carries state through long admission sequences, cached app
   const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = prepare.call(this, sql);
     if (sql.includes('SELECT l.task_id,') && sql.includes('FROM task_log l')) {
+      const record = (parameters: Parameters<typeof statement.all>) =>
+        plans.push(...prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all(...parameters).map(row => String(row.detail)));
       const all = statement.all.bind(statement);
       statement.all = (...parameters) => {
-        plans.push(...prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all(...parameters).map(row => String(row.detail)));
+        record(parameters);
         return all(...parameters);
+      };
+      const iterate = statement.iterate.bind(statement);
+      statement.iterate = (...parameters) => {
+        record(parameters);
+        return iterate(...parameters);
       };
     }
     return statement;

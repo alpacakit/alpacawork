@@ -32,7 +32,7 @@ export const EMPTY_PLACEHOLDER_CLASS = 'relative before:pointer-events-none befo
 export const TRANSPARENT_SLOT_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 /**
- * Whether Enter breaks the line here, and the input's hint says so. Pointer precision is a conservative proxy, not
+ * Whether Enter breaks the line here, and the send's hint says so. Pointer precision is a conservative proxy, not
  * keyboard detection: a coarse iPad with an external keyboard keeps Enter for line breaks; its explicit Cmd/Ctrl+Enter
  * shortcut still sends.
  */

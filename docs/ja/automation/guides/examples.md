@@ -2,6 +2,8 @@
 
 よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
+画面の AI の札はハンドラーの第 2 引数（`aw`）を使った直接呼び出しを静的に解析して作ります。札に表示するには `ai` と `purpose` を呼び出しのオブジェクトに直接、文字どおりに書きます（フォールバック配列に文字列と変数が混在する場合は静的に読めた名前だけが札に出ます。スプレッド・計算プロパティを含む呼び出しや `ai` を変数で渡す呼び出しは実行できても札が出ず、`purpose` を変数にすると説明なしの札になります）。
+
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
 `condition` で短い指示を除外し、`agent.run` で構造化抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成（`tasks.createAndRequest`）をコード側で行う例です。
@@ -42,6 +44,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   // 2. AI は答えるだけ。記憶の保存やタスク作成はさせない
   const { reply } = await aw.agent.run({
     ai: 'reader',
+    purpose: '指示からルールを抜き出す',
     prompt: 'Pick the rules in data.instruction that should hold for later work. ' +
       'For each, give the index of the same rule in data.known, or null if it is new. ' +
       'Answer only. Do not edit files and do not create tasks.',
@@ -70,6 +73,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   const ripe = rules.filter(r => r.count >= 3 && r.askedIn === null);
   if (ripe.length === 0) return { summary: `Counted ${reply.found.length} rule(s).` };
   const { taskId } = await aw.tasks.createAndRequest({
+    purpose: 'ルールの提案をまとめるタスク',
     title: TITLE,
     instruction: 'The rules in the reference data were given 3 times or more. Propose where each belongs.',
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
@@ -101,6 +105,7 @@ try {
   await aw.tasks.request({
     taskId,
     ai: 'worker',
+    purpose: 'ルールの提案をまとめるタスク',
     instruction: 'The rules in the reference data were given 3 times or more. Propose where each belongs.',
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
   });
@@ -113,7 +118,7 @@ try {
 
 ## 見本 2: 知らせを仕分けして必要なときだけタスクにする
 
-`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや使う AI をスキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内の制約があるため、AI の返答は 1 行に整えて渡します。
+`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや使う AI をスキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内の制約があるため、AI の返答は 1 行に整えて渡します。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`agent.run` と `tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -141,6 +146,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
   const { reply } = await aw.agent.run({
     ai: 'sorter',
+    purpose: '知らせへの対応が必要かを仕分けする',
     prompt: 'Decide whether the notices in data.notices need a task. A task is only for something that must be acted on. ' +
       'data.coordinator is what the user recently decided with the coordinator; follow it. ' +
       'Test failures go to worker, wording to writer. ' +
@@ -158,6 +164,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   if (reply.task === null) return { summary: oneLine(`No task: ${reply.reason}`) };
 
   const { taskId } = await aw.tasks.createAndRequest({
+    purpose: '仕分けた知らせへの対応タスク',
     title: reply.task.title,
     instruction: reply.task.instruction,
     data: { notices },
@@ -167,11 +174,12 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext` の行・`data.coordinator`・プロンプトの 1 文を省きます。
+- `tasks.createAndRequest` の `ai: reply.task.owner` は実行時に有効な書き方ですが、`ai` を変数で渡しているため、画面の AI の札にはこのタスク依頼（`purpose` を書いていても）は抽出されません。
+- コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext` の行・`data.coordinator`・プロンプトの 1 文を省きます。
 
 ## 見本 3: コーディネーター役の AI に判断からタスク作成・依頼まで任せる
 
-プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを、画面のコーディネーターと同じように `coordinator.run` へ任せる例です。
+プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを、画面のコーディネーターと同じように `coordinator.run` へ任せる例です。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`coordinator.run` に `projectId` を明示しないと `invalid` になります）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -187,6 +195,7 @@ const oneLine = (text: string, max = 300) => text.replace(/\s+/g, ' ').trim().sl
 /** Let the coordinator inspect notices and create tasks for items needing action. */
 export const run: RunHandler<typeof config> = async (event, aw) => {
   const { reply, taskIds, refusedByLimit } = await aw.coordinator.run({
+    purpose: '知らせへの対応を判断してタスクを頼む',
     prompt: 'Look at the notices in data.notices. Create and request a task only for those that need action.',
     data: { notices: event.items.map(item => item.data) },
   });
@@ -198,7 +207,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ## 見本 4: 朝の見回り（既存タスクを読み、必要なときだけ追加で依頼する）
 
-`tasks.list` で最新の 100 件から、最終更新（`updatedAt`）から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です（`updatedAt` はタスク内容の最終更新時刻で、待機時間の目安として使います。100 件を超える場合は `nextCursor` で続きを読む処理を加えます）。
+`tasks.list` で最新の 100 件から、最終更新（`updatedAt`）から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です（`updatedAt` はタスク内容の最終更新時刻で、待機時間の目安として使います。100 件を超える場合は `nextCursor` で続きを読む処理を加えます）。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -231,7 +240,7 @@ export const run: RunHandler<typeof config> = async (_event, aw) => {
   });
   const first = mine[0];
   if (!first) {
-    const { taskId } = await aw.tasks.createAndRequest({ title: TITLE, instruction: INSTRUCTION, data, ai: 'worker' });
+    const { taskId } = await aw.tasks.createAndRequest({ purpose: '朝の見回りのまとめタスク', title: TITLE, instruction: INSTRUCTION, data, ai: 'worker' });
     return { summary: `Started ${taskId} for ${stuck.length} task(s).` };
   }
 
@@ -241,7 +250,7 @@ export const run: RunHandler<typeof config> = async (_event, aw) => {
   if (!task.canRequest) {
     return { summary: `${task.id} cannot take a request (${task.waitingFor ?? task.state}).`, notify: true };
   }
-  const { runId } = await aw.tasks.request({ taskId: task.id, instruction: INSTRUCTION, data });
+  const { runId } = await aw.tasks.request({ taskId: task.id, purpose: '朝の見回りの追加依頼', instruction: INSTRUCTION, data });
   return { summary: `Asked ${task.id} again (${runId}) for ${stuck.length} task(s).` };
 };
 ```

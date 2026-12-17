@@ -10,23 +10,22 @@ import { mapWorkspace } from "./map";
 import { receiveServerFacts, useReadStore } from "../state/read-store";
 import { usePersonalSettings } from "./personal-settings";
 import { readState, resources } from "./resources";
+import { desktopShell } from "@/lib/desktop-shell";
 import { useApplyTheme } from "@/state/theme";
 import { useServerReadFacts, useDisplayReadFacts } from "./use-read-facts";
 import { conversationHeldByRelease, useConversation } from "@/features/coordinator/coordinator";
 import { Message } from "@/components/ui/message";
 import { readFailureReason } from "@/components/ui/loadable";
-import { HeldPage, UpdateCard, UpdateConfirmDialog } from "@/features/update/UpdateView";
-import { reloadByRequest, useReloadWhenUpdated, useUpdateStatus, type UpdateStatus } from "@/features/update/update-state";
+import { HeldPage, HeldUpdateOverlay, UpdateCard, UpdateConfirmDialog } from "@/features/update/UpdateView";
+import { desktopWorkAtRisk, reloadByRequest, useReloadWhenUpdated, useUpdateCompletion, useUpdateStatus } from "@/features/update/update-state";
+import { holdsWorkspaceForUpdate } from "@/features/update/update-presentation";
 import { fromOtherVersion, heldByRelease, unreachable } from "./client";
 
 const HELD_RETRY_MS = 10_000;
-/** An update that holds the workspace until it goes on: under way, or stopped and needing the person. */
-const heldByUpdate = (status: UpdateStatus) => status.kind === "applying" || status.kind === "recovering" || status.kind === "fetching"
-  || status.kind === "attention";
-
 /** The frame is drawn as soon as language and theme are known; what it shows from the index follows the projection. */
 export function Workspace({ children }: { children: ReactNode }) {
   useApplyTheme();
+  useEffect(() => desktopShell()?.registerLeaveCheck(desktopWorkAtRisk), []);
   const client = useQueryClient();
   const { t } = useTranslation("panels");
   const feed = useWorkspace();
@@ -45,6 +44,9 @@ export function Workspace({ children }: { children: ReactNode }) {
   const noticeError = useReadError(noticeKey);
   const loadPerson = usePersonalSettings((state) => state.load);
   const update = useUpdateStatus();
+  useUpdateCompletion(root, update);
+  const updatePhase = update?.kind === "managed" ? update.phase.kind : update?.kind;
+  const needsUpdateRecovery = holdsWorkspaceForUpdate(update);
   // The coordinator's conversation is read again when the index says it changed (a turn queued, started or answered,
   // here or on another screen), once it has been read: opened, or still followed for its unread answer.
   // Its workspace is set before its first read: an answer is shown only in the workspace it was asked in.
@@ -104,11 +106,11 @@ export function Workspace({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Held, and the status now says the switch ended (read as anything but under way or needing the person): what it
     // refused is read again at once, once per such status.
-    if (held && update.kind !== "none" && !heldByUpdate(update) && endedKind.current !== update.kind) { endedKind.current = update.kind; retryReads(); }
-    if (heldByUpdate(update)) endedKind.current = null;
+    if (held && updatePhase && !needsUpdateRecovery && endedKind.current !== updatePhase) { endedKind.current = updatePhase; retryReads(); }
+    if (needsUpdateRecovery) endedKind.current = null;
     if (held) { afterHold.current = "held"; return; }
     if (afterHold.current === "none") return;
-    if (afterHold.current === "held" && failed && !heldByUpdate(update)) { afterHold.current = "retried"; retryReads(); return; }
+    if (afterHold.current === "held" && failed && !needsUpdateRecovery) { afterHold.current = "retried"; retryReads(); return; }
     if (!failed && !held && personStatus === "ready") {
       afterHold.current = "none";
       if (conversationHeldByRelease()) useConversation.getState().retry();
@@ -123,16 +125,33 @@ export function Workspace({ children }: { children: ReactNode }) {
     const timer = setInterval(() => latestRetry.current(), HELD_RETRY_MS);
     return () => clearInterval(timer);
   }, [waiting]);
-  if (failed || held) return <main className="min-h-screen grid place-items-center px-6">
-    <div className="flex w-full max-w-md flex-col items-center gap-4">{held ? <HeldPage /> : stop !== "version" && <div className="w-full"><UpdateCard quiet /></div>}<UpdateConfirmDialog />
-    {!held && (stop === "version" ? <Message size="page" tone="info" live title={t("workspaceStop.updated")}
-        description={reloading ? t("workspaceStop.reloading") : `${t("workspaceStop.reloadHint")} ${t("update.resumeHint")}`}
-        action={reloading ? undefined : { label: t("update.reload"), run: () => reloadByRequest() }} />
-      : stop === "unreachable" ? <Message size="page" tone="waiting" live title={t("workspaceStop.unreachable")} description={t("workspaceStop.unreachableWait")} />
-      : <Message size="page" tone="error" title={t("workspaceStop.failed")} description={readFailureReason(failures[0]) || t("workspaceStop.failedHint")}
-        action={{ label: t("translation:retry"), run: retryReads }} />)}</div>
+  const displayed = useRef<WorkspaceData | null>(null);
+  const keepDuringUpdate = held || !data && needsUpdateRecovery
+    || failed && (stop === "version" || stop === "unreachable" && (needsUpdateRecovery || afterHold.current !== "none"));
+  const retained = keepDuringUpdate && (!root || root === displayed.current?.info.root) ? displayed.current : null;
+  useLayoutEffect(() => {
+    if (!held && !failed && data) displayed.current = data;
+    else if (!retained) displayed.current = null;
+  }, [data, held, failed, retained]);
+
+  const resume = update?.kind === "managed" && update.completion?.requiresNoRuns ? t("update.resumeHint") : "";
+  const stopMessage = !held && (stop === "version" ? <Message size="page" tone="info" live title={t("workspaceStop.updated")}
+      description={reloading ? t("workspaceStop.reloading") : [t("workspaceStop.reloadHint"), resume].filter(Boolean).join(" ")}
+      action={reloading ? undefined : { label: t("update.reload"), run: () => reloadByRequest() }} />
+    : stop === "unreachable" ? <Message size="page" tone="waiting" live title={t("workspaceStop.unreachable")} description={t("workspaceStop.unreachableWait")} />
+    : <Message size="page" tone="error" title={t("workspaceStop.failed")} description={readFailureReason(failures[0]) || t("workspaceStop.failedHint")}
+      action={{ label: t("translation:retry"), run: retryReads }} />);
+  if ((failed || held) && !retained) return <main className="min-h-screen grid place-items-center px-6">
+    <div className="flex w-full max-w-md flex-col items-center gap-4">
+      {held ? <HeldPage /> : stop !== "version" && <div className="w-full"><UpdateCard quiet /></div>}
+      <UpdateConfirmDialog />
+      {stopMessage}
+    </div>
   </main>;
-  return <WorkspaceProvider data={data}>{children}</WorkspaceProvider>;
+  return <>
+    <WorkspaceProvider data={retained ?? data}>{children}</WorkspaceProvider>
+    {retained && (held || !failed || stop === "unreachable" ? <HeldUpdateOverlay /> : <aside className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-lg border border-line bg-bg p-4 shadow-float">{stopMessage}</aside>)}
+  </>;
 }
 
 type Stop = "version" | "unreachable" | "failed";

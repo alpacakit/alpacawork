@@ -113,7 +113,7 @@ export function assembleFixtureDistribution(repo: string,built: string,release: 
 const copyImage = (from: string, to: string) => execFileSync('cp', ['-a', from, to]);
 function assembleOnce(repo: string,built: string,release: string,sha: string,prepare?: (built:string)=>void) {
   mkdirSync(built,{recursive:true});
-  for (const folder of ['apps/backend', 'apps/cli', 'apps/agent-cli', 'packages/core', 'packages/raw', 'packages/contract', 'packages/db', 'packages/runs', 'packages/cli-kit']) {
+  for (const folder of ['apps/backend', 'apps/cli', 'apps/agent-cli', 'packages/core', 'packages/raw', 'packages/contract', 'packages/db', 'packages/runs', 'packages/cli-kit', 'packages/i18n', 'packages/alpacawork-sdk']) {
     mkdirSync(join(built, folder), { recursive: true });
     cpSync(join(repo, folder, 'dist'), join(built, folder, 'dist'), { recursive: true });
     cpSync(join(repo, folder, 'package.json'), join(built, folder, 'package.json'));
@@ -123,7 +123,8 @@ function assembleOnce(repo: string,built: string,release: string,sha: string,pre
   if (!reused) cpSync(join(repo, 'node_modules'), join(built, 'node_modules'), { recursive: true, verbatimSymlinks: true });
   cpSync(join(repo, 'packages/db/drizzle'), join(built, 'packages/db/drizzle'), { recursive: true });
   cpSync(join(repo, 'package.json'), join(built, 'package.json'));
-  for (const folder of ['apps/web', 'packages/i18n']) { mkdirSync(join(built, folder), { recursive: true }); cpSync(join(repo, folder, 'package.json'), join(built, folder, 'package.json')); }
+  mkdirSync(join(built, 'apps/web'), { recursive: true });
+  cpSync(join(repo, 'apps/web/package.json'), join(built, 'apps/web/package.json'));
   const modules = join(built, 'node_modules');
   function audit(path: string, counts: SpareModules) {
     for (const name of readdirSync(path)) {

@@ -354,6 +354,7 @@
     "title": "新建项目"
   },
   "push": {
+    "unsupportedDesktop": "桌面应用中无法使用。",
     "denied": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后重试。",
     "devices": "已注册的设备",
     "hint": "即使关闭了界面，也会把在“{{events}}”中选择的变化通知你。",
@@ -369,6 +370,11 @@
     "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。"
   },
   "settings": {
+    "desktopConnection": {
+      "change": "更改",
+      "label": "连接",
+      "openFailed": "无法打开连接设置。请重试。"
+    },
     "apps": {
       "askBody": "在运行 alpacawork 的电脑上，用终端打开 Claude Code 或 Codex 等 AI 智能体，粘贴下面这段指示（按使用 Tailscale 的情况编写）。它会准备好供手机打开的 HTTPS URL。",
       "askPrompt": "请让我能在手机上使用 alpacawork。按照 alpacawork 技能的设置指南（references/setup.md 中的“Connect”，以及这台电脑的操作系统对应的部分）操作：在这台电脑上创建 HTTPS 入口，并用 setup 把它的名称告诉 alpacawork。VPN 应用（Tailscale）已在这台电脑和我的手机上安装并登录。如果有只有我才能做的事（例如需要 sudo 的命令），请告诉我。不要把它暴露到互联网上。",
@@ -477,8 +483,7 @@
       "saving": "正在保存…",
       "theme": "主题",
       "themeHelp": "“跟随系统”会采用此设备的外观设置",
-      "timeZone": "时区",
-      "updateConfirm": "更新前确认"
+      "timeZone": "时区"
     },
     "scope": {
       "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
@@ -698,34 +703,41 @@
     "waiting": "等待发送（{{time}} 之后发送）"
   },
   "update": {
+    "serverVersion": "服务器 {{version}}",
+    "serverTitle": "服务器更新",
+    "automatic": "自动更新",
+    "automaticFailed": "无法更改自动更新设置。请重试。",
     "card": {
-      "afterRuns": "智能体停止后即可安装",
       "afterRunsBody_other": "此版本需在运行中的智能体（{{count}} 个）停止后才能安装。向协调员发送暂停指示，它会通知运行中的智能体在合适节点停止，并终止无法在运行中接收指示的智能体。",
       "applying": "正在切换到新版本…",
       "applyingBody": "界面会暂时不可用，结束后恢复。",
       "attention": "切换中途停止了",
       "attentionBody": "继续将从停止处恢复执行。",
+      "autoAway": "将在你离开时更新",
+      "autoRuns_other": "智能体停止且你离开后更新（{{count}} 个正在运行）",
       "available": "有新版本",
+      "checkOverdue": "暂时无法检查更新",
       "done": "已是新版本",
-      "doneBody": "重新加载后此界面也会变为新版本。如果为更新暂停了智能体，请让协调员恢复它们。",
-      "doneHeld": "此页面会重新加载为新版本。由于有尚未保存的输入，正在等待：请保存或放弃后重新加载。",
+      "doneBody": "重新加载页面即可使用新版本。",
       "failed": "更新未完成",
       "failedBody": {
         "disk": "这台电脑的磁盘空间不足。请腾出空间后重试。你可以继续使用当前版本。",
         "network": "下载失败。请检查这台电脑的网络连接后重试。你可以继续使用当前版本。",
         "other": "请重试。你可以继续使用当前版本。"
       },
-      "fetching": "正在下载…",
       "latest": "已是最新版本",
+      "overdue": "更新已等待超过 24 小时",
+      "overdueRuns_other": "仍有 {{count}} 个智能体正在运行。请复制暂停指示并发送给协调员，待其停止后即可更新。",
+      "preparing": "正在准备新版本…",
       "recovering": "正在撤销切换…",
       "runsActive": "智能体工作期间无法切换",
       "runsActiveBody_other": "运行中的智能体（{{count}} 个）完成后即可切换。向协调员发送暂停指示，待其停止后重试。你可以继续使用当前版本。",
-      "waiting": "正在等待智能体完成工作",
-      "waitingBody_other": "正在工作的智能体（{{count}} 个）完成后会自动切换。",
-      "withdrawn": "{{version}} 已撤回，因此保持当前版本。",
-      "withdrawnBefore": "之前的 {{version}} 已撤回。"
+      "withdrawn": "{{version}} 已撤回，因此保持当前版本。"
     },
     "changed": "更新状态已变化。请查看当前显示的内容。",
+    "checkFailed": "无法检查更新。请重试。",
+    "checkNow": "立即检查",
+    "completed": "已更新至 alpacawork {{version}}",
     "confirm": {
       "body": "切换期间界面会暂时无法使用。",
       "bodyNoRuns": "此更新只能在没有智能体工作时进行。切换期间界面会暂时无法使用。",
@@ -734,7 +746,6 @@
       "from": "{{current}} → {{version}}",
       "noReturn": "更新后无法再回到 {{current}}。",
       "overwrite_other": "技能 {{skills, list}} 会被新版本覆盖，你手动做的更改将会丢失。",
-      "showNextTime": "下次仍显示此确认",
       "title": "更新到 {{version}}？"
     },
     "continue": "继续",
@@ -755,15 +766,11 @@
       "targetsNote": "alpacawork 及其附带技能将一同更新至新版本，无需逐个更新。"
     },
     "pauseInstruction": "即将把 alpacawork 更新到 {{version}}。请搁置有智能体运行中的任务，并通知运行中的智能体在合适节点停止。请停止无法在运行中接收指示的智能体。",
-    "postpone": "推迟",
     "reload": "重新加载",
-    "resumeHint": "如果你为了更新暂停了智能体，请让协调员恢复它们。",
+    "resumeHint": "如果更新前暂停了智能体，请让协调员恢复它们。",
     "retry": "重试",
-    "settingNotSaved": {
-      "off": "未能保存关闭“下次仍显示此确认”这一更改。请先检查之前的保存，下次出现确认时再关闭一次。",
-      "on": "未能保存开启“下次仍显示此确认”这一更改。请先检查之前的保存，然后在“通用”标签页开启“更新前确认”。"
-    },
     "start": "更新",
+    "startNow": "立即更新",
     "unavailable": "现在无法开始更新。请稍后重试。"
   },
   "workspaceStop": {

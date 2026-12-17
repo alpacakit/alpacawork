@@ -27,9 +27,12 @@ export const factsSchema = z.object({
   when: z.object({ event: automationEventKindSchema, where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
-  /** Each AI it may use, by its name in the program: a direct AI run (`agent.run`) or a task's agent. The cost is the last 7 days' average per call. */
+  /** Each AI it may use: one row per call (with its purpose) or an unused declaration. The cost is the last 7 days' average per call. */
   ai: z.array(z.object({ name: z.string().nullable(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
-    use: z.enum(["ask", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(),
+    purpose: z.string().nullable(),
+    /** True when the call is `tasks.request` with `ai` omitted: the task's owner if present, else the default model. */
+    ownerOrDefault: z.boolean().optional(),
+    use: z.enum(["agent", "coordinator", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(),
     costHint: z.object({ perCallUsd: z.number() }).nullable() })),
   /** Where it may send: a destination's name and its host (null, and not ready, until a person enters it). */
   outside: z.array(z.object({ name: z.string(), host: z.string().nullable(), ready: z.boolean() })),

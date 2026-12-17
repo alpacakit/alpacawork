@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import {
-  automationJson, automationOperationErrorCodes, automationOperations, automationRunResultSchema, automationConditionResultSchema,
+  automationOperationErrorCodes, automationOperations, automationRunResultSchema, automationConditionResultSchema, jsonRecord,
   type AutomationOperation, type AutomationOperationRecordCode, type AutomationProgramError, type AutomationProgramErrorCode,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
@@ -155,7 +155,7 @@ export type BundleOperationErrorCode = typeof automationOperationErrorCodes[numb
 export type BundleError = AutomationProgramError;
 export type BundleOutput = { stream: 'stdout' | 'stderr'; text: string };
 
-export type BundleJson = z.infer<typeof automationJson>;
+export type BundleJson = z.infer<typeof jsonRecord>;
 
 export class AlpacaworkError extends Error {
   readonly name = 'AlpacaworkError';

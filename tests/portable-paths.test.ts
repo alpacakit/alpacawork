@@ -7,11 +7,11 @@ import { isAbsolutePath, isHomeRelativePath, pathRoot } from '@alpacawork/contra
 import { folderNameProblem } from '@alpacawork/contract';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { platform } from '@alpacawork/core';
+import { absolutePath } from '@alpacawork/core/installation-path';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { saveTaskAttachment } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { absolutePath } from '@alpacawork/backend/test-dist/installation/files.js';
 import { validateSetupLocations, workspaceArgument } from '@alpacawork/backend/test-dist/workspace.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 

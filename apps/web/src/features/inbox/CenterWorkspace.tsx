@@ -11,6 +11,7 @@ import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { useCheckCatalog } from "@/state/check-catalog";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { TaskReadingLine } from "@/features/reader/Reader";
 import { useOwnElement } from "@/features/reader/reader-panel-place";
 import { useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -23,7 +24,7 @@ import { InboxRightPanel } from "./RightPanel";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { activateDeskTab, closeDeskTab, DeskTabsContext, useDeskNavigation, useDeskTabs } from "./desk-tabs";
-import { tabFromView, type InboxTab, type Slot } from "./tab-kinds";
+import { tabAddress, tabFromView, type InboxTab, type Slot } from "./tab-kinds";
 import { useInboxStore } from "./state";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
@@ -243,7 +244,7 @@ const DeskSlot = memo(function DeskSlot({
       />
       {pin && <div data-desk-tab-pin className="ms-auto flex-none">{pin}</div>}
     </div>
-    {item && <div data-inbox-context-strip className="flex flex-none items-center gap-(--inbox-sp-2)">
+    {item && <div data-inbox-context-strip className="relative flex flex-none items-center gap-(--inbox-sp-2)">
       <BackButton data-reader-back="" label={t("reader:readerHeader.back")} onClick={() => onBack(active)}
         className="-ms-1.5 h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) text-xs" />
       <TaskId id={task.id} className="flex-none font-medium tabular-nums text-muted" />
@@ -252,6 +253,7 @@ const DeskSlot = memo(function DeskSlot({
         <span className="flex-none font-medium text-turn">{t("inbox.tabs.waitingQuestion")}</span>
         <span className="truncate text-ink">{question}</span>
       </span> : <span className="min-w-0 flex-1 truncate text-muted">{task.title}</span>}
+      <TaskReadingLine key={task.id} taskId={task.id} pane={tabAddress(task.id, active.ref).pane} />
     </div>}
     <div data-desk-body className={columnClass}>
       {active.ref.kind === "history" && <div className={columnClass} ref={placeHistory} />}

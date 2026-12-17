@@ -604,11 +604,16 @@ export function useTaskHistoryDisplay(root: string, id: string, trackDisplay = t
   }, (a, b) => a.display === b.display && a.error === b.error, [root, id, trackDisplay]);
 }
 
-/** Whether an opened Task's current reads (excluding older History pages) are actively fetching. */
+/**
+ * Whether what an opened Task shows is being read again: its view is held, and History too when the reports are shown
+ * (before that, a placeholder or a retry says the wait), and one of those reads is under way (not an older History page).
+ */
 export function useTaskRefreshing(root: string, id: string, reports: boolean): boolean {
   const client = useQueryClient();
   return useCacheSnapshot(() => {
     if (!id) return false;
+    const { view, history } = taskReadState(client, root, id, reports);
+    if (!view || reports && history === undefined) return false;
     return [["task", root, id], ["task-history", root, id]].slice(0, reports ? 2 : 1)
       .some(key => {
         const query = readQuery(client, key);

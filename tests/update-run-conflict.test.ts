@@ -25,12 +25,12 @@ test('DB and FORMAT conflicts preserve unfinished Run counts through controller 
   const first = prepare('0.3.1');
   const schema = JSON.parse(readFileSync(join(f.release, 'SCHEMA.json'), 'utf8'));
   const format = readFileSync(join(f.release, 'FORMAT'), 'utf8').trim();
-  let reason: 'format' | 'database' = 'format';
+  let reason: 'format' | 'database' | 'stops' = 'format';
   const server = createServer((_request, response) => {
     response.setHeader('content-type', 'application/json');
     response.end(JSON.stringify({ workspace: f.workspace, schema: schema.control.version,
       control: reason === 'database' ? { ...schema.control, history: schema.control.history.slice(0, -1) } : schema.control,
-      host: schema.host, unfinishedRuns: ['R1', 'R2', 'R3'], unpublishedStops: 0,
+      host: schema.host, unfinishedRuns: ['R1', 'R2', 'R3'], unpublishedStops: reason === 'stops' ? 1 : 0,
       contractUsers: reason === 'format' ? [{ runId: 'R1', attemptId: 'pending', format: format + '-different' }] : [] }));
   });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
@@ -51,9 +51,10 @@ test('DB and FORMAT conflicts preserve unfinished Run counts through controller 
       { root: f.skills, place: ['alpacawork'] }, expectedCurrent, installation);
   const opId = deploy(first);
   const before = readFileSync(join(f.releases, 'switch.json'), 'utf8');
-  for (reason of ['format', 'database'] as const) {
+  for (reason of ['format', 'database', 'stops'] as const) {
+    const conflict = { reason, runs: reason === 'stops' ? 1 : 3 };
     await assert.rejects(controller.runUpdateController(f.runtime, opId), (error: any) => {
-      assert.deepEqual(error.runConflict, { reason, runs: 3 });
+      assert.deepEqual(error.runConflict, conflict);
       if (reason === 'format') {
         assert.deepEqual(error.detail.users, [{ runId: 'R1', attemptId: 'pending', format: format + '-different' }]);
         assert.equal(error.detail.remaining, 3);
@@ -61,10 +62,11 @@ test('DB and FORMAT conflicts preserve unfinished Run counts through controller 
       return true;
     });
     const failure = records.readUpdateRecord(f.releases).operation.failure;
-    assert.deepEqual(failure.runConflict, { reason, runs: 3 });
+    assert.deepEqual(failure.runConflict, conflict);
     const observed = updateStatusSchema.parse(status.updateStatus(f.workspace));
-    assert.equal(observed.kind, 'failed');
-    assert('runConflict' in observed); assert.deepEqual(observed.runConflict, { reason, runs: 3 });
+    assert.equal(observed.kind, 'managed');
+    assert.equal(observed.phase.kind, 'failed');
+    assert.deepEqual(observed.phase.runConflict, conflict);
     assert.equal(readFileSync(join(f.releases, 'switch.json'), 'utf8'), before);
   }
   const replacement = prepare('0.3.2'), recordPath = join(f.releases, '.updates', 'state.json');

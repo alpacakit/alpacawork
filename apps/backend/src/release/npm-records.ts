@@ -21,11 +21,8 @@ export type NpmCandidate = {
   /** No release-note contract exists yet. Unknown never means no changes. */
   changes: 'unknown';
 };
-/** Only a subsequent existing human authorization boundary may construct this command.
- * It must bind the exact review and checkbox intent there. Run permissions and arbitrary browser bodies are not approval.
- * This module intentionally exposes no HTTP/Run/CLI entry for constructing or submitting it.
- */
-export type HumanConfirmedNpmCandidate = Pick<NpmCandidate, 'candidateId' | 'metadataDigest' | 'expectedActive'> & { opId: string };
+/** The update Owner pins the same acquisition inputs for automatic and human authorization. */
+export type AuthorizedNpmCandidate = Pick<NpmCandidate, 'candidateId' | 'metadataDigest' | 'expectedActive'> & { opId: string };
 export type CandidateFailure = 'invalid_input' | 'metadata_failed' | 'metadata_unknown' | 'candidate_withdrawn' |
   'confirmation_mismatch' | 'expected_active_changed' | 'metadata_changed' |
   'download_failed' | 'integrity_mismatch' | 'archive_invalid' | 'validation_failed' | 'stage_conflict' |

@@ -13,7 +13,7 @@ export const version = (extra: Partial<Version> = {}): Version => ({
   files: [{ path: "main.ts", bytes: 400 }],
   facts: { when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
     limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
-    ai: [{ name: "worker", agent: "claude", model: "opus", effort: "high", use: "task", costHint: null }], outside: [] },
+    ai: [{ name: "worker", agent: "claude", model: "opus", effort: "high", purpose: null, use: "task", costHint: null }], outside: [] },
   docs: { run: doc("Counts the waiting tasks and asks for one summary task"), condition: null },
   parts: [], direct: [],
   review: { state: "ok", findings: [], summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null },
