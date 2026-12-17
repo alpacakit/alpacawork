@@ -10,7 +10,7 @@ import { useReaderPanel } from "./reader-panel";
  * An element of the panel's own, marked `mark`, kept from `active` to its end and put where it belongs by `attach`, so
  * what is drawn in it is drawn anew by none of the moves in between.
  */
-function useOwnElement(active: boolean, mark: string, attach?: (element: HTMLElement) => void) {
+export function useOwnElement(active: boolean, mark: string, attach?: (element: HTMLElement) => void) {
   const [place, setPlace] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!active) return;

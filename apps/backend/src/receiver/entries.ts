@@ -5,7 +5,7 @@ import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryT
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { bindCliOptions } from '@alpacawork/cli-kit';
 import { commandTree, type Command, type CommandInput } from '@alpacawork/contract/commands';
-import { hostEpisodeInput, jsonInput } from '@alpacawork/contract';
+import { desktopPushTokenSchema, hostEpisodeInput, jsonInput } from '@alpacawork/contract';
 import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
 import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
@@ -36,6 +36,7 @@ import { readAt, readFindings, readTrace } from '../analysis/timeline-reads.js';
 export interface Context extends TaskContext, ProjectedReadContext {
   analysis?: AnalysisReader;
   push?: PushStore;
+  desktopPushToken?: string;
   presence?: Presence;
   host?: HostMonitor;
   limits?: AgentLimitsMonitor;
@@ -103,7 +104,9 @@ const pushKey = withAct(defineEntryEndpoint(defineEntry({ name: 'key', parameter
 const pushDevices = withAct(defineEntryEndpoint(defineEntry({ name: 'devices', parameters: [], project: () => ({}) }), {
   handler: (input: unknown, context: Context) => {
     parseInput(emptyInput, input);
-    return { devices: requirePush(context).devices() };
+    const push = requirePush(context);
+    const token = desktopPushTokenSchema.safeParse(context.desktopPushToken).data;
+    return { devices: push.devices(), desktopDeviceId: push.registeredDesktopDeviceId(token) };
   },
   channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
@@ -111,7 +114,7 @@ const subscribeEntry = defineEntry({
   name: 'subscribe',
   parameters: [
     defineParameter({
-      name: 'subscription', description: 'PushSubscription.toJSON() of this browser', requirement: required(),
+      name: 'subscription', description: 'Browser subscription or desktop notification token', requirement: required(),
       codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }),
     }),
     defineParameter({ name: 'label', description: 'Device name shown in the list', requirement: required(), codec: codecs.string() }),

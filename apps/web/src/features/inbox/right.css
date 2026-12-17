@@ -56,6 +56,11 @@
     visibility 0s;
 }
 
+/* Leave the desk strip reachable while a pointer hover opens its preview. */
+[data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  inset-inline-end: var(--inbox-strip-w);
+}
+
 [data-inbox] [data-inbox-right-panel][data-instant] {
   transition: none;
 }
@@ -146,7 +151,7 @@
   inset-inline-end: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
 }
 
-[data-inbox] [data-inbox-right-panel] [data-widget-right] {
+[data-inbox] [data-widget-right] {
   display: flex;
   flex: 1;
   flex-direction: column;

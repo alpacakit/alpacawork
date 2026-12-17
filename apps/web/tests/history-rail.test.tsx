@@ -24,7 +24,7 @@ async function inEnglish() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; reviewing?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -32,7 +32,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
-    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", ...(asks ? { askedTo: "user" as const } : {}), at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
+    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", ...(asks ? { askedTo: asks === "parent" ? "T2" : "user" } : {}), at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", asks === "parent" ? "work" : "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
@@ -43,7 +43,8 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const base = screenData(tree({
     tasks: [reviewing ? taskFixture({ state: "waiting", baseState: "waiting", userRequested: true, ball: userBall("review", "E1", "2026-09-24T05:09:00Z") }) : dto()],
-    questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [],
+    questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])],
+      ...(asks === "parent" ? { destination: { kind: "task", taskId: "T2" } } : {}) })] : [],
     userReviews: reviewing ? { T1: [{ id: "E1", taskId: "T1", taskTitle: "Task one", title: "Empty searches show nothing", summary: "Done.", submittedAt: "2026-09-24T05:09:00Z" }] } : {},
   }));
   // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
@@ -232,7 +233,7 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   const end = /\[&(>ol>li:last-child:not\(:has\(>article>\[data-yours\]\)\))\]:pb-4/.exec(turn("D1").className);
   expect(end).not.toBeNull();
   expect(turn("D0").className).not.toContain(end![0]);
-  expect(reply("D0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
+  expect(reply("D0").querySelector("button[aria-expanded]")?.className).toMatch(/\bp[by]-2\.5\b/);
   // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, so a ground's
   // edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
@@ -283,13 +284,12 @@ test("a row pointed at says itself more strongly by its ground and words alone, 
   expect(document.querySelector('[data-work-row="D1"]')).toBeNull();
 });
 
-test("an open row's copy stands on its head line, taking no line of its own; a closed row has none", async () => {
+test("a reply's copy action is available when the body is open", async () => {
   const { row, reply } = await twoTurns();
   // The newest report stands open.
   const report = row("E1");
   const copy = within(report).getByRole("button", { name: "Copy" });
-  expect(copy.closest("[data-disclosure-body]")).toBeNull();
-  expect(copy.parentElement?.querySelector(":scope > button[aria-expanded='true']")).not.toBeNull();
+  expect(copy.closest("[data-disclosure-body]")?.getAttribute("data-open")).toBe("true");
   expect(within(reply("D1")).queryByRole("button", { name: "Copy" })).toBeNull();
 });
 
@@ -455,16 +455,20 @@ test("checks added after a waiting question or report still appear in that turn'
         detail: { text: "Late check", pass: "Added after E1", how: "self", path: null, source: { kind: "none" } } }] };
   const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [addedAfter] }] };
 
-  const asked = await twoTurns({ asks: true, checklist });
-  const qBand = await waitFor(() => {
-    const found = asked.row("E1").querySelector<HTMLElement>("[data-question-turn-checks]");
-    expect(found).not.toBeNull();
-    return found!;
-  });
-  expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
-  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
-  expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
-  cleanup();
+  for (const asks of [true, "parent"] as const) {
+    const asked = await twoTurns({ asks, checklist });
+    const row = asked.row("E1");
+    const qBand = await waitFor(() => {
+      const found = row.querySelector<HTMLElement>("[data-question-turn-checks]");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
+    expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
+    expect(row.querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
+    expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
+    cleanup();
+  }
 
   const reported = await twoTurns({ checklist });
   const footer = await waitFor(() => {
@@ -473,7 +477,8 @@ test("checks added after a waiting question or report still appear in that turn'
     return found!;
   });
   expect(footer.querySelector("[data-turn-check-empty]")).toBeNull();
-  expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
+  expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
+  expect(reported.row("E1").querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
 });
 
 test("jumping to a zero-check awaiting-review turn re-opens a report the user collapsed", async () => {
@@ -526,9 +531,9 @@ test("history question rows keep the same surface open and closed and use cool s
   await waitFor(() => expect(row("Q2").querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(waitingCard.className).toBe(openSurface);
 
-  // History turn card and footer tray surfaces stay cool slate (not warm orange).
-  const turnTokens = [...stylesheet.matchAll(/--history-(?:turn|tray)-(?:ground|hover|line|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
-  expect(turnTokens.length).toBeGreaterThanOrEqual(12);
+  // The turn card sets the hue that the transparent footer tray inherits.
+  const turnTokens = [...stylesheet.matchAll(/--history-turn-(?:ground|hover|line|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
+  expect(turnTokens.length).toBeGreaterThanOrEqual(10);
   for (const [, hue] of turnTokens) {
     expect(Number(hue)).toBeGreaterThanOrEqual(200);
     expect(Number(hue)).toBeLessThanOrEqual(280);

@@ -97,10 +97,10 @@ export const folderOf = (path: string) => isFolderPath(path) ? path : path.slice
  * sheet of its folder; any other file read in the viewer (`view`) over that sheet. The Files tab's `path` is always a
  * folder: a link that names a file there (one written before files opened in the viewer) opens it by this too.
  */
-export function fileOpening(taskId: string, path: string): { path: string; image: string | null; view: string | null } {
+export function fileOpening(taskId: string, path: string, media: "image" | "view" = "image"): { path: string; image: string | null; view: string | null } {
   const folder = folderOf(path);
   if (folder === path) return { path, image: null, view: null };
-  return isMedia(path) ? { path: folder, image: path, view: null } : { path: folder, image: null, view: viewerAddress(taskId, path) };
+  return media === "image" && isMedia(path) ? { path: folder, image: path, view: null } : { path: folder, image: null, view: viewerAddress(taskId, path) };
 }
 export const baseName = (path: string) => {
   const name = path.replace(/\/$/, "");

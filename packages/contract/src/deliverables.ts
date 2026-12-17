@@ -59,10 +59,15 @@ export const deliverableSummary = z.object({ id: deliverableId, name, note: z.st
   change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), drop_reason: z.string().nullable(), labels: z.array(label),
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
+export const deliverableVersionTurn = z.strictObject({
+  /** The 1-based History turn whose reply marks this version. */
+  number: positive,
+});
+export type DeliverableVersionTurn = z.infer<typeof deliverableVersionTurn>;
 const verdictEvent = z.looseObject({ seq: positive, role: z.enum(['subject', 'evidence']),
   final: z.boolean(), inEffect: z.boolean() });
 const history = z.object({ number: positive, thumbnail: label.nullable(), created_at: z.string(), source: z.string(),
-  run_id: z.string().nullable(), change: z.string().nullable(),
+  run_id: z.string().nullable(), change: z.string().nullable(), turn: deliverableVersionTurn.nullable(),
   verdict_counts: z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() }) });
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
   path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional(),
@@ -70,7 +75,8 @@ export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole
   area_x: z.number().int().nullable().optional(), area_y: z.number().int().nullable().optional(),
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
-  version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string() }).nullable(), parts: z.array(deliverableStoredPart),
+  version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string(),
+    turn: deliverableVersionTurn.nullable() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(verdictEvent), addresses: z.array(event),
   checkCount: z.number().int().nonnegative().optional(),
   run: z.looseObject({ id: z.string(), launch: z.object({ modelId: z.string().nullable(), effort: z.string().nullable() }),

@@ -7,8 +7,12 @@ export const READING_THRESHOLD = 16;
 
 /** The vertical layout offset, ignoring scroll and entrance transforms. */
 export function layoutTop(element: HTMLElement): number {
-  let top = 0;
-  for (let node: HTMLElement | null = element; node; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
+  let top = element.offsetTop;
+  // offsetTop is measured from the offset parent's padding edge. Include its border even when a fold temporarily
+  // makes a bordered surface the offset parent.
+  for (let parent = element.offsetParent as HTMLElement | null; parent; parent = parent.offsetParent as HTMLElement | null) {
+    top += parent.clientTop + parent.offsetTop;
+  }
   return top;
 }
 

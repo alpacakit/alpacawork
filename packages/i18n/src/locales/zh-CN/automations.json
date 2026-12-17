@@ -202,7 +202,6 @@
     "viewList": "列表",
     "noMatches": "没有符合条件的自动化",
     "clearFilters": "清除筛选",
-    "colName": "自动化",
     "dayTasks_other": "任务 {{count}}",
     "dayDone_other": "完成 {{count}}",
     "daySkipped_other": "跳过 {{count}}",
@@ -210,16 +209,7 @@
     "lastArrivedAt": "最近收到：{{time}}",
     "notArrived": "无接收记录",
     "col": {
-      "trigger": "触发器",
-      "action": "操作",
-      "condition": "条件",
-      "recent": "过去 24 小时",
-      "when": "运行时间",
-      "next": "下次运行",
-      "change": "变化",
-      "hook": "来源",
-      "lastArrived": "最近收到",
-      "stats": "累计"
+      "hook": "来源"
     },
     "runs_other": "{{count}} 次"
   },
@@ -383,10 +373,6 @@
     "dayDone_other": "完成 {{count}}",
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
-    "col": {
-      "time": "时间",
-      "body": "详情"
-    },
     "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {

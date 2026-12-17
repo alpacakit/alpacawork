@@ -201,6 +201,16 @@ export async function revealReaderHeader(reader: Locator) {
   await settleMotion(reader.page());
 }
 
+export function saveInboxWidths({ left, right }: { left?: number | null; right?: number | null }) {
+  for (const [column, width] of Object.entries({ left, right })) {
+    if (width === undefined) continue;
+    const key = `alpacawork.inbox.${column}Width`;
+    if (width === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(width));
+    dispatchEvent(new StorageEvent("storage", { key }));
+  }
+}
+
 /**
  * A task named in a text, followed as a person does: where the pointer can hover, its press goes to the
  * task; where it cannot, its press shows the task's card and only the card's Open goes to the task. `tap` presses with a finger.

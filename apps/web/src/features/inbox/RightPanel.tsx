@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -37,7 +38,10 @@ import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
-import type { RightPlacement } from "./column-width";
+import { ColumnEdge, type RightPlacement } from "./column-width";
+import { useDeskPeekVisibility, useDeskTabs, useVisibleTaskTab } from "./desk-tabs";
+import { ShowingInColumn } from "./ShowingInColumn";
+import type { TabRef } from "./tab-kinds";
 import { useRightPeek } from "./right-peek";
 import {
   openInboxAutomationRun,
@@ -47,7 +51,6 @@ import {
   openInboxFiles,
   openInboxPage,
   tabFromView,
-  type InboxPage,
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
@@ -512,7 +515,18 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
   );
 });
 
-export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { placement: RightPlacement }) {
+type DeskRight = {
+  visible: boolean;
+  resize: boolean;
+  overviewHost: HTMLElement | null;
+  overviewShown: boolean;
+  render: (pin: ReactNode, expanded: boolean) => ReactNode;
+  strip: (open: (event: MouseEvent<HTMLButtonElement>) => void, expanded: boolean) => ReactNode;
+  overviewInRight: boolean;
+  showOverview: () => void;
+};
+
+export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }: { placement: RightPlacement; desk?: DeskRight }) {
   const { task, detail, shelves, index, lists, deliverables, deliverableEntities } = useSideTaskData();
   const { t } = useTranslation("ui");
   const openData = useMemo<OpenTaskData | null>(
@@ -520,9 +534,9 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { pl
     [task, detail, shelves, index, lists, deliverables, deliverableEntities],
   );
   return openData ? (
-    <TaskRightPanel placement={placement} data={openData} />
+    <TaskRightPanel placement={placement} data={openData} desk={desk} />
   ) : (
-    <RightPanel placement={placement} widgets={EMPTY_WIDGETS}>
+    <RightPanel placement={placement} widgets={EMPTY_WIDGETS} desk={desk}>
       {() => <p data-widget-empty className="m-0">{t("inbox.nothingChosen")}</p>}
     </RightPanel>
   );
@@ -542,7 +556,7 @@ type ReadySnapshot = {
   loadingOlderTurns: boolean;
 };
 
-function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: RightPlacement }) {
+function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
   const { task, detail, shelves, index, lists } = data;
   const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
   const { t } = useTranslation("ui");
@@ -565,6 +579,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
       arrivalsTask={shown?.task}
       widgets={shown?.widgets ?? EMPTY_WIDGETS}
       busy={holding}
+      desk={desk}
     >
       {({ arrived }) => !shown ? (
         <>
@@ -601,27 +616,36 @@ function RightPanel({
   arrivalsTask,
   widgets,
   busy = false,
+  desk,
   children,
 }: {
   placement: RightPlacement;
   arrivalsTask?: Task;
   widgets: Widget[];
   busy?: boolean;
+  desk?: DeskRight;
   children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
 }) {
   const { t } = useTranslation("ui");
-  const interaction = useRightPeek(placement === "pinned");
+  const request = useDeskTabs((state) => desk ? state.peekRequest : undefined);
+  const interaction = useRightPeek(placement === "pinned", request, desk?.visible ?? true);
   const { mode, pinned, peek, instant } = interaction;
-  const arrivals = useArrivals(arrivalsTask, widgets, pinned || peek);
+  useDeskPeekVisibility(!!desk?.visible && peek);
+  const arrivals = useArrivals(arrivalsTask, widgets, desk ? desk.overviewShown : pinned || peek);
   const label = t("inbox.side");
   // One press handler for the pin for as long as the column stands, so the pin is not drawn again with each task.
   const togglePin = useRef(interaction.togglePin);
   togglePin.current = interaction.togglePin;
   const pin = useCallback(() => togglePin.current(), []);
   const onPin = placement === "compact" ? undefined : pin;
-  return (
+  const pinButton = useMemo(() => onPin && <PinButton pinned={pinned} onClick={onPin} />, [onPin, pinned]);
+  const overview = <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
+  const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
+  if (desk && !desk.visible) return portal;
+  const panel = (
     <div
       data-inbox-right={mode}
+      data-desk-right={desk ? "" : undefined}
       ref={interaction.rootRef}
       onPointerEnter={interaction.onPointerEnter}
       onPointerLeave={interaction.onPointerLeave}
@@ -629,12 +653,15 @@ function RightPanel({
       {!pinned && (
         <RightStrip
           label={label}
-          widgets={widgets}
+          widgets={desk && !desk.overviewInRight ? EMPTY_WIDGETS : widgets}
+          extra={desk?.strip(interaction.openTab, peek)}
           fresh={arrivals.fresh}
           peek={peek}
           busy={busy}
           onPin={onPin}
-          onOpen={interaction.openSection}
+          onOpen={(key, event) => {
+            interaction.openSection(key, event, desk?.showOverview);
+          }}
         />
       )}
       <aside
@@ -646,16 +673,25 @@ function RightPanel({
         inert={mode === "closed"}
         onPointerDown={interaction.onPanelPointerDown}
       >
-        <header data-inbox-right-head>
-          <h2 data-inbox-right-title>{label}</h2>
-          {onPin && <PinButton pinned={pinned} onClick={onPin} />}
-        </header>
-        <div data-widget-right aria-busy={busy || undefined} inert={busy}>
-          {(pinned || peek) && children(arrivals)}
-        </div>
+        {desk ? desk.render(pinButton, pinned || peek) : <>
+          <header data-inbox-right-head>
+            <h2 data-inbox-right-title>{label}</h2>
+            {pinButton}
+          </header>
+          {(pinned || peek) && overview}
+        </>}
       </aside>
     </div>
   );
+  if (!desk) return panel;
+  const sideMode = pinned ? "pinned" : "strip";
+  return <>
+    <div data-inbox-col data-inbox-side={sideMode} className="flex min-h-0 min-w-0 flex-col">
+      {pinned && desk.resize && <ColumnEdge column="right" />}
+      {panel}
+    </div>
+    {portal}
+  </>;
 }
 
 const PinButton = memo(function PinButton({
@@ -737,6 +773,7 @@ function RightStrip({
   busy,
   onPin,
   onOpen,
+  extra,
 }: {
   label: string;
   widgets: Widget[];
@@ -745,11 +782,13 @@ function RightStrip({
   busy: boolean;
   onPin?: () => void;
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
+  extra?: ReactNode;
 }) {
   const { t } = useTranslation("ui");
   return (
     <section data-inbox-right-strip aria-label={label}>
       {onPin && <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />}
+      {extra}
       <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
         {widgets.map((card) => {
           const buttonLabel = stripButtonLabel(card, t);
@@ -786,38 +825,19 @@ function RightStrip({
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
-function useActivePage(taskId: string, page: InboxPage): boolean {
-  return useViewStore((state) => {
-    const tab = tabFromView(taskId, state.reader.pane, state.view);
-    return tab?.kind === "page" && tab.page === page;
-  });
+function useOverviewTab(taskId: string, matches: (ref: TabRef) => boolean) {
+  const { value, entry } = useVisibleTaskTab(taskId, (ref) => matches(ref) ? true : undefined);
+  return { active: !!value, at: entry?.at };
 }
 
-function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checklist" | "automation"): string | null {
-  return useViewStore((state) => {
-    const tab = tabFromView(taskId, state.reader.pane, state.view);
-    if (!tab || tab.kind !== kind) return null;
-    if (tab.kind === "file") return tab.path;
-    if (tab.kind === "deliverable") return tab.deliverableId;
-    if (tab.kind === "automation") return `${tab.automationId}:${tab.runNumber ?? ""}`;
-    return tab.itemId;
-  });
-}
-
-/** Open tab keys for one kind as a stable Set; opening a tab of another kind keeps the serialized selector value identical. */
+/** The signature changes only when this kind's open items change. */
 function useOpenTabKeys(taskId: string, kind: "file" | "deliverable" | "checklist"): ReadonlySet<string> {
-  const joined = useInboxStore((state) => {
-    const tabs = state.tabsByTask[taskId];
-    if (!tabs?.length) return "";
-    let out = "";
-    for (const tab of tabs) {
-      if (tab.kind !== kind) continue;
-      const key = tab.kind === "file" ? tab.path : tab.kind === "deliverable" ? tab.deliverableId : tab.itemId;
-      if (key) out += `${key}\0`;
-    }
-    return out;
-  });
-  return useMemo(() => (joined ? new Set(joined.slice(0, -1).split("\0")) : EMPTY_STRING_SET), [joined]);
+  const signature = useDeskTabs((state) => JSON.stringify(state.tasks[taskId]?.open.flatMap(({ ref }) => {
+    if (ref.kind !== kind) return [];
+    const key = ref.kind === "file" ? ref.path : ref.kind === "deliverable" ? ref.deliverableId : ref.itemId;
+    return key ? [key] : [];
+  }) ?? []));
+  return useMemo(() => signature === "[]" ? EMPTY_STRING_SET : new Set<string>(JSON.parse(signature)), [signature]);
 }
 
 /** Keyed by task so expanded lists fold back when another task opens. */
@@ -965,7 +985,7 @@ function FamilyWidgetCard({
 }
 
 function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widget; label: string }) {
-  const active = useActivePage(taskId, "context");
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "context");
   return (
     <button
       type="button"
@@ -976,6 +996,7 @@ function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widg
     >
       <Icon name={card.icon} data-widget-caption-icon />
       <span data-widget-caption-name className="min-w-0 flex-1 truncate">{label}</span>
+      {at && <ShowingInColumn at={at} />}
       <Icon name="right" data-widget-caption-icon />
     </button>
   );
@@ -983,7 +1004,7 @@ function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widg
 
 function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }) {
   const { t } = useTranslation("reader");
-  const active = useViewStore((state) => !phone && tabFromView(taskId, state.reader.pane, state.view)?.kind === "files");
+  const { active } = useOverviewTab(taskId, (ref) => ref.kind === "files");
   return (
     <button
       type="button"
@@ -1031,18 +1052,15 @@ function ChecklistWidgetCard({
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
-  const isHistory = useViewStore((state) => !tabFromView(taskId, state.reader.pane, state.view));
+  const { active: isHistory } = useOverviewTab(taskId, (ref) => ref.kind === "history");
   const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
   const focusedTurn = useInboxStore((state) => state.turnJump?.taskId === taskId ? state.turnJump.turnKey : null);
   const jumpToTurn = useInboxStore((state) => state.jumpToTurn);
-  const activeCheck = useActiveTabKey(taskId, "checklist");
-  const activeDeliverable = useActiveTabKey(taskId, "deliverable");
+  const { value: activeCheck } = useVisibleTaskTab(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
   const openChecks = useOpenTabKeys(taskId, "checklist");
-  const originCheckId = useInboxStore((state) => {
-    if (activeCheck || activeDeliverable === null) return null;
-    const source = state.sourceCheckByTask[taskId];
-    return source?.deliverableId === activeDeliverable ? source.itemId : null;
-  });
+  const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
+  const { active: sourceShown } = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
+  const originCheckId = !activeCheck && sourceShown ? source?.itemId : undefined;
 
   useEffect(() => {
     if (!activeCheck) return;
@@ -1149,8 +1167,6 @@ function ArtifactsWidgetCard({
   const { t } = useTranslation(["ui", "reader"]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [otherFilesOpen, setOtherFilesOpen] = useState(false);
-  const activeFile = useActiveTabKey(taskId, "file");
-  const activeDeliverable = useActiveTabKey(taskId, "deliverable");
   const openPaths = useOpenTabKeys(taskId, "file");
   const openDeliverables = useOpenTabKeys(taskId, "deliverable");
 
@@ -1170,8 +1186,8 @@ function ArtifactsWidgetCard({
       return (
         <DeliverableEntityRow
           key={item.key}
+          taskId={taskId}
           item={item.item}
-          active={activeDeliverable === item.item.id}
           inTab={openDeliverables.has(item.item.id)}
           fresh={isFresh}
           onOpen={() => openInboxDeliverable(taskId, item.item.id)}
@@ -1185,7 +1201,6 @@ function ArtifactsWidgetCard({
             task={detail}
             file={item.file}
             title={item.label}
-            active={activeFile === item.file.name}
             inTab={openPaths.has(item.file.name)}
             fresh={isFresh}
             onClick={() => openInboxFile(taskId, item.file.name)}
@@ -1208,7 +1223,6 @@ function ArtifactsWidgetCard({
           <DisclosureBody open={moreOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
             <ArtifactsScanList
               {...artifactFiles}
-              activePath={activeFile}
               openPaths={openPaths}
               arrived={arrivedForFile}
               onOpenFile={onOpenFile}
@@ -1249,7 +1263,6 @@ function ArtifactsWidgetCard({
           <DisclosureBody open={otherFilesOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
             <ArtifactsScanList
               {...artifactFiles}
-              activePath={activeFile}
               openPaths={openPaths}
               arrived={arrivedForFile}
               onOpenFile={onOpenFile}
@@ -1264,17 +1277,14 @@ function ArtifactsWidgetCard({
 function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: string; card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
-  const activeAutomation = useActiveTabKey(taskId, "automation");
-
   const row = (_widget: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
     switch (item.kind) {
       case "made":
-        return <MadeRow key={item.key} name={item.name} active={activeAutomation === `${item.automationId}:${item.runNumber ?? ""}`}
+        return <MadeRow key={item.key} taskId={taskId} name={item.name} automationId={item.automationId} runNumber={item.runNumber}
           onOpen={() => openInboxAutomationRun(taskId, item.automationId, item.runNumber)} />;
       case "run":
-        return <AutomationRunRow key={item.key} run={item.run} name={item.name} fresh={isFresh}
-          active={activeAutomation === `${item.run.automationId}:${item.run.number}`}
+        return <AutomationRunRow key={item.key} taskId={taskId} run={item.run} name={item.name} fresh={isFresh}
           onOpen={() => openInboxAutomationRun(taskId, item.run.automationId, item.run.number)} />;
       case "task":
         return <RelatedRow key={item.key} task={item.task} role={item.role} />;
@@ -1316,14 +1326,12 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
 function ArtifactsScanList({
   task,
   shelves,
-  activePath,
   openPaths,
   arrived,
   onOpenFile,
 }: {
   task: TaskDetail;
   shelves: FileShelves;
-  activePath: string | null;
   openPaths: ReadonlySet<string>;
   arrived: (name: string) => boolean;
   onOpenFile: (path: string) => void;
@@ -1382,7 +1390,6 @@ function ArtifactsScanList({
                     {baseName(file.name)}
                   </>
                 }
-                active={activePath === file.name}
                 inTab={openPaths.has(file.name)}
                 fresh={arrived(file.name)}
                 onClick={() => onOpenFile(file.name)}
@@ -1400,7 +1407,6 @@ function ScanFileRow({
   file,
   title,
   sub,
-  active,
   inTab,
   fresh,
   onClick,
@@ -1409,12 +1415,12 @@ function ScanFileRow({
   file: TaskFile;
   title: ReactNode;
   sub?: string;
-  active: boolean;
   inTab: boolean;
   fresh: boolean;
   onClick: () => void;
 }) {
   const { i18n } = useTranslation("ui");
+  const { active, at } = useOverviewTab(task.id, (ref) => ref.kind === "file" && ref.path === file.name);
   const media = isMedia(file.name);
   return (
     <button
@@ -1444,6 +1450,7 @@ function ScanFileRow({
             />
           )}
         </span>
+        {at && <ShowingInColumn at={at} />}
         {sub && <span data-widget-meta className="min-w-0 truncate font-mono">{sub}</span>}
       </span>
       <span className="flex flex-none flex-col items-end gap-(--inbox-sp-0)">
@@ -1672,19 +1679,20 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
 }
 
 function DeliverableEntityRow({
+  taskId,
   item,
-  active,
   inTab,
   fresh,
   onOpen,
 }: {
+  taskId: string;
   item: DeliverableSummary;
-  active: boolean;
   inTab: boolean;
   fresh: boolean;
   onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation("reader");
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id);
   const hasThumb = item.latest !== null && !!item.thumbnail;
   const badge = deliverableTypeBadge(item.primary_path);
   const ng = item.verdict_summary?.ng ?? 0;
@@ -1740,6 +1748,7 @@ function DeliverableEntityRow({
               </time>
             )}
           </span>
+          {at && <ShowingInColumn at={at} />}
           <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
             {item.latest !== null && <span className="flex-none">{t("deliverable.version", { n: item.latest })}</span>}
             {ng > 0 && (
@@ -1895,8 +1904,15 @@ function MoreLine({ label, open, fresh, onClick }: { label: string; open: boolea
   );
 }
 
-function MadeRow({ name, active, onOpen }: { name: string; active: boolean; onOpen: () => void }) {
+function useAutomationShown(taskId: string, automationId: string, runNumber?: number) {
+  return useOverviewTab(taskId, (ref) => ref.kind === "automation" && ref.automationId === automationId && ref.runNumber === runNumber).active;
+}
+
+function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
+  taskId: string; name: string; automationId: string; runNumber?: number; onOpen: () => void;
+}) {
   const { t: ta } = useTranslation("automations");
+  const active = useAutomationShown(taskId, automationId, runNumber);
   return (
     <li>
       <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
@@ -1908,11 +1924,12 @@ function MadeRow({ name, active, onOpen }: { name: string; active: boolean; onOp
   );
 }
 
-function AutomationRunRow({ run, name, fresh, active, onOpen }: {
-  run: AutomationRun; name: string; fresh: boolean; active: boolean; onOpen: () => void;
+function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
+  taskId: string; run: AutomationRun; name: string; fresh: boolean; onOpen: () => void;
 }) {
   const { i18n } = useTranslation("ui");
   const { t: ta } = useTranslation("automations");
+  const active = useAutomationShown(taskId, run.automationId, run.number);
   const failed = run.state === "failed";
   return (
     <li>
@@ -1965,7 +1982,7 @@ function StatsCard({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const active = useActivePage(taskId, "stats");
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "stats");
   const root = useWorkspaceInfo(info => info.root);
   const { self } = useTaskMarks(taskId);
   const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
@@ -1987,7 +2004,7 @@ function StatsCard({
         icon="activity"
         label={tu("inbox.widgets.card.stats")}
         count={phone ? <>{worked}{tokens !== null && <> · {tokens}</>} · {runs}</> : undefined}
-        end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
+        end={at ? <ShowingInColumn at={at} /> : phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
       />
       {!phone && (
         <>

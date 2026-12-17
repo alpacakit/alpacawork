@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useInboxPage, usePageFlag } from "@/features/inbox/inbox-page";
 import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
+import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { Reader, readerBox } from "@/features/reader/Reader";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
@@ -68,7 +69,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </> : null}
     </main>
     {dialogs}
-    {ready ? <CoordinatorCard /> : waited && <PhoneCoordinatorSkeleton />}
+    {ready ? <CoordinatorCard foldedAccessory={<ReopenPhoneTabs />} /> : waited && <PhoneCoordinatorSkeleton />}
     {guide}
   </div>;
 }

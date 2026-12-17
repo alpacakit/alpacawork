@@ -36,7 +36,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   familyTreeRenders = 0;
-  useInboxStore.setState({ seen: {}, historySeen: {}, tabsByTask: {}, sourceCheckByTask: {} });
+  useInboxStore.setState({ seen: {}, historySeen: {}, sourceCheckByTask: {} });
   useViewStore.setState((state) => ({ selected: null, view: "", reader: { ...state.reader, open: false, pane: "task" } }));
 });
 
@@ -208,7 +208,7 @@ test("phone details builds a folded section's rows only once it is unfolded, and
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={task} pane="task" open={open} activeTab={null} onChange={() => {}} foldFlow={foldFlow} />
+          <PhoneDetails task={task} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>

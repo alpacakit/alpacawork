@@ -46,7 +46,7 @@ On startup, the desktop app checks three conditions in order and opens the first
 
 1. **A remote server address is already saved**: The app checks the saved server address.
    - If the server responds, the app opens its UI.
-   - If the server cannot be reached, the app stays on the **Starting alpacawork** waiting screen and retries automatically. Click **Change connection** to switch servers.
+   - If the server cannot be reached, the app stays on the **Connecting to alpacawork** waiting screen, shows the server address, and retries automatically. Click **Change connection** to switch servers.
 2. **No remote server address is saved, and alpacawork is installed for your user**: The app checks for the installation record (`$XDG_CONFIG_HOME/alpacawork/installation.json`, default `~/.config/alpacawork/installation.json`) and probes the local server recorded inside it.
    - If the local server is running, the app opens the local alpacawork UI.
    - If the local server is stopped, the app stays on the **Starting alpacawork** waiting screen until the server starts:
@@ -65,8 +65,8 @@ On startup, the desktop app checks three conditions in order and opens the first
 - To reopen the **Welcome to alpacawork** connection choices after startup, use any of these paths:
   - Press `Ctrl+Shift+,` on Linux or `Cmd+Shift+,` on Mac, or open the **alpacawork** menu and choose **Connection Settings**. On Linux, press `Alt` first if the menu bar is hidden.
   - In a connected alpacawork UI, open **Settings → General → Connection** and click **Change**.
-  - On the **Starting alpacawork** waiting screen, click **Change connection**.
-- To reload the current window (or retry immediately on the **Starting alpacawork** waiting screen), press `Ctrl+R` on Linux or `Cmd+R` on Mac, or choose **View → Reload**.
+  - On the **Starting alpacawork** or **Connecting to alpacawork** waiting screen, click **Change connection**.
+- To reload the current window (or retry immediately on the waiting screen), press `Ctrl+R` on Linux or `Cmd+R` on Mac, or choose **View → Reload**.
 
 ### Before clicking "Use on this PC"
 

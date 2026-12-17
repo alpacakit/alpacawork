@@ -9,5 +9,8 @@ export const onboardingChannels = {
   install: 'onboarding:install',
   cancelInstall: 'onboarding:cancel-install',
   installProgress: 'onboarding:install-progress',
+  saveAppearance: 'onboarding:save-appearance',
+  appearanceChanged: 'onboarding:appearance-changed',
+  openServerGuide: 'onboarding:open-server-guide',
   openLog: 'onboarding:open-log',
 };

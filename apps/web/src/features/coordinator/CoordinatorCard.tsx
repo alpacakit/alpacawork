@@ -286,12 +286,12 @@ export type CoordinatorColumn = {
   maximize: { maximized: boolean; toggle: () => void };
 };
 // The desktop left column supplies in-flow column wiring. On a phone the composer docks to the viewport.
-type CardProps = { column?: CoordinatorColumn };
+type CardProps = { column?: CoordinatorColumn; foldedAccessory?: ReactNode };
 
 export function CoordinatorCard(props: CardProps) {
   return <ShownConversationProvider><Card {...props} /></ShownConversationProvider>;
 }
-function Card({ column }: CardProps) {
+function Card({ column, foldedAccessory }: CardProps) {
   const { t, i18n } = useTranslation("ui");
   const clock = `${i18n.language}|${new Date().toDateString()}|${new Intl.DateTimeFormat().resolvedOptions().timeZone}`;
   // The conversation's identity only: its usage and turns are read where they are drawn, so a new figure redraws the ring.
@@ -504,6 +504,7 @@ function Card({ column }: CardProps) {
         <LastWordsPill style={{}} />
         {folded && !soon && <ThreadQueue area={entrance} />}
         {folded && !soon && <ParkedReturn folded />}
+        {folded && foldedAccessory}
         {folded && <TaskActionSlot ref={foldTools} className="ml-auto" />}
       </div>
     </div>

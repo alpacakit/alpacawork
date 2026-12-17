@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
-import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
-import { DialogTitle } from "@/components/ui/dialog";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -44,6 +42,7 @@ import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { readsAsProse } from "./diff/diff-files";
 import { useImageViewer } from "./ImageSlider";
 import { ProductionMeta } from "./ProductionMeta";
+import { TurnTag } from "./turns/TurnTag";
 import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
@@ -67,7 +66,7 @@ export type CheckSubjectOverlay = {
   onOpenDeliverable?: () => void;
 };
 
-type StagePresentation = "pane" | "sheet" | "embedded";
+type StagePresentation = "pane" | "panel" | "embedded";
 
 type StageSurfacePolicy = {
   allowHistory: boolean;
@@ -92,7 +91,7 @@ const STAGE_SURFACE_POLICY: Record<StagePresentation, StageSurfacePolicy> = {
     useReadingColumn: true,
     toggleVariant: "inbox",
   },
-  sheet: {
+  panel: {
     allowHistory: true,
     allowMetadata: true,
     allowPastActions: true,
@@ -118,47 +117,14 @@ type DeliverableStageProps = {
   target: DeliverableViewerTarget;
   onFollow?: (taskId: string) => void;
 } & (
-  | { presentation: "sheet"; onClose: () => void; checkOverlay?: undefined }
-  | { presentation: "embedded"; onClose?: undefined; checkOverlay?: CheckSubjectOverlay }
-  | { presentation?: "pane"; onClose?: undefined; checkOverlay?: undefined }
+  | { presentation: "embedded"; checkOverlay?: CheckSubjectOverlay }
+  | { presentation?: "pane" | "panel"; checkOverlay?: undefined }
 );
-
-/** Top row for the full-screen phone sheet header, shared across loading, error, and loaded states. */
-function SheetTopBar({
-  title,
-  onClose,
-  actions,
-}: {
-  title: string;
-  onClose: () => void;
-  actions?: ReactNode;
-}) {
-  const { t } = useTranslation("reader");
-  const { t: tCommon } = useTranslation();
-  return (
-    <div className="flex min-h-11 items-center gap-1">
-      <BackButton data-deliverable-back="" label={t("readerHeader.back")} onClick={onClose} className="-ms-1.5" />
-      <DialogTitle className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-ink">{title}</DialogTitle>
-      {actions}
-      <Button
-        variant="ghost"
-        size="bar"
-        data-deliverable-close=""
-        aria-label={tCommon("dialog.close")}
-        title={tCommon("dialog.close")}
-        className="-me-2 active:bg-press"
-        onClick={onClose}
-      >
-        <Icon name="close" />
-      </Button>
-    </div>
-  );
-}
 
 /**
  * Single authoritative deliverable inspection stage used across three surfaces:
  * - `pane`: desktop center tab with a top bar aligned to CenterFileViewer (`data-inbox-subbar`) + version strip
- * - `sheet`: full-screen phone sheet with SheetTopBar and swipe/back return
+ * - `panel`: phone resource tab, with its title and navigation supplied by the dock
  * - `embedded`: subject viewer inside CheckStage (sharing mode switches, source/split toggles, base-version compare,
  *   media gallery, and fullscreen slider without duplicating inspection code)
  */
@@ -168,7 +134,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const narrow = useNarrow();
   const presentation: StagePresentation = props.presentation ?? "pane";
   const policy = STAGE_SURFACE_POLICY[presentation];
-  const onClose = props.presentation === "sheet" ? props.onClose : undefined;
+  const inPanel = presentation === "panel";
   const checkOverlay = props.presentation === "embedded" ? props.checkOverlay : undefined;
   const { open: openViewer, viewer } = useImageViewer();
   const id = target.id;
@@ -306,7 +272,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   if (read.isPending && !data) {
     return (
-      <StageFallbackShell id={id} presentation={presentation} onClose={onClose}>
+      <StageFallbackShell id={id} presentation={presentation}>
         <RegionSkeleton shape="text" />
       </StageFallbackShell>
     );
@@ -314,7 +280,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   if (!data) {
     return (
-      <StageFallbackShell id={id} presentation={presentation} onClose={onClose}>
+      <StageFallbackShell id={id} presentation={presentation}>
         <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} size="region" />
       </StageFallbackShell>
     );
@@ -482,7 +448,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const latestButton = isPast ? (
     <Button
       variant="ref"
-      className={cn("px-1.5 text-xs", presentation === "sheet" ? "min-h-11" : "min-h-(--inbox-ctrl-sm-h) narrow:min-h-11")}
+      className="min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs narrow:min-h-11"
       onClick={() => {
         setVersion(undefined);
         setModeOverride(undefined);
@@ -544,64 +510,21 @@ export function DeliverableStage(props: DeliverableStageProps) {
     if (narrow) setJournal(false);
   };
 
-  if (presentation === "sheet" && onClose) {
-    return (
-      <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-        <header className="flex-none border-b border-line bg-lit px-(--inbox-sp-3) py-1">
-          <SheetTopBar title={data.deliverable.name} onClose={onClose} actions={<HeadTakes takes={takes} words={false} />} />
-          {current && (
-            <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) pb-1 text-xs">
-              <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} showTime={false} />
-              <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
-                <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
-                {sourceToggle}
-                {historyButton}
-                {infoButton}
-              </div>
-              {isPast && (
-                <div className="flex w-full flex-wrap items-center gap-2 pt-0.5">
-                  {latestButton}
-                  {restartAction}
-                </div>
-              )}
-            </div>
-          )}
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {journal && current && (
-            <VersionJournal
-              id={id}
-              task={taskId}
-              selected={current.number}
-              filter={historyFilter}
-              onFilterChange={setHistoryFilter}
-              layout="inline"
-              onSelect={selectHistoryVersion}
-            />
-          )}
-          <div className="min-w-0 p-(--inbox-sp-3)">{content}</div>
-        </div>
-        {viewer}
-      </div>
-    );
-  }
-
-  const useDesktopSplit = !narrow;
-  const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast);
+  const useDesktopSplit = !narrow && !inPanel;
+  const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast || !!current.turn);
 
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      {/* Primary top bar aligned with CenterFileViewer (`data-inbox-subbar`): title left, view/copy/save right. */}
-      <div data-inbox-subbar="" className="flex flex-none items-center justify-between gap-(--inbox-sp-3) bg-lit">
-        <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
+      <div data-inbox-subbar="" className={cn("flex flex-none items-center bg-lit", !inPanel && "flex-wrap gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-1) py-(--inbox-sp-1)")}>
+        {!inPanel && <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-(--inbox-sp-2)">
           <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-ink">
             {data.deliverable.name}
           </h2>
           {!showSecondaryBar && current && (
-            <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} showTime />
+            <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} />
           )}
-        </div>
-        <div className="flex flex-none items-center gap-(--inbox-sp-1)">
+        </div>}
+        <div data-resource-tools={inPanel ? "" : undefined} className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-(--inbox-sp-1)", !inPanel && "ms-auto justify-end")}>
           {sourceToggle}
           {diffLayoutToggle}
           <HeadTakes takes={takes} words={!narrow} />
@@ -609,17 +532,18 @@ export function DeliverableStage(props: DeliverableStageProps) {
         </div>
       </div>
 
-      {/* Secondary deliverable bar: mode switcher, version/time metadata, version actions, and version history toggle. */}
-      {showSecondaryBar && current && (
+      {/* Secondary deliverable bar: mode switcher, version/time metadata, version history toggle, and version actions. */}
+      {(showSecondaryBar || inPanel) && current && (
         <div
           data-deliverable-modebar=""
+          data-resource-tools={inPanel ? "" : undefined}
           className="flex flex-none flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
         >
           <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
-          <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} showTime />
+          <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
+          {historyButton && <span className="ms-auto">{historyButton}</span>}
           {latestButton}
           {restartAction}
-          {historyButton && <span className="ms-auto">{historyButton}</span>}
         </div>
       )}
 
@@ -655,12 +579,10 @@ export function DeliverableStage(props: DeliverableStageProps) {
 function StageFallbackShell({
   id,
   presentation,
-  onClose,
   children,
 }: {
   id: string;
   presentation: StagePresentation;
-  onClose?: () => void;
   children: ReactNode;
 }) {
   const isEmbedded = presentation === "embedded";
@@ -673,11 +595,6 @@ function StageFallbackShell({
         isEmbedded ? "rounded-(--inbox-r-md) border border-line p-(--inbox-sp-3)" : "flex-1",
       )}
     >
-      {presentation === "sheet" && onClose && (
-        <header className="flex-none border-b border-line bg-lit px-(--inbox-sp-3) py-1">
-          <SheetTopBar title={id} onClose={onClose} />
-        </header>
-      )}
       <div className={cn("flex min-h-0 flex-1 flex-col", !isEmbedded && "p-(--inbox-sp-4)")}>
         {children}
       </div>
@@ -689,35 +606,32 @@ function VersionMeta({
   current,
   latest,
   hasMultipleVersions,
-  showTime,
 }: {
-  current: { number: number; created_at: string };
+  current: NonNullable<FrameState["current"]>;
   latest: number | null;
   hasMultipleVersions: boolean;
-  showTime: boolean;
 }) {
   const { t, i18n } = useTranslation("reader");
   return (
-    <>
-      <span className="inline-flex shrink-0 items-baseline gap-1 text-xs tabular-nums text-muted">
+    <span data-version-meta="" className="inline-flex shrink-0 items-baseline gap-x-(--inbox-sp-2) whitespace-nowrap">
+      <span className="inline-flex items-baseline gap-1 text-xs tabular-nums text-muted">
         <strong className="font-semibold text-ink">
           {t("deliverable.version", { n: current.number })}
         </strong>
         {hasMultipleVersions && latest !== null && <span>/ {latest}</span>}
       </span>
-      {showTime && (
-        <time className="hidden shrink-0 text-xs tabular-nums text-soft sm:inline" dateTime={current.created_at}>
-          {formatLogTime(current.created_at, i18n.language)}
-        </time>
-      )}
-    </>
+      <time className="text-xs tabular-nums text-soft" dateTime={current.created_at}>
+        {formatLogTime(current.created_at, i18n.language)}
+      </time>
+      {current.turn && <TurnTag n={current.turn.number} />}
+    </span>
   );
 }
 
 type FrameState = ReturnType<typeof useDeliverableFrameState>;
 type ReviewState = ReturnType<typeof useDeliverableReviews>;
 
-/** Shared body component owned once and composed by pane, sheet, and embedded check views. */
+/** Shared body component for pane, panel, and embedded check views. */
 function DeliverableStageContent({
   id,
   data,

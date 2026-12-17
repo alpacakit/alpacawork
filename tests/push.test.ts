@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deriveEvents, endpointAllowed, holdingKeys, pushReevaluationTasks, PushStore, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
-import { defaultSettings, type Ball, type PushPayload } from '@alpacawork/contract';
+import { defaultSettings, DESKTOP_PUSH_HEADER, pushDevicesSchema, type Ball, type PushPayload } from '@alpacawork/contract';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
@@ -332,6 +332,83 @@ describe('serve', () => {
     await store.close();
   });
 
+  test('desktop delivery follows shared presence and reaches only the open feed', async () => {
+    const now = Date.parse('2026-10-14T00:00:00Z');
+    const token = 'a'.repeat(64);
+    const delivered: PushPayload[] = [];
+    const store = await PushStore.open(root, {
+      subject: 'https://localhost',
+      desktopConnection: target => target === token ? {
+        openedAt: now - 1000,
+        send: payload => { delivered.push(payload); return true; },
+      } : undefined,
+    });
+    try {
+      await store.subscribe({ kind: 'desktop', token }, 'Desktop');
+      const settings = defaultSettings();
+      await store.observe([], {}, settings, now);
+      const fixture = noticeFixture('question', 'T2', new Date(now).toISOString(), null);
+      await store.observe([fixture.task], fixture.balls, settings, now);
+      await store.tick(now, { state: 'muted', until: new Date(now + 60_000).toISOString() });
+      await store.tick(now, { state: 'present', until: null });
+      assert.deepEqual(delivered, []);
+      await store.tick(now);
+      await store.tick(now);
+      assert.deepEqual(delivered.map(payload => payload.url), ['/?task=T2']);
+    } finally { await store.close(); }
+  });
+
+  test('desktop notices from while the window was closed are not replayed', async () => {
+    const now = Date.parse('2026-10-14T00:00:00Z');
+    const delivered: PushPayload[] = [];
+    let openedAt: number | undefined;
+    const store = await PushStore.open(root, {
+      subject: 'https://localhost',
+      desktopConnection: () => openedAt === undefined ? undefined : {
+        openedAt, send: payload => { delivered.push(payload); return true; },
+      },
+    });
+    try {
+      const { id } = await store.subscribe({ kind: 'desktop', token: 'b'.repeat(64) }, 'Desktop');
+      const settings = defaultSettings();
+      await store.observe([], {}, settings, now);
+      const first = noticeFixture('question', 'T2', new Date(now).toISOString(), null);
+      const second = noticeFixture('question', 'T3', new Date(now + 10).toISOString(), null);
+      await store.observe([first.task], first.balls, settings, now);
+      await store.tick(now, { state: 'present', until: null });
+      await store.observe([first.task, second.task], { ...first.balls, ...second.balls }, settings, now + 10);
+      openedAt = now + 20;
+      await store.tick(openedAt);
+      assert.deepEqual(delivered, []);
+      for (const event of pushFile().events) {
+        assert.equal(event.deliveries[id]!.closed_at, new Date(openedAt).toISOString());
+      }
+    } finally { await store.close(); }
+  });
+
+  test('a pending desktop notice survives disconnection and reconnecting the same window', async () => {
+    const now = Date.parse('2026-10-14T00:00:00Z');
+    const delivered: PushPayload[] = [];
+    const window = { openedAt: now - 1000, send: (payload: PushPayload) => { delivered.push(payload); return true; } };
+    let connection: typeof window | undefined = window;
+    const store = await PushStore.open(root, { subject: 'https://localhost', desktopConnection: () => connection });
+    try {
+      await store.subscribe({ kind: 'desktop', token: 'c'.repeat(64) }, 'Desktop');
+      const settings = defaultSettings();
+      await store.observe([], {}, settings, now);
+      const fixture = noticeFixture('question', 'T2', new Date(now).toISOString(), null);
+      await store.observe([fixture.task], fixture.balls, settings, now);
+      await store.tick(now, { state: 'present', until: null });
+      connection = undefined;
+      await store.tick(now + 1000);
+      assert.deepEqual(delivered, []);
+      connection = { ...window };
+      await store.tick(now + 2000);
+      await store.tick(now + 3000);
+      assert.deepEqual(delivered.map(payload => payload.url), ['/?task=T2']);
+    } finally { await store.close(); }
+  });
+
   test('a push.json of another version is refused as unreadable, like a damaged one', async () => {
     await (await PushStore.open(root, { subject: 'https://localhost', sender })).close();
     const file = join(root, '.alpacawork', 'push.json');
@@ -549,7 +626,7 @@ describe('serve', () => {
     assert.equal(dark.background_color, colors.dark);
     // A reload starts in the saved theme, so the page and the window's bar do not show the OS's theme first.
     const reloaded = await (await fetch(base + '/')).text();
-    assert.match(reloaded, /<html lang="en" data-theme="dark">/);
+    assert.match(reloaded, /<html\b[^>]*\sdata-theme="dark"/);
     assert.equal([...reloaded.matchAll(/name="theme-color"[^>]* content="([^"]+)"/g)].map(match => match[1]).join(), `${colors.dark},${colors.dark}`);
     // An old page's per-visit address no longer picks the colour.
     const stale = await (await fetch(base + '/manifest.webmanifest?theme=light')).json() as Record<string, unknown>;
@@ -558,7 +635,7 @@ describe('serve', () => {
     writeFileSync(join(root, '.alpacawork', 'personal-settings.json'), '{broken');
     const unreadable = await fetch(base + '/');
     assert.equal(unreadable.status, 200);
-    assert.match(await unreadable.text(), /<html lang="en" data-theme="system">/);
+    assert.match(await unreadable.text(), /<html\b[^>]*\sdata-theme="system"/);
   });
 
   test('subscriptions: key, register, list, refuse unknown endpoints, remove', async () => {
@@ -579,6 +656,18 @@ describe('serve', () => {
     assert.deepEqual((await post(base, '/api/notify/unsubscribe', { id })).json(), { removed: true });
     assert.deepEqual((await post(base, '/api/notify/unsubscribe', { id })).json(), { removed: false });
     assert.equal(((await (await fetch(base + '/api/notify/devices')).json()) as { devices: unknown[] }).devices.length, 1);
+    const token = 'd'.repeat(64);
+    const desktop = await post(base, '/api/notify/subscribe', { subscription: { kind: 'desktop', token }, label: 'Office PC' });
+    assert.equal(desktop.status, 200);
+    const { id: desktopId } = desktop.json() as { id: string };
+    const deviceList = async (token?: string) => pushDevicesSchema.parse(await (await fetch(base + '/api/notify/devices',
+      token ? { headers: { [DESKTOP_PUSH_HEADER]: token } } : undefined)).json());
+    const desktopList = await deviceList(token);
+    assert.equal(desktopList.desktopDeviceId, desktopId);
+    assert.equal(desktopList.devices.find(device => device.id === desktopId)?.label, 'Office PC');
+    assert.equal((await deviceList()).desktopDeviceId, undefined);
+    assert.deepEqual((await post(base, '/api/notify/unsubscribe', { id: desktopId })).json(), { removed: true });
+    assert.equal((await deviceList(token)).desktopDeviceId, undefined);
     const file = JSON.parse(readFileSync(join(root, '.alpacawork', 'push.json'), 'utf8'));
     assert.equal(file.vapid.publicKey, key.key);
   });

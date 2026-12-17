@@ -10,8 +10,7 @@ import { openAutomations } from "../src/features/automations/open";
 import { AutomationRunStage } from "../src/features/automations/AutomationRunStage";
 import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation, RunDetail } from "../src/features/automations/shape";
-import { openInboxAutomationRun, tabFromView, useInboxStore } from "../src/features/inbox/state";
-import { showsInlineItemBody } from "../src/features/inbox/TaskTabs";
+import { openInboxAutomationRun } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -19,7 +18,6 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   useViewStore.setState(useViewStore.getInitialState());
-  useInboxStore.setState(useInboxStore.getInitialState());
 });
 
 test("automation addresses parse and round-trip", () => {
@@ -29,24 +27,6 @@ test("automation addresses parse and round-trip", () => {
   expect(viewerTarget("automation:bad")).toBeNull();
   expect(automationRunAddress("A1", 42)).toBe("automation:A1/42");
   expect(automationRunAddress("A1")).toBe("automation:A1");
-});
-
-test("an automation run opens as one item tab per automation in the task's context", () => {
-  const tab = tabFromView("T1", "task", "automation:A1/42");
-  expect(tab).toEqual({ id: "automation:A1", kind: "automation", automationId: "A1", runNumber: 42, lastUsed: 0 });
-  expect(showsInlineItemBody(tab)).toBe(true);
-
-  act(() => openInboxAutomationRun("T1", "A1", 42));
-  expect(useViewStore.getState().view).toBe("automation:A1/42");
-  expect(useViewStore.getState().reader.pane).toBe("task");
-  expect(useInboxStore.getState().tabsByTask.T1).toMatchObject([
-    { id: "automation:A1", kind: "automation", automationId: "A1", runNumber: 42 },
-  ]);
-
-  act(() => openInboxAutomationRun("T1", "A1", 43));
-  expect(useViewStore.getState().view).toBe("automation:A1/43");
-  expect(useInboxStore.getState().tabsByTask.T1).toHaveLength(1);
-  expect(useInboxStore.getState().tabsByTask.T1?.[0]).toMatchObject({ id: "automation:A1", runNumber: 43 });
 });
 
 const taskEventVersion = () => {

@@ -40,8 +40,8 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
  * browser knows it, short of that line). So the square gives way first, the parent last, and the row wraps
  * under Back only when Back, this ID and its insert mark do not fit (`min-w-min`).
  */
-export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow, walking, pane }: {
-  ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane }) {
+export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow, walking, pane, ownsWithinBack = true }: {
+  ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane; ownsWithinBack?: boolean }) {
   const { t } = useTranslation("reader");
   const index = useTaskIndex();
   const sheet = useSheetControl();
@@ -61,7 +61,7 @@ export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFoll
   const stepped = !!behind && behind !== "list";
   const fromOther = stepped && behind.task !== task.id && !walking;
   const within = stepped && behind.task === task.id || pane !== "task";
-  const back = fromOther || overAnalysis || mode !== "sheet" && within;
+  const back = fromOther || overAnalysis || ownsWithinBack && mode !== "sheet" && within;
   return (
     // On a phone's sheet the header moves the sheet as its grip does.
     <header ref={ref} {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-rule`}>

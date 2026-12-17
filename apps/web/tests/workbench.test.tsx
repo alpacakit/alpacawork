@@ -92,7 +92,10 @@ test("a work file can be opened from the right column with just one deliverable"
     home: homeFixture([{ taskId: "T1", section: "doing" }]),
   })));
 
-  fireEvent.click(await screen.findByRole("button", { name: "Deliverables 1" }));
+  const strip = await screen.findByRole("button", { name: "Deliverables 1" });
+  expect(strip.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(strip);
+  expect(strip.getAttribute("aria-expanded")).toBe("true");
   const artifacts = within(await screen.findByRole("region", { name: "Deliverables" }));
   fireEvent.click(artifacts.getByRole("button", { name: "1 more" }));
   fireEvent.click(artifacts.getByRole("button", { name: /^Work files\s*1$/ }));
@@ -145,28 +148,28 @@ test("the phone opens details over the list, lets the reader reach files and res
       home: homeFixture([{ taskId: "T1", section: "doing" }]) })));
     expect(title("T1")).toBeTruthy();
     expect(reader().dataset.readerMode).toBe("sheet");
-    // The sheet's tab row leads to the task's details, whose rows open its files beside History.
+    // Overview opens a file in the resource panel above the task.
     fireEvent.click(within(reader()).getByRole("button", { name: "Overview" }));
     await unfold("artifacts");
-    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
+    const file = await within(reader()).findByRole("button", { name: /^notes\.md/ });
+    file.focus();
+    fireEvent.click(file);
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
-    expect(within(reader()).getByRole("tab", { name: "notes.md" }).getAttribute("aria-selected")).toBe("true");
-    // The tab row leads back to History, so the sheet's head offers no Back for a step inside the task.
-    expect(within(reader()).queryByRole("button", { name: "Back" })).toBeNull();
-    // Escape dismisses only the opened item, keeping the phone sheet open and returning focus to the active tab.
+    const panel = screen.getByRole("dialog", { name: "notes.md" });
+    expect(within(panel).getByRole("tab", { name: "notes.md", selected: true })).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Back · Overview" })).toBeTruthy();
+    // Escape dismisses the panel and returns focus to the file in the still-open task.
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
     expect(useViewStore.getState().reader.open).toBe(true);
-    await waitFor(() => expect(document.activeElement).toBe(within(reader()).getByRole("button", { name: "History" })));
-    // Closing an opened item via its tab × restores focus to the active tab.
-    fireEvent.click(within(reader()).getByRole("button", { name: "Overview" }));
-    fireEvent.click(await within(reader()).findByRole("button", { name: /^notes\.md/ }));
-    expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
-    const closeTab = within(reader()).getByRole("button", { name: "Close notes.md" });
+    await waitFor(() => expect(document.activeElement).toBe(file));
+    // Closing the last tab via its × dismisses the resource panel as well.
+    fireEvent.click(file);
+    const closeTab = await screen.findByRole("button", { name: "Close notes.md" });
     closeTab.focus();
     fireEvent.click(closeTab);
-    expect(new URLSearchParams(location.search).get("view")).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(within(reader()).getByRole("button", { name: "History" })));
+    await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(file));
     fireEvent.click(within(reader()).getByRole("button", { name: "Close details" }));
     await waitFor(() => expect(document.activeElement).toBe(title("T1")));
   } finally { narrow.restore(); }
@@ -195,7 +198,7 @@ test("Escape inside search leaves the current task open", () => {
   expect(reader()).toBeTruthy();
 });
 
-test("phone Escape yields to an open coordinator over a file and returns Context/Stats to History without closing the sheet", async () => {
+test("phone Escape closes the coordinator before the resource panel, leaving the task open", async () => {
   const narrow = narrowScreen(true);
   try {
     useViewStore.getState().openReader("T1");
@@ -216,16 +219,16 @@ test("phone Escape yields to an open coordinator over a file and returns Context
     fireEvent.keyDown(document, { key: "Escape" });
     expect(useConversation.getState().open).toBe(false);
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
-    // Third Escape returns from the file tab to History without closing the phone sheet.
+    // Third Escape returns to the task underneath the resource panel.
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(new URLSearchParams(location.search).get("view")).toBeNull();
+    await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
     expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
-    // Context and Stats tabs also return to History on Escape instead of closing the phone sheet.
+    // Context and Stats share the same Escape behavior.
     for (const pane of ["about", "stats"] as const) {
       act(() => useViewStore.getState().setReaderPane(pane));
       expect(useViewStore.getState().reader).toMatchObject({ open: true, pane });
       fireEvent.keyDown(document, { key: "Escape" });
-      expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" });
+      await waitFor(() => expect(useViewStore.getState().reader).toMatchObject({ open: true, pane: "task" }));
     }
   } finally { narrow.restore(); }
 });

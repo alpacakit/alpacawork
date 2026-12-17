@@ -2,7 +2,8 @@ import { deliverablePartPath } from "@alpacawork/contract";
 import { useTaskDeliverables } from "../deliverable-data";
 import { deliverableTypeBadge } from "../DeliverablePartView";
 import { VerdictSquare } from "../VerdictSquare";
-import { openInboxDeliverable } from "../../inbox/state";
+import { openInboxDeliverable, openReaderFile } from "../../inbox/state";
+import { closeDeskTab, useVisibleTaskTab } from "../../inbox/desk-tabs";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
@@ -16,13 +17,11 @@ import {
   WORK_FOLDER, baseName, folderOf, isMedia, mediaKind, visibleFileMedia,
   type MediaSet, type TaskFile,
 } from "@/domain/task-files";
-import { viewerAddress } from "@/domain/viewer-target";
 import { formatLogTime } from "@/domain/time";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { closeView } from "@/state/history-step";
-import { useViewStore } from "@/state/view-store";
-import { openView } from "../viewer/Viewer";
+import { fileOpeningInReader, useViewStore } from "@/state/view-store";
 import { SummaryCounts, useDiffNaming } from "../diff/DiffPages";
 import { DiffTitle } from "../diff/commits";
 import { UrlImageSlider, useOpenUrlImage } from "../ImageSlider";
@@ -33,9 +32,8 @@ import { useFileShelves, useShelfSheet } from "./file-shelves";
 /**
  * The Files tab as a review sheet. The task folder files (fileShelves) are on one page in the order a reviewer reads
  * them: documents, then images grouped into comparable sets with every version visible; each part newest first. Folders
- * holding task folder files are filters above the sheet, the work files the one filter set apart. Opening an image uses
- * the shared slider; a document is read in the viewer (openView), beside the sheet on a wide computer; the URL's `path`
- * is the folder either way.
+ * holding task folder files are filters above the sheet, the work files the one filter set apart. The URL's `path`
+ * is the folder. Files stay beside the list on the desk and use tabs in the phone resource panel.
  */
 export function FilesTab({ task, path }: { task: TaskDetail; path: string }) {
   const setFilePath = useViewStore(state => state.setFilePath);
@@ -143,7 +141,11 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
           {/* Every picture shows its own time under its name, as the rows do, in cells of one size, so none hides off the edge. */}
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-2 gap-y-3 p-0">
             {set.items.map(item => <li key={item.file.name} className="min-w-0">
-              <button type="button" className="group flex w-full min-w-0 flex-col gap-0.5 rounded-md p-0 text-left" onClick={event => openImage(event.currentTarget, item.file.name)}
+              <button type="button" className="group flex w-full min-w-0 flex-col gap-0.5 rounded-md p-0 text-left" onClick={event => {
+                const path = item.file.name;
+                if (fileOpeningInReader(task.id, path).view) openReaderFile(task.id, path, "files");
+                else openImage(event.currentTarget, path);
+              }}
                 aria-label={baseName(item.file.name)}>
                 <span className="mb-0.5 block aspect-[4/3] w-full overflow-hidden rounded-md border border-line bg-bg group-hover:border-lit-line">
                   <Thumb task={task} file={item.file} className="size-full" />
@@ -187,10 +189,16 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
 function DocumentRow({ task, file, name }: { task: TaskDetail; file: TaskFile; name: ReactNode }) {
   const naming = useDiffNaming(task.id, file);
   const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
-  const shown = useViewStore(state => state.view) === viewerAddress(task.id, file.name);
+  const { value: shown, entry } = useVisibleTaskTab(task.id,
+    (ref) => ref.kind === "file" && ref.path === file.name ? true : undefined);
+  const toggle = () => {
+    if (entry) closeDeskTab(task.id, entry);
+    else if (shown) closeView();
+    else openReaderFile(task.id, file.name, "files");
+  };
   return <Button variant="ghost" size="touch" aria-current={shown || undefined} data-file-row={file.name}
     className={cn("flex w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
-    onClick={() => shown ? closeView() : openView(task.id, file.name)}>
+    onClick={toggle}>
     <Icon name="file" className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
     <span className="text-sm text-muted"><FileMeta file={file} /></span>

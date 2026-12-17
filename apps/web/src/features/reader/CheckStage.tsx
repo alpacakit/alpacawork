@@ -229,7 +229,7 @@ export function CheckStage({
               <Icon name={CHECK_MARK[status]} className={cn("size-4", CHECK_TONE[status])} />
             )}
           </span>
-          <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
+          <h2 data-stage-title="" className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
             {title}
           </h2>
 

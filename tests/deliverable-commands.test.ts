@@ -47,6 +47,9 @@ test('CLI links a deliverable, records the version checked and its evidence, and
     writeFileSync(file, draft);
     const first = await replay('deliverable', 'add', '--new', 'Export', '--file', file + '=data');
     assert.equal(first.version, first.id + '@1');
+    // The running turn has yet to return a reply.
+    assert.equal((await cli('deliverable', 'get', first.id, '--versions'))[0].turn, null);
+    assert.equal((await cli('deliverable', 'get', first.id)).version.turn, null);
     const checks = await cli('task', 'checklist', 'add', '--new', '--text', 'Inspect the export',
       '--pass', 'The final byte is present', '--how', 'self');
     const item = checks.groups[0].items[0].id;

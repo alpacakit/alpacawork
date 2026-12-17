@@ -36,7 +36,7 @@ function ownedPopovers(root: HTMLElement) {
  * shows and leaves the panel open, until the pointer or the focus leaves it. When the focus leaves because the thing
  * that held it is gone, it goes back to the strip instead of nowhere.
  */
-export function useRightPeek(pinned: boolean) {
+export function useRightPeek(pinned: boolean, request?: object, visible = true) {
   const [presentation, setPresentation] = useState<PeekState>(CLOSED);
   const peek = !pinned && presentation.phase === "peek";
   const mode = pinned ? "pinned" : peek ? "peek" : "closed";
@@ -98,6 +98,16 @@ export function useRightPeek(pinned: boolean) {
     setPresentation(CLOSED);
   }, [pinned, cancelHover]);
 
+  const lastRequest = useRef(request);
+  useLayoutEffect(() => {
+    if (lastRequest.current !== request && request && !pinned) {
+      cancelHover();
+      trigger.current = null;
+      setPresentation({ phase: "peek", closeOnMouseLeave: false });
+    }
+    lastRequest.current = request;
+  }, [request, pinned, cancelHover]);
+
   useLayoutEffect(() => () => {
     cancelHover();
     cancelAnimationFrame(frame.current);
@@ -141,7 +151,7 @@ export function useRightPeek(pinned: boolean) {
       });
     }, options);
     return () => listeners.abort();
-  }, [cancelHover, closeAfterLeave, dismiss]);
+  }, [visible, cancelHover, closeAfterLeave, dismiss]);
 
   function afterLayout(run: (root: HTMLDivElement) => void) {
     cancelAnimationFrame(frame.current);
@@ -183,9 +193,14 @@ export function useRightPeek(pinned: boolean) {
     }, PEEK_CLOSE_DELAY_MS);
   }
 
-  function openSection(key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) {
+  function openTab(event: MouseEvent<HTMLButtonElement>) {
+    open(event.currentTarget, event.detail !== 0 && pointerType.current !== "touch");
+  }
+
+  function openSection(key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>, selectOverview?: () => void) {
     const byKeyboard = event.detail === 0;
-    open(event.currentTarget, !byKeyboard && pointerType.current !== "touch");
+    openTab(event);
+    selectOverview?.();
     afterLayout((root) => {
       const scroll = root.querySelector<HTMLElement>(`${PANEL} [data-widget-right]`);
       const section = scroll?.querySelector<HTMLElement>(`[data-inbox-widget="${key}"]`);
@@ -222,6 +237,7 @@ export function useRightPeek(pinned: boolean) {
     onPointerEnter,
     onPointerLeave,
     openSection,
+    openTab,
     togglePin,
     onPanelPointerDown(event: PointerEvent<HTMLElement>) {
       const target = event.target;
