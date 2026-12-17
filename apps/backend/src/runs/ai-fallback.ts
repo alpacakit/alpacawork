@@ -34,9 +34,9 @@ const newConversationText = (prompt: string): string =>
 /** The one wording for why a request starts a new conversation, shared by every rebound waiting request. */
 function newConversationInstruction(because: LaunchChangeReason, cause?: string): string {
   const reason = because === 'another_ai'
-    ? 'it uses a different AI or model from the previous conversation'
+    ? 'a different AI or model from the previous one'
     : 'the previous conversation could not be resumed';
-  return `This request starts a new conversation, because ${cause ? `${cause}, and ` : ''}${reason}.`;
+  return `This request starts a new conversation: ${cause ? `${cause}; ` : ''}${reason}.`;
 }
 
 function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | undefined {
@@ -226,7 +226,7 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
         { agent: row.agent, values: launch.values }) : 'another_ai'
       : undefined;
     const prompt = isTaskRun(candidate) && changedReason ? withEarlierConversation(db, candidate, runNumber(candidate.id),
-      newConversationInstruction(changedReason, 'the AI planned for this request has reached its limit'),
+      newConversationInstruction(changedReason, 'the planned AI hit its limit'),
       newConversationText(saved.prompt)) : undefined;
     if (changedReason && prompt === undefined) return run;
     const bindings = isTaskRun(candidate)

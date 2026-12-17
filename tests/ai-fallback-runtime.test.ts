@@ -297,13 +297,13 @@ test('a request moved off a held AI before it starts carries the conversation it
   const prompt = (id: string) => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(id.slice(1)))?.prompt);
   assert.match(prompt(next), /Earlier conversation for context/);
   assert.match(prompt(next), /Report for Friday/);
-  assert.match(prompt(next), /the AI planned for this request has reached its limit, and it uses a different AI or model from the previous conversation/);
+  assert.match(prompt(next), /This request starts a new conversation: the planned AI hit its limit; a different AI or model from the previous one\./);
   const waiting = h.store.get(after)!;
   assert.equal(waiting.agent, 'claude');
   assert.equal(waiting.resumes, null);
   assert.match(prompt(after), /Report for Friday/);
   assert.match(prompt(after), new RegExp(`alpacawork run get --run ${next}\\b`));
-  assert.match(prompt(after), /because it uses a different AI or model from the previous conversation/);
+  assert.match(prompt(after), /This request starts a new conversation: a different AI or model from the previous one\./);
   assert.doesNotMatch(prompt(after), /moved to another AI/);
   h.release('next');
   h.release('fallback');
@@ -346,7 +346,7 @@ test('a request moved back to the previous conversation AI and model records unr
   assert.equal(moved.resumes, null);
   assert.deepEqual(moved.newConversation, { because: 'unresumable' });
   const prompt = String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(next.slice(1)))?.prompt);
-  assert.match(prompt, /the AI planned for this request has reached its limit/);
+  assert.match(prompt, /the planned AI hit its limit/);
   assert.match(prompt, /the previous conversation could not be resumed/);
   assert.doesNotMatch(prompt, /different AI or model/);
   h.release('next');
@@ -554,7 +554,7 @@ test('a waiting worker whose resume cannot apply only an effort change records u
   assert.equal(rebound.resumes, null);
   assert.deepEqual(rebound.newConversation, { because: 'unresumable' });
   const prompt = String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(pending.id))?.prompt ?? '');
-  assert.match(prompt, /because the previous conversation could not be resumed/);
+  assert.match(prompt, /This request starts a new conversation: the previous conversation could not be resumed\./);
   assert.doesNotMatch(prompt, /different AI or model/);
   assert.doesNotMatch(prompt, /moved to another AI/);
 });
