@@ -3,7 +3,6 @@ import { readProvider, startProvider } from './provider-process.js';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { BridgeEvent } from '@alpacawork/contract/agent-bridge';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -21,15 +20,8 @@ type Active = Turn & {
   result: Record<string, unknown> | null;
   startedTools: Set<number>;
   completedSteps: Set<number>;
-  /** What the turn said since a count that says how long its step took; it goes out together once the arrival ends. */
-  arrival: { held: Held[]; timer: NodeJS.Timeout } | null;
+  steps: StepOutput;
 };
-type Held = { count: { tokens: number; seconds: number; readAt: number } } | { event: BridgeEvent };
-/**
- * How long the lines that came with a timed count are still arriving. One write of the CLI reaches the pipe in pieces
- * within milliseconds; the backend reads the Run's output twice a second, so the wait does not show.
- */
-const ARRIVAL_MS = 200;
 /** How the CLI's rejection of a turn for a spent quota begins. */
 const QUOTA_SPENT = 'Individual quota reached.';
 const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT] [--instructions FILE]';
@@ -71,6 +63,12 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     return super.compact(instructions);
   }
 
+  override close(): void {
+    // A count already received is the Run's, also when the bridge stops before its time comes.
+    this.active?.steps.flush();
+    super.close();
+  }
+
   protected spawnTurn(purpose: Purpose): Active {
     // Bare /compact in print mode produces a checkpoint without a follow-up instruction.
     // Instructions after /compact would also run as a prompt.
@@ -84,8 +82,10 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (this.options.instructions) args.push('--add-dir', dirname(this.options.instructions));
     const child = startProvider(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
     if (purpose.kind === 'compaction') child.stdin.end();
-    return { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false, result: null,
-      startedTools: new Set(), completedSteps: new Set(), arrival: null };
+    const turn: Active = { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false,
+      result: null, startedTools: new Set(), completedSteps: new Set(),
+      steps: new StepOutput((tokens, span) => this.output.report(event => this.emit(turn, event), tokens, null, span)) };
+    return turn;
   }
 
   protected override stdinLine(purpose: Purpose): string | null {
@@ -128,47 +128,6 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     }
   }
 
-  /** While an arrival is open, all the turn says waits behind it, so that it goes out in the order the CLI said it. */
-  protected override emit(active: Active, event: BridgeEvent): void {
-    if (active.arrival) active.arrival.held.push({ event });
-    else super.emit(active, event);
-  }
-
-  private hold(active: Active, tokens: number, seconds: number): void {
-    if (!active.arrival) {
-      const timer = setTimeout(() => this.release(active), ARRIVAL_MS);
-      timer.unref();
-      active.arrival = { held: [], timer };
-    }
-    active.arrival.held.push({ count: { tokens, seconds, readAt: Date.now() } });
-  }
-
-  /**
-   * The CLI says how long a step took, not when. Its updates come in step order, so a long tool holds back the steps
-   * that finished after it, and they arrive together. Steps run one after another and none ended after it was read, so
-   * each timed count of an arrival is placed to end where the next began, the last where it was read.
-   */
-  private release(active: Active): void {
-    const { arrival } = active;
-    if (!arrival) return;
-    clearTimeout(arrival.timer);
-    active.arrival = null;
-    // A closing runtime says nothing more.
-    if (!this.reads(active)) return;
-    const spans: (OutputSpan | null)[] = [];
-    for (let i = arrival.held.length - 1, end = Infinity; i >= 0; i--) {
-      const item = arrival.held[i]!;
-      if (!('count' in item)) continue;
-      const to = Math.min(end, item.count.readAt), from = to - item.count.seconds * 1000;
-      spans[i] = outputSpan(from, to);
-      end = from;
-    }
-    arrival.held.forEach((item, i) => {
-      if ('event' in item) this.emit(active, item.event);
-      else this.output.report(event => this.emit(active, event), item.count.tokens, null, spans[i] ?? null);
-    });
-  }
-
   private sameConversation(id: unknown): void {
     if (typeof id !== 'string' || !id || id !== this.conversation) throw new Error('Antigravity CLI returned a different conversation');
   }
@@ -193,8 +152,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (type === 'checkpoint' && end === 'DONE' && active.purpose.kind === 'compaction') active.checkpoint = true;
     const usage = usageRecord(step.usage);
     const tokens = callTokens(usage.output_tokens), seconds = step.duration_seconds;
-    if (tokens !== null && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) this.hold(active, tokens, seconds);
-    else this.output.report(event => this.emit(active, event), tokens);
+    if (tokens !== null) active.steps.add(tokens, typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null);
     if (type === 'agent_response') {
       const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
       if (used !== null) this.emit(active, { type: 'context.updated', context: { usedTokens: used, compacted: false } });
@@ -229,7 +187,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
 
   protected conclude(active: Active, code: number | null, signal: NodeJS.Signals | null): TurnEnd {
     // What the turn said before it ended stands, also when its output broke off after it.
-    this.release(active);
+    active.steps.flush();
     const result = active.result;
     const failure = diagnosticMessage(result?.error);
     if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return {
@@ -291,4 +249,64 @@ export function agyLimitsReport(stdout: string, log: string): LimitsReport {
   });
   if (!windows.length) throw new Error('Antigravity did not report quota windows');
   return { windows, account: /applyAuthResult: email=([^,\s]+)/.exec(log)?.[1] ?? null };
+}
+
+/**
+ * How long the counts that came with a count are still arriving. The CLI writes a held-back run of steps at once, and
+ * it reaches the pipe in pieces within milliseconds; the backend reads the Run's output twice a second.
+ */
+const ARRIVAL_MS = 200;
+
+/**
+ * When a turn's output was made. The CLI says how long a step took, not when, and writes its updates in step order: a
+ * long tool holds back the steps that finished after it, and they arrive at once. Steps run one after another, so the
+ * counts of one arrival are placed back to back, the last ending where it was read, and never before what was placed
+ * earlier ended. A count that then ends after now is sent when its end comes, so the backend counts it over its own
+ * time. Counts keep the order they came in; one without a duration is placed by the backend when it reads it. What still
+ * waits goes out when the turn ends or the bridge closes.
+ */
+class StepOutput {
+  private arriving: { tokens: number; seconds: number | null; readAt: number }[] = [];
+  private placed: { tokens: number; span: OutputSpan | null; due: number }[] = [];
+  private placedUntil = -Infinity;
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(private readonly send: (tokens: number, span: OutputSpan | null) => void) {}
+
+  add(tokens: number, seconds: number | null): void {
+    this.arriving.push({ tokens, seconds, readAt: Date.now() });
+    this.settle();
+  }
+
+  flush(): void {
+    this.settle(Infinity);
+  }
+
+  private settle(now = Date.now()): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.arriving[0] && this.arriving[0].readAt + ARRIVAL_MS <= now) this.place();
+    while (this.placed[0] && this.placed[0].due <= now) {
+      const { tokens, span } = this.placed.shift()!;
+      this.send(tokens, span);
+    }
+    const next = Math.min(this.arriving[0] ? this.arriving[0].readAt + ARRIVAL_MS : Infinity, this.placed[0]?.due ?? Infinity);
+    if (next === Infinity) return;
+    this.timer = setTimeout(() => this.settle(), next - now);
+    this.timer.unref();
+  }
+
+  private place(): void {
+    const timed = this.arriving.filter(count => count.seconds !== null);
+    const lasting = timed.reduce((sum, count) => sum + count.seconds! * 1000, 0);
+    let start = timed.length ? Math.max(this.placedUntil, timed.at(-1)!.readAt - lasting) : -Infinity;
+    for (const { tokens, seconds } of this.arriving) {
+      if (seconds === null) { this.placed.push({ tokens, span: null, due: -Infinity }); continue; }
+      const end = start + seconds * 1000;
+      this.placed.push({ tokens, span: outputSpan(start, end), due: end });
+      start = end;
+    }
+    if (timed.length) this.placedUntil = start;
+    this.arriving = [];
+  }
 }

@@ -137,13 +137,18 @@ test('Antigravity places held-back responses one after another, in the order sai
   assert.equal(counts[0][2], counts[1][1]);
 });
 
-test('Antigravity keeps a held-back count read before its output broke', async t => {
-  const h = setup(t);
-  h.send('one', 'held-broken');
-  h.child.stdin.end();
-  await h.exited;
-  const said = h.events().map(event => event.type === 'model.output' ? event.tokens : event.type);
-  assert.ok(said.indexOf(90) !== -1 && said.indexOf(90) < said.indexOf('turn.failed'), JSON.stringify(said));
+test('Antigravity sends a count still waiting for its time when its output breaks or the bridge stops', async t => {
+  for (const prompt of ['held-broken', 'held-stopped']) {
+    const h = setup(t);
+    h.send('one', prompt);
+    if (prompt === 'held-stopped') {
+      await h.until(events => events.some(event => event.type === 'model.output'), 'the first count');
+      h.child.kill('SIGTERM');
+    } else h.child.stdin.end();
+    await h.exited;
+    const said = h.events().filter(event => event.type === 'model.output').map(event => event.tokens);
+    assert.deepEqual(said, [90, 40], prompt);
+  }
 });
 
 test('Antigravity checks for a checkpoint before reporting compaction success', async t => {
