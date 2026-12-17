@@ -260,12 +260,30 @@ function eventDefinition<const K extends string, const Source extends string, W 
 }
 
 const signalSender = namedSchema('SignalSender', signalSenderSchema, 'output');
-const signalItem = namedSchema('SignalItem', z.strictObject({
+const signalItemShape = {
   at: date.describe('ISO 8601 UTC timestamp when this signal was received.'),
   by: signalSender.describe('Who sent this signal.'),
   key: z.string().max(512).nullable().describe('Caller-supplied idempotency key, or null if none was sent.'),
-  data: jsonBytes(jsonRecord, AUTOMATION_SIGNAL_DATA_BYTES).describe('JSON value delivered with this signal (up to 64 KiB; incoming deliveries also enforce max nesting depth 8).'),
-}).describe('One signal delivery included in a signal event batch.'), 'output');
+};
+const signalDataDescription = 'JSON value delivered with this signal (up to 64 KiB; incoming deliveries also enforce max nesting depth 8).';
+const signalItemDescription = 'One signal delivery included in a signal event batch.';
+const signalItem = namedSchema('SignalItem', z.strictObject({
+  ...signalItemShape,
+  data: jsonBytes(jsonRecord, AUTOMATION_SIGNAL_DATA_BYTES).describe(signalDataDescription),
+}).describe(signalItemDescription), 'output');
+const signalItemInput = z.strictObject({
+  ...signalItemShape,
+  data: jsonBytes(jsonValue, AUTOMATION_SIGNAL_DATA_BYTES).describe(signalDataDescription),
+}).describe(signalItemDescription);
+const signalEventSchema = <Item extends z.ZodType>(item: Item) => eventBase.extend({
+  ref: text(256).describe('UUID of the first signal accepted into this batch (written-<at> when synthesized in the UI; caller-supplied ref in CLI --event-file).'),
+  at: date.describe('ISO 8601 UTC timestamp of the batch event.'),
+  kind: z.literal('signal').describe('Trigger event kind identifier.'),
+  count: positive.describe('Total number of signals coalesced into this batch.'),
+  firstAt: date.describe('ISO 8601 UTC timestamp of the earliest signal in this batch.'),
+  lastAt: date.describe('ISO 8601 UTC timestamp of the latest signal in this batch.'),
+  items: z.array(item).max(20).describe('Up to the 20 newest signal deliveries in this batch, ordered newest first.'),
+}).describe('Occurs when one or more external signals arrive via CLI or webhook (pending signals coalesce into one batch).');
 
 const taskMessageCommon = eventBase.extend({
   ref: text(256).describe('Task log entry ID that recorded the message.'),
@@ -383,15 +401,7 @@ export const automationEvents = {
   signal: eventDefinition(
     'signal',
     z.undefined().optional(),
-    eventBase.extend({
-      ref: text(256).describe('UUID of the first signal accepted into this batch (written-<at> when synthesized in the UI; caller-supplied ref in CLI --event-file).'),
-      at: date.describe('ISO 8601 UTC timestamp of the batch event.'),
-      kind: z.literal('signal').describe('Trigger event kind identifier.'),
-      count: positive.describe('Total number of signals coalesced into this batch.'),
-      firstAt: date.describe('ISO 8601 UTC timestamp of the earliest signal in this batch.'),
-      lastAt: date.describe('ISO 8601 UTC timestamp of the latest signal in this batch.'),
-      items: z.array(signalItem).max(20).describe('Up to the 20 newest signal deliveries in this batch, ordered newest first.'),
-    }).describe('Occurs when one or more external signals arrive via CLI or webhook (pending signals coalesce into one batch).'),
+    signalEventSchema(signalItem),
     {
       textKey: 'trigger.signal', source: 'signal', coalesce: true, candidates: 'retained',
       onDescription: 'Run when an external signal arrives via CLI or webhook.',
@@ -413,9 +423,17 @@ export function automationEventSchemas<const Row extends { on: z.ZodObject; even
 }
 type AutomationEventRow = (typeof automationEvents)[keyof typeof automationEvents];
 const eventSchemas = automationEventSchemas(Object.values(automationEvents) as [AutomationEventRow, ...AutomationEventRow[]]);
+const inputEventRows = Object.entries(automationEvents).map(([kind, row]) => kind === 'signal'
+  ? { ...row, event: signalEventSchema(signalItemInput) }
+  : row);
+const inputEventSchemas = automationEventSchemas(inputEventRows as unknown as [AutomationEventRow, ...AutomationEventRow[]]);
 export const automationOnSchema = namedSchema('AutomationTrigger',
   eventSchemas.on.describe('Trigger event and filter configuration in config.on.'), 'input');
 export const automationEventSchema = eventSchemas.event.describe('Trigger event delivered to an automation.');
+export const automationEventInputSchema = z.preprocess(
+  value => value && typeof value === 'object' && !Array.isArray(value) ? { ...value, manual: true } : value,
+  inputEventSchemas.event.describe('Hand-supplied trigger event input.'),
+);
 export type ProgramAutomationEvent = z.infer<typeof automationEventSchema>;
 export type ProgramAutomationOn = z.infer<typeof automationOnSchema>;
 export const automationEventKindSchema = z.enum(Object.keys(automationEvents) as (keyof typeof automationEvents)[]).describe('Trigger event kind identifier.');
@@ -1414,7 +1432,7 @@ export const automationProgramListResultSchema = z.strictObject({
     outside: count.describe('Live outside operations today.'),
   }).optional().describe('Today’s usage counts when included.'),
 }).describe('Automations and optional pagination metadata returned by automation/list.');
-export const automationProgramEventInput = z.strictObject({ event: text(256).optional(), syntheticEvent: jsonRecord.optional() })
+export const automationProgramEventInput = z.strictObject({ event: text(256).optional(), syntheticEvent: automationEventInputSchema.optional() })
   .refine(input => input.event === undefined || input.syntheticEvent === undefined, 'Select an event or supply an event file');
 
 const selection = z.strictObject({ automation: automationIdSchema });

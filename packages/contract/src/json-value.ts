@@ -53,9 +53,20 @@ function validateJsonValue(value: unknown, context: z.RefinementCtx, maxDepth: n
       fail(`JSON value is nested deeper than ${maxDepth} levels`);
       return;
     }
+    if (Object.getOwnPropertySymbols(object).length > 0) {
+      fail('Expected a JSON value');
+      return;
+    }
     ancestors.add(object);
     stack.push({ kind: 'exit', object });
     if (Array.isArray(object)) {
+      for (const key of Object.keys(object)) {
+        const index = Number(key);
+        if (!Number.isInteger(index) || index < 0 || index >= object.length || String(index) !== key) {
+          fail('JSON arrays cannot have extra properties');
+          return;
+        }
+      }
       for (let index = object.length - 1; index >= 0; index--) {
         if (!Object.hasOwn(object, index)) {
           fail('JSON arrays cannot have missing elements');
@@ -66,7 +77,7 @@ function validateJsonValue(value: unknown, context: z.RefinementCtx, maxDepth: n
       continue;
     }
     const prototype = Object.getPrototypeOf(object) as object | null;
-    if (prototype !== Object.prototype && prototype !== null || Object.getOwnPropertySymbols(object).length > 0) {
+    if (prototype !== Object.prototype && prototype !== null) {
       fail('Expected a JSON value');
       return;
     }

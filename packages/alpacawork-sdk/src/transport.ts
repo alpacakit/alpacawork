@@ -217,9 +217,18 @@ function jsonText(value: unknown, operation: string, what: string, maxDepth = js
     if (maxDepth !== undefined && task.depth > maxDepth) {
       throw new AlpacaworkError('invalid', operation, `${what} must not be nested deeper than ${maxDepth} levels.`);
     }
+    if (Object.getOwnPropertySymbols(object).length > 0) {
+      throw new AlpacaworkError('invalid', operation, `${what} must not contain symbol keys.`);
+    }
     ancestors.add(object);
     stack.push({ kind: 'exit', object });
     if (Array.isArray(object)) {
+      for (const key of Object.keys(object)) {
+        const index = Number(key);
+        if (!Number.isInteger(index) || index < 0 || index >= object.length || String(index) !== key) {
+          throw new AlpacaworkError('invalid', operation, `${what} must not contain extra array properties.`);
+        }
+      }
       stack.push({ kind: 'raw', text: ']' });
       for (let index = object.length - 1; index >= 0; index--) {
         stack.push({ kind: 'value', value: object[index], depth: task.depth + 1, inArray: true });
@@ -231,9 +240,6 @@ function jsonText(value: unknown, operation: string, what: string, maxDepth = js
     const prototype = Object.getPrototypeOf(object) as object | null;
     if (prototype !== Object.prototype && prototype !== null) {
       throw new AlpacaworkError('invalid', operation, `${what} must contain only plain objects and JSON values.`);
-    }
-    if (Object.getOwnPropertySymbols(object).length > 0) {
-      throw new AlpacaworkError('invalid', operation, `${what} must not contain symbol keys.`);
     }
     const entries = Object.entries(object).filter(([, entry]) => entry !== undefined);
     stack.push({ kind: 'raw', text: '}' });

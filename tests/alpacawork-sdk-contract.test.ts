@@ -7,7 +7,7 @@ import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { automationInputResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import {
-  JSON_VALUE_DEPTH, automationOperations, automationPreviewOperationSchema, automationProgramInputs, jsonRecord, jsonValue,
+  JSON_VALUE_DEPTH, automationEventSchema, automationOperations, automationPreviewOperationSchema, automationProgramEventInput, automationProgramInputs, jsonRecord, jsonValue,
 } from '@alpacawork/contract/automation-program';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, AlpacaworkError, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
@@ -257,8 +257,13 @@ test('contract JSON values bound user values but not wrappers and records', () =
   assert.equal(jsonValue.safeParse(cycle).success, false);
   assert.equal(jsonRecord.safeParse(cycle).success, false);
   const symbolKey = { [Symbol('key')]: 1 };
-  assert.equal(jsonValue.safeParse(symbolKey).success, false);
-  assert.equal(jsonRecord.safeParse(symbolKey).success, false);
+  const symbolArray = Object.assign([1], { [Symbol('key')]: 1 });
+  const extraArray = Object.assign([1], { extra: 1 });
+  for (const schema of [jsonValue, jsonRecord]) {
+    assert.equal(schema.safeParse(symbolKey).success, false);
+    assert.equal(schema.safeParse(symbolArray).success, false);
+    assert.equal(schema.safeParse(extraArray).success, false);
+  }
   const taskRequest = automationOperations['tasks.request'].input;
   const comparativeRequest = automationOperations['tasks.createAndRequest'].input;
   const coordinatorRun = automationOperations['coordinator.run'].input;
@@ -284,6 +289,17 @@ test('contract JSON values bound user values but not wrappers and records', () =
   };
   assert.equal(automationPreviewOperationSchema.safeParse(operation).success, true);
   assert.equal(automationInputResultSchema.safeParse({ automation: null, run: null, data: overLimit }).success, true);
+  const signalEvent = (data: unknown) => {
+    const at = '2026-12-17T00:00:00.000Z';
+    return {
+      kind: 'signal', ref: 'synthetic-1', at, manual: true, count: 1, firstAt: at, lastAt: at,
+      items: [{ at, by: { kind: 'human' }, key: null, data }],
+    };
+  };
+  assert.equal(automationProgramEventInput.safeParse({ syntheticEvent: signalEvent(atLimit) }).success, true);
+  assert.equal(automationProgramEventInput.safeParse({ syntheticEvent: signalEvent(overLimit) }).success, false);
+  assert.equal(automationProgramEventInput.safeParse({ syntheticEvent: signalEvent(veryDeep) }).success, false);
+  assert.equal(automationEventSchema.safeParse(signalEvent(overLimit)).success, true);
 });
 
 test('the direct requests parse against the registered contract routes', async () => {

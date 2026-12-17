@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { AUTOMATION_MAX_BYTES, automationEventDisplay, automationEventMatches, automationEventSchema, automationEvents, automationSignalDataDisplay, automationSignalDisplay, automationSignalTitleKeys,
+import { AUTOMATION_MAX_BYTES, automationEventDisplay, automationEventInputSchema, automationEventMatches, automationEvents, automationSignalDataDisplay, automationSignalDisplay, automationSignalTitleKeys,
   type AutomationConfig, type ProgramAutomationEvent, type ProgramAutomationOn } from '@alpacawork/contract/automation-program';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { recentTaskEvents, readTaskEventReference, type TaskEvent } from './events.js';
@@ -56,9 +56,7 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
   automation: BundleAutomation | null, choice: EventSource, now: Date): ProgramAutomationEvent | null {
   const { on } = config;
   if (choice.syntheticEvent !== undefined) {
-    const source = choice.syntheticEvent;
-    const parsed = automationEventSchema.parse(source && typeof source === 'object' && !Array.isArray(source)
-      ? { ...source, manual: true } : source);
+    const parsed = parseInput(automationEventInputSchema, choice.syntheticEvent);
     if (parsed.kind !== on.event) throw new Problem(PROBLEM_CODE.invalidInput, 'Use the event kind declared in config');
     if ('task' in parsed) {
       const owner = bundleTaskProject(db, parsed.task.id);

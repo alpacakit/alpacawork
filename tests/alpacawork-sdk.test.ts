@@ -1178,11 +1178,17 @@ test('write data is validated as JSON before any request is sent', async t => {
     return value;
   };
   const symbolKey = { [Symbol('key')]: 1 };
+  const symbolArray = Object.assign([1], { [Symbol('key')]: 1 });
+  const extraArray = Object.assign([1], { extra: 1 });
   const invalidCases: Array<[string, () => Promise<unknown>]> = [
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Number.NaN } })],
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: symbolKey })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: symbolArray as never })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: extraArray as never })],
     ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: symbolKey })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: symbolArray as never })],
     ['sendHook', () => sendHook({ url, key: 'k', data: symbolKey }, { fetch })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: symbolArray as never }, { fetch })],
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Infinity } })],
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: 1n } as never })],
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { fn: () => 1 } as never })],
