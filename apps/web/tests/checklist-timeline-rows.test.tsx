@@ -10,7 +10,7 @@ const said = (id: string, time: string, from: "user" | "coordinator", run: strin
   relation: "run_request", from: { role: from }, to: { role: from === "user" ? "coordinator" : "owner" }, run, body: id, preview: id, more: false,
   turnRef: null, sourceId: null, userQuote: null } as unknown as ChecklistTimelineEntry);
 const started = (time: string, run: string): ChecklistTimelineEntry => ({ kind: "run_start", id: `rs:${run}`, at: at(time), run, actor: owner });
-const read = (id: string, time: string, run: string, skills: string[]): ChecklistTimelineEntry => ({ kind: "skill_read", id, at: at(time), run, actor: owner, skills } as ChecklistTimelineEntry);
+const read = (id: string, time: string, run: string, skills: string[]): ChecklistTimelineEntry => ({ kind: "skill_read", id, at: at(time), endedAt: at(time), run, actor: owner, skills } as ChecklistTimelineEntry);
 
 const lines = (segment: Gap) => segment.lines.map(line => line.kind === "said"
   ? `said ${line.entry.id}${line.relayed ? `+${line.relayed.id}` : ""} [${line.work.map(work => `${work.run}${work.started ? "*" : ""} ${work.skills.join(",")}`).join("; ")}]`
@@ -71,6 +71,21 @@ test("a read that started before a verdict but finished after it does not count 
     ],
   } as TaskChecklistTimeline;
   expect([...resultSkillNames(item, data)]).toEqual([[1, ["before-skill"]], [2, ["before-skill", "spanning-skill"]]]);
+});
+
+test("a read without a recorded completion time does not count at a verdict", () => {
+  type Item = TaskChecklistView["groups"][number]["items"][number];
+  const item = { id: "C1", events: [
+    { seq: 1, kind: "ng", at: at("10:10:00"), run: "R1", because: null, uncounted: null, detail: {} },
+    { seq: 2, kind: "ok", at: at("10:20:00"), run: "R1", because: null, uncounted: null, detail: {} },
+  ] } as unknown as Item;
+  const data = {
+    task: "T1", item: "C1", runs: {},
+    entries: [
+      { ...read("untimed-end", "10:02:00", "R1", ["untimed-skill"]), endedAt: null, state: "done" },
+    ],
+  } as TaskChecklistTimeline;
+  expect([...resultSkillNames(item, data)]).toEqual([[1, []], [2, []]]);
 });
 
 test("a second verdict with no new reads keeps the skills its Run read before the first", () => {

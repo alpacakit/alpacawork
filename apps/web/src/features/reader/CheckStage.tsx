@@ -433,12 +433,8 @@ export function CheckStage({
             {checklistItem && (
               <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
                 <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5">
-                  {checklistItem.pass.trim() !== checklistItem.text.trim() && (
-                    <>
-                      <dt>{t("turns.checklist.pass")}</dt>
-                      <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
-                    </>
-                  )}
+                  <dt>{t("turns.checklist.pass")}</dt>
+                  <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
                   {checklistItem.reason && (
                     <>
                       <dt>{t("turns.checklist.reasonLabel")}</dt>

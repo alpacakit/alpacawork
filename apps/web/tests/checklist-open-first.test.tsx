@@ -539,6 +539,20 @@ test("a chosen result shows the skills confirmed before its judgment inline with
   expect(none.textContent).not.toContain("skillsNone");
 });
 
+test("opening a check shows its full pass condition under its heading when it matches a long item text", async () => {
+  const longText = "Sample Cedar Supplies と Sample Maple Delivery の請求書番号と金額を元の伝票で確かめ、再発行された請求書かどうかと重複か別請求かの判断を、根拠となる伝票とともに最後まで書き残している";
+  const same = { ...item("sameText", "ok", [added("2026-12-04T09:00:00Z"), sent(1, "ok", "2026-12-04T10:05:00Z")]), text: longText, pass: longText };
+  read.checklist.mockResolvedValueOnce({ summary: summary([same]), senders: {}, groups: [group("Screen", [same])] });
+  const { container } = renderChecklist();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  const well = row.parentElement!;
+  const notes = await waitFor(() => { const found = well.querySelector<HTMLElement>("[data-check-notes]"); expect(found).toBeTruthy(); return found!; });
+  expect(notes.textContent).toContain("turns.checklist.pass");
+  expect(within(notes).getByText(longText)).toBeTruthy();
+  expect(within(notes).getByText(longText).className).toContain("whitespace-pre-wrap");
+});
+
 test("a single result with its Run keeps its place when its records fail and are retried", async () => {
   const check = item("runResult", "ng", [added("2026-12-04T09:00:00Z"),
     runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);

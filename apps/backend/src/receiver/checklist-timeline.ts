@@ -119,7 +119,6 @@ export async function checklistTimeline(
         state: step.state,
       });
     }
-    const resumedFrom = predecessor(run)?.id ?? null;
     runs[run.id] = {
       id: run.id,
       role: run.role,

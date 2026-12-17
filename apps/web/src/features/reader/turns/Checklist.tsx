@@ -367,10 +367,10 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
     <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={onPick}
       first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined}
       leadPlacement={current ? (leadInTimeline ? "timeline" : "above") : "record"} />
-    {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
-    {(item.pass.trim() !== item.text.trim() || item.reason) && <div data-check-notes={variant} className="flex flex-col gap-3 border-t border-rule pt-3">
-      {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>}
-      {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>}
+    {/* The pass condition stays readable whole under its own heading even when it matches the check's line. */}
+    <div data-check-notes={variant} className="flex flex-col gap-3 border-t border-rule pt-3">
+      <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>
+      {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>
     {/* How it is checked and where it comes from, as small print under the rest: each named beside what it says. */}
     <dl data-check-meta={variant} className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
       {/* A check that follows a global one is checked its global way, and this project's own way under it. */}

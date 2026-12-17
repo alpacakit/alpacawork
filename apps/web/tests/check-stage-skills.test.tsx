@@ -68,6 +68,19 @@ test("the check stage shows pass criteria, reason, method and the selected verdi
   cleanup();
 });
 
+test("the check stage shows the full pass condition under its heading when it matches a long item text", async () => {
+  const longText = "Sample Cedar Supplies と Sample Maple Delivery の請求書番号と金額を元の伝票で確かめ、再発行された請求書かどうかと重複か別請求かの判断を、根拠となる伝票とともに最後まで書き残している";
+  const same = { ...item(), text: longText, pass: longText };
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={same} />
+  </QueryClientProvider>);
+  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  expect(details.textContent).toContain(longText);
+  expect(within(details).getByText(longText).className).toContain("whitespace-pre-wrap");
+  cleanup();
+});
+
 test("the check stage omits the skills row when no confirmed read is available but keeps the other details open", async () => {
   read.timeline.mockResolvedValueOnce({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
