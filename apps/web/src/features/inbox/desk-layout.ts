@@ -196,7 +196,8 @@ export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>):
 }
 
 type TabBarTarget = { at: Slot; before?: string };
-export type MoveTarget = TabBarTarget | { column: Column; split: "top" | "bottom" } | { column: Column; merge: true };
+type SplitTarget = { column: Column; split: "top" | "bottom" };
+export type MoveTarget = TabBarTarget | SplitTarget | { column: Column; merge: true };
 type DeskChange = { layout: DeskLayout; tasks: Record<string, TaskTabs> };
 
 function rowsOf(layout: DeskLayout, task: TaskTabs): Entry[] {
@@ -210,26 +211,40 @@ function insert(entries: Entry[], entry: Entry, target: TabBarTarget): Entry[] {
   return open;
 }
 
-function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column: Column, from: Slot, to: Slot, ratio: number | null): DeskChange {
+function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column: Column, from: Slot, to: Slot, ratio: number | null, splittingTask?: string): DeskChange {
   const home = { ...layout.home };
   for (const kind of kindNames) if (home[kind] === from) home[kind] = to;
   const nextTasks: Record<string, TaskTabs> = {};
   for (const [task, tabs] of Object.entries(tasks)) {
     const source = shownAt(layout, tabs, from);
     const destination = shownAt(layout, tabs, to);
-    const shown = { ...tabs.shown, [from]: undefined, [to]: destination?.id ?? source?.id };
-    const previous = { ...tabs.previous, [from]: undefined, [to]: tabs.previous[to] ?? tabs.previous[from] };
-    const moved = rowsOf(layout, tabs).map((tab) => tab.at === from ? { ...tab, at: to } : tab);
+    const moves = (entry: Entry) => entry.at === from && (!splittingTask || splittingTask === task || kinds[entry.ref.kind].fixed);
+    const stays = tabsAt(layout, tabs, from).some((entry) => !moves(entry));
+    const shown = { ...tabs.shown, [from]: source && !moves(source) ? source.id : undefined,
+      [to]: destination?.id ?? (source && moves(source) ? source.id : undefined) };
+    const previous = stays ? tabs.previous : { ...tabs.previous, [from]: undefined, [to]: tabs.previous[to] ?? tabs.previous[from] };
+    const moved = rowsOf(layout, tabs).map((tab) => moves(tab) ? { ...tab, at: to } : tab);
     const open = capSlots(moved);
     nextTasks[task] = { open, shown, previous };
   }
   return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio } }, tasks: nextTasks };
 }
 
-export function canSplit(layout: DeskLayout, task: TaskTabs, id: string, column: Column) {
-  const visible = visibleSlots(layout, task, true).filter((slot) => columnOf(slot) === column);
-  if (visible.length !== 1) return false;
-  return tabsAt(layout, task, visible[0]!).some((tab) => tab.id !== id);
+/** A single visible pane can split even when a saved layout still remembers two rows. */
+export function planSplit(layout: DeskLayout, task: TaskTabs, id: string, { column, split }: SplitTarget) {
+  const top = topOf(column);
+  const bottom = `${column}.bottom` as const;
+  const upper = tabsAt(layout, task, top);
+  const lower = tabsAt(layout, task, bottom);
+  if (!!upper.length === !!lower.length) return;
+  if (!(upper.length ? upper : lower).some((entry) => entry.id !== id)) return;
+  if (!rowsOf(layout, task).some((entry) => entry.id === id)) return;
+  return {
+    occupied: upper.length ? top : bottom,
+    at: split === "top" ? top : bottom,
+    remainder: split === "top" ? bottom : top,
+    ratio: layout.split[column] ?? 0.5,
+  };
 }
 
 /** A pointer drop and its keyboard equivalent apply the same placement and ordering change. */
@@ -239,12 +254,12 @@ export function moveTab(layout: DeskLayout, tasks: Record<string, TaskTabs>, tas
   const top = topOf(column);
   const bottom = `${column}.bottom` as const;
   if ("merge" in target) return remapColumn(layout, tasks, column, bottom, top, null);
-  const dest = target.split === "top" ? top : bottom;
-  if (layout.split[column] !== null) return moveToSlot(layout, tasks, task, id, { at: dest });
-  if (!canSplit(layout, tasks[task] ?? emptyTabs, id, column)) return { layout, tasks };
-  const other = dest === top ? bottom : top;
-  const split = remapColumn(layout, tasks, column, dest, other, 0.5);
-  return moveToSlot(split.layout, split.tasks, task, id, { at: dest });
+  const plan = planSplit(layout, tasks[task] ?? emptyTabs, id, target);
+  if (!plan) return { layout, tasks };
+  const split = plan.occupied === plan.at
+    ? remapColumn(layout, tasks, column, plan.occupied, plan.remainder, plan.ratio, task)
+    : { layout: { ...layout, split: { ...layout.split, [column]: plan.ratio } }, tasks };
+  return moveToSlot(split.layout, split.tasks, task, id, { at: plan.at });
 }
 
 function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: string, id: string, target: TabBarTarget): DeskChange {

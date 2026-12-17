@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { defaultLayout, emptyTabs, moveTab, openTab, placeFor, resetLayout, showingTab, shownAt, switchTask, tabsAt, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, showingTab, shownAt, switchTask, tabsAt, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { useDeskTabs } from "@/features/inbox/desk-tabs";
 import { openReaderFile } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
@@ -98,7 +98,22 @@ test("the only occupied column stays visible when there is no room for a second 
   expect(placeFor(layout, emptyTabs, file, { from: "right.top", rightVisible: false })).toBe("right.top");
 });
 
-test("reset and merge cap each slot, and dropping into an existing split leaves another task's tabs in place", () => {
+test("the lower split target creates a pane when the bottom slot fills the column", () => {
+  const layout = defaultLayout();
+  layout.home.history = layout.home.overview = "center.bottom";
+  layout.split.center = 0.6;
+  const tabs = openTab(layout, emptyTabs, { kind: "overview" }, { rightVisible: false, now: 1 });
+  const target = { column: "center", split: "bottom" } as const;
+  expect(visibleSlots(layout, tabs, false)).toEqual(["center.bottom"]);
+  expect(planSplit(layout, tabs, "overview", target)).toMatchObject({ at: "center.bottom", ratio: 0.6 });
+
+  const moved = moveTab(layout, { T1: tabs }, "T1", "overview", target);
+  expect(shownAt(moved.layout, moved.tasks.T1!, "center.top")?.id).toBe("history");
+  expect(shownAt(moved.layout, moved.tasks.T1!, "center.bottom")?.id).toBe("overview");
+  expect(planSplit(moved.layout, moved.tasks.T1!, "overview", target)).toBeUndefined();
+});
+
+test("reset and merge cap each slot, and joining a pane leaves another task's tabs in place", () => {
   const layout = defaultLayout();
   let tabs = emptyTabs;
   for (const n of [1, 2, 3, 4, 5]) {
@@ -107,7 +122,7 @@ test("reset and merge cap each slot, and dropping into an existing split leaves 
     });
   }
   const divided = moveTab(layout, { T1: tabs, T2: tabs }, "T1", "deliverable:D5", { column: "right", split: "bottom" });
-  const splitDrop = moveTab(divided.layout, divided.tasks, "T2", "deliverable:D4", { column: "right", split: "top" });
+  const splitDrop = moveTab(divided.layout, divided.tasks, "T2", "deliverable:D4", { at: "right.top" });
   expect(splitDrop.tasks.T1).toBe(divided.tasks.T1);
   expect(tabsAt(splitDrop.layout, splitDrop.tasks.T2!, "right.top").map(({ id }) => id)).toContain("deliverable:D4");
 

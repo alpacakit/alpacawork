@@ -1,6 +1,6 @@
-import { currentStepKey, goBack, navigate, previousStep, pushStep, replaceStep, traverse } from "@/lib/history";
+import { currentStepKey, goBack, navigate, previousStep, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
 import { phonePanelFor } from "@/features/inbox/desk-layout";
-import type { InboxTab } from "@/features/inbox/tab-kinds";
+import { tabAddress, type InboxTab } from "@/features/inbox/tab-kinds";
 import { NARROW_QUERY, gathering, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
@@ -30,23 +30,23 @@ export type ReaderBehind = ReaderPlace | "list" | null;
  * (`behind`): the reader's Back goes back to it. An opening from the list records that as its place.
  */
 export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checks?: Record<string, number | null> };
-export type PhonePanel = { key: string; tab: InboxTab; viewer: string | null };
-type PhonePanels = {
+type ViewerEntry = { id: string; position?: ViewerPosition };
+type PhonePanelTab = { tab: InboxTab; viewer?: ViewerEntry };
+type PhonePanel = {
   task: string;
   base: string | null;
-  steps: number;
-  frames: PhonePanel[];
+  opened: boolean;
+  tabs: PhonePanelTab[];
 };
 
-type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; behind?: ReaderBehind; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
-  turnSequence?: boolean; opened?: Opened[]; phonePanels?: PhonePanels };
+  turnSequence?: boolean; opened?: Opened[]; phonePanel?: PhonePanel };
 /** The step the browser stands on, when this page wrote it. */
 export function currentEntry(): HistoryEntry | null {
   const entry = history.state as Partial<HistoryEntry> | null;
   return entry?.[HISTORY_KEY] === 1 ? entry as HistoryEntry : null;
 }
-export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened" | "phonePanels"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
+export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened" | "phonePanel"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
 export const isTurnSequenceNavigation = () => currentEntry()?.turnSequence === true;
 export const samePlace = (a: ReaderPlace, b: ReaderPlace) => a.task === b.task && a.pane === b.pane && (a.path ?? null) === (b.path ?? null);
 
@@ -136,7 +136,7 @@ export function subscribeStep(notify: () => void) {
   return () => { window.removeEventListener(STEP_WRITTEN, notify); window.removeEventListener("popstate", notify); };
 }
 
-export const phonePanelStack = () => currentEntry()?.phonePanels;
+export const currentPhonePanel = () => currentEntry()?.phonePanel;
 
 function phoneTabAt(url: URLSearchParams) {
   if (typeof matchMedia !== "function" || !matchMedia(NARROW_QUERY).matches) return null;
@@ -146,48 +146,60 @@ function phoneTabAt(url: URLSearchParams) {
     url.get("view"), url.get("path") ?? undefined);
 }
 
-/** Item panels use the same history entries as the addresses that opened them. */
-function writePhonePanels(push: boolean, after: URLSearchParams, previous: PhonePanels | undefined, viewer: string | null): PhonePanels | undefined {
-  const task = after.get("task");
-  const tab = phoneTabAt(after);
-  if (!task || !tab) return;
-  const stack = previous?.task === task ? previous : undefined;
-  const last = stack?.frames.at(-1);
-  const frame = { key: !push && last ? last.key : crypto.randomUUID(), tab, viewer };
-  return {
-    task,
-    base: stack ? stack.base : currentStepKey(),
-    steps: (stack?.steps ?? 0) + Number(push),
-    frames: [...(stack ? (push ? stack.frames : stack.frames.slice(0, -1)) : []), frame],
-  };
-}
-
-function clearPhonePanel() {
+function selectPhoneTab(task: string, tab: InboxTab) {
   const reader = useViewStore.getState();
-  if (reader.reader.pane === "task") reader.setView(null);
-  else reader.setReaderPane("task");
+  const { pane, view, path } = tabAddress(task, tab);
+  if (view) reader.setView(view, pane);
+  else {
+    reader.setReaderPane(pane);
+    if (path !== undefined) reader.setFilePath(task, path);
+  }
 }
 
-/** Back closes one panel; the header's close and the sheet gesture return to the shared base. */
-function closePhonePanel(all: boolean) {
-  const stack = phonePanelStack();
+export function activatePhoneTab(task: string, id: string) {
   navigate(() => {
-    if (!stack || stack.steps === 0) { clearPhonePanel(); return; }
-    if (phonePanelStack()?.frames.at(-1)?.key !== stack.frames.at(-1)?.key) return;
-    const key = all ? stack.base : previousStep()?.key;
-    const back = () => goBack(all ? stack.steps : 1);
-    const afterClose = all ? () => {
-      if (phoneTabAt(new URLSearchParams(location.search))) clearPhonePanel();
-    } : undefined;
-    if (key) traverse(key, afterClose, back);
-    else back();
-  }, { bound: true });
+    const panel = currentPhonePanel();
+    if (panel?.task !== task) return;
+    const item = panel.tabs.find(({ tab }) => tab.id === id);
+    if (item) selectPhoneTab(task, item.tab);
+  }, { bound: true, write: "over" });
 }
 
-export const backPhonePanel = () => closePhonePanel(false);
-export const closePhonePanels = () => closePhonePanel(true);
+export function closePhoneTab(task: string, id: string) {
+  navigate(() => {
+    const entry = currentEntry(), panel = entry?.phonePanel;
+    if (!panel || panel.task !== task) { closePhonePanel(); return; }
+    const at = panel.tabs.findIndex(({ tab }) => tab.id === id);
+    if (at < 0) return;
+    if (panel.tabs.length === 1) { closePhonePanel(); return; }
+    const tabs = panel.tabs.filter(({ tab }) => tab.id !== id);
+    replaceStep({ ...entry, phonePanel: { ...panel, tabs } }, location.href);
+    if (phoneTabAt(new URLSearchParams(location.search))?.id === id) {
+      selectPhoneTab(task, (tabs[at] ?? tabs[at - 1])!.tab);
+    } else {
+      window.dispatchEvent(new Event(STEP_WRITTEN));
+    }
+  }, { bound: true, write: "over" });
+}
 
-/** The viewer can go one step back while the same frame stays open. Its opening belongs to the frame's close. */
+/** The tabbed sheet occupies one browser step. Its Back exits to the task underneath. */
+export function closePhonePanel() {
+  const requested = currentPhonePanel();
+  navigate(() => {
+    const panel = currentPhonePanel();
+    if (panel !== requested) return;
+    const clear = () => {
+      const reader = useViewStore.getState();
+      if (reader.reader.pane === "task") reader.setView(null);
+      else reader.setReaderPane("task");
+    };
+    if (!panel?.opened) clear();
+    else if (panel.base) traverse(panel.base, undefined, clear);
+    else goBack();
+  }, { bound: true, write: "over" });
+}
+
+/** The viewer can go one step back while its surface stays open. */
 export function viewerBackStep(): string | null {
   const current = new URL(location.href);
   const stack = surfacesOf(current.search);
@@ -222,9 +234,20 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   const previous = currentEntry();
   const prior = previous?.opened ?? [];
   const before = new URLSearchParams(location.search), after = new URL(url, location.href).searchParams;
+  const task = after.get("task");
+  const tab = phoneTabAt(after);
+  const formerPanel = previous?.phonePanel;
+  const panel = !push && formerPanel?.task === task ? formerPanel : undefined;
+  const previousTab = tab && !push && before.get("task") === task ? phoneTabAt(before) : null;
+  const panelTabs = panel?.tabs.map((item) =>
+    item.tab.id === previousTab?.id ? { ...item, viewer: previous?.viewer } : item)
+    ?? (previousTab ? [{ tab: previousTab, viewer: previous?.viewer }] : []);
+  const existing = tab && panelTabs.find((item) => item.tab.id === tab.id);
+  const tabView = task && existing ? tabAddress(task, existing.tab).view : null;
   // The viewer's reading belongs to a browser entry, even when the same document is opened twice.
   const viewer = after.has("view")
     ? (!push && before.get("view") === after.get("view") && before.get("task") === after.get("task") && previous?.viewer)
+      || (tabView === after.get("view") && existing && existing.viewer)
       || { id: crypto.getRandomValues(new Uint32Array(4)).join("-") }
     : undefined;
   const was = surfacesOf(location.search);
@@ -238,9 +261,14 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     if (standing && prior[depth]) return prior[depth]!;
     return push ? { key: here, here: true } : { key: here, here: false };
   });
-  const phonePanels = writePhonePanels(push, after, previous?.phonePanels, viewer?.id ?? null);
-  if (push) pushStep({ ...entry, opened, viewer, phonePanels }, url);
-  else replaceStep({ ...entry, opened, viewer, phonePanels }, url);
+  const phonePanel = task && tab ? {
+    task, base: panel ? panel.base : here, opened: panel ? panel.opened : push,
+    tabs: existing
+      ? panelTabs.map((item) => item === existing ? { tab, viewer } : item)
+      : [...panelTabs, { tab, viewer }],
+  } : undefined;
+  if (push) pushStep({ ...entry, opened, viewer, phonePanel }, url);
+  else replaceStep({ ...entry, opened, viewer, phonePanel }, url);
   window.dispatchEvent(new Event(STEP_WRITTEN));
 }
 
@@ -301,8 +329,14 @@ export function belowSurface(navigation: Navigation, depth: number): Navigation 
  * current step: a picture turned, a row opened, a search typed on, a surface closed (its × goes back instead:
  * `closeSurface`).
  */
-export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, afterUrl: URL): boolean {
+export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, afterUrl: URL, write?: Write): boolean {
   const was = surfacesOf(beforeUrl.search), now = surfacesOf(afterUrl.search);
+  const sameTask = !!after.task && before.task === after.task && before.project === after.project
+    && sameStack(was.slice(0, readerDepth(beforeUrl.search)), now.slice(0, readerDepth(afterUrl.search)));
+  if (sameTask && before.image === after.image && phoneTabAt(afterUrl.searchParams)) {
+    return !phoneTabAt(beforeUrl.searchParams);
+  }
+  if (write) return write === "step";
   const opened = now.length > was.length && sameStack(now.slice(0, was.length), was);
   const moved = before.project !== after.project
     || automationsMoved(before.automations, after.automations)

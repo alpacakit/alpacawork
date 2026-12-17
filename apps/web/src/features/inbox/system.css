@@ -426,6 +426,17 @@ body {
 [data-page][data-inbox="columns"] main#main[data-desk-right-only][data-inbox-side-mode="pinned"] { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr); }
 [data-page][data-inbox="columns"] main#main[data-inbox-side-mode="strip"] { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-strip-w); }
 
+/* The task desk has an outline per pane. The grid tracks and their resize bands share one gutter. */
+[data-page][data-inbox="columns"] main#main[data-inbox-desk] {
+  --desk-gutter: var(--inbox-sp-2);
+  --desk-gutters: var(--desk-gutter);
+  --inbox-stage-w: calc(100% - var(--desk-gutters));
+  column-gap: var(--desk-gutter);
+}
+[data-page][data-inbox="columns"] main#main[data-inbox-desk]:is([data-inbox-side-mode="strip"], [data-inbox-side-mode="pinned"]:not([data-desk-right-only])) {
+  --desk-gutters: calc(2 * var(--desk-gutter));
+}
+
 /* ════════ 4. Roles ════════ */
 
 /* Role: sheet. The list, the middle and the side column are one rounded surface inset from the top, end and bottom
@@ -484,6 +495,40 @@ body {
   min-height: 0;
   overflow: hidden;
 }
+[data-inbox] main#main[data-inbox-desk] > [data-inbox-col] {
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+[data-inbox] main#main[data-inbox-desk] > [data-inbox-side="strip"] {
+  --inbox-stage-w: calc(100cqi - var(--desk-gutters));
+  clip-path: inset(0 0 0 calc(-1 * (var(--inbox-peek-w) + var(--inbox-strip-w) + var(--inbox-sp-8))));
+}
+[data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip]) {
+  background: var(--inbox-here);
+  border-radius: var(--inbox-r-sheet);
+  outline: var(--inbox-hair) solid var(--inbox-line);
+  outline-offset: calc(-1 * var(--inbox-hair));
+}
+/* Leave the list's resize band outside its surface; its own rows provide their scroll boundary. */
+[data-inbox] main#main[data-inbox-desk] :is([data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip]) {
+  overflow: clip;
+}
+[data-inbox] main#main[data-inbox-desk] [data-inbox-right-strip] {
+  margin-inline-start: 0;
+}
+[data-inbox] main#main[data-inbox-desk] [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  background: transparent;
+  border: 0;
+  border-radius: var(--inbox-r-sheet);
+  inset-inline-end: calc(var(--inbox-strip-w) + var(--desk-gutter));
+}
+@media (forced-colors: active) {
+  [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip]) {
+    outline-color: CanvasText;
+  }
+  [data-inbox] main#main[data-inbox-desk] [data-inbox-left] { border: 0; }
+}
 /* The list's pane is the column's own surface. */
 [data-inbox] [data-inbox-left] [data-inbox-pane] {
   background: transparent;
@@ -530,6 +575,16 @@ body {
 [data-inbox] [data-inbox-col-edge="right"] {
   inset-inline: 0 auto;
   justify-content: flex-start;
+}
+[data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge] {
+  width: var(--desk-gutter);
+  justify-content: center;
+}
+[data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge="left"] {
+  inset-inline: auto calc(-1 * var(--desk-gutter));
+}
+[data-inbox] main#main[data-inbox-desk] [data-inbox-col-edge="right"] {
+  inset-inline: calc(-1 * var(--desk-gutter)) auto;
 }
 :root[data-input="keyboard"] [data-inbox] [data-inbox-col-edge]:focus-visible {
   outline: none;

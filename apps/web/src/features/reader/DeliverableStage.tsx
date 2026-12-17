@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
-import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
-import { DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -39,42 +37,8 @@ import { HeadTakes, SourceViewToggle, type Takes } from "./viewer/Viewer";
 type DeliverableStageProps = {
   target: DeliverableViewerTarget;
   onFollow?: (taskId: string) => void;
-} & (
-  | { presentation: "sheet"; onClose: () => void }
-  | { presentation?: "pane" | "panel"; onClose?: undefined }
-);
-
-/** Top row for the full-screen phone sheet header, shared across loading, error, and loaded states. */
-function SheetTopBar({
-  title,
-  onClose,
-  actions,
-}: {
-  title: string;
-  onClose: () => void;
-  actions?: ReactNode;
-}) {
-  const { t } = useTranslation("reader");
-  const { t: tCommon } = useTranslation();
-  return (
-    <div className="flex min-h-11 items-center gap-1">
-      <BackButton data-deliverable-back="" label={t("readerHeader.back")} onClick={onClose} className="-ms-1.5" />
-      <DialogTitle className="m-0 min-w-0 flex-1 truncate text-sm font-semibold text-ink">{title}</DialogTitle>
-      {actions}
-      <Button
-        variant="ghost"
-        size="bar"
-        data-deliverable-close=""
-        aria-label={tCommon("dialog.close")}
-        title={tCommon("dialog.close")}
-        className="-me-2 active:bg-press"
-        onClick={onClose}
-      >
-        <Icon name="close" />
-      </Button>
-    </div>
-  );
-}
+  presentation?: "pane" | "panel";
+};
 
 /**
  * Center-tab deliverable stage: displays the latest or selected version wide,
@@ -85,8 +49,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const { target, onFollow } = props;
   const { t, i18n } = useTranslation("reader");
   const narrow = useNarrow();
-  const inSheet = props.presentation === "sheet";
-  const onClose = props.presentation === "sheet" ? props.onClose : undefined;
   const { open: openViewer, viewer } = useImageViewer();
   const id = target.id;
 
@@ -176,16 +138,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
     [activePartText, activePartUrl, activeFilePart],
   );
 
-  const sheetFallbackHead = inSheet && onClose ? (
-    <header className="flex-none border-b border-line bg-lit px-(--inbox-sp-3) py-1">
-      <SheetTopBar title={id} onClose={onClose} />
-    </header>
-  ) : null;
-
   if (read.isPending && !data) {
     return (
       <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-        {sheetFallbackHead}
         <div className="flex min-h-0 flex-1 flex-col p-(--inbox-sp-4)">
           <RegionSkeleton shape="text" />
         </div>
@@ -196,7 +151,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
   if (!data) {
     return (
       <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-        {sheetFallbackHead}
         <div className="flex min-h-0 flex-1 flex-col p-(--inbox-sp-4)">
           <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} size="region" />
         </div>
@@ -225,7 +179,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const latestButton = isPast ? (
     <Button
       variant="ref"
-      className={cn("px-1.5 text-xs", inSheet ? "min-h-11" : "min-h-(--inbox-ctrl-h) narrow:min-h-11")}
+      className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
       onClick={() => {
         setVersion(undefined);
         setModeOverride(undefined);
@@ -303,85 +257,50 @@ export function DeliverableStage(props: DeliverableStageProps) {
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
       {/* Header stays full pane width (reading-column.ts) so controls never shift when toggling compare, rail, or parts. */}
-      <header className={cn("flex-none border-b border-line bg-lit", inSheet ? "px-(--inbox-sp-3) py-1" : "px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)")}>
-        {inSheet && onClose ? (
-          <>
-            <SheetTopBar title={data.deliverable.name} onClose={onClose} actions={<HeadTakes takes={takes} words={false} />} />
-            {current && (
-              <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) pb-1 text-xs">
-                <span className="inline-flex items-baseline gap-1">
-                  <strong className="font-semibold tabular-nums text-ink">
-                    {t("deliverable.version", { n: current.number })}
-                  </strong>
-                  {hasMultipleVersions && data.latest !== null && (
-                    <span className="tabular-nums text-muted">/ {data.latest}</span>
-                  )}
-                </span>
-                <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
-                  <DeliverableModeToggle
-                    availableModes={availableModes}
-                    mode={mode}
-                    onSelect={setModeOverride}
-                  />
-                  {sourceToggle}
-                  {historyButton}
-                  {infoButton}
-                </div>
-                {isPast && (
-                  <div className="flex w-full flex-wrap items-center gap-2 pt-0.5">
-                    {latestButton}
-                    {restartAction}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <div className="flex min-h-8 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-2)">
-              {props.presentation !== "panel" && (
-                <h2 className="m-0 min-w-[min(8rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
-                  {data.deliverable.name}
-                </h2>
+      <header className={cn("flex-none border-b border-line bg-lit px-(--inbox-pad-read) narrow:px-(--inbox-sp-3)",
+        props.presentation === "panel" ? "py-(--inbox-sp-1)" : "py-2.5")}>
+        <div className="flex min-h-8 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-2)">
+          {props.presentation !== "panel" && (
+            <h2 className="m-0 min-w-[min(8rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
+              {data.deliverable.name}
+            </h2>
+          )}
+          <div className="flex shrink-0 flex-wrap items-center gap-(--inbox-sp-1)">
+            <DeliverableModeToggle
+              availableModes={availableModes}
+              mode={mode}
+              onSelect={setModeOverride}
+            />
+            {sourceToggle}
+            <HeadTakes takes={takes} words={!narrow} />
+            {historyButton}
+            {infoButton}
+          </div>
+        </div>
+
+        {/* Version & restart strip */}
+        {current && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs">
+            <span className="inline-flex items-baseline gap-1.5">
+              <strong className="text-sm font-semibold tabular-nums text-ink">
+                {t("deliverable.version", { n: current.number })}
+              </strong>
+              {hasMultipleVersions && data.latest !== null && (
+                <span className="tabular-nums text-muted">/ {data.latest}</span>
               )}
-              <div className="flex shrink-0 flex-wrap items-center gap-(--inbox-sp-1)">
-                <DeliverableModeToggle
-                  availableModes={availableModes}
-                  mode={mode}
-                  onSelect={setModeOverride}
-                />
-                {sourceToggle}
-                <HeadTakes takes={takes} words={!narrow} />
-                {historyButton}
-                {infoButton}
-              </div>
-            </div>
+              <time className="ml-1 tabular-nums text-muted" dateTime={current.created_at}>
+                {formatLogTime(current.created_at, i18n.language)}
+              </time>
+            </span>
 
-            {/* Version & restart strip */}
-            {current && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs">
-                <span className="inline-flex items-baseline gap-1.5">
-                  <strong className="text-sm font-semibold tabular-nums text-ink">
-                    {t("deliverable.version", { n: current.number })}
-                  </strong>
-                  {hasMultipleVersions && data.latest !== null && (
-                    <span className="tabular-nums text-muted">/ {data.latest}</span>
-                  )}
-                  <time className="ml-1 tabular-nums text-muted" dateTime={current.created_at}>
-                    {formatLogTime(current.created_at, i18n.language)}
-                  </time>
-                </span>
+            {latestButton}
 
-                {latestButton}
-
-                {restartAction && (
-                  <span className="ml-auto narrow:ml-0 narrow:w-full">
-                    {restartAction}
-                  </span>
-                )}
-              </div>
+            {restartAction && (
+              <span className="ml-auto narrow:ml-0 narrow:w-full">
+                {restartAction}
+              </span>
             )}
-          </>
+          </div>
         )}
       </header>
 

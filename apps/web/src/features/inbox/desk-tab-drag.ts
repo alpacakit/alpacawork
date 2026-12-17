@@ -1,6 +1,7 @@
 import { easing, reducedMotion } from "@/lib/motion";
-import { canSplit, columnOf, MIN_SLOT_HEIGHT, tabsAt, topOf, type DeskLayout, type MoveTarget, type TaskTabs } from "./desk-layout";
-import { moveDeskTab } from "./desk-tabs";
+import { columnOf, emptyTabs, MIN_SLOT_HEIGHT, planSplit, tabsAt, topOf, type MoveTarget } from "./desk-layout";
+import { deskLayout } from "./desk-preferences";
+import { moveDeskTab, useDeskTabs } from "./desk-tabs";
 import type { Column, Slot } from "./tab-kinds";
 
 type Caption = "dropHere" | "dropUp" | "dropDown" | "dropRight" | "dropCenter";
@@ -9,27 +10,32 @@ type Drop = { target: MoveTarget; caption: Caption } & (
   | { gap: Gap }
   | { box: DOMRect; edge?: number }
 );
-type Desk = { task: string; center: boolean; right: boolean; layout: DeskLayout; tabs: TaskTabs };
 const inset = (box: DOMRect) => new DOMRect(box.left + 6, box.top + 6, box.width - 12, box.height - 12);
 const place = (left: number, top: number) => `translate(${left}px, ${top}px)`;
 
 function edgeDrop(x: number, y: number, column: Column, main: HTMLElement): Drop | undefined {
   const bounds = main.getBoundingClientRect();
-  const list = main.querySelector("[data-inbox-left]")?.getBoundingClientRect();
-  const rtl = getComputedStyle(main).direction === "rtl";
+  const list = main.querySelector("[data-inbox-left]")?.getBoundingClientRect() ?? bounds;
+  const style = getComputedStyle(main);
+  const rtl = style.direction === "rtl";
   const fromLeft = column === "center" !== rtl;
-  const boundary = column === "center" && list ? (rtl ? list.left : list.right) : fromLeft ? bounds.left : bounds.right;
-  if (y < bounds.top || y >= bounds.bottom || Math.abs(x - boundary) > 160 || (fromLeft ? x < boundary : x > boundary)) return;
+  const gap = parseFloat(style.columnGap) || 0;
+  const padding = parseFloat(style.paddingInlineEnd) || 0;
+  const boundary = column === "center" ? (rtl ? list.left - gap : list.right + gap) : rtl ? bounds.left + padding : bounds.right - padding;
+  const hitEdge = column === "center" ? boundary : rtl ? bounds.left : bounds.right;
+  if (y < list.top || y >= list.bottom || Math.abs(x - hitEdge) > 160 || (fromLeft ? x < hitEdge : x > hitEdge)) return;
   const width = column === "right" ? Math.min(360, Math.max(280, innerWidth * 0.22)) : 360;
-  const box = new DOMRect(fromLeft ? boundary : boundary - width, bounds.top, width, bounds.height);
+  const box = new DOMRect(fromLeft ? boundary : boundary - width, list.top, width, list.height);
   return { target: { at: topOf(column) }, box: inset(box), edge: fromLeft ? -120 : 120, caption: column === "right" ? "dropRight" : "dropCenter" };
 }
 
-function hit(x: number, y: number, id: string, main: HTMLElement, desk: Desk): Drop | undefined {
-  const { center, right, layout, tabs } = desk;
+function hit(x: number, y: number, id: string, main: HTMLElement, task: string): Drop | undefined {
+  const layout = deskLayout.get();
+  const tabs = useDeskTabs.getState().tasks[task] ?? emptyTabs;
   const element = document.elementFromPoint(x, y);
   if (!element || !main.contains(element)) return;
-  const edge = (!right && edgeDrop(x, y, "right", main)) || (!center && edgeDrop(x, y, "center", main));
+  const edge = (!main.querySelector('[data-desk-column="right"], [data-inbox-right-strip]') && edgeDrop(x, y, "right", main))
+    || (!main.querySelector('[data-desk-column="center"]') && edgeDrop(x, y, "center", main));
   const bar = element.closest<HTMLElement>("[data-inbox-tabbar]");
   // A tab strip stays a precise insertion target even inside the edge's wider hit area.
   if (edge && !bar) return edge;
@@ -56,16 +62,27 @@ function hit(x: number, y: number, id: string, main: HTMLElement, desk: Desk): D
   }
   const box = slot.getBoundingClientRect();
   const body = slot.querySelector("[data-desk-body]")?.getBoundingClientRect();
-  if (body && box.height >= MIN_SLOT_HEIGHT * 2 && canSplit(layout, tabs, id, column)) {
+  const pane = slot.closest<HTMLElement>("[data-desk-column]");
+  const gap = pane ? parseFloat(getComputedStyle(pane).rowGap) || 0 : 0;
+  const space = box.height - gap;
+  if (body && space >= MIN_SLOT_HEIGHT * 2) {
     const ratio = (y - body.top) / body.height;
     const barBottom = slot.querySelector("[data-inbox-tabbar]")?.getBoundingClientRect().bottom ?? body.top;
     // Keep the middle of another pane available for joining it.
     const split = y >= barBottom + 24 && ratio >= 0 && ratio < 0.15 ? "top" : ratio > 0.5 ? "bottom" : null;
-    if (split) return {
-      target: { column, split },
-      box: inset(new DOMRect(box.left, box.top + (split === "bottom" ? box.height / 2 : 0), box.width, box.height / 2)),
-      caption: split === "top" ? "dropUp" : "dropDown",
-    };
+    if (split) {
+      const target = { column, split } as const;
+      const plan = planSplit(layout, tabs, id, target);
+      if (plan) {
+        const upper = Math.max(MIN_SLOT_HEIGHT, Math.min(space - MIN_SLOT_HEIGHT, space * plan.ratio));
+        const bottom = split === "bottom";
+        return {
+          target,
+          box: inset(new DOMRect(box.left, bottom ? box.top + upper + gap : box.top, box.width, bottom ? space - upper : upper)),
+          caption: bottom ? "dropDown" : "dropUp",
+        };
+      }
+    }
   }
   if (tabsAt(layout, tabs, at).some((tab) => tab.id === id)) return;
   return { target: { at }, box: inset(box), caption: column === "right" ? "dropRight" : "dropCenter" };
@@ -93,7 +110,7 @@ function drawGap(gap: Gap, node: HTMLElement, chip: DOMRect) {
 export function startDeskDrag(
   event: PointerEvent,
   source: HTMLElement,
-  desk: Desk,
+  task: string,
   translate: (caption: Caption) => string,
   onActive: (active: boolean) => void,
   suppressClick: () => void,
@@ -168,7 +185,7 @@ export function startDeskDrag(
     });
     if (!reducedMotion() && (old || edge)) {
       const start = old
-        ? `${place(old.left - box.left, old.top - box.top)} scale(${old.width / box.width}, ${old.height / box.height})`
+        ? place(old.left - box.left + (old.width - box.width) / 2, old.top - box.top + (old.height - box.height) / 2)
         : place(edge ?? 0, 0);
       previewMotion = preview.animate([{ transform: start }, { transform: "none" }], { duration: 180, easing: easing("out") });
     }
@@ -213,7 +230,7 @@ export function startDeskDrag(
     caption(undefined);
     if (target) {
       source.removeAttribute("data-desk-dragging");
-      moveDeskTab(desk.task, id!, target);
+      moveDeskTab(task, id!, target);
     }
     requestAnimationFrame(() => {
       if (!layer.isConnected) return;
@@ -268,7 +285,7 @@ export function startDeskDrag(
     left = move.clientX - anchorX;
     top = move.clientY - grabY;
     ghost.style.transform = place(left, top);
-    const next = hit(move.clientX, move.clientY, id, main, desk);
+    const next = hit(move.clientX, move.clientY, id, main, task);
     const prevGap = drop && "gap" in drop ? drop.gap : undefined;
     const nextGap = next && "gap" in next ? next.gap : undefined;
     if (prevGap?.bar !== nextGap?.bar || prevGap?.before !== nextGap?.before || prevGap?.tabs.length !== nextGap?.tabs.length) {
@@ -280,7 +297,7 @@ export function startDeskDrag(
     drop = next;
   }, { signal });
   document.addEventListener("pointerup", (up) => {
-    if (event.pointerId === up.pointerId) finish(active ? hit(up.clientX, up.clientY, id, main, desk)?.target : undefined);
+    if (event.pointerId === up.pointerId) finish(active ? hit(up.clientX, up.clientY, id, main, task)?.target : undefined);
   }, { signal });
   document.addEventListener("pointercancel", (cancelled) => {
     if (event.pointerId === cancelled.pointerId) finish();

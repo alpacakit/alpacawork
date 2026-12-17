@@ -171,7 +171,7 @@ export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabP
   return automation ? { ...presentation, name: automation.name, tip: automation.name } : presentation;
 }
 
-function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Parameters<typeof ItemTab>[0], "kind" | "icon" | "name"> & {
+export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Parameters<typeof ItemTab>[0], "kind" | "icon" | "name"> & {
   refOfTab: TabRef; describe: ReturnType<typeof useTabPresentation>;
 }) {
   const presentation = usePresentedTab(refOfTab, describe);
@@ -179,7 +179,7 @@ function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Parameters<type
 }
 
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose, desktopId, fresh }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose, desktopId, fresh, tabProps }: {
   kind: string;
   icon: IconName;
   tone?: string;
@@ -191,6 +191,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   onClose?: () => void;
   desktopId?: string;
   fresh?: boolean;
+  tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
   const { t } = useTranslation("ui");
   const closeLabel = t("inbox.tabs.close", { name });
@@ -203,6 +204,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
         onClick={onPick}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
         {...inboxTip(tip)}
+        {...tabProps}
       >
         {mark ?? <Icon name={icon} data-inbox-tab-icon className={cn("size-(--inbox-list-icon)", tone)} />}
         <span data-inbox-tab-name className="min-w-0 truncate">{name}</span>
@@ -229,16 +231,15 @@ export function OpenTaskTabBody({
   activeTab,
   sourceByPath,
   onShowSource,
-  panelViewer,
+  inPanel = false,
 }: Pick<OpenTaskData, "detail" | "deliverables"> & {
   task: OpenTask;
   activeTab: InboxTab;
   sourceByPath: Record<string, boolean>;
   onShowSource: (path: string, next: boolean) => void;
-  panelViewer?: string | null;
+  inPanel?: boolean;
 }) {
-  const addressed = useViewerEntry();
-  const fileEntry = panelViewer === undefined ? addressed : panelViewer;
+  const fileEntry = useViewerEntry();
   if (activeTab.kind === "file") {
     return (
       <ViewerEntryId key={`${fileEntry ?? ""}:${task.id}:${activeTab.path}`} value={fileEntry}>
@@ -259,7 +260,7 @@ export function OpenTaskTabBody({
         key={activeTab.deliverableId}
         target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
-        presentation={panelViewer === undefined ? "pane" : "panel"}
+        presentation={inPanel ? "panel" : "pane"}
       />
     );
   }
@@ -276,7 +277,7 @@ export function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "files") {
-    return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} inPanel={panelViewer !== undefined} /> : <RegionSkeleton shape="reports" />;
+    return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} inPanel={inPanel} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "context") {

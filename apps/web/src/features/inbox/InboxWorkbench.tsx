@@ -66,6 +66,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       <main
         ref={mainRef}
         id="main"
+        data-inbox-desk={regionReady && face === "use" || undefined}
         data-inbox-side-mode={sideMode}
         data-desk-right-only={regionReady && showSide && !desk.center && placement === "pinned" || undefined}
         style={columnWidths}

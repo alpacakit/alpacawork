@@ -27,7 +27,7 @@ function SplitEdge({ column }: { column: Column }) {
     const pane = edge.closest<HTMLElement>("[data-desk-column]");
     const upper = pane?.firstElementChild;
     if (!pane || !upper) return null;
-    const height = pane.clientHeight;
+    const height = pane.clientHeight - (parseFloat(getComputedStyle(pane).rowGap) || 0);
     const start = upper.getBoundingClientRect().height;
     return { column: pane, height, start, current: start };
   };
@@ -41,7 +41,6 @@ function SplitEdge({ column }: { column: Column }) {
   };
 
   return <ResizeEdge data-desk-split-edge={column} orientation="horizontal" label={t("inbox.tabs.resizeSplit")}
-    className="-translate-y-1/2"
     onHold={(held, edge) => {
       if (held && edge) {
         hold.current = measure(edge);

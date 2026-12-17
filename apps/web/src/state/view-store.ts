@@ -392,13 +392,15 @@ export const useViewStore = create<ViewState>((set, get) => ({
     const shown = readerOn(navigation);
     const returnFocus = !shown && get().reader.open ? readerFocusReturn() : null;
     set((state) => {
+      // Following a document can keep the same History row beneath Overview.
+      const row = shown === state.selected && state.event === event && (state.view || view) ? null : event;
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
         project, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
-          summary: !!shown && keptSummary(state.reader, { event }), entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
+          summary: !!shown && keptSummary(state.reader, { event: row }), entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };

@@ -1,4 +1,4 @@
-/** A document followed from another, in the viewer, is a step Back returns from. */
+/** Desktop follows documents in history. On a phone, one history entry holds the resource tabs. */
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
@@ -18,7 +18,7 @@ const nav=()=>({url:location.search, selected:useViewStore.getState().selected, 
 beforeAll(()=>startI18n());
 beforeEach(()=>{queryClient.clear();history.replaceState(null,'','/');const s=(window as any)._sessionHistory;s._entries=[s.currentEntry];s._currentIndex=0;useViewStore.setState(useViewStore.getInitialState());Element.prototype.getAnimations=()=>[];});
 afterEach(()=>{cleanup();queryClient.clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
-for(const phone of [false,true])test(`a document link A -> B in the viewer: Back returns to A, Forward to B; phone=${phone}`,async()=>{
+for(const phone of [false,true])test(`a document link A -> B follows the ${phone ? 'phone panel' : 'desktop viewer'} history`,async()=>{
  const mobile=narrowScreen(phone);
  try{
  const f=(name:string)=>({name,size:10,revision:'r1',at});const data=screenData(tree({tasks:[dto({id:'T1',files:[f('a.md'),f('work/b.md')]})]}));
@@ -28,9 +28,14 @@ for(const phone of [false,true])test(`a document link A -> B in the viewer: Back
  fireEvent.click(await documentLink('work/b.md'));await flush();
  expect(viewed()).toBe('T1/work/b.md');
  await go(-1);await flush();
- expect(viewed()).toBe('T1/a.md');
+ expect(viewed()).toBe(phone ? null : 'T1/a.md');
  await go(1);await flush();
  expect(viewed()).toBe('T1/work/b.md');
+ if (phone) {
+  const tabs = document.querySelectorAll('[data-phone-panel-tabs] [role="tab"]');
+  expect(Array.from(tabs, tab => [tab.textContent, tab.getAttribute('aria-selected')]))
+   .toEqual([['a.md', 'false'], ['b.md', 'true']]);
+ }
  }finally{mobile.restore();}
 });
 

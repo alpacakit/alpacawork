@@ -354,7 +354,7 @@ export function useUrlBootstrap() {
       resume?.cancel();
       // This intent commits an ordinary move; startup must not synthesize its history again.
       landing = false;
-      const push = write ? write === "step" : isStep(was, after, beforeUrl, nextUrl);
+      const push = isStep(was, after, beforeUrl, nextUrl, write);
       const prior = currentEntry();
       const behind = leavePlace(prior, readerPlace(was), readerPlace(after), push, followed, beforeUrl);
       const readerPosition = carryReaderPosition(prior, was, after, push, beforeUrl);

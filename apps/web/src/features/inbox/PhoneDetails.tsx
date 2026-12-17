@@ -146,7 +146,7 @@ export function PhoneDetails({ task, pane, open, panel, onChange, foldFlow }: {
         ) : null}
       </div>
     </div>
-    <PhoneItemPanels data={data} tab={panel} checklist={checklist} overview={open} />
+    <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} overview={open} />
     {visited && <TurnWordsScope>
       <div data-phone-fold-view hidden={!open}>
         <div ref={foldFlow} data-widget-right aria-busy={loading}>

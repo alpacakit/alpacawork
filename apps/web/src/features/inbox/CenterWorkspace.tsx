@@ -91,7 +91,7 @@ export const InboxDesk = memo(function InboxDesk({
   const mainSlots = rightInMain ? rightSlots : centerSlots;
   const mainColumn = rightInMain ? "right" : "center";
   const rightTabs = visible.filter((at) => columnOf(at) === "right").flatMap((at) => entries[at]);
-  const controls = useDeskTabControls(taskId, visible.flatMap((at) => entries[at]), center, right, layout, tabs);
+  const controls = useDeskTabControls(taskId, visible.flatMap((at) => entries[at]), layout, tabs);
   const urlTab = tabFromView(taskId ?? undefined, pane, view, path);
   const urlEntry = tabs.open.find((entry) => entry.id === urlTab?.id);
   const urlSlot = urlEntry?.at;

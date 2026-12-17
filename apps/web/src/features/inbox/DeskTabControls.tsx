@@ -2,7 +2,7 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEve
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { canSplit, columnOf, opposite, topOf, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
+import { columnOf, opposite, planSplit, topOf, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
 import { closeDeskTab, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds } from "./tab-kinds";
 import { startDeskDrag } from "./desk-tab-drag";
@@ -11,7 +11,7 @@ type Menu = { entry: Entry; x: number; y: number };
 type MenuAction = { label: string; run: () => void; disabled?: boolean };
 const tabButton = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLButtonElement>('[data-desk-tab] [role="tab"]') : null;
 
-export function useDeskTabControls(task: string | null, entries: Entry[], center: boolean, right: boolean, layout: DeskLayout, tabs: TaskTabs) {
+export function useDeskTabControls(task: string | null, entries: Entry[], layout: DeskLayout, tabs: TaskTabs) {
   const { t } = useTranslation("ui");
   const [menu, setMenu] = useState<Menu | null>(null);
   const [active, setActive] = useState(false);
@@ -26,7 +26,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
   function start(event: PointerEvent) {
     const source = tabButton(event.target)?.closest<HTMLElement>("[data-desk-tab]");
     if (!task || !source || event.button !== 0 || !event.isPrimary || drag.current) return;
-    drag.current = startDeskDrag(event.nativeEvent, source, { task, center, right, layout, tabs },
+    drag.current = startDeskDrag(event.nativeEvent, source, task,
       (caption) => t(`inbox.tabs.${caption}`),
       (moving) => { setActive(moving); if (!moving) drag.current = undefined; },
       () => { suppressClick.current = true; });
@@ -95,7 +95,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
     const target = entries.find((tab) => columnOf(tab.at) === other)?.at ?? topOf(other);
     menuItems.push(
       { label: t(other === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), run: () => moveDeskTab(task, entry.id, { at: target }) },
-      { label: t("inbox.tabs.splitDown"), disabled: !canSplit(layout, tabs, entry.id, column),
+      { label: t("inbox.tabs.splitDown"), disabled: !planSplit(layout, tabs, entry.id, { column, split: "bottom" }),
         run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) },
     );
     if (layout.split[column] !== null) menuItems.push({

@@ -164,7 +164,7 @@ export function replaceStep(state: unknown, url: string | URL) {
   showLocalStep();
 }
 /** The browser's own Back, asked for by the page (the reader's Back to the place it left). */
-export function goBack(steps = 1) { history.go(-steps); }
+export function goBack() { history.back(); }
 
 /**
  * Goes to the step `key` as the page's own move (a surface closing), then `landed` applies there: what is open for a

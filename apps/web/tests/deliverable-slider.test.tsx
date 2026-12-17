@@ -8,7 +8,6 @@ import { viewerTarget } from "@/domain/viewer-target";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { ReportFeed } from "@/features/reader/ReportFeed";
-import { PhoneViewerSheet } from "@/features/reader/viewer/Viewer";
 import { useViewStore } from "@/state/view-store";
 import { TestWorkspace, dto, historyFixture, screenData, tree } from "./fixtures";
 
@@ -260,7 +259,7 @@ describe("deliverable media slider", () => {
     await screen.findByText("1 of 2");
   });
 
-  test("text deliverables open the document stage instead of the image slider, offer file-viewer controls, and close cleanly from the phone sheet", async () => {
+  test("text deliverables open the document stage instead of the image slider, and offer file-viewer controls inside the resource panel", async () => {
     const calls = mockDeliverableTransport();
     const data = screenData(tree({
       tasks: [dto()],
@@ -286,13 +285,9 @@ describe("deliverable media slider", () => {
     expect(viewerTarget(useViewStore.getState().view!)).toMatchObject({ kind: "deliverable", id: "D2", version: 1 });
     reportView.unmount();
 
-    // DeliverableStage inside PhoneViewerSheet renders file-viewer controls (Rendered/Source, Copy, Download) and Back/Close return actions.
-    const onClose = vi.fn();
     render(
       <TestWorkspace data={data}>
-        <PhoneViewerSheet>
-          <DeliverableStage target={{ kind: "deliverable", id: "D2", version: 1 }} presentation="sheet" onClose={onClose} />
-        </PhoneViewerSheet>
+        <DeliverableStage target={{ kind: "deliverable", id: "D2", version: 1 }} presentation="panel" />
       </TestWorkspace>,
     );
 
@@ -305,7 +300,5 @@ describe("deliverable media slider", () => {
     fireEvent.click(sourceButtons[1]!);
     await waitFor(() => expect(document.querySelector('[data-deliverable-stage] [data-line-rows]')).not.toBeNull());
 
-    fireEvent.click(document.querySelector('[data-deliverable-back]')!);
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

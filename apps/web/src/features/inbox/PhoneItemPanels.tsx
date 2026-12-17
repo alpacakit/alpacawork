@@ -1,90 +1,85 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { BackButton } from "@/components/ui/back-button";
-import { Button } from "@/components/ui/button";
-import { DialogTitle } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icon";
-import { PhoneViewerSheet } from "@/features/reader/viewer/Viewer";
-import { backPhonePanel, closePhonePanels, phonePanelStack, subscribeStep, viewerEntryId, type PhonePanel } from "@/state/history-step";
-import { OpenTaskTabBody, usePresentedTab, useTabPresentation } from "./TaskTabs";
+import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
+import { activatePhoneTab, closePhonePanel, closePhoneTab, currentPhonePanel, subscribeStep } from "@/state/history-step";
+import { OpenTaskTabBody, PresentedItemTab, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import type { useSideTaskData } from "./side-shared";
 import type { InboxTab } from "./tab-kinds";
 
 type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverables" | "deliverableEntities"> & { task: Task };
-const noStack = () => undefined;
-const empty: PhonePanel[] = [];
+const noPanel = () => undefined;
 
 export function PhoneItemPanels({ data, tab, checklist, overview }: {
   data: PanelData; tab: InboxTab | null; checklist: TaskChecklistView | undefined; overview: boolean;
 }) {
-  const { t } = useTranslation("ui");
-  const stack = useSyncExternalStore(subscribeStep, phonePanelStack, noStack);
-  const frames = !tab ? empty : stack?.task === data.task.id
-    ? stack.frames : [{ key: tab.id, tab, viewer: viewerEntryId() }];
-  const front = frames.at(-1);
-  const [drawn, setDrawn] = useState<{ frames: PhonePanel[]; outgoing?: PhonePanel }>({ frames });
-  const swipe = useRef(false);
-  if (drawn.frames.at(-1)?.key !== front?.key) {
-    const prior = drawn.frames.at(-1);
-    const goingBack = drawn.frames.length > frames.length;
-    setDrawn({ frames, outgoing: goingBack && !swipe.current ? prior : undefined });
-  }
-  useLayoutEffect(() => {
-    if (front) swipe.current = false;
-    if (!drawn.outgoing) return;
-    const timer = setTimeout(() => setDrawn({ frames }), 260);
-    return () => clearTimeout(timer);
-  }, [front?.key, drawn.outgoing]);
-  const rootTitle = t(overview ? "inbox.side" : "inbox.history");
+  const { t } = useTranslation(["ui", "reader"]);
+  const panel = useSyncExternalStore(subscribeStep, currentPhonePanel, noPanel);
+  const task = data.task.id;
+  const tabs = tab ? panel?.task === task ? panel.tabs.map((item) => item.tab) : [tab] : [];
+  const selected = tabs.findIndex((item) => item.id === tab?.id);
+  const bar = useRef<HTMLDivElement>(null);
+  const id = useId();
   const describe = useTabPresentation(checklist, data.deliverables, data.deliverableEntities);
-  const visible = drawn.outgoing && drawn.outgoing.key !== front?.key ? [...frames, drawn.outgoing] : frames;
-  if (visible.length === 0) return null;
+  const [sources, setSources] = useState<Record<string, boolean>>({});
+  const tabDomId = (index: number) => `${id}-tab-${index}`;
 
-  return (
-    <PhoneViewerSheet data-inbox="sheet" data-phone-panel-stack="" active={!!front}
-      className="isolate bg-transparent" onDismiss={closePhonePanels} onBack={backPhonePanel}
-      onSwipe={() => { swipe.current = true; closePhonePanels(); }}>
-      <div data-phone-panel-viewport>
-        {visible.map((frame, index) => (
-          <ItemPanel key={frame.key} data={data} frame={frame} describe={describe}
-            state={frame.key === drawn.outgoing?.key ? "leaving" : frame.key === front?.key ? "front" : "behind"}
-            below={frames[index - 1]?.tab} rootTitle={rootTitle} />
-        ))}
+  useInboxTabEscape(!!tab, closePhonePanel);
+  useLayoutEffect(() => {
+    bar.current?.querySelector("[data-inbox-tab][data-active]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [tab?.id, selected, tabs.length]);
+
+  function onKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "tab") return;
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+    const step = event.key === "ArrowRight" ? (rtl ? -1 : 1) : event.key === "ArrowLeft" ? (rtl ? 1 : -1) : 0;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+      : step ? (selected + step + tabs.length) % tabs.length : -1;
+    const item = tabs[next];
+    if (!item) return;
+    event.preventDefault();
+    activatePhoneTab(task, item.id);
+    document.getElementById(tabDomId(next))?.focus({ preventScroll: true });
+  }
+
+  function dismiss(id: string) {
+    closePhoneTab(task, id);
+    if (tabs.length > 1 && document.documentElement.dataset.input === "keyboard") requestAnimationFrame(() => {
+      if (document.activeElement === document.body) bar.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+    });
+  }
+
+  const rootTitle = t(overview ? "inbox.side" : "inbox.history");
+  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}>
+    {tab ? <>
+      <header data-viewer-dock-grip>
+        <span aria-hidden="true" />
+        <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
+      </header>
+      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
+        <OpenTaskTabBody key={tab.id} {...data} activeTab={tab} inPanel sourceByPath={sources}
+          onShowSource={(path, next) => setSources((current) => ({ ...current, [path]: next }))} />
       </div>
-    </PhoneViewerSheet>
-  );
+      <div data-phone-panel-footer>
+        <BackButton data-phone-panel-back label={rootTitle} labelClassName="truncate"
+          aria-label={`${t("reader:readerHeader.back")} · ${rootTitle}`} onClick={closePhonePanel} />
+        <div ref={bar} data-phone-panel-tabs role="tablist" aria-label={t("inbox.tabs.label")} onKeyDown={onKeys}>
+          {tabs.map((item, index) => (
+            <PresentedItemTab key={item.id} refOfTab={item} describe={describe} active={index === selected}
+              tabProps={{ id: tabDomId(index), tabIndex: index === selected ? 0 : -1, "aria-controls": index === selected ? `${id}-content` : undefined }}
+              onPick={() => activatePhoneTab(task, item.id)} onClose={() => dismiss(item.id)} />
+          ))}
+        </div>
+      </div>
+    </> : null}
+  </DockedViewerSheet>;
 }
 
-function ItemPanel({ data, frame, state, below, rootTitle, describe }: {
-  data: PanelData; frame: PhonePanel; state: "front" | "behind" | "leaving"; below?: InboxTab; rootTitle: string;
-  describe: ReturnType<typeof useTabPresentation>;
+function PanelTitle({ id, tab, describe }: {
+  id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>;
 }) {
-  const { t } = useTranslation(["translation", "reader"]);
-  const { name } = usePresentedTab(frame.tab, describe);
-  const previous = usePresentedTab(below ?? { kind: "history" }, describe);
-  const behind = below ? previous.name : rootTitle;
-  const title = useRef<HTMLHeadingElement>(null);
-  const [sources, setSources] = useState<Record<string, boolean>>({});
-  const active = state === "front";
-  useLayoutEffect(() => {
-    if (active) title.current?.focus({ preventScroll: true });
-  }, [active]);
-
-  return <section data-phone-panel={frame.tab.kind} data-phone-panel-state={state} inert={!active}
-    aria-hidden={!active || undefined}>
-    <header data-phone-panel-header>
-      <BackButton data-phone-panel-back="" label={behind} labelClassName="truncate"
-        aria-label={`${t("reader:readerHeader.back")} · ${behind}`} className="min-w-0 max-w-full justify-start text-xs text-muted"
-        onClick={backPhonePanel} />
-      {active ? (
-        <DialogTitle ref={title} className="m-0 truncate text-center text-sm font-semibold text-ink">{name}</DialogTitle>
-      ) : <h2 className="m-0 min-w-0 truncate text-center text-sm font-semibold">{name}</h2>}
-      <Button variant="ghost" size="bar" data-phone-panel-close="" aria-label={t("dialog.close")}
-        className="min-h-11 w-11" onClick={closePhonePanels}><Icon name="close" /></Button>
-    </header>
-    <OpenTaskTabBody {...data} activeTab={frame.tab} panelViewer={frame.viewer} sourceByPath={sources}
-      onShowSource={(path, next) => setSources((current) => ({ ...current, [path]: next }))} />
-  </section>;
+  const { name } = usePresentedTab(tab, describe);
+  return <h2 id={id} title={name}>{name}</h2>;
 }
