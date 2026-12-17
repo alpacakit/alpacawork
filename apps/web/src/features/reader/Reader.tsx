@@ -320,10 +320,8 @@ function ReaderSurface({
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
-  // The line shows a refresh of readable content (TaskReadingLine). Before content arrives, the placeholder or retry
-  // button shows the wait. An inline view puts it under its tab row, which ends the head while that view is shown.
-  const shownRead = !(presentation.kind === "written" && !detail) && (pane === "task" ? !!reports && history.display : !!detail);
-  const reading = shownRead && <TaskReadingLine key={task.id} taskId={task.id} reports={pane === "task"} />;
+  // An inline view puts the task's reading line under its tab row, which ends the head while that view is shown.
+  const reading = <TaskReadingLine key={task.id} taskId={task.id} pane={pane} />;
 
   return <div ref={readArea} data-reading-header="shown" className="reader-reading relative flex min-h-0 flex-1 flex-col">
     <div ref={headerLayer} data-reader-header="shown" data-input-view={task.id} className="reader-heading relative flex-none bg-lit">
@@ -492,14 +490,14 @@ function ReaderBody({ stageBody, measuredTask, children }: { stageBody: boolean;
 }
 
 /**
- * An open task's reads (`reports`: History's too) being read again, on the line along the bottom edge of the task's head:
- * the rule between what names the task and the tab it shows and that tab's content, on every tab and every layout, as
- * History's head has it. Place it last in that head, a positioned box. Its own component so background fetch flips
- * never redraw the surface around it.
+ * What an open task shows being read again (useTaskRefreshing: History's reads too on its pane), on the line along the
+ * bottom edge of the task's head: the rule between what names the task and the tab it shows and that tab's content, on
+ * every tab and every layout, as History's head has it. Place it last in that head, a positioned box. Its own component
+ * so background fetch flips never redraw the surface around it.
  */
-export const TaskReadingLine = memo(function TaskReadingLine({ taskId, reports }: { taskId: string; reports: boolean }) {
+export const TaskReadingLine = memo(function TaskReadingLine({ taskId, pane }: { taskId: string; pane: ReaderPane }) {
   const root = useWorkspaceInfo((info) => info.root);
-  const refreshing = useTaskRefreshing(root, taskId, reports);
+  const refreshing = useTaskRefreshing(root, taskId, pane === "task");
   return <ReadingLine reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
 });
 

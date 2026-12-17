@@ -219,7 +219,7 @@ function OpenTaskChrome({
             </button>
           )}
           {/* The strip ends the task's head over every tab but History, whose own head draws the line. */}
-          {detail && <TaskReadingLine key={task.id} taskId={task.id} reports={pane === "task"} />}
+          <TaskReadingLine key={task.id} taskId={task.id} pane={pane} />
         </div>
       )}
     </>
