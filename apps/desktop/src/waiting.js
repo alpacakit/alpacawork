@@ -1,7 +1,14 @@
-import { pageSettings } from './messages.js';
+import { pageSettings, waitingScreenText } from './messages.js';
 const shell = window.alpacaworkOnboarding;
 
-const { text } = pageSettings(new URLSearchParams(location.search));
+const params = new URLSearchParams(location.search);
+const { text } = pageSettings(params);
+const copy = waitingScreenText(text, params.get('server') ?? '');
+document.getElementById('waiting-title').textContent = copy.title;
+document.getElementById('waiting-hint').textContent = copy.hint;
+const waitingAddress = document.getElementById('waiting-address');
+waitingAddress.textContent = copy.address;
+waitingAddress.hidden = !copy.address;
 const message = document.getElementById('message');
 let noInstallation = false;
 let wake = new AbortController();

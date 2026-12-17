@@ -10,8 +10,9 @@
   <body>
     <main class="screen">
       <img class="mark" src="icon.png" width="40" height="40" alt="" />
-      <h1 id="starting-title" class="spin-row"><span class="spin" aria-hidden="true"></span><span data-text="starting"></span></h1>
-      <p class="sub" data-text="startingHint"></p>
+      <h1 class="spin-row"><span class="spin" aria-hidden="true"></span><span id="waiting-title"></span></h1>
+      <p id="waiting-hint" class="sub"></p>
+      <p id="waiting-address" class="sub server" hidden></p>
       <p id="message" class="msg" role="alert"></p>
       <div class="actions">
         <button id="settings" class="quiet left" type="button" data-text="changeAddress"></button>

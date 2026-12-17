@@ -162,7 +162,8 @@ function present(loaded, server) {
 
 async function showWaiting(signal = windows.signalFor(current?.window)) {
   if (signal.aborted) return false;
-  return present(await loadWindow(onboardingWindow(), pageUrl(waitingPage), signal), null);
+  const options = preference ? { server: preference.host } : {};
+  return present(await loadWindow(onboardingWindow(), pageUrl(waitingPage, options), signal), null);
 }
 
 function openExternal(address) {
@@ -393,9 +394,7 @@ async function installLocal(window, language, signal) {
     }
     if (!await leaveWorkspace(current?.window, 'switch', () => rememberConnection(null), signal)) return 'cancelled';
     if (signal.aborted) return 'cancelled';
-    if (current?.server) return await showWaiting(signal) ? 'done' : 'cancelled';
-    current.window.webContents.send(onboardingChannels.checkRequested);
-    return 'done';
+    return await showWaiting(signal) ? 'done' : 'cancelled';
   } catch (error) {
     if (signal.aborted) return 'cancelled';
     fault(error);

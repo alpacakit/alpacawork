@@ -92,6 +92,11 @@ h1:focus { outline: none; }
   margin: 0;
 }
 
+.server {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 .choices {
   display: grid;
   gap: 10px;
