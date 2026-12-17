@@ -3,7 +3,7 @@ import {
 } from './errors.ts';
 import {
   PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, automationHookStatus,
-  automationRoutes, automationSignalDepth, initialRestoreId, recoveryProtocol, restoreHeader,
+  automationRoutes, initialRestoreId, recoveryProtocol, restoreHeader,
   type AutomationSignalResult, type Json, type ProblemCode, type Retry,
 } from './contract.generated.ts';
 import type { SendHookResult } from './hook.ts';
@@ -171,70 +171,102 @@ function validateAbortSignal(value: unknown, operation: string): AbortSignal | u
 
 const OP_ID_PATTERN = /^[!-~]+$/;
 
-function jsonText(value: unknown, operation: string, what: string, stack: Set<object>, depth: number): string | undefined {
-  if (value === null) return 'null';
-  switch (typeof value) {
-    case 'string':
-    case 'boolean':
-      return JSON.stringify(value);
-    case 'number':
-      if (!Number.isFinite(value)) {
-        throw new AlpacaworkError('invalid', operation, `${what} must not contain a non-finite number.`);
-      }
-      return JSON.stringify(value);
-    case 'undefined':
-      return undefined;
-    case 'bigint':
-      throw new AlpacaworkError('invalid', operation, `${what} must not contain a BigInt.`);
-    case 'function':
-    case 'symbol':
-      throw new AlpacaworkError('invalid', operation, `${what} must not contain a ${typeof value}.`);
-    case 'object':
-      break;
-  }
-  const object = value as Record<string, unknown>;
-  if (stack.has(object)) {
-    throw new AlpacaworkError('invalid', operation, `${what} must not contain circular references.`);
-  }
-  if (depth > automationSignalDepth) {
-    throw new AlpacaworkError('invalid', operation, `${what} must not be nested deeper than ${automationSignalDepth} levels.`);
-  }
-  stack.add(object);
-  try {
-    if (Array.isArray(object)) {
-      const parts: string[] = [];
-      for (const item of object) {
-        const text = jsonText(item, operation, what, stack, depth + 1);
-        if (text === undefined) {
+type JsonTask =
+  | { kind: 'value'; value: unknown; depth: number; inArray: boolean }
+  | { kind: 'raw'; text: string }
+  | { kind: 'exit'; object: object };
+
+function jsonText(value: unknown, operation: string, what: string, maxDepth?: number): string | undefined {
+  const output: string[] = [];
+  const stack: JsonTask[] = [{ kind: 'value', value, depth: 1, inArray: false }];
+  const ancestors = new Set<object>();
+  while (stack.length) {
+    const task = stack.pop()!;
+    if (task.kind === 'raw') { output.push(task.text); continue; }
+    if (task.kind === 'exit') { ancestors.delete(task.object); continue; }
+    const current = task.value;
+    if (current === null) { output.push('null'); continue; }
+    switch (typeof current) {
+      case 'string':
+      case 'boolean':
+        output.push(JSON.stringify(current));
+        continue;
+      case 'number':
+        if (!Number.isFinite(current)) {
+          throw new AlpacaworkError('invalid', operation, `${what} must not contain a non-finite number.`);
+        }
+        output.push(JSON.stringify(current));
+        continue;
+      case 'undefined':
+        if (task.inArray) {
           throw new AlpacaworkError('invalid', operation, `${what} must not contain undefined values in arrays.`);
         }
-        parts.push(text);
+        return undefined;
+      case 'bigint':
+        throw new AlpacaworkError('invalid', operation, `${what} must not contain a BigInt.`);
+      case 'function':
+      case 'symbol':
+        throw new AlpacaworkError('invalid', operation, `${what} must not contain a ${typeof current}.`);
+      case 'object':
+        break;
+    }
+    const object = current as object;
+    if (ancestors.has(object)) {
+      throw new AlpacaworkError('invalid', operation, `${what} must not contain circular references.`);
+    }
+    if (maxDepth !== undefined && task.depth > maxDepth) {
+      throw new AlpacaworkError('invalid', operation, `${what} must not be nested deeper than ${maxDepth} levels.`);
+    }
+    ancestors.add(object);
+    stack.push({ kind: 'exit', object });
+    if (Array.isArray(object)) {
+      stack.push({ kind: 'raw', text: ']' });
+      for (let index = object.length - 1; index >= 0; index--) {
+        stack.push({ kind: 'value', value: object[index], depth: task.depth + 1, inArray: true });
+        if (index > 0) stack.push({ kind: 'raw', text: ',' });
       }
-      return '[' + parts.join(',') + ']';
+      stack.push({ kind: 'raw', text: '[' });
+      continue;
     }
     const prototype = Object.getPrototypeOf(object) as object | null;
     if (prototype !== Object.prototype && prototype !== null) {
       throw new AlpacaworkError('invalid', operation, `${what} must contain only plain objects and JSON values.`);
     }
-    const parts: string[] = [];
-    for (const [key, entry] of Object.entries(object)) {
-      const text = jsonText(entry, operation, what, stack, depth + 1);
-      if (text === undefined) continue;
-      parts.push(JSON.stringify(key) + ':' + text);
+    const entries = Object.entries(object).filter(([, entry]) => entry !== undefined);
+    stack.push({ kind: 'raw', text: '}' });
+    for (let index = entries.length - 1; index >= 0; index--) {
+      const [key, entry] = entries[index]!;
+      stack.push({ kind: 'value', value: entry, depth: task.depth + 1, inArray: false });
+      stack.push({ kind: 'raw', text: JSON.stringify(key) + ':' });
+      if (index > 0) stack.push({ kind: 'raw', text: ',' });
     }
-    return '{' + parts.join(',') + '}';
-  } finally {
-    stack.delete(object);
+    stack.push({ kind: 'raw', text: '{' });
   }
+  return output.join('');
 }
 
-/** Validates that a value is representable as JSON and serializes it without silently changing values. */
-export function toJsonText(value: unknown, operation: string, what = 'input', rootDepth = 1): string {
-  const text = jsonText(value, operation, what, new Set(), rootDepth);
+/**
+ * Validates that a value is representable as JSON and serializes it without silently changing values.
+ * When `maxDepth` is given, containers deeper than that contract limit are rejected.
+ */
+export function toJsonText(value: unknown, operation: string, what = 'input', maxDepth?: number): string {
+  const text = jsonText(value, operation, what, maxDepth);
   if (text === undefined) {
     throw new AlpacaworkError('invalid', operation, `${what} must be a JSON value.`);
   }
   return text;
+}
+
+/** Serializes a command input record, applying each field's contract depth limit when it has one. */
+export function toJsonRecordText(input: Record<string, unknown>, operation: string, what = 'input',
+  fieldMaxDepth: Readonly<Record<string, number | undefined>> = {}): string {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(input)) {
+    const text = jsonText(value, operation, `${what}.${key}`, fieldMaxDepth[key]);
+    if (text === undefined) continue;
+    parts.push(JSON.stringify(key) + ':' + text);
+  }
+  return '{' + parts.join(',') + '}';
 }
 
 export function resolveOpId(options: WriteCallOptions | undefined, operation: string): string {
@@ -746,8 +778,9 @@ export async function writeCommand<T>(
   shapeName: string,
   operation: string,
   auth: CallerAuth,
+  fieldMaxDepth: Readonly<Record<string, number | undefined>> = {},
 ): Promise<T> {
-  const body = toJsonText(input, operation, 'input', 0);
+  const body = toJsonRecordText(input, operation, 'input', fieldMaxDepth);
   const restoreId = await resolveRestoreId(base, call, operation, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
@@ -777,7 +810,7 @@ export async function operateProgram<T>(
   options: { readonly write: boolean; readonly opId?: string; readonly timeoutMs?: number; readonly capAttempt?: boolean },
 ): Promise<T> {
   const wireOpId = options.write ? (options.opId ?? globalThis.crypto.randomUUID()) : globalThis.crypto.randomUUID();
-  const inputText = toJsonText(input, operation, 'input', 0);
+  const inputText = toJsonRecordText(input, operation, 'input');
   const parts = [`"operation":${JSON.stringify(operation)}`, `"input":${inputText}`];
   if (options.timeoutMs !== undefined) parts.push(`"timeoutMs":${toJsonText(options.timeoutMs, operation, 'timeoutMs')}`);
   const body = `{${parts.join(',')}}`;

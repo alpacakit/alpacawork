@@ -1,5 +1,5 @@
 import type { AutomationSignalResult, Json } from './contract.generated.ts';
-import { automationHookKeyMax, automationResponseShapes } from './contract.generated.ts';
+import { automationHookKeyMax, automationResponseShapes, automationSignalDepth } from './contract.generated.ts';
 import { AlpacaworkError } from './errors.ts';
 import { budgetForOperation, toJsonText, validateHookUrl, writeHook, type TransportOptions } from './transport.ts';
 import type { RequestOptions } from './client.ts';
@@ -15,7 +15,7 @@ export interface SendHookInput {
    * (`conflict`). After a restore or after the record expires, read the run history before sending again.
    */
   key: string;
-  /** JSON data for the automation (up to 64 KiB, up to the contract nesting limit). It arrives as `event.items[].data`. */
+  /** JSON data for the automation (up to 64 KiB and the contract nesting limit for signal data). It arrives as `event.items[].data`. */
   data: Json;
 }
 
@@ -51,7 +51,7 @@ export async function sendHook(input: SendHookInput, options: SendHookOptions = 
     throw new AlpacaworkError('invalid', 'sendHook',
       'key must be 1 to 512 printable ASCII characters with no surrounding spaces.');
   }
-  const body = toJsonText(input.data, 'sendHook', 'data');
+  const body = toJsonText(input.data, 'sendHook', 'data', automationSignalDepth);
   const base: TransportOptions = {
     server: url.origin,
     fetch: globalThis.fetch,

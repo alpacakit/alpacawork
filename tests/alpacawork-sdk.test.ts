@@ -1169,12 +1169,10 @@ test('write data is validated as JSON before any request is sent', async t => {
     ['sendHook', () => sendHook({ url, key: 'k', data: cycle as never }, { fetch })],
     ['sendHook', () => sendHook({ url, key: 'k', data: { fn: () => 1 } as never }, { fetch })],
     ['sendHook', () => sendHook({ url, key: 'k', data: undefined as never }, { fetch })],
-    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(5000) as never })],
     ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: nested(5000) as never })],
     ['sendHook', () => sendHook({ url, key: 'k', data: nested(5000) as never }, { fetch })],
     ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: nested(9) as never })],
-    ['tasks.request', () => client.tasks.request(
-      { taskId: 'T1', instruction: 'Run', data: nested(9) as never }, { opId: 'unsent-op' })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: nested(9) as never }, { fetch })],
   ];
   for (const [operation, call] of invalidCases) {
     await assert.rejects(call(), isInvalid(operation));
@@ -1186,6 +1184,22 @@ test('write data is validated as JSON before any request is sent', async t => {
     );
   });
   assert.equal(calls, 0);
+
+  let deepBody: string | undefined;
+  const deepFetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname === '/api/runtime/recovery') return Response.json(identity);
+    assert.equal(url.pathname, '/api/commands/sdk/task/request');
+    deepBody = String((init as RequestInit | undefined)?.body ?? '');
+    return Response.json({ taskId: 'T1', runId: 'R1', preview: false });
+  };
+  const deepClient = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: deepFetch });
+  const requested = await deepClient.tasks.request({
+    taskId: 'T1', instruction: 'Run', data: nested(5000) as never,
+  });
+  assert.deepEqual(requested, { taskId: 'T1', runId: 'R1', preview: false });
+  assert.ok(deepBody?.includes('"data":' + '['.repeat(5000) + '1' + ']'.repeat(5000)),
+    'deep task data must be serialized and sent without a RangeError');
 
   const g = await fakeServer(t, (request, response) => {
     if (request.url.pathname === '/api/runtime/recovery') return json(response, 200, identity);

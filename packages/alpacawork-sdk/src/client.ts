@@ -8,7 +8,7 @@ import type {
   TaskRequestInput as GeneratedTaskRequestInput, TaskRequestResult, TaskStopInput, TaskStopResult,
 } from './contract.generated.ts';
 import {
-  automationInputRenames, automationProjections, automationResponseShapes, automationRoutes,
+  automationInputRenames, automationProjections, automationResponseShapes, automationRoutes, automationSignalDepth,
 } from './contract.generated.ts';
 import { AlpacaworkError } from './errors.ts';
 import { project } from './project.ts';
@@ -190,7 +190,7 @@ export interface Automations {
    * remains does not run the automation twice; it returns `duplicate: true`. Returns the automation and receipt
    * (status `accepted`, `coalesced`, or `skipped`, plus a reason code when skipped). The receipt keeps the run number
    * first returned even if that run is later folded into an earlier skipped run.
-   * Fails with `invalid` for malformed input, `data` over 64 KiB or deeper than the contract nesting limit, or a bad `key`; `not_found`
+   * Fails with `invalid` for malformed input, signal `data` over 64 KiB or deeper than the contract nesting limit, or a bad `key`; `not_found`
    * for a missing or out-of-scope automation; `conflict` when the automation is not enabled or is not a `signal`
    * automation, or when the key was used with different data; `forbidden` when the caller cannot signal it; and
    * `limit`/`temporary`/`timeout`/`aborted`/`unknown_result` from limits or transport outcomes.
@@ -559,7 +559,7 @@ class AutomationsClient implements Automations {
     const auth = resolveCallerAuth(operation);
     const body = mapWireInput(automationInputRenames.signal, raw, operation);
     return writeCommand<AutomationSignalResult>(this.#base, automationRoutes.signal.path, body, call, opId,
-      automationResponseShapes.signal, operation, auth);
+      automationResponseShapes.signal, operation, auth, { data: automationSignalDepth });
   }
 }
 
