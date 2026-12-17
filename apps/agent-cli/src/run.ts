@@ -19,7 +19,7 @@ export type Runtime = {
   close(): void | Promise<void>;
 };
 export type RuntimeIO = {
-  /** Events given together are written at once, so the backend reads all of them or none. */
+  /** Events given together go out in one write, so the backend reads them in the same poll unless its read limit falls inside it. */
   emit(...events: BridgeEvent[]): void;
   started(id: string): void;
   idle(): void;

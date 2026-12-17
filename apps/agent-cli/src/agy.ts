@@ -8,7 +8,7 @@ import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { usageLimitAvailability } from '@alpacawork/contract/run-failure';
 import { OUTPUT_WINDOW_SECONDS } from '@alpacawork/contract/run';
-import type { BridgeEvent } from '@alpacawork/contract/agent-bridge';
+import { bridgeModelOutputSchema, type BridgeEvent } from '@alpacawork/contract/agent-bridge';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
@@ -146,7 +146,8 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (type === 'checkpoint' && end === 'DONE' && active.purpose.kind === 'compaction') active.checkpoint = true;
     const usage = usageRecord(step.usage);
     const tokens = callTokens(usage.output_tokens), seconds = step.duration_seconds;
-    if (tokens !== null && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) this.emit(active, ...active.output.place(`agy-output-${index}`, tokens, seconds));
+    const placed = tokens !== null && typeof seconds === 'number' ? active.output.place(`agy-output-${index}`, tokens, seconds) : null;
+    if (placed) this.emit(active, ...placed);
     else this.output.report(event => this.emit(active, event), tokens);
     if (type === 'agent_response') {
       const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
@@ -249,27 +250,25 @@ type Placed = { id: string; tokens: number; ms: number; end: number };
  * When a turn's responses were made. The CLI says how long a step took, not when, and writes its updates in step order:
  * a long tool holds back the steps that finished after it, and they arrive together. Steps run one after another, so a
  * response is placed to end where it was read, and the ones placed before it that it would overlap move earlier, back to
- * back, and are said again under their own ID with the new one, in one write. What has left the output window by then
- * no longer moves.
+ * back, and are said again under their own ID with the new one, in one write. What has left the output window no longer
+ * moves. A duration that gives a span the bridge cannot say moves nothing, and its count is sent as one without it.
  */
 class ResponseTimes {
   private placed: Placed[] = [];
 
-  place(id: string, tokens: number, seconds: number, now = Date.now()): BridgeEvent[] {
-    const latest = { id, tokens, ms: seconds * 1000, end: now };
-    const moved: Placed[] = [];
-    let start = now - latest.ms;
-    for (let i = this.placed.length - 1; i >= 0 && this.placed[i]!.end > start; i--) {
-      const earlier = this.placed[i]!;
-      earlier.end = start;
-      start -= earlier.ms;
-      moved.unshift(earlier);
+  place(id: string, tokens: number, seconds: number, now = Date.now()): BridgeEvent[] | null {
+    const placed = this.placed.filter(({ end }) => end > now - OUTPUT_WINDOW_SECONDS * 1000);
+    const sent: Placed[] = [{ id, tokens, ms: seconds * 1000, end: now }];
+    let start = now - sent[0]!.ms;
+    for (let i = placed.length - 1; i >= 0 && placed[i]!.end > start; i--) {
+      placed[i] = { ...placed[i]!, end: start };
+      start -= placed[i]!.ms;
+      sent.unshift(placed[i]!);
     }
-    this.placed = [...this.placed.filter(({ end }) => end > now - OUTPUT_WINDOW_SECONDS * 1000), latest];
-    return [...moved, latest].map(({ id, tokens, ms, end }) => {
-      // A duration beyond the clock's range says no span.
-      const span = outputSpan(end - ms, end);
-      return { type: 'model.output', tokens, id, ...(span === null ? {} : { span }) };
-    });
+    const events = sent.map(({ id, tokens, ms, end }) =>
+      bridgeModelOutputSchema.safeParse({ type: 'model.output', tokens, id, span: outputSpan(end - ms, end) }));
+    if (!events.every(event => event.success)) return null;
+    this.placed = [...placed, sent.at(-1)!];
+    return events.map(event => event.data!);
   }
 }
