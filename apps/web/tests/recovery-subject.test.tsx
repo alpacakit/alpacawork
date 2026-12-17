@@ -14,7 +14,7 @@ test("every registered personal setting is named by its label, never by its key"
     expect(subject, definition.key).not.toBe(definition.key);
     expect(subject, definition.key).not.toBe("");
   }
-  expect(recoverySubject(personal("update.confirm"))).toBe("アップデート前に確認する");
+  expect(recoverySubject(personal("push.awayAfter"))).toBe("離席判定までの無操作時間");
 });
 
 test("a Task keeps its ID, and a write about no Task is the settings", () => {

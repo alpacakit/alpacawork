@@ -32,11 +32,17 @@ export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.e
  catch(cause){if(cause instanceof Problem)throw cause;const io=!!cause&&typeof cause==='object'&&'code'in cause,reason=io?'installation_service_unavailable':'installation_service_mismatch';
   throw new Problem(io?PROBLEM_CODE.unavailable:PROBLEM_CODE.conflict,'The installation record cannot be verified. Leave the records as they are and follow the guidance of setup.',{reason},{cause,reason:{kind:'update_refused',reason}});}
  const {installation,definition}=selected;
- const release=linkTarget(installation.releases,'current');
- if(!release)throw new Problem(PROBLEM_CODE.conflict,'The managed installation has no current release.');
- return {place:{workspace:installation.workspace,releases:installation.releases,service:definition.name,say:line=>console.error(line)},
-  get registry() { return npmAcquisitionRuntime(env, readManifest(release).name); },
-  environment:candidateEnvironment(releaseKind(release)),writer:{root:installationSkillsRoot(env)}};
+ let current: string | undefined;
+ const activeRelease = () => {
+  current ??= linkTarget(installation.releases, 'current') ?? undefined;
+  if (!current) throw new Problem(PROBLEM_CODE.conflict, 'The managed installation has no current release.');
+  return current;
+ };
+ return { place: { workspace: installation.workspace, releases: installation.releases,
+   service: definition.name, say: line => console.error(line) },
+  get registry() { return npmAcquisitionRuntime(env, readManifest(activeRelease()).name); },
+  get environment() { return candidateEnvironment(releaseKind(activeRelease())); },
+  writer: { root: installationSkillsRoot(env) } };
 }
 /** npm is needed only by the npm producer, never by repository deployment. */
 export function candidateEnvironment(edition: import('./edition.js').ReleaseKind): CandidateEnvironment {

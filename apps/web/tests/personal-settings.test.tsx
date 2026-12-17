@@ -209,27 +209,3 @@ for (const language of ['ja', 'en'] as const) test(`required-read observer appli
     await waitFor(() => expect(i18n.language).toBe(language));
   } finally { stop(); await i18n.changeLanguage('en'); }
 });
-
-test('the update confirmation row is hidden while confirmation is on', () => {
-  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
-  render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
-  expect(screen.queryByRole('switch', { name: 'Confirm before updating' })).toBeNull();
-});
-
-test('once confirmation is off its row is shown, turns it back on, and stays for this opening', async () => {
-  const off = { ...defaultSettings(), 'update.confirm': false };
-  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: off, revision: 'r1' });
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    // General also reads usage data; only the settings saves matter here.
-    if (!String(url).endsWith('/settings/set')) return problemResponse('unavailable');
-    const input = JSON.parse(String(init?.body));
-    return new Response(JSON.stringify({ values: { ...off, [input.key]: input.value }, revision: 'r2' }));
-  });
-  render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
-  const row = screen.getByRole('switch', { name: 'Confirm before updating' });
-  expect(row.getAttribute('aria-checked')).toBe('false');
-  fireEvent.click(row);
-  await waitFor(() => expect(usePersonalSettings.getState().values['update.confirm']).toBe(true));
-  expect(JSON.parse(String(fetcher.mock.calls.find(([url]) => String(url).endsWith('/settings/set'))?.[1]?.body))).toMatchObject({ key: 'update.confirm', value: true });
-  expect(screen.getByRole('switch', { name: 'Confirm before updating' }).getAttribute('aria-checked')).toBe('true');
-});

@@ -18,7 +18,7 @@ export const JOURNAL_VERSION = 4 as const;
 /** Keep the on-disk representation while the source serve still reads the handoff. */
 export const newJournalVersion = (onDisk: SwitchJournal | null): typeof JOURNAL_VERSION => onDisk?.version ?? JOURNAL_VERSION;
 export type SwitchJournal = { version: typeof JOURNAL_VERSION; opId: string; workspace: string; old: string | null; target: string; previous: string | null;
-  skillsWriteStarted: boolean; ready?:{release:string;url:string;generation:string}; phase: Phase; schema: number | null; control?: ControlSchema; host?: MigrationIdentity[] | null;
+  skillsWriteStarted: boolean; ready?:{release:string;url:string;generation:string;webBuild?:string}; phase: Phase; schema: number | null; control?: ControlSchema; host?: MigrationIdentity[] | null;
   abortReason?: string; restoreStoppedGeneration?: string;
   backup?: string; recovery?: { id: string; backup: string; source: string; reader:string; target: string; replaced: string[]; failure: string;
     diagnostics?: unknown; beforeGeneration?: string | null; authorization?:RecoveryGrant };
@@ -44,7 +44,7 @@ const journalSchema = z.object({ version: z.literal(JOURNAL_VERSION), opId: z.st
   skillsWriteStarted:z.boolean(),
   control:z.unknown().transform(parseControlSchema).optional(), host:z.unknown().transform(parseMigrationHistory).nullable().optional(),
   abortReason:z.string().optional(), restoreStoppedGeneration:z.string().optional(), backup:z.string().optional(),
-  drained:z.object({workspace:z.string(),generation:z.string(),nonce:z.string(),state:z.literal('drained')}).strict().optional(), ready:z.object({release:z.string(),url:z.string(),generation:z.string()}).strict().optional(), schema: z.number().nullable(), recovery: z.object({ id: z.string().uuid(), backup: z.string(), source: z.string(), reader:z.string(),
+  drained:z.object({workspace:z.string(),generation:z.string(),nonce:z.string(),state:z.literal('drained')}).strict().optional(), ready:z.object({release:z.string(),url:z.string(),generation:z.string(),webBuild:z.string().min(1).optional()}).strict().optional(), schema: z.number().nullable(), recovery: z.object({ id: z.string().uuid(), backup: z.string(), source: z.string(), reader:z.string(),
     target: z.string(), replaced: z.array(z.string()), failure: z.string(), diagnostics: z.unknown().optional(),
     beforeGeneration: z.string().nullable().optional(), authorization:recoveryGrantSchema.optional() }).strict().optional() }).strict();
 /** Acquisition/access/safety failed before journal syntax or identity could be judged. */

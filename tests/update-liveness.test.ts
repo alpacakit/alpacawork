@@ -37,7 +37,7 @@ test('stage belongs to the journal, progress requires a live executor, and termi
  const op:UpdateOperation={opId:randomUUID(),workspace,
   candidate:{facts:{source:'a'.repeat(40)},edition:'production'} as UpdateOperation['candidate'],
   reviewDigest:'b'.repeat(64),skills:{root:join(releases,'skills'),place:['alpacawork']},
-  phase:'failed',controller,failure:{kind:'application_failed',category:'other'}};
+  origin:'manual',stagedAt:null,requiresNoRuns:false,phase:'failed',controller,failure:{kind:'application_failed',category:'other'}};
  const journal:SwitchJournal={version:4,skillsWriteStarted:false,opId:op.opId,workspace,old:'/old',target:join(releases,'a'.repeat(40)),
   previous:null,phase:'waiting_runs',schema:null};
  assert.equal(observeUpdate(releases,op,null),'fetching','a live retry takes precedence over the old failure');
@@ -71,9 +71,9 @@ test('replacement follows the reserved journal and keeps same-update retries', (
  const op: UpdateOperation = {
   opId: 'pending', workspace, candidate: { exactVersion: '1.2.3', facts: { source: 'a'.repeat(40) }, edition: 'production' } as UpdateOperation['candidate'],
   reviewDigest: 'b'.repeat(64), skills: { root: join(tmpdir(), 'skills'), place: ['alpacawork'] },
-  phase: 'failed', controller: null, failure: { kind: 'application_failed', category: 'other' },
+  origin: 'manual', stagedAt: null, requiresNoRuns: false, phase: 'failed', controller: null, failure: { kind: 'application_failed', category: 'other' },
  };
- const state: UpdateRecord = { version: 3, offer: null, operation: op, lastResult: null };
+ const state: UpdateRecord = { version: 4, offer: null, operation: op, lastResult: null, suppressedFailure: null, unreachableSince: null, lastCompletion: null };
  const base: SwitchJournal = { version: 4, skillsWriteStarted: false, opId: op.opId, workspace, old: null,
   target, previous: null, phase: 'prepared', schema: null };
  const recovery = { id: randomUUID(), backup: '/backup', target: '/old', source: target, reader: target, replaced: [], failure: '/failure' };

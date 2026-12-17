@@ -11,8 +11,6 @@ type SettingBase = {
   labelKey: string;
   helpKey?: string;
   hidden?: boolean;
-  /** Drawn only once its value differs from the default (and kept for that opening): a way back, not a choice offered up front. */
-  shownWhenChanged?: boolean;
 };
 export type SettingDefinition = SettingBase & (
   | { kind: 'toggle' | 'checkbox'; defaultValue: boolean }
@@ -40,8 +38,6 @@ export const personalSettings = [
   { key: 'theme', group: 'display', owner: 'person', kind: 'select', defaultValue: 'system', labelKey: 'settings.personal.theme', helpKey: 'settings.personal.themeHelp', options: [
     { value: 'system', labelKey: 'settings.personal.option.system' }, { value: 'light', labelKey: 'settings.personal.option.light' }, { value: 'dark', labelKey: 'settings.personal.option.dark' },
   ] },
-  { key: 'update.confirm', group: 'display', owner: 'person', kind: 'checkbox', defaultValue: true,
-    labelKey: 'settings.personal.updateConfirm', shownWhenChanged: true },
   { key: 'automations.builtinNoticeSeen', group: 'display', owner: 'person', kind: 'checkbox', defaultValue: false,
     labelKey: 'settings.personal.builtinNoticeSeen', hidden: true },
   { key: 'push.review', group: 'notifications', owner: 'person', kind: 'checkbox', defaultValue: true,

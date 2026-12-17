@@ -3,7 +3,7 @@ import { problemSchema } from '@alpacawork/contract/problem';
 import { apiError, mutationHeaders, requireWriteAccess } from './client';
 import { recordFailure } from '@/lib/notify';
 import { isAgentView } from '@/lib/agent-view';
-import { canSendWrites, useConnection } from './connection';
+import { canSendWrites, useConnection, workspaceWriteBasis } from './connection';
 import { useEffect, useState } from 'react';
 import type { PresenceReport } from '@alpacawork/contract/inputs';
 
@@ -44,6 +44,7 @@ class ScreenPresence {
   private touchSeq = 0;
   private revision = 0;
   private confirmed = 0;
+  private sentGeneration: string | undefined;
   private touchedAt: number | null = null;
   private hiddenAt: number | null = document.visibilityState === 'hidden' ? performance.now() : null;
   private lastSent = -Infinity;
@@ -52,13 +53,16 @@ class ScreenPresence {
     clearTimeout(this.timer); this.timer = undefined;
     const now = performance.now();
     this.lastSent = now;
+    const { generation } = workspaceWriteBasis();
+    if (this.sentGeneration !== generation) this.confirmed = -1;
+    this.sentGeneration = generation;
     const report: PresenceReport = { screen: this.screen, seq: ++this.seq, touchSeq: this.touchSeq,
       touchedAgo: this.touchedAt === null ? null : now - this.touchedAt,
       hiddenAgo: this.hiddenAt === null ? null : now - this.hiddenAt };
     const revision = this.revision;
     return postPresence('', report, false, keepalive).then(() => {
       // A delayed answer confirms only the state it sent, never a newer touch or leave.
-      this.confirmed = Math.max(this.confirmed, revision);
+      if (this.sentGeneration === generation) this.confirmed = Math.max(this.confirmed, revision);
     });
   };
   /** Sends the current state when writes are allowed; otherwise it stays unconfirmed until they are. */
@@ -98,10 +102,13 @@ class ScreenPresence {
   };
   start = () => {
     let writable = canSendWrites();
+    if (writable) this.sentGeneration ??= workspaceWriteBasis().generation;
     const stopConnection = useConnection.subscribe(() => {
       const next = canSendWrites(), recovered = next && !writable;
       writable = next;
-      if (recovered && this.revision > this.confirmed) this.report(this.hiddenAt !== null);
+      const generationChanged = next && this.sentGeneration !== undefined && workspaceWriteBasis().generation !== this.sentGeneration;
+      if (generationChanged || recovered && this.revision > this.confirmed) this.report(this.hiddenAt !== null);
+      else if (next) this.sentGeneration ??= workspaceWriteBasis().generation;
     });
     for (const event of INPUT_EVENTS) document.addEventListener(event, this.input, { passive: true });
     document.addEventListener('visibilitychange', this.visibility);

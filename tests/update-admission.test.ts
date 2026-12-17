@@ -17,16 +17,20 @@ import { callerWorkspace, conversationHeaders } from './coordinator-caller.fixtu
 type Server = Awaited<ReturnType<typeof startServer>>;
 async function subject(t: TestContext, start = startServer) {
   // The existing receiver clock leaves background import pending until an entry actually identifies its caller.
-  receiverClock(t);
+  const clock = receiverClock(t);
   let server: Server | undefined; t.after(async () => { await server?.close(); });
   const w = callerWorkspace(t);
   const task = (await new ControlTaskCommands(w.root, { kind: 'human' }).create({ parentId: w.project, userRequested: false,
     tasks: [{ title: 'Synthetic pending conversation' }] })).tasks[0];
   const placement = await assignResponsible(w.root, task, 'codex');
   const run = w.heldRun({ task: task.id, placementId: placement.id, session: null, attempt: true });
-  server = await start(w.root, 0);
-  const conversation = 'unimported-' + randomUUID(); w.journal(run, conversation);
   const store = new RunStore(w.root, { busyTimeoutMs: 1000 }); t.after(() => store.close());
+  server = await start(w.root, 0);
+  // Let startup publish the already accepted Run and process its events before creating the pending input.
+  await clock.until(() => store.connection.prepare(`SELECT state FROM tasks WHERE external_id=?`).get(task.id)?.state === 'doing' &&
+    store.connection.prepare('SELECT event_sequence=sequence AS caught_up FROM automation_cursor, automation_event_tail').get()?.caught_up === 1,
+  'the existing Run and its startup events settle');
+  const conversation = 'unimported-' + randomUUID(); w.journal(run, conversation);
   assert.equal(store.runtimeGet(run.id)?.session, null);
   const snapshot = () => {
     const tables = store.connection.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
@@ -35,15 +39,18 @@ async function subject(t: TestContext, start = startServer) {
     const walk = (folder: string) => { for (const name of readdirSync(folder)) {
       if (name === 'alpacawork.sqlite' || name.startsWith('alpacawork.sqlite-') || name === 'host.sqlite' || name.startsWith('host.sqlite-')) continue;
       const path = join(folder, name), info = lstatSync(path);
+      // Push independently records its background bookkeeping while the receiver is serving.
+      if (path === join(w.root, '.alpacawork/push.json')) continue;
       files[path.slice(w.root.length)] = info.isFile() ? digestBytes(readFileSync(path)) : 'directory';
       if (info.isDirectory()) walk(path);
     } }; walk(w.root); return { sql, files };
   };
   async function call(path: string, cli: boolean, direct = true) {
-    const response = await fetch(new URL(path, server!.url), { method: path.includes('confirm') || path.includes('cancel') ? 'POST' : 'GET',
+    const writes = /\/(confirm|cancel|automatic|check)$/.test(path);
+    const response = await fetch(new URL(path, server!.url), { method: writes ? 'POST' : 'GET',
       headers: { ...(direct ? conversationHeaders(conversation, 'codex') : {}),
         ...(cli && { 'x-alpacawork-client': 'cli', [CONTRACT_HEADER]: String(CLI_CONTRACT) }), 'content-type': 'application/json' },
-      ...(path.includes('confirm') || path.includes('cancel') ? { body: '{malformed body before authorization' } : {}) });
+      ...(writes ? { body: '{malformed body before authorization' } : {}) });
     return { status: response.status, body: await response.json() as any };
   }
   return { w, task, run, store, snapshot, call };
@@ -52,7 +59,7 @@ async function subject(t: TestContext, start = startServer) {
 test('new human acts and SCREEN refuse unknown direct conversations before import with/without CLI and encoded aliases', async t => {
   const f = await subject(t), before = f.snapshot();
   for (const cli of [false, true]) for (const encoded of [false, true]) {
-    for (const path of ['/api/update/review', '/api/update/confirm', '/api/update/cancel', '/api/workspace/folders']) {
+    for (const path of ['/api/update/review', '/api/update/confirm', '/api/update/cancel', '/api/update/automatic', '/api/update/check', '/api/workspace/folders']) {
       // Encode the first byte of the route component without changing the resolved route.
       const target = encoded ? '/api/%' + path.charCodeAt(5).toString(16) + path.slice(6) : path;
       const result = await f.call(target, cli);

@@ -82,6 +82,8 @@ export interface Context {
   verifyAutomationHttp?: VerifyHttpDestination;
   root?: string;
   changed?: () => void;
+  checkForUpdates?: () => Promise<void>;
+  setAutomaticUpdates?: (enabled: boolean, opId?: string) => Promise<void>;
   /** The local CLI that administers the server: where it runs (`requireRoot`) and what it claims (`requireAdmin`). */
   cli?: { env: Readonly<Record<string, string | undefined>>; cwd: string };
   /**
