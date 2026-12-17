@@ -288,7 +288,7 @@ test("a disclosure standing open does not move when one it holds unfolds", async
 // A tall list folded from its foot ran most of its move out of sight: the screen emptied as what followed it went up
 // and away, then jumped once it ended. Folded from its head, nothing came up under it until the end. Where the scroller's
 // owner does not ask for that (History, a computer's side column), a fold still moves its whole height.
-test("a tall disclosure closes only where it is seen where its scroller's owner asks, handing the row under it to the owner when it closes above the screen, and otherwise brings what follows it up with its whole move", () => {
+test("a tall disclosure closes only where it is seen where its scroller's owner asks, and otherwise moves its whole height with what follows it", () => {
   const { recorded } = installWaapiHarness();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   let top = 100;
