@@ -7,14 +7,15 @@ import type { ExecutableIssue } from './business-reasons.js';
 export type { ExecutableIssue } from './business-reasons.js';
 export const executableIssue = (path: string): ExecutableIssue | null => platformExecutableIssue(path, platform.paths.isAbsolute);
 const messages: Record<ExecutableIssue, string> = { not_absolute: 'Executable path must be absolute', not_found: 'Executable was not found', not_file: 'Executable path is not a file', not_executable: 'Executable is not accessible or executable' };
-/** A process can change into a directory only when it has search permission. */
-export function workingDirectoryIssue(path: string): 'not_directory' | 'unavailable' | null {
+/** A process can change into a directory only when it exists and has search permission. */
+export function workingDirectoryIssue(path: string): 'not_directory' | 'missing' | 'unavailable' | null {
   try {
     if (!statSync(path).isDirectory()) return 'not_directory';
     accessSync(path, constants.X_OK);
     return null;
   } catch (error) {
-    if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].some(code => hasCode(error, code))) return 'unavailable';
+    if (hasCode(error, 'ENOENT') || hasCode(error, 'ENOTDIR')) return 'missing';
+    if (['EACCES', 'EPERM', 'ELOOP'].some(code => hasCode(error, code))) return 'unavailable';
     throw error;
   }
 }

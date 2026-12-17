@@ -108,11 +108,14 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 | `awaitReview` | `false`（完了するとそのまま `done`。`true` であなたの確認待ち） |
 | `urgent` | `false`（`true` で空きが少ないときも予備枠で先に動く。テスト時は無視） |
 | `data` | 資料なし |
-| `purpose` | 画面の AI の札に使い方の名前（「AI に聞く」「タスクを任せる AI」「コーディネーターに頼む」）が出る |
+| `purpose` | 画面の AI の札に呼び出しごとの既定の名前（「エージェントの実行」「タスクへの依頼」「コーディネーターの実行」）が出る |
 
 - `ai` には `config.uses.ai` に定義した名前を指定します。`tasks.request`・`tasks.createAndRequest`・`coordinator.run` では配列（1〜20 件、重複不可、例 `['worker', 'backup']`）も指定でき、利用上限に当たると次へ移り、配列末尾で止まります（設定画面の並びへは移りません）。`agent.run` は 1 つのみです。
-- `purpose` には、その呼び出しで AI が何をするかの短い説明（40 文字まで、1 行）を書きます。画面の「条件」「実行」の欄の AI の札に `説明：AI の名前` の形で出ます。省略すると使い方の名前で出ます。
-- `ai` と `purpose` は、呼び出しのオブジェクトに直接、文字どおりの文字列（`'…'` または補間のない `` `…` ``）で書きます。スプレッド（`...options`）を含む呼び出しや、`ai` を変数で渡す呼び出しは札が出ません。`purpose` だけを変数にすると説明なしの札になります。
+- `purpose` には、その呼び出しで AI が何をするかの短い説明（40 文字まで、1 行）を書きます。画面の「条件」「実行」の欄の AI の札に `説明：AI の名前` の形で出ます。省略すると呼び出しごとの既定の名前で出ます。
+- 画面の AI の札は、`condition`・`run` の第 2 引数（`aw`）を使った直接呼び出しのオブジェクトリテラルを静的に解析して作ります。実行時に有効な書き方でも、札に表示するには次の条件を満たす必要があります。
+  - `ai` と `purpose` は、呼び出しのオブジェクトに直接、文字どおりの文字列（`'…'` または補間のない `` `…` ``）で書く。
+  - `ai` のフォールバック配列に文字列と変数が混在する場合は、静的に読めた文字列の名前だけが札に出る。
+  - スプレッド（`...options`）や計算プロパティを含むオブジェクト、または `ai` を変数で渡す呼び出しは、実行時には有効でも札が出ない（`purpose` を書いても抽出されない）。`purpose` だけを変数にすると説明なしの札になる。
 - タスク依頼に付けた `data` は依頼ごとに保存され、依頼文の末尾に `alpacawork automation input --task <taskId> --request <requestId>` の案内 1 行が自動で付きます（`instruction` の 160 KiB 上限に含みます）。
 
 ## 操作の詳細
@@ -133,7 +136,7 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ taskId: string; instruction: string; data?: Json; ai?: string \| string[]; purpose?: string; urgent?: boolean }`（`instruction` は 160 KiB まで、`data` は 64 KiB まで、`purpose` は 40 文字まで） |
+| 入力 | `{ taskId: string; instruction: string; data?: Json; ai?: string \| string[]; purpose?: string; urgent?: boolean }`（`instruction` は 160 KiB まで、`data` は 64 KiB・入れ子 64 段まで、`purpose` は 40 文字まで） |
 | 戻り値 | `{ taskId: string; runId: string; preview: boolean }` |
 | 主なエラー | `invalid`・`not_found`・`forbidden`・`conflict`・`temporary`・`limit`・`unknown_result` |
 
@@ -155,7 +158,7 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 | --- | --- |
 | 入力 | `{ taskId: string }`、第 2 引数 `{ timeoutMs: number; abortSignal?: AbortSignal }` が必須 |
 | 戻り値 | `{ task: TaskDetail }` |
-| 主なエラー | `not_found`・`timeout`・`aborted` |
+| 主なエラー | `not_found`・`forbidden`（プレビュー時の権限外）・`timeout`・`aborted` |
 
 `timeout` や `aborted` になっても AI の作業は続きます。
 
@@ -187,7 +190,7 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 | --- | --- |
 | 入力 | `{ taskId: string }` |
 | 戻り値 | `{ task: TaskDetail }` |
-| 主なエラー | `not_found` |
+| 主なエラー | `not_found`・`forbidden`（プレビュー時の権限外） |
 
 ### `tasks.list`
 
@@ -215,7 +218,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 | --- | --- |
 | 入力 | `{ runId: string }` |
 | 戻り値 | `{ run: RunDetail }` |
-| 主なエラー | `not_found` |
+| 主なエラー | `not_found`・`forbidden`（プレビュー時の権限外） |
 
 ### `agent.run`
 
@@ -224,7 +227,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 | 入力項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `prompt` | `string` | 必須 | AI への指示 |
-| `data` | [`Json`](program.md#json) | 任意 | 資料として渡す JSON（`prompt` と合わせて 128 KiB まで） |
+| `data` | [`Json`](program.md#json) | 任意 | 資料として渡す JSON（`prompt` と合わせて 128 KiB・入れ子 64 段まで） |
 | `schema` | `z.ZodType` | 任意 | `aw.z` で定義した構造化出力スキーマ（JSON Schema に変換できる型のみ。省略時は文字列） |
 | `ai` | `string` | 任意 | `config.uses.ai` に定義した名前（1 つのみ） |
 | `purpose` | `string` | 任意 | 画面の AI の札に出る短い説明（40 文字まで）。文字どおりの文字列で書く |
@@ -235,28 +238,32 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 ### `coordinator.getContext`
 
-画面のコーディネーター会話のメモと、その後のあなたの発言を読みます。`config.uses.coordinator: true` が必要です。`condition`・`run` の両方で使えます。
+画面のコーディネーター会話のメモと、その後のあなたの発言を読みます。`config.uses.coordinator: true` が必要です（通常の外部 SDK では人として読むため設定不要ですが、自動化内ではこの宣言が必要です）。`condition`・`run` の両方で使えます。プレビューでは呼び手自身にもコーディネーター会話を読む権限（人）が必要です。
 
 | 項目 | 型・内容 |
 | --- | --- |
+| 署名 | `getContext(options?: OperationOptions): Promise<CoordinatorGetContextOutput>` |
 | 入力 | なし（第 1 引数に `OperationOptions` を渡せる） |
-| 戻り値 | [`CoordinatorContext`](#taskrecordtaskskillscoordinatorcontext)（会話がなければ `{ memo: null, messages: [], truncated: false }`） |
-| 主なエラー | `forbidden` |
+| 戻り値 | `CoordinatorGetContextOutput`（[`CoordinatorContext`](#coordinatorcontext) の別名。開いている会話がなければ `{ memo: null, messages: [], truncated: false }`） |
+| 主なエラー | `forbidden`（`uses.coordinator: true` 未宣言、またはプレビュー時の権限外）・`invalid`（オプション不正）・`timeout`・`aborted` |
 
 ### `coordinator.run`
 
-画面のコーディネーターと同じ指示（`coordinator.md`・メモとあなたの発言）とプロジェクト方針で AI を動かし、必要なら AI 自身にタスク作成・依頼・コメントをさせます。`config.uses.coordinator: true` と `limits.tasksPerRun >= 1` が必要です。`run` のみ。詳細は [AI に仕事を任せる](../guides/ai-delegation.md) にあります。
+画面のコーディネーターと同じ指示（`coordinator.md`・メモとあなたの発言）とプロジェクト方針で AI を動かし、必要なら AI 自身にタスク作成・依頼・コメントをさせます。`config.uses.coordinator: true` と `limits.tasksPerRun >= 1`（残りのタスク枠）が必要です。`run` のみ。詳細は [AI に仕事を任せる](../guides/ai-delegation.md) にあります。
+
+- 署名: `run(input: CoordinatorRunInput, options?: OperationOptions): Promise<CoordinatorRunOutput>`（`input.ai` は `config.uses.ai` に定義した名前に絞られます。第 2 引数に `OperationOptions` を渡せます）
 
 | 入力項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
-| `prompt` | `string` | 必須 | 自動化からの指示（あなたの言葉としては扱われない） |
-| `data` | [`Json`](program.md#json) | 任意 | 資料として渡す JSON（`prompt` と合わせて 128 KiB まで） |
+| `prompt` | `string` | 必須 | 自動化からの指示（空白のみ不可、あなたの言葉としては扱われない） |
+| `data` | [`Json`](program.md#json) | 任意 | コーディネーター役へ参考資料として渡す JSON（`prompt` と合わせて 128 KiB・入れ子 64 段まで）。作成するタスクへは自動では付かないため、責任者に渡す内容は `prompt` などで依頼文に含めるよう指示する |
 | `ai` | `string \| string[]` | 任意 | `config.uses.ai` に定義した名前（1〜20 件、重複不可。省略時はコーディネーターの並び） |
 | `purpose` | `string` | 任意 | 画面の AI の札に出る短い説明（40 文字まで）。文字どおりの文字列で書く |
-| `projectId` | `string` | 任意 | 対象プロジェクト ID |
+| `projectId` | `string` | 条件つき | 対象プロジェクト ID。全プロジェクト向けの `schedule`・`signal` 自動化では必須（省略時は `invalid`）。プロジェクトに属する自動化で別プロジェクトを指定すると `forbidden` |
 | `awaitReview` | `boolean` | 任意 | `true` にすると AI が作る全タスクが確認待ちになる（既定 `false`） |
 
-- 戻り値: `{ reply: string; runId: string; taskIds: string[]; refusedByLimit: number; preview: boolean }`
+- 戻り値（`CoordinatorRunOutput`）: `{ reply: string; runId: string; taskIds: string[]; refusedByLimit: number; preview: boolean }`
+  - プレビュー時は AI を起動せず、`{ reply: '(preview) The coordinator was not run.', runId: 'preview-run-N', taskIds: [], refusedByLimit: 0, preview: true }` を返します。
 - 主なエラー: `invalid`・`not_found`・`forbidden`・`limit`・`temporary`・`timeout`・`aborted`
 
 ### 記憶フォルダ（`folder.*`）
@@ -308,7 +315,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ to: string; path?: string }`（`path` は送信先配下の相対パスのみ、`..`・`.`・`#`・`\`・制御文字・スキーム指定・既存クエリキーの上書きは不可） |
+| 入力 | `{ to: string; path?: string }`（`path` は送信先配下の相対パスのみ、最大 8,192 文字。`..`・`.`・`#`・`\`・制御文字・スキーム指定・既存クエリキーの上書きは不可） |
 | 戻り値 | `{ status: number; body: string \| null }`（429 を除く 500 未満のステータスが返る。`body` は 64 KiB まで、空・超過・中断は `null`） |
 | 主なエラー | `invalid`・`forbidden`・`temporary` |
 
@@ -318,7 +325,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ to: string; path?: string; method?: 'POST' \| 'PUT' \| 'PATCH'; body?: Json }`（`path` の制約は `destinations.get` と同じ、`method` 既定 `'POST'`、`body` は 64 KiB まで、省略時は空本文） |
+| 入力 | `{ to: string; path?: string; method?: 'POST' \| 'PUT' \| 'PATCH'; body?: Json }`（`path` の制約は `destinations.get` と同じ、`method` 既定 `'POST'`、`body` は 64 KiB・入れ子 64 段まで、省略時は空本文） |
 | 戻り値 | 実送信時 `{ preview: false; status: number; body: string \| null }`（429 を除く 500 未満のステータスが返るため、4xx は例外にならず `status` で判定する。`body` は 64 KiB まで、空・超過・中断は `null`）、プレビュー時 `{ preview: true; status: null; body: null }` |
 | 主なエラー | `invalid`・`forbidden`・`temporary`・`unknown_result` |
 
@@ -333,7 +340,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 ### `automation.disable`
 
-この自動化を無効にし、進行中の実行も停止します。テスト実行時でも実際に無効になります。`run` のみ。
+この自動化を無効にし、進行中の実行も停止します。テスト実行（`trial`）では実際に無効になり、プレビューでは無効化せず `{ preview: true }` を返します。`run` のみ。
 
 | 項目 | 型・内容 |
 | --- | --- |
@@ -406,15 +413,17 @@ type Run = {
 
 type RunDetail = Run & {
   automation: { automationId: string | null; runNumber: number | null; kind: 'agent' | 'coordinator' } | null;
-  reply: string | null;
-  replyStatus: 'present' | 'pending' | 'missing' | 'too_large' | 'unreadable';
-};
+} & (
+  | { replyStatus: 'present'; reply: string }
+  | { replyStatus: 'pending' | 'missing' | 'too_large' | 'unreadable'; reply: null }
+);
 ```
 
+- `RunDetail` は `replyStatus` による判別共用体です。`run.replyStatus === 'present'` で分岐すると `run.reply` は `string`、それ以外では `null` に絞り込まれます。
 - `tasks.request` が返す `runId` はその依頼で起きた最初の Run です。最終的な返答や失敗理由は `task.lastRun.id` を `runs.get` に渡して読みます。
 - 合流や予備 AI への引き継ぎが起きた場合も、`runs.get` は行き着いた先の Run の状態と返答を返します（`actualRunId` に実際に動いた ID が入ります）。
 
-### `TaskRecord`・`TaskSkills`・`CoordinatorContext`
+### `TaskRecord` と `TaskSkills`
 
 ```ts
 type TaskRecord = {
@@ -427,13 +436,23 @@ type TaskRecord = {
 };
 
 type TaskSkills = { names: string[]; complete: boolean };
+```
 
+### `CoordinatorContext`
+
+`coordinator.getContext`（自動化内および外部 SDK 共通）の戻り値です。
+
+```ts
 type CoordinatorContext = {
   memo: { text: string; updatedAt: string } | null; // 2,000 文字まで
-  messages: { at: string; text: string }[];         // 古い順に 8 件・8 KiB まで
+  messages: { at: string; text: string }[];         // 古い順に最大 8 件・本文合計 8 KiB まで
   truncated: boolean;
 };
 ```
+
+- 開いているコーディネーター会話がない場合は `{ memo: null, messages: [], truncated: false }` が返ります。
+- `messages` には、メモより後の発言のうち最新 8 件を候補として本文合計 8 KiB 以内に収まるものを選び、古い順に返します。収まらない発言は切り詰めず丸ごと省きます。
+- `truncated` は、件数上限（8 件）または容量上限（8 KiB）により、メモ以降の発言が 1 件でも省かれたときに `true` になります。
 
 ## 操作のエラー（`AlpacaworkError`）
 

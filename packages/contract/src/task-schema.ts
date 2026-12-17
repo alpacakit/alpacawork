@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import type { FieldItem, FieldValue, TaskValues } from '@alpacawork/raw';
 import type { AnswerPart } from './questions.js';
+import { jsonInput, jsonRecord } from './json-value.js';
 
 export const FIELD_TYPES = ['text', 'schema'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -388,7 +389,7 @@ export function renderContext(ids: readonly string[], values: TaskValues, catalo
 export const questionText = (decide: readonly FieldItem[]): string => renderItems(SHIPPED.get('decide')!, decide as FieldItem[], SHIPPED);
 
 /** A write's values as sent: field ID to value or null; each value is checked by the server against the Task's schema. */
-export const valuesInputSchema = z.record(fieldIdSchema, z.unknown());
+export const valuesInputSchema = z.record(fieldIdSchema, jsonInput);
 
 /**
  * field get: the fields a Task uses (`fields`, from project `from`, null for the default schema) and the JSON Schema
@@ -426,7 +427,7 @@ export const taskValuesAtSchema = z.object({ task: z.string(), at: z.string(), v
   reason: z.enum(['not-created', 'not-recorded']).optional(), recordedSince: z.string() }).strict();
 export const taskValuesChangeSchema = z.strictObject({
   task: z.string(), changeLog: z.string(), at: z.string(),
-  fields: z.array(z.strictObject({ id: fieldIdSchema, before: z.json(), after: z.json() })),
+  fields: z.array(z.strictObject({ id: fieldIdSchema, before: jsonRecord, after: jsonRecord })),
 });
 export type TaskValuesAt = z.infer<typeof taskValuesAtSchema>;
 

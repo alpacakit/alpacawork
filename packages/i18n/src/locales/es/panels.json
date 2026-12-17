@@ -499,8 +499,7 @@
       "saving": "Guardando…",
       "theme": "Tema",
       "themeHelp": "La opción Sistema usa la apariencia de este dispositivo",
-      "timeZone": "Zona horaria",
-      "updateConfirm": "Confirmar antes de actualizar"
+      "timeZone": "Zona horaria"
     },
     "scope": {
       "server": "Los cambios de idioma de la interfaz o de tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
@@ -720,42 +719,49 @@
     "waiting": "En espera (se envía después de {{time}})"
   },
   "update": {
-    "serverTitle": "Actualización del servidor",
     "serverVersion": "Servidor {{version}}",
+    "serverTitle": "Actualización del servidor",
+    "automatic": "Actualizar automáticamente",
+    "automaticFailed": "No se pudo cambiar la actualización automática. Inténtalo de nuevo.",
     "card": {
-      "afterRuns": "Se puede instalar cuando paren los agentes",
-      "afterRunsBody_one": "Esta versión solo se instala cuando se detiene el agente en ejecución. Envía al coordinador la instrucción de pausa: indicará al agente que se detenga en un punto seguro, o lo detendrá si no puede recibir instrucciones mientras se ejecuta.",
       "afterRunsBody_many": "Esta versión solo se instala cuando se detienen los {{count}} agentes en ejecución. Envía al coordinador la instrucción de pausa: indicará a los agentes en ejecución que se detengan en un punto seguro y detendrá a los que no puedan recibir instrucciones mientras se ejecutan.",
+      "afterRunsBody_one": "Esta versión solo se instala cuando se detiene el agente en ejecución. Envía al coordinador la instrucción de pausa: indicará al agente que se detenga en un punto seguro, o lo detendrá si no puede recibir instrucciones mientras se ejecuta.",
       "afterRunsBody_other": "Esta versión solo se instala cuando se detienen los {{count}} agentes en ejecución. Envía al coordinador la instrucción de pausa: indicará a los agentes en ejecución que se detengan en un punto seguro y detendrá a los que no puedan recibir instrucciones mientras se ejecutan.",
       "applying": "Cambiando a la nueva versión…",
       "applyingBody": "La pantalla no estará disponible un momento y volverá al terminar.",
       "attention": "El cambio se detuvo antes de completarse",
       "attentionBody": "Continuar retoma desde donde se detuvo.",
+      "autoAway": "Se actualiza cuando estés ausente",
+      "autoRuns_one": "Se actualiza cuando el agente se detenga y estés ausente ({{count}} en ejecución)",
+      "autoRuns_many": "Se actualiza cuando los agentes se detengan y estés ausente ({{count}} en ejecución)",
+      "autoRuns_other": "Se actualiza cuando los agentes se detengan y estés ausente ({{count}} en ejecución)",
       "available": "Hay una nueva versión",
+      "checkOverdue": "No se han podido buscar actualizaciones",
       "done": "Ya tienes la nueva versión",
-      "doneBody": "Recarga para actualizar también esta pantalla. Si pausaste agentes para la actualización, pide al coordinador que los reanude.",
-      "doneHeld": "Esta página se recargará con la nueva versión. La recarga automática está en espera porque hay cambios sin guardar: guárdalos o descártalos y recarga.",
+      "doneBody": "Recarga la página para usar la nueva versión.",
       "failed": "La actualización no se completó",
       "failedBody": {
         "disk": "Falta espacio en disco en este PC. Libera espacio y reintenta. Puedes seguir usando esta versión.",
         "network": "La descarga falló. Comprueba la conexión a internet de este PC y reintenta. Puedes seguir usando esta versión.",
         "other": "Inténtalo de nuevo. Puedes seguir usando esta versión."
       },
-      "fetching": "Descargando…",
       "latest": "Tienes la última versión",
+      "overdue": "Actualización en espera desde hace más de 24 horas",
+      "overdueRuns_one": "Sigue habiendo un agente en ejecución. Copia la instrucción de pausa y envíala al coordinador para actualizar cuando se detenga.",
+      "overdueRuns_many": "Sigue habiendo {{count}} agentes en ejecución. Copia la instrucción de pausa y envíala al coordinador para actualizar cuando se detengan.",
+      "overdueRuns_other": "Sigue habiendo {{count}} agentes en ejecución. Copia la instrucción de pausa y envíala al coordinador para actualizar cuando se detengan.",
+      "preparing": "Preparando la nueva versión…",
       "recovering": "Deshaciendo el cambio…",
       "runsActive": "No se puede cambiar mientras trabajan agentes",
-      "runsActiveBody_one": "Podrá cambiar cuando termine el trabajo (hay un agente trabajando). Envía al coordinador la instrucción de pausa y reintenta cuando se detenga. Puedes seguir usando esta versión.",
       "runsActiveBody_many": "Podrá cambiar cuando termine el trabajo (hay {{count}} agentes trabajando). Envía al coordinador la instrucción de pausa y reintenta cuando se detengan. Puedes seguir usando esta versión.",
+      "runsActiveBody_one": "Podrá cambiar cuando termine el trabajo (hay un agente trabajando). Envía al coordinador la instrucción de pausa y reintenta cuando se detenga. Puedes seguir usando esta versión.",
       "runsActiveBody_other": "Podrá cambiar cuando termine el trabajo (hay {{count}} agentes trabajando). Envía al coordinador la instrucción de pausa y reintenta cuando se detengan. Puedes seguir usando esta versión.",
-      "waiting": "Esperando a que terminen los agentes",
-      "waitingBody_one": "Cambia automáticamente cuando termine el agente en ejecución.",
-      "waitingBody_many": "Cambia automáticamente cuando terminen los {{count}} agentes en ejecución.",
-      "waitingBody_other": "Cambia automáticamente cuando terminen los {{count}} agentes en ejecución.",
-      "withdrawn": "{{version}} se retiró, así que sigues con esta versión.",
-      "withdrawnBefore": "La versión {{version}} anterior se retiró."
+      "withdrawn": "{{version}} se retiró, así que sigues con esta versión."
     },
     "changed": "El estado de la actualización cambió. Comprueba lo que muestra ahora.",
+    "checkFailed": "No se pudieron buscar actualizaciones. Inténtalo de nuevo.",
+    "checkNow": "Buscar ahora",
+    "completed": "Se actualizó a alpacawork {{version}}",
     "confirm": {
       "body": "La pantalla no estará disponible por un momento durante el cambio.",
       "bodyNoRuns": "Esta actualización solo se puede hacer cuando no hay ningún agente trabajando. La pantalla no estará disponible por un momento durante el cambio.",
@@ -768,7 +774,6 @@
       "overwrite_one": "La skill {{skills, list}} se sobrescribe con la nueva versión, y se pierden los cambios que le hayas hecho manualmente.",
       "overwrite_many": "Las skills {{skills, list}} se sobrescriben con la nueva versión, y se pierden los cambios que les hayas hecho manualmente.",
       "overwrite_other": "Las skills {{skills, list}} se sobrescriben con la nueva versión, y se pierden los cambios que les hayas hecho manualmente.",
-      "showNextTime": "Mostrar esta confirmación la próxima vez",
       "title": "¿Actualizar a {{version}}?"
     },
     "continue": "Continuar",
@@ -789,15 +794,11 @@
       "targetsNote": "alpacawork y las skills incluidas se actualizan juntos a la nueva versión. No es necesario actualizar cada skill por separado."
     },
     "pauseInstruction": "Voy a actualizar alpacawork a {{version}}. Pon en pausa las tareas con agentes en ejecución e indica a esos agentes que se detengan en un punto seguro. Detén a los agentes que no puedan recibir instrucciones mientras se ejecutan.",
-    "postpone": "Posponer",
     "reload": "Recargar",
-    "resumeHint": "Si pausaste agentes para la actualización, pide al coordinador que los reanude.",
+    "resumeHint": "Si pausaste agentes para actualizar, pide al coordinador que los reanude.",
     "retry": "Reintentar",
-    "settingNotSaved": {
-      "off": "No se pudo guardar la desactivación de “Mostrar esta confirmación la próxima vez”. Comprueba el guardado anterior y vuelve a desactivarla la próxima vez que se te pregunte.",
-      "on": "No se pudo guardar la activación de “Mostrar esta confirmación la próxima vez”. Comprueba el guardado anterior y activa “Confirmar antes de actualizar” en la pestaña General."
-    },
     "start": "Actualizar",
+    "startNow": "Actualizar ahora",
     "unavailable": "La actualización no se puede iniciar en este momento. Vuelve a intentarlo más tarde."
   },
   "workspaceStop": {

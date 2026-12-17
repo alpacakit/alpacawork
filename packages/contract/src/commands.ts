@@ -23,6 +23,7 @@ import { attachmentsPath, taskFilePath } from './task-file-route.js';
 import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
+import type { JsonValue } from './json-value.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
@@ -38,7 +39,7 @@ import {
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
-  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
+  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
@@ -303,7 +304,7 @@ const taskGetResultSchema = z.looseObject({
     id: taskIdSchema, kind: taskKindSchema, parentId: taskIdSchema.nullable(), projectId: taskIdSchema,
     title: z.string(), state: taskStateSchema, baseState: taskStateSchema, hold: z.boolean(),
     lifecycle: taskLifecycleSchema, hash: digestSchema, folder: z.string(),
-    values: z.record(z.string(), z.json()).optional(), origin: automationOriginSchema.optional(), analysisSubject: analysisSubjectSchema.optional(),
+    values: z.record(z.string(), jsonRecord).optional(), origin: automationOriginSchema.optional(), analysisSubject: analysisSubjectSchema.optional(),
   }),
   shelf: projectShelfInfoSchema,
   agents: z.array(taskGetPlacementSchema),
@@ -314,7 +315,7 @@ const taskGetResultSchema = z.looseObject({
   errors: z.array(errorEntrySchema),
 });
 const operationResultSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('committed'), status: z.number().int(), body: z.json() }).strict(),
+  z.object({ state: z.literal('committed'), status: z.number().int(), body: jsonRecord }).strict(),
   z.object({ state: z.literal('committed_pending_delivery'), message: z.string() }).strict(),
   z.object({ state: z.enum(['not_found', 'needs_review', 'pending']) }).strict(),
   beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema,
@@ -489,7 +490,7 @@ const definitions = {
     'Unreadable sources appear in errors; extension/size exclusions are not errors.') }),
   'automation/operate': command('write', 'Use this run’s automation SDK grant', automationProgramInputs.operate,
     [text('operation', 'SDK operation name'), json('input', 'Operation input as JSON'),
-      number('timeoutMs', 'Optional operation timeout in milliseconds')], { cli: false, output: automationJson }),
+      number('timeoutMs', 'Optional operation timeout in milliseconds')], { cli: false, output: jsonRecord }),
   'sdk/task/create': command('write', 'Create a task via the external SDK', sdkCommandInputs.taskCreate,
     [text('projectId', 'Target project ID'), text('title', 'Task title'), boolean('awaitReview', 'Whether completion awaits review')],
     { cli: false, mcp: false, output: sdkCommandOutputs.taskCreate }),
@@ -553,9 +554,9 @@ const definitions = {
       automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
     { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
-    [automationName, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
+    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), sourceRequest],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest],
     { output: automationProgramSaveResultSchema }),
   'automation/pull': command('read', 'Read source files of an automation version', automationProgramInputs.pull,
     [automationId, text('version', 'Version digest, or latest when omitted'), text('dir', 'Local destination directory', { local: true })],
@@ -588,7 +589,7 @@ const definitions = {
   'automation/hook/delete': command('write', 'Remove an automation’s HTTP hook', automationProgramInputs.version,
     [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
   'automation/signal': command('write', 'Send a signal to an enabled automation', automationTargetInput.extend({
-    data: automationJson.optional(), key: z.string().min(1).max(512).optional(),
+    data: jsonValue.optional(), key: z.string().min(1).max(512).optional(),
   }),
     [automationId, text('key', 'Retry key for this occurrence (1 to 512 characters)'),
       json('data', 'JSON reference data (up to 64 KiB, depth 8)')],
@@ -915,8 +916,11 @@ const definitions = {
     [deliverable, checklistTask, boolean('checks', 'Include checklist evidence'), text('check', 'Checklist item ID'),
       { ...boolean('active', 'Omit dropped deliverables'), apiOnly: true }, number('version', 'Version number'),
       boolean('versions', 'List versions'), number('before', 'Versions before this number'), number('limit', 'Page size'),
-      text('only', 'Filter versions: marked or verdict'), number('selected', 'Selected version'), number('from', 'Compare from version'),
-      number('to', 'Compare to version')], { output: deliverableReadResult }),
+      text('only', 'Filter: marked or verdict with --versions; changed with --from and --to'), number('selected', 'Selected version'),
+      number('from', 'Compare from version'), number('to', 'Compare to version'),
+      boolean('all', 'With --checks, include verdicts no longer in effect'),
+      { ...number('at', 'Read the check item as it stood after this checklist event'), apiOnly: true }], { output: deliverableReadResult,
+        help: help('--from and --to return each part\'s status (changed, unchanged, added, removed) and their counts in summary.') }),
   'deliverable/export': command('read', 'Extract the whole files of a version', exportInput,
     [text('id', 'Version such as D12@3'), text('to', 'New destination directory', { local: true })], { output: exportManifest }),
   'task/checklist/link': command('write', 'Link a deliverable to a checklist item', checklistLinkInput,
@@ -1010,7 +1014,7 @@ function parametersOf(command: Command): ParameterSet {
     const field = command.schema.shape[option.key];
     if (!field) throw new Error(`Missing field for ${command.id}: ${option.key}`);
     const codec = option.jsonFile || option.jsonScalar || option.nullable || option.kind === 'json'
-      ? codecs.json(z.json())
+      ? codecs.json(jsonInput)
       : option.kind === 'boolean' ? codecs.boolean()
       : option.kind === 'number' && !option.queryCount
         ? option.allowZero ? codecs.json(z.number().int().nonnegative()) : codecs.positiveInteger()
@@ -1020,8 +1024,6 @@ function parametersOf(command: Command): ParameterSet {
       requirement: field.isOptional() ? optional() : required() };
   });
 }
-
-type JsonValue = z.infer<ReturnType<typeof z.json>>;
 
 type CommandEndpoint<Context> = EntryTreeEndpoint<ErasedEntryDefinition, CommandHandler<Context>,
   readonly EntryChannelBinding<'http', HttpEntryBinding>[]>;

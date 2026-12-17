@@ -61,6 +61,14 @@ test('withdrawal help at the actual CLI names only the question Task responsible
   assert.match(output, /Withdrawal:.*task request -h/);
 });
 
+test('automation new and save help offers --dir instead of the unused --files option', () => {
+  for (const command of ['new', 'save']) {
+    const output = cli(['automation', command]);
+    assert.match(output, /--dir <value>/);
+    assert.doesNotMatch(output, /--files/);
+  }
+});
+
 test('permission table changes reach the real CLI help, including held and project conditions', t => {
   const { entry } = privateNodeApp(t, 'cli');
   const source = readFileSync(entry, 'utf8');

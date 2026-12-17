@@ -32,8 +32,9 @@
     "because": {
       "another_ai": "別の AI へ",
       "asked": "依頼で指定",
+      "directory_gone": "前の作業が片付いた後",
       "handoff": "作業の区切り",
-      "unresumable": "前の会話が再開不可"
+      "unresumable": "前の会話を続けられない"
     },
     "change": {
       "compacted": "圧縮",

@@ -14,11 +14,12 @@ import type { ControlStore } from '@alpacawork/db';
 import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
-import { checklistVersionResultsForTask } from './checklist-events.js';
+import { checklistVersionResults, eventsOf, foldChecklist, type ChecklistVersionResult } from './checklist-events.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
+import { classifyPair, comparedRole, earlierOf, effectiveStatus } from './deliverable-compare.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
-import { partsOf } from './deliverable-versions.js';
+import { partsOf, type Part } from './deliverable-versions.js';
 
 export function owner(db: DatabaseSync, id: number) {
   const row = db.prepare('SELECT t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id=?').get(id);
@@ -51,25 +52,100 @@ function versionOf(db: DatabaseSync, id: number, number?: number) {
 }
 
 const eventFields = 'e.seq,t.external_id AS task,e.item,e.kind,e.at,e.run_id,e.because,e.detail';
-function verdicts(db: DatabaseSync, versions: number[]) {
+/**
+ * One read's checklist folds, one per item it asks about: whether a verdict counted, and which one decides the item,
+ * depends only on that item's events.
+ */
+function itemFolds(db: DatabaseSync) {
+  const folds = new Map<string, { events: ReturnType<typeof eventsOf>; folded: ReturnType<typeof foldChecklist> }>();
+  return (task: string, item: number) => {
+    const key = `${task}:${item}`;
+    const known = folds.get(key);
+    if (known) return known;
+    const events = eventsOf(db, task, item);
+    const fold = { events, folded: foldChecklist(events) };
+    folds.set(key, fold);
+    return fold;
+  };
+}
+
+type VerdictLink = { task: string; item: number; seq: number; role: string; versionId: number };
+
+/**
+ * Each item's final counted verdict on the versions it checked (subject links; evidence links carry no result), keyed
+ * `task:item:versionId`, as `checklistVersionResults` decides it. Only the items that checked a version are folded.
+ */
+function linkResults(links: readonly VerdictLink[], foldOf: ReturnType<typeof itemFolds>) {
+  const byItem = new Map<string, VerdictLink[]>();
+  for (const link of links) {
+    if (link.role !== 'subject') continue;
+    const key = `${link.task}:${link.item}`;
+    const itemLinks = byItem.get(key);
+    if (itemLinks) itemLinks.push(link);
+    else byItem.set(key, [link]);
+  }
+  const results = new Map<string, ChecklistVersionResult>();
+  for (const itemLinks of byItem.values()) {
+    const { task, item } = itemLinks[0]!;
+    const { events, folded } = foldOf(task, item);
+    for (const [version, result] of checklistVersionResults(events, itemLinks, folded)) results.set(`${task}:${version}`, result);
+  }
+  return results;
+}
+
+const linkOf = (row: Record<string, SQLOutputValue>): VerdictLink => ({ task: String(row.task_uuid), item: Number(row.item),
+  seq: Number(row.seq), role: String(row.role), versionId: Number(row.version_id) });
+
+function verdicts(db: DatabaseSync, versions: number[], foldOf = itemFolds(db)) {
   const byVersion = new Map<number, Record<string, unknown>[]>();
   if (!versions.length) return byVersion;
   const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,${eventFields} FROM verdict_versions v
     JOIN checklist_events e ON e.seq=v.event_seq JOIN tasks t ON t.id=e.task_id
     WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
-  const resultsByTask = new Map([...new Set(rows.map(row => String(row.task_uuid)))]
-    .map(taskId => [taskId, checklistVersionResultsForTask(db, taskId)] as const));
+  const results = linkResults(rows.map(linkOf), foldOf);
   for (const row of rows) {
     const id = Number(row.version_id);
     const group = byVersion.get(id) ?? [];
     const { version_id, task_uuid, ...event } = row;
     const seq = Number(event.seq);
-    const result = resultsByTask.get(String(task_uuid))?.get(`${Number(event.item)}:${id}`);
+    const result = results.get(`${String(task_uuid)}:${Number(event.item)}:${id}`);
     const final = result?.seq === seq;
     group.push({ ...event, final, inEffect: final && result!.inEffect });
     byVersion.set(id, group);
   }
   return byVersion;
+}
+
+/**
+ * The versions of a deliverable, older than `before` when given, that carry a verdict mark: a final counted result of
+ * some checklist item, the same rule the marks in `verdicts` are drawn by. Only the items that checked those versions are read.
+ */
+function verdictMarkedVersions(db: DatabaseSync, id: number, before: number | undefined, foldOf: ReturnType<typeof itemFolds>): number[] {
+  const links = db.prepare(`SELECT vv.version_id,vv.role,vv.event_seq AS seq,e.task_id AS task_uuid,e.item FROM verdict_versions vv
+    JOIN deliverable_versions dv ON dv.id=vv.version_id JOIN checklist_events e ON e.seq=vv.event_seq
+    WHERE dv.deliverable_id=? AND dv.number<? AND vv.role='subject'`).all(id, before ?? Number.MAX_SAFE_INTEGER).map(linkOf);
+  return [...new Set([...linkResults(links, foldOf).keys()].map(key => Number(key.split(':').at(-1))))];
+}
+
+/** Counts of each version's final counted verdicts, reading only the link columns and kind. */
+function verdictCounts(db: DatabaseSync, versions: number[], foldOf = itemFolds(db)) {
+  const counts = new Map<number, { ok: number; ng: number }>();
+  if (!versions.length) return counts;
+  const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,e.item,e.seq,e.kind FROM verdict_versions v
+    JOIN checklist_events e ON e.seq=v.event_seq
+    WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+  const results = linkResults(rows.map(linkOf), foldOf);
+  for (const row of rows) {
+    if (row.role !== 'subject') continue;
+    const id = Number(row.version_id);
+    const result = results.get(`${String(row.task_uuid)}:${Number(row.item)}:${id}`);
+    if (result?.seq !== Number(row.seq)) continue;
+    const count = counts.get(id) ?? { ok: 0, ng: 0 };
+    if (row.kind === 'ok') count.ok++;
+    else if (row.kind === 'ng') count.ng++;
+    counts.set(id, count);
+  }
+  return counts;
 }
 
 /** Usage and elapsed time belong to the entire Run, including any other versions it produced. */
@@ -129,7 +205,8 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     checkRead(db, caller, id);
     const { before, only, selected, limit = 50 } = options;
     if (only !== undefined && only !== 'marked' && only !== 'verdict') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown version filter');
-    const args = [id];
+    const args: (number | string)[] = [id];
+    const foldOf = itemFolds(db);
     let filter = '';
     if (before !== undefined) {
       filter += ' AND v.number<?';
@@ -138,7 +215,8 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     if (only === 'marked') {
       filter += ' AND (v.change IS NOT NULL OR EXISTS (SELECT 1 FROM verdict_versions WHERE version_id=v.id))';
     } else if (only === 'verdict') {
-      filter += ` AND EXISTS (SELECT 1 FROM verdict_versions vv JOIN checklist_events e ON e.seq=vv.event_seq WHERE vv.version_id=v.id AND vv.role='subject' AND e.kind IN ('ok', 'ng'))`;
+      filter += ' AND v.id IN (SELECT value FROM json_each(?))';
+      args.push(JSON.stringify(verdictMarkedVersions(db, id, before, foldOf)));
     }
     const rows = db.prepare(`SELECT v.* FROM deliverable_versions v WHERE v.deliverable_id=?${filter}
       ORDER BY v.number DESC LIMIT ?`).all(...args, Math.min(positive(limit), 200));
@@ -152,7 +230,7 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     }
     if (!rows.length) return [];
     const ids = rows.map(row => Number(row.id));
-    const events = verdicts(db, ids);
+    const counts = verdictCounts(db, ids, foldOf);
     const thumbnails = new Map<number, string>();
     const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
       JOIN deliverable_parts p ON p.id=vp.part_id
@@ -164,11 +242,11 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     }
     return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
       thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
-      change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
+      change: row.change === null ? null : String(row.change),
+      verdict_counts: counts.get(Number(row.id)) ?? { ok: 0, ng: 0 } }));
   });
 }
 
-type Part = ReturnType<typeof partsOf>[number];
 function textCandidate(part: Part) {
   if (part.kind !== 'file') return false;
   const kind = fileKind(String(part.path));
@@ -193,28 +271,52 @@ function unifiedDiff(left: Buffer, right: Buffer) {
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }
 
-export function compareDeliverableVersions(store: ControlStore, caller: Caller, id: number, from: number, to: number) {
-  const pairs = store.read(db => {
+export function compareDeliverableVersions(store: ControlStore, caller: Caller, id: number, from: number, to: number,
+  options: { only?: 'changed' } = {}) {
+  if (options.only !== undefined && options.only !== 'changed') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown comparison filter');
+  const compared = store.read(db => {
     checkRead(db, caller, id);
     const parts = (n: number) => {
       const version = versionOf(db, id, positive(n))!;
       return new Map(partsOf(db, Number(version.id)).map(part => [String(part.label), part]));
     };
-    const left = parts(from), right = parts(to);
+    const leftAll = parts(from), rightAll = parts(to);
+    const role = comparedRole([...leftAll.values()], [...rightAll.values()]);
+    const left = new Map([...leftAll].filter(([, part]) => part.role === role));
+    const right = new Map([...rightAll].filter(([, part]) => part.role === role));
     const fits = (part: Part) => Number(part.bytes) <= DIFF_LIMITS.inputBytes;
-    return [...new Set([...left.keys(), ...right.keys()])].map(label => {
+    // Keep to-version ordinal order; removed parts follow in from-version order.
+    const labels = [...right.keys(), ...[...left.keys()].filter(label => !right.has(label))];
+    const basePairs = labels.map(label => {
       const a = left.get(label) ?? null, b = right.get(label) ?? null;
-      const compare = a && b && a.blob !== b.blob && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);
-      return { label, from: a, to: b, compare };
+      const status = classifyPair(a, b);
+      const compare = status === 'changed' && !!a && !!b && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);
+      return { label, status, from: a, to: b, compare };
     });
+    const added = basePairs.filter(pair => pair.status === 'added').map(pair => pair.label);
+    const earlier = earlierOf(db, id, from, to, role, added, right);
+    const summary = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+    const pairs = basePairs.map(pair => {
+      if (pair.status !== 'added') {
+        summary[pair.status]++;
+        return pair;
+      }
+      const previous = earlier.get(pair.label) ?? null;
+      summary[effectiveStatus(pair.status, previous)]++;
+      return { ...pair, earlier: previous };
+    });
+    return { summary, pairs };
   });
   // Versions are immutable. Release the read transaction before verifying bytes and running diff.
   let remaining = REPORT_DIFF_COMMANDS;
-  const parts = pairs.map(({ compare, ...pair }) => {
-    const diff = compare && remaining-- > 0 ? unifiedDiff(
-      readDeliverableFile(store, caller, id, from, pair.label),
-      readDeliverableFile(store, caller, id, to, pair.label)) : null;
-    return { ...pair, diff };
-  });
-  return { id, from, to, parts };
+  const parts = compared.pairs
+    .filter(pair => options.only !== 'changed'
+      || effectiveStatus(pair.status, 'earlier' in pair ? pair.earlier : null) !== 'unchanged')
+    .map(({ compare, ...pair }) => {
+      const diff = compare && remaining-- > 0 ? unifiedDiff(
+        readDeliverableFile(store, caller, id, from, pair.label),
+        readDeliverableFile(store, caller, id, to, pair.label)) : null;
+      return { ...pair, diff };
+    });
+  return { id, from, to, summary: compared.summary, parts };
 }

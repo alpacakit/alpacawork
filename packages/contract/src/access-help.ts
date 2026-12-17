@@ -316,7 +316,7 @@ export function accessHelp(command: string): string {
 }
 
 /** Exhaustiveness evidence: every real act is explained by a CLI example, or explicitly has no CLI. */
-const nonCliActs: readonly Act[] = ['automation.operate', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel'];
+const nonCliActs: readonly Act[] = ['automation.operate', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check'];
 export function describedActs(): Act[] {
   const result = new Set<Act>(nonCliActs);
   for (const examples of Object.values(accessExamples)) for (const item of examples)

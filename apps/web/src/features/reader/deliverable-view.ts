@@ -25,12 +25,137 @@ export type DeliverablePartLike = {
   area_h?: number | null;
 };
 
+export type DeliverableComparisonStatus = "changed" | "unchanged" | "added" | "removed";
+
 export type DeliverableComparisonPart<P extends DeliverablePartLike = DeliverablePartLike> = {
   label: string;
+  status: DeliverableComparisonStatus;
   from: P | null;
   to: P | null;
   diff: string | null;
+  earlier?: { version: number; same: boolean; part: P } | null;
 };
+
+export type PairMark = "changed" | "added" | "same" | "removed";
+
+export type PairTag =
+  | { kind: "added"; version: number }
+  | { kind: "removed"; version: number }
+  | { kind: "changedSince"; version: number }
+  | { kind: "sameAs"; version: number };
+
+export type PairContent<P extends DeliverablePartLike> =
+  | { kind: "part"; version: number; part: P }
+  | { kind: "absent"; version: number; sameAs?: number; showBeside?: number }
+  | { kind: "none" };
+
+export type PairColumn<P extends DeliverablePartLike> = {
+  version: number;
+  note?: { kind: "absentIn"; version: number };
+  tag?: PairTag;
+  content: PairContent<P>;
+};
+
+export type PairLook<P extends DeliverablePartLike = DeliverablePartLike> = {
+  mark: PairMark | null;
+  /** Single-part display when both versions match: no left/right split. */
+  single: boolean;
+  left: PairColumn<P> | null;
+  right: PairColumn<P> | null;
+  /** Whether the left column shows a part from an earlier version rather than the comparison base. */
+  leftEarlier: boolean;
+};
+
+const partContent = <P extends DeliverablePartLike>(version: number, part: P | null): PairContent<P> =>
+  part ? { kind: "part", version, part } : { kind: "absent", version };
+
+/** The comparison status a part has when an earlier version is taken into account. */
+export function effectiveStatus(
+  status: DeliverableComparisonStatus,
+  earlier?: { same: boolean } | null,
+): DeliverableComparisonStatus {
+  if (status === "added" && earlier) return earlier.same ? "unchanged" : "changed";
+  return status;
+}
+
+/** The strip mark a pair carries: a regular unchanged part has none, and one returned from an earlier version is marked same. */
+export function pairMark(pair: Pick<DeliverableComparisonPart, "status" | "earlier">): PairMark | null {
+  if (pair.status === "added" && pair.earlier) return pair.earlier.same ? "same" : "changed";
+  if (pair.status === "unchanged") return null;
+  return pair.status;
+}
+
+/**
+ * Single authoritative Owner for how one comparison pair is marked and shown:
+ * the strip mark, each side's heading, tag and content (including an earlier version the part came from).
+ */
+export function pairLook<P extends DeliverablePartLike>(
+  pair: DeliverableComparisonPart<P>,
+  from: number,
+  to: number,
+  { showBeside = false }: { showBeside?: boolean } = {},
+): PairLook<P> {
+  const { status, from: fromPart, to: toPart, earlier } = pair;
+  const mark = pairMark(pair);
+  if (status === "unchanged") {
+    const part = toPart ?? fromPart;
+    const singleVersion = part === toPart ? to : from;
+    return {
+      mark,
+      single: true,
+      left: null,
+      right: part
+        ? { version: singleVersion, tag: { kind: "sameAs", version: singleVersion === to ? from : to }, content: { kind: "part", version: singleVersion, part } }
+        : { version: singleVersion, content: { kind: "absent", version: singleVersion } },
+      leftEarlier: false,
+    };
+  }
+  if (status === "removed") {
+    return {
+      mark,
+      single: false,
+      left: { version: from, content: partContent(from, fromPart) },
+      right: { version: to, tag: { kind: "removed", version: to }, content: { kind: "absent", version: to } },
+      leftEarlier: false,
+    };
+  }
+  if (status === "added") {
+    if (!earlier) {
+      return {
+        mark,
+        single: false,
+        left: { version: from, content: { kind: "absent", version: from } },
+        right: { version: to, tag: { kind: "added", version: to }, content: partContent(to, toPart) },
+        leftEarlier: false,
+      };
+    }
+    if (earlier.same) {
+      const left: PairColumn<P> = showBeside
+        ? { version: earlier.version, note: { kind: "absentIn", version: from }, content: { kind: "part", version: earlier.version, part: earlier.part } }
+        : { version: from, content: { kind: "absent", version: from, sameAs: earlier.version, showBeside: earlier.version } };
+      const right: PairColumn<P> = {
+        version: to,
+        ...(showBeside ? { tag: { kind: "sameAs", version: earlier.version } } : {}),
+        content: partContent(to, toPart),
+      };
+      return { mark, single: false, left, right, leftEarlier: showBeside };
+    }
+    return {
+      mark,
+      single: false,
+      left: { version: earlier.version, note: { kind: "absentIn", version: from }, content: { kind: "part", version: earlier.version, part: earlier.part } },
+      right: { version: to, tag: { kind: "changedSince", version: earlier.version }, content: partContent(to, toPart) },
+      leftEarlier: true,
+    };
+  }
+  return {
+    mark,
+    single: false,
+    left: { version: from, content: partContent(from, fromPart) },
+    right: { version: to, content: partContent(to, toPart) },
+    leftEarlier: false,
+  };
+}
 
 export type FocusComparison<P extends DeliverablePartLike = DeliverablePartLike> = {
   label: string;
@@ -182,6 +307,10 @@ export function toSliderImages(
   }));
 }
 
+export type PartStripOption = { label: string; mark: PairMark | null };
+
+const STATUS_ORDER: Record<DeliverableComparisonStatus, number> = { changed: 0, added: 1, removed: 2, unchanged: 3 };
+
 export type DeliverableFrameOverride = {
   mode?: DeliverableMode;
   compareWhole?: boolean;
@@ -215,10 +344,7 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
   const explicitIsChange = explicitPart?.role === "change";
   const explicitIsWhole = explicitPart?.role === "whole";
 
-  const compared = comparisonParts ?? [];
-  const wholePairs = compared.filter(p => p.from?.role === "whole" || p.to?.role === "whole");
-  // Deliverables with only change parts fall back to comparing those parts directly.
-  const pairs = wholePairs.length > 0 ? wholePairs : compared;
+  const pairs = comparisonParts ?? [];
   const hasComparableParts = comparisonParts ? pairs.length > 0 : (wholeParts.length > 0 || changeParts.length > 0);
 
   const available: Record<DeliverableMode, boolean> = {
@@ -265,11 +391,26 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
   const selectedWholePart =
     (linkedWholeLabel ? wholeParts.find(p => p.label === linkedWholeLabel) : null) ?? wholeParts[0] ?? null;
 
-  // Comparison pair selection follows the linked whole part when coming from a change part.
+  // Comparison pair selection follows an explicit part, the linked whole part of a change part, or the first changed part.
+  const sortedCompare = comparisonParts
+    ? [...comparisonParts].sort((a, b) =>
+      STATUS_ORDER[effectiveStatus(a.status, a.earlier)] - STATUS_ORDER[effectiveStatus(b.status, b.earlier)])
+    : [];
+  const compareOptions: PartStripOption[] = sortedCompare
+    .filter(pair => effectiveStatus(pair.status, pair.earlier) !== "unchanged")
+    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
+  const unchangedOptions: PartStripOption[] = sortedCompare
+    .filter(pair => effectiveStatus(pair.status, pair.earlier) === "unchanged")
+    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
+  const noFileChanges = mode === "compare" && !!comparisonParts && comparisonParts.length > 0
+    && comparisonParts.every(pair => pair.status === "unchanged");
+  const defaultCompareLabel = compareOptions[0]?.label ?? pairs[0]?.label ?? null;
   const targetPairLabel = explicitIsChange
     ? (explicitPart.source_label ?? null)
-    : (requestedPart ?? selectedWholePart?.label ?? null);
-  const pair = (targetPairLabel ? pairs.find(p => p.label === targetPairLabel) : null) ?? pairs[0] ?? null;
+    : (requestedPart ?? (comparisonParts ? defaultCompareLabel : selectedWholePart?.label ?? null));
+  const pair = (targetPairLabel ? pairs.find(p => p.label === targetPairLabel) : null)
+    ?? (comparisonParts ? (defaultCompareLabel ? pairs.find(p => p.label === defaultCompareLabel) : null) : null)
+    ?? pairs[0] ?? null;
 
   // Focus comparison pairs each change part that carries crop coordinates with the matching whole image in the base version.
   const focusSourceParts = explicitIsChange && explicitPart
@@ -321,11 +462,11 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
     return marks;
   };
 
-  const options = mode === "change"
-    ? changeParts.map(p => p.label)
+  const options: PartStripOption[] = mode === "change"
+    ? changeParts.map(p => ({ label: p.label, mark: null }))
     : mode === "compare" && comparisonParts
-      ? pairs.map(p => p.label)
-      : wholeParts.map(p => p.label);
+      ? compareOptions
+      : wholeParts.map(p => ({ label: p.label, mark: null }));
 
   const part = mode === "change"
     ? selectedChangePart
@@ -346,6 +487,8 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
     visibleChangeParts,
     pairs,
     options,
+    unchangedOptions,
+    noFileChanges,
     selected,
     part,
     pair,
@@ -412,19 +555,32 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
       }
       return slides;
     }
+    const look = pairLook(view.pair, base, version);
+    if (look.single) {
+      const column = look.right ?? look.left;
+      if (column?.content.kind === "part") {
+        const { version: partVersion, part } = column.content;
+        pushPart(`compare:to:${part.label}`, partVersion, part, undefined, view.annotationsFor(part, currentNgAnnotations));
+      }
+      return slides;
+    }
+    const left = look.left?.content.kind === "part" ? look.left.content : null;
+    const right = look.right?.content.kind === "part" ? look.right.content : null;
     pushPart(
-      `compare:from:${view.pair.from?.label ?? ""}`,
-      base,
-      view.pair.from,
+      `compare:from:${left?.part.label ?? ""}`,
+      left?.version ?? base,
+      left?.part ?? null,
       undefined,
-      view.annotationsFor(view.pair.from, previousNgAnnotations, { includeChangeMarks: false }),
+      left && !look.leftEarlier
+        ? view.annotationsFor(left.part, previousNgAnnotations, { includeChangeMarks: false })
+        : undefined,
     );
     pushPart(
-      `compare:to:${view.pair.to?.label ?? ""}`,
-      version,
-      view.pair.to,
+      `compare:to:${right?.part.label ?? ""}`,
+      right?.version ?? version,
+      right?.part ?? null,
       undefined,
-      view.annotationsFor(view.pair.to, currentNgAnnotations),
+      right ? view.annotationsFor(right.part, currentNgAnnotations) : undefined,
     );
     return slides;
   }

@@ -3,10 +3,10 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 
 vi.mock("@/data/request-activity", () => ({ trackedFetch: vi.fn(async () => Response.json({})) }));
 vi.mock("@/data/client", async (original) => ({ ...(await original<typeof import("@/data/client")>()), requireWriteAccess: () => {}, mutationHeaders: () => ({ 'X-Write-Test': 'presence' }) }));
-vi.mock("@/data/connection", async (original) => ({ ...(await original<typeof import("@/data/connection")>()), canSendWrites: vi.fn(() => true) }));
+vi.mock("@/data/connection", async (original) => ({ ...(await original<typeof import("@/data/connection")>()), canSendWrites: vi.fn(() => true), workspaceWriteBasis: vi.fn(() => ({ kind: "workspace", root: "/fixture", generation: "first" })) }));
 const { trackedFetch } = await import("@/data/request-activity");
 const { postPresence, usePresenceActivity } = await import("@/data/presence");
-const { canSendWrites, useConnection } = await import("@/data/connection");
+const { canSendWrites, useConnection, workspaceWriteBasis } = await import("@/data/connection");
 const epoch = Date.parse('2026-11-13T00:00:00Z');
 const report = (index = -1) => JSON.parse(String(vi.mocked(trackedFetch).mock.calls.at(index)?.[1]?.body));
 function visibility(value: 'hidden' | 'visible') {
@@ -22,6 +22,7 @@ function writes(allowed: boolean) {
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(epoch); vi.mocked(trackedFetch).mockClear();
   vi.mocked(canSendWrites).mockReturnValue(true);
+  vi.mocked(workspaceWriteBasis).mockReturnValue({ kind: "workspace", root: "/fixture", generation: "first" });
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
@@ -125,4 +126,18 @@ test('a refused hide is reported with its age on recovery even if an older send 
   expect(trackedFetch).toHaveBeenCalledTimes(2);
   hook.unmount(); writes(false); writes(true);
   expect(trackedFetch).toHaveBeenCalledTimes(2);
+});
+
+test("a new server generation receives the same screen and touch with their actual ages", async () => {
+  renderHook(usePresenceActivity);
+  await act(async () => { input(); });
+  const first = report();
+  act(() => vi.advanceTimersByTime(12_000));
+  await act(async () => { visibility("hidden"); });
+  writes(false);
+  act(() => vi.advanceTimersByTime(3_000));
+  vi.mocked(workspaceWriteBasis).mockReturnValue({ kind: "workspace", root: "/fixture", generation: "second" });
+  await act(async () => { writes(true); });
+  expect(trackedFetch).toHaveBeenCalledTimes(3);
+  expect(report()).toMatchObject({ screen: first.screen, seq: 3, touchSeq: 1, touchedAgo: 15_000, hiddenAgo: 3_000 });
 });

@@ -82,7 +82,10 @@ export interface Context {
   bundleDestination?: { url: URL; signingKey: string; header: { name: string; value: string } | null };
   verifyAutomationHttp?: VerifyHttpDestination;
   root?: string;
+  webBuild?: string;
   changed?: () => void;
+  checkForUpdates?: () => Promise<void>;
+  reconcileUpdates?: () => void;
   /** The local CLI that administers the server: where it runs (`requireRoot`) and what it claims (`requireAdmin`). */
   cli?: { env: Readonly<Record<string, string | undefined>>; cwd: string };
   /**
@@ -140,14 +143,18 @@ export function requestLimitFor(handler: object): number {
  * is: server.ts identifies the caller and asks authorize for it before it reads the request. null names no act of the
  * table: an observation.
  */
-const entryActs = new WeakMap<object, Action | null>();
-export function withAct<Endpoint extends { readonly handler: object }>(endpoint: Endpoint, act: Action | null): Endpoint {
-  entryActs.set(endpoint.handler, act);
+const screenEntryOptions = new WeakMap<object, { act: Action | null; execution?: 'lifecycle' }>();
+export function withAct<Endpoint extends { readonly handler: object }>(endpoint: Endpoint, act: Action | null, execution?: 'lifecycle'): Endpoint {
+  screenEntryOptions.set(endpoint.handler, { act, execution });
   return endpoint;
 }
 /** The action declared by a screen entry, or null for a public observation. */
 export function entryActFor(handler: object): Action | null | undefined {
-  return entryActs.get(handler);
+  return screenEntryOptions.get(handler)?.act;
+}
+/** A lifecycle entry may do asynchronous work that queues its own ordered writes. */
+export function entryExecutionFor(handler: object) {
+  return screenEntryOptions.get(handler)?.execution;
 }
 /**
  * The person's screen: its index and the reads made from it, and the person's own state the screen keeps (settings,

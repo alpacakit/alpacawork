@@ -33,8 +33,14 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   useViewStore.setState({ view: "checklist:T9" });
   const { container } = render(<QueryClientProvider client={client}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
     <Today.Provider value={0}><TaskChecklist taskId="T9" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
-  await waitFor(() => expect(container.querySelector("[data-check-catalog-open]")).not.toBeNull());
-  (container.querySelector("[data-check-catalog-open]") as HTMLButtonElement).click();
+  const catalogButton = await waitFor(() => {
+    const found = container.querySelector<HTMLButtonElement>("[data-check-catalog-open]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(catalogButton.textContent).toBe("checkCatalog.open");
+  expect(catalogButton.getAttribute("aria-label")).toBe("checkCatalog.open");
+  catalogButton.click();
   expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   (container.querySelector("li li button") as HTMLButtonElement).click();

@@ -22,10 +22,16 @@ import { useDeliverableBytes } from "./deliverable-data";
 import {
   classifyDeliverablePart,
   isTextComparableKind,
+  pairLook,
   rendersAsLineRows,
   type CompareBaseOptions,
+  type DeliverableComparisonPart,
   type DeliverableSlideKey,
   type FocusComparison,
+  type PairColumn,
+  type PairContent,
+  type PairMark,
+  type PairTag,
 } from "./deliverable-view";
 import { DeliverableMediaGallery } from "./DeliverableMediaGallery";
 import { ExpandableTaskVideo, TaskAudio } from "./TaskMedia";
@@ -64,6 +70,100 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
 
 /** A picture or inline diff fills the width it is given up to this height, fitting one screen while keeping text readable. */
 const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
+
+const PART_MARK_CLASS: Record<PairMark, string> = {
+  changed: "bg-(--inbox-accent)",
+  added: "bg-done",
+  same: "ring-[1.5px] ring-inset ring-(--done)",
+  removed: "bg-(--sent-back)",
+};
+
+/** The small dot that carries a comparison part's status in the strip, headings, counts and tags. */
+export function PartMark({ mark }: { mark: PairMark }) {
+  return <span aria-hidden="true" className={cn("size-1.5 flex-none rounded-full", PART_MARK_CLASS[mark])} />;
+}
+
+function PairTagView({ tag }: { tag: PairTag }) {
+  const { t } = useTranslation("reader");
+  if (tag.kind === "sameAs") {
+    return <span className="text-micro whitespace-nowrap text-muted">{t("deliverable.sameAs", { n: tag.version })}</span>;
+  }
+  const mark = tag.kind === "added" ? "added" : tag.kind === "changedSince" ? "changed" : "removed";
+  const tone = tag.kind === "added" ? "text-done" : tag.kind === "changedSince" ? "text-(--inbox-accent)" : "text-(--sent-back)";
+  const text = tag.kind === "added"
+    ? t("deliverable.added", { n: tag.version })
+    : tag.kind === "changedSince"
+      ? t("deliverable.changedSince", { n: tag.version })
+      : t("deliverable.removed", { n: tag.version });
+  return <span className={cn("inline-flex items-center gap-1.5 text-micro whitespace-nowrap", tone)}><PartMark mark={mark} />{text}</span>;
+}
+
+function AbsentBox({ content, onShowBeside }: {
+  content: Extract<PairContent<StoredPart>, { kind: "absent" }>;
+  onShowBeside?: () => void;
+}) {
+  const { t } = useTranslation("reader");
+  return (
+    <div data-pair-absent="" className="flex min-h-[180px] flex-col items-center justify-center gap-(--inbox-sp-2) rounded-(--inbox-r-sm) border border-dashed border-lit-line p-(--inbox-sp-4) text-center text-xs text-muted @max-[30rem]/comparison:min-h-0 @max-[30rem]/comparison:flex-row @max-[30rem]/comparison:flex-wrap @max-[30rem]/comparison:py-2.5">
+      <span>{t("deliverable.absentIn", { n: content.version })}</span>
+      {content.sameAs != null && (
+        <span className="inline-flex items-center gap-1.5 text-muted">
+          <PartMark mark="same" />
+          {t("deliverable.sameAs", { n: content.sameAs })}
+        </span>
+      )}
+      {content.showBeside != null && onShowBeside && (
+        <button
+          type="button"
+          data-show-beside={content.showBeside}
+          onClick={() => onShowBeside()}
+          className="cursor-pointer text-xs text-(--inbox-accent) hover:underline"
+        >
+          {t("deliverable.showBeside", { n: content.showBeside })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SamePartGrid({ id, version, parts, onOpenWholePart }: {
+  id: string;
+  version: number;
+  parts: readonly StoredPart[];
+  onOpenWholePart?: (label: string) => void;
+}) {
+  return (
+    <div data-same-parts="" className="flex flex-wrap content-start gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-4)">
+      {parts.map(part => {
+        const kind = classifyDeliverablePart(part);
+        const url = deliverablePartPath(id, version, part.label);
+        return (
+          <figure key={part.label} data-same-part={part.label} className="m-0 flex min-w-[132px] max-w-full flex-col gap-(--inbox-sp-1)">
+            <button
+              type="button"
+              disabled={!onOpenWholePart}
+              onClick={() => onOpenWholePart?.(part.label)}
+              className="block max-w-full cursor-pointer border-0 bg-transparent p-0 text-left disabled:cursor-default"
+            >
+              <div className="h-[196px] max-w-full overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--bg) narrow:h-[150px]">
+                {kind === "image" ? (
+                  <img src={url} alt={part.label} loading="lazy" className="block h-full w-auto max-w-full" />
+                ) : (
+                  <span className="flex h-full w-[150px] items-center justify-center text-muted">
+                    <Icon name="file" className="size-5" />
+                  </span>
+                )}
+              </div>
+            </button>
+            <figcaption title={part.label} className="line-clamp-2 break-words text-micro text-muted">
+              {part.label}
+            </figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
 
 /**
  * Shared renderer for focused change parts, reused by DeliverableFrame and DeliverableStage.
@@ -337,9 +437,11 @@ export function DeliverablePartCompare({
   title,
   fromVersion,
   toVersion,
-  fromPart,
-  toPart,
-  diff,
+  pair,
+  summary,
+  fileUnchanged,
+  unchangedParts = [],
+  onOpenWholePart,
   focusComparisons = [],
   compareWhole,
   preferWholeCompare = false,
@@ -365,9 +467,11 @@ export function DeliverablePartCompare({
   title?: string;
   fromVersion: number;
   toVersion: number;
-  fromPart: StoredPart | null;
-  toPart: StoredPart | null;
-  diff: string | null;
+  pair: DeliverableComparisonPart<StoredPart>;
+  summary?: { changed: number; added: number; removed: number; unchanged: number } | null;
+  fileUnchanged?: boolean;
+  unchangedParts?: readonly StoredPart[];
+  onOpenWholePart?: (label: string) => void;
   focusComparisons?: readonly FocusComparison<StoredPart>[];
   compareWhole?: boolean;
   preferWholeCompare?: boolean;
@@ -392,18 +496,23 @@ export function DeliverablePartCompare({
 }) {
   const { t } = useTranslation("reader");
   const narrow = useNarrow();
+  const { from: fromPart, to: toPart, diff } = pair;
   const sample = toPart ?? fromPart;
   const kind = sample ? classifyDeliverablePart(sample) : "binary";
   const textComparable = isTextComparableKind(kind);
   const [localSplit, setLocalSplit] = useState(false);
+  const [besideLabel, setBesideLabel] = useState<string | null>(null);
   const splitControlled = split !== undefined;
   const effectiveSplit = !narrow && (splitControlled ? split : localSplit);
   const showWhole = compareWhole ?? preferWholeCompare;
+  const showNoFileChanges = !!fileUnchanged;
+  const showBeside = besideLabel === pair.label;
+  const look = pairLook(pair, fromVersion, toVersion, { showBeside });
 
   const hasFocus = focusComparisons.length > 0;
   const hasWhole = !!(fromPart || toPart);
   const usingFocus = hasFocus && !showWhole;
-  const showUnifiedDiff = !!diff && textComparable;
+  const showUnifiedDiff = pair.status === "changed" && !!diff && textComparable;
   const labeledDiff = useMemo(() => {
     if (!diff) return null;
     const targetPath = sample?.path ?? sample?.label;
@@ -422,12 +531,107 @@ export function DeliverablePartCompare({
     !!onCompareBaseChange &&
     (compareBaseOptions.all.length > 2 || !showQuickBaseButtons);
 
+  const renderColumn = (side: "from" | "to", column: PairColumn<StoredPart>, verdictBadge?: "ng" | "ok") => {
+    const content = column.content;
+    const part = content.kind === "part" ? content.part : null;
+    const partVersion = content.kind === "part" ? content.version : column.version;
+    const partKind = part ? classifyDeliverablePart(part) : null;
+    const earlier = side === "from" && look.leftEarlier;
+    const useCard = !!part && partKind !== "image";
+    const slideKey = side === "to" && look.single ? `compare:to:${part?.label ?? ""}` : `compare:${side}:${part?.label ?? ""}`;
+    return (
+      <div
+        key={side}
+        className={cn(
+          "flex min-w-0 flex-col gap-(--inbox-sp-1)",
+          // A picture has its own frame; a second box around it only takes width from it.
+          useCard && "rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
+        )}
+      >
+        <div className="flex min-h-[18px] flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
+          {verdictBadge ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold",
+                verdictBadge === "ng" ? "text-(--sent-back)" : "text-done",
+              )}
+            >
+              <VerdictSquare kind={verdictBadge} />
+              <span>{t(verdictBadge === "ng" ? "deliverable.verdictNg" : "deliverable.verdictOk")}</span>
+            </span>
+          ) : null}
+          <span className={cn(
+            "inline-flex items-baseline gap-x-(--inbox-sp-2) text-micro font-medium tabular-nums",
+            verdictBadge ? "ms-auto text-muted" : side === "to" ? "text-ink" : "text-muted",
+          )}>
+            <span>{t("deliverable.version", { n: column.version })}</span>
+            {column.note?.kind === "absentIn" && (
+              <span className="font-normal text-muted">{t("deliverable.absentIn", { n: column.note.version })}</span>
+            )}
+          </span>
+          {!verdictBadge && column.tag && <PairTagView tag={column.tag} />}
+        </div>
+        {content.kind === "part" ? (
+          <DeliverablePartView
+            id={id}
+            version={partVersion}
+            part={content.part}
+            full={full}
+            title={title}
+            onFollow={onFollow}
+            imageAnnotations={side === "to" ? toImageAnnotations : earlier ? undefined : fromImageAnnotations}
+            onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+            mediaTriggerProps={triggerPropsFor?.(slideKey)}
+            proseLines={!!(fromTextHighlight || toTextHighlight)}
+            textHighlight={side === "to" ? toTextHighlight : earlier ? undefined : fromTextHighlight}
+            showSource={showSource}
+          />
+        ) : content.kind === "absent" ? (
+          <AbsentBox content={content} onShowBeside={content.showBeside != null ? () => setBesideLabel(pair.label) : undefined} />
+        ) : null}
+        {side === "from" && fromNote && (
+          <p className="m-0 mt-1 rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2.5 py-1.5 text-xs text-ink">
+            {fromNote}
+          </p>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="@container/comparison flex min-w-0 flex-col gap-(--inbox-sp-3)">
       <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
         <span data-compare-range="" className="text-xs font-medium tabular-nums text-muted">
           {t("deliverable.range", { from: fromVersion, to: toVersion })}
         </span>
+
+        {summary && (showNoFileChanges ? (
+          <span data-no-file-changes="" className="inline-flex h-[22px] items-center rounded-full bg-(--inbox-fill) px-(--inbox-sp-2) text-xs text-muted">
+            {t("deliverable.noFileChanges")}
+          </span>
+        ) : (
+          <span data-compare-counts="" className="inline-flex flex-wrap items-center gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-1) text-xs tabular-nums text-muted">
+            {summary.changed > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <PartMark mark="changed" />
+                {t("deliverable.countChanged", { count: summary.changed })}
+              </span>
+            )}
+            {summary.added > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <PartMark mark="added" />
+                {t("deliverable.countAdded", { count: summary.added })}
+              </span>
+            )}
+            {summary.removed > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <PartMark mark="removed" />
+                {t("deliverable.countRemoved", { count: summary.removed })}
+              </span>
+            )}
+            {summary.unchanged > 0 && <span>{t("deliverable.countUnchanged", { count: summary.unchanged })}</span>}
+          </span>
+        ))}
 
         {compareBaseOptions && onCompareBaseChange && (
           <div
@@ -508,7 +712,14 @@ export function DeliverablePartCompare({
         </div>
       </div>
 
-      {showUnifiedDiff && labeledDiff ? (
+      {showNoFileChanges ? (
+        <SamePartGrid
+          id={id}
+          version={toVersion}
+          parts={unchangedParts}
+          onOpenWholePart={onOpenWholePart}
+        />
+      ) : showUnifiedDiff && labeledDiff ? (
         <UnifiedFileDiff
           diff={labeledDiff}
           fileName={sample?.path ?? sample?.label}
@@ -518,6 +729,10 @@ export function DeliverablePartCompare({
           textHighlight={toTextHighlight}
           onFollow={onFollow}
         />
+      ) : look.single ? (
+        <div data-pair-single="" className="flex min-w-0 flex-col gap-(--inbox-sp-1)">
+          {look.right && renderColumn("to", look.right, toVerdictBadge)}
+        </div>
       ) : usingFocus ? (
         <div data-focus-compare="">
           {focusComparisons.length > 1 ? (
@@ -569,69 +784,8 @@ export function DeliverablePartCompare({
         <div className={cn("grid grid-cols-[repeat(2,minmax(0,1fr))] gap-(--inbox-sp-3)", kind === "image"
           ? "@max-[30rem]/comparison:has-[[data-picture=wide]]:grid-cols-1"
           : "@max-[30rem]/comparison:grid-cols-1")}>
-          {([
-            ["from", fromVersion, fromPart, fromVerdictBadge],
-            ["to", toVersion, toPart, toVerdictBadge],
-          ] as const).map(([side, ver, part, verdictBadge]) => {
-            const slideKey = `compare:${side}:${part?.label ?? ""}`;
-            return (
-              <div
-                key={side}
-                className={cn(
-                  "flex min-w-0 flex-col gap-(--inbox-sp-1)",
-                  // A picture has its own frame; a second box around it only takes width from it.
-                  kind !== "image" && "rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) p-(--inbox-sp-3)",
-                )}
-              >
-                <div className="flex items-center justify-between gap-(--inbox-sp-2)">
-                  {verdictBadge ? (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold",
-                        verdictBadge === "ng" ? "text-(--sent-back)" : "text-done",
-                      )}
-                    >
-                      <VerdictSquare kind={verdictBadge} />
-                      <span>{t(verdictBadge === "ng" ? "deliverable.verdictNg" : "deliverable.verdictOk")}</span>
-                    </span>
-                  ) : null}
-                  <span
-                    className={cn(
-                      "text-micro font-medium tabular-nums",
-                      verdictBadge ? "ms-auto text-muted" : side === "to" ? "text-ink" : "text-muted",
-                    )}
-                  >
-                    {t("deliverable.version", { n: ver })}
-                  </span>
-                  {side === "to" && !fromPart && <span className="text-micro text-done">{t("deliverable.added", { n: ver })}</span>}
-                  {side === "to" && !toPart && <span className="text-micro text-(--sent-back)">{t("deliverable.removed", { n: ver })}</span>}
-                </div>
-                {part ? (
-                  <DeliverablePartView
-                    id={id}
-                    version={ver}
-                    part={part}
-                    full={full}
-                    title={title}
-                    onFollow={onFollow}
-                    imageAnnotations={side === "to" ? toImageAnnotations : fromImageAnnotations}
-                    onOpenMedia={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
-                    mediaTriggerProps={triggerPropsFor?.(slideKey)}
-                    proseLines={!!(fromTextHighlight || toTextHighlight)}
-                    textHighlight={side === "to" ? toTextHighlight : fromTextHighlight}
-                    showSource={showSource}
-                  />
-                ) : (
-                  <p className="m-0 py-(--inbox-sp-4) text-center text-xs text-muted">—</p>
-                )}
-                {side === "from" && fromNote && (
-                  <p className="m-0 mt-1 rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2.5 py-1.5 text-xs text-ink">
-                    {fromNote}
-                  </p>
-                )}
-              </div>
-            );
-          })}
+          {look.left && renderColumn("from", look.left, fromVerdictBadge)}
+          {look.right && renderColumn("to", look.right, toVerdictBadge)}
         </div>
       )}
     </div>

@@ -278,7 +278,13 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
   coordinator_conversations: {
     pk: colKey('id'),
     keyKind: 'conversation',
-    rules: [mutable('id started_at cleared_at memo_text memo_updated_at memo_through_turn_no', sharedMessage('conversation'))],
+    // Keep the original column order across rules so recordChangeTriggerSpecs() emits identical trigger SQL.
+    rules: [
+      mutable('id', sharedMessage('conversation')),
+      mutable('started_at'),
+      mutable('cleared_at', sharedMessage('conversation')),
+      mutable('memo_text memo_updated_at memo_through_turn_no'),
+    ],
   },
   checklist_events: {
     pk: pairKey('task_id', 'seq'),
@@ -329,6 +335,13 @@ export const recordColumnRules: Readonly<Record<string, readonly ColumnRule[]>> 
 export const conversationColumns: string = [
   ...new Set(recordColumnRules.coordinator_conversations!.flatMap(rule => rule.columns.split(' '))),
 ].join(', ');
+
+/** Ledger-declared `coordinator_conversations` columns that affect Task bundles. */
+export const conversationTaskColumns: readonly string[] = [
+  ...new Set(recordColumnRules.coordinator_conversations!
+    .filter(rule => rule.changes.some(change => change.parts.length > 0))
+    .flatMap(rule => rule.columns.split(' '))),
+];
 
 /** Tables whose committed-row ChangeKey is defined directly by `recordTableLedger` (shared with audit helpers). */
 export const recordKeyTables: readonly string[] = Object.entries(recordTableLedger)
@@ -435,7 +448,6 @@ export interface DecodedRecordChange {
   readonly keys: readonly ChangeKey[];
   readonly extraOwners: readonly TaskId[];
   readonly closedRequests: readonly string[];
-  readonly conversations: readonly string[];
 }
 
 const parseJsonPair = (value: string | null): readonly [string | null, string | null] | null => {
@@ -447,7 +459,7 @@ const parseJsonPair = (value: string | null): readonly [string | null, string | 
   } catch { return null; }
 };
 
-/** Decode one `record_changes` row into ChangeKeys plus extra owner/request/conversation links retained across DELETE/move. */
+/** Decode one `record_changes` row into ChangeKeys plus extra owner/request links retained across DELETE/move. */
 export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   knownOwner?: (kind: 'run' | 'attempt' | 'return', id: string) => TaskId | null | undefined): DecodedRecordChange {
   const keys: ChangeKey[] = [];
@@ -458,7 +470,6 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
   };
   const extraOwners = new Set<TaskId>();
   const closedRequests = new Set<string>();
-  const conversations = new Set<string>();
   const uuidToExternal = (uuid: string | null) => {
     if (!uuid) return undefined;
     const found = db.prepare('SELECT external_id FROM tasks WHERE id=?').get(uuid);
@@ -476,7 +487,6 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
     if (!spec?.keyKind || spec.rowKeySpec) return;
     addKey({ kind: spec.keyKind, id: pk });
     if (row.tbl === 'tasks') addExtOwner(pk);
-    if (row.tbl === 'coordinator_conversations') conversations.add(pk);
   };
   for (const pk of pks) decodePk(pk);
 
@@ -507,7 +517,6 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
         const pair = parseJsonPair(linkVal);
         if (!pair) continue;
         addExtOwner(pair[0]);
-        if (pair[0] === null && pair[1] !== null) conversations.add(pair[1]);
       }
       break;
     case 'run_usage_observations':
@@ -564,7 +573,7 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
       }
       break;
   }
-  return { keys, extraOwners: [...extraOwners], closedRequests: [...closedRequests], conversations: [...conversations] };
+  return { keys, extraOwners: [...extraOwners], closedRequests: [...closedRequests] };
 }
 const externalReads = [own('activity', 'runs'), own('files', 'fileVersion')];
 const partsByRoute = new Map<ChangeKey['kind'], Map<ReadRoute, Set<BundlePart>>>();

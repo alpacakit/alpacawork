@@ -13,7 +13,7 @@ import { localCli } from '../apps/backend/test-dist/installation/local-cli.js';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
 
 test('public deploy without a terminal prints the bound plan; an incorrect confirmation changes nothing', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)', timeout:60000}, async t => {
-  const f=await managedUpdateFixture(t), record=join(f.home,'.config/alpacawork/installation.json');
+  const f=await managedUpdateFixture(t, { automatic: true }), record=join(f.home,'.config/alpacawork/installation.json');
   const files=[record,join(f.releases,'switch.json'),join(f.skills,'.alpacawork/installed.json')];
   const before=files.map(file=>readFileSync(file,'utf8'));
   const env={...Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('ALPACAWORK_'))),...f.installationEnvironment};
@@ -24,6 +24,7 @@ test('public deploy without a terminal prints the bound plan; an incorrect confi
   assert.match(body.confirm,/^[a-f0-9]{64}$/);
   const rejected=command(['--confirm','incorrect']);assert.notEqual(rejected.status,0);assert.match(rejected.stderr,/plan changed/);
   assert.deepEqual(files.map(file=>readFileSync(file,'utf8')),before);
+  assert.equal(existsSync(join(f.releases,'.updates/settings.json')),false);
   assert.equal(existsSync(join(f.releases,'.updates/state.json')),false);
   const pending=join(f.releases,'a'.repeat(40));mkdirSync(pending);
   const journal=JSON.parse(before[1]!);writeFileSync(files[1]!,JSON.stringify({...journal,old:f.release,target:pending,phase:'old_stopped'}));
@@ -40,7 +41,7 @@ test('public deploy without a terminal prints the bound plan; an incorrect confi
 });
 
 test('npm acquisition reuses the same source SHA without a screen operation or an npm provenance receipt', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)', timeout:60000}, async t => {
-  const f=await managedUpdateFixture(t),manifest=JSON.parse(readFileSync(join(f.release,'package.json'),'utf8'));
+  const f=await managedUpdateFixture(t, { automatic: true }),manifest=JSON.parse(readFileSync(join(f.release,'package.json'),'utf8'));
   let origin='',tarballs=0;
   const registry=createServer((request,response)=>{
     if(request.url!.endsWith('.tgz')){tarballs++;response.writeHead(500);response.end();return;}
@@ -55,6 +56,7 @@ test('npm acquisition reuses the same source SHA without a screen operation or a
   assert(observed.ok,JSON.stringify(observed));
   const reused=await acquireNpmCandidate({releases:f.releases,candidate:observed.value,registry:request});
   assert(reused.ok,JSON.stringify(reused));assert.equal(reused.value.release,f.release);assert.equal(tarballs,0);
+  assert.equal(existsSync(join(f.releases,'.updates/settings.json')),false);
   assert.equal(existsSync(join(f.releases,'.updates/state.json')),false);assert.equal(existsSync(join(f.releases,'.release-metadata')),false);
   // Reapplying that same version must still pass through the target controller and overwrite selected skills.
   await f.start();const original=JSON.parse(readFileSync(join(f.skills,'.alpacawork/installed.json'),'utf8')).operationId;
@@ -64,6 +66,7 @@ test('npm acquisition reuses the same source SHA without a screen operation or a
     [join(f.release,'bin/alpacawork.mjs'),'deploy','npm:'+manifest.name+'@'+manifest.version,...extra],{env,timeout:30000})).stdout);
   const plan=await run();assert.equal(plan.reason,'confirmation_required');
   const applied=await run(['--confirm',plan.confirm]);assert.equal(applied.installed,true);
+  assert.deepEqual(JSON.parse(readFileSync(join(f.releases, '.updates/settings.json'), 'utf8')), { version: 1, policy: 'default-off' });
   assert.equal(applied.url, `http://127.0.0.1:${f.port}/`, 'completed updates return the actual ready URL even after their operation is compacted');
   const ready = await fetch(new URL('/api/runtime/readiness', applied.url), { headers: { Connection: 'close' } });
   assert.equal(ready.status, 200); assert.equal((await ready.json()).state, 'accepting');

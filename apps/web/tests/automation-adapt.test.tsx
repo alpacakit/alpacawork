@@ -59,13 +59,13 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
     outsideEffects: [{ kind: "file", text: "Reads ~/.agents/skills" }], sourceRequest: { id: "m1", text: "only from 3 on" },
     review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null }, preview: null } as AutomationVersion);
   expect(shown.facts.ai.map(row => [row.use ?? null, row.stage ?? null])).toEqual([
-    ["ask", "condition"], ["ask", "run"], ["coordinator", "run"], [null, "run"], ["task", "run"], [null, "both"], ["ask", "both"], ["ask", null], [null, null],
+    ["agent", "condition"], ["agent", "run"], ["coordinator", "run"], [null, "run"], ["task", "run"], [null, "both"], ["agent", "both"], ["agent", null], [null, null],
   ]);
   // The person's words the coordinator was given, and what it does outside alpacawork.
   expect([shown.savedBy.request, shown.direct]).toEqual(["only from 3 on", [{ kind: "file", text: "Reads ~/.agents/skills" }]]);
 });
 
-test("aiPills labels each call by its purpose or kind of use, never by the author's alias, and merges identical pills by stage", async () => {
+test("aiPills labels each call by its purpose or a default label for the call, never by the author's alias, and merges identical pills by stage", async () => {
   const { i18n, startI18n } = await import("@alpacawork/i18n");
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations") as never;
@@ -74,7 +74,7 @@ test("aiPills labels each call by its purpose or kind of use, never by the autho
   const { aiPills } = await import("../src/features/automations/words");
   const facts = (ai: {
     name: string | null; agent: string; model: string; effort: string; purpose: string | null;
-    use?: "ask" | "coordinator" | "task"; stage?: "condition" | "run" | "both";
+    use?: "agent" | "coordinator" | "task"; stage?: "condition" | "run" | "both";
   }[]) => ({
     when: { event: "signal" as const, where: {}, textKey: "trigger.signal", filter: null },
     limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
@@ -82,25 +82,25 @@ test("aiPills labels each call by its purpose or kind of use, never by the autho
     ai: ai.map(row => ({ ...row, costHint: null })),
   });
   const pills = aiPills(t, facts([
-    { name: "first", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "ask", stage: "condition" },
-    { name: "first", agent: "claude", model: "haiku", effort: "low", purpose: "Pick rules", use: "ask", stage: "run" },
-    { name: null, agent: "claude", model: "haiku", effort: "low", purpose: "Pick rules", use: "ask", stage: "run" },
-    { name: "first", agent: "claude", model: "haiku", effort: "low", purpose: "Summarize", use: "ask", stage: "run" },
+    { name: "first", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "agent", stage: "condition" },
+    { name: "first", agent: "claude", model: "haiku", effort: "low", purpose: "Pick rules", use: "agent", stage: "run" },
+    { name: null, agent: "claude", model: "haiku", effort: "low", purpose: "Pick rules", use: "agent", stage: "run" },
+    { name: "first", agent: "claude", model: "haiku", effort: "low", purpose: "Summarize", use: "agent", stage: "run" },
     { name: "second", agent: "codex", model: "sol", effort: "high", purpose: null, use: "task", stage: "run" },
     { name: "third", agent: "claude", model: "opus", effort: "high", purpose: null, use: "coordinator", stage: "run" },
-    { name: "fourth", agent: "codex", model: "sol", effort: "high", purpose: null, use: "ask", stage: "both" },
-    { name: "fifth", agent: "codex", model: "sol", effort: "medium", purpose: null, use: "ask" },
+    { name: "fourth", agent: "codex", model: "sol", effort: "high", purpose: null, use: "agent", stage: "both" },
+    { name: "fifth", agent: "codex", model: "sol", effort: "medium", purpose: null, use: "agent" },
     { name: "sixth", agent: "claude", model: "sonnet", effort: "high", purpose: null },
   ]));
-  expect(pills.condition).toEqual([say("ai.ask", { ai: "haiku(low)" }), say("ai.ask", { ai: "sol(high)" })]);
+  expect(pills.condition).toEqual([say("ai.agent", { ai: "haiku(low)" }), say("ai.agent", { ai: "sol(high)" })]);
   expect(pills.run).toEqual([
     say("ai.purpose", { purpose: "Pick rules", ai: "haiku(low)" }),
     say("ai.purpose", { purpose: "Summarize", ai: "haiku(low)" }),
-    say("ai.workOnTasks", { ai: "sol(high)" }),
+    say("ai.taskRequest", { ai: "sol(high)" }),
     say("ai.coordinator", { ai: "opus(high)" }),
-    say("ai.ask", { ai: "sol(high)" }),
+    say("ai.agent", { ai: "sol(high)" }),
   ]);
-  expect(pills.other).toEqual([say("ai.ask", { ai: "sol(medium)" })]);
+  expect(pills.other).toEqual([say("ai.agent", { ai: "sol(medium)" })]);
   for (const label of [...pills.condition, ...pills.run, ...pills.other])
     for (const alias of ["first", "second", "third", "fourth", "fifth", "sixth"]) expect(label).not.toContain(alias);
 });
@@ -130,9 +130,9 @@ test("aiPills says the current owner or default model for tasks.request with omi
   } as Parameters<typeof toVersion>[0]);
   const owner = say("ai.ownerOrDefault", { ai: "haiku(low)" });
   expect(aiPills(t, shown.facts).run).toEqual([
-    say("ai.workOnTasks", { ai: owner }),
+    say("ai.taskRequest", { ai: owner }),
     say("ai.purpose", { purpose: "Follow up", ai: owner }),
-    say("ai.workOnTasks", { ai: "haiku(low)" }),
+    say("ai.taskRequest", { ai: "haiku(low)" }),
   ]);
 });
 
@@ -141,15 +141,15 @@ test("the AI daily limit keeps the configured value whether AI runs in condition
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations");
   const { limitItems } = await import("../src/features/automations/words");
-  const facts = (ai: { name: string; agent: string; model: string; effort: string; purpose: null; use?: "ask" | "task"; stage?: "condition" | "run" | "both"; costHint: null }[]) => ({
+  const facts = (ai: { name: string; agent: string; model: string; effort: string; purpose: null; use?: "agent" | "task"; stage?: "condition" | "run" | "both"; costHint: null }[]) => ({
     when: { event: "signal" as const, where: {}, textKey: "trigger.signal", filter: null },
     limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 12, tasksPerRun: 0, timezone: "UTC" },
     ai, outside: [], directNetwork: false,
   });
   const cases = [
     [{ name: "worker", agent: "claude", model: "opus", effort: "high", purpose: null, use: "task" as const, stage: "run" as const, costHint: null }],
-    [{ name: "asker", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "ask" as const, stage: "run" as const, costHint: null }],
-    [{ name: "shared", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "ask" as const, stage: "both" as const, costHint: null }],
+    [{ name: "asker", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "agent" as const, stage: "run" as const, costHint: null }],
+    [{ name: "shared", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "agent" as const, stage: "both" as const, costHint: null }],
   ];
   for (const ai of cases)
     expect(limitItems(t as never, facts(ai)).filter(item => item.key === "aiCallsPerDay"))

@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { attachmentLimit } from '../agents-settings.js';
+import { eventsOf, foldChecklist } from './checklist-events.js';
 import { prepareBlob, registerBlob } from './deliverable-blobs.js';
 
 type Crop = { label: string; versionId?: number; area?: readonly [number, number, number, number] };
@@ -53,10 +54,20 @@ export function prepareVersion(root: string, input: VersionInput): PreparedVersi
 }
 const contentColumns = ['kind','blob','path','ref','repo','source_version_id','source_label','area_x','area_y','area_w','area_h'] as const;
 
+export const partColumns = `v.role,v.label,v.ordinal,v.part_id,p.kind,p.blob,b.bytes,p.path,p.ref,p.repo,
+  p.source_version_id,s.number AS source_number,s.deliverable_id AS source_deliverable,p.source_label,p.area_x,p.area_y,p.area_w,p.area_h`;
+export type Part = ReturnType<typeof partsOf>[number];
+
 export function partsOf(db: DatabaseSync, version: number) {
-  return db.prepare(`SELECT v.role,v.label,v.ordinal,v.part_id,p.kind,p.blob,b.bytes,p.path,p.ref,p.repo,
-    p.source_version_id,s.number AS source_number,s.deliverable_id AS source_deliverable,p.source_label,p.area_x,p.area_y,p.area_w,p.area_h FROM version_parts v
+  return db.prepare(`SELECT ${partColumns} FROM version_parts v
     JOIN deliverable_parts p ON p.id=v.part_id LEFT JOIN blobs b ON b.digest=p.blob LEFT JOIN deliverable_versions s ON s.id=p.source_version_id WHERE v.version_id=? ORDER BY v.ordinal`).all(version);
+}
+
+/** An item's last NG that counted, in the task that owns the deliverable: the checklist fold decides which one it is. */
+function lastCountedNg(db: DatabaseSync, id: number, item: number) {
+  const task = db.prepare('SELECT t.id,t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id=?').get(id);
+  const seq = task && foldChecklist(eventsOf(db, String(task.id), item)).lastNgSeq.get(item);
+  return seq === undefined || !task ? undefined : { seq, external_id: task.external_id };
 }
 
 export function appendVersion(db: DatabaseSync, id: number, input: PreparedVersion, run: number | null, at: string,
@@ -121,10 +132,8 @@ export function appendVersion(db: DatabaseSync, id: number, input: PreparedVersi
     .all(id, run, id, number, number, run).map(row => ({ number: Number(row.number), run: row.run_id === null ? null : Number(row.run_id) }));
   const addressed = new Set<number>();
   for (const reference of input.addresses ?? []) {
-    const local = /^C[1-9]\d*$/.test(reference);
-    const event = local ? db.prepare(`SELECT e.seq,t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id
-      JOIN checklist_events e ON e.task_id=t.id WHERE d.id=? AND e.item=? AND e.kind='ng' ORDER BY e.seq DESC LIMIT 1`)
-      .get(id, Number(reference.slice(1))) : db.prepare(`SELECT e.seq,t.external_id FROM checklist_events e JOIN tasks t
+    const event = /^C[1-9]\d*$/.test(reference) ? lastCountedNg(db, id, Number(reference.slice(1)))
+      : db.prepare(`SELECT e.seq,t.external_id FROM checklist_events e JOIN tasks t
       ON t.id=e.task_id WHERE e.seq=? AND e.kind='ng'`).get(Number(reference));
     if (!event) throw invalid('The referenced NG does not exist');
     authorizeTask(String(event.external_id));

@@ -491,8 +491,7 @@
       "saving": "Saving…",
       "theme": "Theme",
       "themeHelp": "System follows this device’s appearance",
-      "timeZone": "Time zone",
-      "updateConfirm": "Confirm before updating"
+      "timeZone": "Time zone"
     },
     "scope": {
       "server": "Changes to the display language or theme are saved automatically and apply to everyone on this server."
@@ -712,39 +711,45 @@
     "waiting": "Waiting (sent after {{time}})"
   },
   "update": {
-    "serverTitle": "Server update",
     "serverVersion": "Server {{version}}",
+    "serverTitle": "Server update",
+    "automatic": "Update automatically",
+    "automaticFailed": "Could not change automatic updates. Try again.",
     "card": {
-      "afterRuns": "Can be installed once agents stop",
       "afterRunsBody_one": "This version installs only after the running agent stops. Send the coordinator the pause instruction: it tells the agent to stop at a safe point, or stops it if the agent cannot receive instructions while running.",
       "afterRunsBody_other": "This version installs only after the {{count}} running agents stop. Send the coordinator the pause instruction: it tells the running agents to stop at a safe point, and stops any that cannot receive instructions while running.",
       "applying": "Switching to the new version…",
       "applyingBody": "The screen is temporarily unavailable and resumes once complete.",
       "attention": "The switch stopped before completion",
       "attentionBody": "Continue resumes from where it stopped.",
+      "autoAway": "Updates when you are away",
+      "autoRuns_one": "Updates when the agent has stopped and you are away ({{count}} running)",
+      "autoRuns_other": "Updates when the agents have stopped and you are away ({{count}} running)",
       "available": "A new version is available",
+      "checkOverdue": "Unable to check for updates",
       "done": "Updated to the new version",
-      "doneBody": "Reload to update this page too. If you paused agents for the update, ask the coordinator to resume them.",
-      "doneHeld": "This page will reload into the new version. Auto-reload is paused because you have unsaved changes: save or discard them, then reload.",
+      "doneBody": "Reload to use the new version.",
       "failed": "Update failed",
       "failedBody": {
         "disk": "This PC is low on disk space. Free up space, then retry. You can continue using this version.",
         "network": "The download failed. Check this PC's internet connection, then retry. You can keep using this version.",
         "other": "Try again. You can keep using this version."
       },
-      "fetching": "Downloading…",
       "latest": "Up to date",
+      "overdue": "Update pending for more than 24 hours",
+      "overdueRuns_one": "One agent is still running. Copy the pause instruction and send it to the coordinator to update once it stops.",
+      "overdueRuns_other": "{{count}} agents are still running. Copy the pause instruction and send it to the coordinator to update once they stop.",
+      "preparing": "Preparing the new version…",
       "recovering": "Undoing the switch…",
       "runsActive": "Cannot switch while agents are working",
       "runsActiveBody_one": "It can switch when the work ends (an agent is working). Send the coordinator the pause instruction, then retry once it stops. You can keep using this version.",
       "runsActiveBody_other": "It can switch when the work ends ({{count}} agents are working). Send the coordinator the pause instruction, then retry once they stop. You can keep using this version.",
-      "waiting": "Waiting for agents to finish",
-      "waitingBody_one": "It will switch automatically once the working agent finishes.",
-      "waitingBody_other": "It will switch automatically once the {{count}} working agents finish.",
-      "withdrawn": "{{version}} was withdrawn, so this version stays.",
-      "withdrawnBefore": "The earlier {{version}} was withdrawn."
+      "withdrawn": "{{version}} was withdrawn, so this version stays."
     },
     "changed": "The update status changed. Check what it shows now.",
+    "checkFailed": "Could not check for updates. Try again.",
+    "checkNow": "Check now",
+    "completed": "Updated to alpacawork {{version}}",
     "confirm": {
       "body": "The screen is temporarily unavailable during the switch.",
       "bodyNoRuns": "This update can run only while no agent is running. The screen is temporarily unavailable during the switch.",
@@ -755,7 +760,6 @@
       "noReturn": "You cannot go back to {{current}} afterwards.",
       "overwrite_one": "The {{skills, list}} skill is overwritten with the new version, and any manual edits to it are lost.",
       "overwrite_other": "The {{skills, list}} skills are overwritten with the new version, and any manual edits to them are lost.",
-      "showNextTime": "Show this confirmation next time",
       "title": "Update to {{version}}?"
     },
     "continue": "Continue",
@@ -776,15 +780,11 @@
       "targetsNote": "alpacawork and the skills that come with it move to the new version together. No skill needs updating on its own."
     },
     "pauseInstruction": "Updating alpacawork to {{version}}. Put the tasks with running agents on hold and tell those agents to stop at a safe point. Stop any agents that cannot receive instructions while running.",
-    "postpone": "Postpone",
     "reload": "Reload",
     "resumeHint": "If you paused agents for the update, ask the coordinator to resume them.",
     "retry": "Try again",
-    "settingNotSaved": {
-      "off": "Could not save turning off “Show this confirmation next time”. Check the earlier save, then turn it off again the next time you are asked.",
-      "on": "Could not save turning on “Show this confirmation next time”. Check the earlier save, then turn on “Confirm before updating” on the General tab."
-    },
     "start": "Update",
+    "startNow": "Update now",
     "unavailable": "The update cannot start right now. Try again later."
   },
   "workspaceStop": {

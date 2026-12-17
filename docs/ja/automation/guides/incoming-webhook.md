@@ -44,7 +44,7 @@ cat "$reply" >&2
 exit 1
 ```
 
-`curl --fail-with-body` だけでは、`204`（自動化が無効）や `receipt.status: "skipped"` の `200`・`202` でも終了コード `0` になるため、この例のようにステータスコードと `receipt.status` の両方を確認します。成功時は受付結果の JSON（`receipt.id` を含む）が標準出力に出るため、そのまま回の照合に使えます（応答の形式と対応する実行回の探し方は [受付結果と対応する回の追跡](external-calls.md#受付結果と対応する回の追跡) にあります）。
+`curl --fail-with-body` だけでは、`204`（自動化が無効）や `receipt.status: "skipped"` の `200`・`202` でも終了コード `0` になるため、この例のようにステータスコードと `receipt.status` の両方を確認します。成功時は受付結果の JSON（`receipt.id`・`receipt.runNumber` を含む）が標準出力に出るため、そのまま `receipt.runNumber` で実行回を追跡できます（応答の形式と追跡手順は [受付結果と対応する回の追跡](external-calls.md#受付結果と対応する回の追跡) にあります）。
 
 ## リクエスト仕様
 
@@ -92,12 +92,13 @@ HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automa
 alpacawork automation hook rotate --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```
 
-削除するときは `hook delete` を使います（画面では「受信 URL と呼び出し方法」から「再発行」のみ行えます）。
+削除するときは `hook delete` を使います（画面では「受信 URL と呼び出し方法」から「再発行」のみ行えます）。`hook delete` で失効するのは受信 URL だけで、自動化の稼働版は維持されます（自動化自体を止めるには画面の「無効にする」または `alpacawork automation disable` を使います）。
 
 ```sh
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
 alpacawork automation hook delete --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 ```
 
+- 受信 URL がまだ作成されていない自動化に `hook rotate`・`hook delete` を実行すると `not_found` になります。
 - 再発行には、保存した最新の版のトリガーが `signal` である必要があります。
 - 受信 URL の読み取り・再発行・削除を CLI で行う場合は自分の端末から実行します。

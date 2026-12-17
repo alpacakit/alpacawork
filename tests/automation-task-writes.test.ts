@@ -55,6 +55,12 @@ async function setupWorkspace(t: TestContext) {
 
 test('tasks.create, tasks.request, per-request data, and AI omission/fallback/stop rules', async t => {
   const env = await setupWorkspace(t);
+  const nested = (depth: number) => {
+    let value: unknown = 1;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const atLimit = nested(64), overLimit = nested(65);
   const config: AutomationConfig = {
     on: { event: 'schedule', where: { cron: '0 3 1 1 *' } },
     limits: { perDay: 10, tasksPerRun: 5 },
@@ -128,6 +134,23 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   assert.deepEqual(read2.data, { step: 2, label: 'followup' });
   assert.equal(read1.run, 1);
   assert.equal(read2.run, 1);
+
+  // Reference data at the contract limit is stored; one level deeper is rejected at the operation input.
+  const deepReq = await operate('run', 'tasks.request', {
+    taskId: created.taskId,
+    instruction: 'Deep reference data',
+    data: atLimit,
+  }, signal) as { taskId: string; runId: string; preview: boolean };
+  assert.equal(deepReq.preview, false);
+  const deepInput = env.flow.store(s => s.connection.prepare(
+    'SELECT data FROM automation_task_inputs WHERE task_id=? ORDER BY saved_at DESC, rowid DESC LIMIT 1',
+  ).get(created.taskId)!);
+  assert.deepEqual(JSON.parse(String(deepInput.data)), atLimit);
+  await expectError(() => operate('run', 'tasks.request', {
+    taskId: created.taskId,
+    instruction: 'Too deep reference data',
+    data: overLimit,
+  }, signal), 'invalid');
 
   // 5. Explicit ai array skips unavailable aliases and terminates with 'stop' (no workspace fallback).
   const explicit = await operate('run', 'tasks.createAndRequest', {

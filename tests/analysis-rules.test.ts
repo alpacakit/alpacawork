@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, firstConversations, lastEndedAt, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
+import { clocks, conversationKey, firstLaunch, lastEndedAt, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -190,8 +190,9 @@ test('process evidence, elapsed time and first-session attribution have separate
   assert.equal(runUsageMs(live, epoch + 75), 20);
   assert.equal(live.tokens, null);
   assert.deepEqual(includesEarlier.tokens, ended.tokens);
-  assert.deepEqual([...firstConversations([live, ended])], ['R1']);
-  assert.deepEqual([...firstConversations([ended, { ...live, provider: 'another' }])], ['R1', 'R2']);
+  assert.equal(firstLaunch([live, ended])?.id, 'R1');
+  assert.equal(firstLaunch([{ ...live, started: ended.started }, ended])?.id, 'R1');
+  assert.notEqual(conversationKey(ended), conversationKey({ ...live, provider: 'another' }));
 });
 
 test('review wait, hold, exact question closure and concurrent runs partition wall time', () => {

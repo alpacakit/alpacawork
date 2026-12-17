@@ -37,7 +37,7 @@ const reply = JSON.parse(execFileSync('alpacawork', [
   '--key', 'node-build-42', '--data', JSON.stringify({ status: 'failed' }),
 ], { encoding: 'utf8' }));
 
-console.log(reply.receipt.status);
+console.log(reply.receipt.status, reply.receipt.runNumber);
 ```
 
 ### 今すぐ 1 回実行する（`automation run now`）
@@ -82,7 +82,7 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 - `command` には `automation signal`・`automation run list`・`automation run get`・`task get`・`task request` などのコマンド名を空白区切りで渡します。`input` は各コマンドの引数をオブジェクトで渡します（各コマンドの引数は `alpacawork_read` で `command: "help"` を呼んで確認できます）。
 - 応答は `content[0].text` に JSON 文字列として返ります。成功時は応答オブジェクトに `restoreId` が付くため、`alpacawork_write` を呼ぶ前に直前の読み取り応答から `restoreId` をコピーして渡します。
-- `automation signal` などの書き込み系コマンドでは `opId`（1〜256 文字の可視 ASCII）も必須です。結果が分からず送り直すときは同じ `opId` と同じ `input` を使います。
+- `opId`（1〜256 文字の可視 ASCII）は、`automation signal` などの保存を伴う書き込みコマンド（`write`）では必須、それ以外の `alpacawork_write` 対象コマンドでは指定不可です（指定すると `invalid` になります）。結果が分からず送り直すときは同じ `opId` と同じ `input` を使います。
 - 失敗時は `isError: true` が付き、`content[0].text` に CLI と同じ `{ error: { code, message, retry, ... } }` の JSON 文字列が返ります。
 
 `alpacawork_write` で `automation signal` を呼ぶ入力例です。
@@ -102,9 +102,9 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 ### MCP からは使えないコマンド
 
-外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。これらは自分の端末から CLI または画面で実行します。
+外部の MCP クライアントはコーディネーターと同じ権限で扱われるため、端末（人）専用の次の自動化コマンドは拒否されます。また、`automation destination set` は人の直接 URL 指定が端末（人）専用、`--source-request` 経由の指定が画面のコーディネーター専用のため、外部 MCP クライアントからはどちらの経路も使えません。これらは自分の端末から CLI または画面で実行します。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
 - `automation run now`
 - `automation try`・`automation enable`
-- `automation destination set`
+- `automation destination set`（人の直接指定・`--source-request` とも外部 MCP 不可）

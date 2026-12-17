@@ -1,7 +1,8 @@
 export { AlpacaworkClient } from './client.ts';
 export type {
-  AlpacaworkClientOptions, Automations, AutomationRuns, Coordinator, RequestOptions, Runs, TaskAiChoice,
-  TaskCreateAndRequestInput, TaskRequestInput, Tasks, TaskWaitInput, TaskWaitResult, WaitOptions, WriteOptions,
+  AlpacaworkClientOptions, AutomationRuns, AutomationWaitInput, AutomationWaitResult, Automations, Coordinator,
+  RequestOptions, Runs, TaskAiChoice, TaskCreateAndRequestInput, TaskRequestInput, Tasks, TaskWaitInput,
+  TaskWaitResult, WaitOptions, WriteOptions,
 } from './client.ts';
 export { sendHook } from './hook.ts';
 export type { SendHookInput, SendHookOptions, SendHookResult } from './hook.ts';

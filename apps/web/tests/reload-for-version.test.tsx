@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
 import { draftKey, draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
 import { desktopWorkAtRisk, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
-import { useReloadHolds } from "@/features/update/reload-holds";
+import { hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "@/features/update/reload-holds";
 import { useToasts } from "@/lib/notify";
 
 afterEach(() => {
@@ -41,7 +41,7 @@ const openOldBuild = (serverBuild: string | null = "new") => {
   page.content = "old";
   document.head.append(page);
   return renderHook(({ build }: { build: string | null }) =>
-    useReloadWhenUpdated({ serverBuild: build, status: { kind: "none" }, incompatible: false, held: false }),
+    useReloadWhenUpdated({ serverBuild: build, status: { kind: "unmanaged" }, incompatible: false, held: false }),
   { initialProps: { build: serverBuild } });
 };
 
@@ -137,4 +137,34 @@ test("a stored draft survives reloading but triggers a warning before switching 
   reloadByRequest(reload);
   expect(reload).toHaveBeenCalledOnce();
   expect(confirm).not.toHaveBeenCalled();
+});
+
+test("an editable field protects recent typing for five seconds and ignores focus alone", () => {
+  vi.useFakeTimers();
+  renderHook(() => useHoldRecentInput());
+  const view = render(<input />);
+  const field = view.getByRole("textbox");
+  field.focus();
+  expect(hasWorkAtRisk()).toBe(false);
+  fireEvent.keyDown(field, { key: "a" });
+  expect(hasWorkAtRisk()).toBe(true);
+  act(() => { vi.advanceTimersByTime(4_999); });
+  expect(hasWorkAtRisk()).toBe(true);
+  act(() => { vi.advanceTimersByTime(1); });
+  expect(hasWorkAtRisk()).toBe(false);
+});
+
+test("composition keeps the editing hold until five seconds after it ends", () => {
+  vi.useFakeTimers();
+  renderHook(() => useHoldRecentInput());
+  const view = render(<textarea />);
+  const field = view.getByRole("textbox");
+  fireEvent.compositionStart(field);
+  act(() => { vi.advanceTimersByTime(30_000); });
+  expect(hasWorkAtRisk()).toBe(true);
+  fireEvent.compositionEnd(field);
+  act(() => { vi.advanceTimersByTime(4_999); });
+  expect(hasWorkAtRisk()).toBe(true);
+  act(() => { vi.advanceTimersByTime(1); });
+  expect(hasWorkAtRisk()).toBe(false);
 });

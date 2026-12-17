@@ -6,7 +6,7 @@ import { KeptTable, keptTaskOf, controlRoot } from '@alpacawork/db';
 import { startsEstimateRound } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason } from '@alpacawork/raw';
 import { projectDecisions } from './result-decisions.js';
-import { storedTaskLogSchema, type TaskLog } from '@alpacawork/raw/task-log-schema';
+import { isRequestLog, storedTaskLogSchema, TASK_LOG_KINDS, type TaskLog } from '@alpacawork/raw/task-log-schema';
 
 /** Durable position shared by the event cursor and the activation boundary. */
 export const taskEventTail = (db: DatabaseSync): number =>
@@ -17,6 +17,12 @@ export const TASK_RECORD_COLUMNS = `l.id,l.entry,l.request_id,l.note_title,l.not
 export const TASK_RECORD_JOINS = `LEFT JOIN requests q ON q.id=l.request_id LEFT JOIN runs r ON r.request_id=q.id AND r.attempt=0`;
 const decode = storedJsonDecoder(storedTaskLogSchema);
 const decodeReason = storedJsonDecoder(requestActionReasonSchema);
+function decodeStoredTaskLog(id: unknown, text: string): TaskLog {
+  const rowId = String(id);
+  const event = decode(rowId, text);
+  if (event.id !== rowId) throw new Error(`Stored task log ${rowId} has mismatched id ${event.id}`);
+  return event;
+}
 type RequestEventFacts = {
   id: string; purpose: string; submittedAt: string; author: TaskLog['actor'];
   answersQuestion?: string | null; aboutRunId?: string | null; reason?: RequestActionReason;
@@ -32,7 +38,7 @@ export function requestEvent(request: RequestEventFacts, role: string, fromState
 }
 
 export function taskEvent(row: Record<string, unknown>, fromState: TaskLog['fromState']): TaskLog {
-  if (row.request_id === null) return decode(row.id, String(row.entry));
+  if (row.request_id === null) return decodeStoredTaskLog(row.id, String(row.entry));
   if (!row.role || !row.purpose || !row.author) throw new Error(`Request reference ${row.id} has no admitted Run`);
   return requestEvent({ id: String(row.id), purpose: String(row.purpose), submittedAt: String(row.submitted_at),
     author: JSON.parse(String(row.author)),
@@ -46,35 +52,132 @@ export function taskEvents(rows: readonly Record<string, unknown>[], state: Task
   return rows.map(row => { const event = taskEvent(row, state); state = stateAfter(event, state); return event; });
 }
 type History = { rows: Record<string, unknown>[]; entries: TaskLog[]; rowids: number[]; state: TaskLog['fromState'] };
-const routingKinds = new Set<TaskLog['kind']>(['moved', 'asked', 'answered', 'question_withdrawn', 'question_expired', 'archived', 'deleted', 'restored']);
-const forRouting = (event: TaskLog) => event.toState !== null || routingKinds.has(event.kind) ||
-  event.stage?.boundary !== undefined || event.id.startsWith('LSTARTR') || event.id.startsWith('LENDR');
-type RoutingHistory = { entries: TaskLog[]; index?: Map<string, { event: TaskLog; position: number }>; causes?: ReadonlySet<string>; related?: TaskLog[]; origins?: TaskLog[] };
-const routingLogs = new WeakMap<TaskLog[], RoutingHistory>();
-/** Immutable histories share their routing view. Return causes retain their original history order. */
-export function routingHistory(events: TaskLog[], relevant: boolean, causes: ReadonlySet<string>): TaskLog[] {
-  if (!Object.isFrozen(events)) return events.filter(event => causes.has(event.id) || relevant && forRouting(event));
-  if (!relevant && !causes.size) return emptyLog;
-  let routing = routingLogs.get(events);
-  const freeze = (entries: TaskLog[]) => deepFreeze(entries);
-  if (!routing) {
-    routing = { entries: freeze(events.filter(forRouting)) };
-    routingLogs.set(events, routing);
+/**
+ * Single definition of which task_log rows belong to routing history: state transitions,
+ * question/move/lifecycle events, Run boundaries, and explicit return causes.
+ */
+const ROUTING_LOG_KINDS = new Set<TaskLog['kind']>([
+  'moved', 'asked', 'answered', 'question_withdrawn', 'question_expired', 'archived', 'deleted', 'restored',
+]);
+const NON_ROUTING_STORED_KINDS = new Set<string>(
+  TASK_LOG_KINDS.filter(kind => !isRequestLog(kind) && !ROUTING_LOG_KINDS.has(kind)),
+);
+const isRoutingBoundaryId = (id: string) => id.startsWith('LSTARTR') || id.startsWith('LENDR');
+const forRouting = (event: TaskLog) => event.toState !== null || ROUTING_LOG_KINDS.has(event.kind) ||
+  event.stage?.boundary !== undefined || isRoutingBoundaryId(event.id);
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+/**
+ * Whether a parsed stored entry can affect task state (`stateAfter`) or must fail schema validation.
+ * Runs on JS's JSON.parse result so duplicate keys and `toState`/`stage` match full history identically.
+ */
+const mayAffectState = (raw: unknown): boolean =>
+  !isPlainObject(raw) || raw.toState !== null || raw.stage !== undefined;
+/**
+ * Whether a parsed stored entry can belong to routing history or fail validation on routing fields.
+ * Non-routing ordinary entries with valid routing-relevant fields are discarded immediately without
+ * holding the full history in memory.
+ */
+const mayAffectRouting = (raw: unknown, rowId: string): boolean =>
+  !isPlainObject(raw) || mayAffectState(raw) || raw.id !== rowId || typeof raw.kind !== 'string' || !NON_ROUTING_STORED_KINDS.has(raw.kind);
+
+/**
+ * Whether a row belongs to what routing reads and therefore must be decoded/validated by `taskEvent`.
+ * Routing validates only the rows it reads (state/routing/stage rows, Run boundaries, and explicit return causes);
+ * corrupt unrelated ordinary or non-cause request rows remain detected by full-history reads (`taskLogs`).
+ */
+function shouldDecodeRoutingRow(row: Record<string, unknown>, rowId: string, isCause: boolean): boolean {
+  if (isCause || isRoutingBoundaryId(rowId)) return true;
+  if (row.request_id !== null) return false;
+  return mayAffectRouting(JSON.parse(String(row.entry)), rowId);
+}
+
+/**
+ * Sparse Requests need the preceding state before each Request's ordinal.
+ * Scan backward per task along `UNIQUE(task_id, ordinal)` from each unresolved Request until the first
+ * state-setting row (`toState !== null`), sharing that validated result across earlier Requests in the
+ * scanned gap so no row is scanned more than once even with multiple Requests on the same task.
+ */
+function requestStates(db: DatabaseSync, rows: readonly Record<string, unknown>[]): Map<string, TaskLog['fromState']> {
+  const ordinal = (row: Record<string, unknown>) => BigInt(String(row.ordinal));
+  const requestsByTask = new Map<string, Record<string, unknown>[]>();
+  for (const row of rows) {
+    if (row.request_id === null) continue;
+    const taskId = String(row.task_id), list = requestsByTask.get(taskId) ?? [];
+    list.push(row);
+    requestsByTask.set(taskId, list);
   }
-  if (!causes.size) return relevant ? routing.entries : emptyLog;
-  const index = routing.index ??= new Map(events.map((event, position) => [event.id, { event, position }]));
-  if (!routing.causes || routing.causes.size !== causes.size || [...causes].some(id => !routing.causes!.has(id))) {
-    routing.causes = new Set(causes);
-    const origins = [...causes].flatMap(id => {
-      const entry = index.get(id);
-      return entry && entry.position < events.length ? [entry] : [];
-    }).sort((a, b) => a.position - b.position);
-    routing.origins = freeze(origins.map(item => item.event));
-    const related = new Map(routing.entries.map(event => [event.id, index.get(event.id)!]));
-    for (const item of origins) related.set(item.event.id, item);
-    routing.related = freeze([...related.values()].sort((a, b) => a.position - b.position).map(item => item.event));
+  const result = new Map<string, TaskLog['fromState']>();
+  if (!requestsByTask.size) return result;
+  const statement = db.prepare(`SELECT p.id,CAST(p.ordinal AS TEXT) AS ordinal,p.entry
+    FROM task_log p
+    WHERE p.task_id=? AND p.ordinal<? AND p.entry IS NOT NULL
+    ORDER BY p.ordinal DESC`);
+  for (const [taskId, taskRequests] of requestsByTask) {
+    taskRequests.sort((a, b) => ordinal(a) > ordinal(b) ? -1 : ordinal(a) < ordinal(b) ? 1 : 0);
+    let index = 0;
+    while (index < taskRequests.length) {
+      let state: TaskLog['fromState'] = null;
+      let boundary: bigint | null = null;
+      for (const row of statement.iterate(taskId, ordinal(taskRequests[index]!))) {
+        const text = String(row.entry);
+        if (!mayAffectState(JSON.parse(text))) continue;
+        const event = decodeStoredTaskLog(row.id, text);
+        if (event.toState !== null) {
+          state = stateAfter(event, null);
+          boundary = ordinal(row);
+          break;
+        }
+      }
+      while (index < taskRequests.length && (boundary === null || ordinal(taskRequests[index]!) > boundary)) {
+        result.set(String(taskRequests[index]!.id), state);
+        index++;
+      }
+    }
   }
-  return relevant ? routing.related! : routing.origins!;
+  return result;
+}
+
+/** Read specific task_log entries by ID in `(task_id, ordinal)` order, with predecessor states for requests. */
+export function taskEventsById(db: DatabaseSync, ids: readonly string[]): Array<{ taskId: string; event: TaskLog }> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return [];
+  const rows = db.prepare(`SELECT l.task_id,CAST(l.ordinal AS TEXT) AS ordinal,${TASK_RECORD_COLUMNS}
+    FROM task_log l ${TASK_RECORD_JOINS}
+    WHERE l.id IN (SELECT value FROM json_each(?))
+    ORDER BY l.task_id,l.ordinal`).all(JSON.stringify(unique));
+  const states = requestStates(db, rows);
+  return rows.map(row => ({ taskId: String(row.task_id), event: taskEvent(row, states.get(String(row.id)) ?? null) }));
+}
+
+/**
+ * Read only routing-relevant history and explicit return causes at `db`'s read point without retaining unrelated rows.
+ * `causes` maps each owning Task UUID to its undisposed cause log IDs.
+ */
+export function routingTaskLogs(
+  db: DatabaseSync,
+  relevantTaskIds: readonly string[],
+  causes: ReadonlyMap<string, ReadonlySet<string>>,
+): Map<string, TaskLog[]> {
+  const relevant = [...new Set(relevantTaskIds)];
+  const relevantSet = new Set(relevant);
+  const causeOnlyIds: string[] = [];
+  const logs = readTaskLogs(db, relevant, {
+    decode: (row, taskId, rowId) => shouldDecodeRoutingRow(row, rowId, causes.get(taskId)?.has(rowId) ?? false),
+    keep: (event, taskId, rowId) => (causes.get(taskId)?.has(rowId) ?? false) || forRouting(event),
+  });
+  for (const [taskId, ids] of causes) {
+    if (!ids.size || relevantSet.has(taskId)) continue;
+    logs.set(taskId, []);
+    for (const logId of ids) causeOnlyIds.push(logId);
+  }
+  if (!logs.size) return logs;
+  for (const { taskId, event } of taskEventsById(db, causeOnlyIds)) {
+    logs.get(taskId)?.push(event);
+  }
+  projectDecisions(db, logs);
+  for (const [id, entries] of logs) logs.set(id, entries.length ? Object.freeze(entries) as TaskLog[] : emptyLog);
+  return logs;
 }
 
 const emptyLog = deepFreeze([] as TaskLog[]);
@@ -88,12 +191,21 @@ const keptHistory = (id: string) => new KeptTable<History>('task_log', id,
 export function taskLogsOf(db: DatabaseSync, ids: readonly string[]): Map<string, TaskLog[]> {
   return projectDecisions(db, readTaskLogs(db, ids));
 }
-function readTaskLogs(db: DatabaseSync, ids: readonly string[]): Map<string, TaskLog[]> {
-  const logs = new Map(ids.map(id => [id, [] as TaskLog[]])), states = new Map<string, TaskLog['fromState']>();
+type TaskLogSelection = {
+  decode: (row: Record<string, unknown>, taskId: string, rowId: string) => boolean;
+  keep: (event: TaskLog, taskId: string, rowId: string) => boolean;
+};
+function readTaskLogs(db: DatabaseSync, ids: readonly string[], select?: TaskLogSelection): Map<string, TaskLog[]> {
+  const logs = new Map(ids.map(id => [id, [] as TaskLog[]]));
+  if (!ids.length) return logs;
+  const states = new Map<string, TaskLog['fromState']>();
   for (const row of db.prepare(`SELECT l.task_id,${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
-    WHERE l.task_id IN (SELECT value FROM json_each(?)) ORDER BY l.task_id,l.ordinal`).all(JSON.stringify(ids))) {
-    const id = String(row.task_id), before = states.get(id) ?? null, event = taskEvent(row, before);
-    logs.get(id)!.push(event); states.set(id, stateAfter(event, before));
+    WHERE l.task_id IN (SELECT value FROM json_each(?)) ORDER BY l.task_id,l.ordinal`).iterate(JSON.stringify(ids))) {
+    const taskId = String(row.task_id), rowId = String(row.id);
+    if (select && !select.decode(row, taskId, rowId)) continue;
+    const before = states.get(taskId) ?? null, event = taskEvent(row, before);
+    states.set(taskId, stateAfter(event, before));
+    if (!select || select.keep(event, taskId, rowId)) logs.get(taskId)!.push(event);
   }
   return logs;
 }
@@ -115,13 +227,7 @@ export function taskLogs(db: DatabaseSync, root: string | undefined, ids: readon
         const entries = taskEvents(log.rows, log.state);
         for (const event of entries) log.state = stateAfter(event, log.state);
         for (const row of log.rows) log.rowids.push(Number(row.history_row));
-        const previous = log.entries;
-        log.entries = deepFreeze([...previous, ...entries]); log.rows = [];
-        const routing = routingLogs.get(previous);
-        if (routing) {
-          for (const [offset, event] of entries.entries()) routing.index?.set(event.id, { event, position: previous.length + offset });
-          routingLogs.set(log.entries, { entries: deepFreeze([...routing.entries, ...entries.filter(forRouting)]), index: routing.index });
-        }
+        log.entries = deepFreeze([...log.entries, ...entries]); log.rows = [];
       }
       let entries = log.entries;
       if (log.rowids.at(-1)! > read.through) {

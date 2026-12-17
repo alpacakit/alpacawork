@@ -4,9 +4,12 @@ import { originalUrl } from "@/data/task-file-url";
 import { deliverableMediumId, isMarkdownMediumId, parseDeliverableMediumId } from "@/domain/markdown";
 import { deliverableAddress, viewerTarget } from "@/domain/viewer-target";
 import {
+  effectiveStatus,
+  pairLook,
   resolveCompareBaseOptions,
   resolveDeliverableMediaSlides,
   resolveDeliverableView,
+  type DeliverableComparisonPart,
   type DeliverablePartLike,
 } from "@/features/reader/deliverable-view";
 
@@ -135,8 +138,8 @@ describe("resolveDeliverableView", () => {
       parts: [desktopWhole, phoneWhole, headerChange, sidebarChange, unlinkedChange],
       base: 1,
       comparisonParts: [
-        { label: "desktop", from: desktopWhole, to: desktopWhole, diff: null },
-        { label: "phone", from: null, to: phoneWhole, diff: null },
+        { label: "desktop", status: "unchanged", from: desktopWhole, to: desktopWhole, diff: null },
+        { label: "phone", status: "added", from: null, to: phoneWhole, diff: null, earlier: null },
       ],
     });
     expect(resolved.focusComparisons.map(fc => ({ label: fc.label, source: fc.sourceLabel, crop: fc.crop }))).toEqual([
@@ -150,7 +153,7 @@ describe("resolveDeliverableView", () => {
       version: { number: 2 },
       parts: [desktopWhole, headerChange, sidebarChange],
       base: 1,
-      comparisonParts: [{ label: "desktop", from: desktopWhole, to: desktopWhole, diff: null }],
+      comparisonParts: [{ label: "desktop", status: "unchanged", from: desktopWhole, to: desktopWhole, diff: null }],
     });
     expect(narrowed.focusComparisons.map(fc => fc.label)).toEqual(["header"]);
     expect(narrowed.pair?.label).toBe("desktop");
@@ -175,6 +178,131 @@ describe("resolveDeliverableView", () => {
     ]);
     expect(resolved.annotationsFor(phoneWhole, ngFor)).toEqual([]);
     expect(resolved.annotationsFor(headerChange, ngFor)).toEqual([]);
+  });
+});
+
+describe("comparison strip and pairLook", () => {
+  const part = (label: string): DeliverablePartLike => ({ label, role: "whole", kind: "file", path: `${label}.png` });
+  const pair = (
+    label: string,
+    status: DeliverableComparisonPart["status"],
+    extra: Partial<DeliverableComparisonPart> = {},
+  ): DeliverableComparisonPart => ({
+    label,
+    status,
+    from: status === "added" ? null : part(label),
+    to: status === "removed" ? null : part(label),
+    diff: null,
+    ...extra,
+  });
+
+  test("orders the strip changed, added, removed and folds unchanged, selecting the first changed part", () => {
+    const earlierPart = part("returned");
+    const comparisonParts: DeliverableComparisonPart[] = [
+      pair("same", "unchanged"),
+      pair("removed", "removed"),
+      pair("changed", "changed"),
+      pair("added", "added", { earlier: null }),
+      pair("returned-same", "added", { earlier: { version: 1, same: true, part: earlierPart } }),
+      pair("returned-changed", "added", { earlier: { version: 1, same: false, part: earlierPart } }),
+    ];
+    const view = resolveDeliverableView({
+      requestedMode: "compare",
+      version: { number: 2 },
+      parts: [part("same"), part("changed"), part("added")],
+      base: 1,
+      comparisonParts,
+    });
+    expect(view.options.map(option => option.label)).toEqual(["changed", "returned-changed", "added", "removed"]);
+    expect(view.options.map(option => option.mark)).toEqual(["changed", "changed", "added", "removed"]);
+    expect(view.unchangedOptions).toEqual([
+      { label: "same", mark: null },
+      { label: "returned-same", mark: "same" },
+    ]);
+    expect(view.noFileChanges).toBe(false);
+    expect(view.selected).toBe("changed");
+    expect(view.pair?.label).toBe("changed");
+    expect(effectiveStatus("added", { same: true })).toBe("unchanged");
+    expect(effectiveStatus("added", { same: false })).toBe("changed");
+    expect(effectiveStatus("added", null)).toBe("added");
+
+    const explicit = resolveDeliverableView({
+      requestedMode: "compare",
+      requestedPart: "returned-same",
+      version: { number: 2 },
+      parts: [part("same"), part("changed"), part("added")],
+      base: 1,
+      comparisonParts,
+    });
+    expect(explicit.selected).toBe("returned-same");
+
+    const allUnchanged = resolveDeliverableView({
+      requestedMode: "compare",
+      version: { number: 2 },
+      parts: [part("same")],
+      base: 1,
+      comparisonParts: [
+        pair("same", "unchanged"),
+        pair("returned-same", "added", { earlier: { version: 1, same: true, part: earlierPart } }),
+      ],
+    });
+    expect(allUnchanged.noFileChanges).toBe(false);
+  });
+
+  test("pairLook decides each status's mark, headings, tags and content", () => {
+    const from = 7, to = 8;
+    const changed = pairLook(pair("x", "changed"), from, to);
+    expect(changed).toMatchObject({
+      mark: "changed", single: false,
+      left: { version: 7, content: { kind: "part", version: 7 } },
+      right: { version: 8, content: { kind: "part", version: 8 } },
+    });
+
+    const added = pairLook(pair("x", "added", { earlier: null }), from, to);
+    expect(added.mark).toBe("added");
+    expect(added.left).toMatchObject({ version: 7, content: { kind: "absent", version: 7 } });
+    expect(added.right).toMatchObject({ version: 8, tag: { kind: "added", version: 8 }, content: { kind: "part", version: 8 } });
+
+    const earlierPart = { label: "x", role: "whole" as const, kind: "file", path: "x-old.png" };
+    const changedSince = pairLook(
+      pair("x", "added", { earlier: { version: 10, same: false, part: earlierPart } }), 11, 12,
+    );
+    expect(changedSince.mark).toBe("changed");
+    expect(changedSince.left).toMatchObject({
+      version: 10, note: { kind: "absentIn", version: 11 },
+      content: { kind: "part", version: 10, part: earlierPart },
+    });
+    expect(changedSince.right).toMatchObject({
+      version: 12, tag: { kind: "changedSince", version: 10 }, content: { kind: "part", version: 12 },
+    });
+
+    const same = pair("x", "added", { earlier: { version: 10, same: true, part: earlierPart } });
+    const sameLook = pairLook(same, 11, 12);
+    expect(sameLook.mark).toBe("same");
+    expect(sameLook.left).toMatchObject({
+      version: 11, content: { kind: "absent", version: 11, sameAs: 10, showBeside: 10 },
+    });
+    expect(sameLook.right).toMatchObject({ version: 12, content: { kind: "part", version: 12 } });
+    expect(sameLook.right?.tag).toBeUndefined();
+    const beside = pairLook(same, 11, 12, { showBeside: true });
+    expect(beside.left).toMatchObject({
+      version: 10, note: { kind: "absentIn", version: 11 },
+      content: { kind: "part", version: 10, part: earlierPart },
+    });
+    expect(beside.right).toMatchObject({ tag: { kind: "sameAs", version: 10 } });
+
+    const removed = pairLook(pair("x", "removed"), from, to);
+    expect(removed.mark).toBe("removed");
+    expect(removed.left).toMatchObject({ version: 7, content: { kind: "part", version: 7 } });
+    expect(removed.right).toMatchObject({
+      version: 8, tag: { kind: "removed", version: 8 }, content: { kind: "absent", version: 8 },
+    });
+
+    const unchanged = pairLook(pair("x", "unchanged"), from, to);
+    expect(unchanged).toMatchObject({
+      mark: null, single: true, left: null,
+      right: { version: 8, tag: { kind: "sameAs", version: 7 }, content: { kind: "part", version: 8 } },
+    });
   });
 });
 
@@ -300,7 +428,7 @@ describe("resolveDeliverableMediaSlides", () => {
       version: { number: 2 },
       parts: [desktopWhole, headerChange],
       base: 1,
-      comparisonParts: [{ label: "desktop", from: desktopWhole, to: desktopWhole, diff: null }],
+      comparisonParts: [{ label: "desktop", status: "changed", from: desktopWhole, to: desktopWhole, diff: null }],
     });
     const focusSlides = resolveDeliverableMediaSlides({
       id: "D12",

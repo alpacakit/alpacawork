@@ -30,7 +30,7 @@ alpacawork automation new --under P1 --name "通知" --dir ./my-automation
 
 ## 4. 候補イベントを確認し、プレビューする
 
-定期実行以外の自動化は、まず `--event` なしで過去 7 日間の候補イベントを確認します（この段階ではプログラムは実行されません）。出力の `events[]` の各要素にある `ref` を次の手順で使います。
+定期実行以外の自動化は、まず `--event` なしで過去 7 日間の候補イベント（最大 5 件）を確認します（この段階ではプログラムは実行されません）。出力の `events[]` の各要素にある `ref` を次の手順で使います。なお、未保存の `signal` 自動化（`--dir`・`--files` でプレビューするとき）には履歴候補がないため、`--event-file` を渡します。
 
 ```sh
 AUTOMATION_ID=A2
@@ -50,7 +50,7 @@ alpacawork automation preview --automation "$AUTOMATION_ID" --run --event "$EVEN
 
 ## 5. テストとして 1 回実行する
 
-手順 4 で成功したプレビューの `preview.hash` を渡すと、テスト（`mode: 'trial'`）として 1 回だけ実際に実行されます。プレビュー時のイベントは `preview.hash` に紐づくため、`--event` の再指定は不要です（`--run` なしのプレビューでも実行できますが、予定の処理を確認するため手順 4 で `--run` を付けます）。画面の「実行」と同じ動作で、タスクの作成・依頼・コメント・送信先への送信も実際に動きます。
+手順 4 で成功したプレビュー（最新版に対する 7 日以内の完了済みプレビューで、`condition` を通過したもの）の `preview.hash` を渡すと、テスト（`mode: 'trial'`）として 1 回だけ実際に実行されます。プレビュー時のイベントは `preview.hash` に紐づくため、`--event` の再指定は不要です（`--run` なしで `condition` を通過したプレビューでも実行できますが、予定の処理を確認するため手順 4 で `--run` を付けます。`condition` が `run: false` で止まったプレビューは `conflict` になります）。画面の「実行」と同じ動作で、タスクの作成・依頼・コメント・送信先への送信も実際に動きます。
 
 ```sh
 PREVIEW_HASH=ここにpreview.hashを入れる
@@ -90,17 +90,17 @@ alpacawork automation enable --automation "$AUTOMATION_ID" --expected-hash "$HAS
 
 ### 既存のソースを手元に取り出す
 
-書き出すパスが既存のファイルと重なると `conflict` で失敗するため、取り出し先には空のフォルダを指定します。
+書き出すパスが既存のファイルと重なると `conflict` で失敗するため、取り出し先には空のフォルダを指定します。`--version` を省略すると**最新の保存版**が取り出されます（未有効の新しい版がある場合、稼働中の版とは異なります）。
 
 ```sh
 alpacawork automation pull --automation "$AUTOMATION_ID" --dir ./my-automation-pull
 ```
 
-過去の版を取り出すときは、`alpacawork automation versions --automation "$AUTOMATION_ID"` で確認した `digest` を `--version` に渡します。
+稼働中の版を取り出したいときは、`automation get` の `automation.live.digest` を `--version` に渡します。過去の版を取り出すときは、`alpacawork automation versions --automation "$AUTOMATION_ID"` で確認した `digest` を渡します。
 
 ```sh
-DIGEST=ここにdigestを入れる
-alpacawork automation pull --automation "$AUTOMATION_ID" --version "$DIGEST" --dir ./my-automation-old
+LIVE_DIGEST=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.live.digest')
+alpacawork automation pull --automation "$AUTOMATION_ID" --version "$LIVE_DIGEST" --dir ./my-automation-live
 ```
 
 ### 修正して新しい版を保存する
@@ -115,6 +115,7 @@ alpacawork automation save --automation "$AUTOMATION_ID" --expected-hash "$HASH"
 保存した時点では稼働中の版は切り替わりません。手順 4〜6（プレビュー → テスト → 有効化）を実行すると新しい版に切り替わります。過去の版を最新版へ戻す場合は `restore` を実行してから有効化します。
 
 ```sh
+DIGEST=ここにversionsで確認したdigestを入れる
 HASH=$(alpacawork automation get --automation "$AUTOMATION_ID" | jq -er '.automation.hash')
 alpacawork automation restore --automation "$AUTOMATION_ID" --expected-hash "$HASH" --version "$DIGEST"
 ```

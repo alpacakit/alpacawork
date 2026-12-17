@@ -171,6 +171,27 @@ test('a return wakes the owner on the configured model when the resume command c
   const resumed = h.store.get(h.runOf(wake.acceptedRequestIds[0]!))!;
   assert.equal(resumed.launch.values.model, 'opus');
   assert.equal(resumed.resumes, null);
+  assert.deepEqual(resumed.newConversation, { because: 'another_ai' });
+});
+
+test('a return on the configured effort records unresumable when the model stays the same', async t => {
+  const h = await handlingFixture(t);
+  const effortAtStart = fixtureAgentSetting('claude', {
+    start: '--session-id {session} --model {model} [--effort {effort}]', resume: '--resume {session} --model {model}',
+  });
+  setLaunchChoices(h, { ...launchSetting, options: effortAtStart.options });
+  const first = accepted(await request(h, { selected: { effort: 'high' } }));
+  await h.start(first.runId);
+  const work = await h.delegate(first.runId);
+  await h.start(work.runId);
+  h.end(first.runId);
+  await h.pass();
+  h.end(work.runId);
+  const wake = await h.pass();
+  assert.equal(wake.acceptedRequestIds.length, 1);
+  const resumed = h.store.get(h.runOf(wake.acceptedRequestIds[0]!))!;
+  assert.deepEqual(resumed.launch.values, { model: 'opus', effort: 'medium' });
+  assert.equal(resumed.resumes, null);
   assert.deepEqual(resumed.newConversation, { because: 'unresumable' });
 });
 

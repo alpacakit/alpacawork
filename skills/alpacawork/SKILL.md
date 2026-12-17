@@ -115,7 +115,7 @@ Read the file for your role, and the others according to the situation.
 - A record is a title and a short description that the user reads like a report ([Open the skills for your next action](#open-the-skills-for-your-next-action)).
 - A member's result stays in the Run as its final reply (`run get`), and History shows it with the Request that asked for it, so do not copy it into a record. A member records only changes that cannot wait for the owner's reply (a merge into main, an action with outside effects, an incident that may lose data); the owner sums up the rest at milestones.
 - Record a milestone that changes the state in the title and description of `task report --state`. Record a milestone that does not change the state (a push after a merge, a production swap and the like) with `task comment` (who may write, and on which tasks, is in Access in `task comment -h`). A record wakes no one. Only a record that the task's owner marks `--urgent` wakes the parent at once, and only when the requester is the parent (when the requester is the user, it is refused).
-- For a user-facing deliverable, the Run that produced it adds a version (`deliverable add`) as soon as it is in a showable state, chained in the same shell call that produced it (options in `alpacawork deliverable -h`).
+- For a user-facing deliverable, the Run that produced it adds a version (`deliverable add`) as soon as it is in a showable state, chained in the same shell call that produced it (options in `alpacawork deliverable -h`). Keep each screen's label the same across versions and drop parts that no longer apply (["Reports" in Owner](references/owner.md#reports)).
 
 ## Checking a result against the request
 

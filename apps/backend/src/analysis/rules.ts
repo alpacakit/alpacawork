@@ -33,18 +33,16 @@ export function launchOf(run: RunEvidence): Launch | null {
     role: run.role, provider: run.session?.provider ?? run.launch.adapter, session: run.session?.id ?? null };
 }
 
-/** Whether a launch began before another of its conversation: the earlier start, then the lower Run number. */
-export const beganBefore = (run: Launch, other: Launch) =>
-  run.started < other.started || run.started === other.started && Number(run.id.slice(1)) < Number(other.id.slice(1));
+export const conversationKey = (run: Launch) => run.session ? JSON.stringify([run.provider, run.session]) : undefined;
 
-export function firstConversations(launches: Iterable<Launch>): Set<string> {
-  const first = new Map<string, Launch>();
+/** The earliest launch in one conversation, breaking ties by Run number. */
+export function firstLaunch(launches: Iterable<Launch>) {
+  let first: Launch | undefined;
   for (const run of launches) {
-    if (!run.session) continue;
-    const key = JSON.stringify([run.provider, run.session]), old = first.get(key);
-    if (!old || beganBefore(run, old)) first.set(key, run);
+    if (!first || run.started < first.started ||
+      (run.started === first.started && Number(run.id.slice(1)) < Number(first.id.slice(1)))) first = run;
   }
-  return new Set(Array.from(first.values(), run => run.id));
+  return first;
 }
 
 export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): ModelRun {

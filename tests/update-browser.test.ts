@@ -9,7 +9,7 @@ import { managedUpdateFixture } from './helpers/managed-update.ts';
 import { simpleUpdateCandidate } from './helpers/simple-update-candidate.ts';
 
 test('browser confirms after a manual skill edit, retries the same operation and reaches the updated release', { skip: process.platform !== 'linux' && 'GNU tar --transform and a linux-x64-glibc fixture image', timeout: 600000 }, async t => {
-  const f = await managedUpdateFixture(t), candidate = await simpleUpdateCandidate(t, f);
+  const f = await managedUpdateFixture(t, { automatic: false }), candidate = await simpleUpdateCandidate(t, f);
   // An unused older release and an obsolete/unpublished DB group must be collected by the real target controller.
   const obsoleteSource='e'.repeat(40),obsolete=join(f.releases,obsoleteSource),oldBackup=join(f.releases,'backups','obsolete');
   cpSync(f.release,obsolete,{recursive:true});writeFileSync(join(obsolete,'SOURCE'),obsoleteSource+'\n');
@@ -20,6 +20,7 @@ test('browser confirms after a manual skill edit, retries the same operation and
   assert.equal((await f.call('/api/commands/settings/set', { key: 'language', value: 'en',
     expectedRevision: settings.body.revision, timeZone: 'Asia/Tokyo' }, { 'X-Alpacawork-Op-Id': randomUUID() })).status, 200);
   const status = await f.call('/api/update/status');
+  assert.equal(status.body.automatic, false);
   const origin = new URL(status.url).origin;
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ locale: 'en-US', timezoneId: 'Asia/Tokyo', serviceWorkers: 'block' });
@@ -33,7 +34,13 @@ test('browser confirms after a manual skill edit, retries the same operation and
   try {
     await page.goto(origin + '/?agent=1');
     await expect(page.locator('[data-update-mark="available"]')).toBeVisible({ timeout: 30000 });
-    await page.getByRole('button', { name: /^Settings \(.+ available\)$/ }).click();
+    const gear = page.locator('[data-inbox-settings]');
+    await expect(gear).toHaveAccessibleName(/^Settings \(.+ available\)/);
+    await page.locator('[data-inbox-rail]').hover();
+    await gear.click();
+    await page.getByRole('button', { name: 'All settings…', exact: true }).click();
+    const automatic = page.getByRole('switch', { name: 'Update automatically' });
+    await expect(automatic).toHaveAttribute('aria-checked', 'false');
     await page.locator('[data-update-action]').click();
     await expect(page.locator('[data-update-confirm]')).toBeVisible();
     await expect(page.locator('[data-update-overwrite]')).toContainText('The alpacawork skill');
@@ -61,9 +68,11 @@ test('browser confirms after a manual skill edit, retries the same operation and
     assert.equal(retried.status(), 200, await retried.text());
     assert.deepEqual(retried.request().postDataJSON(), confirmation, 'retry retains the original confirmation');
     await expect(page.locator('[data-update-confirm]')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeVisible({ timeout: 240000 });
+    await expect(page.getByText('Updated to alpacawork 0.3.1', { exact: true })).toBeVisible({ timeout: 240000 });
     assert.notEqual(readFileSync(skill, 'utf8'), edited, 'the confirmed update overwrote the edited managed skill');
-    assert.equal((await f.call('/api/update/status')).body.kind, 'done');
+    const updated = (await f.call('/api/update/status')).body;
+    assert.equal(updated.phase.kind, 'current');
+    assert.equal(updated.completion.opId, confirmation.opId);
     await f.awaitUpdateControllers(confirmation.opId);
     const journal=JSON.parse(readFileSync(join(f.releases,'switch.json'),'utf8'));
     assert.equal(journal.phase,'committed');assert(existsSync(journal.backup));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, symlinkSync, readdirSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -24,7 +24,7 @@ test('prune deletes completed npm releases while preserving pending targets, cur
   writeFileSync(join(dir,'SOURCE'),sha);writeFileSync(join(web,'asset-manifest.json'),JSON.stringify({'index.html':{file:'assets/app.js'}}));
   writeFileSync(join(web,'index.html'),'<script src="/assets/app.js"></script>');return dir;}
  const current=release(1),previous=release(2),oldNpm=release(3),pending=release(4),journalTarget=release(5),manager=release(6),backupSource=release(7),backupTarget=release(8);
- symlinkSync(current,join(releases,'current'));symlinkSync(previous,join(releases,'previous'));
+ symlinkSync(basename(current),join(releases,'current'));symlinkSync(basename(previous),join(releases,'previous'));
  const stages=join(releases,'.release-metadata');mkdirSync(stages,{recursive:true});
  const orphan=join(stages,'9'.repeat(40)+'.json');writeFileSync(orphan,'{}');writeFileSync(orphan+'.tmp','{}');
  const provenance=join(stages,oldNpm.split('/').at(-1)+'.json');writeFileSync(provenance,'{"legacy":"not a retention reference"}');
@@ -37,8 +37,8 @@ test('prune deletes completed npm releases while preserving pending targets, cur
  const candidate={version:1,candidateId:'pending',registryOrigin:'http://127.0.0.1:9',packageName:manifest.name,exactVersion:manifest.version,
   tarball:'http://127.0.0.1:9/a.tgz',integrity:'sha512-'+Buffer.alloc(64).toString('base64'),metadataDigest:'a'.repeat(64),edition:'production',facts:{...manifest.alpacawork,source:'4'.repeat(40)},
   engines:manifest.engines,environment:{managedNodeVersion:process.version,target:'linux-x64-glibc',edition:'production'},expectedActive:current,changes:'unknown'};
- const opId=randomUUID(),digest='d'.repeat(64),state:any={version:3,offer:null,lastResult:null,operation:{opId,workspace:root,candidate,reviewDigest:digest,
-  skills:{root:join(root,'skills'),place:['alpacawork']},phase:'fetching',controller:null,failure:null}};
+ const opId=randomUUID(),digest='d'.repeat(64),state:any={version:4,offer:null,lastResult:null,suppressedFailure:null,unreachableSince:null,lastCompletion:null,operation:{opId,workspace:root,candidate,reviewDigest:digest,
+  skills:{root:join(root,'skills'),place:['alpacawork']},origin:'manual',stagedAt:null,requiresNoRuns:false,phase:'fetching',controller:null,failure:null}};
  const locked=(work:()=>any)=>{const unlock=holdReleases(releases);try{return work();}finally{unlock();}};
  locked(()=>saveUpdateRecord(releases,state));assert.deepEqual(pendingUpdateReferences(releases),[pending,current]);
  rmSync(pending,{recursive:true});assert.deepEqual(pendingUpdateReferences(releases),[pending,current],'the target is protected before rename');release(4);

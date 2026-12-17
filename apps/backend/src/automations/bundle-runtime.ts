@@ -585,9 +585,10 @@ export class BundleRuntime {
   }
 }
 
-export function stopBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, version: number, now: Date) {
-  const row = bundleRunRow(db, { uuid: automation.uuid, number });
+export function stopBundleRun(db: DatabaseSync, automation: BundleAutomation, requestedNumber: number, version: number, now: Date) {
+  const row = bundleRunRow(db, { uuid: automation.uuid, number: requestedNumber });
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  const number = Number(row.number);
   if (row.version !== version || row.finished_at !== null) throw new Problem(PROBLEM_CODE.conflict, 'The run changed; read it again');
   if (row.phase === 'stopping') return null;
   if (!row.attempt) return settleBundleRun(db, automation, number, now, cancelledRun(false));

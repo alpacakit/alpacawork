@@ -32,6 +32,7 @@
     "because": {
       "another_ai": "otra IA",
       "asked": "solicitado",
+      "directory_gone": "trabajo anterior cerrado",
       "handoff": "punto de corte",
       "unresumable": "no se pudo retomar"
     },

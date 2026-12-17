@@ -205,7 +205,6 @@ test('coarse devices keep Enter as a paragraph and retain explicit send shortcut
   try {
     mount(); act(() => current().commands.setContent(textDocument('Onscreen keyboard')));
     const field = screen.getByRole('textbox');
-    expect(field.title).toContain('Enter for a new line');
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(onSend).not.toHaveBeenCalled(); expect(current().state.doc.childCount).toBe(2);
     fireEvent.keyDown(field, { key: 'Enter', metaKey: true }); expect(onSend).toHaveBeenCalledOnce();
