@@ -9,7 +9,7 @@ import { allowsAutomaticOperation, checkOverdue, sameVersion, versionKey, waitin
 import { newerNpmVersion } from './npm-registry.js';
 import { readUpdateRuns, updateRequiresNoRuns } from './update-execution.js';
 
-export function updateStatus(workspace: string, now = Date.now()): UpdateStatus {
+export function updateStatus(workspace: string, now = Date.now(), webBuild: string | null = null): UpdateStatus {
   if (!updateRuntime(workspace)) return { kind: 'unmanaged' };
   let scope: ReturnType<typeof managedScope>;
   try { scope = managedScope(workspace); }
@@ -19,7 +19,7 @@ export function updateStatus(workspace: string, now = Date.now()): UpdateStatus 
   const offer = state.offer?.expectedActive === current ? state.offer : null;
   const progress = op ? observeUpdate(releases, op, journal) : state.lastResult?.result;
   const version = op?.candidate.exactVersion ?? state.lastResult?.version ?? null;
-  const lastCompletion = op && progress === 'committed' ? completionFor(op, journal) : state.lastCompletion;
+  const lastCompletion = op && progress === 'committed' ? completionFor(op, webBuild) : state.lastCompletion;
   const status = (phase: UpdatePhase): UpdateStatus => ({
     kind: 'managed', automatic, phase, completion: lastCompletion, checkOverdue: checkOverdue(state.unreachableSince, now),
   });

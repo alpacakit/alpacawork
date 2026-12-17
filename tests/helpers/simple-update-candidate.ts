@@ -20,8 +20,8 @@ export async function simpleUpdateCandidate(t: TestContext, f: Awaited<ReturnTyp
   for (const [file, bytes] of Object.entries(changes)) writeFileSync(join(built, file), bytes);
   const html = join(built, 'apps/backend/public/index.html');
   writeFileSync(html, readFileSync(html, 'utf8') + '\n<!-- Synthetic next browser build -->\n');
-  if(unknown){const file=backendBundleWith(built,'update: one(4)');let code=readFileSync(file,'utf8');
-   code=code.replace('update: one(4)', 'update: {read:[999],write:999,migrate:[]}');
+  if(unknown){const file=backendBundleWith(built,'update: updateRecordCapabilities()');let code=readFileSync(file,'utf8');
+   code=code.replace('update: updateRecordCapabilities()', 'update: {read:[999],write:999,migrate:[]}');
    assert(code.includes('write:999'));writeFileSync(file,code);}
  });
  const manifest=JSON.parse(readFileSync(join(image,'package.json'),'utf8'));

@@ -33,6 +33,42 @@ const updateRecordSchema = z.object({ version: z.literal(UPDATE_RECORD_VERSION),
   operation: operationSchema.nullable(), lastResult: resultSchema.nullable(),
   suppressedFailure: suppressedFailureSchema.nullable(), unreachableSince: z.iso.datetime().nullable(),
   lastCompletion: updateCompletionSchema.nullable() }).strict();
+
+const legacyRunConflictSchema = updateRunConflictSchema.extend({ reason: z.enum(['format', 'database']) });
+const legacyOperationSchema = operationSchema.pick({
+  opId: true, workspace: true, candidate: true, reviewDigest: true, skills: true, phase: true, controller: true,
+})
+  .extend({ failure: operationSchema.shape.failure.unwrap().extend({ runConflict: legacyRunConflictSchema.optional() }).nullable() });
+const legacyRecordSchema = updateRecordSchema.pick({ offer: true, lastResult: true })
+  .extend({ version: z.literal(3), operation: legacyOperationSchema.nullable() });
+const recordVersionSchema = z.looseObject({ version: z.number() });
+const updateRecordSteps = [
+  { from: 3, to: 4, apply(raw: unknown) {
+    const record = legacyRecordSchema.parse(raw), { operation } = record;
+    return { ...record, operation: operation && {
+      ...operation, origin: 'manual', stagedAt: null, requiresNoRuns: false,
+      // Only deploy accepted prepared artifacts in version 3.
+      ...(isNpmCandidate(operation.candidate) ? {} : { installationMethod: 'deploy' }),
+    }, suppressedFailure: null, unreachableSince: null, lastCompletion: null };
+  } },
+] as const;
+
+/** Only a complete path to the current schema may be advertised or applied. */
+function stepsFrom(version: unknown) {
+  const path = [];
+  for (const step of updateRecordSteps) {
+    if (step.from !== version) continue;
+    path.push(step);
+    version = step.to;
+  }
+  return version === UPDATE_RECORD_VERSION ? path : null;
+}
+export function updateRecordCapabilities() {
+  const migrate = updateRecordSteps.filter(step => stepsFrom(step.from))
+    .map(({ from }) => ({ from, to: UPDATE_RECORD_VERSION }));
+  return { read: [...migrate.map(step => step.from), UPDATE_RECORD_VERSION], write: UPDATE_RECORD_VERSION, migrate };
+}
+
 export type UpdateRecord = z.infer<typeof updateRecordSchema>;
 const updateRecordPath = (releases: string) => join(releases, '.updates', 'state.json');
 export const updateTarget = (releases: string, op: UpdateOperation) => releasePath(releases, {source:op.candidate.facts.source, edition:op.candidate.edition});
@@ -45,18 +81,54 @@ export function recordCandidate<T extends NpmCandidate | PreparedCandidate>(cand
   return { ...candidate, facts: { ...candidate.facts, targets: [target] } };
 }
 export function readUpdateRecord(releases: string): UpdateRecord {
-  let raw: unknown;
-  try { raw = JSON.parse(readFileSync(updateRecordPath(releases), 'utf8')); }
-  catch (error) { if (hasCode(error, 'ENOENT')) return { version: UPDATE_RECORD_VERSION, offer: null, operation: null, lastResult: null, suppressedFailure: null, unreachableSince: null, lastCompletion: null }; return reject('record_invalid', error); }
-  const parsed = updateRecordSchema.safeParse(raw);
-  if (!parsed.success) reject('record_invalid', parsed.error);
-  return parsed.data;
+  return readUpdateRecordSnapshot(releases).state;
 }
-export function saveUpdateRecord(releases: string, state: UpdateRecord): void {
+/** The disk version and the migrated state must come from the same atomic read. */
+export function readUpdateRecordSnapshot(releases: string): { version: number | null; state: UpdateRecord } {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(updateRecordPath(releases), 'utf8'));
+    const { version } = recordVersionSchema.parse(raw);
+    const steps = stepsFrom(version);
+    if (!steps) throw new Error('Unsupported update record version');
+    let record = raw;
+    for (const step of steps) record = { ...step.apply(record), version: step.to };
+    return { version, state: updateRecordSchema.parse(record) };
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return { version: null, state: { version: UPDATE_RECORD_VERSION, offer: null,
+      operation: null, lastResult: null, suppressedFailure: null, unreachableSince: null, lastCompletion: null } };
+    return reject('record_invalid', error);
+  }
+}
+
+// The old deploy CLI polls .updates/state.json as strict v3 throughout the stopped handoff.
+// If restoreOld restarts the old server, that server also reads the record as v3.
+// Remove this bridge when all hosts have upgraded past v3 and the 3 -> 4 migration is retired.
+export function handoffUpdateRecordVersion(onDiskVersion: number | null, continuingStoppedHandoff: boolean,
+  claimedVersion = onDiskVersion): 3 | typeof UPDATE_RECORD_VERSION {
+  // Keep a newer version if another writer has already migrated the record.
+  return continuingStoppedHandoff && claimedVersion === 3 && onDiskVersion === 3 ? 3 : UPDATE_RECORD_VERSION;
+}
+
+function encodeLegacyRecord(state: UpdateRecord) {
+  const { offer, operation, lastResult } = state;
+  let legacyOperation = null;
+  if (operation) {
+    const { origin, stagedAt, requiresNoRuns, installationMethod, failure, ...rest } = operation;
+    let legacyFailure = failure;
+    if (failure?.runConflict?.reason === 'stops') {
+      const { runConflict, ...detail } = failure;
+      legacyFailure = detail;
+    }
+    legacyOperation = { ...rest, failure: legacyFailure };
+  }
+  return legacyRecordSchema.parse({ version: 3, offer, operation: legacyOperation, lastResult });
+}
+export function saveUpdateRecord(releases: string, state: UpdateRecord, version: 3 | typeof UPDATE_RECORD_VERSION = UPDATE_RECORD_VERSION): void {
   const saved = state.operation ? { ...state, operation: { ...state.operation, candidate: recordCandidate(state.operation.candidate) } } : state;
   updateRecordSchema.parse(saved);
+  const record = version === 3 ? encodeLegacyRecord(saved) : saved;
   mkdirSync(join(releases, '.updates'), { recursive: true });
-  atomicJson(updateRecordPath(releases), saved);
+  atomicJson(updateRecordPath(releases), record);
 }
 export function controllerAlive(operation: Pick<UpdateOperation, 'controller'>): boolean {
   const c = operation.controller;
@@ -121,16 +193,16 @@ function finishUpdate(state: UpdateRecord, op: UpdateOperation, result: NonNulla
   state.operation = null;
 }
 /** Before replacing a completed operation, retain only its public result. Never called by GET. */
-export function compactUpdateRecord(releases: string, state: UpdateRecord, journal?: SwitchJournal | null): void {
+export function compactUpdateRecord(releases: string, state: UpdateRecord, journal?: SwitchJournal | null, webBuild: string | null = null): void {
   const op = state.operation, result = op && completedUpdate(releases, op, journal);
   if (op && result) {
-    if (result === 'committed') state.lastCompletion = completionFor(op, journal === undefined ? updateJournal(releases, op) : journal);
+    if (result === 'committed') state.lastCompletion = completionFor(op, webBuild);
     finishUpdate(state, op, result);
   }
 }
-export function completionFor(op: UpdateOperation, journal: SwitchJournal | null) {
+export function completionFor(op: UpdateOperation, webBuild: string | null = null) {
   return { opId: op.opId, version: op.candidate.exactVersion,
-    requiresNoRuns: op.requiresNoRuns, webBuild: journal?.ready?.webBuild ?? null };
+    requiresNoRuns: op.requiresNoRuns, webBuild };
 }
 export function setAsideUpdate(state: UpdateRecord, op: UpdateOperation): void {
   finishUpdate(state, op, 'cancelled');

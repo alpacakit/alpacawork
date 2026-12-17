@@ -122,6 +122,8 @@ Object.defineProperty(performance, 'now', {value: () => now() + Number(readFileS
   assert.equal(complete.completion?.version, '0.3.1');
   assert.equal(complete.completion?.requiresNoRuns, true);
   assert.equal(typeof complete.completion?.webBuild, 'string');
+  await f.awaitUpdateControllers(staged.opId);
+  assert.equal(readState().lastCompletion.webBuild, complete.completion?.webBuild);
   assert.equal(realpathSync(join(f.releases, 'current')), join(f.releases, candidate.sha));
   assert.equal(candidate.downloads(), 1, 'the staged artifact was reused');
 });
