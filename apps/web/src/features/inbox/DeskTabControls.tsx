@@ -2,7 +2,7 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEve
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { columnOf, opposite, planSplit, topOf, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
+import { columnOf, opposite, planSplit, topOf, visibleSlots, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
 import { closeDeskTab, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds } from "./tab-kinds";
 import { startDeskDrag } from "./desk-tab-drag";
@@ -98,7 +98,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
       { label: t("inbox.tabs.splitDown"), disabled: !planSplit(layout, tabs, entry.id, { column, split: "bottom" }),
         run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) },
     );
-    if (layout.split[column] !== null) menuItems.push({
+    if (visibleSlots(layout, tabs, true).filter(at => columnOf(at) === column).length === 2) menuItems.push({
       label: t("inbox.tabs.mergeSplit"), run: () => moveDeskTab(task, entry.id, { column, merge: true }),
     });
     menuItems.push({ label: t("inbox.tabs.resetLayout"), run: () => resetDeskLayout(entry.id) });

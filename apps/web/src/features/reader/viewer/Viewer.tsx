@@ -1,13 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import { Dialog as DialogPrimitive } from "radix-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type * as React from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { CopyButton, CopyMark, useCopy } from "@/components/ui/copy-button";
-import { DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -18,16 +15,13 @@ import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { showable } from "@/domain/task-files";
 import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
 import { textClip } from "@/lib/clipboard";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { FLICK, listenSheetPress, pullsFrom } from "@/lib/sheet-press";
-import { leaveSheet, sheetHand, sheetMotion } from "@/lib/sheet-motion";
+import { FLICK, listenSheetPress } from "@/lib/sheet-press";
 import { reducedMotion } from "@/lib/motion";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { closeView } from "@/state/history-step";
-import { NARROW_QUERY, useNarrow, useViewStore } from "@/state/view-store";
+import { useViewStore } from "@/state/view-store";
 import { diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
 import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
@@ -87,15 +81,11 @@ function OpenViewer({ target, address, renderProse, onFollow }: Reading & {
   const at = useSurfaceDocument();
   const { t } = useTranslation("reader");
   const entry = useViewerEntry();
-  const sheet = useNarrow() && at === document;
   const [opener] = useState(() => openerChain(at.activeElement));
   // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
   useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
   const reading = { renderProse, onFollow };
   const key = entry ?? address;
-  if (sheet) return <ViewerEntryId key={key} value={entry}>
-    <ViewerDialog target={target} reading={reading} address={address} />
-  </ViewerEntryId>;
   return <ViewerPanel kind={target.reads} label={t("viewer.label")}>
     <ViewerEntryId key={key} value={entry}>
       <FileViewer target={target} reading={reading} desktop address={address} />
@@ -252,70 +242,19 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
   if (!active && !retained) return null;
   return createPortal(
     <div data-inbox="sheet" data-viewer-dock>
-      <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
-        role="dialog" aria-labelledby={labelledBy}>
-        {children ?? retained}
-      </section>
+      <div data-viewer-dock-frame>
+        <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
+          role="dialog" aria-labelledby={labelledBy}>
+          {children ?? retained}
+        </section>
+      </div>
     </div>, document.body,
   );
 }
 
-/** The standalone phone viewer covers the whole screen above the task. */
-function PhoneViewerSheet({ children, ...contentProps }: React.ComponentProps<typeof DialogContent>) {
-  useEscapeLayer(true, ESCAPE_LAYER.image, closeView);
-  const inside = useSlideAway();
-  return <DialogPrimitive.Root open onOpenChange={next => { if (!next) closeView(); }}>
-    <DialogContent aria-describedby={undefined}
-      // It covers the whole screen at once: rising over a dimmed page would show the page's words through it for a moment.
-      // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
-      // edge's room is kept unseen at rest, so what it shows does not move as it is taken. What it uncovers is not
-      // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
-      className="flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent"
-      {...contentProps}>
-      <div ref={inside} className="contents" />
-      {children}
-    </DialogContent>
-  </DialogPrimitive.Root>;
-}
-
-/**
- * A phone's viewer: the whole screen over the page. A finger takes it down as it takes a phone's sheet down
- * (useSlideAway), and closed by any way, it goes down as a sheet goes.
- */
-function ViewerDialog({ target, reading, address }: { target: FileViewerTarget; reading: Reading; address: string }) {
-  return <PhoneViewerSheet data-viewer={target.reads} data-diff-viewer={target.reads === "diff" ? "" : undefined}>
-    <FileViewer target={target} reading={reading} desktop={false} address={address} />
-  </PhoneViewerSheet>;
-}
-
-/**
- * A phone's viewer is a sheet that is whole or gone: a finger going down from its head, or from the top of what it shows
- * (pullsFrom), carries it down as a phone's sheet is carried (sheet-press, sheetHand), and let go where a sheet would go
- * whole it comes back up, else it closes and goes down at the finger's speed (leaveSheet), as a sheet does. Closed by
- * ×, Esc or Back it goes down too; replaced by another file, or by a computer's viewer as the screen widens, it does
- * not. Returns the ref of a box inside the viewer's surface (the dialog's content, which keeps its own ref).
- */
-function useSlideAway() {
-  const [inside, setInside] = useState<HTMLElement | null>(null);
-  const sent = useRef<number | undefined>(undefined);
-  const surface = inside?.closest<HTMLElement>('[data-slot="dialog-content"]') ?? null;
-  useLayoutEffect(() => {
-    if (!surface) return;
-    const motion = sheetMotion(surface);
-    // Back at rest it takes the screen's height again as it changes (h-dvh), not the height it was let go at.
-    const whole = () => { surface.style.height = ""; };
-    const hand = sheetHand(motion, { pull: true, stand: () => innerHeight, rests: () => null, rested: whole,
-      land: (landing, speed) => { if (landing.to === "away") { sent.current = speed; closeView(); } else motion.settle(innerHeight, whole, () => innerHeight, speed); } });
-    const stop = listenSheetPress(surface, (event, target) => !target.closest("[data-image-slider-modal]") && pullsFrom(event, target, surface) ? hand : null);
-    return () => {
-      // It goes down from where it is drawn now (a finger's hand still holding it there), before it is put back.
-      if ((sent.current !== undefined || !useViewStore.getState().view) && matchMedia(NARROW_QUERY).matches) {
-        leaveSheet(surface, sent.current);
-      }
-      stop(); motion.stop(); whole();
-    };
-  }, [surface]);
-  return setInside;
+/** Draws a file in the task resource panel, whose header and dismissal are shared by its tabs. */
+export function DockedFileViewer({ target, ...reading }: Reading & { target: FileViewerTarget }) {
+  return <FileViewer target={target} reading={reading} desktop={false} address={viewerAddress(target.owner, target.path)} />;
 }
 
 function FileViewer({ target, reading, desktop, address }: {
@@ -345,21 +284,9 @@ const CODE_REFUSAL: Record<string, (t: TFunction<"reader">) => string> = {
 /** An entry of a computer's head's third row: the reader's tab entries' face (24px, a mark and words, muted). */
 const HEAD_ENTRY = "flex h-6 min-h-0 flex-none items-center gap-1 rounded-sm px-2 text-sm whitespace-nowrap tabular-nums text-muted";
 
-/**
- * The viewer's head: stays at the top while what is under it scrolls. On a phone its first line is what is read (a diff's
- * counts, a file's name), what acts on all of it, and the viewer's ×; its second, smaller and fainter, what it is read
- * from (its path's copy). Its words start where the headings' and the lines' do (px-4, a phone's px-3).
- *
- * On a computer it is the reader's head beside it, row for row and press for press, so the two read as one pair: on the
- * head's row, what it is read from (`below`: its versions or its path, with their copy) and its × last, the reader's
- * round × whose circle ends where the title does; then what is read at the reader's title size; then, on the row of the
- * reader's tabs and as tall, how far the reading has come (`nav`) and how it is read (`actions`), so the two heads' rules
- * are one line.
- */
+/** The desk viewer owns its heading. Inside the phone panel, this row holds document tools and source details. */
 function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }: { title: ReactNode; actions?: ReactNode; below: ReactNode; nav?: ReactNode;
   takes: Takes; desktop: boolean; named?: boolean; under?: ReactNode }) {
-  const { t } = useTranslation();
-  const Title = desktop ? "h2" : DialogTitle;
   const taken = (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={desktop} />;
   if (desktop) {
     const tools = (nav || actions || taken) && <div data-viewer-tools="" className="-ms-2 flex min-h-9 items-center gap-1 py-1.5">
@@ -368,7 +295,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     if (named) return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-start gap-1">
         <ViewerDesktopBack />
-        <Title className="m-0 min-w-0 flex-1 pt-1 text-ink">{title}</Title>
+        <h2 className="m-0 min-w-0 flex-1 pt-1 text-ink">{title}</h2>
         <ViewerDesktopClose />
       </div>
       <div data-viewer-source="" className="flex min-h-7 min-w-0 items-center gap-1 text-xs text-muted">{below}</div>
@@ -381,19 +308,14 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
         <div data-viewer-source="" className="flex min-w-0 flex-1 items-center gap-1">{below}</div>
         <ViewerDesktopClose />
       </div>
-      <Title className="m-0 mt-[7px] mb-1 flex min-w-0 items-baseline gap-x-2 text-xl text-ink [overflow-wrap:anywhere]">{title}</Title>
+      <h2 className="m-0 mt-[7px] mb-1 flex min-w-0 items-baseline gap-x-2 text-xl text-ink [overflow-wrap:anywhere]">{title}</h2>
       {tools}
       {under}
     </div>;
   }
-  return <div data-viewer-head="" className="sticky top-0 z-1 flex flex-col border-b border-rule bg-raised px-4 py-1 narrow:px-3">
-    <div className="flex items-center gap-1">
-      <Title className="m-0 flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 py-1 text-md font-semibold">{title}</Title>
-      {taken}{actions}
-      <Button variant="ghost" size="bar" data-viewer-close="" aria-label={t("dialog.close")} title={t("dialog.close")} className="-me-2 active:bg-press"
-        onClick={() => closeView()}><Icon name="close" /></Button>
-    </div>
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 pb-1">{below}</div>
+  return <div data-viewer-head="" className="flex flex-none flex-col gap-1 border-b border-rule bg-lit px-3 py-1">
+    {named && <div className="min-w-0">{title}</div>}
+    <div className="flex min-w-0 flex-wrap items-center gap-1">{below}{taken}{actions}</div>
     {under}
   </div>;
 }

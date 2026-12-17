@@ -20,16 +20,15 @@
   margin-bottom: 0;
 }
 
-/* Keep the unified tab strip reachable while reading details, files, checks, stats or context. */
-[data-phone-reading="inline"] [data-phone-nav],
-[data-head-title]:has([data-phone-reading="page"]) {
+/* Keep the task tabs reachable while scrolling the overview. */
+[data-phone-reading="inline"] [data-phone-nav] {
   position: sticky;
   top: -0.5rem;
   z-index: 2;
   background: var(--inbox-here);
 }
 
-.reader-reading[data-reading-header="hidden"] :is([data-phone-reading="inline"] [data-phone-nav], [data-head-title]:has([data-phone-reading="page"])) {
+.reader-reading[data-reading-header="hidden"] [data-phone-reading="inline"] [data-phone-nav] {
   top: calc(-0.5rem - var(--reader-header-h, 0px));
 }
 
@@ -385,12 +384,30 @@
 
 /* The sheet rises within this viewport, so even the moving surface stops above the input. */
 [data-viewer-dock] {
+  --resource-foot: max(var(--screen-foot), var(--coordinator-foot, 0px));
   position: fixed;
   z-index: var(--layer-resource-panel);
-  inset: calc(var(--screen-top) + var(--inbox-sp-8)) var(--screen-right)
-    max(var(--screen-foot), var(--coordinator-foot, 0px)) var(--screen-left);
-  overflow: clip;
+  inset: calc(var(--screen-top) + var(--inbox-sp-8)) 0 0;
   pointer-events: none;
+}
+/* One solid surface under the folded controls and composer while the resource sheet is present. */
+[data-viewer-dock]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--resource-foot);
+  background: var(--inbox-sheet);
+}
+[data-viewer-dock-frame] {
+  position: absolute;
+  inset: 0 var(--screen-right) var(--resource-foot) var(--screen-left);
+  overflow: clip;
+}
+html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card] {
+  --foot-ground: var(--inbox-sheet);
+}
+html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::after {
+  display: none;
 }
 /* The task's floating close shares this space with the resource panel's own Back. */
 body:has([data-viewer-dock-sheet]) [data-reader-sheet-close] {
@@ -486,6 +503,16 @@ body:has([data-viewer-dock-sheet]) [data-reader-sheet-close] {
   scrollbar-width: thin;
   scrollbar-color: var(--inbox-line-strong) transparent;
 }
+[data-phone-panel-tabs][data-scroll-start] { --tab-fade-start: var(--inbox-sp-3); }
+[data-phone-panel-tabs][data-scroll-end] { --tab-fade-end: var(--inbox-sp-3); }
+[data-phone-panel-tabs]:is([data-scroll-start], [data-scroll-end]) {
+  mask-image: linear-gradient(90deg, transparent,
+    black var(--tab-fade-start, 0px), black calc(100% - var(--tab-fade-end, 0px)), transparent);
+}
+[data-phone-panel-tabs]:dir(rtl):is([data-scroll-start], [data-scroll-end]) {
+  mask-image: linear-gradient(270deg, transparent,
+    black var(--tab-fade-start, 0px), black calc(100% - var(--tab-fade-end, 0px)), transparent);
+}
 [data-inbox] [data-phone-panel-tabs] [data-inbox-tab] {
   flex: 0 0 auto;
   max-inline-size: clamp(8rem, 56vw, 14rem);
@@ -514,24 +541,82 @@ body:has([data-viewer-dock-sheet]) [data-reader-sheet-close] {
   border-block-end: var(--inbox-hair) solid var(--inbox-line);
   font-size: var(--inbox-fs-meta);
 }
-[data-phone-panel] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
-  position: relative;
+[data-phone-panel] [data-resource-tools],
+[data-phone-panel] [data-resource-tools] [role="group"] {
+  gap: var(--inbox-sp-1);
+}
+/* Both document toolbars use one touch size, including controls with text labels. */
+[data-viewer-dock] [data-phone-panel] [data-resource-tools] :is([data-stage-toggle], [data-seg], [data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--inbox-ctrl-h);
-  height: var(--inbox-ctrl-h);
-  min-height: var(--inbox-ctrl-h);
-  padding: 0;
+  min-width: var(--inbox-bar-h);
+  min-height: var(--inbox-bar-h);
+  height: var(--inbox-bar-h);
+  border-radius: var(--inbox-r-sm);
 }
-[data-phone-panel] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
+[data-viewer-dock] [data-phone-panel] [data-resource-tools] :is([data-stage-toggle], [data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
+  content: none;
+}
+[data-phone-panel] [data-resource-tools] [data-inbox-icon-button]:not([data-stage-toggle])[aria-pressed="true"] {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+[data-phone-panel] [data-resource-tools] :is([data-viewer-copy-text], [data-viewer-download]) {
+  color: var(--inbox-ink-2);
+}
+@media (hover: hover) {
+  [data-phone-panel] [data-resource-tools] :is([data-viewer-copy-text], [data-viewer-download]):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+[data-phone-panel] [data-resource-tools] :is([data-viewer-copy-text], [data-viewer-download]):active { background: var(--inbox-press); }
+[data-phone-tabs-reopen] {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-inline-size: min(7.5rem, 34%);
+  max-inline-size: min(12rem, 45%);
+  block-size: var(--inbox-ctrl-h);
+  gap: var(--inbox-sp-1);
+  padding-inline: var(--inbox-sp-2);
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: var(--inbox-r-sm);
+  background: var(--inbox-sheet);
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-meta);
+  pointer-events: auto;
+}
+[data-phone-tabs-reopen]::after {
   content: "";
   position: absolute;
-  inset: -6px -3px;
+  inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2) 0;
 }
-[data-phone-panel] [data-inbox-subbar] > div:last-child,
-[data-phone-panel] [data-inbox-subbar] [role="group"] { gap: var(--inbox-sp-2); }
+[data-phone-tabs-reopen] > svg {
+  flex: none;
+  inline-size: var(--inbox-list-icon);
+  block-size: var(--inbox-list-icon);
+}
+[data-phone-tabs-reopen-name] {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-phone-tabs-reopen] > span:last-child {
+  font-variant-numeric: tabular-nums;
+  color: var(--inbox-ink-2);
+}
+@media (hover: hover) {
+  [data-phone-tabs-reopen]:hover { background: var(--inbox-hover); }
+}
+[data-phone-tabs-reopen]:active { background: var(--inbox-press); }
+[data-phone-tabs-reopen]:focus-visible {
+  outline: var(--inbox-ring) solid var(--inbox-accent);
+  outline-offset: calc(-1 * var(--inbox-ring));
+}
 @media (prefers-reduced-motion: reduce) {
   [data-viewer-dock] [data-viewer-dock-sheet] { transform: none; transition-property: opacity; }
 }

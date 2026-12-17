@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB, TabMarker } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
-import { useViewStore, type ReaderPane } from "@/state/view-store";
+import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
 import { TurnWordsScope } from "../reader/turns/task-facts";
 import { useInboxTabEscape } from "./TaskTabs";
 import { PhoneItemPanels } from "./PhoneItemPanels";
-import { phonePanelFor } from "./desk-layout";
+import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { cardLabel, hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 import { showInboxHistory, type InboxTab } from "./state";
+import { tabAddress } from "./tab-kinds";
 import "./phone-details.css";
 
 const neverArrived = () => false;
@@ -23,14 +24,13 @@ const neverArrived = () => false;
 export function usePhoneReaderInline(): ReaderInline {
   const selected = useViewStore(state => state.selected);
   const open = useViewStore(state => state.reader.open);
-  const pane = useViewStore(state => state.reader.pane);
-  const view = useViewStore(state => state.view);
-  const path = useViewStore(state => state.filePath?.path);
   const summary = useViewStore(state => state.reader.summary);
   const foldFlow = useRef<HTMLDivElement>(null);
-  const panel = useMemo(() => phonePanelFor(selected ?? undefined, pane, view, path), [selected, pane, view, path]);
-  const sheetPane = panel ? "task" : pane;
-  const detailsOpen = open && summary && !!selected && sheetPane === "task";
+  const panel = usePhonePanel();
+  useLayoutEffect(() => {
+    if (open && selected && panel) usePhoneTabs.getState().show(selected, panel);
+  }, [open, selected, panel]);
+  const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
   const onChange = useCallback((show: boolean) => {
     if (useViewStore.getState().reader.pane !== "task") showInboxHistory();
@@ -38,18 +38,18 @@ export function usePhoneReaderInline(): ReaderInline {
   }, []);
   return useMemo(() => ({
     place,
-    pane: sheetPane,
-    handlesUrlView: !!panel,
+    pane: "task",
+    handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
     foldFlow: detailsOpen ? foldFlow : undefined,
-    render: (task, currentPane) => (
-      <PhoneDetails task={task} pane={currentPane} open={detailsOpen}
+    render: (task) => (
+      <PhoneDetails task={task} open={detailsOpen}
         foldFlow={foldFlow} panel={task.id === selected ? panel : null} onChange={onChange} />
     ),
-  }), [place, sheetPane, detailsOpen, selected, panel, onChange]);
+  }), [place, detailsOpen, selected, panel, onChange]);
 }
 
-export function PhoneDetails({ task, pane, open, panel, onChange, foldFlow }: {
-  task: Task; pane: ReaderPane; open: boolean; panel: InboxTab | null; onChange: (open: boolean) => void;
+export function PhoneDetails({ task, open, panel, onChange, foldFlow }: {
+  task: Task; open: boolean; panel: InboxTab | null; onChange: (open: boolean) => void;
   foldFlow: RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation("ui");
@@ -63,7 +63,7 @@ export function PhoneDetails({ task, pane, open, panel, onChange, foldFlow }: {
     if (open && visitedFor !== task.id) setVisitedFor(task.id);
   }, [open, task.id, visitedFor]);
 
-  const history = !open && pane === "task";
+  const history = !open;
   useInboxTabEscape(!history && !panel, () => onChange(false));
 
   // Top two scannable summaries in desktop order (plus dependencies when no second brief exists), always labelled in words.
@@ -115,7 +115,7 @@ export function PhoneDetails({ task, pane, open, panel, onChange, foldFlow }: {
     }
   };
 
-  return <div data-phone-details data-inbox-controls data-phone-reading={history ? undefined : pane === "task" ? "inline" : "page"}>
+  return <div data-phone-details data-inbox-controls data-phone-reading={open ? "inline" : undefined}>
     <div data-phone-nav>
       <div data-reader-entries data-phone-tabbar>
         <TabMarker key={task.id} current='[data-phone-tab][aria-current="page"]' />

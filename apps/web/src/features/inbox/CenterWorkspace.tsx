@@ -81,8 +81,8 @@ export const InboxDesk = memo(function InboxDesk({
   const back = useDeskNavigation(true, rightVisible, taskId, pane, view, event, path);
   const history = useSurface("data-desk-history");
   const overview = useSurface("data-desk-overview");
-  const [sourceByPath, setSourceByPath] = useState(EMPTY_SOURCE);
-  const setSource = useCallback((path: string, next: boolean) => setSourceByPath((prev) => ({ ...prev, [path]: next })), []);
+  const [sourceByTab, setSourceByTab] = useState(EMPTY_SOURCE);
+  const setSource = useCallback((id: string, next: boolean) => setSourceByTab((prev) => ({ ...prev, [id]: next })), []);
   const entries = useMemo(() => Object.fromEntries(slots.map((at) => [at, tabsAt(layout, tabs, at)])) as Record<Slot, Entry[]>, [layout, tabs]);
   const visible = slots.filter((at) => entries[at].length);
   const centerSlots = visible.filter((at) => columnOf(at) === "center");
@@ -116,7 +116,7 @@ export const InboxDesk = memo(function InboxDesk({
       placeOverview={overview.place}
       onBack={back}
       tabBar={controls.tabBar}
-      sourceByPath={sourceByPath}
+      sourceByTab={sourceByTab}
       onShowSource={setSource}
     />;
   };
@@ -208,7 +208,7 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>, hasTabs: bool
 }
 
 const DeskSlot = memo(function DeskSlot({
-  at, layout, data, pin, historyHasNew, placeHistory, placeOverview, onBack, tabBar, sourceByPath, onShowSource,
+  at, layout, data, pin, historyHasNew, placeHistory, placeOverview, onBack, tabBar, sourceByTab, onShowSource,
 }: {
   at: Slot; layout: ReturnType<typeof deskLayout.get>; data: TaskData; pin?: ReactNode;
   historyHasNew: boolean;
@@ -216,8 +216,8 @@ const DeskSlot = memo(function DeskSlot({
   placeOverview: (slot: HTMLElement | null) => void;
   onBack: (entry: Entry) => void;
   tabBar: ReturnType<typeof useDeskTabControls>["tabBar"];
-  sourceByPath: Record<string, boolean>;
-  onShowSource: (path: string, next: boolean) => void;
+  sourceByTab: Record<string, boolean>;
+  onShowSource: (id: string, next: boolean) => void;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const { task, detail, deliverables, deliverableEntities } = data;
@@ -258,7 +258,7 @@ const DeskSlot = memo(function DeskSlot({
       {active.ref.kind === "overview" && <div className={columnClass} ref={placeOverview} />}
       {item && <OpenTaskTabBody task={task} detail={detail} deliverables={deliverables}
         activeTab={{ ...active.ref, id: active.id, lastUsed: active.lastUsed } as InboxTab}
-        sourceByPath={sourceByPath} onShowSource={onShowSource} />}
+        sourceByTab={sourceByTab} onShowSource={onShowSource} />}
     </div>
   </section>;
 });

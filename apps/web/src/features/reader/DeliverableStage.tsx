@@ -265,7 +265,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
               {data.deliverable.name}
             </h2>
           )}
-          <div className="flex shrink-0 flex-wrap items-center gap-(--inbox-sp-1)">
+          <div data-resource-tools={props.presentation === "panel" ? "" : undefined} className="flex min-w-0 flex-wrap items-center gap-(--inbox-sp-1)">
             <DeliverableModeToggle
               availableModes={availableModes}
               mode={mode}

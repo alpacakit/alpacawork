@@ -22,6 +22,15 @@
   [data-inbox] [data-inbox-tab]:is([data-active], :hover, :focus-within) [data-inbox-tab-close] {
     opacity: 1;
   }
+  [data-inbox="columns"] [data-desk-tab]:not([data-active]) [data-inbox-tab-close] {
+    position: absolute;
+    inset-inline-end: var(--inbox-sp-1);
+    pointer-events: none;
+  }
+  [data-inbox="columns"] [data-desk-tab]:not([data-active]):is(:hover, :focus-within) [data-inbox-tab-close] {
+    background: var(--inbox-here-hover);
+    pointer-events: auto;
+  }
 }
 
 /* Context and viewer bars */
@@ -290,6 +299,12 @@
   position: fixed;
   z-index: var(--layer-dialog);
 }
+[data-desk-preview-frame] {
+  position: fixed;
+  z-index: var(--layer-dialog);
+  inset: 0;
+  pointer-events: none;
+}
 [data-desk-drop-zone] {
   border-radius: var(--inbox-r-md);
   transform-origin: top left;
@@ -303,7 +318,7 @@
   transform-origin: top left;
 }
 [data-inbox] [data-desk-ghost-chip][data-active] {
-  max-inline-size: none;
+  max-inline-size: calc(100vw - 2rem);
   background: var(--inbox-selected);
 }
 [data-desk-caption] {
@@ -318,6 +333,10 @@
 [data-desk-caption] span {
   grid-area: 1 / 1;
   width: max-content;
+  max-inline-size: calc(100vw - 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-sheet);
   padding-inline: var(--inbox-sp-2);

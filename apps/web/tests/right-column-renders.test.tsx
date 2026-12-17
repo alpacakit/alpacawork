@@ -208,7 +208,7 @@ test("phone details builds a folded section's rows only once it is unfolded, and
     <QueryClientProvider client={queryClient}>
       <WorkspaceContext value={store}>
         <TooltipProvider>
-          <PhoneDetails task={task} pane="task" open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} />
+          <PhoneDetails task={task} open={open} panel={null} onChange={() => {}} foldFlow={foldFlow} />
         </TooltipProvider>
       </WorkspaceContext>
     </QueryClientProvider>

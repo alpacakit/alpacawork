@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -9,14 +9,14 @@ import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { showInboxHistory, type InboxTab } from "./state";
-import { kinds, type TabRef } from "./tab-kinds";
+import { kinds, tabAddress, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
-import { deliverableViewOf } from "@/domain/viewer-target";
-import { HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
+import { deliverableViewOf, viewerTarget } from "@/domain/viewer-target";
+import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
@@ -126,7 +126,7 @@ export function useTabPresentation(
         icon = "info";
         break;
       case "file":
-        name = labelForFile(deliverables, shown.path);
+        name = labelForFile(shown.owner ? [] : deliverables, shown.path);
         icon = iconForFile(shown.path);
         break;
       case "deliverable": {
@@ -152,9 +152,9 @@ export function useTabPresentation(
         icon = "folder";
         break;
       case "checklist": {
-        const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
+        const check = shown.owner ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
         const status = check?.status ?? "unchecked";
-        name = check?.text ?? t("inbox.tabs.checklistTab");
+        name = check?.text ?? [shown.owner, t("inbox.tabs.checklistTab")].filter(Boolean).join(" ");
         icon = CHECK_MARK[status];
         tone = CHECK_TONE[status];
         if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
@@ -224,32 +224,37 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   );
 }
 
+const renderFileProse = (words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />;
+
 export function OpenTaskTabBody({
   task,
   detail,
   deliverables,
   activeTab,
-  sourceByPath,
+  sourceByTab,
   onShowSource,
   inPanel = false,
 }: Pick<OpenTaskData, "detail" | "deliverables"> & {
   task: OpenTask;
   activeTab: InboxTab;
-  sourceByPath: Record<string, boolean>;
-  onShowSource: (path: string, next: boolean) => void;
+  sourceByTab: Record<string, boolean>;
+  onShowSource: (id: string, next: boolean) => void;
   inPanel?: boolean;
 }) {
   const fileEntry = useViewerEntry();
   if (activeTab.kind === "file") {
+    const { view } = tabAddress(task.id, activeTab);
+    const target = view ? viewerTarget(view) : null;
+    const { path } = activeTab;
+    const owner = activeTab.owner ?? task.id;
     return (
-      <ViewerEntryId key={`${fileEntry ?? ""}:${task.id}:${activeTab.path}`} value={fileEntry}>
-        <CenterFileViewer
-          owner={task.id}
-          path={activeTab.path}
-          tabLabel={labelForFile(deliverables, activeTab.path)}
-          showSource={!!sourceByPath[activeTab.path]}
-          onShowSource={(next) => onShowSource(activeTab.path, next)}
-        />
+      <ViewerEntryId key={`${fileEntry ?? ""}:${activeTab.id}`} value={fileEntry}>
+        {target?.kind === "file" && (target.where === "code" || target.reads === "diff")
+          ? <DockedFileViewer target={target} renderProse={renderFileProse} onFollow={openTaskLink} />
+          : <CenterFileViewer owner={owner} path={path}
+              tabLabel={labelForFile(owner === task.id ? deliverables : [], path)}
+              showSource={!!sourceByTab[activeTab.id]}
+              onShowSource={(next) => onShowSource(activeTab.id, next)} />}
       </ViewerEntryId>
     );
   }
@@ -296,7 +301,7 @@ export function OpenTaskTabBody({
     );
   }
 
-  return <OpenTaskChecklistBody task={task} itemId={activeTab.itemId} seq={activeTab.seq} />;
+  return <OpenTaskChecklistBody taskId={activeTab.owner ?? task.id} itemId={activeTab.itemId} seq={activeTab.seq} />;
 }
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
@@ -307,7 +312,6 @@ function FilesPane({ task, savedPath, inPanel }: { task: NonNullable<OpenTaskDat
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
-  const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />, []);
   // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
   // outside that scope, on its own opaque surface.
   return (
@@ -320,7 +324,7 @@ function FilesPane({ task, savedPath, inPanel }: { task: NonNullable<OpenTaskDat
           </div>
         </div>
       </div>
-      {ownsView && !inPanel && <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />}
+      {ownsView && !inPanel && <UrlViewer task={task} renderProse={renderFileProse} onFollow={openTaskLink} />}
     </div>
   );
 }
@@ -341,12 +345,12 @@ function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
   );
 }
 
-function OpenTaskChecklistBody({ task, itemId, seq }: { task: OpenTask; itemId: string; seq?: number }) {
+function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId: string; seq?: number }) {
   const { t } = useTranslation("ui");
   const root = useWorkspaceInfo((info) => info.root);
-  const history = useTaskHistory(root, task.id);
+  const history = useTaskHistory(root, taskId);
   const lastCheck = history.data?.pages[0]?.checklist;
-  const checkRead = useChecklistRead(task.id, lastCheck);
+  const checkRead = useChecklistRead(taskId, lastCheck);
   const checklist = checkRead.data?.checklist;
   const ordered = useMemo(() => (checklist ? orderedCheckItems(checklist) : []), [checklist]);
   const resolvedEntry = itemId
@@ -357,8 +361,8 @@ function OpenTaskChecklistBody({ task, itemId, seq }: { task: OpenTask; itemId: 
   if (resolvedId) {
     return (
       <CheckStage
-        key={`${task.id}/${resolvedId}`}
-        target={{ kind: "checklist", task: task.id, item: resolvedId, seq }}
+        key={`${taskId}/${resolvedId}`}
+        target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
         checklistItem={resolvedEntry?.item ?? null}
       />
     );
@@ -415,7 +419,7 @@ function CenterFileViewer({
             </span>
           )}
         </div>
-        <div className="flex flex-none items-center gap-(--inbox-sp-1)">
+        <div data-resource-tools className="flex flex-none items-center gap-(--inbox-sp-1)">
           {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} variant="inbox" />}
           <HeadTakes takes={takes} words={!narrow} />
         </div>

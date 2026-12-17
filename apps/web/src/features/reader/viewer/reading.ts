@@ -8,16 +8,23 @@ export function useViewerEntry() {
 }
 
 export const ViewerEntryId = createContext<string | null>(null);
+export const ViewerReadingScope = createContext<{
+  read: () => ViewerPosition | undefined;
+  note: (change: Partial<ViewerPosition>) => void;
+} | null>(null);
 
 export function useViewerReading() {
+  const scope = useContext(ViewerReadingScope);
   const id = useContext(ViewerEntryId);
-  const [initial] = useState(() => id ? viewerPosition(id) : undefined);
+  const read = useCallback(() => scope ? scope.read() : id ? viewerPosition(id) : undefined, [scope, id]);
+  const [initial] = useState(read);
   const note = useCallback((change: Partial<ViewerPosition>) => {
-    if (id) noteViewerPosition(id, change);
-  }, [id]);
+    if (scope) scope.note(change);
+    else if (id) noteViewerPosition(id, change);
+  }, [scope, id]);
   const noteChecks = (item: string, open: boolean, seq: number | null) => {
-    if (!id) return;
-    const checks = { ...viewerPosition(id)?.checks };
+    if (!scope && !id) return;
+    const checks = { ...read()?.checks };
     if (open) checks[item] = seq; else delete checks[item];
     note({ checks });
   };

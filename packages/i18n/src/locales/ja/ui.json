@@ -496,7 +496,7 @@
       "closeTab": "閉じる",
       "rightLabel": "右のタブ",
       "splitDown": "同じ列の下に分けて置く",
-      "splitUp": "同じ列の上に分けて置く",
+      "reopen": "{{name}}を開き直す（{{count}}件）",
       "dropHere": "ここに並べる",
       "dropUp": "上に分けて置く",
       "dropDown": "下に分けて置く",

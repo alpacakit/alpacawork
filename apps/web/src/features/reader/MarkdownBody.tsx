@@ -27,6 +27,7 @@ import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenT
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
 import { openScreenLink } from "@/state/bootstrap";
 import { followReference } from "@/state/reader-position";
+import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
@@ -511,10 +512,11 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
         if (!plainPress(event)) return;
         event.preventDefault();
         const from = event.currentTarget;
-        if (mediaId && gallery?.open(from, mediaId)) return;
-        // Every managed path in a file viewer is resolved here, including paths without a gallery occurrence.
-        const slide = scope.sourceFile && fileMediaSlide(href, from.textContent || path, taskMediaSource(owner, path, file));
-        if (slide && gallery?.open(from, slide)) return;
+        if (gallery && fileOpeningInReader(owner, path).image) {
+          if (mediaId && gallery.open(from, mediaId)) return;
+          const slide = scope.sourceFile && fileMediaSlide(href, from.textContent || path, taskMediaSource(owner, path, file));
+          if (slide && gallery.open(from, slide)) return;
+        }
         openReaderFile(owner, path);
       }}>{name}</a>;
   };

@@ -1,5 +1,5 @@
 import { easing, reducedMotion } from "@/lib/motion";
-import { columnOf, emptyTabs, MIN_SLOT_HEIGHT, planSplit, tabsAt, topOf, type MoveTarget } from "./desk-layout";
+import { columnOf, emptyTabs, MIN_SLOT_HEIGHT, moveTab, opposite, planSplit, tabsAt, topOf, visibleSlots, type MoveTarget } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { moveDeskTab, useDeskTabs } from "./desk-tabs";
 import type { Column, Slot } from "./tab-kinds";
@@ -74,11 +74,19 @@ function hit(x: number, y: number, id: string, main: HTMLElement, task: string):
       const target = { column, split } as const;
       const plan = planSplit(layout, tabs, id, target);
       if (plan) {
+        const result = moveTab(layout, { [task]: tabs }, task, id, target);
+        const remaining = visibleSlots(result.layout, result.tasks[task] ?? emptyTabs, true);
+        const other = opposite(column);
+        const removed = remaining.every(at => columnOf(at) !== other)
+          ? main.querySelector(`[data-desk-column="${other}"]`)?.getBoundingClientRect()
+          : undefined;
+        const left = Math.min(box.left, removed?.left ?? box.left);
+        const right = Math.max(box.right, removed?.right ?? box.right);
         const upper = Math.max(MIN_SLOT_HEIGHT, Math.min(space - MIN_SLOT_HEIGHT, space * plan.ratio));
         const bottom = split === "bottom";
         return {
           target,
-          box: inset(new DOMRect(box.left, bottom ? box.top + upper + gap : box.top, box.width, bottom ? space - upper : upper)),
+          box: inset(new DOMRect(left, bottom ? box.top + upper + gap : box.top, right - left, bottom ? space - upper : upper)),
           caption: bottom ? "dropDown" : "dropUp",
         };
       }
@@ -129,20 +137,23 @@ export function startDeskDrag(
   layer.inert = true;
   const preview = document.createElement("div");
   preview.dataset.deskDropZone = "";
+  const previewFrame = document.createElement("div");
+  previewFrame.dataset.deskPreviewFrame = "";
+  previewFrame.append(preview);
   const ghost = document.createElement("div");
   ghost.dataset.deskDragGhost = "";
   const chip = source.cloneNode(true) as HTMLElement;
   delete chip.dataset.deskTab;
   chip.dataset.active = "";
   chip.dataset.deskGhostChip = "";
+  chip.querySelector("[data-inbox-tab-close]")?.remove();
   chip.classList.add("shadow-float");
   const iconOnly = source.hasAttribute("data-desk-fixed") && !!source.closest("[data-desk-compact]");
-  if (!iconOnly) chip.style.width = `${origin.width}px`;
   chip.style.height = `${origin.height}px`;
   const captions = document.createElement("div");
   captions.dataset.deskCaption = "";
   ghost.append(chip, captions);
-  layer.append(preview, ghost);
+  layer.append(previewFrame, ghost);
   const placeholder = document.createElement("div");
   placeholder.dataset.deskGap = "";
 
@@ -150,6 +161,7 @@ export function startDeskDrag(
   let settling = false;
   let chipWidth = origin.width;
   let anchorX = grabX;
+  const lift = reducedMotion() ? 1 : 1.03;
   let left = origin.left, top = origin.top;
   let drop: Drop | undefined;
   let lastCaption: Caption | undefined;
@@ -169,7 +181,7 @@ export function startDeskDrag(
       if (!lastPreview) return;
       previewMotion?.cancel();
       preview.style.opacity = "0";
-      if (lastPreview.edge && !reducedMotion()) preview.style.transform = place(lastPreview.edge, 0);
+      if (lastPreview.edge && !settling && !reducedMotion()) preview.style.transform = place(lastPreview.edge, 0);
       lastPreview = undefined;
       return;
     }
@@ -272,19 +284,20 @@ export function startDeskDrag(
       source.dataset.deskDragging = "";
       document.documentElement.dataset.deskGrabbing = "";
       document.body.append(layer);
+      const bounds = main.getBoundingClientRect();
+      const style = getComputedStyle(main);
+      previewFrame.style.clipPath = `inset(0 ${Math.max(0, innerWidth - bounds.right + parseFloat(style.paddingRight))}px 0 ${Math.max(0, bounds.left + parseFloat(style.paddingLeft))}px)`;
       chipWidth = chip.offsetWidth;
       ghost.style.width = `${chipWidth}px`;
       if (iconOnly && getComputedStyle(source).direction === "rtl") anchorX += chipWidth - origin.width;
-      if (!reducedMotion()) {
+      anchorX = Math.max(0, Math.min(anchorX, chipWidth));
+      if (lift > 1) {
         chip.style.transformOrigin = `${anchorX}px ${grabY}px`;
-        chip.animate([{ scale: 1 }, { scale: 1.03 }], { duration: 120, easing: easing("out") });
-        chip.style.scale = "1.03";
+        chip.animate([{ scale: 1 }, { scale: lift }], { duration: 120, easing: easing("out") });
+        chip.style.scale = String(lift);
       }
       onActive(true);
     }
-    left = move.clientX - anchorX;
-    top = move.clientY - grabY;
-    ghost.style.transform = place(left, top);
     const next = hit(move.clientX, move.clientY, id, main, task);
     const prevGap = drop && "gap" in drop ? drop.gap : undefined;
     const nextGap = next && "gap" in next ? next.gap : undefined;
@@ -294,6 +307,14 @@ export function startDeskDrag(
     }
     drawPreview(next);
     caption(next?.caption);
+    const captionWidth = Math.max(0, ...Array.from(captions.children, child => (child as HTMLElement).offsetWidth));
+    const overhang = Math.max(0, (captionWidth - chipWidth) / 2);
+    const side = 8;
+    const minX = side + Math.max(overhang, anchorX * (lift - 1));
+    const maxX = innerWidth - side - chipWidth - Math.max(overhang, (chipWidth - anchorX) * (lift - 1));
+    left = Math.max(minX, Math.min(maxX, move.clientX - anchorX));
+    top = Math.max(side, Math.min(innerHeight - side - ghost.offsetHeight, move.clientY - grabY));
+    ghost.style.transform = place(left, top);
     drop = next;
   }, { signal });
   document.addEventListener("pointerup", (up) => {

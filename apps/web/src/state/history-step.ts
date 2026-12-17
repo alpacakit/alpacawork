@@ -1,7 +1,6 @@
 import { currentStepKey, goBack, navigate, previousStep, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
-import { phonePanelFor } from "@/features/inbox/desk-layout";
-import { tabAddress, type InboxTab } from "@/features/inbox/tab-kinds";
-import { NARROW_QUERY, gathering, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
+import { placeFor } from "@/features/inbox/desk-layout";
+import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 
@@ -31,22 +30,14 @@ export type ReaderBehind = ReaderPlace | "list" | null;
  */
 export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checks?: Record<string, number | null> };
 type ViewerEntry = { id: string; position?: ViewerPosition };
-type PhonePanelTab = { tab: InboxTab; viewer?: ViewerEntry };
-type PhonePanel = {
-  task: string;
-  base: string | null;
-  opened: boolean;
-  tabs: PhonePanelTab[];
-};
-
 export type HistoryEntry = { [HISTORY_KEY]: 1; behind?: ReaderBehind; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
-  turnSequence?: boolean; opened?: Opened[]; phonePanel?: PhonePanel };
+  turnSequence?: boolean; opened?: Opened[] };
 /** The step the browser stands on, when this page wrote it. */
 export function currentEntry(): HistoryEntry | null {
   const entry = history.state as Partial<HistoryEntry> | null;
   return entry?.[HISTORY_KEY] === 1 ? entry as HistoryEntry : null;
 }
-export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened" | "phonePanel"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
+export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
 export const isTurnSequenceNavigation = () => currentEntry()?.turnSequence === true;
 export const samePlace = (a: ReaderPlace, b: ReaderPlace) => a.task === b.task && a.pane === b.pane && (a.path ?? null) === (b.path ?? null);
 
@@ -103,7 +94,9 @@ export function surfacesOf(search: string): string[] {
   const automation = task ? null : readOpenAutomation(url);
   if (automation) return [...face, `automation:${automation.id}`];
   if (!task) return face;
-  return [...face, task, ...overReader(url).map(([kind, value]) => `${kind}:${value}`)];
+  return [...face, task, ...overReader({
+    task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
+  }).map(([kind, value]) => `${kind}:${value}`)];
 }
 /** The face's own surfaces, under the reader's window: on the analysis face, its layers (a list, a task's values, the card). */
 const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAnalysis(url));
@@ -111,14 +104,23 @@ const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAn
 const faceDepth = (navigation: Navigation) => navigation.analysis ? analysisSurfaces(navigation.analysis).length : 0;
 /** Where the reader's window stands in the stack (`surfacesOf`): over the face's own surfaces. */
 const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)).length;
-/**
- * The surfaces over the reader, bottom first, as the URL names them: a picture, or the viewer. The
- * one order `surfacesOf` stacks and `belowSurface` takes them away in.
- */
-const OVER_READER = ["image", "view"] as const;
-type OverReader = typeof OVER_READER[number];
-const overReader = (url: URLSearchParams): [OverReader, string][] =>
-  OVER_READER.flatMap(kind => { const value = url.get(kind); return value ? [[kind, value] as [OverReader, string]] : []; });
+
+function paneAt(url: URLSearchParams): ReaderPane {
+  const pane = url.get("tab");
+  return pane === "files" || pane === "stats" || pane === "about" ? pane : "task";
+}
+
+type OverReader = "panel" | "image" | "view";
+type ReaderAddress = Pick<Navigation, "task" | "pane" | "path" | "view" | "image">;
+
+/** The resource panel is one phone surface, even as its tab or folder changes. Image zoom can sit above it. */
+function overReader({ task, pane, view, image, path }: ReaderAddress): [OverReader, string][] {
+  const pictures: [OverReader, string][] = image ? [["image", image]] : [];
+  if (task && isNarrow() && placeFor("phone", { task, pane, view, path: path ?? undefined })) {
+    return [["panel", task], ...pictures];
+  }
+  return view ? [...pictures, ["view", view]] : pictures;
+}
 /** What a surface is (`surfacesOf`): its name before the colon (`automation`, `image`…), an analysis layer, or a task's reader. */
 const surfaceKind = (surface: string) => {
   const kind = surface.includes(":") ? surface.slice(0, surface.indexOf(":")) : surface === "card" ? surface : "task";
@@ -134,69 +136,6 @@ export function subscribeStep(notify: () => void) {
   window.addEventListener(STEP_WRITTEN, notify);
   window.addEventListener("popstate", notify);
   return () => { window.removeEventListener(STEP_WRITTEN, notify); window.removeEventListener("popstate", notify); };
-}
-
-export const currentPhonePanel = () => currentEntry()?.phonePanel;
-
-function phoneTabAt(url: URLSearchParams) {
-  if (typeof matchMedia !== "function" || !matchMedia(NARROW_QUERY).matches) return null;
-  const pane = url.get("tab");
-  return phonePanelFor(url.get("task") ?? undefined,
-    pane === "files" || pane === "stats" || pane === "about" ? pane : "task",
-    url.get("view"), url.get("path") ?? undefined);
-}
-
-function selectPhoneTab(task: string, tab: InboxTab) {
-  const reader = useViewStore.getState();
-  const { pane, view, path } = tabAddress(task, tab);
-  if (view) reader.setView(view, pane);
-  else {
-    reader.setReaderPane(pane);
-    if (path !== undefined) reader.setFilePath(task, path);
-  }
-}
-
-export function activatePhoneTab(task: string, id: string) {
-  navigate(() => {
-    const panel = currentPhonePanel();
-    if (panel?.task !== task) return;
-    const item = panel.tabs.find(({ tab }) => tab.id === id);
-    if (item) selectPhoneTab(task, item.tab);
-  }, { bound: true, write: "over" });
-}
-
-export function closePhoneTab(task: string, id: string) {
-  navigate(() => {
-    const entry = currentEntry(), panel = entry?.phonePanel;
-    if (!panel || panel.task !== task) { closePhonePanel(); return; }
-    const at = panel.tabs.findIndex(({ tab }) => tab.id === id);
-    if (at < 0) return;
-    if (panel.tabs.length === 1) { closePhonePanel(); return; }
-    const tabs = panel.tabs.filter(({ tab }) => tab.id !== id);
-    replaceStep({ ...entry, phonePanel: { ...panel, tabs } }, location.href);
-    if (phoneTabAt(new URLSearchParams(location.search))?.id === id) {
-      selectPhoneTab(task, (tabs[at] ?? tabs[at - 1])!.tab);
-    } else {
-      window.dispatchEvent(new Event(STEP_WRITTEN));
-    }
-  }, { bound: true, write: "over" });
-}
-
-/** The tabbed sheet occupies one browser step. Its Back exits to the task underneath. */
-export function closePhonePanel() {
-  const requested = currentPhonePanel();
-  navigate(() => {
-    const panel = currentPhonePanel();
-    if (panel !== requested) return;
-    const clear = () => {
-      const reader = useViewStore.getState();
-      if (reader.reader.pane === "task") reader.setView(null);
-      else reader.setReaderPane("task");
-    };
-    if (!panel?.opened) clear();
-    else if (panel.base) traverse(panel.base, undefined, clear);
-    else goBack();
-  }, { bound: true, write: "over" });
 }
 
 /** The viewer can go one step back while its surface stays open. */
@@ -234,24 +173,13 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   const previous = currentEntry();
   const prior = previous?.opened ?? [];
   const before = new URLSearchParams(location.search), after = new URL(url, location.href).searchParams;
-  const task = after.get("task");
-  const tab = phoneTabAt(after);
-  const formerPanel = previous?.phonePanel;
-  const panel = !push && formerPanel?.task === task ? formerPanel : undefined;
-  const previousTab = tab && !push && before.get("task") === task ? phoneTabAt(before) : null;
-  const panelTabs = panel?.tabs.map((item) =>
-    item.tab.id === previousTab?.id ? { ...item, viewer: previous?.viewer } : item)
-    ?? (previousTab ? [{ tab: previousTab, viewer: previous?.viewer }] : []);
-  const existing = tab && panelTabs.find((item) => item.tab.id === tab.id);
-  const tabView = task && existing ? tabAddress(task, existing.tab).view : null;
-  // The viewer's reading belongs to a browser entry, even when the same document is opened twice.
-  const viewer = after.has("view")
-    ? (!push && before.get("view") === after.get("view") && before.get("task") === after.get("task") && previous?.viewer)
-      || (tabView === after.get("view") && existing && existing.viewer)
-      || { id: crypto.getRandomValues(new Uint32Array(4)).join("-") }
-    : undefined;
   const was = surfacesOf(location.search);
   const now = surfacesOf(new URL(url, location.href).search);
+  // The desk viewer saves its reading with the history entry. Phone tabs own their own reading positions.
+  const viewer = after.has("view") && !now.some(surface => surface.startsWith("panel:"))
+    ? (!push && before.get("view") === after.get("view") && before.get("task") === after.get("task") && previous?.viewer)
+      || { id: crypto.getRandomValues(new Uint32Array(4)).join("-") }
+    : undefined;
   // The step written over keeps its key; a pushed one comes after it.
   const here = currentStepKey();
   const opened = now.map((surface, depth): Opened => {
@@ -261,14 +189,8 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     if (standing && prior[depth]) return prior[depth]!;
     return push ? { key: here, here: true } : { key: here, here: false };
   });
-  const phonePanel = task && tab ? {
-    task, base: panel ? panel.base : here, opened: panel ? panel.opened : push,
-    tabs: existing
-      ? panelTabs.map((item) => item === existing ? { tab, viewer } : item)
-      : [...panelTabs, { tab, viewer }],
-  } : undefined;
-  if (push) pushStep({ ...entry, opened, viewer, phonePanel }, url);
-  else replaceStep({ ...entry, opened, viewer, phonePanel }, url);
+  if (push) pushStep({ ...entry, opened, viewer }, url);
+  else replaceStep({ ...entry, opened, viewer }, url);
   window.dispatchEvent(new Event(STEP_WRITTEN));
 }
 
@@ -280,8 +202,9 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
  * and says when it is there (the Navigation API, by `traverse` in lib/history.ts); without the API, or with that step
  * gone from it, the current step is written over (`apply`): it closes, and Back may show what it showed before.
  */
-function closeSurface(depth: number, apply: () => void, landed?: () => void) {
+function closeSurface(depth: number, apply: () => void, landed?: () => void, adjacent = false) {
   const opened = surfacesOf(location.search).length > depth ? currentEntry()?.opened?.[depth] : undefined;
+  if (adjacent && opened?.here && !opened.key) { goBack(); return; }
   if (!opened?.key || opened.key === currentStepKey()) { apply(); return; }
   traverse(opened.key, opened.here ? landed : apply, apply);
 }
@@ -290,10 +213,15 @@ function closeSurface(depth: number, apply: () => void, landed?: () => void) {
 function closeOver(kind: OverReader, apply: () => void) {
   const depth = surfacesOf(location.search).findIndex(surface => surface.startsWith(`${kind}:`));
   if (depth <= readerDepth(location.search)) { apply(); return; }
-  navigate(() => closeSurface(depth, apply), { bound: true });
+  navigate(() => closeSurface(depth, apply, undefined, kind === "panel"), { bound: true });
 }
 export const closeImage = () => closeOver("image", () => useViewStore.getState().setImage(null));
 export const closeView = () => closeOver("view", () => useViewStore.getState().setView(null));
+export const closePhonePanel = () => closeOver("panel", () => {
+  const state = useViewStore.getState();
+  if (state.reader.pane === "task" && !state.image) state.setView(null);
+  else state.setReaderPane("task");
+});
 
 /** The reader's ×, Esc, and every other way a person closes it (a finger sliding a phone's sheet away, a press behind it). */
 export function closeReaderStep() {
@@ -315,11 +243,15 @@ export function belowSurface(navigation: Navigation, depth: number): Navigation 
   if (depth < face && navigation.analysis) navigation = { ...navigation, analysis: belowLayer(navigation.analysis, depth) };
   depth -= face;
   if (depth <= 0) return { ...navigation, task: null, taskAddress: null, automation: null, image: null, view: null, event: null, path: null, pane: "task" };
-  // The surfaces over the reader the navigation shows, bottom first (`overReader`): those below `depth` stay.
-  const shown = new URLSearchParams();
-  for (const kind of OVER_READER) if (navigation[kind]) shown.set(kind, navigation[kind]);
-  const kept = new Set(overReader(shown).slice(0, depth - 1).map(([kind]) => kind));
-  return { ...navigation, image: kept.has("image") ? navigation.image : null, view: kept.has("view") ? navigation.view : null };
+  const over = overReader({ ...navigation, task: readerOn(navigation) });
+  const kept = new Set(over.slice(0, depth - 1).map(([kind]) => kind));
+  const panelClosed = over.some(([kind]) => kind === "panel") && !kept.has("panel");
+  return {
+    ...navigation,
+    image: kept.has("image") ? navigation.image : null,
+    view: kept.has("view") || kept.has("panel") ? navigation.view : null,
+    ...(panelClosed ? { pane: "task", path: null } : {}),
+  };
 }
 
 /**
@@ -331,10 +263,12 @@ export function belowSurface(navigation: Navigation, depth: number): Navigation 
  */
 export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, afterUrl: URL, write?: Write): boolean {
   const was = surfacesOf(beforeUrl.search), now = surfacesOf(afterUrl.search);
-  const sameTask = !!after.task && before.task === after.task && before.project === after.project
-    && sameStack(was.slice(0, readerDepth(beforeUrl.search)), now.slice(0, readerDepth(afterUrl.search)));
-  if (sameTask && before.image === after.image && phoneTabAt(afterUrl.searchParams)) {
-    return !phoneTabAt(beforeUrl.searchParams);
+  const panel = now.findIndex(surface => surface.startsWith("panel:"));
+  // Links normally ask for a history step. On a phone, opening the panel gets one step;
+  // selecting a different resource in that panel replaces the URL in the same step.
+  if (panel >= 0 && before.project === after.project && before.image === after.image
+    && sameStack(was.slice(0, panel), now.slice(0, panel))) {
+    return was[panel] !== now[panel];
   }
   if (write) return write === "step";
   const opened = now.length > was.length && sameStack(now.slice(0, was.length), was);

@@ -496,7 +496,7 @@
       "closeTab": "关闭",
       "rightLabel": "右侧标签",
       "splitDown": "在同列下方拆分",
-      "splitUp": "在同列上方拆分",
+      "reopen": "重新打开{{name}}（{{count}} 个标签页）",
       "dropHere": "放在这里",
       "dropUp": "在上方拆分",
       "dropDown": "在下方拆分",

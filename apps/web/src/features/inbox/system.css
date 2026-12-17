@@ -787,8 +787,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
    their own inbox buttons. */
 
 /* Icon roles belong to the columns and to shared control regions. The reader and the overlays keep their own controls. */
-:is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]),
-[data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]) {
+:is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button], [data-slot="button"][data-size="icon"], [data-inbox-tab-close]) {
   width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
   border: 0;
@@ -802,18 +801,15 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
   border-radius: var(--inbox-r-row);
 }
 @media (hover: hover) {
-  :is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:disabled):hover,
-  [data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):hover {
+  :is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:disabled):hover {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-:is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:disabled):active,
-[data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):not(:disabled):active {
+:is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button]:not([aria-pressed="true"]), [data-slot="button"][data-size="icon"], [data-inbox-tab-close]):not(:disabled):active {
   background: var(--inbox-press);
 }
-:is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):disabled,
-[data-phone-item] :is([data-viewer-copy-text], [data-viewer-download]):disabled {
+:is([data-inbox="columns"] :not(:where([data-inbox-center] *)), [data-inbox-controls] *):is([data-inbox-icon-button], [data-slot="button"][data-size="icon"]):disabled {
   opacity: 0.35;
   cursor: default;
 }

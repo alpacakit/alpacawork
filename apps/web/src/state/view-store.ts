@@ -74,6 +74,9 @@ export const readerPlace = (navigation: Navigation): ReaderPlace | null => {
 
 /** The narrow layout: at most 700px wide. */
 export const NARROW_QUERY = "(max-width: 700px)";
+export const isNarrow = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
+/** Opening a file reads it in the phone resource panel. An explicit zoom within a document still uses the gallery. */
+export const fileOpeningInReader = (task: string, path: string) => fileOpening(task, path, isNarrow() ? "view" : "image");
 
 const subscribeNarrow = (onChange: () => void) => {
   const query = matchMedia(NARROW_QUERY);
@@ -81,7 +84,7 @@ const subscribeNarrow = (onChange: () => void) => {
   return () => query.removeEventListener("change", onChange);
 };
 /** Whether the screen is at the narrow (one column, touch) width. */
-export const useNarrow = () => useSyncExternalStore(subscribeNarrow, () => matchMedia(NARROW_QUERY).matches);
+export const useNarrow = () => useSyncExternalStore(subscribeNarrow, isNarrow);
 
 type ViewState = {
   /**
@@ -359,7 +362,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setReaderSummary: (summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: intent((taskId, path) => {
-    const opening = fileOpening(taskId, path);
+    const opening = fileOpeningInReader(taskId, path);
     if (opening.view && readerShows(get())) {
       set({ view: opening.view });
       return;

@@ -6,16 +6,14 @@ import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
-import { faceOf, NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
+import { faceOf, isNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
-const isNarrowViewport = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
-
 export function expandMobileSheetIfNarrow() {
-  if (isNarrowViewport() && !useViewStore.getState().reader.whole) {
+  if (isNarrow() && !useViewStore.getState().reader.whole) {
     useViewStore.getState().setReaderWhole(true);
   }
 }
@@ -78,7 +76,7 @@ export const useInboxStore = create<InboxState>((set) => ({
 }));
 
 function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null, paneOverride?: ReaderPane) {
-  const narrow = isNarrowViewport();
+  const narrow = isNarrow();
   if (taskId) {
     useInboxStore.getState().setSourceCheck(taskId, source);
   }
@@ -97,7 +95,7 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
   const reader = useViewStore.getState();
-  if (!isNarrowViewport() && reader.reader.open && reader.selected === taskId && faceOf(reader) === "use") {
+  if (!isNarrow() && reader.reader.open && reader.selected === taskId && faceOf(reader) === "use") {
     const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view);
     if (tab?.kind === "file") {
       const source = sourcePane ?? reader.reader.pane;
@@ -119,7 +117,7 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
   const { automations, analysis } = useViewStore.getState();
-  if (!isNarrowViewport() && (automations !== null || analysis !== null)) {
+  if (!isNarrow() && (automations !== null || analysis !== null)) {
     openAutomation(automationId, "log", runNumber);
     return;
   }
@@ -152,7 +150,7 @@ export function pickInboxTarget(target: InboxNavTarget) {
     return;
   }
   const view = useViewStore.getState();
-  const narrow = isNarrowViewport();
+  const narrow = isNarrow();
   if (view.automations || view.analysis) view.showAutomations(null);
   else if (narrow && (view.reader.open || view.automation)) closeReaderStep();
   useInboxStore.getState().setListMode("inbox");

@@ -8,10 +8,10 @@ export type Slot = `${Column}.${"top" | "bottom"}`;
 type TabFields = {
   history: object;
   overview: object;
-  file: { path: string };
+  file: { path: string; owner?: string };
   deliverable: { deliverableId: string } & DeliverableView;
   automation: { automationId: string; runNumber?: number };
-  checklist: { itemId: string; seq?: number };
+  checklist: { itemId: string; seq?: number; owner?: string };
   stats: object;
   context: object;
   files: { path?: string };
@@ -22,13 +22,14 @@ export type ItemKind = Exclude<Kind, "history" | "overview">;
 export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 type Target = ReturnType<typeof viewerTarget>;
 type Address = { pane: ReaderPane; view: string | null; path?: string };
+type Destination = "desk" | "phone";
 
 interface TabKind<K extends Kind> {
   defaultHome: Slot;
   scope: "task" | "item";
   fixed?: true;
   idOf?: (tab: TabRef<K>) => string;
-  fromView?: (task: string, pane: ReaderPane, target: Target) => TabRef<K> | null;
+  fromView?: (task: string, pane: ReaderPane, target: Target, destination: Destination) => TabRef<K> | null;
   address: (task: string, tab: TabRef<K>) => Address;
 }
 const historyAddress = () => ({ pane: "task", view: null } as const);
@@ -45,10 +46,13 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   file: {
     ...onRight, scope: "item",
-    idOf: (tab) => `file:${tab.path}`,
-    fromView: (task, _, target) => target?.kind === "file" && target.reads === "file" && target.where === "task" && target.owner === task
-      ? { kind: "file", path: target.path } : null,
-    address: (task, tab) => itemAddress(viewerAddress(task, tab.path)),
+    idOf: (tab) => tab.owner ? `file-of:${viewerAddress(tab.owner, tab.path)}` : `file:${tab.path}`,
+    fromView: (task, _, target, destination) => {
+      if (target?.kind !== "file") return null;
+      if (target.owner === task && target.reads === "file" && target.where === "task") return { kind: "file", path: target.path };
+      return destination === "phone" ? { kind: "file", owner: target.owner, path: target.path } : null;
+    },
+    address: (task, tab) => itemAddress(viewerAddress(tab.owner ?? task, tab.path)),
   },
   deliverable: {
     ...onRight, scope: "item",
@@ -64,9 +68,11 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   checklist: {
     ...onRight, scope: "item",
-    fromView: (task, _, target) => target?.kind === "checklist" && target.task === task
-      ? { kind: "checklist", itemId: target.item ?? "", seq: target.seq } : null,
-    address: (task, tab) => itemAddress(checklistAddress(task, tab.itemId || undefined, tab.seq)),
+    idOf: (tab) => tab.owner ? checklistAddress(tab.owner) : "checklist",
+    fromView: (task, _, target, destination) => target?.kind === "checklist" && (target.task === task || destination === "phone")
+      ? { kind: "checklist", itemId: target.item ?? "", seq: target.seq, ...(target.task === task ? {} : { owner: target.task }) }
+      : null,
+    address: (task, tab) => itemAddress(checklistAddress(tab.owner ?? task, tab.itemId || undefined, tab.seq)),
   },
   stats: {
     ...onRight, scope: "task",
@@ -91,12 +97,14 @@ export function tabAddress<K extends Kind>(task: string, tab: TabRef<K>): Addres
   return kinds[tab.kind as K].address(task, tab);
 }
 
-export function tabFromView(task: string | undefined, pane: ReaderPane, view: string | null, path?: string): InboxTab | null {
+export function tabFromView(task: string | undefined, pane: ReaderPane, view: string | null, path?: string, destination: Destination = "desk"): InboxTab | null {
   if (!task) return null;
   const target = view ? viewerTarget(view) : null;
+  // On the phone a linked document takes the place of a pane such as the files list.
+  const addressedPane = target && destination === "phone" ? "task" : pane;
   for (const kind of kindNames) {
     if (kind === "history" || kind === "overview") continue;
-    const tab = kinds[kind].fromView?.(task, pane, target);
+    const tab = kinds[kind].fromView?.(task, addressedPane, target, destination);
     if (tab) return { ...tab, ...(tab.kind === "files" && path !== undefined ? { path } : {}), id: tabId(tab), lastUsed: 0 };
   }
   return null;

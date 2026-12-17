@@ -1,5 +1,5 @@
 import type { ReaderPane } from "@/state/view-store";
-import { fixedKinds, kindNames, kinds, tabFromView, tabId, type Column, type ItemKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { fixedKinds, kindNames, kinds, tabFromView, tabId, type Column, type InboxTab, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -64,12 +64,16 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
 }
 
 type DeskDestination = { from?: Slot; rightVisible: boolean };
+type PhoneAddress = { task: string | null; pane: ReaderPane; view: string | null; path?: string };
 
 /** The only destination rule for open intents, including items named by the URL. */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot;
-export function placeFor(device: "phone", ref: TabRef<ItemKind>): "panel";
-export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination] | ["phone", TabRef<ItemKind>]): Slot | "panel" {
-  if (args[0] === "phone") return "panel";
+export function placeFor(device: "phone", address: PhoneAddress): InboxTab | null;
+export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination] | ["phone", PhoneAddress]): Slot | InboxTab | null {
+  if (args[0] === "phone") {
+    const { task, pane, view, path } = args[1];
+    return tabFromView(task ?? undefined, pane, view, path, "phone");
+  }
   const [layout, task, ref, options] = args;
   const { from, rightVisible } = options;
   const home = layout.home[ref.kind];
@@ -90,11 +94,6 @@ export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination
     (shownAt(layout, task, at)?.lastUsed ?? 0) > (shownAt(layout, task, latest)?.lastUsed ?? 0) ? at : latest,
   );
   return rightVisible ? topOf(opposite(columnOf(source))) : source;
-}
-
-export function phonePanelFor(task: string | undefined, pane: ReaderPane, view: string | null, path?: string) {
-  const tab = tabFromView(task, pane, view, path);
-  return tab && placeFor("phone", tab) === "panel" ? tab : null;
 }
 
 function capItems(open: Entry[], at: Slot, keep?: string): Entry[] {
