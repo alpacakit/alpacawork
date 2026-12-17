@@ -40,9 +40,13 @@
     "allVersions": "全部",
     "verdictOnly": "仅含判定",
     "hourBucket": "{{hour}}点档",
-    "sideBySide": "并排对比",
     "viewingPastVerdict": "正在查看历史判定（第{{n}}次 {{what}}）",
-    "latestVerdict": "最新：第{{n}}次 {{what}}"
+    "latestVerdict": "最新：第{{n}}次 {{what}}",
+    "compareAgainst": "对比版本",
+    "comparePrevious": "上一版（第 {{n}} 版）",
+    "compareInitial": "最初版本（第 1 版）",
+    "subjects": "检查的成果",
+    "thumbnails": "缩略图"
   },
   "answer": {
     "chosen": "已选择",

@@ -8,7 +8,15 @@ import type { DiffSpan } from "../diff/diff-types";
  * line's +/− and its ground. `id` names the line within its page: where a line is chosen or remarked on, this is what
  * names it.
  */
-export type Line = { kind: "line"; id: string; numbers: readonly (number | null)[]; phone: number | null; tone?: "add" | "del"; text: ReactNode };
+export type Line = {
+  kind: "line";
+  id: string;
+  numbers: readonly (number | null)[];
+  phone: number | null;
+  tone?: "add" | "del";
+  flag?: "ng" | "ok";
+  text: ReactNode;
+};
 /** A band across the rows: a hunk's start, saying the function it is in; null where git names none, a thin gap. */
 export type Band = { kind: "band"; id: string; content: ReactNode | null };
 
@@ -16,6 +24,8 @@ const SIGN = { add: "+", del: "−" } as const;
 const GROUND = { add: "bg-diff-add", del: "bg-diff-del" } as const;
 /** A changed row's number and +/−, a step deeper than its letters' ground, so a run of changes reads down the edge. */
 const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number" } as const;
+const FLAG_GROUND = { ng: "bg-verdict-ng-wash", ok: "bg-verdict-ok-wash" } as const;
+const FLAG_EDGE = { ng: "border-l-2 border-(--sent-back)", ok: "border-l-2 border-done" } as const;
 const NUMBER = "select-none pe-2 text-end text-aside tabular-nums";
 
 /**
@@ -36,7 +46,16 @@ export function LineRows({ rows, signs, wrap = true, frame, className }: { rows:
     className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:--spacing(4)] narrow:grid-cols-(--narrow) narrow:[--pad:--spacing(3)]", !wrap && "w-max min-w-full", className)}>
     {rows.map(row => row.kind === "band"
       ? <div key={row.id} data-line-band="" className={cn("col-span-full px-4 narrow:px-3", "min-w-0 bg-rule text-xs text-aside", row.content === null ? "h-1.5" : "py-0.5")}>{row.content}</div>
-      : <div key={row.id} data-line={row.tone ?? "ctx"} data-line-id={row.id} className={cn("col-span-full grid grid-cols-subgrid", row.tone && GROUND[row.tone])}>
+      : <div
+          key={row.id}
+          data-line={row.tone ?? "ctx"}
+          data-line-id={row.id}
+          data-diff-flagged={row.flag}
+          className={cn(
+            "col-span-full grid grid-cols-subgrid",
+            row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : row.tone && GROUND[row.tone],
+          )}
+        >
         {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, row.tone && EDGE[row.tone], columns > 1 && "narrow:hidden")}>{number}</span>)}
         {/* A phone has one column of numbers: a diff's new file's, none for a removed line, so they read on without jumping back. */}
         {columns > 1 && <span className={cn(NUMBER, row.tone && EDGE[row.tone], "hidden narrow:block")}>{row.phone}</span>}
@@ -47,7 +66,7 @@ export function LineRows({ rows, signs, wrap = true, frame, className }: { rows:
 }
 
 /** One side of a row side by side: its number in its file, its +/− and ground, its letters. */
-export type Half = { number: number | null; tone?: "add" | "del"; text: ReactNode };
+export type Half = { number: number | null; tone?: "add" | "del"; flag?: "ng" | "ok"; text: ReactNode };
 /** A row side by side: the old file's line at the left, the new one's at the right; null where that side has none. */
 export type SideLine = { kind: "side"; id: string; left: Half | null; right: Half | null };
 
@@ -58,13 +77,13 @@ export type SideLine = { kind: "side"; id: string; left: Half | null; right: Hal
 export function SideRows({ rows, frame, className }: { rows: readonly (SideLine | Band)[]; frame?: Ref<HTMLDivElement>; className?: string }) {
   const widest = rows.reduce((most, row) => row.kind === "side" ? Math.max(most, row.left?.number ?? 0, row.right?.number ?? 0) : most, 0);
   const half = (side: Half | null, at: "left" | "right") => {
-    const ground = side?.tone ? GROUND[side.tone] : side ? "" : "bg-well";
-    const number = side?.tone ? EDGE[side.tone] : ground;
+    const ground = side?.flag ? FLAG_GROUND[side.flag] : side?.tone ? GROUND[side.tone] : side ? "" : "bg-well";
+    const number = side?.flag ? FLAG_GROUND[side.flag] : side?.tone ? EDGE[side.tone] : ground;
     const edge = at === "right" ? "border-s border-rule" : "";
     return <>
-      <span className={cn(NUMBER, number, edge, at === "left" && "ps-4")}>{side?.number}</span>
+      <span className={cn(NUMBER, number, edge, at === "left" && "ps-4", side?.flag && FLAG_EDGE[side.flag])}>{side?.number}</span>
       <span aria-hidden="true" className={cn("select-none text-center", number, side?.tone === "add" ? "text-done" : side?.tone === "del" ? "text-error" : "")}>{side?.tone ? SIGN[side.tone] : " "}</span>
-      <span className={cn("min-w-0 pe-3 whitespace-pre-wrap [overflow-wrap:anywhere]", ground)}>{side?.text}</span>
+      <span data-diff-flagged={side?.flag} className={cn("min-w-0 pe-3 whitespace-pre-wrap [overflow-wrap:anywhere]", ground)}>{side?.text}</span>
     </>;
   };
   return <div ref={frame} data-line-rows="" data-side-rows="" style={{ "--digits": `${String(widest).length}ch` } as CSSProperties}

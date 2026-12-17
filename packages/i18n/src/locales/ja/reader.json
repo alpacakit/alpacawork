@@ -40,9 +40,13 @@
     "allVersions": "すべて",
     "verdictOnly": "判定のある版のみ",
     "hourBucket": "{{hour}}時台",
-    "sideBySide": "並べて比較",
     "viewingPastVerdict": "過去の判定（{{n}}回目 {{what}}）を表示中",
-    "latestVerdict": "最新: {{n}}回目 {{what}}"
+    "latestVerdict": "最新: {{n}}回目 {{what}}",
+    "compareAgainst": "比較対象",
+    "comparePrevious": "前の版（版 {{n}}）",
+    "compareInitial": "最初の版（版 1）",
+    "subjects": "対象成果物",
+    "thumbnails": "サムネイル一覧"
   },
   "answer": {
     "chosen": "選択済み",

@@ -3,7 +3,12 @@ import { deliverableReference } from "@alpacawork/contract";
 import { originalUrl } from "@/data/task-file-url";
 import { deliverableMediumId, isMarkdownMediumId, parseDeliverableMediumId } from "@/domain/markdown";
 import { deliverableAddress, viewerTarget } from "@/domain/viewer-target";
-import { resolveDeliverableMediaSlides, resolveDeliverableView, type DeliverablePartLike } from "@/features/reader/deliverable-view";
+import {
+  resolveCompareBaseOptions,
+  resolveDeliverableMediaSlides,
+  resolveDeliverableView,
+  type DeliverablePartLike,
+} from "@/features/reader/deliverable-view";
 
 const desktopWhole: DeliverablePartLike = {
   label: "desktop",
@@ -194,6 +199,36 @@ describe("deliverableAddress and deliverableReference", () => {
       show: "compare",
     });
     expect(deliverableReference("deliverable:D12@2?show=unknown")).toBeNull();
+
+    const againstAddr = deliverableAddress("D12", { version: 4, mode: "compare", against: 1 });
+    expect(viewerTarget(againstAddr)).toEqual({
+      kind: "deliverable",
+      id: "D12",
+      version: 4,
+      mode: "compare",
+      against: 1,
+    });
+  });
+
+  test("resolveCompareBaseOptions exposes previous, initial (v1), and all earlier versions only from v3 onward", () => {
+    expect(resolveCompareBaseOptions(null)).toBeNull();
+    expect(resolveCompareBaseOptions({ number: 1, based_on: null })).toBeNull();
+    expect(resolveCompareBaseOptions({ number: 2, based_on: 1 })).toBeNull();
+    expect(resolveCompareBaseOptions({ number: 3, based_on: 2 })).toEqual({
+      previous: 2,
+      initial: 1,
+      all: [2, 1],
+    });
+    expect(resolveCompareBaseOptions({ number: 4, based_on: 3 })).toEqual({
+      previous: 3,
+      initial: 1,
+      all: [3, 2, 1],
+    });
+    expect(resolveCompareBaseOptions({ number: 4, based_on: 1 })).toEqual({
+      previous: 1,
+      initial: 1,
+      all: [3, 2, 1],
+    });
   });
 });
 

@@ -40,9 +40,13 @@
     "allVersions": "Todas",
     "verdictOnly": "Apenas com avaliação",
     "hourBucket": "{{hour}}h",
-    "sideBySide": "Lado a lado",
     "viewingPastVerdict": "Vendo avaliação anterior (#{{n}} {{what}})",
-    "latestVerdict": "Mais recente: #{{n}} {{what}}"
+    "latestVerdict": "Mais recente: #{{n}} {{what}}",
+    "compareAgainst": "Comparar com",
+    "comparePrevious": "Anterior (Versão {{n}})",
+    "compareInitial": "Inicial (Versão 1)",
+    "subjects": "Entregas verificadas",
+    "thumbnails": "Miniaturas"
   },
   "answer": {
     "chosen": "Escolhida",

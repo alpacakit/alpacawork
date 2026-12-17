@@ -17,31 +17,107 @@ import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openInboxCheck } from "../inbox/state";
+import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableBytes, useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import {
+  classifyDeliverablePart,
   isDeliverableTextPart,
+  isTextComparableKind,
   rendersAsLineRows,
+  resolveCompareBaseOptions,
   resolveDeliverableMediaSlides,
   supportsSourceToggle,
   toSliderImages,
   type DeliverableSlideKey,
 } from "./deliverable-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
-import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
+import {
+  DeliverableChangeStack,
+  DeliverablePartCompare,
+  DeliverablePartView,
+  type TextHighlight,
+} from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
+import { readsAsProse } from "./diff/diff-files";
 import { useImageViewer } from "./ImageSlider";
 import { ProductionMeta } from "./ProductionMeta";
 import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
-import { HeadTakes, SourceViewToggle, type Takes } from "./viewer/Viewer";
+import { DiffLayoutToggle, HeadTakes, SourceViewToggle, type Takes } from "./viewer/Viewer";
+
+/** Check-specific verdict context injected when DeliverableStage is embedded inside CheckStage. */
+export type CheckSubjectOverlay = {
+  /** Force whole comparison on initial open when NG/OK area annotations live on the whole image. */
+  initialCompareWhole?: boolean;
+  /** NG/OK verdict badge over the left (from) and right (to) sides of whole comparison. */
+  fromVerdictBadge?: "ng" | "ok";
+  toVerdictBadge?: "ng" | "ok";
+  /** Preceding NG note shown under the left side during NG->OK comparison. */
+  fromNote?: string | null;
+  /** Verdict-scoped area annotations for the base (`from`) and active (`to`) sides. */
+  fromAnnotations?: (partLabel: string) => readonly MediaAnnotation[];
+  toAnnotations?: (partLabel: string) => readonly MediaAnnotation[];
+  /** Verdict-scoped text evidence highlight; when defined, overrides deliverable-wide active NG highlight. */
+  textHighlight?: TextHighlight | null;
+  /** Opens this subject deliverable in its own full center tab. */
+  onOpenDeliverable?: () => void;
+};
+
+type StagePresentation = "pane" | "sheet" | "embedded";
+
+type StageSurfacePolicy = {
+  allowHistory: boolean;
+  allowMetadata: boolean;
+  allowPastActions: boolean;
+  showChangeNote: boolean;
+  loadDeliverableReviews: boolean;
+  retainPrevious: boolean;
+  useReadingColumn: boolean;
+  toggleVariant: "inbox" | "stage";
+};
+
+/** Single authoritative policy table declaring what each DeliverableStage surface owns. */
+const STAGE_SURFACE_POLICY: Record<StagePresentation, StageSurfacePolicy> = {
+  pane: {
+    allowHistory: true,
+    allowMetadata: true,
+    allowPastActions: true,
+    showChangeNote: true,
+    loadDeliverableReviews: true,
+    retainPrevious: true,
+    useReadingColumn: true,
+    toggleVariant: "inbox",
+  },
+  sheet: {
+    allowHistory: true,
+    allowMetadata: true,
+    allowPastActions: true,
+    showChangeNote: true,
+    loadDeliverableReviews: true,
+    retainPrevious: true,
+    useReadingColumn: true,
+    toggleVariant: "stage",
+  },
+  embedded: {
+    allowHistory: false,
+    allowMetadata: false,
+    allowPastActions: false,
+    showChangeNote: false,
+    loadDeliverableReviews: false,
+    retainPrevious: false,
+    useReadingColumn: false,
+    toggleVariant: "stage",
+  },
+};
 
 type DeliverableStageProps = {
   target: DeliverableViewerTarget;
   onFollow?: (taskId: string) => void;
 } & (
-  | { presentation: "sheet"; onClose: () => void }
-  | { presentation?: "pane"; onClose?: undefined }
+  | { presentation: "sheet"; onClose: () => void; checkOverlay?: undefined }
+  | { presentation: "embedded"; onClose?: undefined; checkOverlay?: CheckSubjectOverlay }
+  | { presentation?: "pane"; onClose?: undefined; checkOverlay?: undefined }
 );
 
 /** Top row for the full-screen phone sheet header, shared across loading, error, and loaded states. */
@@ -77,27 +153,33 @@ function SheetTopBar({
 }
 
 /**
- * Center-tab deliverable stage: displays the latest or selected version wide,
- * with inline version history rail/drawer, comparison, restart action, and
- * version-level NG annotations sourced from readDeliverableChecks (single Owner).
+ * Single authoritative deliverable inspection stage used across three surfaces:
+ * - `pane`: desktop center tab with a top bar aligned to CenterFileViewer (`data-inbox-subbar`) + version strip
+ * - `sheet`: full-screen phone sheet with SheetTopBar and swipe/back return
+ * - `embedded`: subject viewer inside CheckStage (sharing mode switches, source/split toggles, base-version compare,
+ *   media gallery, and fullscreen slider without duplicating inspection code)
  */
 export function DeliverableStage(props: DeliverableStageProps) {
   const { target, onFollow } = props;
-  const { t, i18n } = useTranslation("reader");
+  const { t } = useTranslation("reader");
   const narrow = useNarrow();
-  const inSheet = props.presentation === "sheet";
+  const presentation: StagePresentation = props.presentation ?? "pane";
+  const policy = STAGE_SURFACE_POLICY[presentation];
   const onClose = props.presentation === "sheet" ? props.onClose : undefined;
+  const checkOverlay = props.presentation === "embedded" ? props.checkOverlay : undefined;
   const { open: openViewer, viewer } = useImageViewer();
   const id = target.id;
 
   const [version, setVersion] = useState<number | undefined>(target.version);
   const [modeOverride, setModeOverride] = useState<DeliverableMode | undefined>(target.mode);
+  const [againstOverride, setAgainstOverride] = useState<number | undefined>(target.against);
   const [label, setLabel] = useState<string | undefined>(target.part);
-  const [compareWhole, setCompareWhole] = useState<boolean | undefined>(undefined);
-  const [journal, setJournal] = useState<boolean>(!!target.history);
+  const [compareWhole, setCompareWhole] = useState<boolean | undefined>(checkOverlay?.initialCompareWhole);
+  const [journal, setJournal] = useState<boolean>(policy.allowHistory && !!target.history);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
   const [metadata, setMetadata] = useState(false);
   const [showSource, setShowSource] = useState(false);
+  const [splitDiff, setSplitDiff] = useState(false);
 
   useEffect(() => {
     setHistoryFilter("all");
@@ -106,16 +188,28 @@ export function DeliverableStage(props: DeliverableStageProps) {
   useEffect(() => {
     setVersion(target.version);
     setModeOverride(target.mode);
-    setJournal(!!target.history);
+    setAgainstOverride(target.against);
+    setJournal(policy.allowHistory && !!target.history);
     setLabel(target.part);
-  }, [target.id, target.version, target.mode, target.history, target.part]);
+    setCompareWhole(checkOverlay?.initialCompareWhole);
+  }, [
+    target.id,
+    target.version,
+    target.mode,
+    target.against,
+    target.history,
+    target.part,
+    policy.allowHistory,
+    checkOverlay?.initialCompareWhole,
+  ]);
 
   const frame = useDeliverableFrameState({
     id,
     version,
+    against: againstOverride,
     requestedMode: modeOverride,
     label,
-    retainPrevious: true,
+    retainPrevious: policy.retainPrevious,
   });
   const {
     read,
@@ -142,16 +236,25 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     base: isComparing ? base : undefined,
+    enabled: policy.loadDeliverableReviews,
   });
-  const { ngVerdicts, textHighlight: versionTextHighlight } = review;
+  const ngVerdicts = policy.loadDeliverableReviews ? review.ngVerdicts : [];
+  const effectiveTextHighlight = checkOverlay && checkOverlay.textHighlight !== undefined
+    ? checkOverlay.textHighlight
+    : review.textHighlight;
 
   useEffect(() => {
     setShowSource(false);
-    setCompareWhole(undefined);
-  }, [id, current?.number, base, selected, mode]);
+    setCompareWhole(checkOverlay?.initialCompareWhole);
+  }, [id, current?.number, base, selected, mode, checkOverlay?.initialCompareWhole]);
 
+  // Active file part works in BOTH single and compare modes so top-bar controls (source, split, copy, download) stay available.
   const activeFilePart = isComparing
-    ? null
+    ? pair?.to?.kind === "file"
+      ? pair.to
+      : pair?.from?.kind === "file"
+        ? pair.from
+        : null
     : mode === "change" && visibleChangeParts.length > 0
       ? visibleChangeParts.length === 1 && visibleChangeParts[0]!.kind === "file"
         ? visibleChangeParts[0]!
@@ -159,9 +262,28 @@ export function DeliverableStage(props: DeliverableStageProps) {
       : part?.kind === "file"
         ? part
         : null;
-  const canToggleSource = !!activeFilePart && supportsSourceToggle(activeFilePart);
-  const activePartUrl = current && activeFilePart ? deliverablePartPath(id, current.number, activeFilePart.label) : "";
-  const activePartBytes = useDeliverableBytes(activePartUrl, !!activePartUrl && !!activeFilePart && isDeliverableTextPart(activeFilePart));
+  const activePartVersion = isComparing
+    ? activeFilePart && activeFilePart === pair?.to
+      ? current?.number
+      : base ?? current?.number
+    : current?.number;
+  const activeFileKind = activeFilePart ? classifyDeliverablePart(activeFilePart) : null;
+  const canToggleSource = isComparing
+    ? !!activeFilePart && !!pair?.diff && readsAsProse(activeFilePart.path ?? activeFilePart.label)
+    : !!activeFilePart && supportsSourceToggle(activeFilePart);
+  const canToggleSplit =
+    isComparing &&
+    !narrow &&
+    !!pair?.diff &&
+    !!activeFileKind &&
+    isTextComparableKind(activeFileKind);
+  const activePartUrl = activePartVersion && activeFilePart
+    ? deliverablePartPath(id, activePartVersion, activeFilePart.label)
+    : "";
+  const activePartBytes = useDeliverableBytes(
+    activePartUrl,
+    !!activePartUrl && !!activeFilePart && isDeliverableTextPart(activeFilePart),
+  );
   const activePartText = useMemo(
     () => (activePartBytes.data ? decodeText(activePartBytes.data) : null),
     [activePartBytes.data],
@@ -176,59 +298,179 @@ export function DeliverableStage(props: DeliverableStageProps) {
     [activePartText, activePartUrl, activeFilePart],
   );
 
-  const sheetFallbackHead = inSheet && onClose ? (
-    <header className="flex-none border-b border-line bg-lit px-(--inbox-sp-3) py-1">
-      <SheetTopBar title={id} onClose={onClose} />
-    </header>
-  ) : null;
-
   if (read.isPending && !data) {
     return (
-      <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-        {sheetFallbackHead}
-        <div className="flex min-h-0 flex-1 flex-col p-(--inbox-sp-4)">
-          <RegionSkeleton shape="text" />
-        </div>
-      </div>
+      <StageFallbackShell id={id} presentation={presentation} onClose={onClose}>
+        <RegionSkeleton shape="text" />
+      </StageFallbackShell>
     );
   }
 
   if (!data) {
     return (
-      <div data-deliverable-stage={id} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-        {sheetFallbackHead}
-        <div className="flex min-h-0 flex-1 flex-col p-(--inbox-sp-4)">
-          <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} size="region" />
-        </div>
-      </div>
+      <StageFallbackShell id={id} presentation={presentation} onClose={onClose}>
+        <ReadFailure error={read.error} what={read.error ? undefined : id} retry={() => read.refetch()} size="region" />
+      </StageFallbackShell>
     );
   }
 
-  const isPast = !!current && data.latest !== null && current.number !== data.latest;
+  const isPast = policy.allowPastActions && !!current && data.latest !== null && current.number !== data.latest;
   const hasMultipleVersions = (data.latest ?? 0) > 1;
-  const useDesktopSplit = !narrow;
   const partPath = part?.kind === "file" ? part.path ?? part.label : null;
-  const showsLineRows = !!activeFilePart && rendersAsLineRows(activeFilePart, showSource, !!versionTextHighlight);
+  const showsLineRows = !!activeFilePart && rendersAsLineRows(activeFilePart, showSource, !!effectiveTextHighlight);
   const wide = isComparing || showsLineRows || looksWide(partPath);
-  // Hide the part strip when change mode already stacks every change part in view.
+  const compareBaseOptions = resolveCompareBaseOptions(current);
+  // Hide the part strip when change mode already displays every change part (gallery or vertical stack).
   const showPartStrip = options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length);
 
   const sourceToggle = canToggleSource ? (
     <SourceViewToggle
       showSource={showSource}
       onChange={setShowSource}
-      variant="stage"
+      variant={policy.toggleVariant}
       dataTestAttr="data-deliverable-source-toggle"
     />
   ) : null;
 
+  const diffLayoutToggle = canToggleSplit ? (
+    <DiffLayoutToggle
+      split={splitDiff}
+      onChange={setSplitDiff}
+      variant={policy.toggleVariant}
+      dataTestAttr="data-deliverable-split-toggle"
+    />
+  ) : null;
+
+  const fromAnnotationsFor = checkOverlay?.fromAnnotations ?? previous.annotationsForLabel;
+  const toAnnotationsFor = checkOverlay?.toAnnotations ?? review.annotationsForLabel;
+  const includeChangeMarksOnTo = !checkOverlay?.toAnnotations;
+
+  const stageSlides = current
+    ? resolveDeliverableMediaSlides({
+        id,
+        version: current.number,
+        base,
+        title: data.deliverable.name,
+        view: frame,
+        scope: "stage",
+        compareWhole: compareWhole ?? preferWholeCompare,
+        formatVersion: n => t("deliverable.version", { n }),
+        currentNgAnnotations: toAnnotationsFor,
+        previousNgAnnotations: fromAnnotationsFor,
+      })
+    : [];
+
+  const openStageSlide = (slideKey: DeliverableSlideKey, from: HTMLElement | null) => {
+    if (!current) return;
+    const active = stageSlides.findIndex(slide => slide.key === slideKey);
+    if (active < 0) return;
+    openViewer(from, toSliderImages(stageSlides, index => `${id}@${current.number}:${index}`), active);
+  };
+
+  // Paired NG/OK mirror annotations only align when comparing against the exact NG verdict base version.
+  const usingPairedNgOverlay =
+    !!checkOverlay?.fromVerdictBadge &&
+    base === target.against;
+
+  const content = (
+    <DeliverableStageContent
+      id={id}
+      data={data}
+      current={current}
+      run={run}
+      base={base}
+      mode={mode}
+      isComparing={isComparing}
+      comparison={comparison}
+      options={options}
+      selected={selected}
+      showPartStrip={showPartStrip}
+      onPickPart={setLabel}
+      part={part}
+      pair={pair}
+      visibleChangeParts={visibleChangeParts}
+      focusComparisons={focusComparisons}
+      compareWhole={compareWhole ?? preferWholeCompare}
+      preferWholeCompare={preferWholeCompare}
+      onCompareWholeChange={setCompareWhole}
+      compareBaseOptions={compareBaseOptions}
+      onCompareBaseChange={nextBase => {
+        setAgainstOverride(nextBase);
+        setModeOverride("compare");
+      }}
+      showSource={showSource}
+      splitDiff={splitDiff}
+      onSplitDiffChange={setSplitDiff}
+      wide={wide}
+      useReadingColumn={policy.useReadingColumn}
+      showChangeNote={policy.showChangeNote}
+      metadata={policy.allowMetadata && metadata}
+      tokens={tokens}
+      ngVerdicts={ngVerdicts}
+      onFollow={onFollow}
+      onOpenSlide={openStageSlide}
+      annotationsFor={annotationsFor}
+      fromAnnotationsFor={fromAnnotationsFor}
+      toAnnotationsFor={toAnnotationsFor}
+      includeChangeMarksOnTo={includeChangeMarksOnTo}
+      previousTextHighlight={previous.textHighlight}
+      effectiveTextHighlight={effectiveTextHighlight}
+      fromVerdictBadge={usingPairedNgOverlay ? checkOverlay?.fromVerdictBadge : undefined}
+      toVerdictBadge={usingPairedNgOverlay ? checkOverlay?.toVerdictBadge : undefined}
+      fromNote={usingPairedNgOverlay ? checkOverlay?.fromNote : undefined}
+    />
+  );
+
+  if (presentation === "embedded") {
+    return (
+      <section
+        data-deliverable-stage={id}
+        data-deliverable-embedded=""
+        data-deliverable-view={mode}
+        aria-label={data.deliverable.name}
+        className="flex min-w-0 flex-col overflow-hidden rounded-(--inbox-r-md) border border-line bg-lit text-ink"
+      >
+        <header className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2)">
+          <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
+          {current && (
+            <span className="text-xs font-medium tabular-nums text-muted">
+              {t("deliverable.version", { n: current.number })}
+            </span>
+          )}
+          <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
+            {sourceToggle}
+            {diffLayoutToggle}
+            <HeadTakes takes={takes} words={false} />
+            {checkOverlay?.onOpenDeliverable && (
+              <Button
+                type="button"
+                variant="quiet"
+                data-open-inspected-deliverable=""
+                onClick={checkOverlay.onOpenDeliverable}
+                className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) gap-1 px-(--inbox-sp-2) text-xs whitespace-nowrap text-muted hover:text-ink"
+              >
+                <span>{t("deliverable.open")}</span>
+                <Icon name="right" className="size-3.5 shrink-0" />
+              </Button>
+            )}
+          </div>
+        </header>
+        <div className="flex min-w-0 flex-col gap-(--inbox-sp-3) p-(--inbox-sp-3)">
+          {content}
+        </div>
+        {viewer}
+      </section>
+    );
+  }
+
   const latestButton = isPast ? (
     <Button
       variant="ref"
-      className={cn("px-1.5 text-xs", inSheet ? "min-h-11" : "min-h-(--inbox-ctrl-h) narrow:min-h-11")}
+      className={cn("px-1.5 text-xs", presentation === "sheet" ? "min-h-11" : "min-h-(--inbox-ctrl-sm-h) narrow:min-h-11")}
       onClick={() => {
         setVersion(undefined);
         setModeOverride(undefined);
+        setAgainstOverride(undefined);
       }}
     >
       {t("deliverable.latest", { n: data.latest })}
@@ -278,113 +520,94 @@ export function DeliverableStage(props: DeliverableStageProps) {
     </button>
   ) : null;
 
-  const stageSlides = current
-    ? resolveDeliverableMediaSlides({
-        id,
-        version: current.number,
-        base,
-        title: data.deliverable.name,
-        view: frame,
-        scope: "stage",
-        compareWhole: compareWhole ?? preferWholeCompare,
-        formatVersion: n => t("deliverable.version", { n }),
-        currentNgAnnotations: review.annotationsForLabel,
-        previousNgAnnotations: previous.annotationsForLabel,
-      })
-    : [];
-
-  const openStageSlide = (slideKey: DeliverableSlideKey, from: HTMLElement | null) => {
-    if (!current) return;
-    const active = stageSlides.findIndex(slide => slide.key === slideKey);
-    if (active < 0) return;
-    openViewer(from, toSliderImages(stageSlides, index => `${id}@${current.number}:${index}`), active);
+  const selectHistoryVersion = (n: number) => {
+    setVersion(n);
+    setLabel(undefined);
+    setModeOverride(undefined);
+    setAgainstOverride(undefined);
+    if (narrow) setJournal(false);
   };
 
-  return (
-    <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      {/* Header stays full pane width (reading-column.ts) so controls never shift when toggling compare, rail, or parts. */}
-      <header className={cn("flex-none border-b border-line bg-lit", inSheet ? "px-(--inbox-sp-3) py-1" : "px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)")}>
-        {inSheet && onClose ? (
-          <>
-            <SheetTopBar title={data.deliverable.name} onClose={onClose} actions={<HeadTakes takes={takes} words={false} />} />
-            {current && (
-              <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) pb-1 text-xs">
-                <span className="inline-flex items-baseline gap-1">
-                  <strong className="font-semibold tabular-nums text-ink">
-                    {t("deliverable.version", { n: current.number })}
-                  </strong>
-                  {hasMultipleVersions && data.latest !== null && (
-                    <span className="tabular-nums text-muted">/ {data.latest}</span>
-                  )}
-                </span>
-                <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
-                  <DeliverableModeToggle
-                    availableModes={availableModes}
-                    mode={mode}
-                    onSelect={setModeOverride}
-                  />
-                  {sourceToggle}
-                  {historyButton}
-                  {infoButton}
-                </div>
-                {isPast && (
-                  <div className="flex w-full flex-wrap items-center gap-2 pt-0.5">
-                    {latestButton}
-                    {restartAction}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <div className="flex min-h-8 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-2)">
-              {/* Keep room for the title while allowing desktop center columns to sit title and controls on one clean row. */}
-              <h2 className="m-0 min-w-[min(8rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
-                {data.deliverable.name}
-              </h2>
-              <div className="flex shrink-0 flex-wrap items-center gap-(--inbox-sp-1)">
-                <DeliverableModeToggle
-                  availableModes={availableModes}
-                  mode={mode}
-                  onSelect={setModeOverride}
-                />
+  if (presentation === "sheet" && onClose) {
+    return (
+      <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
+        <header className="flex-none border-b border-line bg-lit px-(--inbox-sp-3) py-1">
+          <SheetTopBar title={data.deliverable.name} onClose={onClose} actions={<HeadTakes takes={takes} words={false} />} />
+          {current && (
+            <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) pb-1 text-xs">
+              <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} showTime={false} />
+              <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
+                <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
                 {sourceToggle}
-                <HeadTakes takes={takes} words={!narrow} />
                 {historyButton}
                 {infoButton}
               </div>
+              {isPast && (
+                <div className="flex w-full flex-wrap items-center gap-2 pt-0.5">
+                  {latestButton}
+                  {restartAction}
+                </div>
+              )}
             </div>
+          )}
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {journal && current && (
+            <VersionJournal
+              id={id}
+              task={taskId}
+              selected={current.number}
+              filter={historyFilter}
+              onFilterChange={setHistoryFilter}
+              layout="inline"
+              onSelect={selectHistoryVersion}
+            />
+          )}
+          <div className="min-w-0 p-(--inbox-sp-3)">{content}</div>
+        </div>
+        {viewer}
+      </div>
+    );
+  }
 
-            {/* Version & restart strip */}
-            {current && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs">
-                <span className="inline-flex items-baseline gap-1.5">
-                  <strong className="text-sm font-semibold tabular-nums text-ink">
-                    {t("deliverable.version", { n: current.number })}
-                  </strong>
-                  {hasMultipleVersions && data.latest !== null && (
-                    <span className="tabular-nums text-muted">/ {data.latest}</span>
-                  )}
-                  <time className="ml-1 tabular-nums text-muted" dateTime={current.created_at}>
-                    {formatLogTime(current.created_at, i18n.language)}
-                  </time>
-                </span>
+  const useDesktopSplit = !narrow;
+  const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast);
 
-                {latestButton}
+  return (
+    <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
+      {/* Primary top bar aligned with CenterFileViewer (`data-inbox-subbar`): title left, view/copy/save right. */}
+      <div data-inbox-subbar="" className="flex flex-none items-center justify-between gap-(--inbox-sp-3) bg-lit">
+        <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
+          <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-ink">
+            {data.deliverable.name}
+          </h2>
+          {!showSecondaryBar && current && (
+            <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} showTime />
+          )}
+        </div>
+        <div className="flex flex-none items-center gap-(--inbox-sp-1)">
+          {sourceToggle}
+          {diffLayoutToggle}
+          <HeadTakes takes={takes} words={!narrow} />
+          {infoButton}
+        </div>
+      </div>
 
-                {restartAction && (
-                  <span className="ml-auto narrow:ml-0 narrow:w-full">
-                    {restartAction}
-                  </span>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </header>
+      {/* Secondary deliverable bar: mode switcher, version/time metadata, version actions, and version history toggle. */}
+      {showSecondaryBar && current && (
+        <div
+          data-deliverable-modebar=""
+          className="flex flex-none flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
+        >
+          <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
+          <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} showTime />
+          {latestButton}
+          {restartAction}
+          {historyButton && <span className="ms-auto">{historyButton}</span>}
+        </div>
+      )}
 
-      {/* Content area: desktop split rail + stage, mobile single scroll */}
+      {/* Content area: desktop split rail + stage, narrow single scroll */}
       <div
         className={cn(
           "min-h-0 flex-1",
@@ -401,108 +624,269 @@ export function DeliverableStage(props: DeliverableStageProps) {
             filter={historyFilter}
             onFilterChange={setHistoryFilter}
             layout={useDesktopSplit ? "rail" : "inline"}
-            onSelect={n => {
-              setVersion(n);
-              setLabel(undefined);
-              setModeOverride(undefined);
-              if (narrow) setJournal(false);
-            }}
+            onSelect={selectHistoryVersion}
           />
         )}
-
         <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
-          {showPartStrip && <PartStrip options={options} selected={selected} onPick={setLabel} />}
-          <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && COLUMN.body)}>
-          {metadata && current && (
-            <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
-          )}
-
-          {current?.change && (
-            <p className="mt-0 mb-(--inbox-sp-3) text-sm font-medium text-ink">{current.change}</p>
-          )}
-
-          {/* Version-level NG reason callout: single clickable banner without internal check IDs */}
-          {ngVerdicts.length > 0 && (
-            <div data-version-ng-callout="" className="mb-(--inbox-sp-3) flex flex-col gap-(--inbox-sp-2)">
-              {ngVerdicts.map(v => (
-                <button
-                  key={`${v.item}-${v.seq}`}
-                  type="button"
-                  data-version-verdict={`${v.item}:ng`}
-                  onClick={() => openInboxCheck(v.task, v.item, v.seq)}
-                  className="flex w-full cursor-pointer flex-col gap-(--inbox-sp-1) rounded-r-(--inbox-r-md) border border-transparent border-l-2 border-l-(--sent-back) bg-verdict-ng-wash px-(--inbox-sp-3) py-(--inbox-sp-2) text-left text-xs transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:border-verdict-ng-line hover:bg-verdict-ng-wash-hover"
-                >
-                  <span className="flex w-full items-center gap-1.5 font-semibold text-(--sent-back)">
-                    <VerdictSquare kind="ng" />
-                    <span className="min-w-0 flex-1 truncate text-ink">{v.text}</span>
-                    <Icon name="right" className="size-3.5 shrink-0 text-muted" />
-                  </span>
-                  {v.note && <span className="text-sm font-normal text-ink">{v.note}</span>}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {isComparing && current && base && pair ? (
-            <DeliverablePartCompare
-              id={id}
-              title={data.deliverable.name}
-              fromVersion={base}
-              toVersion={current.number}
-              fromPart={pair.from}
-              toPart={pair.to}
-              diff={pair.diff}
-              focusComparisons={focusComparisons}
-              compareWhole={compareWhole ?? preferWholeCompare}
-              preferWholeCompare={preferWholeCompare}
-              full
-              onFollow={onFollow}
-              onCompareWholeChange={setCompareWhole}
-              onOpenPart={openStageSlide}
-              fromImageAnnotations={annotationsFor(pair.from, previous.annotationsForLabel, { includeChangeMarks: false })}
-              fromTextHighlight={previous.textHighlight}
-              toImageAnnotations={annotationsFor(pair.to, review.annotationsForLabel)}
-              toTextHighlight={versionTextHighlight}
-            />
-          ) : isComparing ? (
-            comparison.error ? (
-              <ReadFailure error={comparison.error} retry={() => comparison.refetch()} />
-            ) : (
-              <RegionSkeleton shape="text" />
-            )
-          ) : mode === "change" && current && visibleChangeParts.length > 0 ? (
-            <DeliverableChangeStack
-              id={id}
-              version={current.number}
-              parts={visibleChangeParts}
-              full
-              titlePrefix={data.deliverable.name}
-              onFollow={onFollow}
-              onOpenPart={openStageSlide}
-              textHighlight={versionTextHighlight}
-              showSource={showSource}
-            />
-          ) : current && part ? (
-            <DeliverablePartView
-              id={id}
-              version={current.number}
-              part={part}
-              full
-              title={data.deliverable.name}
-              onFollow={onFollow}
-              onOpenMedia={from => openStageSlide(`whole:${part.label}`, from)}
-              imageAnnotations={annotationsFor(part, review.annotationsForLabel)}
-              textHighlight={versionTextHighlight}
-              showSource={showSource}
-            />
-          ) : !current ? (
-            <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
-          ) : null}
-          </div>
+          {content}
         </div>
       </div>
       {viewer}
     </div>
+  );
+}
+
+function StageFallbackShell({
+  id,
+  presentation,
+  onClose,
+  children,
+}: {
+  id: string;
+  presentation: StagePresentation;
+  onClose?: () => void;
+  children: ReactNode;
+}) {
+  const isEmbedded = presentation === "embedded";
+  return (
+    <div
+      data-deliverable-stage={id}
+      data-deliverable-embedded={isEmbedded || undefined}
+      className={cn(
+        "flex min-h-0 flex-col bg-lit text-ink",
+        isEmbedded ? "rounded-(--inbox-r-md) border border-line p-(--inbox-sp-3)" : "flex-1",
+      )}
+    >
+      {presentation === "sheet" && onClose && (
+        <header className="flex-none border-b border-line bg-lit px-(--inbox-sp-3) py-1">
+          <SheetTopBar title={id} onClose={onClose} />
+        </header>
+      )}
+      <div className={cn("flex min-h-0 flex-1 flex-col", !isEmbedded && "p-(--inbox-sp-4)")}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function VersionMeta({
+  current,
+  latest,
+  hasMultipleVersions,
+  showTime,
+}: {
+  current: { number: number; created_at: string };
+  latest: number | null;
+  hasMultipleVersions: boolean;
+  showTime: boolean;
+}) {
+  const { t, i18n } = useTranslation("reader");
+  return (
+    <>
+      <span className="inline-flex shrink-0 items-baseline gap-1 text-xs tabular-nums text-muted">
+        <strong className="font-semibold text-ink">
+          {t("deliverable.version", { n: current.number })}
+        </strong>
+        {hasMultipleVersions && latest !== null && <span>/ {latest}</span>}
+      </span>
+      {showTime && (
+        <time className="hidden shrink-0 text-xs tabular-nums text-soft sm:inline" dateTime={current.created_at}>
+          {formatLogTime(current.created_at, i18n.language)}
+        </time>
+      )}
+    </>
+  );
+}
+
+type FrameState = ReturnType<typeof useDeliverableFrameState>;
+type ReviewState = ReturnType<typeof useDeliverableReviews>;
+
+/** Shared body component owned once and composed by pane, sheet, and embedded check views. */
+function DeliverableStageContent({
+  id,
+  data,
+  current,
+  run,
+  base,
+  mode,
+  isComparing,
+  comparison,
+  options,
+  selected,
+  showPartStrip,
+  onPickPart,
+  part,
+  pair,
+  visibleChangeParts,
+  focusComparisons,
+  compareWhole,
+  preferWholeCompare,
+  onCompareWholeChange,
+  compareBaseOptions,
+  onCompareBaseChange,
+  showSource,
+  splitDiff,
+  onSplitDiffChange,
+  wide,
+  useReadingColumn,
+  showChangeNote,
+  metadata,
+  tokens,
+  ngVerdicts,
+  onFollow,
+  onOpenSlide,
+  annotationsFor,
+  fromAnnotationsFor,
+  toAnnotationsFor,
+  includeChangeMarksOnTo,
+  previousTextHighlight,
+  effectiveTextHighlight,
+  fromVerdictBadge,
+  toVerdictBadge,
+  fromNote,
+}: {
+  id: string;
+  data: NonNullable<FrameState["data"]>;
+  current: FrameState["current"];
+  run: FrameState["run"];
+  base: FrameState["base"];
+  mode: FrameState["mode"];
+  isComparing: boolean;
+  comparison: FrameState["comparison"];
+  options: FrameState["options"];
+  selected: FrameState["selected"];
+  showPartStrip: boolean;
+  onPickPart: (label: string) => void;
+  part: FrameState["part"];
+  pair: FrameState["pair"];
+  visibleChangeParts: FrameState["visibleChangeParts"];
+  focusComparisons: FrameState["focusComparisons"];
+  compareWhole: boolean;
+  preferWholeCompare: boolean;
+  onCompareWholeChange: (whole: boolean) => void;
+  compareBaseOptions: ReturnType<typeof resolveCompareBaseOptions>;
+  onCompareBaseChange: (base: number) => void;
+  showSource: boolean;
+  splitDiff: boolean;
+  onSplitDiffChange: (split: boolean) => void;
+  wide: boolean;
+  useReadingColumn: boolean;
+  showChangeNote: boolean;
+  metadata: boolean;
+  tokens: FrameState["tokens"];
+  ngVerdicts: ReviewState["review"]["ngVerdicts"];
+  onFollow?: (taskId: string) => void;
+  onOpenSlide: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
+  annotationsFor: FrameState["annotationsFor"];
+  fromAnnotationsFor: (label: string) => readonly MediaAnnotation[];
+  toAnnotationsFor: (label: string) => readonly MediaAnnotation[];
+  includeChangeMarksOnTo: boolean;
+  previousTextHighlight: TextHighlight | null;
+  effectiveTextHighlight: TextHighlight | null;
+  fromVerdictBadge?: "ng" | "ok";
+  toVerdictBadge?: "ng" | "ok";
+  fromNote?: string | null;
+}) {
+  const { t } = useTranslation("reader");
+  return (
+    <>
+      {showPartStrip && <PartStrip options={options} selected={selected} onPick={onPickPart} />}
+      <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
+        {metadata && current && (
+          <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
+        )}
+
+        {showChangeNote && current?.change && (
+          <p className="mt-0 mb-(--inbox-sp-3) text-sm font-medium text-ink">{current.change}</p>
+        )}
+
+        {/* Version-level NG reason callout: single clickable banner without internal check IDs */}
+        {ngVerdicts.length > 0 && (
+          <div data-version-ng-callout="" className="mb-(--inbox-sp-3) flex flex-col gap-(--inbox-sp-2)">
+            {ngVerdicts.map(v => (
+              <button
+                key={`${v.item}-${v.seq}`}
+                type="button"
+                data-version-verdict={`${v.item}:ng`}
+                onClick={() => openInboxCheck(v.task, v.item, v.seq)}
+                className="flex w-full cursor-pointer flex-col gap-(--inbox-sp-1) rounded-r-(--inbox-r-md) border border-transparent border-l-2 border-l-(--sent-back) bg-verdict-ng-wash px-(--inbox-sp-3) py-(--inbox-sp-2) text-left text-xs transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:border-verdict-ng-line hover:bg-verdict-ng-wash-hover"
+              >
+                <span className="flex w-full items-center gap-1.5 font-semibold text-(--sent-back)">
+                  <VerdictSquare kind="ng" />
+                  <span className="min-w-0 flex-1 truncate text-ink">{v.text}</span>
+                  <Icon name="right" className="size-3.5 shrink-0 text-muted" />
+                </span>
+                {v.note && <span className="text-sm font-normal text-ink">{v.note}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {isComparing && current && base && pair ? (
+          <DeliverablePartCompare
+            id={id}
+            title={data.deliverable.name}
+            fromVersion={base}
+            toVersion={current.number}
+            fromPart={pair.from}
+            toPart={pair.to}
+            diff={pair.diff}
+            focusComparisons={focusComparisons}
+            compareWhole={compareWhole}
+            preferWholeCompare={preferWholeCompare}
+            compareBaseOptions={compareBaseOptions}
+            onCompareBaseChange={onCompareBaseChange}
+            showSource={showSource}
+            split={splitDiff}
+            onSplitChange={onSplitDiffChange}
+            full
+            onFollow={onFollow}
+            onCompareWholeChange={onCompareWholeChange}
+            onOpenPart={onOpenSlide}
+            fromImageAnnotations={annotationsFor(pair.from, fromAnnotationsFor, { includeChangeMarks: false })}
+            fromTextHighlight={previousTextHighlight}
+            toImageAnnotations={annotationsFor(pair.to, toAnnotationsFor, { includeChangeMarks: includeChangeMarksOnTo })}
+            toTextHighlight={effectiveTextHighlight}
+            fromVerdictBadge={fromVerdictBadge}
+            toVerdictBadge={toVerdictBadge}
+            fromNote={fromNote}
+          />
+        ) : isComparing ? (
+          comparison.error ? (
+            <ReadFailure error={comparison.error} retry={() => comparison.refetch()} />
+          ) : (
+            <RegionSkeleton shape="text" />
+          )
+        ) : mode === "change" && current && visibleChangeParts.length > 0 ? (
+          <DeliverableChangeStack
+            id={id}
+            version={current.number}
+            parts={visibleChangeParts}
+            full
+            titlePrefix={data.deliverable.name}
+            onFollow={onFollow}
+            onOpenPart={onOpenSlide}
+            textHighlight={effectiveTextHighlight}
+            showSource={showSource}
+          />
+        ) : current && part ? (
+          <DeliverablePartView
+            id={id}
+            version={current.number}
+            part={part}
+            full
+            title={data.deliverable.name}
+            onFollow={onFollow}
+            onOpenMedia={from => onOpenSlide(`whole:${part.label}`, from)}
+            imageAnnotations={annotationsFor(part, toAnnotationsFor, { includeChangeMarks: includeChangeMarksOnTo })}
+            textHighlight={effectiveTextHighlight}
+            showSource={showSource}
+          />
+        ) : !current ? (
+          <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
+        ) : null}
+      </div>
+    </>
   );
 }
 

@@ -123,8 +123,9 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
   await waitFor(() => expect(comparison()).toBeDefined());
   const diff = "--- before\n+++ after\n@@ -1 +1 @@\n-North entrance\n+West entrance\n";
   await act(async () => comparison()!.answer({ id: "D1", from: 1, to: 2, parts: [{ label: part.label, from: part, to: part, diff }] }));
-  await view.findByText("North entrance");
-  expect(view.getByText("West entrance")).toBeTruthy();
+  await view.findByText("North");
+  expect(view.getByText("West")).toBeTruthy();
+  expect(view.getByText(/entrance/)).toBeTruthy();
 });
 
 test.each(["whole", "change"])("a quoted %s pair overrides the base and closes to the cited version and its findings", async role => {
