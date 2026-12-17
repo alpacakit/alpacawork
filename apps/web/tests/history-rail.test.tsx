@@ -8,6 +8,7 @@ import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
 import { decideItem,dto,historyFixture,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
+import { stylesheet } from "./stylesheet";
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -76,19 +77,18 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect([...figures.children].map(seen)).toEqual(["Since the request: 9 min", "1.2M tokens"]);
   expect(figures.querySelector("[data-turn-took] .sr-only")?.textContent).toBe("Request to report: 9 min");
   expect(figures.querySelector("[data-turn-tokens] .sr-only")?.textContent).toBe("1.2M tokens in all");
-  // Only the record a turn ended with says them. Its work under it says only what it is, folded or open.
+  // Only the record a turn ended with says them. Its embedded work says only what it is, folded or open.
   expect(reply("D1").querySelector("[data-turn-figures]")).toBeNull();
-  const work = await waitFor(() => { const head = document.querySelector<HTMLElement>('[data-turn-work="D1"] [data-turn-work-head]'); expect(head).not.toBeNull(); return head!; });
+  const work = await waitFor(() => { const head = row("E1").querySelector<HTMLElement>('[data-turn-work="D1"] [data-turn-work-head]'); expect(head).not.toBeNull(); return head!; });
   expect(work.getAttribute("aria-expanded")).toBe("false");
   expect(work.textContent).not.toMatch(/9 min|1\.2M/);
   // Folded, its title and its chevron share one line at any width: nothing makes the title take a line of its own.
   expect(work.innerHTML).not.toContain("narrow:basis-full");
-  // Pointed at, the box keeps a ground of its own, a step past the row's, so it never melts into it.
-  expect(work.closest("[data-turn-work]")?.className).not.toContain("bg-transparent");
-  // Opened, it does not say them again either: each seat's stand in the list under its head.
+  // Opened, it does not say them again either: each seat's stand in the list under its head, on its own work ground.
   fireEvent.click(work);
   await waitFor(() => expect(work.getAttribute("aria-expanded")).toBe("true"));
   expect(work.textContent).not.toMatch(/9 min|1\.2M/);
+  expect(work.closest("[data-turn-work]")?.querySelector(".bg-work-frame")).not.toBeNull();
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
 });
@@ -191,15 +191,19 @@ test("a record whose question waits shows its checks before the question, closed
   expect(footBody.hasAttribute("inert")).toBe(true);
 });
 
-test("while a turn is still at work, the record it ended with says no time or tokens yet, and its work row says it is at work", async () => {
+test("while a turn is still at work, the record it ended with says no time or tokens yet, and its embedded work says it is at work", async () => {
   const { row } = await twoTurns({ live: true });
   await waitFor(() => expect(row("E0").querySelector("[data-turn-figures]")).not.toBeNull());
   expect(row("E1").querySelector("[data-turn-figures]")).toBeNull();
-  // No card of the work going on stands for it (nothing runs): its work row's head says it, and for how long since it was asked.
+  // No card of the work going on stands for it (nothing runs): its embedded work footer says it, and for how long since it was asked.
   expect(document.querySelector("[data-working-row]")).toBeNull();
-  const live = document.querySelector<HTMLElement>('[data-work-row="D1"] [data-row-name] [data-work-live]');
-  expect(live?.textContent).toMatch(/^WorkingSince the request: /);
-  expect(document.querySelector('[data-work-row="D0"] [data-work-live]')).toBeNull();
+  const live = await waitFor(() => {
+    const found = row("E1").querySelector<HTMLElement>('[data-turn-work="D1"] [data-work-live]');
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(live.textContent).toMatch(/^WorkingSince the request: /);
+  expect(row("E0").querySelector('[data-turn-work="D0"] [data-work-live]')).toBeNull();
 });
 
 test("every row's line runs the whole row in its party's colour, and only the rail's own line crosses the room between turns", async () => {
@@ -231,11 +235,10 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   expect(end).not.toBeNull();
   expect(turn("D0").className).not.toContain(end![0]);
   expect(reply("D0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
-  // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, and a work
-  // row's box, under which its row ends that much lower, so a ground's edge stands as far from the next row as words do.
+  // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, so a ground's
+  // edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
   expect(yours.className).toMatch(/(^| )my-\(--ground-room\)( |$)/);
-  expect(document.querySelector<HTMLElement>("[data-turn] [data-work-row] > article[data-record]")!.className).toMatch(/(^| )mb-\(--ground-room\)( |$)/);
   // The room at a turn's end goes to its foot only when that is not your words (here it is; a parent's request is not).
   const foot = turn("D1").querySelector<HTMLElement>(":scope>ol>li:last-child")!;
   expect(turn("D1").querySelector(`:scope${end![1]}`)).toBeNull();
@@ -267,7 +270,7 @@ test("History has no legend: the turns start right at its top", async () => {
   expect(list.className).toContain("pt-4");
 });
 
-test("a row pointed at says itself more strongly by its ground and words alone, and the work under it is a row apart", async () => {
+test("a row pointed at says itself more strongly by its ground and words alone, and its turn work embeds inside its card", async () => {
   const { row } = await twoTurns();
   const report = row("E1");
   expect(report.querySelector(":scope > article > [data-record]")).toBeTruthy();
@@ -278,10 +281,8 @@ test("a row pointed at says itself more strongly by its ground and words alone, 
   const line = report.querySelector<HTMLElement>(":scope > [data-rail-line]")!;
   expect(line.className).not.toMatch(/peer-|group-hover|hover:/);
   expect(report.querySelectorAll(":scope > [data-rail-line]")).toHaveLength(1);
-  expect(report.querySelector("[data-turn-work]")).toBeNull();
-  const work = document.querySelector<HTMLElement>('[data-work-row="D1"]')!;
-  expect(work.querySelector(":scope > article[data-record] [data-turn-work]")).not.toBeNull();
-  expect(work.querySelector(":scope > [data-rail-line]")?.className).not.toMatch(/peer-|hover:/);
+  expect(report.querySelector(':scope > article > [data-record] [data-turn-work="D1"]')).not.toBeNull();
+  expect(document.querySelector('[data-work-row="D1"]')).toBeNull();
 });
 
 test("an open row's copy stands on its head line, taking no line of its own; a closed row has none", async () => {
@@ -494,4 +495,44 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
   expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
+});
+
+test("history question rows keep the same surface open and closed and use cool slate hues", async () => {
+  await inEnglish();
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
+  const events = historyFixture([
+    { id: "Q2", kind: "question", askedTo: "user", at: "2026-09-25T05:09:00Z", title: "Merge this PR?", summary: "Ready to merge.", ...part("D3", "result") },
+    { id: "A1", kind: "answer", at: "2026-09-24T06:00:20Z", by: "main", message: "D2", answers: "Q1", title: "Keep", ...part("D2", "ask") },
+    { id: "D2", kind: "dialogue", at: "2026-09-24T06:00:00Z", title: "Keep", summary: "I passed your answer on.", ...part("D2", "ask") },
+    { id: "Q1", kind: "question", askedTo: "user", at: "2026-09-24T05:09:00Z", title: "Which option?", summary: "Option A or B?", ...part("D1", "result") },
+  ] as never);
+  const head = (number: number, from: string) => ({ number, from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
+  const base = screenData(tree({
+    tasks: [dto({ state: "waiting" })],
+    questions: [questionFixture({ id: "Q2", decide: [decideItem("Merge this PR?", [["Merge"], ["Hold"]])] })],
+  }));
+  const data = { ...base, seed: () => { base.seed();
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
+      { pages: [{ events, nextBefore: null, live: null, turns: {
+        D3: head(3, "2026-09-25T05:00:00Z"), D2: head(2, "2026-09-24T06:00:00Z"), D1: head(1, "2026-09-24T05:00:00Z"),
+      } }], pageParams: [null] }); } };
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
+  await waitFor(() => expect(row("Q2")).not.toBeNull());
+
+  const cardOf = (id: string) => row(id).querySelector<HTMLElement>(":scope > article > [data-record]")!;
+  const waitingCard = cardOf("Q2");
+  const openSurface = waitingCard.className;
+  fireEvent.click(row("Q2").querySelector<HTMLElement>("button[aria-expanded]")!);
+  await waitFor(() => expect(row("Q2").querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
+  expect(waitingCard.className).toBe(openSurface);
+
+  // History question surfaces stay cool slate (not warm orange).
+  const questionTokens = [...stylesheet.matchAll(/--history-question-(?:ground|hover|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
+  expect(questionTokens.length).toBeGreaterThanOrEqual(8);
+  for (const [, hue] of questionTokens) {
+    expect(Number(hue)).toBeGreaterThanOrEqual(200);
+    expect(Number(hue)).toBeLessThanOrEqual(280);
+  }
 });

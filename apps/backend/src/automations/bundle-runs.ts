@@ -167,7 +167,7 @@ export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation,
   mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null) {
   const number = nextRunNumber(db, automation), at = now.toISOString();
   const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    VALUES (?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
     mode, event.kind, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event))!;
   persistEvent(db, { uuid: automation.uuid, number }, event, at, folderSnapshot);
   if (refusal) {
@@ -205,15 +205,15 @@ export function appendBundleSignal(db: DatabaseSync, automation: BundleAutomatio
 
 export type BundleSettlement = {
   state: 'done' | 'skipped' | 'failed' | 'stopped';
-  kind?: string; reason?: string; trigger?: AutomationProgramRun['trigger']; summary?: string; report?: string; notify?: boolean;
-  error?: AutomationProgramRun['error']; output?: AutomationProgramRun['output']; failedPhase?: 'trigger' | 'run'; resolveTrigger?: boolean;
+  kind?: string; reason?: string; condition?: AutomationProgramRun['condition']; summary?: string; report?: string; notify?: boolean;
+  error?: AutomationProgramRun['error']; output?: AutomationProgramRun['output']; failedPhase?: 'condition' | 'run'; resolveCondition?: boolean;
 };
 
 export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlement {
   return {
     ...outcome,
     reason: outcome.reason && redactSecrets(outcome.reason),
-    trigger: outcome.trigger && { ...outcome.trigger, reason: redactSecrets(outcome.trigger.reason) },
+    condition: outcome.condition && { ...outcome.condition, reason: redactSecrets(outcome.condition.reason) },
     error: outcome.error && { ...outcome.error,
       message: outcome.error.message === null ? null : redactSecrets(outcome.error.message).slice(0, 1024) },
     summary: outcome.summary && redactSecrets(outcome.summary),
@@ -229,14 +229,14 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   if (row.finished_at !== null) return { number, version: Number(row.version) };
   const at = now.toISOString(), live = row.mode === 'live';
   const outcome = safeBundleSettlement(result);
-  const reason = outcome.reason || null, trigger = outcome.trigger ?? null, error = outcome.error ?? null;
+  const reason = outcome.reason || null, condition = outcome.condition ?? null, error = outcome.error ?? null;
   failRunningOperations(db, key);
   const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome IN ('running','done')")
     .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
   const day = outcome.state === 'skipped' && live && !wroteFolder
     ? automationLocalDay(bundleVersion(db, automation.uuid, String(row.digest)).config.timezone, now) : null;
   if (live && automation.activationEpoch === row.activation_epoch) {
-    for (const phase of [...(outcome.resolveTrigger ? ['trigger'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
+    for (const phase of [...(outcome.resolveCondition ? ['condition'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
       const resolved = db.prepare(`UPDATE automation_runs SET resolved_at=?,version=version+1 WHERE automation_id=? AND activation_epoch=?
         AND failed_phase=? AND resolved_at IS NULL AND project_task_id IS ? RETURNING number`)
         .all(at, automation.uuid, automation.activationEpoch, phase, row.project_task_id!);
@@ -251,16 +251,16 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   if (grouped) {
     // Minute buckets retain calendar-day boundaries even when a later version uses another timezone.
     const matchedMinute = '$."' + String(row.at).slice(0, 16) + ':00.000Z"';
-    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?,
+    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,condition_result=?,
       folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1)
-      WHERE automation_id=? AND number=? RETURNING version`).get(Number(row.count), String(row.last_at), at, reason, trigger && JSON.stringify(trigger),
+      WHERE automation_id=? AND number=? RETURNING version`).get(Number(row.count), String(row.last_at), at, reason, condition && JSON.stringify(condition),
       matchedMinute, matchedMinute, automation.uuid, savedNumber)!.version);
     db.prepare('DELETE FROM automation_runs WHERE automation_id=? AND number=?').run(automation.uuid, number);
     touchBundleRun(db, automation, number);
   } else {
-    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?,
+    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,condition_result=?,
       summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version`)
-      .get(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, trigger && JSON.stringify(trigger),
+      .get(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, condition && JSON.stringify(condition),
         outcome.summary || null, +(live && !!outcome.notify), error && JSON.stringify(error),
         outcome.failedPhase ?? null, day, automation.uuid, number)!.version);
     if (outcome.report !== undefined || outcome.output?.length) {
@@ -398,7 +398,7 @@ function runFields(row: DbRow) {
     event: { kind: row.trigger_kind, ref: row.trigger_ref, manual: Boolean(row.manual) },
     state: row.state, phase: row.phase, at: row.at, lastAt: row.last_at, count: row.count,
     startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
-    reasonKind: row.reason_kind, reason: row.reason, trigger: json(row.trigger_result, null), summary: row.summary,
+    reasonKind: row.reason_kind, reason: row.reason, condition: json(row.condition_result, null), summary: row.summary,
     notify: Boolean(row.notify), error: json(row.error, null),
   };
 }
@@ -523,7 +523,7 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, unde
   }
   const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_ref,r.manual,
     r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
-    r.trigger_result,r.summary,r.notify,r.error,a.external_id AS automation_external_id,a.number AS automation_number
+    r.condition_result,r.summary,r.notify,r.error,a.external_id AS automation_external_id,a.number AS automation_number
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(read.params, ...args);
   const page = rows.slice(0, limit), last = page.at(-1);
   const details = runListDetails(db, page.map(row => [row.automation_id!, row.number!]), 'history');

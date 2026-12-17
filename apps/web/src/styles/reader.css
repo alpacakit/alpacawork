@@ -37,6 +37,14 @@
   --day-clear: calc(var(--day-head) + 0.5rem);
   margin-top: var(--day-gap);
 }
+/* Every History row directly under a day divider starts the same --ground-room below its rule,
+ * whether or not the row carries a ground of its own, while the rail line runs whole across the gap. */
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child {
+  padding-top: var(--ground-room);
+}
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
+  margin-top: 0;
+}
 /* The first day starts under the column's own padding. */
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
@@ -123,10 +131,9 @@
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; HISTORY_INSET). */
-  padding-left: calc(var(--gutter) + 1rem);
-  padding-right: 1rem;
-  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); padding-right: 0.75rem; }
+  /* Its words start where the rows' do, aligned with --history-inset (HISTORY_INSET). */
+  padding-left: calc(var(--gutter) + var(--history-inset));
+  padding-right: var(--history-inset);
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }

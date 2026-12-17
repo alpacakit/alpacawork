@@ -253,11 +253,11 @@ export function dialogueRows(row: HistoryRow): { words: HistoryRow; reply: Histo
  * A record (`record`) says whether it is the Coordinator's request passing on your words (`passed`), whether it answers
  * a question (`answers`: what was passed on is the answer, or the words it was passed on of) and which ones
  * (`answering`, questionKey: one message can answer several), that what ended it stands right above it (`endAbove`: your confirmation, or the answer
- * to it), and that how the turn's result was taken stands under it (`verdicts`). A dialogue's reply (`reply`) is the
- * Coordinator's row right above your words. The turn's work (`work`) is the owner's row of its own, from `at`: under
- * the report or question it produced, or, until one comes, above the record it is of.
+ * to it), that how the turn's result was taken stands under it (`verdicts`), and whether the turn's work stands embedded
+ * inside its card (`work`). A dialogue's reply (`reply`) is the Coordinator's row right above your words. The turn's
+ * standalone work row (`work`) stands for a live working card or a resultless turn, from `at`.
  */
-export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean }
+export type RailPlace = { hands: boolean } & ({ part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[]; endAbove: boolean; verdicts: boolean; work: boolean }
   | { part: "reply"; row: HistoryRow; handed: readonly HistoryRow[] } | { part: "work"; row: null; at: string });
 
 /** A record this Task's turn waits on you for: its own question to you, or the question or review its ball waits on. */
@@ -298,13 +298,14 @@ export const carriesAnswer = ({ report }: HistoryRow) => report.kind === "answer
 type Placed = { part: "record"; row: HistoryRow; passed: boolean; answers: boolean; answering: readonly string[] } | { part: "reply"; row: HistoryRow; handed: readonly HistoryRow[] } | { part: "work"; row: null };
 /**
  * A turn on the rail: each record where it was said, and for your words, the Coordinator's reply right above them,
- * which holds what was passed on of them (`handed`; a row of its own only where there is no reply); and when the turn shows its work (`worked`), that work as
- * the owner's row right under the report or question it produced or, until one comes, right above the record it is of.
+ * which holds what was passed on of them (`handed`; a row of its own only where there is no reply); and when the turn shows its work (`worked`), that work stands
+ * embedded inside the report or question it produced (`work: true` on `end`), or as a standalone owner row when no result
+ * has come yet (`standing`) or while the live working card stands for it (`now`).
  * Work going on now (`now`) is the newest thing of its turn: it stands at the top, and how a result was taken waits for
  * it to end, except while a question or review of the turn waits on you (waitsOnYou): that stands above it, and the
- * work stands where it will stay once it ends, under the report or question it produced (`settled`). `self` is the open
+ * working card stands under the report or question it produced (`settled`). `self` is the open
  * Task's owner's flow, the one the work has. A reply that passed your words on hands up as the request did, so
- * following the rail up from your words goes through the reply on to the work. Your answer stands where you gave it, in
+ * following the rail up from your words goes through the reply on to the work or its result. Your answer stands where you gave it, in
  * the turn it started; when that is right over its question, the question hands up to it (handedUp).
  */
 export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = false): RailPlace[] {
@@ -330,7 +331,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     const answering = [...new Set([...passed.flatMap(answerOf), ...answerOf(row)])];
     if (reply) items.push({ part: "reply", row: reply.reply, handed: passed });
     items.push({ part: "record", row: reply?.words ?? row, passed: false, answers: passed.some(carriesAnswer), answering });
-    if (worked && (row === end || row === lead && standing || row === settled)) items.push(work);
+    if (worked && (row === lead && standing || row === settled)) items.push(work);
   }
   const flows = items.map(each => each.row?.flow ?? self);
   // A reply that tells what it passed on hands up as the request it passed to the row above did, whichever of its
@@ -342,7 +343,7 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     if (each.part === "work") return { part: each.part, row: each.row, hands: hands[at]!, at: hands[at + 1] && (sent(at + 1) ?? items[at + 1]?.row)?.report.at || turn.head?.from || "" };
     if (each.part === "reply") return { part: each.part, row: each.row, handed: each.handed, hands: hands[at]! };
     return { part: each.part, row: each.row, passed: each.passed, answers: each.answers, answering: each.answering, hands: hands[at]!,
-      endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead };
+      endAbove: endsAbove(each.row, items[at - 1]), verdicts: worked && !!end && each.row === lead, work: worked && !!end && each.row === end };
   });
 }
 /** Whether the place right above a question (`over`) is an answer to it. */

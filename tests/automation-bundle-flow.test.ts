@@ -226,7 +226,7 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
     import { setTimeout as delay } from 'node:timers/promises';
     appendFileSync(${JSON.stringify(marker)}, 'loaded\\n');
     /** Ask about the task. */
-    export async function trigger(_event, context) {
+    export async function condition(_event, context) {
       for (let attempt = 0; attempt < 400; attempt++) {
         if (await access(${JSON.stringify(release)}).then(() => true, () => false)) break;
         await delay(25);
@@ -247,7 +247,7 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
   await f.report(miss, 'done');
   f.end(miss);
   await eventually(() => existsSync(marker), Boolean);
-  await f.complete('Another task finished while the first trigger was running');
+  await f.complete('Another task finished while the first condition was running');
   await f.waitForEvents(active.id);
   writeFileSync(release, '');
   const rows = await eventually(() => f.runs(active.id), entries => entries[0]?.state === 'skipped');
@@ -426,7 +426,7 @@ test('trial candidates send one example and previews show only the chosen input'
   const f = await fixture(t);
   const signal = await f.create('Signal check', bundle({ ...schedule, on: { event: 'signal' } }, `
     /** Explain whether to act on the supplied signal. */
-    export async function trigger(event) {
+    export async function condition(event) {
       const service = event.items.at(-1)?.data.service;
       return { run: service !== 'ignore', reason: service ?? 'no service' };
     }
@@ -461,15 +461,15 @@ test('trial candidates send one example and previews show only the chosen input'
   const hashes: string[] = [];
   for (const [at, service] of ['second', 'first'].entries()) {
     const selected = await inspect({ event: opened.candidates[at]!.ref });
-    assert.equal(selected.preview?.trigger?.reason, service);
+    assert.equal(selected.preview?.condition?.reason, service);
     assert.equal(selected.preview?.outcome.summary, 'Received');
     assert.equal(Object.hasOwn(selected.preview!.outcome, 'report'), false);
     hashes.push(selected.preview!.hash);
   }
   const syntheticEvent = automationWrittenEvent('signal', new Date().toISOString(), { service: 'ignore' });
   const manual = await inspect({ syntheticEvent });
-  assert.equal(manual.preview?.trigger?.run, false);
-  assert.equal(manual.preview?.trigger?.reason, 'ignore');
+  assert.equal(manual.preview?.condition?.run, false);
+  assert.equal(manual.preview?.condition?.reason, 'ignore');
   assert.equal((await f.send('try', { automation: signal.id, previewHash: manual.preview!.hash })).status, 409);
   assert.equal((await f.send('preview', { ...input, event: 'nonexistent' })).status, 404);
   bundleNowWrite(f.root, db => {
@@ -480,7 +480,7 @@ test('trial candidates send one example and previews show only the chosen input'
   assert.equal(expired.status, 409);
   assert.deepEqual((await expired.json()).error.detail, { kind: 'automation_preview_expired' });
   const refreshed = await inspect({ event: opened.candidates[0]!.ref });
-  assert.equal(refreshed.preview?.trigger?.reason, 'second');
+  assert.equal(refreshed.preview?.condition?.reason, 'second');
   assert.notEqual(refreshed.preview?.hash, hashes[0]);
   const action = { automation: signal.id, previewHash: refreshed.preview!.hash, receipt: 'start', opId: randomUUID() };
   const receipt = automationTrialReceiptSchema.parse(await f.request('try', action));
@@ -509,7 +509,7 @@ test('two-stage previews substitute task creation and follow the exact inspected
     const files = bundle({ ...schedule, limits: { ...schedule.limits, tasksPerRun: 1 },
       uses: { ai: { checker: { agent: 'review', model: 'sonnet', effort: 'high' } } } }, `
       /** Select one example. */
-      export async function trigger() { return { run: true, reason: 'Selected the example' }; }
+      export async function condition() { return { run: true, reason: 'Selected the example' }; }
       /** Create a follow-up task. */
       export async function run(_event, context) {
         await context.tasks.list({ limit: 1 });
@@ -523,9 +523,9 @@ test('two-stage previews substitute task creation and follow the exact inspected
     const inspect = async (run: boolean) => automationProgramPreviewResultSchema.parse(await f.request('preview', {
       under: f.project, files, run,
     })).preview;
-    const triggerOnly = await inspect(false);
-    assert.equal(triggerOnly?.trigger?.reason, 'Selected the example');
-    assert.deepEqual(triggerOnly?.operations, []);
+    const conditionOnly = await inspect(false);
+    assert.equal(conditionOnly?.condition?.reason, 'Selected the example');
+    assert.deepEqual(conditionOnly?.operations, []);
     const full = await inspect(true);
     assert.ok(full);
     assert.equal(full.outcome.summary, 'Would create Preview-only task');
@@ -553,7 +553,7 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.ok(judgment && typeof judgment.durationMs === 'number');
     assert.deepEqual(trial, {
       trial: { dailyLimit: false, directEffects: false },
-      preview: { hash: trial.preview.hash, ran: true, trigger: { run: true, reason: 'Selected the example' },
+      preview: { hash: trial.preview.hash, ran: true, condition: { run: true, reason: 'Selected the example' },
         intents: [{ ...intent, request: false }],
         judgments: [{ result: null, usage: { model: 'sonnet', costUsd: null }, durationMs: judgment.durationMs }],
         outcome: { state: 'done', summary: 'Would create Preview-only task', error: null } },

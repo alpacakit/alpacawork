@@ -7,10 +7,10 @@ const isAiRunOperation = (op: Operation) =>
   op.name === "agent.run" || op.name === "coordinator.run";
 
 /**
- * Whether an `agent.run` operation ran during `trigger` (before `runStartedAt`).
- * When timestamps are absent, an AI run operation defaults to the trigger stage.
+ * Whether an `agent.run` operation ran during `condition` (before `runStartedAt`).
+ * When timestamps are absent, an AI run operation defaults to the condition stage.
  */
-export function isTriggerAsk(op: Operation, runStartedAt?: string | null): boolean {
+export function isConditionAsk(op: Operation, runStartedAt?: string | null): boolean {
   if (!isAiRunOperation(op)) return false;
   if (op.at && runStartedAt) {
     const opAt = Date.parse(op.at);
@@ -23,8 +23,8 @@ export function isTriggerAsk(op: Operation, runStartedAt?: string | null): boole
 export type RunPresentation = {
   /** Task ID named in the triggering event's fields, if any. */
   eventTaskId: string | null;
-  /** `agent.run` calls made while evaluating the trigger condition. */
-  triggerAsks: Operation[];
+  /** `agent.run` calls made while evaluating the condition. */
+  conditionAsks: Operation[];
   /** `agent.run` / `coordinator.run` calls made inside the run handler. */
   runAsks: Operation[];
   /** Visible non-AI-run operations (silent read-only reads are omitted unless they failed). */
@@ -46,7 +46,7 @@ export function presentRunDetail(
   fallbackReason: string | null,
   options?: { headline?: string | null },
 ): RunPresentation {
-  const triggerAsks: Operation[] = [];
+  const conditionAsks: Operation[] = [];
   const runAsks: Operation[] = [];
   const runOperations: Operation[] = [];
   let hasFailedOperation = false;
@@ -54,7 +54,7 @@ export function presentRunDetail(
   for (const op of run.operations) {
     if (op.failed) hasFailedOperation = true;
     if (isAiRunOperation(op)) {
-      if (isTriggerAsk(op, run.runStartedAt)) triggerAsks.push(op);
+      if (isConditionAsk(op, run.runStartedAt)) conditionAsks.push(op);
       else runAsks.push(op);
     } else if (!isReadOnlyOperation(op) || op.failed) {
       runOperations.push(op);
@@ -88,5 +88,5 @@ export function presentRunDetail(
 
   const eventTaskId = run.event.fields?.find(([name]) => name === "task")?.[1] ?? null;
 
-  return { eventTaskId, triggerAsks, runAsks, runOperations, errorBanner, showDidNothing };
+  return { eventTaskId, conditionAsks, runAsks, runOperations, errorBanner, showDidNothing };
 }

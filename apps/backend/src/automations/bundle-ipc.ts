@@ -1,18 +1,18 @@
 import { z } from 'zod';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import {
-  automationJson, automationOperationErrorCodes, automationOperations, automationRunResultSchema, automationTriggerResultSchema,
+  automationJson, automationOperationErrorCodes, automationOperations, automationRunResultSchema, automationConditionResultSchema,
   type AutomationOperation, type AutomationOperationRecordCode, type AutomationProgramError, type AutomationProgramErrorCode,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 
-export const BUNDLE_TRIGGER_MS = 60_000;
+export const BUNDLE_CONDITION_MS = 60_000;
 export const BUNDLE_STOP_GRACE_MS = 5_000;
 export const BUNDLE_PHASE_MARGIN_MS = 5_000;
 export const AGENT_RUN_PER_RUN_PARALLEL = 2;
 
 export type AutomationTimingOptions = {
-  triggerMs?: number;
+  conditionMs?: number;
   phaseMarginMs?: number;
 };
 
@@ -148,8 +148,8 @@ export class PhaseClock {
   }
 }
 
-export type BundlePhase = 'trigger' | 'run';
-export type TriggerResult = z.infer<typeof automationTriggerResultSchema>;
+export type BundlePhase = 'condition' | 'run';
+export type ConditionResult = z.infer<typeof automationConditionResultSchema>;
 export type RunResult = z.infer<typeof automationRunResultSchema>;
 export type BundleOperationErrorCode = typeof automationOperationErrorCodes[number];
 export type BundleError = AutomationProgramError;
@@ -230,7 +230,7 @@ export function bundleError(code: AutomationProgramErrorCode): BundleError {
 
 export type BundleOutcome = {
   state: 'done' | 'skipped' | 'stopped' | 'failed';
-  trigger: TriggerResult | null;
+  condition: ConditionResult | null;
   result: RunResult | null;
   reason?: string;
   error: BundleError | null;
@@ -243,7 +243,7 @@ export type BundleLaunch = {
   preview: boolean;
   previewRun?: boolean;
   timeoutMinutes: number;
-  triggerMs?: number;
+  conditionMs?: number;
   token?: string;
   server?: string;
   restoreId?: string;
@@ -262,7 +262,7 @@ export type BundleMessage =
   | { type: 'ready' }
   | { type: 'operate'; id: number; phase: BundlePhase; name: AutomationOperation; input: unknown; timeoutMs?: number }
   | { type: 'operate-cancel'; id: number }
-  | { type: 'before-run'; trigger: TriggerResult | null }
+  | { type: 'before-run'; condition: ConditionResult | null }
   | { type: 'outcome'; outcome: BundleOutcome }
   | { type: 'timeout'; phase: BundlePhase };
 

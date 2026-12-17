@@ -32,7 +32,7 @@ export interface Budget {
 export type CallerAuth =
   | { readonly mode: 'human'; readonly authorization: null; readonly restoreId: null }
   | { readonly mode: 'run'; readonly authorization: string; readonly restoreId: null }
-  | { readonly mode: 'program'; readonly authorization: string; readonly restoreId: string | null };
+  | { readonly mode: 'program'; readonly authorization: string; readonly restoreId: string };
 
 /** A single attempt may use at most this long; the call's budget includes retries and waits. */
 const ATTEMPT_MS = 30_000;
@@ -121,13 +121,12 @@ export function resolveCallerAuth(operation: string, opId: string | null = null)
     if (run !== undefined || runToken !== undefined || !HEX_64.test(program)) {
       throw new AlpacaworkError('forbidden', operation, 'Invalid or ambiguous automation program credential.', opId);
     }
-    const rawRestore = env.ALPACAWORK_PROGRAM_RESTORE_ID;
-    let restoreId: string | null = null;
-    if (rawRestore !== undefined) {
-      if (rawRestore !== initialRestoreId && !UUID.test(rawRestore)) {
-        throw new AlpacaworkError('forbidden', operation, 'Invalid automation program restore identity.', opId);
-      }
-      restoreId = rawRestore;
+    const restoreId = env.ALPACAWORK_PROGRAM_RESTORE_ID;
+    if (restoreId === undefined) {
+      throw new AlpacaworkError('forbidden', operation, 'Missing automation program restore identity.', opId);
+    }
+    if (restoreId !== initialRestoreId && !UUID.test(restoreId)) {
+      throw new AlpacaworkError('forbidden', operation, 'Invalid automation program restore identity.', opId);
     }
     return { mode: 'program', authorization: `Alpacawork-Program ${program}`, restoreId };
   }
@@ -512,8 +511,8 @@ async function resolveRestoreId(
   opId: string | null,
   auth: CallerAuth,
 ): Promise<string> {
-  if (auth.mode === 'program' && auth.restoreId !== null) return auth.restoreId;
-  // Program credentials are restricted to automation/operate; /api/runtime/recovery is public metadata.
+  if (auth.mode === 'program') return auth.restoreId;
+  // /api/runtime/recovery is public metadata used by human and Run callers.
   const headers = new Headers();
   if (auth.mode === 'run') headers.set('Authorization', auth.authorization);
   const raw = await attempt(base, {

@@ -10,6 +10,7 @@ import {
   automationEvents, automationOperations,
 } from '@alpacawork/contract/automation-program';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
+import { uiLocales } from '@alpacawork/core/ui-language';
 import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
 import { prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
@@ -41,15 +42,18 @@ test('the distributed examples and built-in program pass the save checks', t => 
   });
   const mainFiles = [
     ...exampleMainFiles,
-    ...(['en', 'ja'] as const).map(locale => {
+    ...uiLocales.map(locale => {
       const { files } = instructionLessons(locale);
       const preparedBuiltin = prepareAutomationVersion(root, files);
       assert.deepEqual(preparedBuiltin.config.on, {
         event: 'task.message',
         where: { by: 'human', type: 'instruction' },
       });
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.reader, { agent: 'claude', model: 'haiku', effort: 'low' });
-      assert.deepEqual(preparedBuiltin.config.uses?.ai?.worker, { agent: 'claude', model: 'opus', effort: 'medium' });
+      assert.equal(preparedBuiltin.config.uses?.ai, undefined);
+      assert.deepEqual(preparedBuiltin.aiUses, {
+        named: {},
+        default: ['run.agent.run'],
+      });
       const dir = join(root, locale);
       mkdirSync(dir);
       for (const { path, source } of files) writeFileSync(join(dir, path), source);
@@ -95,10 +99,10 @@ test('the distributed examples and built-in program pass the save checks', t => 
   const folderCheckDir = join(root, 'folder-check');
   mkdirSync(folderCheckDir);
   writeFileSync(join(folderCheckDir, 'main.ts'), `
-    import type { TriggerContext, AutomationEvent } from 'alpacawork';
+    import type { ConditionContext, AutomationEvent } from 'alpacawork';
     export const config = { on: { event: 'schedule', where: { cron: '0 3 * * *' } }, limits: { perDay: 5 } } as const;
     /** Verify folder and automation.get declarations accept omitted and explicit projectId. */
-    export async function trigger(_event: AutomationEvent, context: TriggerContext) {
+    export async function condition(_event: AutomationEvent, context: ConditionContext) {
       await context.automation.get();
       await context.folder.list();
       await context.folder.list({ projectId: 'P1' });
@@ -124,11 +128,9 @@ test('the distributed examples and built-in program pass the save checks', t => 
     getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
   }));
 
-  const withDefaults = instructionLessons('en').files
-    .map(file => ({ ...file, source: file.source.replace("model: 'haiku'", 'model: null') }));
   assert.deepEqual(
-    prepareAutomationVersion(root, withDefaults, new Date('2026-12-13T00:00:00Z'), false).aiUses,
-    { named: { reader: ['run.agent.run'], worker: ['tasks.createAndRequest'] }, default: [] },
+    prepareAutomationVersion(root, instructionLessons('en').files, new Date('2026-12-13T00:00:00Z'), false).aiUses,
+    { named: {}, default: ['run.agent.run'] },
   );
 });
 

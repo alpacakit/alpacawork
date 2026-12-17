@@ -13,7 +13,7 @@ type RecordedAnimation = {
 };
 
 /** Stubs Element.animate and Element.getAnimations so compositor fold tests run through the real WAAPI lifecycle. */
-function installWaapiHarness(now = () => 0) {
+function installWaapiHarness(now = () => 0, { pending = false, lag = 0 } = {}) {
   const active = new Map<Element, Set<Animation>>();
   const recorded: RecordedAnimation[] = [];
 
@@ -37,8 +37,10 @@ function installWaapiHarness(now = () => 0) {
     const remove = () => { active.get(this)?.delete(animation); };
     const animation = {
       id: opts.id ?? "",
-      startTime: startAt,
-      get currentTime() { return Math.max(0, now() - startAt); },
+      // Pending, the page has not been told when the compositor started it, and reads it at its first frame.
+      startTime: pending ? null : startAt,
+      // The page reads a move at its last frame (`lag` ms ago), while the compositor goes on drawing.
+      get currentTime() { return pending ? 0 : Math.max(0, now() - lag - startAt); },
       get playState() { return state; },
       finished,
       cancel() {
@@ -100,6 +102,18 @@ function verticalSpan(entry: RecordedAnimation): { startY: number; endY: number;
   return { startY, endY, distance: Math.abs(endY - startY) };
 }
 
+/** How far through its move a recorded move has carried it at `now`, by its own easing (one speed when not a curve). */
+function carried(entry: RecordedAnimation, now: number): number {
+  const x = Math.min(1, now / Number(entry.options.duration));
+  const curve = /cubic-bezier\(([^)]+)\)/.exec(String(entry.options.easing))?.[1]!.split(",").map(Number);
+  if (!curve) return x;
+  const [x1, y1, x2, y2] = curve as [number, number, number, number];
+  const along = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
+  let low = 0, high = 1;
+  for (let step = 0; step < 40; step++) { const t = (low + high) / 2; if (along(x1, x2, t) < x) low = t; else high = t; }
+  return along(y1, y2, (low + high) / 2);
+}
+
 test("a disclosure moves a few lines in the base step and a window's height in the slow one, in proportion between", () => {
   expect(unfoldTime(40, 200, 320)).toBe(200);
   expect(unfoldTime(400, 200, 320)).toBe(260);
@@ -107,16 +121,18 @@ test("a disclosure moves a few lines in the base step and a window's height in t
 });
 
 // Rows drawn only once in sight, or words measured for their cut, make the body taller after the press: the move goes
-// on to that height instead of stopping short of it and jumping there once it ends.
+// on to that height from where it is drawn, instead of stopping short of it and jumping there once it ends. The page is
+// told when the compositor started the move only later, and reads it at its first frame until then.
 test("unfolding, a disclosure goes on to its body's height as that height changes on the way", () => {
-  const { recorded } = installWaapiHarness();
+  let now = 0, height = 100;
+  const { recorded } = installWaapiHarness(() => now, { pending: true });
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
-  let height = 100;
-  let visible = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: visible, height: visible } as DOMRect;
+    // The page's own reading: the clip at the move's first frame, its foot lower by what the body grew.
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: height - 100, height: height - 100 } as DOMRect;
     const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
     return { top: 0, bottom: h, height: h } as DOMRect;
   });
@@ -127,13 +143,44 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   expect(clipMoves()).toHaveLength(1);
   expect(verticalSpan(clipMoves()[0]!)).toEqual({ startY: -100, endY: 0, distance: 100 });
 
-  // Drawn 60px down as the body grows by 160: the clip, as tall as the body, now ends that much lower.
-  visible = 60 + 160;
+  // Drawn part of the way down by the compositor as the body grows by 160.
+  now = Number(clipMoves()[0]!.options.duration) * 0.4;
+  const drawn = 100 * carried(clipMoves()[0]!, now);
   height = 260;
   act(() => resized());
   expect(clipMoves()).toHaveLength(2);
-  expect(verticalSpan(clipMoves()[1]!)).toEqual({ startY: -200, endY: 0, distance: 200 });
-  expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("");
+  const { startY, endY } = verticalSpan(clipMoves()[1]!);
+  expect(startY).toBeCloseTo(drawn - 260);
+  expect(endY).toBe(0);
+});
+
+// Unfolding, rows giving way to shorter ones (laid out once in sight): the move goes on from where it was drawn rather
+// than pulling its edge, and the rows after it, back up the screen. The page, busy, last read the move a frame ago.
+test("unfolding, a disclosure whose body shrinks on the way goes on from where it was drawn", () => {
+  let now = 0, height = 700;
+  const { recorded } = installWaapiHarness(() => now, { lag: 17 });
+  let resized = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    // As laid out: the clip, as tall as the body, ends that much higher once the body shrinks.
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: 100, height: 100 } as DOMRect;
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+  const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
+  const view = render(shown(false));
+  view.rerender(shown(true));
+  const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+
+  // Drawn part of the way down as the body shrinks by 200.
+  now = Number(clipMoves()[0]!.options.duration) * 0.1;
+  const drawn = 700 * carried(clipMoves()[0]!, now);
+  height = 500;
+  act(() => resized());
+  expect(clipMoves()).toHaveLength(2);
+  expect(verticalSpan(clipMoves()[1]!).startY).toBeCloseTo(drawn - 500);
 });
 
 // Open, what it holds gives way to less (a placeholder to a short read): the box, still taller than its body, goes on
@@ -187,9 +234,8 @@ test("a disclosure sent on to a taller body goes on from where it was drawn, at 
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    // Drawn 60px down when the body grows: the clip's foot stands lower by what the body grew.
-    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: now ? 60 + height - 600 : 0, height: now ? 60 + height - 600 : 0 } as DOMRect;
-    return { top: 0, bottom: now ? height : 0, height: now ? height : 0 } as DOMRect;
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
   });
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
   const view = render(shown(false));
@@ -200,7 +246,10 @@ test("a disclosure sent on to a taller body goes on from where it was drawn, at 
   now = 33; height = 700;
   act(() => resized());
   expect(clipMoves()).toHaveLength(2);
-  expect(verticalSpan(clipMoves()[1]!).distance).toBe(640);
+  // On from where it had got: not from its first frame, and not past the height it was going to.
+  const { distance } = verticalSpan(clipMoves()[1]!);
+  expect(distance).toBeGreaterThan(100);
+  expect(distance).toBeLessThan(700);
   const [, speed] = /cubic-bezier\(([^)]+)\)/.exec(String(clipMoves()[1]!.options.easing))![1]!.split(",").map(Number);
   expect(speed).toBeGreaterThan(0);
   document.documentElement.style.removeProperty("--ease-unfold");
@@ -208,24 +257,26 @@ test("a disclosure sent on to a taller body goes on from where it was drawn, at 
 
 // Its body shrinking, on the way, to the height it is drawn at: it stops there, open, rather than going on to the old one.
 test("a disclosure whose body shrinks to where its move has got stops there", () => {
-  const { recorded } = installWaapiHarness();
+  let now = 0, height = 700;
+  const { recorded } = installWaapiHarness(() => now);
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
-  let height = 700;
-  let visible = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: visible, height: visible } as DOMRect;
-    return { top: 0, bottom: visible ? height : 0, height: visible ? height : 0 } as DOMRect;
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
   });
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
   const view = render(shown(false));
   view.rerender(shown(true));
   const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
-  expect(recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"))).toHaveLength(1);
+  const clipMoves = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  expect(clipMoves).toHaveLength(1);
 
-  visible = 272;
-  height = 272;
+  // Shrinks to where the move has got.
+  now = Number(clipMoves[0]!.options.duration) * 0.2;
+  height = Math.floor(700 * carried(clipMoves[0]!, now));
   act(() => resized());
   expect(body.style.height).toBe("");
   expect(body.getAnimations({ subtree: true })).toHaveLength(0);
@@ -261,7 +312,7 @@ test("a disclosure standing open does not move when one it holds unfolds", async
 // A tall list folded from its foot ran most of its move out of sight: the screen emptied as what followed it went up
 // and away, then jumped once it ended. Folded from its head, nothing came up under it until the end. Where the scroller's
 // owner does not ask for that (History, a computer's side column), a fold still moves its whole height.
-test("a tall disclosure closes only where it is seen where its scroller's owner asks, handing the row under it to the owner when it closes above the screen", () => {
+test("a tall disclosure closes only where it is seen where its scroller's owner asks, and otherwise moves its whole height with what follows it", () => {
   const { recorded } = installWaapiHarness();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   let top = 100;
@@ -299,12 +350,15 @@ test("a tall disclosure closes only where it is seen where its scroller's owner 
   expect(kept).toEqual([deep.container.querySelector("button")]);
   deep.unmount();
 
-  // No owner asking: the whole height moves.
+  // No owner asking: the whole height moves, and the row laid out under the screen comes up with it rather than
+  // showing only once the move ends.
   top = 100;
   const plain = render(shown(true));
   plain.rerender(shown(false));
   expect(clipMoves()).toHaveLength(2);
   expect(verticalSpan(clipMoves()[1]!)).toMatchObject({ startY: 0, endY: -1500 });
+  const button = plain.container.querySelector("button")!;
+  expect(recorded.filter(entry => entry.target === button).map(verticalSpan)).toEqual([{ startY: 0, endY: -1500, distance: 1500 }]);
 });
 
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {

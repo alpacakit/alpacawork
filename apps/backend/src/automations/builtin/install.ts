@@ -1,7 +1,7 @@
 import { Problem } from '@alpacawork/core';
-import { matchUiLocale } from '@alpacawork/core/ui-language';
+import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { ControlStore } from '@alpacawork/db';
-import { savedHistoryLocale, savedReplyLanguage } from '../../receiver/person-state.js';
+import { savedLanguage } from '../../receiver/person-state.js';
 import { automationBundleDigest, bundleLifecycle, createBundleAutomation, readBuiltinAutomation,
   prepareAutomationVersion, saveBundleAutomation, type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
@@ -10,8 +10,7 @@ const key = 'instruction-lessons';
 const system = { kind: 'system' } as const;
 
 function builtinSource(root: string) {
-  const reply = savedReplyLanguage(root);
-  const locale = (reply ? matchUiLocale([reply]) : savedHistoryLocale(root)) === 'ja' ? 'ja' : 'en';
+  const locale = savedLanguage(root) ?? defaultUiLocale;
   return instructionLessons(locale);
 }
 

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import {
   AUTOMATION_DECLARATION_PATHS, automationConfigSchema, automationDeclarationDocs, automationDeclarationNamedTypes,
   automationDeclarationTypeName, automationEvents, automationOperationErrorCodes, automationOperations,
-  automationRunResultSchema, automationTriggerResultSchema, isNoInputAutomationOperation,
+  automationRunResultSchema, automationConditionResultSchema, isNoInputAutomationOperation,
 } from '../dist/automation-program.js';
 import { docComment, schemaTypes as renderSchemaTypes, typeName } from '../dist/declaration-types.js';
 
@@ -101,7 +101,7 @@ function programDeclaration() {
     ...events.map(([name, row]) => schemaTypes(typeName(name) + 'Event', row.event)),
     docComment(automationDeclarationDocs.AutomationEvent) + 'export type AutomationEvent = ' +
       events.map(([name]) => typeName(name) + 'Event').join(' | ') + ';',
-    schemaTypes('TriggerResult', automationTriggerResultSchema, 'input'),
+    schemaTypes('ConditionResult', automationConditionResultSchema, 'input'),
     schemaTypes('RunResult', automationRunResultSchema, 'input'),
     ...operations.flatMap(([name, operation]) => [
       ...(isNoInputAutomationOperation(name) ? [] : [schemaTypes(typeName(name) + 'Input', operation.input, 'input', true,
@@ -132,19 +132,19 @@ function programDeclaration() {
     'type Named<T, C extends Config> = { [K in keyof T]: K extends "ai" ? NamedAi<T[K], C> : K extends "to" ? DestinationName<C> : T[K] };',
     docComment(automationDeclarationDocs.EventFor) +
       'export type EventFor<C extends Config = Config> = Extract<AutomationEvent, { kind: C["on"]["event"] }>;',
-    docComment(automationDeclarationDocs.TriggerContext) + 'export interface TriggerContext<C extends Config = Config> {\n' +
-      contextMembers('trigger', {
-        abortSignal: ['AbortSignal', automationDeclarationDocs.context.triggerFields.abortSignal],
-        preview: ['boolean', automationDeclarationDocs.context.triggerFields.preview],
+    docComment(automationDeclarationDocs.ConditionContext) + 'export interface ConditionContext<C extends Config = Config> {\n' +
+      contextMembers('condition', {
+        abortSignal: ['AbortSignal', automationDeclarationDocs.context.conditionFields.abortSignal],
+        preview: ['boolean', automationDeclarationDocs.context.conditionFields.preview],
       }) + '\n}',
     docComment(automationDeclarationDocs.RunContext) + 'export interface RunContext<C extends Config = Config> {\n' +
       contextMembers('run', {
-        triggerData: ['Json', automationDeclarationDocs.context.runFields.triggerData],
+        conditionData: ['Json', automationDeclarationDocs.context.runFields.conditionData],
         abortSignal: ['AbortSignal', automationDeclarationDocs.context.runFields.abortSignal],
         preview: ['boolean', automationDeclarationDocs.context.runFields.preview],
       }) + '\n}',
-    docComment(automationDeclarationDocs.TriggerHandler) +
-      'export type TriggerHandler<C extends Config = Config> = (event: EventFor<C>, context: TriggerContext<C>) => TriggerResult | Promise<TriggerResult>;',
+    docComment(automationDeclarationDocs.ConditionHandler) +
+      'export type ConditionHandler<C extends Config = Config> = (event: EventFor<C>, context: ConditionContext<C>) => ConditionResult | Promise<ConditionResult>;',
     docComment(automationDeclarationDocs.RunHandler) +
       'export type RunHandler<C extends Config = Config> = (event: EventFor<C>, context: RunContext<C>) => RunResult | Promise<RunResult>;',
   ].map(block => indentLines(block, '  ')).join('\n\n');

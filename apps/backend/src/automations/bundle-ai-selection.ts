@@ -12,6 +12,7 @@ import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings, type Age
 import { defaultAiStack, defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
 import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { AlpacaworkError } from './bundle-ipc.js';
+import type { RecordedAiUses } from './bundle-source.js';
 
 export type ResolvedBundleAi = {
   agent: string;
@@ -194,10 +195,13 @@ export function resolvePreviewAiChoice(
   return { agent: 'default', model: null, effort: null };
 }
 
-export function checkBuiltinAi(root: string, config: AutomationConfig): void {
+export function checkBuiltinAi(root: string, config: AutomationConfig, aiUses: RecordedAiUses): void {
   const selections = Object.values(config.uses?.ai ?? {});
+  const needsDefault = aiUses.default.length > 0;
   try {
-    if (selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand)) return;
+    const namedReady = selections.every(selection => !frozenBundleAi(root, selection).unavailableCommand);
+    const defaultReady = !needsDefault || resolveDefaultBundleAi(root) !== null;
+    if (namedReady && defaultReady) return;
   } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
   throw new Problem(PROBLEM_CODE.unavailable, 'Configured AIs are required to run this built-in automation',
     undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });

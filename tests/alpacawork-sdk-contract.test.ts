@@ -33,7 +33,7 @@ const version = {
       aiCallsPerDay: 20, tasksPerRun: 0, timezone: 'UTC' },
     ai: [], outside: [], directNetwork: false, coordinator: false,
   },
-  docs: { run: { summary: 'Run', body: '', params: [], returns: null, throws: [] }, trigger: null },
+  docs: { run: { summary: 'Run', body: '', params: [], returns: null, throws: [] }, condition: null },
   parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
   review: { state: 'ok', findings: [], summary: '', reasonKind: null, model: null, at, acknowledged: null },
   preview: null,
@@ -64,7 +64,7 @@ const run = {
   number: 1, version: 2, digest, activationRevision: 1,
   event: { ref: 'r1', manual: false, kind: 'signal' },
   mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
-  finishedAt: at, count: 1, reasonKind: null, reason: null, trigger: { run: true, reason: 'Accepted' },
+  finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
   summary: 'Done', report: null, notify: false, error: null, operations: [], output: [],
 } as const;
 
@@ -195,6 +195,7 @@ test('the generated SDK contract is current', () => {
   const file = readFileSync(join(root, 'packages/alpacawork-sdk/src/contract.generated.ts'), 'utf8');
   assert.equal(file, render(),
     'The generated SDK contract is stale. Run `pnpm --filter @alpacakit/alpacawork-sdk generate` and commit the diff.');
+  assert.doesNotMatch(file, /[ \t]+$/m, 'The generated SDK contract must not have trailing whitespace.');
   for (const operation of Object.keys(automationCommands) as AutomationOperation[]) {
     const shapeName = automationResponseShapes[operation];
     assert.equal(typeof shapeName, 'string', 'No generated result type for ' + operation);

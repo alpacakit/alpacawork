@@ -6,15 +6,9 @@ import { automationOperations, type AutomationOperation } from '@alpacawork/cont
 import { backendEntry } from '../app-paths.js';
 import { terminateRecordedGroup } from '../runs/termination.js';
 import {
-  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, PhaseClock, bundleError, bundleReply,
+  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_CONDITION_MS, PhaseClock, bundleError, bundleReply,
   type BundleControl, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundleOutput,
-  type BundlePhase, type OperationCallOptions, type OperationFailure, type PhaseClockHandle, type RunPermission, type TriggerResult,
-} from './bundle-ipc.js';
-
-export { AlpacaworkError } from './bundle-ipc.js';
-export type {
-  BundleError, BundleLaunch, BundleOperationErrorCode, BundleOutcome, BundleOutput, BundlePhase,
-  OperationCallOptions, PhaseClockHandle, RunResult, TriggerResult,
+  type BundlePhase, type OperationCallOptions, type OperationFailure, type PhaseClockHandle, type RunPermission, type ConditionResult,
 } from './bundle-ipc.js';
 
 const outputLimit = 16_384;
@@ -26,7 +20,7 @@ type Awaitable<T> = Promise<T> | T;
 export type BundleCallbacks = {
   recordIdentity(identity: BundleIdentity): Awaitable<void>;
   beforeImport(): Awaitable<boolean>;
-  beforeRun(trigger: TriggerResult | null): Awaitable<RunPermission>;
+  beforeRun(condition: ConditionResult | null): Awaitable<RunPermission>;
   operate(
     phase: BundlePhase,
     name: AutomationOperation,
@@ -107,7 +101,7 @@ function failure(name: AutomationOperation, error: unknown): OperationFailure {
 }
 
 const failedToStart: BundleOutcome =
-  { state: 'failed', trigger: null, result: null, error: bundleError('program_start_failed') };
+  { state: 'failed', condition: null, result: null, error: bundleError('program_start_failed') };
 
 /** A missing leader is never permission to signal a process found later with the same numeric group. */
 export async function recoverAutomationBundle(identity: BundleIdentity): Promise<boolean> {
@@ -119,7 +113,7 @@ export async function recoverAutomationBundle(identity: BundleIdentity): Promise
 export async function runAutomationBundle(launch: BundleLaunch, callbacks: BundleCallbacks, signal?: AbortSignal,
   runner = backendEntry('automation-bundle'), clock = new PhaseClock()): Promise<BundleCompletion> {
   if (signal?.aborted) return {
-    stopped: true, abortedBySignal: true, completedAt: Date.now(), timedOut: false, phase: 'trigger', exitCode: null, signal: null, outputTail: [], outcome: null,
+    stopped: true, abortedBySignal: true, completedAt: Date.now(), timedOut: false, phase: 'condition', exitCode: null, signal: null, outputTail: [], outcome: null,
   };
 
   const { child, group } = platform.run.spawnGroup(process.execPath, [runner], {
@@ -137,7 +131,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   child.stderr?.on('data', (chunk: Buffer) => output.append('stderr', chunk));
 
   let identity: BundleIdentity | undefined;
-  let phase: BundlePhase = 'trigger';
+  let phase: BundlePhase = 'condition';
   let abortedBySignal = false;
   let timedOut = false;
   let ready = false;
@@ -169,7 +163,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
       if (admitted && completedAt === null) send(child, { type: 'clock', ...snapshot });
     },
   });
-  clock.reset(launch.triggerMs ?? BUNDLE_TRIGGER_MS);
+  clock.reset(launch.conditionMs ?? BUNDLE_CONDITION_MS);
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) cancel();
 
@@ -201,7 +195,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         const allowed = await callbacks.beforeImport();
         if (completedAt !== null) return;
         if (!allowed) {
-          outcome = { state: 'skipped', trigger: null, result: null, reason: 'The automation stopped before it could start', error: null };
+          outcome = { state: 'skipped', condition: null, result: null, reason: 'The automation stopped before it could start', error: null };
           done();
         }
         else {
@@ -213,9 +207,9 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         return;
       }
       case 'before-run': {
-        if (!admitted || advancing || phase !== 'trigger') return;
+        if (!admitted || advancing || phase !== 'condition') return;
         advancing = true;
-        const permission = await callbacks.beforeRun(message.trigger);
+        const permission = await callbacks.beforeRun(message.condition);
         if (completedAt !== null) return;
         if (permission.allowed) {
           phase = 'run';

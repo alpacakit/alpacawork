@@ -152,7 +152,7 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
       {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
         {attention?.band && <FailedBand automation={automation} attention={attention} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
-          className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.installClaude")}
+          className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}
           action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
@@ -386,8 +386,8 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
   const [senders, setSenders] = useState(false);
   const notes = whenNotes(t, facts.when);
   const isSignal = automationEventSource(facts.when.event) === "signal";
-  const busiest = automation.enabled && !automation.awaitingEnable ? automation.week?.busiestDay ?? 0 : 0;
-  const ai = aiPills(t, facts, Boolean(docs.trigger));
+  const busiest = automation.enabled && !automation.awaitingEnable ? automation.week.busiestDay : 0;
+  const ai = aiPills(t, facts);
   const limits = limitItems(t, facts);
   const direct = automation.live && outsideEffects(version).length > 0;
   const renderPills = (items: string[]) => items.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
@@ -403,8 +403,8 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
         {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
         {isSignal && <DisclosureBody open={senders} release><div className="pt-2"><Sender automation={automation} /></div></DisclosureBody>}
       </> },
-    ...(docs.trigger || ai.condition.length > 0 ? [{ key: "condition", title: t("about.trigger"), icon: "check" as const, content: <>
-      {docs.trigger && <ProgramText doc={docs.trigger} />}
+    ...(docs.condition || ai.condition.length > 0 ? [{ key: "condition", title: t("about.condition"), icon: "check" as const, content: <>
+      {docs.condition && <ProgramText doc={docs.condition} />}
       {renderPills(ai.condition)}
     </> }] : []),
     { key: "run", title: t("about.run"), icon: "play", content: <>
@@ -531,7 +531,7 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
   const [open, setOpen] = useState(false);
   const plain = (text: string) => nodeWords(inlineNodes(text, { markdown: true }));
   const specs = [
-    { doc: docs.trigger, title: t("about.trigger") },
+    { doc: docs.condition, title: t("about.condition") },
     { doc: docs.run, title: t("about.run") },
   ].flatMap(({ doc, title }) => doc && (doc.params.length || doc.returns || doc.throws.length) ? [{ doc, title }] : []);
   if (!specs.length) return null;

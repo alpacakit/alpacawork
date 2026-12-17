@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { isLiveProcess, processRows } from '../packages/core/dist/platform/posix-process.js';
 import {
-  recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleIdentity, type BundleLaunch,
+  recoverAutomationBundle, runAutomationBundle, type BundleCallbacks, type BundleIdentity,
 } from '@alpacawork/backend/test-dist/automations/bundle-process.js';
+import type { BundleLaunch } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 
 const moduleUrl = new URL('../apps/backend/test-dist/automations/bundle-process.js', import.meta.url).href;
 const runner = fileURLToPath(new URL('../apps/backend/test-dist/automations/bundle-entry.js', import.meta.url));

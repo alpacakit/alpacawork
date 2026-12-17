@@ -10,7 +10,7 @@
     "file": "packages/db/src/control.ts",
     "sql": "INSERT INTO cli_operations(op_id,operation,fingerprint,status,response_json,committed_at) VALUES (?,?,?,?,?,?)",
     "table": "cli_operations",
-    "line": 330,
+    "line": 420,
     "status": "unobserved"
   },
   {
@@ -31,63 +31,63 @@
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE run_sequence SET next_number = ? WHERE singleton = 1",
     "table": "run_sequence",
-    "line": 221,
+    "line": 234,
     "status": "unobserved"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "INSERT INTO runs(id,record,prompt) VALUES (?,?,?)",
     "table": "runs",
-    "line": 236,
+    "line": 250,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "INSERT INTO requests (id, task_id, placement_id, placement_revision, task_hash, wait_cycle_id, head_run_id, about_run_id, mode, body, purpose, author, submitted_at, delivery_state, answers_question, ai_stack, ai_explicit, ai_prefix, reason) SELECT ?, external_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE external_id = ? AND kind = 'task'",
     "table": "requests",
-    "line": 247,
+    "line": 261,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "INSERT INTO requests (id, conversation_id, head_run_id, mode, body, purpose, author, submitted_at, delivery_state, reply_to, ai_stack, ai_explicit, coordinator_input, coordinator_turn_no) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? <> 'aborted' THEN coalesce((SELECT max(coordinator_turn_no) FROM requests WHERE conversation_id=c.id AND coordinator_turn_no IS NOT NULL),0)+1 END FROM coordinator_conversations c WHERE id = ?",
     "table": "requests",
-    "line": 260,
+    "line": 274,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE requests SET delivery_state = ? WHERE id = ?",
     "table": "requests",
-    "line": 275,
+    "line": 289,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE runs SET record = ?, result_state = CASE WHEN result_state = 'pending' AND ? IN ('failed','cancelled') THEN 'missing' ELSE result_state END WHERE id = ?",
     "table": "runs",
-    "line": 311,
+    "line": 328,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE runs SET record=?,prompt=coalesce(?,prompt) WHERE id=?",
     "table": "runs",
-    "line": 325,
+    "line": 344,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE requests SET ai_stack=? WHERE id=?",
     "table": "requests",
-    "line": 328,
+    "line": 347,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE runs SET record = ?, result = ?, result_state = ? WHERE id = ?",
     "table": "runs",
-    "line": 347,
+    "line": 366,
     "status": "touch"
   },
   {
@@ -101,35 +101,35 @@
     "file": "apps/backend/src/automations/automation-task-records.ts",
     "sql": "UPDATE automation_operation_data SET data = json_set(data, '$.refusedByLimit', coalesce(json_extract(data, '$.refusedByLimit'), 0) + 1) WHERE operation_id = ?",
     "table": "automation_operation_data",
-    "line": 75,
+    "line": 180,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/automation-task.ts",
     "sql": "INSERT INTO automation_task_inputs(request_id,task_id,data,saved_at) VALUES (?,?,?,?)",
     "table": "automation_task_inputs",
-    "line": 179,
+    "line": 311,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-commands.ts",
     "sql": "INSERT INTO automation_save_requests VALUES (?,?,?,?)",
     "table": "automation_save_requests",
-    "line": 88,
+    "line": 117,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-commands.ts",
     "sql": "INSERT INTO automation_destinations(project_task_id,name,host,version) VALUES (?,?,?,1) ON CONFLICT(project_task_id,name) DO UPDATE SET host=excluded.host,version=version+1 RETURNING version",
     "table": "automation_destinations",
-    "line": 336,
+    "line": 475,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-commands.ts",
     "sql": "INSERT INTO automation_destination_secrets(project_task_id,name,version,restore_id,url,header,signing_key) VALUES (?,?,?,?,?,?,?) ON CONFLICT(project_task_id,name) DO UPDATE SET version=excluded.version,restore_id=excluded.restore_id, url=excluded.url,header=excluded.header,signing_key=excluded.signing_key",
     "table": "automation_destination_secrets",
-    "line": 339,
+    "line": 478,
     "status": "touch"
   },
   {
@@ -190,7 +190,7 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-readers.ts",
-    "sql": "UPDATE automation_runs SET state='running',phase='trigger',expires_at=NULL,version=version+1 WHERE automation_id=? AND number=?",
+    "sql": "UPDATE automation_runs SET state='running',phase='condition',expires_at=NULL,version=version+1 WHERE automation_id=? AND number=?",
     "table": "automation_runs",
     "line": 101,
     "status": "touch"
@@ -206,420 +206,420 @@
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_runs SET phase='stopping',version=version+1,reason_kind='cancelled', attempt=json_set(attempt,'$.cancelledAt',?) WHERE automation_id=? AND state='running' AND phase<>'stopping' AND attempt IS NOT NULL AND json_type(attempt,'$.settlement') IS NULL AND (? IS NULL OR number=?) RETURNING number",
     "table": "automation_runs",
-    "line": 50,
+    "line": 111,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automations SET next_run_number=next_run_number+1 WHERE id=? RETURNING next_run_number",
     "table": "automations",
-    "line": 58,
+    "line": 119,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "INSERT INTO automation_run_data(automation_id,run_number,event,saved_at) VALUES (?,?,?,?) ON CONFLICT(automation_id,run_number) DO UPDATE SET event=excluded.event,saved_at=excluded.saved_at",
     "table": "automation_run_data",
-    "line": 85,
+    "line": 157,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id) VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?,?) RETURNING version",
+    "sql": "INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id) VALUES (?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version",
     "table": "automation_runs",
-    "line": 99,
+    "line": 169,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_runs SET last_at=?,count=?,version=version+1 WHERE automation_id=? AND number=?",
     "table": "automation_runs",
-    "line": 113,
+    "line": 192,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,state,at,last_at,expires_at,project_task_id) VALUES (?,?,?,?,?,'live',?,?,'waiting',?,?,?,?)",
     "table": "automation_runs",
-    "line": 121,
+    "line": 194,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "INSERT INTO automation_signal_items(automation_id,run_number,sequence,item) VALUES (?,?,?,?)",
     "table": "automation_signal_items",
-    "line": 118,
+    "line": 198,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_signal_items WHERE automation_id=? AND run_number=? AND sequence<=?",
     "table": "automation_signal_items",
-    "line": 120,
+    "line": 200,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_runs SET resolved_at=?,version=version+1 WHERE automation_id=? AND activation_epoch=? AND failed_phase=? AND resolved_at IS NULL AND project_task_id IS ? RETURNING number",
     "table": "automation_runs",
-    "line": 164,
+    "line": 240,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?, folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1) WHERE automation_id=? AND number=? RETURNING version",
+    "sql": "UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,condition_result=?, folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1) WHERE automation_id=? AND number=? RETURNING version",
     "table": "automation_runs",
-    "line": 168,
+    "line": 254,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_runs WHERE automation_id=? AND number=?",
     "table": "automation_runs",
-    "line": 172,
+    "line": 258,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
-    "sql": "UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?, summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version",
+    "sql": "UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,condition_result=?, summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version",
     "table": "automation_runs",
-    "line": 175,
+    "line": 261,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "INSERT INTO automation_run_data(automation_id,run_number,report,output,saved_at) VALUES (?,?,?,?,?) ON CONFLICT(automation_id,run_number) DO UPDATE SET report=excluded.report,output=excluded.output,saved_at=excluded.saved_at",
     "table": "automation_run_data",
-    "line": 181,
+    "line": 267,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL",
     "table": "automation_signal_receipts",
-    "line": 200,
+    "line": 290,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_operations SET outcome='failed',code=? WHERE id=?",
     "table": "automation_operations",
-    "line": 267,
+    "line": 300,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_operations SET code=? WHERE id=? AND outcome='running'",
     "table": "automation_operations",
-    "line": 279,
+    "line": 312,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_operations SET outcome=?,code=CASE WHEN ? THEN NULL ELSE coalesce(?,code,?,'temporary') END, duration_ms=coalesce(duration_ms,max(0,CAST(round((julianday('now')-julianday(at))*86400000) AS INTEGER))) WHERE id=? AND outcome='running'",
     "table": "automation_operations",
-    "line": 285,
+    "line": 318,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_operation_data SET data=json_set(data,'$.result',json(?)) WHERE operation_id=?",
     "table": "automation_operation_data",
-    "line": 289,
+    "line": 322,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END, phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace' WHERE state='running' RETURNING automation_id,number,mode,count,started_at",
     "table": "automation_runs",
-    "line": 219,
+    "line": 338,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL",
     "table": "automation_previews",
-    "line": 220,
+    "line": 356,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_previews WHERE at<? AND attempt IS NULL RETURNING automation_id",
     "table": "automation_previews",
-    "line": 363,
+    "line": 763,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_signal_receipts WHERE settled_at<?",
     "table": "automation_signal_receipts",
-    "line": 364,
+    "line": 764,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM cli_operations WHERE op_id IN ( SELECT r.op_id FROM automation_trigger_receipts r CROSS JOIN cli_operations c WHERE c.op_id=r.op_id AND c.committed_at<? )",
     "table": "cli_operations",
-    "line": 560,
+    "line": 765,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL) AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT {{}})) RETURNING automation_id,number",
     "table": "automation_runs",
-    "line": 772,
+    "line": 769,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_runs WHERE (automation_id,number) IN (SELECT automation_id,number FROM ( SELECT automation_id,number,row_number() OVER (PARTITION BY automation_id ORDER BY finished_at DESC,number DESC) AS ordinal FROM automation_runs WHERE state='skipped') WHERE ordinal>1000) RETURNING automation_id,number",
     "table": "automation_runs",
-    "line": 371,
+    "line": 772,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_operations AS o WHERE o.at<? AND NOT EXISTS(SELECT 1 FROM automation_runs r WHERE r.automation_id=o.automation_id AND r.number=o.run_number) AND NOT EXISTS(SELECT 1 FROM automation_previews p WHERE p.id=o.preview_id)",
     "table": "automation_operations",
-    "line": 374,
+    "line": 775,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_operation_data WHERE operation_id IN ( SELECT id FROM automation_operations WHERE at<? AND outcome<>'running')",
     "table": "automation_operation_data",
-    "line": 379,
+    "line": 780,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_run_data AS d WHERE d.saved_at<? AND EXISTS( SELECT 1 FROM automation_runs r WHERE r.automation_id=d.automation_id AND r.number=d.run_number AND r.finished_at IS NOT NULL) RETURNING automation_id,run_number",
     "table": "automation_run_data",
-    "line": 382,
+    "line": 783,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_signal_items AS i WHERE EXISTS( SELECT 1 FROM automation_runs r WHERE r.automation_id=i.automation_id AND r.number=i.run_number AND r.finished_at<?) RETURNING automation_id,run_number",
     "table": "automation_signal_items",
-    "line": 385,
+    "line": 786,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_task_inputs SET data = NULL WHERE saved_at<? AND data IS NOT NULL RETURNING task_id",
     "table": "automation_task_inputs",
-    "line": 388,
+    "line": 789,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_run_data WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id,run_number",
     "table": "automation_run_data",
-    "line": 412,
+    "line": 813,
     "status": "storage-cap"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_signal_items WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id,run_number",
     "table": "automation_signal_items",
-    "line": 414,
+    "line": 815,
     "status": "storage-cap"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_operation_data WHERE rowid IN (SELECT value FROM json_each(?))",
     "table": "automation_operation_data",
-    "line": 418,
+    "line": 819,
     "status": "storage-cap"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "DELETE FROM automation_previews WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id",
     "table": "automation_previews",
-    "line": 420,
+    "line": 821,
     "status": "storage-cap"
   },
   {
     "file": "apps/backend/src/automations/bundle-runs.ts",
     "sql": "UPDATE automation_task_inputs SET data = NULL WHERE rowid IN (SELECT value FROM json_each(?)) AND data IS NOT NULL RETURNING task_id",
     "table": "automation_task_inputs",
-    "line": 422,
+    "line": 823,
     "status": "storage-cap"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_runs SET attempt=? WHERE automation_id=? AND number=?",
     "table": "automation_runs",
-    "line": 46,
+    "line": 54,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_runs SET phase='stopping',reason_kind=?,attempt=?,version=version+1 WHERE automation_id=? AND number=?",
     "table": "automation_runs",
-    "line": 173,
+    "line": 216,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_previews SET attempt=NULL WHERE id=? AND attempt=?",
     "table": "automation_previews",
-    "line": 192,
+    "line": 235,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_runs SET attempt=?,started_at=?,phase_started_at=?,version=version+1 WHERE automation_id=? AND number=?",
     "table": "automation_runs",
-    "line": 270,
+    "line": 312,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
-    "sql": "UPDATE automation_runs SET version=version+1,phase='run',phase_started_at=?,run_started_at=?,trigger_result=? WHERE automation_id=? AND number=?",
+    "sql": "UPDATE automation_runs SET version=version+1,phase='run',phase_started_at=?,run_started_at=?,condition_result=? WHERE automation_id=? AND number=?",
     "table": "automation_runs",
-    "line": 333,
+    "line": 396,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "INSERT INTO automation_previews(id,project_task_id,automation_id,digest,event,attempt,at) VALUES (?,?,?,?,?,?,?)",
     "table": "automation_previews",
-    "line": 408,
+    "line": 491,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_previews SET attempt=json_set(attempt,'$.identity',json(?)) WHERE id=?",
     "table": "automation_previews",
-    "line": 424,
+    "line": 514,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_previews SET attempt=json_set(attempt,'$.phase','run','$.ran',1) WHERE id=?",
     "table": "automation_previews",
-    "line": 429,
+    "line": 519,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-runtime.ts",
     "sql": "UPDATE automation_previews SET result=?,attempt=NULL WHERE id=?",
     "table": "automation_previews",
-    "line": 453,
+    "line": 536,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING",
     "table": "automation_bundles",
-    "line": 192,
+    "line": 159,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING",
     "table": "automation_versions",
-    "line": 141,
+    "line": 161,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,acknowledgement,message_id,badge_match,at) VALUES (?,?,?,?,?,?,?,?,?)",
     "table": "automation_changes",
-    "line": 161,
+    "line": 217,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automations(id,number,project_task_id,name,latest_digest,builtin,revision) VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,?,1) RETURNING external_id",
     "table": "automations",
-    "line": 204,
+    "line": 227,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automation_previews SET automation_id=? WHERE project_task_id IS ? AND automation_id IS NULL AND digest=?",
     "table": "automation_previews",
-    "line": 176,
+    "line": 232,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automations SET name=?,latest_digest=?,revision=revision+1 WHERE id=?",
     "table": "automations",
-    "line": 220,
+    "line": 243,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automations SET latest_digest=?,revision=revision+1 WHERE id=?",
     "table": "automations",
-    "line": 186,
+    "line": 244,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automation_versions SET review=? WHERE automation_id=? AND digest=?",
     "table": "automation_versions",
-    "line": 193,
+    "line": 251,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automations SET name=?,latest_digest=?,live_digest=?,activation_revision=?,activation_epoch=?,disabled_reason=?,deleted=?, next_at=?,event_after=?,revision=revision+1 WHERE id=?",
     "table": "automations",
-    "line": 328,
+    "line": 474,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automation_runs SET state='skipped',phase=NULL,version=version+1,expires_at=NULL,finished_at=?, reason_kind=?,reason=? WHERE automation_id=? AND state IN ('waiting','running') AND (?=1 OR mode='live') AND attempt IS NULL RETURNING number",
     "table": "automation_runs",
-    "line": 334,
+    "line": 480,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "DELETE FROM automation_pending_skill_events WHERE automation_id=?",
     "table": "automation_pending_skill_events",
-    "line": 343,
+    "line": 488,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automation_previews SET attempt=json_set(attempt,'$.phase','stopping') WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL",
     "table": "automation_previews",
-    "line": 347,
+    "line": 492,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "DELETE FROM automation_secrets WHERE automation_id=?",
     "table": "automation_secrets",
-    "line": 360,
+    "line": 505,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automation_secrets VALUES (?,?) ON CONFLICT(automation_id) DO UPDATE SET hook_token=excluded.hook_token",
     "table": "automation_secrets",
-    "line": 364,
+    "line": 509,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automations SET revision=revision+1 WHERE id=?",
     "table": "automations",
-    "line": 367,
+    "line": 512,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/events.ts",
     "sql": "UPDATE automation_cursor SET event_sequence=? WHERE singleton=1 AND event_sequence<?",
     "table": "automation_cursor",
-    "line": 29,
+    "line": 34,
     "status": "unobserved"
   },
   {
@@ -633,21 +633,21 @@
     "file": "apps/backend/src/automations/signals.ts",
     "sql": "INSERT INTO automation_signal_receipts(automation_id,key,id,fingerprint,run_number,at,status,reason_kind,settled_at) VALUES (?,?,?,?,?,?,?,?,?)",
     "table": "automation_signal_receipts",
-    "line": 158,
+    "line": 157,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/check-catalog.ts",
     "sql": "INSERT INTO check_catalog_events(seq,project_task_id,entry,kind,definition,at,actor,source_task_id,run_id) VALUES (?,?,?,?,?,?,?,?,?)",
     "table": "check_catalog_events",
-    "line": 141,
+    "line": 142,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/checklist-commands.ts",
     "sql": "INSERT INTO checklist_reviews(request_id,item,version,generation) VALUES (?,?,?,?)",
     "table": "checklist_reviews",
-    "line": 49,
+    "line": 99,
     "status": "unobserved"
   },
   {
@@ -661,14 +661,14 @@
     "file": "apps/backend/src/control/checklist-events.ts",
     "sql": "INSERT INTO checklist_submissions(log_id,task_id,through) WITH RECURSIVE branch(id) AS ( SELECT id FROM tasks WHERE external_id=? UNION ALL SELECT t.id FROM tasks t JOIN branch b ON t.parent_id=b.id ) SELECT ?,branch.id,coalesce((SELECT max(seq) FROM checklist_events e WHERE e.task_id=branch.id),0) FROM branch",
     "table": "checklist_submissions",
-    "line": 134,
+    "line": 194,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/deliverable-blobs.ts",
     "sql": "INSERT INTO blobs(digest,bytes,stored_at) VALUES(?,?,?) ON CONFLICT(digest) DO NOTHING",
     "table": "blobs",
-    "line": 54,
+    "line": 92,
     "status": "unobserved"
   },
   {
@@ -696,35 +696,35 @@
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id,change) VALUES(?,?,?,?,?,?,?)",
     "table": "deliverable_versions",
-    "line": 31,
+    "line": 70,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,?,?,?,?)",
     "table": "version_parts",
-    "line": 50,
+    "line": 88,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO deliverable_parts(kind,blob,path,ref,repo,source_version_id,source_label,area_x,area_y,area_w,area_h) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
     "table": "deliverable_parts",
-    "line": 72,
+    "line": 110,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO version_addresses(version_id,event_seq) VALUES(?,?)",
     "table": "version_addresses",
-    "line": 114,
+    "line": 133,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/deliverables.ts",
     "sql": "INSERT INTO deliverables(task_id,name,note,for_item,created_at,created_run) SELECT id,?,?,?,?,? FROM tasks WHERE external_id=? AND kind='task'",
     "table": "deliverables",
-    "line": 45,
+    "line": 21,
     "status": "touch"
   },
   {
@@ -738,7 +738,7 @@
     "file": "apps/backend/src/control/deliverables.ts",
     "sql": "UPDATE deliverables SET name=coalesce(?,name),note=coalesce(?,note), dropped_at=CASE WHEN ? THEN NULL ELSE dropped_at END,drop_reason=CASE WHEN ? THEN NULL ELSE drop_reason END WHERE id=?",
     "table": "deliverables",
-    "line": 63,
+    "line": 56,
     "status": "touch"
   },
   {
@@ -759,42 +759,42 @@
     "file": "apps/backend/src/control/file-journal.ts",
     "sql": "INSERT INTO file_operations(id,op_id,kind,task_uuid,source_path,destination_path, old_digest,new_digest,stage_path,tombstone_path,fingerprint,state,result_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "file_operations",
-    "line": 331,
+    "line": 487,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/file-journal.ts",
     "sql": "INSERT INTO file_path_reservations(path,operation_id) VALUES (?,?)",
     "table": "file_path_reservations",
-    "line": 337,
+    "line": 493,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/file-journal.ts",
     "sql": "UPDATE file_operations SET state='published' WHERE id=?",
     "table": "file_operations",
-    "line": 446,
+    "line": 603,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/file-journal.ts",
     "sql": "DELETE FROM file_path_reservations WHERE operation_id=?",
     "table": "file_path_reservations",
-    "line": 448,
+    "line": 605,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/file-journal.ts",
     "sql": "INSERT INTO cli_operations(op_id,operation,fingerprint,status,response_json,committed_at) VALUES (?,?,?,?,?,?)",
     "table": "cli_operations",
-    "line": 449,
+    "line": 606,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/file-journal.ts",
     "sql": "UPDATE file_operations SET state='needs_review' WHERE id=? AND state='prepared'",
     "table": "file_operations",
-    "line": 466,
+    "line": 623,
     "status": "unobserved"
   },
   {
@@ -808,168 +808,168 @@
     "file": "apps/backend/src/control/placements.ts",
     "sql": "INSERT INTO agents(id, created_at) VALUES (?, ?)",
     "table": "agents",
-    "line": 58,
+    "line": 64,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/placements.ts",
     "sql": "INSERT INTO placements (id, task_id, agent_id, profile_key, responsible, revision, started_at, ended_at) VALUES (?, ?, ?, ?, ?, 1, ?, NULL)",
     "table": "placements",
-    "line": 70,
+    "line": 76,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/placements.ts",
     "sql": "UPDATE placements SET responsible = 1, revision = revision + 1 WHERE id = ?",
     "table": "placements",
-    "line": 136,
+    "line": 142,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/placements.ts",
     "sql": "UPDATE placements SET revision = revision + 1, ended_at = ? WHERE id = ?",
     "table": "placements",
-    "line": 191,
+    "line": 197,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/result-decisions.ts",
     "sql": "INSERT INTO result_decisions(id,task_id,source_id,at,origin,actor_kind,actor_task_id,actor_placement_id,actor_run_id,actor_context, subject_request_id,subject_run_id,subject_log_id,question_id,code,cause,aspects,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "result_decisions",
-    "line": 218,
+    "line": 219,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE return_deliveries SET received_at=? WHERE return_id=? AND wake_request_id=?",
     "table": "return_deliveries",
-    "line": 263,
+    "line": 377,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE return_deliveries SET consumed_at=? WHERE return_id=? AND wake_request_id=?",
     "table": "return_deliveries",
-    "line": 269,
+    "line": 383,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE return_deliveries SET released_at=?,release_reason=? WHERE return_id=? AND wake_request_id=? AND consumed_at IS NULL AND released_at IS NULL",
     "table": "return_deliveries",
-    "line": 274,
+    "line": 388,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO return_resolutions(return_id,reason,at) VALUES (?,?,?)",
     "table": "return_resolutions",
-    "line": 277,
+    "line": 391,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at) VALUES (?,?,?)",
     "table": "return_deliveries",
-    "line": 281,
+    "line": 395,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE returns SET hold_reason=NULL WHERE id=?",
     "table": "returns",
-    "line": 282,
+    "line": 396,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at) VALUES (?,?,?,?,?,?,?)",
     "table": "returns",
-    "line": 296,
+    "line": 410,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE wait_cycles SET closed_at=? WHERE id=?",
     "table": "wait_cycles",
-    "line": 318,
+    "line": 432,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE returns SET hold_reason=? WHERE id=? AND hold_reason IS NOT ?",
     "table": "returns",
-    "line": 356,
+    "line": 470,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO wait_cycles(id,task_id,opened_at) VALUES (?,?,?)",
     "table": "wait_cycles",
-    "line": 400,
+    "line": 514,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES (?,?,?,?,?)",
     "table": "returns",
-    "line": 410,
+    "line": 524,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold, user_requested,settings,analysis_subject,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "tasks",
-    "line": 430,
+    "line": 431,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "UPDATE tasks SET parent_id=?,kind=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?, revision=?,updated_at=? WHERE id=?",
     "table": "tasks",
-    "line": 479,
+    "line": 480,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)",
     "table": "task_log",
-    "line": 508,
+    "line": 509,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO task_log(id,task_id,ordinal,request_id,note_title,note_description) VALUES (?,?,?,?,?,?)",
     "table": "task_log",
-    "line": 512,
+    "line": 513,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO task_log_question(log_id,question_log_id) VALUES (?,?)",
     "table": "task_log_question",
-    "line": 523,
+    "line": 524,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO log_texts(log_id,text) VALUES (?,?)",
     "table": "log_texts",
-    "line": 531,
+    "line": 532,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-transition.ts",
     "sql": "INSERT INTO task_start_grants(request_id,path,intent) VALUES (?,?,?)",
     "table": "task_start_grants",
-    "line": 214,
+    "line": 221,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-transition.ts",
     "sql": "INSERT INTO task_stop_epochs(task_id,stop_id) VALUES (?,?) ON CONFLICT(task_id) DO UPDATE SET stop_id=excluded.stop_id",
     "table": "task_stop_epochs",
-    "line": 459,
+    "line": 474,
     "status": "touch"
   },
   {
@@ -1067,7 +1067,7 @@
     "file": "apps/backend/src/coordinator/memo.ts",
     "sql": "UPDATE coordinator_conversations SET memo_text=?,memo_updated_at=?,memo_through_turn_no=? WHERE id=?",
     "table": "coordinator_conversations",
-    "line": 31,
+    "line": 40,
     "status": "touch"
   },
   {
@@ -1109,77 +1109,77 @@
     "file": "apps/backend/src/coordinator/resets.ts",
     "sql": "INSERT INTO coordinator_resets(id,conversation_id,reason,requested_at,memo_text,memo_updated_at) SELECT ?,id,?,?,memo_text,memo_updated_at FROM coordinator_conversations WHERE id=?",
     "table": "coordinator_resets",
-    "line": 44,
+    "line": 45,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/coordinator/resets.ts",
     "sql": "INSERT INTO coordinator_reset_ops(id,reset_id) VALUES (?,?)",
     "table": "coordinator_reset_ops",
-    "line": 49,
+    "line": 50,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/coordinator/resets.ts",
     "sql": "UPDATE coordinator_resets SET before_request_id=?,start_run_no=? WHERE id=? AND conversation_id=? AND start_run_no IS NULL",
     "table": "coordinator_resets",
-    "line": 61,
+    "line": 62,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/migration/transform-v020.ts",
     "sql": "INSERT INTO project_fields (project_task_id, position, field_id) VALUES (?, ?, ?)",
     "table": "project_fields",
-    "line": 893,
+    "line": 885,
     "status": "maintenance"
   },
   {
     "file": "apps/backend/src/migration/transform-v020.ts",
     "sql": "INSERT INTO deliverables (task_id, name, note, for_item, created_at, created_run, dropped_at, drop_reason) VALUES (?, ?, ?, NULL, ?, NULL, NULL, NULL)",
     "table": "deliverables",
-    "line": 1104,
+    "line": 1096,
     "status": "maintenance"
   },
   {
     "file": "apps/backend/src/migration/transform-v020.ts",
     "sql": "INSERT INTO deliverable_versions (deliverable_id, number, based_on, created_at, source, run_id, change) VALUES (?, 1, NULL, ?, 'import', NULL, NULL)",
     "table": "deliverable_versions",
-    "line": 1108,
+    "line": 1100,
     "status": "maintenance"
   },
   {
     "file": "apps/backend/src/migration/transform-v020.ts",
     "sql": "INSERT OR IGNORE INTO blobs (digest, bytes, stored_at) VALUES (?, ?, ?)",
     "table": "blobs",
-    "line": 1112,
+    "line": 1104,
     "status": "maintenance"
   },
   {
     "file": "apps/backend/src/migration/transform-v020.ts",
     "sql": "INSERT INTO deliverable_parts (kind, blob, path, ref, repo, source_version_id, source_label, area_x, area_y, area_w, area_h) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL)",
     "table": "deliverable_parts",
-    "line": 1116,
+    "line": 1108,
     "status": "maintenance"
   },
   {
     "file": "apps/backend/src/migration/transform-v020.ts",
     "sql": "INSERT INTO version_parts (version_id, role, label, ordinal, part_id) VALUES (?, 'whole', ?, ?, ?)",
     "table": "version_parts",
-    "line": 1120,
+    "line": 1112,
     "status": "maintenance"
   },
   {
     "file": "apps/backend/src/receiver/projection-owner.ts",
     "sql": "DELETE FROM record_changes WHERE seq <= ?",
     "table": "record_changes",
-    "line": 201,
+    "line": 145,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/receiver/workspace-records-sql.ts",
     "sql": "DELETE FROM sqlite_sequence WHERE name = 'record_changes'",
     "table": "sqlite_sequence",
-    "line": 415,
+    "line": 417,
     "status": "unobserved"
   },
   {
@@ -1235,14 +1235,14 @@
     "file": "apps/backend/src/runs/ending.ts",
     "sql": "INSERT INTO run_usage_observations (run_no, evidence) VALUES (?, ?)",
     "table": "run_usage_observations",
-    "line": 57,
+    "line": 58,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/runs/ending.ts",
     "sql": "UPDATE run_attempts SET dirty=1 WHERE run_no=?",
     "table": "run_attempts",
-    "line": 73,
+    "line": 82,
     "status": "unobserved"
   },
   {
@@ -1333,49 +1333,49 @@
     "file": "apps/backend/src/runs/execution-control.ts",
     "sql": "INSERT INTO run_attempts(run_no,attempt_id,launch_json) VALUES (?,?,?)",
     "table": "run_attempts",
-    "line": 78,
+    "line": 116,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/runs/execution-control.ts",
     "sql": "INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES (?,?,?,?,'reserved',1)",
     "table": "run_inputs",
-    "line": 81,
+    "line": 119,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/runs/execution-control.ts",
     "sql": "INSERT INTO run_commands(attempt_id,seq,command_id,type,input_id,instruction_run_no,operation_id,text,content_digest) VALUES (?,?,?,?,?,?,?,?,?)",
     "table": "run_commands",
-    "line": 95,
+    "line": 133,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/runs/execution-control.ts",
     "sql": "UPDATE run_inputs SET state='resolved' WHERE input_id=?",
     "table": "run_inputs",
-    "line": 137,
+    "line": 175,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/runs/execution-control.ts",
     "sql": "INSERT INTO run_inputs(input_id,attempt_id,instruction_run_no,content_digest,state,initial) VALUES (?,?,?,?,'reserved',0)",
     "table": "run_inputs",
-    "line": 240,
+    "line": 280,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/runs/execution-control.ts",
     "sql": "UPDATE run_commands SET published=1 WHERE command_id=? AND published=0",
     "table": "run_commands",
-    "line": 258,
+    "line": 298,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/runs/scheduler.ts",
     "sql": "UPDATE run_attempts SET diagnostic=? WHERE attempt_id=?",
     "table": "run_attempts",
-    "line": 320,
+    "line": 346,
     "status": "touch"
   }
 ]

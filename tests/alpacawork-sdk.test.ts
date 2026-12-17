@@ -13,8 +13,8 @@ import { stringify } from 'yaml';
 import { automationProgramViewResultSchema } from '@alpacawork/contract/automation-program';
 import { automationHookResultSchema, automationInputResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
-import { runAutomationBundle, type BundleLaunch }
-  from '@alpacawork/backend/test-dist/automations/bundle-process.js';
+import { runAutomationBundle } from '@alpacawork/backend/test-dist/automations/bundle-process.js';
+import type { BundleLaunch } from '@alpacawork/backend/test-dist/automations/bundle-ipc.js';
 import { createBundleAutomation, prepareAutomationVersion, updateBundleReview }
   from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -24,7 +24,7 @@ import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { AlpacaworkClient, AlpacaworkError, sendHook }
   from '../packages/alpacawork-sdk/src/index.ts';
-import { transportTiming } from '../packages/alpacawork-sdk/src/transport.ts';
+import { resolveCallerAuth, transportTiming } from '../packages/alpacawork-sdk/src/transport.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
@@ -717,6 +717,14 @@ function json(response: ServerResponse, status: number, body: unknown) {
 function problem(response: ServerResponse, status: number, code: string, retry: string, detail?: unknown) {
   json(response, status, { error: { code, message: code, retry, ...(detail !== undefined ? { detail } : {}) } });
 }
+
+test('ALPACAWORK_PROGRAM_TOKEN requires ALPACAWORK_PROGRAM_RESTORE_ID', async () => {
+  await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'e'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: undefined }, async () => {
+    assert.throws(() => resolveCallerAuth('tasks.get'),
+      (error: unknown) => error instanceof AlpacaworkError && error.code === 'forbidden'
+        && error.message === 'Missing automation program restore identity.');
+  });
+});
 
 test('ALPACAWORK_PROGRAM_TOKEN routes shared operations through automation/operate', async t => {
   const at = '2026-12-15T00:00:00.000Z';

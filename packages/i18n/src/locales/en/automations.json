@@ -8,7 +8,7 @@
     "run": "Run",
     "takes": "Takes",
     "throws": "Fails when",
-    "trigger": "Condition",
+    "condition": "Condition",
     "when": "Trigger",
     "specs": "Inputs and outputs",
     "cliDetails": "CLI instructions",
@@ -296,7 +296,7 @@
     "consecutive_failures": "Failed 3 times in a row.",
     "program_contract_changed": "This version can no longer run after an alpacawork update.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "Claude must be configured to run this built-in automation."
+    "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
   "review": {
     "close": "Close",
@@ -560,11 +560,11 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "alpacawork added the built-in automation “Extract reusable rules from instructions”. It counts recurring rules from instructions and proposes them as project policy once they reach 3 occurrences.",
+    "notice": "Added the built-in automation “Propose rules from repeated instructions”. It counts recurring rules in instructions and proposes adding any that reach 3 occurrences to the project policy or checklist.",
     "dismiss": "Dismiss",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
-    "installClaude": "Configure Claude, then turn on this automation.",
-    "instructionLessonsAbout": "Built into alpacawork. AI extracts reusable rules from sent instructions and creates a task proposing them as project policy once a rule appears 3 times."
+    "configureAi": "Enable an agent in AI settings, then turn on this automation.",
+    "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
   },
   "home": {
     "failedCount_one": "{{count}} failed",
@@ -672,7 +672,7 @@
     "summary": "Overview",
     "noRun": "This automation has not run on {{task}} yet.",
     "stepEvent": "1. Event",
-    "stepTrigger": "2. Condition",
+    "stepCondition": "2. Condition",
     "stepRun": "3. Run"
   },
   "help": {

@@ -155,7 +155,7 @@ function AutomationRow({ item, trigger, open, compact }: { item: AutomationFacts
   const upcoming = useUpcoming(automation, trigger === "schedule" && automation.enabled);
   const now = useNow();
   const next = upcoming ? nextText(t, upcoming, new Date(now), i18n.language) : null;
-  const arrivals = [automation.pendingSignal?.lastAt, automation.lastRun?.lastAt ?? automation.lastRun?.at];
+  const arrivals = [automation.pendingSignal?.lastAt, automation.lastRun?.lastAt];
   const lastAt = arrivals.reduce<string | undefined>((newest, at) => at && (!newest || at > newest) ? at : newest, undefined);
   const last = lastAt ? formatLogTime(lastAt, i18n.language) : null;
   const condition = item.notes.join(t("join")) || (item.withCondition ? t("filter.condition.with") : null);

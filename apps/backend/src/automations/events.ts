@@ -77,8 +77,7 @@ function words(entry: TaskLog, source: Record<string, unknown>): Message | null 
   if (entry.kind === 'reported') {
     const action = entry.stage?.action;
     // A comment or administrative state change is not a report of the AI's work.
-    if (action === 'report_doing' || action === 'report_done' || action === undefined &&
-        (entry.toState === 'doing' || entry.toState === 'waiting' || entry.toState === 'done'))
+    if (action === 'report_doing' || action === 'report_done')
       return { ...ai, type: 'report' };
   }
   return null;
