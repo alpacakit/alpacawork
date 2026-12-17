@@ -54,6 +54,8 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
   protected stdinLine(_purpose: Purpose): string | null { return null; }
   /** One parsed line of the agent's stdout. */
   protected abstract receive(turn: T, value: unknown): void;
+  /** After the whole lines of one read: what the agent sent at once has all been received. */
+  protected receivedTogether(_turn: T): void {}
   /** What the process's exit means; throws when the exit breaks the agent's protocol. A compaction's events are dropped. */
   protected abstract conclude(turn: T, code: number | null, signal: NodeJS.Signals | null): TurnEnd;
 
@@ -138,6 +140,7 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
       turn.buffer = turn.buffer.slice(end + 1);
       if (line.trim()) this.receive(turn, this.parsed(line));
     }
+    this.receivedTogether(turn);
   }
   private parsed(line: string): unknown {
     // The parser's own message quotes the line, and why reading stopped carries nothing the agent wrote.

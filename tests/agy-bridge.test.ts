@@ -125,6 +125,18 @@ test('Antigravity counts usage from a checkpoint during a prompt once', async t 
     [{ usedTokens: 34, compacted: false }]);
 });
 
+test('Antigravity places responses read together one after another, over the time each says it took', async t => {
+  // Counted at the second they are read, held-back responses would read as made in that one second.
+  const h = setup(t);
+  h.send('one', 'held');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const spans = h.events().filter(event => event.type === 'model.output')
+    .map(event => [event.tokens, Date.parse(event.span.startedAt), Date.parse(event.span.endedAt)]);
+  assert.deepEqual(spans.map(([tokens, from, to]) => [tokens, to - from]), [[30, 3000], [20, 2000]]);
+  assert.equal(spans[0][2], spans[1][1]);
+});
+
 test('Antigravity checks for a checkpoint before reporting compaction success', async t => {
   for (const checkpoint of [true, false]) {
     const h = setup(t, 'fixture-conversation');

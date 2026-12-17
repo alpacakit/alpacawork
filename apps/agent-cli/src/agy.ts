@@ -10,7 +10,7 @@ import { usageLimitAvailability } from '@alpacawork/contract/run-failure';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
-import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
+import { measuredUsage, ModelOutput, outputSpan, usageRecord, type OutputSpan } from './usage.js';
 
 type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null; instructions: string | null };
 type Active = Turn & {
@@ -20,6 +20,8 @@ type Active = Turn & {
   result: Record<string, unknown> | null;
   startedTools: Set<number>;
   completedSteps: Set<number>;
+  /** The counts of the current read that say how long their step took, placed when the read ends. */
+  timed: { tokens: number; seconds: number }[];
 };
 /** How the CLI's rejection of a turn for a spent quota begins. */
 const QUOTA_SPENT = 'Individual quota reached.';
@@ -76,7 +78,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     const child = startProvider(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
     if (purpose.kind === 'compaction') child.stdin.end();
     return { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false, result: null,
-      startedTools: new Set(), completedSteps: new Set() };
+      startedTools: new Set(), completedSteps: new Set(), timed: [] };
   }
 
   protected override stdinLine(purpose: Purpose): string | null {
@@ -119,6 +121,23 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     }
   }
 
+  /**
+   * The CLI says how long a step took, not when. Its updates come in step order, so a long tool holds back the steps
+   * that finished after it and they arrive in one read. Steps run one after another and the last one read had ended by
+   * the read, so each is placed to end where the next began. A count without a positive duration says nothing of when
+   * it was made and is reported as it comes.
+   */
+  protected override receivedTogether(active: Active): void {
+    let end = Date.now();
+    const placed = active.timed.reduceRight<{ tokens: number; span: OutputSpan | null }[]>((later, { tokens, seconds }) => {
+      const start = end - seconds * 1000, span = outputSpan(start, end);
+      end = start;
+      return [{ tokens, span }, ...later];
+    }, []);
+    active.timed = [];
+    for (const { tokens, span } of placed) this.output.report(event => this.emit(active, event), tokens, null, span);
+  }
+
   private sameConversation(id: unknown): void {
     if (typeof id !== 'string' || !id || id !== this.conversation) throw new Error('Antigravity CLI returned a different conversation');
   }
@@ -142,7 +161,9 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     // is not a successful compaction either.
     if (type === 'checkpoint' && end === 'DONE' && active.purpose.kind === 'compaction') active.checkpoint = true;
     const usage = usageRecord(step.usage);
-    this.output.report(event => this.emit(active, event), callTokens(usage.output_tokens));
+    const tokens = callTokens(usage.output_tokens), seconds = step.duration_seconds;
+    if (tokens !== null && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) active.timed.push({ tokens, seconds });
+    else this.output.report(event => this.emit(active, event), tokens);
     if (type === 'agent_response') {
       const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
       if (used !== null) this.emit(active, { type: 'context.updated', context: { usedTokens: used, compacted: false } });

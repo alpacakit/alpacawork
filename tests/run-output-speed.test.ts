@@ -142,35 +142,6 @@ test('a call counted only after its tool is not squeezed into the second the too
   }
 });
 
-test('calls an agent held back and sent at once share the time since the output read before them', t => {
-  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const stdout = join(folder, RUN_FILES.stdout);
-  writeFileSync(stdout, '');
-  let second = 100;
-  const reader = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.agy, () => second * 1000);
-  const append = (at: number, row: object) => {
-    second = at;
-    appendFileSync(stdout, JSON.stringify(row) + '\n');
-    reader.poll(folder);
-  };
-  const tool = (at: number, id: string) => {
-    const item = { type: 'command_execution', id, command: 'true' };
-    append(at, { type: 'item.started', item });
-    append(at, { type: 'item.completed', item });
-  };
-  append(100, { type: 'turn.started' });
-  append(110, { type: 'model.output', tokens: 100 });
-  tool(110, 'first');
-  // Thirty seconds later the agent sends a long tool's end with the two calls and the tool that came after it.
-  tool(140, 'held');
-  append(140, { type: 'model.output', tokens: 600 });
-  tool(140, 'between');
-  append(140, { type: 'model.output', tokens: 900 });
-  // 1500 tokens over the 31 seconds since the output read at 110, not 1500 in the one second they were read in.
-  assert.equal(Math.round(runOutputSpeed([readRunActivity(folder)?.output], 140)!.rate), 49);
-});
-
 test('a small count over a long span leaves no gap for older output to fill', t => {
   const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

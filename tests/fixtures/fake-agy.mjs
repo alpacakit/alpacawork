@@ -67,6 +67,17 @@ if (text === 'auth') {
       emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', error: 'Synthetic backend failure.' } });
       process.exit(3);
     }
+    if (text === 'held') {
+      // A long tool held back the two responses after it: all of it comes in one write.
+      const update = (step_index, step_type, extra) => JSON.stringify({ event: 'step_update', step_update:
+        { conversation_id: session, step_index, step_type, state: 'DONE', ...extra } }) + '\n';
+      const usage = output_tokens => ({ usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens } });
+      process.stdout.write(update(0, 'user_input') + update(1, 'agent_response', { duration_seconds: 3, ...usage(30) }) +
+        update(2, 'tool', { tool_info: { name: 'read_file', parameters: {} } }) +
+        update(3, 'agent_response', { duration_seconds: 2, ...usage(20) }));
+      done('SUCCESS', 'answer held');
+      process.exit(0);
+    }
     const start = args.includes('--conversation') ? 4 : 0;
     step(start, 'user_input', 'DONE');
     if (text.startsWith('rejected')) {
