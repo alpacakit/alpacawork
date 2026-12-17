@@ -2,14 +2,14 @@
 import { updateCapabilitiesSchema } from './npm-records.js';
 import { readManifest } from './package-closure.js';
 import { JOURNAL_VERSION, newJournalVersion, loadJournal, type SwitchJournal } from './journal.js';
-import { UPDATE_RECORD_VERSION } from './update-record.js';
+import { updateRecordCapabilities } from './update-record.js';
 import { completeSkillsReceiptSchema } from '@alpacawork/core/installed-skills';
 import { installationCapabilities } from '../installation/store.js';
 const one = (version: number) => ({ read: [version], write: version, migrate: [] });
 const UPDATE_HANDOFF_VERSION = 1 as const;
 export function updateCapabilities() {
   return { handoff: UPDATE_HANDOFF_VERSION, records: {
-    update: one(UPDATE_RECORD_VERSION), installation: installationCapabilities(),
+    update: updateRecordCapabilities(), installation: installationCapabilities(),
     receipt: one(completeSkillsReceiptSchema.shape.version.value), journal: one(JOURNAL_VERSION),
   } };
 }

@@ -438,7 +438,8 @@ export async function continueStoppedSwitch(place: SwitchPlace, journal: SwitchJ
   const ready = await serving(place, target, journal.drained?.generation ?? null, 5);
   if (!ready) throw new Problem(PROBLEM_CODE.unavailable, 'Target readiness was lost before commit');
   const commit = () => {
-    journal.phase = 'committed'; journal.ready = ready; save(place, journal);
+    const { release, url, generation } = ready;
+    journal.phase = 'committed'; journal.ready = { release, url, generation }; save(place, journal);
   };
   if (operation) {
     await awaitUpdateDecision(releases, () => {

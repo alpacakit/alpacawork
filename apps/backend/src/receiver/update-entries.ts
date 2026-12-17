@@ -29,19 +29,20 @@ function entry<Name extends keyof typeof inputs>(name: Name, parameters: ReturnT
     channels: [bindHttpEntry({ method })],
   }), { name: act }, execution)] });
 }
+const status = (workspace: string, context: Context) => updateStatus(workspace, Date.now(), context.webBuild ?? null);
 export const updateNode = defineEntryNode({ name: 'update', description: 'Check, configure, and apply server updates', children: [
-  entry('status', [], 'GET', workspace => updateStatus(workspace), 'update.review'),
+  entry('status', [], 'GET', (workspace, _input, context) => status(workspace, context), 'update.review'),
   entry('review', [parameter('candidateId', true)], 'GET', async (workspace, input) => updateReviewSchema.parse(await reviewUpdate(workspace, input.candidateId))),
   entry('confirm', [parameter('opId'), parameter('candidateId'), parameter('reviewDigest')], 'POST', confirmAndStartUpdate),
   entry('automatic', [defineParameter({ name: 'enabled', description: 'Enable automatic updates',
     codec: codecs.boolean(), requirement: required() })], 'POST', async (workspace, input, context) => {
     await setAutomaticUpdates(workspace, input.enabled, requireOperationId(context.opId));
     context.reconcileUpdates?.();
-    return updateStatus(workspace);
+    return status(workspace, context);
   }),
   entry('check', [], 'POST', async (workspace, _input, context) => {
     await context.checkForUpdates!();
-    return updateStatus(workspace);
+    return status(workspace, context);
   }, 'update.check', 'lifecycle'),
   entry('cancel', [parameter('opId')], 'POST', (workspace, input) => cancelUpdate(workspace, input.opId)),
 ] });

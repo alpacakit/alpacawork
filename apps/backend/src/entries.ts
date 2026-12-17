@@ -81,6 +81,7 @@ export interface Context {
   bundleDestination?: { url: URL; signingKey: string; header: { name: string; value: string } | null };
   verifyAutomationHttp?: VerifyHttpDestination;
   root?: string;
+  webBuild?: string;
   changed?: () => void;
   checkForUpdates?: () => Promise<void>;
   reconcileUpdates?: () => void;

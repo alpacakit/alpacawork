@@ -408,7 +408,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const analysis = new AnalysisReader(root, tallySince, changes.log);
   startupCleanup.push(() => analysis.close());
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopAnalysisWarm: (() => void) | undefined;
-  const context: Context = { root, push, presence, analysis, agentInspection: options.agentInspection,
+  const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
     verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
