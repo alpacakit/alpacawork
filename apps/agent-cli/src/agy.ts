@@ -258,7 +258,8 @@ class ResponseTimes {
 
   place(id: string, tokens: number, seconds: number, now = Date.now()): BridgeEvent[] | null {
     const placed = this.placed.filter(({ end }) => end > now - OUTPUT_WINDOW_SECONDS * 1000);
-    const sent: Placed[] = [{ id, tokens, ms: seconds * 1000, end: now }];
+    // Whole milliseconds, as a span says them: a placed response keeps its length when it moves.
+    const sent: Placed[] = [{ id, tokens, ms: Math.round(seconds * 1000), end: now }];
     let start = now - sent[0]!.ms;
     for (let i = placed.length - 1; i >= 0 && placed[i]!.end > start; i--) {
       placed[i] = { ...placed[i]!, end: start };
