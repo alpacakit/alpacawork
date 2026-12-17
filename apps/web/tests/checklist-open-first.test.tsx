@@ -15,6 +15,7 @@ import { useRef } from "react";
 import { checklistOpening, Folders, TaskChecklist } from "@/features/reader/turns/Checklist";
 import { PastTurnCheckFooter, QuestionTurnChecks, TurnCheckList } from "@/features/reader/turns/TurnChecks";
 import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
+import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { heldReport, keepPressedRow, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { useViewStore } from "@/state/view-store";
@@ -35,7 +36,14 @@ const summary = (items: Item[]) => Object.fromEntries((["unchecked", "ok", "ng",
   [status, items.filter(each => each.status === status).length])) as TaskChecklistView["summary"];
 const group = (path: string, items: Item[]) => ({ path, summary: summary(items), items });
 const ui = (children: React.ReactNode) => <QueryClientProvider client={new QueryClient()}>
-  <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}><Today.Provider value={0}>{children}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
+  <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
+    <Today.Provider value={0}>
+      <FeedChosenContext.Provider value={new FeedChosenStore("T1")}>
+        <FeedTurnKey.Provider value="turn:test">{children}</FeedTurnKey.Provider>
+      </FeedChosenContext.Provider>
+    </Today.Provider>
+  </FeedWords.Provider>
+</QueryClientProvider>;
 function HistoryChecklist() {
   const area = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
