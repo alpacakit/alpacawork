@@ -295,16 +295,104 @@ test('a literal purpose that breaks the input rule is refused when saved, naming
   }
 });
 
-test('a purpose in a call that rebinds the context name is not checked when saved', () => {
-  const source = `
-    export const config = { on: { event: 'signal' }, limits: { perDay: 5 } };
-    /** Call a local helper. */
-    export const run = async (_event: unknown, aw: unknown) => {
-      const helper = (aw: { agent: { run: (x: unknown) => unknown } }) => aw.agent.run({ prompt: 'Local', purpose: '${'x'.repeat(41)}' });
-      helper({ agent: { run: () => null } });
-      return { summary: 'done' };
+test('automation calls use the local binding: nested parameters, blocks, and writes to the context', () => {
+  const long = 'x'.repeat(41);
+  const program = (body: string[]) => [
+    "export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };",
+    '/** Run an automation step. */',
+    'export const run = async (event: any, aw: any) => {',
+    ...body,
+    '};',
+  ].join('\n');
+  const cases: { name: string; body: string[]; expected: { use: string; purpose: string }[] }[] = [
+    {
+      name: 'nested parameters shadow the context',
+      body: [
+        `const first = ({ aw }: any) => aw.agent.run({ purpose: ${JSON.stringify(long)} });`,
+        `const second = (aw = {}) => aw.agent.run({ purpose: ${JSON.stringify(long)} });`,
+        `const third = (...aw: any[]) => aw.agent.run({ purpose: ${JSON.stringify(long)} });`,
+        "await aw.agent.run({ purpose: 'Outer' });",
+        'first({}); second(); third();',
+      ],
+      expected: [{ use: 'run.agent.run', purpose: 'Outer' }],
+    },
+    {
+      name: 'a nested block shadows the context',
+      body: [
+        '{',
+        '  const aw = { agent: { run: () => null } };',
+        `  aw.agent.run({ purpose: ${JSON.stringify(long)} });`,
+        '}',
+        "await aw.agent.run({ purpose: 'Outer' });",
+      ],
+      expected: [{ use: 'run.agent.run', purpose: 'Outer' }],
+    },
+    {
+      name: 'a write to the context skips the entry',
+      body: [
+        'aw = { agent: { run: () => null } };',
+        `await aw.agent.run({ purpose: ${JSON.stringify(long)} });`,
+      ],
+      expected: [],
+    },
+  ];
+  for (const { name, body, expected } of cases) {
+    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: program(body) }], new Date('2026-12-13T00:00:00Z'), false);
+    assert.deepEqual(saved.aiUses, { named: {}, default: expected }, name);
+  }
+});
+
+test('a local function parameter does not hide the automation context from the same entry', () => {
+  const long = 'x'.repeat(41);
+  for (const localFirst of [true, false]) {
+    const localCall = `  function helper(aw: any) { return aw.agent.run({ prompt: 'Local', purpose: ${JSON.stringify(long)} }); }`;
+    const officialCall = (purpose: string) => `  await aw.agent.run({ prompt: 'Official', purpose: ${JSON.stringify(purpose)} });`;
+    const sourceFor = (purpose: string) => {
+      const lines = [
+        "export const config = { on: { event: 'signal' }, limits: { perDay: 5 } };",
+        '/** Run a step. */',
+        'export const run = async (event: any, aw: any) => {',
+        ...(localFirst ? [localCall, officialCall(purpose)] : [officialCall(purpose), localCall]),
+        '};',
+      ];
+      return { source: lines.join('\n'), officialLine: lines.findIndex(line => line.includes('Official')) + 1 };
     };
-  `;
-  const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false);
-  assert.deepEqual(saved.aiUses, { named: {}, default: [] });
+
+    const valid = sourceFor('Official');
+    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: valid.source }], new Date('2026-12-13T00:00:00Z'), false);
+    assert.deepEqual(saved.aiUses, { named: {}, default: [{ use: 'run.agent.run', purpose: 'Official' }] });
+
+    const invalid = sourceFor(long);
+    assert.throws(
+      () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source: invalid.source }], new Date('2026-12-13T00:00:00Z'), false),
+      (error: unknown) => {
+        assert.ok(error instanceof Problem);
+        assert.equal(error.code, PROBLEM_CODE.invalidInput);
+        const issues = error.issues?.filter(item => item.path === 'main.ts:purpose') ?? [];
+        assert.equal(issues.length, 1);
+        assert.equal(issues[0]?.params?.line, invalid.officialLine);
+        return true;
+      },
+    );
+  }
+});
+
+test('direct network calls resolve fetch bindings through Babel scopes', () => {
+  const bodies = [
+    ['a default parameter and a body var', "function helper(url = fetch('/')) { var fetch = 1; return url; }\nhelper();"],
+    ['a switch discriminant and a clause declaration', "switch (fetch('/')) { case 1: let fetch = 1; return fetch; }"],
+    ['a computed key and a method parameter', "const entries = { [fetch('/')]: 1, method(fetch: any) { return fetch('/'); } };\nentries;"],
+  ] as const;
+  for (const [name, body] of bodies) {
+    const source = [
+      "export const config = { on: { event: 'signal' }, limits: { perDay: 5 } };",
+      '/** Read external data. */',
+      'export const run = async () => {',
+      body,
+      "  return { summary: 'ok' };",
+      '};',
+    ].join('\n');
+    const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false);
+    assert.equal(saved.directFetch, true, name);
+  }
 });

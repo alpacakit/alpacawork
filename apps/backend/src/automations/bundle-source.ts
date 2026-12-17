@@ -1,6 +1,10 @@
+/// <reference path="../babel-traverse.d.ts" />
 import { isBuiltin, stripTypeScriptTypes } from 'node:module';
 import { posix } from 'node:path';
 import { parse, type ParseError } from '@babel/parser';
+import * as BabelTraverse from '@babel/traverse';
+import type { Binding as TraverseBinding, NodePath, Scope } from '@babel/traverse';
+import * as t from '@babel/types';
 import { Problem, PROBLEM_CODE, type Issue } from '@alpacawork/core';
 import { AUTOMATION_BUNDLE_LIMITS, automationAiPurposeSchema, isAutomationBundlePath } from '@alpacawork/contract/automation-program';
 
@@ -37,7 +41,12 @@ type Export = { name: string; local: string | null; source?: string; anchor: Anc
 type Names = { bindings: Map<string, Binding>; exports: Export[]; starExports: Export[] };
 
 const { entry, files: maxFiles, fileBytes, totalBytes } = AUTOMATION_BUNDLE_LIMITS;
-const lineOf = (node: { loc?: { start?: { line?: number } } | null } | null | undefined) => node?.loc?.start?.line ?? 1;
+type Traverse = typeof BabelTraverse.default;
+const traverse: Traverse = (() => {
+  const candidate = BabelTraverse.default as unknown;
+  return (typeof candidate === 'function' ? candidate : (candidate as { default: Traverse }).default) as Traverse;
+})();
+const lineOf = (node: { loc?: { start?: { line?: number } | null } | null } | null | undefined) => node?.loc?.start?.line ?? 1;
 const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const badPathCharacters = /[\\\x00-\x1f\x7f:%?#]/;
 const configField = (path: ConfigPath) => ['config', ...path].map(String).join('.');
@@ -292,159 +301,149 @@ function readDoc(module: Module, anchor: Anchor, name: string): BundleDoc | null
   return doc;
 }
 
-type SourceNode = {
-  type: string; name?: string; value?: unknown; computed?: boolean; key?: SourceNode;
-  callee?: SourceNode; object?: SourceNode; property?: SourceNode; arguments?: SourceNode[]; properties?: SourceNode[];
-  id?: SourceNode; left?: SourceNode; argument?: SourceNode; param?: SourceNode; params?: SourceNode[];
-  elements?: (SourceNode | null)[]; expression?: SourceNode; body?: SourceNode;
-  quasis?: { value?: { cooked?: string | null } }[]; expressions?: SourceNode[];
-  loc?: { start?: { line?: number } } | null;
-  kind?: string; declarations?: SourceNode[]; init?: SourceNode; specifiers?: SourceNode[]; local?: SourceNode; importKind?: string; declare?: boolean;
-};
-const propertyName = (node: SourceNode) => node.computed ? undefined
-  : node.key?.type === 'Identifier' ? node.key.name : node.key?.type === 'StringLiteral' ? node.key.value : undefined;
-
-function bindsName(node: SourceNode | null | undefined, name: string): boolean {
-  switch (node?.type) {
-    case 'Identifier': return node.name === name;
-    case 'ArrayPattern': return node.elements?.some(item => bindsName(item, name)) ?? false;
-    case 'ObjectPattern': return node.properties?.some(item => bindsName(item, name)) ?? false;
-    case 'ObjectProperty': return bindsName(node.value as SourceNode, name);
-    case 'AssignmentPattern': return bindsName(node.left, name);
-    case 'RestElement': return bindsName(node.argument, name);
-    case 'TSAsExpression': case 'TSNonNullExpression': case 'TSTypeAssertion': case 'TSSatisfiesExpression':
-      return bindsName(node.expression, name);
-    default: return false;
-  }
-}
-
-function changesBinding(node: SourceNode, name: string): boolean {
-  switch (node.type) {
-    case 'VariableDeclarator': case 'ClassExpression': case 'ClassDeclaration':
-      return bindsName(node.id, name);
-    case 'FunctionExpression': case 'FunctionDeclaration': case 'ArrowFunctionExpression':
-    case 'ObjectMethod': case 'ClassMethod': case 'ClassPrivateMethod':
-      return bindsName(node.id, name) || (node.params?.some(param => bindsName(param, name)) ?? false);
-    case 'CatchClause': return bindsName(node.param, name);
-    case 'AssignmentExpression': case 'ForInStatement': case 'ForOfStatement': return bindsName(node.left, name);
-    case 'UpdateExpression': return bindsName(node.argument, name);
-    case 'CallExpression': return node.callee?.type === 'Identifier' && node.callee.name === 'eval';
-    default: return false;
-  }
-}
-
-const functionNodes = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression',
-  'ObjectMethod', 'ClassMethod', 'ClassPrivateMethod', 'StaticBlock']);
-const blockNodes = new Set(['BlockStatement', 'CatchClause', 'ClassExpression', 'SwitchStatement',
-  'ForStatement', 'ForOfStatement', 'ForInStatement']);
-
 const erasedExpressions = new Set(['TSAsExpression', 'TSNonNullExpression', 'TSTypeAssertion',
   'TSSatisfiesExpression', 'TSInstantiationExpression', 'ParenthesizedExpression']);
-function sourceValue(node: SourceNode | undefined): SourceNode | undefined {
-  while (node && erasedExpressions.has(node.type)) node = node.expression;
-  return node;
+function sourceValue(node: t.Node | null | undefined): t.Node | null | undefined {
+  let current = node;
+  while (current && erasedExpressions.has(current.type)) {
+    const inner = (current as { expression?: t.Node | null }).expression;
+    if (!inner) break;
+    current = inner;
+  }
+  return current;
 }
-function literalString(node: SourceNode | undefined): string | null {
+function literalString(node: t.Node | null | undefined): string | null {
   const value = sourceValue(node);
-  if (value?.type === 'StringLiteral' && typeof value.value === 'string') return value.value;
-  if (value?.type === 'TemplateLiteral' && !value.expressions?.length) {
-    const cooked = value.quasis?.[0]?.value?.cooked;
+  if (t.isStringLiteral(value)) return value.value;
+  if (t.isTemplateLiteral(value) && value.expressions.length === 0) {
+    const cooked = value.quasis[0]?.value.cooked;
     return typeof cooked === 'string' ? cooked : null;
   }
   return null;
 }
-function globalFetchHost(node: SourceNode | undefined) {
-  const value = sourceValue(node);
-  return value?.type === 'Identifier' && (value.name === 'globalThis' || value.name === 'global') ? value.name : undefined;
+function propertyName(node: t.ObjectProperty): string | undefined {
+  if (node.computed) return undefined;
+  if (t.isIdentifier(node.key)) return node.key.name;
+  if (t.isStringLiteral(node.key)) return node.key.value;
+  return undefined;
 }
-
-function callsGlobalFetch(program: Script['program']): boolean {
-  const names = ['fetch', 'globalThis', 'global'] as const;
-  type Name = (typeof names)[number];
-  type Reference = { name: Name; scope: Scope };
-  type Scope = { parent: Scope | null; functionScope: boolean; bindings: Map<Name, Reference | null> };
-  const calls: Reference[] = [];
-  const remember = (scope: Scope, binding: SourceNode | undefined) => {
-    for (const name of names) if (bindsName(binding, name)) scope.bindings.set(name, null);
-  };
-  const localFunction = (scope: Scope): Scope => {
-    while (!scope.functionScope && scope.parent) scope = scope.parent;
-    return scope;
-  };
-  function visit(value: unknown, scope: Scope) {
-    if (Array.isArray(value)) { value.forEach(child => visit(child, scope)); return; }
-    if (typeof value !== 'object' || value === null || !('type' in value)) return;
-    const node = value as SourceNode;
-    if ((node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') && !node.declare)
-      remember(scope, node.id);
-    const functionScope = functionNodes.has(node.type);
-    if (functionScope || blockNodes.has(node.type)) scope = { parent: scope, functionScope, bindings: new Map() };
-    if (node.type === 'FunctionExpression' || node.type === 'ClassExpression') remember(scope, node.id);
-    if (functionScope) for (const param of node.params ?? []) remember(scope, param);
-    if (node.type === 'CatchClause') remember(scope, node.param);
-    if (node.type === 'VariableDeclaration' && !node.declare) {
-      const bindingScope = node.kind === 'var' ? localFunction(scope) : scope;
-      for (const { id, init } of node.declarations ?? []) {
-        remember(bindingScope, id);
-        const host = node.kind === 'const' ? globalFetchHost(init) : undefined;
-        if (host && id?.type === 'ObjectPattern' && id.properties?.some(property => {
-          const target = property.value as SourceNode | undefined;
-          return property.type === 'ObjectProperty' && propertyName(property) === 'fetch' &&
-            target?.type === 'Identifier' && target.name === 'fetch';
-        })) bindingScope.bindings.set('fetch', { name: host, scope });
-      }
-    }
-    if (node.type === 'ImportDeclaration' && node.importKind !== 'type')
-      for (const specifier of node.specifiers ?? []) if (specifier.importKind !== 'type') remember(scope, specifier.local);
-    if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
-      const callee = sourceValue(node.callee);
-      if (callee?.type === 'Identifier' && callee.name === 'fetch') calls.push({ name: 'fetch', scope });
-      if (callee?.type === 'MemberExpression' || callee?.type === 'OptionalMemberExpression') {
-        const host = globalFetchHost(callee.object);
-        if (host && (callee.computed ? callee.property?.type === 'StringLiteral' && callee.property.value === 'fetch'
-          : callee.property?.type === 'Identifier' && callee.property.name === 'fetch')) calls.push({ name: host, scope });
-      }
-    }
-    for (const child of Object.values(node)) visit(child, scope);
+function memberPropertyName(node: t.MemberExpression | t.OptionalMemberExpression): string | undefined {
+  if (node.computed) return t.isStringLiteral(node.property) ? node.property.value : undefined;
+  return t.isIdentifier(node.property) ? node.property.name : undefined;
+}
+function climbErased(path: NodePath): NodePath {
+  let current = path;
+  for (;;) {
+    const parent = current.parentPath;
+    const parentNode = parent?.node;
+    if (!parent || !parentNode || !erasedExpressions.has(parentNode.type)) return current;
+    if ((parentNode as { expression?: t.Node | null }).expression !== current.node) return current;
+    current = parent;
   }
-  const isGlobal = ({ name, scope }: Reference): boolean => {
-    for (let current: Scope | null = scope; current; current = current.parent) {
-      if (!current.bindings.has(name)) continue;
-      const binding = current.bindings.get(name);
-      return binding ? isGlobal(binding) : false;
-    }
-    return true;
-  };
-  visit(program, { parent: null, functionScope: true, bindings: new Map() });
-  return calls.some(isGlobal);
 }
 
-function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
-  const param = fn.params[1];
-  if (param?.type !== 'Identifier') return [];
-  const contextParam = param.name;
+type AiOperation = 'agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
+const aiOperations = new Set<string>(['agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
+
+function operationCall(reference: NodePath): { operation: AiOperation; call: t.CallExpression; scope: Scope } | null {
+  const receiver = climbErased(reference);
+  const groupPath = receiver.parentPath;
+  const groupNode = groupPath?.node;
+  if (!groupPath || !t.isMemberExpression(groupNode) || groupNode.object !== receiver.node ||
+      groupNode.computed || !t.isIdentifier(groupNode.property)) return null;
+  const afterGroup = climbErased(groupPath);
+  const methodPath = afterGroup.parentPath;
+  const methodNode = methodPath?.node;
+  if (!methodPath || !t.isMemberExpression(methodNode) || methodNode.object !== afterGroup.node ||
+      methodNode.computed || !t.isIdentifier(methodNode.property)) return null;
+  const operation = `${groupNode.property.name}.${methodNode.property.name}`;
+  if (!aiOperations.has(operation)) return null;
+  const afterMethod = climbErased(methodPath);
+  const callPath = afterMethod.parentPath;
+  const callNode = callPath?.node;
+  if (!callPath || !t.isCallExpression(callNode) || callNode.callee !== afterMethod.node) return null;
+  return { operation: operation as AiOperation, call: callNode, scope: callPath.scope };
+}
+
+function hasDirectEval(fnPath: NodePath): boolean {
+  let found = false;
+  fnPath.traverse({
+    CallExpression(path) {
+      const node = path.node;
+      if (found || !t.isCallExpression(node) || !t.isIdentifier(node.callee, { name: 'eval' })) return;
+      if (path.scope.getBinding('eval')) return;
+      found = true;
+    },
+  });
+  return found;
+}
+
+function fetchAliasFromGlobal(binding: TraverseBinding): boolean {
+  if (binding.kind !== 'const') return false;
+  const declarator = binding.path.node;
+  if (!t.isVariableDeclarator(declarator) || !t.isObjectPattern(declarator.id)) return false;
+  const declaration = binding.path.parentPath?.node;
+  if (!t.isVariableDeclaration(declaration, { kind: 'const' })) return false;
+  const host = sourceValue(declarator.init);
+  if (!t.isIdentifier(host) || (host.name !== 'globalThis' && host.name !== 'global')) return false;
+  if (binding.scope.getBinding(host.name) !== undefined) return false;
+  return declarator.id.properties.some(property =>
+    t.isObjectProperty(property) && !property.computed &&
+    propertyName(property) === 'fetch' && t.isIdentifier(property.value, { name: 'fetch' }));
+}
+
+function callsGlobalFetchIn(calleeNode: t.Node | null | undefined, scope: Scope): boolean {
+  const callee = sourceValue(calleeNode);
+  if (t.isIdentifier(callee, { name: 'fetch' })) {
+    const binding = scope.getBinding('fetch');
+    return binding === undefined || fetchAliasFromGlobal(binding);
+  }
+  if (t.isMemberExpression(callee) || t.isOptionalMemberExpression(callee)) {
+    const host = sourceValue(callee.object);
+    if (!t.isIdentifier(host) || (host.name !== 'globalThis' && host.name !== 'global')) return false;
+    if (memberPropertyName(callee) !== 'fetch') return false;
+    return scope.getBinding(host.name) === undefined;
+  }
+  return false;
+}
+
+function callsGlobalFetch(ast: t.File): boolean {
+  let called = false;
+  const inspect = (path: NodePath) => {
+    if (called) return;
+    const node = path.node;
+    if (!t.isCallExpression(node) && !t.isOptionalCallExpression(node)) return;
+    if (callsGlobalFetchIn(node.callee, path.scope)) called = true;
+  };
+  traverse(ast, { CallExpression: inspect, OptionalCallExpression: inspect });
+  return called;
+}
+
+function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
+  const params = t.isIdentifier(fn.params[0], { name: 'this' }) ? fn.params.slice(1) : fn.params;
+  const param = params[1];
+  const contextParam = t.isIdentifier(param) ? param.name
+    : t.isAssignmentPattern(param) && t.isIdentifier(param.left) ? param.left.name : null;
+  if (contextParam === null) return [];
+  let fnPath: NodePath | undefined;
+  traverse(module.script as unknown as t.File, {
+    Function(path) {
+      if (!fnPath && path.node === (fn as unknown as t.Node)) fnPath = path;
+    },
+  });
+  if (!fnPath) return [];
+  const binding = fnPath.scope.getBinding(contextParam);
+  if (!binding || binding.constantViolations.length > 0 || hasDirectEval(fnPath)) return [];
   const uses: Array<{ name: string | null; use: AiUse; purpose: string | null }> = [];
-  // Held until the walk ends: a call is the automation's only when the context name is never rebound.
   const purposeIssues: Array<{ line: number; message: string }> = [];
-  const otherParams = [fn.params[0], ...fn.params.slice(2)];
-  let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
-  function operationName(method: SourceNode | undefined): 'agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest' | null {
-    if (method?.type !== 'MemberExpression' || method.computed || method.property?.type !== 'Identifier') return null;
-    const target = method.object;
-    if (target?.type !== 'MemberExpression' || target.computed || target.property?.type !== 'Identifier' ||
-        target.object?.type !== 'Identifier' || target.object.name !== contextParam) return null;
-    const op = `${target.property.name}.${method.property.name}`;
-    return op === 'agent.run' || op === 'coordinator.run' || op === 'tasks.request' || op === 'tasks.createAndRequest' ? op : null;
-  }
-
-  function aiNames(node: SourceNode | undefined, allowArray: boolean): string[] {
+  function aiNames(node: t.Node | null | undefined, allowArray: boolean): string[] {
     const single = literalString(node);
     if (single !== null) return [single];
-    if (allowArray && node?.type === 'ArrayExpression' && node.elements) {
+    if (allowArray && t.isArrayExpression(node)) {
       const names: string[] = [];
       for (const item of node.elements) {
-        const name = literalString(item ?? undefined);
+        const name = literalString(item);
         if (name !== null) names.push(name);
       }
       return names;
@@ -452,40 +451,32 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run', report: Re
     return [];
   }
 
-  function visit(value: unknown) {
-    if (Array.isArray(value)) { value.forEach(item => visit(item)); return; }
-    if (typeof value !== 'object' || value === null || !('type' in value)) return;
-    const node = value as SourceNode;
-    if (changesBinding(node, contextParam)) ambiguous = true;
-    if (node.type === 'CallExpression') {
-      const operation = operationName(node.callee);
-      const input = sourceValue(node.arguments?.[0]);
-      if ((operation === 'agent.run' || phase === 'run' && (operation === 'coordinator.run' || operation === 'tasks.request' || operation === 'tasks.createAndRequest')) &&
-          input?.type === 'ObjectExpression' &&
-          input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
-        const keys = [...input.properties].reverse();
-        const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
-        const purposeProperty = keys.find(item => propertyName(item) === 'purpose');
-        const purposeLiteral = literalString(purposeProperty?.value as SourceNode | undefined);
-        let purpose: string | null = null;
-        if (purposeLiteral !== null) {
-          const parsed = automationAiPurposeSchema.safeParse(purposeLiteral);
-          if (parsed.success) purpose = parsed.data;
-          else purposeIssues.push({ line: lineOf(purposeProperty), message: parsed.error.issues.map(issue => issue.message).join('; ') });
-        }
-        const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
-        const names = aiNames(ai, operation !== 'agent.run');
-        if (names.length) {
-          for (const name of names) uses.push({ name, use, purpose });
-        } else if (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined') {
-          uses.push({ name: null, use, purpose });
-        }
-      }
+  for (const reference of binding.referencePaths) {
+    const found = operationCall(reference);
+    if (!found) continue;
+    const { operation, call, scope } = found;
+    if (!(operation === 'agent.run' || phase === 'run' &&
+        (operation === 'coordinator.run' || operation === 'tasks.request' || operation === 'tasks.createAndRequest'))) continue;
+    const input = sourceValue(call.arguments[0]);
+    if (!t.isObjectExpression(input) || !input.properties.every(item => t.isObjectProperty(item) && !item.computed)) continue;
+    const keys = [...input.properties as t.ObjectProperty[]].reverse();
+    const ai = sourceValue(keys.find(item => propertyName(item) === 'ai')?.value);
+    const purposeProperty = keys.find(item => propertyName(item) === 'purpose');
+    const purposeLiteral = literalString(purposeProperty?.value);
+    let purpose: string | null = null;
+    if (purposeLiteral !== null) {
+      const parsed = automationAiPurposeSchema.safeParse(purposeLiteral);
+      if (parsed.success) purpose = parsed.data;
+      else purposeIssues.push({ line: lineOf(purposeProperty), message: parsed.error.issues.map(issue => issue.message).join('; ') });
     }
-    for (const child of Object.values(node)) visit(child);
+    const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
+    const names = aiNames(ai, operation !== 'agent.run');
+    if (names.length) {
+      for (const name of names) uses.push({ name, use, purpose });
+    } else if (ai === undefined || t.isIdentifier(ai, { name: 'undefined' }) && scope.getBinding('undefined') === undefined) {
+      uses.push({ name: null, use, purpose });
+    }
   }
-  visit(fn.body);
-  if (ambiguous) return [];
   for (const { line, message } of purposeIssues) report('purpose', line, message);
   return uses;
 }
@@ -571,7 +562,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
         continue;
       }
       const fn = binding.kind === 'function' ? binding.node : expression as FunctionNode;
-      for (const { name: ai, use, purpose } of recordedAiUses(fn, name, source.module.report)) {
+      for (const { name: ai, use, purpose } of recordedAiUses(source.module, fn, name, source.module.report)) {
         const target = ai === null ? defaultAiUses : (namedAiUses.get(ai) ?? []);
         if (!target.some(call => call.use === use && call.purpose === purpose)) target.push({ use, purpose });
         if (ai !== null) namedAiUses.set(ai, target);
@@ -592,7 +583,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
   if (issues.length || !run)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Fix the issues in the automation bundle', undefined,
       { reason: { kind: 'validation_error' }, issues });
-  const directFetch = [...modules.values()].some(module => callsGlobalFetch(module.script.program));
+  const directFetch = [...modules.values()].some(module => callsGlobalFetch(module.script as unknown as t.File));
   const sortedCalls = (calls: RecordedAiCall[]) => [...calls].sort((a, b) =>
     a.use === b.use ? compareText(a.purpose ?? '', b.purpose ?? '') : compareText(a.use, b.use));
   const aiUses: RecordedAiUses = {
