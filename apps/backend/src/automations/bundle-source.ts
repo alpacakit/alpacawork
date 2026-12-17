@@ -424,6 +424,8 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run', report: Re
   if (param?.type !== 'Identifier') return [];
   const contextParam = param.name;
   const uses: Array<{ name: string | null; use: AiUse; purpose: string | null }> = [];
+  // Held until the walk ends: a call is the automation's only when the context name is never rebound.
+  const purposeIssues: Array<{ line: number; message: string }> = [];
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
   let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
@@ -457,7 +459,7 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run', report: Re
     if (changesBinding(node, contextParam)) ambiguous = true;
     if (node.type === 'CallExpression') {
       const operation = operationName(node.callee);
-      const input = node.arguments?.[0];
+      const input = sourceValue(node.arguments?.[0]);
       if ((operation === 'agent.run' || phase === 'run' && (operation === 'coordinator.run' || operation === 'tasks.request' || operation === 'tasks.createAndRequest')) &&
           input?.type === 'ObjectExpression' &&
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
@@ -469,7 +471,7 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run', report: Re
         if (purposeLiteral !== null) {
           const parsed = automationAiPurposeSchema.safeParse(purposeLiteral);
           if (parsed.success) purpose = parsed.data;
-          else report('purpose', lineOf(purposeProperty), parsed.error.issues.map(issue => issue.message).join('; '));
+          else purposeIssues.push({ line: lineOf(purposeProperty), message: parsed.error.issues.map(issue => issue.message).join('; ') });
         }
         const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
         const names = aiNames(ai, operation !== 'agent.run');
@@ -483,7 +485,9 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run', report: Re
     for (const child of Object.values(node)) visit(child);
   }
   visit(fn.body);
-  return ambiguous ? [] : uses;
+  if (ambiguous) return [];
+  for (const { line, message } of purposeIssues) report('purpose', line, message);
+  return uses;
 }
 
 /** Validate saved source without importing or executing user code. */

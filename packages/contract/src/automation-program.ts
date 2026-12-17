@@ -541,7 +541,7 @@ const taskAwaitReviewField = z.boolean().optional().describe('Whether the comple
 const taskInstructionField = nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).');
 const taskDataField = jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).');
 export const automationAiPurposeSchema = z.string().trim().min(1).max(40).refine(value => !/[\r\n]/.test(value), 'Write one line')
-  .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a spread or variable value is ignored.');
+  .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a call with spread properties gets no pill, and a variable value shows the kind of use instead.');
 const taskCommentBodyFields = {
   title: taskTitle.describe('Comment title.'),
   description: bytes(16_384).describe('Comment body text (up to 16,384 UTF-8 bytes).'),

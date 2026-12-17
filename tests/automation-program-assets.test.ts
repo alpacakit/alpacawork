@@ -246,6 +246,7 @@ test('a call records its literal purpose and ignores a variable, and an omitted 
       await context.agent.run({ purpose: '  Read the notice  ', prompt: 'Check' });
       await context.agent.run({ purpose: \`Summarize the notice\`, prompt: 'Check with a backtick' });
       await context.agent.run({ purpose, prompt: 'Check again' });
+      await context.agent.run({ prompt: 'Check as const', purpose: 'Cast the input' } as const);
       await context.tasks.request({ taskId: 'T1', instruction: 'Follow up', purpose: 'Follow up on the notice' });
       await context.tasks.createAndRequest({ title: 'Follow up', instruction: 'Handle the notice' });
       return { summary: 'done' };
@@ -256,6 +257,7 @@ test('a call records its literal purpose and ignores a variable, and an omitted 
     named: {},
     default: [
       { use: 'run.agent.run', purpose: null },
+      { use: 'run.agent.run', purpose: 'Cast the input' },
       { use: 'run.agent.run', purpose: 'Read the notice' },
       { use: 'run.agent.run', purpose: 'Summarize the notice' },
       { use: 'tasks.createAndRequest', purpose: null },
@@ -291,4 +293,18 @@ test('a literal purpose that breaks the input rule is refused when saved, naming
       },
     );
   }
+});
+
+test('a purpose in a call that rebinds the context name is not checked when saved', () => {
+  const source = `
+    export const config = { on: { event: 'signal' }, limits: { perDay: 5 } };
+    /** Call a local helper. */
+    export const run = async (_event: unknown, aw: unknown) => {
+      const helper = (aw: { agent: { run: (x: unknown) => unknown } }) => aw.agent.run({ prompt: 'Local', purpose: '${'x'.repeat(41)}' });
+      helper({ agent: { run: () => null } });
+      return { summary: 'done' };
+    };
+  `;
+  const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false);
+  assert.deepEqual(saved.aiUses, { named: {}, default: [] });
 });
