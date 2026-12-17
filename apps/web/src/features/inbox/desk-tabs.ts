@@ -1,14 +1,17 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
+import { viewerTarget } from "@/domain/viewer-target";
 import { currentStepIndex, currentStepKey, navigate } from "@/lib/history";
 import { useDeviceValue } from "@/lib/device-storage";
-import { faceOf, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
+import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { closeTab, emptyTabs, MAX_ITEMS, moveTab, openTab, placeUnplaced, recordUnplaced, resetLayout, restoreSlot, showingTab, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type MoveTarget, type OpenTab, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { tabAddress, tabFromView, tabId, type Column, type InboxTab, type Slot, type TabRef } from "./tab-kinds";
 
 type DeskState = { tasks: Record<string, TaskTabs>; rightVisible: boolean; rightPeek: boolean; peekRequest?: object };
 export const useDeskTabs = create<DeskState>(() => ({ tasks: {}, rightVisible: false, rightPeek: false }));
+export const DeskTabsContext = createContext(false);
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
@@ -29,9 +32,13 @@ function focusSlot(at: Slot | undefined) {
 
 type DeskPlace = { task: string; pane: ReaderPane; view: string | null; event: string | null; path?: string; index?: number };
 type DeskStep = { task: string; id: string; from?: Slot; opener?: HTMLElement };
-const itemTabs = (open: OpenTab[] | undefined): InboxTab[] => (open ?? [])
-  .flatMap(({ ref, id, lastUsed }) => ref.kind === "history" || ref.kind === "overview" ? [] : [{ ...ref, id, lastUsed }])
-  .sort((a, b) => b.lastUsed - a.lastUsed).slice(0, MAX_ITEMS);
+function itemTabs(open: OpenTab[] | undefined): InboxTab[] {
+  const items = (open ?? []).flatMap(({ ref, id, lastUsed }) =>
+    ref.kind === "history" || ref.kind === "overview" ? [] : [{ ...ref, id, lastUsed }]);
+  if (items.length <= MAX_ITEMS) return items;
+  const recent = new Set([...items].sort((a, b) => b.lastUsed - a.lastUsed).slice(0, MAX_ITEMS));
+  return items.filter((item) => recent.has(item));
+}
 
 export function phoneTabs(task: string): InboxTab[] {
   return itemTabs(useDeskTabs.getState().tasks[task]?.open);
@@ -265,16 +272,32 @@ export function useDeskPeekVisibility(peek: boolean) {
   }, [peek]);
 }
 
-export function useShownDeskTab(task: string | null | undefined, matches: (ref: TabRef) => boolean): Entry | undefined {
-  const narrow = useNarrow();
-  const current = useViewStore((state) => !!task && state.selected === task && state.reader.open && faceOf(state) === "use");
+/** Use the selected desk tabs, or the URL for content drawn by the reader itself. */
+export function useVisibleTaskTab<T>(task: string | null | undefined, select: (ref: TabRef) => T | undefined) {
+  const desk = useContext(DeskTabsContext);
+  const current = useViewStore((state) => !!task && state.selected === task && state.reader.open);
   const layout = useDeviceValue(deskLayout);
-  return useDeskTabs((state) => {
-    if (narrow || !current || !task) return undefined;
-    return showingTab(layout, state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, matches);
+  const reader = useViewStore(useShallow((state): { value?: T; host?: "files" | "history" } => {
+    if (!task || state.selected !== task) return {};
+    const tab = tabFromView(task, state.reader.pane, state.view);
+    const target = state.view && viewerTarget(state.view);
+    const file = target && target.kind === "file" && target.owner === task
+      ? select({ kind: "file", path: target.path }) : undefined;
+    if (!desk) return { value: file ?? select(tab ?? { kind: "history" }) };
+    // A patch or a link directly into Files can open a reader overlay without creating a file tab.
+    if (file !== undefined && (!tab || tab.kind === "files")) {
+      return { value: file, host: tab ? "files" : "history" };
+    }
+    return {};
+  }));
+  const entry = useDeskTabs((state) => {
+    if (!desk || !current || !task) return undefined;
+    return showingTab(layout, state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, (ref) => select(ref) !== undefined);
   });
-}
-
-export function useShowingTab(task: string | null | undefined, id: string): Slot | undefined {
-  return useShownDeskTab(task, (ref) => tabId(ref) === id)?.at;
+  const readerShown = useDeskTabs((state) => {
+    if (!desk) return true;
+    return !!(current && task && reader.host
+      && showingTab(layout, state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, (ref) => ref.kind === reader.host));
+  });
+  return { value: entry ? select(entry.ref) : readerShown ? reader.value : undefined, entry };
 }

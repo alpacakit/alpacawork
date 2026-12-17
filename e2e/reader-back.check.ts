@@ -79,7 +79,7 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       // On desktop, Context offers header Back to History; on a phone sheet, the tab row returns to History while header Back is reserved for cross-task steps.
       if (phone) {
         await expect(page.locator("[data-reader-back]:visible")).toHaveCount(0);
-        await expect(page.locator('[data-inbox-tab="page"][data-active]:visible')).toHaveCount(1);
+        await expect(page.locator('[data-inbox-tab="context"][data-active]:visible')).toHaveCount(1);
       } else {
         await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
       }

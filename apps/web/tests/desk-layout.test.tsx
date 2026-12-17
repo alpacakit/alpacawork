@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { defaultLayout, emptyTabs, moveTab, openTab, placeFor, resetLayout, showingTab, shownAt, switchTask, tabsAt, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
-import { useDeskTabs } from "@/features/inbox/desk-tabs";
+import { phoneTabs, recordPhoneTab, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { openReaderFile } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 
@@ -24,6 +24,15 @@ test("a file link brings its tab forward even while the address still names that
 
   expect(shownAt(layout, useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("file:notes.md");
   expect(useViewStore.getState().view).toBe(address);
+});
+
+test("phone tabs keep their open order when picked and a new tab replaces the least recently used one", () => {
+  const pick = (n: number) => recordPhoneTab("T1", { ...deliverable, deliverableId: `D${n}`, id: `deliverable:D${n}`, lastUsed: 0 });
+  const order = () => phoneTabs("T1").map((tab) => tab.id);
+  for (const n of [1, 2, 3, 1]) pick(n);
+  expect(order()).toEqual(["deliverable:D1", "deliverable:D2", "deliverable:D3"]);
+  pick(4);
+  expect(order()).toEqual(["deliverable:D1", "deliverable:D3", "deliverable:D4"]);
 });
 
 test("History stays visible while an item is opened and its row stops showing when Overview covers it", () => {

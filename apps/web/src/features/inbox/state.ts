@@ -134,7 +134,7 @@ export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {
-  openItem(taskId, itemTab({ kind: "page", page }));
+  openItem(taskId, itemTab({ kind: page }));
 }
 
 export function openInboxFiles(taskId: string) {

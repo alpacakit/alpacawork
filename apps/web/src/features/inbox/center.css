@@ -239,34 +239,17 @@
 [data-desk-tab]:has([data-desk-dragging]) { opacity: .45; }
 
 [data-desk-slot] { container-type: inline-size; }
-@container (max-width: 380px) {
-  [data-desk-slot] [data-inbox-tabbar]:has([data-desk-tab] ~ [data-desk-tab] ~ [data-desk-tab] ~ [data-desk-tab]) {
-    gap: 0;
-    padding-inline: var(--inbox-sp-1);
-
-    [data-desk-tab] {
-      padding-inline: var(--inbox-sp-1);
-    }
-    [data-desk-tab]:not([data-desk-fixed]) {
-      flex: 1 1 0;
-    }
-    [data-desk-tab]:not([data-desk-fixed], [data-inbox-tab="checklist"]) [data-inbox-tab-icon] {
-      display: none;
-    }
-    [data-desk-tab] [role="tab"] {
-      padding-inline-end: 0;
-    }
-    [data-desk-fixed] {
-      flex: none;
-    }
-    [data-desk-fixed] [data-inbox-tab-name] {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
+[data-inbox="columns"] [data-desk-fixed] {
+  flex: none;
+  max-inline-size: none;
+}
+[data-desk-tab] [data-inbox-tab-icon] { flex: none; }
+[data-desk-compact] [data-desk-fixed] [data-inbox-tab-name] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 @container (max-width: 360px) {

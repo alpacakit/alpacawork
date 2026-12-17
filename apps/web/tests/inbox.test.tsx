@@ -1,6 +1,7 @@
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { useDeskTabs } from "@/features/inbox/desk-tabs";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
@@ -8,16 +9,18 @@ import { useViewStore } from "@/state/view-store";
 import {
   openInboxCheck,
   openInboxFile,
+  openInboxFiles,
   openInboxPage,
   pickInboxTarget,
   useInboxStore,
 } from "@/features/inbox/state";
 import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { queryClient } from "@/data/query-client";
+import { resources } from "@/data/resources";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
-import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
+import type { CheckStatus,ChecklistSummary,TaskChecklistView,TaskHistoryDTO } from "@alpacawork/contract";
 import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
@@ -448,6 +451,49 @@ test("tabs keep their address in the view store and clear cleanly when closed", 
     expect(useViewStore.getState().view).toBeNull();
   } finally {
     view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("Overview offers a jump to History while the URL still names a file on the desk", () => {
+  startI18n();
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+  const patch = { name: "change.patch", size: 10, revision: "r1", at: "2026-09-24T10:00:00Z" };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", files: [patch] })] }));
+  seedAutomations(data, listOf([]));
+  useViewStore.getState().openTask("T1", { reader: true });
+  function PinnedDesk() {
+    return <InboxDesk placement="pinned" {...useDeskShape("T1")} />;
+  }
+  const view = render(<TestWorkspace data={data}><PinnedDesk /></TestWorkspace>);
+  try {
+    const page: TaskHistoryDTO = {
+      events: [], nextBefore: null, live: null,
+      turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [] } },
+    };
+    act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
+    act(() => openInboxFile("T1", "notes.md"));
+    fireEvent.click(view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!);
+    expect(useViewStore.getState().view).toBe("T1/notes.md");
+    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-index-row]");
+    expect(jump).not.toBeNull();
+    fireEvent.click(jump!);
+    expect(jump?.hasAttribute("data-turn-focused")).toBe(true);
+
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="right.top"]')!);
+    act(() => openInboxFiles("T1"));
+    const patchRow = view.container.querySelector<HTMLButtonElement>('[data-file-row="change.patch"]')!;
+    fireEvent.click(patchRow);
+    expect(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
+    expect(patchRow.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(patchRow);
+    expect(view.container.querySelector("[data-diff-viewer]")).toBeNull();
+  } finally {
+    view.unmount();
+    useDeskTabs.setState(useDeskTabs.getInitialState());
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     queryClient.clear();

@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
@@ -39,7 +39,7 @@ import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/read
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { ColumnEdge, type RightPlacement } from "./column-width";
-import { useDeskPeekVisibility, useDeskTabs, useShownDeskTab } from "./desk-tabs";
+import { useDeskPeekVisibility, useDeskTabs, useVisibleTaskTab } from "./desk-tabs";
 import { ShowingInColumn } from "./ShowingInColumn";
 import type { TabRef } from "./tab-kinds";
 import { useRightPeek } from "./right-peek";
@@ -611,8 +611,6 @@ function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placeme
   );
 }
 
-const DeskOverview = createContext(false);
-
 function RightPanel({
   placement,
   arrivalsTask,
@@ -641,9 +639,7 @@ function RightPanel({
   const pin = useCallback(() => togglePin.current(), []);
   const onPin = placement === "compact" ? undefined : pin;
   const pinButton = useMemo(() => onPin && <PinButton pinned={pinned} onClick={onPin} />, [onPin, pinned]);
-  const overview = <DeskOverview.Provider value={!!desk}>
-    <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>
-  </DeskOverview.Provider>;
+  const overview = <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
   const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
   if (desk && !desk.visible) return portal;
   const panel = (
@@ -829,19 +825,9 @@ function RightStrip({
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
-function useOverviewMatch<T>(taskId: string, select: (ref: TabRef) => T | undefined) {
-  const desk = useContext(DeskOverview);
-  const shown = useShownDeskTab(desk ? taskId : null, (ref) => select(ref) !== undefined);
-  const singlePane = useViewStore((state) => {
-    if (desk || state.selected !== taskId) return undefined;
-    return select(tabFromView(taskId, state.reader.pane, state.view) ?? { kind: "history" });
-  });
-  return { value: shown ? select(shown.ref) : singlePane, at: shown?.at };
-}
-
 function useOverviewTab(taskId: string, matches: (ref: TabRef) => boolean) {
-  const { value, at } = useOverviewMatch(taskId, (ref) => matches(ref) ? true : undefined);
-  return { active: !!value, at };
+  const { value, entry } = useVisibleTaskTab(taskId, (ref) => matches(ref) ? true : undefined);
+  return { active: !!value, at: entry?.at };
 }
 
 /** The signature changes only when this kind's open items change. */
@@ -998,7 +984,7 @@ function FamilyWidgetCard({
 }
 
 function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widget; label: string }) {
-  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "page" && ref.page === "context");
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "context");
   return (
     <button
       type="button"
@@ -1067,7 +1053,7 @@ function ChecklistWidgetCard({
   const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
   const focusedTurn = useInboxStore((state) => state.turnJump?.taskId === taskId ? state.turnJump.turnKey : null);
   const jumpToTurn = useInboxStore((state) => state.jumpToTurn);
-  const { value: activeCheck } = useOverviewMatch(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
+  const { value: activeCheck } = useVisibleTaskTab(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
   const openChecks = useOpenTabKeys(taskId, "checklist");
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
   const { active: sourceShown } = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
@@ -1983,7 +1969,7 @@ function StatsCard({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "page" && ref.page === "stats");
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "stats");
   const root = useWorkspaceInfo(info => info.root);
   const { self } = useTaskMarks(taskId);
   const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });

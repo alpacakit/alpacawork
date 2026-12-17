@@ -221,9 +221,13 @@ export function useTabPresentation(
         name = automationNames.get(shown.automationId) ?? shown.automationId;
         icon = "reload";
         break;
-      case "page":
-        name = shown.page === "stats" ? t("inbox.page.stats") : t("inbox.page.context");
-        icon = shown.page === "stats" ? "activity" : "file";
+      case "stats":
+        name = t("inbox.page.stats");
+        icon = "activity";
+        break;
+      case "context":
+        name = t("inbox.page.context");
+        icon = "file";
         break;
       case "files":
         name = t("reader:entries.files");
@@ -353,10 +357,11 @@ export function OpenTaskTabBody({
     return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} /> : <RegionSkeleton shape="reports" />;
   }
 
-  if (activeTab.kind === "page") {
-    if (activeTab.page === "context") {
-      return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
-    }
+  if (activeTab.kind === "context") {
+    return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+  }
+
+  if (activeTab.kind === "stats") {
     return (
       <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
         <div data-reading-column="" className={COLUMN.body}>

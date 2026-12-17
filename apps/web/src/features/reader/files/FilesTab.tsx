@@ -3,6 +3,7 @@ import { useTaskDeliverables } from "../deliverable-data";
 import { deliverableTypeBadge } from "../DeliverablePartView";
 import { VerdictSquare } from "../VerdictSquare";
 import { openInboxDeliverable, openReaderFile } from "../../inbox/state";
+import { closeDeskTab, useVisibleTaskTab } from "../../inbox/desk-tabs";
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
@@ -16,7 +17,6 @@ import {
   WORK_FOLDER, baseName, folderOf, isMedia, mediaKind, visibleFileMedia,
   type MediaSet, type TaskFile,
 } from "@/domain/task-files";
-import { viewerAddress } from "@/domain/viewer-target";
 import { formatLogTime } from "@/domain/time";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
@@ -186,10 +186,16 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
 function DocumentRow({ task, file, name }: { task: TaskDetail; file: TaskFile; name: ReactNode }) {
   const naming = useDiffNaming(task.id, file);
   const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
-  const shown = useViewStore(state => state.view) === viewerAddress(task.id, file.name);
+  const { value: shown, entry } = useVisibleTaskTab(task.id,
+    (ref) => ref.kind === "file" && ref.path === file.name ? true : undefined);
+  const toggle = () => {
+    if (entry) closeDeskTab(task.id, entry);
+    else if (shown) closeView();
+    else openReaderFile(task.id, file.name, "files");
+  };
   return <Button variant="ghost" size="touch" aria-current={shown || undefined} data-file-row={file.name}
     className={cn("flex w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
-    onClick={() => shown ? closeView() : openReaderFile(task.id, file.name, "files")}>
+    onClick={toggle}>
     <Icon name="file" className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
     <span className="text-sm text-muted"><FileMeta file={file} /></span>

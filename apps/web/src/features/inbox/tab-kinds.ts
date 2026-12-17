@@ -12,7 +12,8 @@ type TabFields = {
   deliverable: { deliverableId: string } & DeliverableView;
   automation: { automationId: string; runNumber?: number };
   checklist: { itemId: string; seq?: number };
-  page: { page: InboxPage };
+  stats: object;
+  context: object;
   files: { path?: string };
 };
 export type Kind = keyof TabFields;
@@ -67,11 +68,15 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       ? { kind: "checklist", itemId: target.item ?? "", seq: target.seq } : null,
     address: (task, tab) => itemAddress(checklistAddress(task, tab.itemId || undefined, tab.seq)),
   },
-  page: {
+  stats: {
     ...onRight, scope: "task",
-    fromView: (_, pane, target) => !target && (pane === "about" || pane === "stats")
-      ? { kind: "page", page: pane === "about" ? "context" : "stats" } : null,
-    address: (_, tab) => ({ pane: tab.page === "context" ? "about" : "stats", view: null }),
+    fromView: (_, pane, target) => !target && pane === "stats" ? { kind: "stats" } : null,
+    address: () => ({ pane: "stats", view: null }),
+  },
+  context: {
+    ...onRight, scope: "task",
+    fromView: (_, pane, target) => !target && pane === "about" ? { kind: "context" } : null,
+    address: () => ({ pane: "about", view: null }),
   },
 };
 

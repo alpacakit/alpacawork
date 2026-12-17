@@ -1,6 +1,5 @@
-import { useShowingTab } from "../inbox/desk-tabs";
+import { useVisibleTaskTab } from "../inbox/desk-tabs";
 import { ShowingInColumn } from "../inbox/ShowingInColumn";
-import { tabId } from "../inbox/tab-kinds";
 import { useViewStore } from "@/state/view-store";
 import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -86,7 +85,9 @@ export function DeliverableFrame(props: Props) {
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
   const selected = useViewStore((state) => state.selected);
-  const showing = useShowingTab(props.inHistory ? selected : undefined, tabId({ kind: "deliverable", deliverableId: id }));
+  const { entry: shown } = useVisibleTaskTab(props.inHistory ? selected : undefined,
+    (ref) => ref.kind === "deliverable" && ref.deliverableId === id ? true : undefined);
+  const showing = shown?.at;
   const frameKey = props.mediaKey !== undefined && props.occurrence !== undefined
     ? deliverableFrameKey(props.mediaKey, props.occurrence)
     : null;

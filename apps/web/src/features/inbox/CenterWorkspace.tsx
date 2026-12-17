@@ -1,5 +1,5 @@
 import { useShallow } from "zustand/react/shallow";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
@@ -22,7 +22,7 @@ import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
-import { activateDeskTab, closeDeskTab, useDeskNavigation, useDeskTabs } from "./desk-tabs";
+import { activateDeskTab, closeDeskTab, DeskTabsContext, useDeskNavigation, useDeskTabs } from "./desk-tabs";
 import { tabFromView, type InboxTab, type Slot } from "./tab-kinds";
 import { useInboxStore } from "./state";
 import { usePageFlag } from "./inbox-page";
@@ -121,7 +121,7 @@ export const InboxDesk = memo(function InboxDesk({
     />;
   };
 
-  return <>
+  return <DeskTabsContext.Provider value>
     {(!readerOpen || center || !rightVisible || !right) && <div data-inbox-col className={columnClass}>
       <div className="contents" inert={catalogOpen}>
         {mainSlots.length
@@ -154,7 +154,7 @@ export const InboxDesk = memo(function InboxDesk({
     <div hidden ref={history.parked} />
     <div hidden ref={overview.parked} />
     {history.element && createPortal(<InboxReader deskHistory showUrlViewer={!urlTab} shown={history.shown} />, history.element)}
-  </>;
+  </DeskTabsContext.Provider>;
 });
 
 function useHistoryArrival(task: string | null, reading: boolean) {
@@ -167,6 +167,45 @@ function useHistoryArrival(task: string | null, reading: boolean) {
     if (task && signature !== undefined && (seen === undefined || reading)) useInboxStore.getState().markHistorySeen(task, signature);
   }, [task, seen, signature, reading]);
   return !reading && signature !== undefined && seen !== undefined && signature !== seen;
+}
+
+function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>, hasTabs: boolean) {
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!hasTabs || !bar) return;
+    const fit = () => {
+      const compact = bar.hasAttribute("data-desk-compact");
+      const style = getComputedStyle(bar);
+      const available = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const children = Array.from(bar.querySelectorAll<HTMLElement>(":scope > :is([data-desk-tab], [data-desk-tab-pin])"));
+      let preferred = Math.max(0, children.length - 1) * parseFloat(style.columnGap);
+      for (const tab of children) {
+        const name = tab.querySelector<HTMLElement>("[data-inbox-tab-name]");
+        let width = tab.getBoundingClientRect().width;
+        // Count each name at its natural width, including the fixed names visually hidden in compact mode.
+        if (name) {
+          width += name.scrollWidth - name.clientWidth;
+          if (compact && tab.hasAttribute("data-desk-fixed")) {
+            width += name.clientWidth + parseFloat(getComputedStyle(name.parentElement!).columnGap);
+          }
+        }
+        const limit = parseFloat(getComputedStyle(tab).maxWidth);
+        preferred += Number.isFinite(limit) ? Math.min(width, limit) : width;
+      }
+      bar.toggleAttribute("data-desk-compact", preferred > available + 1);
+    };
+    fit();
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : undefined;
+    resize?.observe(bar);
+    const content = new MutationObserver(fit);
+    content.observe(bar, { subtree: true, childList: true, characterData: true });
+    document.fonts?.addEventListener("loadingdone", fit);
+    return () => {
+      resize?.disconnect();
+      content.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fit);
+    };
+  }, [ref, hasTabs]);
 }
 
 const DeskSlot = memo(function DeskSlot({
@@ -189,19 +228,21 @@ const DeskSlot = memo(function DeskSlot({
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task?.id ?? "");
   const checklist = useChecklistRead(task?.id ?? "", history.data?.pages[0]?.checklist).data?.checklist;
+  const bar = useRef<HTMLDivElement>(null);
+  useCompactDeskTabs(bar, !!task && !!active);
   if (!task || !active) return null;
   const item = active.ref.kind !== "history" && active.ref.kind !== "overview";
   const question = task.question || detail?.questions.find((q) => q.state === "open")?.title;
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
   return <section data-desk-slot={at} data-inbox-center-pane className={`${columnClass} overflow-hidden`} aria-label={label}>
-    <div data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
+    <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
       <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs
         task={task} tabs={[]} checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities} activeTab={null}
         desktop={{ entries, selected: active.id, historyHasNew,
           activate: (entry) => activateDeskTab(task.id, entry), close: (entry) => closeDeskTab(task.id, entry) }}
       />
-      {pin && <div className="ms-auto flex-none">{pin}</div>}
+      {pin && <div data-desk-tab-pin className="ms-auto flex-none">{pin}</div>}
     </div>
     {item && <div data-inbox-context-strip className="flex flex-none items-center gap-(--inbox-sp-2)">
       <BackButton data-reader-back="" label={t("reader:readerHeader.back")} onClick={() => onBack(active)}
