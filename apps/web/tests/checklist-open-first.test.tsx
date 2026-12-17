@@ -149,7 +149,7 @@ test("a question's checks stay folded until pressed, and a turn with no active c
   const items = [passed, kept, waiting, sentBack];
   const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
   const checks = turnChecks(list, { from, to, inclusive: true });
-  const { container, unmount } = render(ui(<QuestionTurnChecks checks={checks} onSelectItem={() => {}} />));
+  const { container, unmount } = render(ui(<QuestionTurnChecks checks={checks} turnNumber={1} onSelectItem={() => {}} />));
   const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector("[data-turn-check-row]")).toBeNull();

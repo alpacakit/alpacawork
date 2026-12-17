@@ -1,15 +1,20 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
+import { useInboxStore } from "../src/features/inbox/state";
 import { queryClient } from "../src/data/query-client";
+import { readQuery } from "../src/data/read-model";
+import { requestOlder } from "../src/data/read-demand";
 import { indexKey, resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
 import { LiveReaderPeopleContext, useLiveReaderPeople } from "../src/data/queries";
 import * as historyRows from "../src/domain/history-rows";
 import * as historyTurns from "../src/domain/history-turns";
+import { historyCursor } from "@alpacawork/contract";
 import { eventKey } from "../src/domain/history";
 import { useViewStore } from "../src/state/view-store";
+import { snapshotJson } from "./conversation-fixture";
 import { decideItem, dto, historyFixture, indexOf, questionFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 // A deferred render that never ends, as under a stream of live updates that each begin it again: a value deferred from
@@ -20,7 +25,7 @@ vi.mock("react", async (actual) => {
 });
 
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState({ event: null, image: null }); vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState({ event: null, image: null }); useInboxStore.setState(useInboxStore.getInitialState()); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 test("opening a held History shows its content without a loading placeholder even when deferred rendering is busy", () => {
   vi.useFakeTimers();
@@ -226,6 +231,7 @@ test("opening the 18th visible row in an idle live turn (no working runs) does n
       nextBefore: null, live: null,
       turns: {
         "idle-live-turn": {
+          number: 1,
           from: new Date(Date.UTC(2026, 8, 24, 9, 59, 0)).toISOString(),
           to: null,
           seats: 0,
@@ -336,7 +342,7 @@ test("working card placed under a waiting question (askedNow) renders liveWorkin
   ]);
   const liveProjection = {
     key: "turn-live-not-in-history",
-    head: { from: "2026-09-25T10:00:00.000Z", to: null, seats: 2, tokens: null, version: "v-live", live: true, reasons: [] },
+    head: { number: 2, from: "2026-09-25T10:00:00.000Z", to: null, seats: 2, tokens: null, version: "v-live", live: true, reasons: [] },
     work: {
       version: "v-live",
       ms: 5000,
@@ -442,7 +448,7 @@ test("a turn with both a waiting question and a live working card renders its ch
       turn: { key: "turn-question", part: "result" },
     },
   ]);
-  const head = { from: "2026-09-25T10:00:00.000Z", to: null, seats: 1, tokens: null, version: "v-live", live: true, reasons: [] };
+  const head = { number: 2, from: "2026-09-25T10:00:00.000Z", to: null, seats: 1, tokens: null, version: "v-live", live: true, reasons: [] };
   const liveProjection = {
     key: "turn-question",
     head,
@@ -487,7 +493,7 @@ test("working card under a waiting question keeps its check band until the quest
   const data = screenData(value);
   const liveProjection = {
     key: "turn-live-not-in-history",
-    head: { from: "2026-09-25T10:00:00.000Z", to: null, seats: 1, tokens: null, version: "v-live", live: true, reasons: [] },
+    head: { number: 2, from: "2026-09-25T10:00:00.000Z", to: null, seats: 1, tokens: null, version: "v-live", live: true, reasons: [] },
     work: { version: "v-live", ms: 5000, toResult: false, tokens: null, seats: [], jobs: [], notes: [], working: [], verdicts: [] },
   };
   queryClient.setQueryData(indexKey, indexOf(value));
@@ -506,4 +512,96 @@ test("working card under a waiting question keeps its check band until the quest
   expect(workingTurn!.querySelector('[data-working-turn-checks] [data-turn-check-for="turn-live-not-in-history"]')).not.toBeNull();
   expect(workingTurn!.querySelectorAll("[data-turn-check-empty]")).toHaveLength(1);
   expect(document.querySelectorAll("[data-question-turn-checks]")).toHaveLength(0);
+});
+
+test("a turn jump that first lands on the fallback working card opens the enclosing waiting question once its turn arrives, without reopening after manual close", async () => {
+  const question = questionFixture({ id: "Q1", askedAt: "2026-09-25T10:01:00.000Z", decide: [decideItem("Approve next step?")] });
+  const value = tree({
+    tasks: [taskFixture({
+      id: "T1",
+      ball: userBall("question", "Q1", "2026-09-25T10:01:00.000Z", { questionId: "Q1" }),
+    })],
+    questions: [question],
+    userQuestions: { T1: [{ ...question, destination: { kind: "user" as const }, taskTitle: "Task one" }] },
+    placements: [{
+      id: "P1", taskId: "T1", agentId: "AP1", profileKey: "codex", responsible: true,
+      active: true, revision: 1, startedAt: "2026-09-25T10:00:00.000Z", endedAt: null, headRunId: "R1",
+      runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: "2026-09-25T10:00:00.000Z" },
+    }],
+    runs: [run("R1", { state: "running", startedAt: "2026-09-25T10:00:00.000Z", endedAt: null })],
+  });
+  const data = screenData(value);
+  const head = { number: 2, from: "2026-09-25T10:00:00.000Z", to: null, seats: 1, tokens: null, version: "v-live", live: true, reasons: [] };
+  const liveProjection = {
+    key: "turn-delayed",
+    head,
+    work: { version: "v-live", ms: 5000, toResult: false, tokens: null, seats: [], jobs: [], notes: [], working: [], verdicts: [] },
+  };
+  const emptyChecklist = { summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {}, groups: [] };
+  const historyKey = resources.history(value.root, "T1").queryKey;
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(historyKey, {
+    pages: [{ events: [], nextBefore: "cursor-older", live: liveProjection, checklist: "1:" }],
+    pageParams: [null],
+  });
+  queryClient.setQueryData(turnResources.checklist(value.root, "T1", "1:").queryKey, { of: "1:", checklist: emptyChecklist } as never);
+  const arrivedEvents = historyFixture([{
+    id: "Q1",
+    kind: "question",
+    at: "2026-09-25T10:01:00.000Z",
+    title: "Approve next step?",
+    summary: "Waiting on user confirmation",
+    askedTo: "user",
+    turn: { key: "turn-delayed", part: "result" },
+  }]);
+  let releaseOlder: ((response: Response) => void) | undefined;
+  vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes("before=cursor-older")) {
+      return new Promise<Response>((resolve) => { releaseOlder = resolve; });
+    }
+    return new Promise<Response>(() => {});
+  });
+
+  function LiveFeed() {
+    return <LiveReaderPeopleContext value={useLiveReaderPeople("T1")}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></LiveReaderPeopleContext>;
+  }
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><LiveFeed /></TestWorkspace>);
+
+  const questionToggle = () => document.querySelector<HTMLButtonElement>('li[data-report-key="log:T1:Q1"] button[aria-expanded]')!;
+  // Close the waiting question card before jumping to its turn.
+  expect(questionToggle().getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(questionToggle());
+  expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
+
+  // Jump while the older page holding Q1's turn head has not arrived yet: lands on the fallback WorkingCard.
+  act(() => { useInboxStore.getState().jumpToTurn("T1", "turn-delayed"); });
+  expect(document.querySelector('[data-working-row][data-turn="turn-delayed"] [data-working-turn-checks]')).not.toBeNull();
+  expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
+
+  // Now the older page loads through the real read-model path with Q1 inside turn-delayed and its TurnHead:
+  // the same jump nonce hands off and opens Q1.
+  const olderLoad = requestOlder(readQuery(queryClient, historyKey)!);
+  await waitFor(() => expect(releaseOlder).toBeDefined());
+  await act(async () => {
+    releaseOlder!(new Response(snapshotJson({
+      generation: "a",
+      sourcePv: 0,
+      events: arrivedEvents,
+      hasOlder: false,
+      live: liveProjection,
+      turns: { "turn-delayed": head },
+      checklist: "1:",
+      oldestKey: historyCursor(arrivedEvents[0]!),
+    })));
+    await olderLoad;
+  });
+
+  await waitFor(() => expect(questionToggle().getAttribute("aria-expanded")).toBe("true"));
+  expect(document.querySelectorAll("[data-question-turn-checks]")).toHaveLength(1);
+  expect(document.querySelectorAll("[data-working-turn-checks]")).toHaveLength(0);
+
+  // Closing the question manually afterwards must stay closed (same turnJump nonce does not reopen it).
+  fireEvent.click(questionToggle());
+  await waitFor(() => expect(questionToggle().getAttribute("aria-expanded")).toBe("false"));
 });

@@ -583,8 +583,6 @@
         "test": "运行了测试"
       },
       "turnView": {
-        "thisTurn": "本回合 {{n}} 项",
-        "okThisTurn": "本回合通过 {{n}} 项",
         "targetSection": "↻ 解决・重新确认 ({{n}})",
         "addedSection": "+ 新增 ({{n}})",
         "showMore": "显示其余 {{n}} 项",
@@ -598,8 +596,7 @@
         "tagNgNth": "第 {{n}} 次未通过",
         "tagRecheck": "重新确认",
         "turnLabel": "第 {{n}} 回合 · {{k}} 项",
-        "turnLabelAt": "{{at}} 回合 · {{k}} 项",
-        "currentTurnLabel": "进行中的回合 · {{k}} 项",
+        "turnOkLabel": "第 {{n}} 回合 · 通过 {{k}} 项",
         "currentTurn": "进行中",
         "goToHistory": "前往历史",
         "loadOlder": "加载更早的回合",

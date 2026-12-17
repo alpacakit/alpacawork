@@ -101,15 +101,8 @@ const TAG_TONE = {
   recheck: "border-line bg-well text-soft",
 } as const;
 
-function turnHeading(
-  row: { number: number | null; live?: boolean; from: string },
-  total: number,
-  t: ReturnType<typeof useTurnWords>["t"],
-  clock: ReturnType<typeof useTurnWords>["clock"],
-) {
-  if (row.number !== null) return t("turns.checklist.turnView.turnLabel", { n: row.number, k: total });
-  if (row.live) return t("turns.checklist.turnView.currentTurnLabel", { k: total });
-  return t("turns.checklist.turnView.turnLabelAt", { at: clock(row.from), k: total });
+function turnHeading(number: number, total: number, t: ReturnType<typeof useTurnWords>["t"]) {
+  return t("turns.checklist.turnView.turnLabel", { n: number, k: total });
 }
 
 function CheckItemRow({
@@ -495,11 +488,13 @@ function TurnCheckDisclosure({
  */
 export function WorkingTurnChecks({
   turnKey,
+  turnNumber,
   from,
   to = null,
   onSelectItem,
 }: {
   turnKey: string | null;
+  turnNumber: number | null;
   from: string | null;
   to?: string | null;
   onSelectItem: (itemId: string) => void;
@@ -510,14 +505,14 @@ export function WorkingTurnChecks({
   const fold = useTurnCheckFold(!narrow, turnKey);
   const { open } = fold;
   const { t } = useTurnWords();
-  if (!checks) return null;
+  if (!checks || turnNumber === null) return null;
   const ngPreview = !open ? checks.ng.slice(0, 2) : [];
   return (
     <div data-working-turn-checks className="border-t border-rule px-4 py-2 narrow:px-3">
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
-        title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
+        title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         dataToggle="working"
         beforeBody={ngPreview.length > 0 ? (
@@ -541,7 +536,7 @@ export function WorkingTurnChecks({
  * expanded by default (three compact rows on a phone, six on a computer); otherwise a neutral box showing
  * the turn's actual counts and progress (or a neutral static box when the turn has zero checks).
  */
-export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChecks; onSelectItem: (itemId: string) => void }) {
+export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(true);
@@ -558,8 +553,8 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChe
         checks={checks}
         {...fold}
         title={allOk
-          ? <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.okThisTurn", { n: checks.ok.length })}</>
-          : t("turns.checklist.turnView.thisTurn", { n: checks.total })}
+          ? <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.turnOkLabel", { n: turnNumber, k: checks.ok.length })}</>
+          : turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressThin
         showCounts={!allOk}
@@ -577,7 +572,7 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChe
 }
 
 /** A waiting question's compact checks band, folded until pressed so its choices stay in view. */
-export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnChecks; onSelectItem: (itemId: string) => void }) {
+export function QuestionTurnChecks({ checks, turnNumber, onSelectItem }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
@@ -586,7 +581,7 @@ export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnCheck
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
-        title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
+        title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressThin
         headerWrapperClassName="px-2.5 py-1.5 narrow:px-2"
@@ -606,14 +601,14 @@ export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnCheck
  */
 export function PastTurnCheckFooter({
   checks,
-  turnNumber = null,
+  turnNumber,
   onSelectItem,
 }: {
   checks: TurnChecks;
-  turnNumber?: number | null;
+  turnNumber: number;
   onSelectItem: (itemId: string) => void;
 }) {
-  const { t, clock } = useTurnWords();
+  const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
   return (
     <div data-turn-check-footer className="border-t border-rule">
@@ -622,7 +617,7 @@ export function PastTurnCheckFooter({
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
-        title={turnHeading({ number: turnNumber, from: checks.from }, checks.total, t, clock)}
+        title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressThin
         headerWrapperClassName="-mx-1 py-1.5"
@@ -704,8 +699,8 @@ function TurnSummaryRow({
   const { t, clock } = useTurnWords();
   const empty = row.checks.total === 0;
   const counts = countsOf(row.checks);
-  const label = turnHeading(row, row.checks.total, t, clock);
-  const timeOrState = row.number === null ? null : row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from);
+  const label = turnHeading(row.number, row.checks.total, t);
+  const timeOrState = row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from);
   const meta = [timeOrState, empty ? "" : originSummary(row.checks, t)].filter(Boolean).join(" · ");
   const content = (
     <>
@@ -796,8 +791,8 @@ function IndexTurnRow({
   focused: boolean;
   onJump: (turnKey: string) => void;
 }) {
-  const { t, clock } = useTurnWords();
-  const label = turnHeading(row, row.checks.total, t, clock);
+  const { t } = useTurnWords();
+  const label = turnHeading(row.number, row.checks.total, t);
   return (
     <TurnSummaryRow
       row={row}

@@ -255,7 +255,7 @@ export type TurnBoundary = {
   from: string;
   to: string | null;
   live: boolean;
-  number: number | null;
+  number: number;
 };
 
 /**
@@ -274,26 +274,21 @@ export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): 
 
 /**
  * The loaded History's turn boundaries, newest first, preserving each turn's server-provided end (`head.to`)
- * regardless of `live` so neither unloaded page gaps nor an earlier still-working turn overlap into a newer turn.
- * Numbers are assigned only once all older pages are loaded (`!hasOlderTurns`), so loading older history never
- * renumbers existing turns.
+ * and canonical 1-based number (`head.number`) regardless of `live` or unloaded older pages.
  */
-export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined, hasOlderTurns = false): TurnBoundary[] {
+export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined): TurnBoundary[] {
   const heads = collectTurnHeads(pages);
   const live = pages?.[0]?.live;
   const ordered = [...heads.entries()]
     .map(([key, head]) => ({ key, head }))
-    .sort((a, b) => Date.parse(b.head.from) - Date.parse(a.head.from) || a.key.localeCompare(b.key));
-  return ordered.map(({ key, head }, at) => {
-    const isLive = head.live || live?.key === key;
-    return {
-      key,
-      from: head.from,
-      to: head.to,
-      live: isLive,
-      number: hasOlderTurns ? null : ordered.length - at,
-    };
-  });
+    .sort((a, b) => b.head.number - a.head.number || Date.parse(b.head.from) - Date.parse(a.head.from) || a.key.localeCompare(b.key));
+  return ordered.map(({ key, head }) => ({
+    key,
+    from: head.from,
+    to: head.to,
+    live: head.live || live?.key === key,
+    number: head.number,
+  }));
 }
 
 export type IndexedTurn = TurnBoundary & { checks: TurnChecks };

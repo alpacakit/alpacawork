@@ -43,7 +43,7 @@ const item = (id: string, text: string, events: Event[]): Item => ({ id, text, p
   version: 1, generation: 1, status: "unchecked", ngs: 0, events } as unknown as Item);
 const checklist = (items: Item[]): TaskChecklistView => ({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {},
   groups: [{ path: null, summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, items }] });
-const boundary = (key: string, from: string, to: string | null, number: number | null, live = false): TurnBoundary => ({ key, from, to, live, number });
+const boundary = (key: string, from: string, to: string | null, number: number, live = false): TurnBoundary => ({ key, from, to, live, number });
 const t = (minute: number) => new Date(Date.parse("2026-12-04T10:00:00Z") + minute * 60_000).toISOString();
 
 test("the overview index is one summary row per checked turn and jumps to the turn when pressed", () => {
@@ -63,17 +63,19 @@ test("the overview index is one summary row per checked turn and jumps to the tu
   expect(jumped).toEqual(["T1"]);
 });
 
-test("unnumbered turns label themselves by live state or start time without duplicating it in the meta row", () => {
+test("every overview turn uses its canonical turn number on line 1, with live status or start time on line 2", () => {
   const list = checklist([
     item("C1", "One", [added(t(10)), sent("ok", t(20))]),
     item("C2", "Two", [added(t(70)), sent("ng", t(80))]),
   ]);
-  const turns = [boundary("T2", t(60), null, null, true), boundary("T1", t(0), t(60), null, false)];
+  const turns = [boundary("T8", t(60), null, 8, true), boundary("T7", t(0), t(60), 7, false)];
   const { container } = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="index" onSelectItem={() => {}} onJumpTurn={() => {}} />));
   const rows = [...container.querySelectorAll<HTMLButtonElement>("[data-turn-index-row]")];
-  expect(rows[0]!.textContent).toContain("turns.checklist.turnView.currentTurnLabel 1");
-  expect(rows[0]!.textContent).not.toContain("turns.checklist.turnView.currentTurn ");
-  expect(rows[1]!.textContent).toContain("turns.checklist.turnView.turnLabelAt");
+  expect(rows[0]!.textContent).toContain("turns.checklist.turnView.turnLabel 8/1");
+  expect(rows[0]!.textContent).toContain("turns.checklist.turnView.currentTurn");
+  expect(rows[1]!.textContent).toContain("turns.checklist.turnView.turnLabel 7/1");
+  expect(rows[1]!.textContent).not.toContain("turns.checklist.turnView.currentTurn");
+  expect(rows[1]!.textContent).toContain("Clock.base");
 });
 
 test("the overview accordion opens the latest turn, folds past turns, and keeps earlier confirmed items folded", async () => {
@@ -114,9 +116,10 @@ test("working checks are expanded on a computer and folded on a phone with up to
   ];
   const list = checklist(items);
   const from = t(0);
-  const ui = wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>);
+  const ui = wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>);
   const desktop = render(ui);
   expect(desktop.container.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true");
+  expect(desktop.container.querySelector("[data-turn-check-toggle]")?.textContent).toContain("turns.checklist.turnView.turnLabel 3/5");
   expect(desktop.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(5);
   cleanup();
 
@@ -138,14 +141,15 @@ test("review checks open by default as a green box, compacting to three rows on 
     [added(t(10)), sent(at % 2 ? "ng" : "ok", t(20)), sent("ok", t(30))]));
   const list = checklist(items);
   const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true })!;
-  const desktop = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
+  const desktop = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={4} onSelectItem={() => {}} />));
   expect(desktop.container.querySelector("[data-review-turn-checks]")?.className).toContain("bg-verdict-ok-wash");
+  expect(desktop.container.querySelector("[data-turn-check-toggle]")?.textContent).toContain("turns.checklist.turnView.turnOkLabel 4/5");
   expect(desktop.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(5);
   cleanup();
 
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === "(max-width: 700px)" }));
-  const phone = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
+  const phone = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={4} onSelectItem={() => {}} />));
   expect(phone.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(3);
   expect(phone.container.querySelector("[data-turn-check-more]")).not.toBeNull();
   expect(phone.container.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true");
@@ -155,9 +159,10 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   const list = checklist([item("C1", "One", [added(t(10)), sent("ng", t(15))])]);
   const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true });
   const selected: string[] = [];
-  const { container } = render(wrap(<QuestionTurnChecks checks={checks} onSelectItem={id => selected.push(id)} />));
+  const { container } = render(wrap(<QuestionTurnChecks checks={checks} turnNumber={2} onSelectItem={id => selected.push(id)} />));
   const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(toggle.textContent).toContain("turns.checklist.turnView.turnLabel 2/1");
   expect(container.querySelector("[data-turn-check-row]")).toBeNull();
   toggle.click();
   await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
@@ -175,21 +180,24 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   expect(past.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   cleanup();
 
-  const question = render(wrap(<QuestionTurnChecks checks={empty} onSelectItem={() => {}} />));
+  const question = render(wrap(<QuestionTurnChecks checks={empty} turnNumber={2} onSelectItem={() => {}} />));
   expect(question.container.querySelector('[data-turn-check-static="question"]')).not.toBeNull();
+  expect(question.container.textContent).toContain("turns.checklist.turnView.turnLabel 2/0");
   expect(question.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
   expect(question.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   cleanup();
 
-  const review = render(wrap(<ReviewDoneTurnChecks checks={empty} onSelectItem={() => {}} />));
+  const review = render(wrap(<ReviewDoneTurnChecks checks={empty} turnNumber={2} onSelectItem={() => {}} />));
   expect(review.container.querySelector("[data-review-turn-checks]")?.className).not.toContain("bg-verdict-ok-wash");
   expect(review.container.querySelector('[data-turn-check-static="review"]')).not.toBeNull();
+  expect(review.container.textContent).toContain("turns.checklist.turnView.turnLabel 2/0");
   expect(review.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
   expect(review.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   cleanup();
 
-  const working = render(wrap(<ChecklistOf.Provider value={EMPTY_CHECKLIST}><WorkingTurnChecks turnKey={turnKey} from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+  const working = render(wrap(<ChecklistOf.Provider value={EMPTY_CHECKLIST}><WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
   expect(working.container.querySelector('[data-turn-check-static="working"]')).not.toBeNull();
+  expect(working.container.textContent).toContain("turns.checklist.turnView.turnLabel 3/0");
   expect(working.container.querySelector('[data-turn-check-for="turn:test"]')).not.toBeNull();
   expect(working.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
   expect(working.container.querySelector("[data-turn-check-toggle]")).toBeNull();
@@ -202,14 +210,14 @@ test("review checks fall back from the green passed header to actual counts when
     item("C2", "Added unchecked after report", [added(t(45))]),
   ]);
   const checks = turnChecks(list, { from: t(0) });
-  const { container } = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
+  const { container } = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={5} onSelectItem={() => {}} />));
   const box = container.querySelector<HTMLElement>("[data-review-turn-checks]")!;
   expect(box.className).not.toContain("bg-verdict-ok-wash");
   expect(box.className).toContain("bg-well");
   const toggle = container.querySelector<HTMLButtonElement>('[data-turn-check-toggle="review"]')!;
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(toggle.textContent).toContain("turns.checklist.turnView.thisTurn 2");
-  expect(toggle.textContent).not.toContain("turns.checklist.turnView.okThisTurn");
+  expect(toggle.textContent).toContain("turns.checklist.turnView.turnLabel 5/2");
+  expect(toggle.textContent).not.toContain("turns.checklist.turnView.turnOkLabel");
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.ng 1");
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.unchecked 1");
   expect(toggle.querySelector("[data-turn-check-progress]")).not.toBeNull();
@@ -219,7 +227,7 @@ test("review checks fall back from the green passed header to actual counts when
   await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.ng 1");
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.unchecked 1");
-  expect(toggle.textContent).not.toContain("turns.checklist.turnView.okThisTurn");
+  expect(toggle.textContent).not.toContain("turns.checklist.turnView.turnOkLabel");
 });
 
 test("0-check turns remain listed in both overview modes, jumpable in index mode and static in accordion mode", () => {
@@ -279,12 +287,12 @@ test("working check highlight retriggers on consecutive verdicts and clears afte
     try {
       const initial = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10))])]);
       const { container, rerender } = render(wrap(
-        <ChecklistOf.Provider value={initial}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>,
+        <ChecklistOf.Provider value={initial}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>,
       ));
       expect(container.querySelector('[data-turn-check-row="C1"]')?.hasAttribute("data-turn-check-fresh")).toBe(false);
 
       const secondNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12))])]);
-      rerender(wrap(<ChecklistOf.Provider value={secondNg}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={secondNg}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       const row = container.querySelector('[data-turn-check-row="C1"]')!;
       expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
       const firstSeq = row.getAttribute("data-turn-check-fresh-seq");
@@ -292,20 +300,20 @@ test("working check highlight retriggers on consecutive verdicts and clears afte
 
       // An unchanged refetch mid-window must not cancel the 2s clear timer.
       act(() => { vi.advanceTimersByTime(1000); });
-      rerender(wrap(<ChecklistOf.Provider value={{ ...secondNg }}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={{ ...secondNg }}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
       act(() => { vi.advanceTimersByTime(1000); });
       expect(row.hasAttribute("data-turn-check-fresh")).toBe(false);
 
       // A consecutive verdict on the same item advances freshSeq and fires the highlight again.
       const thirdOk = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15))])]);
-      rerender(wrap(<ChecklistOf.Provider value={thirdOk}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={thirdOk}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       expect(row.getAttribute("data-turn-check-fresh-seq")).not.toBe(firstSeq);
       expect(animate).toHaveBeenCalledTimes(2);
 
       // Another back-to-back verdict while still highlighted must re-fire immediately without waiting for clear.
       const fourthNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15)), sent("ng", t(16))])]);
-      rerender(wrap(<ChecklistOf.Provider value={fourthNg}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={fourthNg}><WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       expect(animate).toHaveBeenCalledTimes(3);
 
       act(() => { vi.advanceTimersByTime(2000); });
@@ -325,7 +333,7 @@ test("working turn checks respect a finite head.to when an earlier turn is still
   ]);
   const { container } = render(wrap(
     <ChecklistOf.Provider value={list}>
-      <WorkingTurnChecks turnKey={turnKey} from={t(0)} to={t(60)} onSelectItem={() => {}} />
+      <WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={t(0)} to={t(60)} onSelectItem={() => {}} />
     </ChecklistOf.Provider>,
   ));
   expect(container.querySelector('[data-turn-check-row="C1"]')).not.toBeNull();

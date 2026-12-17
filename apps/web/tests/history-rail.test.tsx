@@ -37,7 +37,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
     { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
-  const head = (from: string, to: string | null = null) => ({ from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
+  const head = (number: number, from: string, to: string | null = null) => ({ number, from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const base = screenData(tree({
@@ -49,7 +49,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head(2, "2026-09-24T05:00:00Z"), live }, D0: head(1, "2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
     if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
@@ -316,11 +316,11 @@ test("one word for one act: your words and what the Coordinator passes on are a 
     { id: "Q1", kind: "question", at: "2026-09-24T05:09:00Z", title: "Which one?", summary: "The first or the second?", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") }] as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
+  const head = (number: number, from: string) => ({ number, from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: { D2: head(2, "2026-09-24T06:00:00Z"), D1: head(1, "2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector('[data-report-key$=":D1"]')).not.toBeNull());
   const kinds = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-report-key]")].map(row =>
@@ -389,11 +389,11 @@ async function answeredTurns(turns: readonly { key: string; day: string; questio
     { id: question, kind: "question", at: `${day}:09:00Z`, title: "Which one?", summary: "The first or the second?", ...part(key, "result") },
     { id: `R${key}`, kind: "request", at: `${day}:00:20Z`, by: "main", message: key, title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part(key, "covered") },
     { id: key, kind: "dialogue", at: `${day}:00:00Z`, title: "An empty search shows everything", summary: "I asked the Task.", ...part(key, "ask") }]) as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
+  const head = (number: number, from: string) => ({ number, from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: Object.fromEntries(turns.map(({ key, day }) => [key, head(`${day}:00:00Z`)])) }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: Object.fromEntries(turns.map(({ key, day }, i) => [key, head(turns.length - i, `${day}:00:00Z`)])) }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector(`[data-report-key$=":${turns.at(-1)!.key}"]`)).not.toBeNull());
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
@@ -463,7 +463,7 @@ test("checks added after a waiting question or report still appear in that turn'
     return found!;
   });
   expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
-  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("This turn (1)");
+  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
   expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
   cleanup();
 

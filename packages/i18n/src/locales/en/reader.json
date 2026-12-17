@@ -603,8 +603,6 @@
         "test": "Ran the test"
       },
       "turnView": {
-        "thisTurn": "This turn ({{n}})",
-        "okThisTurn": "Passed this turn ({{n}})",
         "targetSection": "↻ Resolve / recheck ({{n}})",
         "addedSection": "+ Added ({{n}})",
         "showMore": "Show {{n}} more",
@@ -618,8 +616,7 @@
         "tagNgNth": "Fail #{{n}}",
         "tagRecheck": "Recheck",
         "turnLabel": "Turn {{n}} ({{k}})",
-        "turnLabelAt": "Turn · {{at}} ({{k}})",
-        "currentTurnLabel": "Turn in progress ({{k}})",
+        "turnOkLabel": "Turn {{n}} · Passed {{k}}",
         "currentTurn": "In progress",
         "goToHistory": "To history",
         "loadOlder": "Load older turns",

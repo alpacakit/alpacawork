@@ -583,8 +583,6 @@
         "test": "テスト実行"
       },
       "turnView": {
-        "thisTurn": "このターン {{n}} 件",
-        "okThisTurn": "このターンで OK {{n}} 件",
         "targetSection": "↻ 解消・再確認 ({{n}})",
         "addedSection": "+ 新規追加 ({{n}})",
         "showMore": "ほか {{n}} 件を表示",
@@ -598,8 +596,7 @@
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
         "turnLabel": "ターン {{n}} · {{k}} 件",
-        "turnLabelAt": "{{at}} のターン · {{k}} 件",
-        "currentTurnLabel": "作業中のターン · {{k}} 件",
+        "turnOkLabel": "ターン {{n}} · OK {{k}} 件",
         "currentTurn": "作業中",
         "goToHistory": "履歴へ",
         "loadOlder": "さらに古いターンを読み込む",

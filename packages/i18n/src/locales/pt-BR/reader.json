@@ -624,8 +624,6 @@
         "test": "Executou o teste"
       },
       "turnView": {
-        "thisTurn": "Este turno ({{n}})",
-        "okThisTurn": "Aprovadas neste turno ({{n}})",
         "targetSection": "↻ Resolver / reverificar ({{n}})",
         "addedSection": "+ Adicionadas ({{n}})",
         "showMore": "Mostrar mais {{n}}",
@@ -639,8 +637,7 @@
         "tagNgNth": "Falha nº {{n}}",
         "tagRecheck": "Reverificar",
         "turnLabel": "Turno {{n}} ({{k}})",
-        "turnLabelAt": "Turno · {{at}} ({{k}})",
-        "currentTurnLabel": "Turno em andamento ({{k}})",
+        "turnOkLabel": "Turno {{n}} · Aprovadas {{k}}",
         "currentTurn": "Em andamento",
         "goToHistory": "Ir ao histórico",
         "loadOlder": "Carregar turnos anteriores",

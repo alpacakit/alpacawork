@@ -375,7 +375,7 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   const { id } = task;
   const history = useTaskHistory(root, id);
   const pages = history.data?.pages;
-  const turns = useMemo(() => turnBoundaries(pages, !!history.hasNextPage), [pages, history.hasNextPage]);
+  const turns = useMemo(() => turnBoundaries(pages), [pages]);
   const lastCheck = pages?.[0]?.checklist;
   const checkQuery = useChecklistRead(id, lastCheck);
   const noChecklist = !!history.data && lastCheck === undefined;
