@@ -542,7 +542,8 @@
       "close": "Fechar {{name}}",
       "waitingQuestion": "Pergunta",
       "checklistTab": "Detalhes da verificação",
-      "emptyCheck": "Item não encontrado"
+      "emptyCheck": "Item não encontrado",
+      "reopen_many": "Reabrir {{name}} ({{count}} abas)"
     },
     "page": {
       "stats": "Estatísticas",

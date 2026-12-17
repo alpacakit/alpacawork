@@ -5,7 +5,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { columnOf, opposite, planSplit, topOf, visibleSlots, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
 import { closeDeskTab, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds } from "./tab-kinds";
-import { startDeskDrag } from "./desk-tab-drag";
+import { startDeskDrag, type Caption } from "./desk-tab-drag";
 
 type Menu = { entry: Entry; x: number; y: number };
 type MenuAction = { label: string; run: () => void; disabled?: boolean };
@@ -26,8 +26,12 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
   function start(event: PointerEvent) {
     const source = tabButton(event.target)?.closest<HTMLElement>("[data-desk-tab]");
     if (!task || !source || event.button !== 0 || !event.isPrimary || drag.current) return;
+    const captions: Record<Caption, string> = {
+      dropHere: t("inbox.tabs.dropHere"), dropUp: t("inbox.tabs.dropUp"), dropDown: t("inbox.tabs.dropDown"),
+      dropRight: t("inbox.tabs.dropRight"), dropCenter: t("inbox.tabs.dropCenter"),
+    };
     drag.current = startDeskDrag(event.nativeEvent, source, task,
-      (caption) => t(`inbox.tabs.${caption}`),
+      (caption) => captions[caption],
       (moving) => { setActive(moving); if (!moving) drag.current = undefined; },
       () => { suppressClick.current = true; });
   }

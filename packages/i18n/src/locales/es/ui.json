@@ -542,7 +542,8 @@
       "close": "Cerrar {{name}}",
       "waitingQuestion": "Pregunta",
       "checklistTab": "Detalle de revisión",
-      "emptyCheck": "No se encontró el elemento"
+      "emptyCheck": "No se encontró el elemento",
+      "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)"
     },
     "page": {
       "stats": "Estadísticas",

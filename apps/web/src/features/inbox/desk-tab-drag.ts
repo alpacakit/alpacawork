@@ -4,7 +4,7 @@ import { deskLayout } from "./desk-preferences";
 import { moveDeskTab, useDeskTabs } from "./desk-tabs";
 import type { Column, Slot } from "./tab-kinds";
 
-type Caption = "dropHere" | "dropUp" | "dropDown" | "dropRight" | "dropCenter";
+export type Caption = "dropHere" | "dropUp" | "dropDown" | "dropRight" | "dropCenter";
 type Gap = { bar: HTMLElement; before?: HTMLElement; tabs: HTMLElement[] };
 type Drop = { target: MoveTarget; caption: Caption } & (
   | { gap: Gap }
