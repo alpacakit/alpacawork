@@ -261,7 +261,7 @@ test("a disclosure standing open does not move when one it holds unfolds", async
 // A tall list folded from its foot ran most of its move out of sight: the screen emptied as what followed it went up
 // and away, then jumped once it ended. Folded from its head, nothing came up under it until the end. Where the scroller's
 // owner does not ask for that (History, a computer's side column), a fold still moves its whole height.
-test("a tall disclosure closes only where it is seen where its scroller's owner asks, handing the row under it to the owner when it closes above the screen", () => {
+test("a tall disclosure closes only where it is seen where its scroller's owner asks, handing the row under it to the owner when it closes above the screen, and otherwise brings what follows it up with its whole move", () => {
   const { recorded } = installWaapiHarness();
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   let top = 100;
@@ -299,12 +299,15 @@ test("a tall disclosure closes only where it is seen where its scroller's owner 
   expect(kept).toEqual([deep.container.querySelector("button")]);
   deep.unmount();
 
-  // No owner asking: the whole height moves.
+  // No owner asking: the whole height moves, and the row laid out under the screen comes up with it rather than
+  // showing only once the move ends.
   top = 100;
   const plain = render(shown(true));
   plain.rerender(shown(false));
   expect(clipMoves()).toHaveLength(2);
   expect(verticalSpan(clipMoves()[1]!)).toMatchObject({ startY: 0, endY: -1500 });
+  const button = plain.container.querySelector("button")!;
+  expect(recorded.filter(entry => entry.target === button).map(verticalSpan)).toEqual([{ startY: 0, endY: -1500, distance: 1500 }]);
 });
 
 test("a releasing disclosure awaits a started fold animation and releases on idle, or releases immediately when no animation starts", async () => {

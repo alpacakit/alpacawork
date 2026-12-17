@@ -27,8 +27,7 @@ export type FoldAnchorHost = {
   /**
    * Whether a fold here moves only what is seen of the scrollport: a close starts its edge no lower than the
    * scrollport's bottom and, when that edge would end above its top, lands at once with the first row seen below it
-   * held by `keepRow`; what follows glides wherever it is drawn in sight during the move. Otherwise a fold moves its
-   * whole height, and only what is laid out near the screen glides.
+   * held by `keepRow`. Otherwise a fold moves its whole height.
    */
   foldsWhereSeen: boolean;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
@@ -209,9 +208,9 @@ export function closingFoldSummary(scope: HTMLElement | null | undefined): { hei
  * - Where the scrollport's reading-position owner asks for it (`foldsWhereSeen`), a close moves only where it is seen:
  *   its edge starts no lower than the scrollport's bottom, and a close whose edge would end above its top lands at
  *   once, the owner holding the first row seen below it where it stands.
- * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout,
- *   unless the scrollport's reading-position owner holds a pinned row below `body` (in which case siblings stay still
- *   and the owner compensates `scrollTop` symmetrically when height commits).
+ * - Pure `translate3d` FLIP on following siblings drawn in sight during the move so surrounding layout shifts move
+ *   without per-frame layout, unless the scrollport's reading-position owner holds a pinned row below `body` (in which
+ *   case siblings stay still and the owner compensates `scrollTop` symmetrically when height commits).
  * - Synchronized surface edges on ancestor surfaces explicitly marked with `data-fold-surface` via `glideFlowAround`
  *   (`glideSurfaceEdge`, by `transform` both ways) so card fills and rounded corners keep pace with the gliding siblings
  *   without clipping hit-testing.
@@ -312,7 +311,6 @@ export function startFold({
     pinned,
     pinnedBelow,
     scope: anchor?.scope,
-    drawnInSight: !!seen,
     siblingId: FOLD_SIBLING_ID,
     surfaceId: FOLD_SURFACE_ID,
     startTime: clipAnimation.startTime,

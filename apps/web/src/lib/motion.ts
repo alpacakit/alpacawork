@@ -290,9 +290,10 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
  * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
- * - Following siblings near the screen glide via additive `flipTranslateY`, omitted symmetrically on both open and
- *   close when `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below `element`.
- *   Near the screen is where they are laid out, or, with `drawnInSight`, anywhere they are drawn during the glide.
+ * - Following siblings drawn near the screen at any point of the glide glide via additive `flipTranslateY`, omitted
+ *   symmetrically on both open and close when `pinnedBelow` indicates the scrollport's reading-position owner holds a
+ *   pinned row below `element`. One laid out far off the screen is still drawn into it by the glide (what follows a
+ *   tall body comes up as it closes, and stands in its old place as it opens), so it glides too rather than jump.
  * - Ancestor surfaces explicitly marked with `data-fold-surface` move their bottom edge with the flow, opening and
  *   closing alike (`glideSurfaceEdge`).
  */
@@ -306,7 +307,6 @@ export function glideFlowAround(
     pinned?: HTMLElement | null;
     pinnedBelow?: boolean;
     scope?: HTMLElement | null;
-    drawnInSight?: boolean;
     siblingId?: string;
     surfaceId?: string;
     startTime?: CSSNumberish | null;
@@ -314,14 +314,14 @@ export function glideFlowAround(
 ): { animations: Animation[]; siblingGlides: FlowSiblingGlide[]; cleanup: () => void } {
   const { from: fromY, to: toY } = shift;
   if (Math.abs(toY - fromY) < 0.5) return { animations: [], siblingGlides: [], cleanup: () => {} };
-  const { pinned = null, pinnedBelow = false, scope = null, drawnInSight = false } = options;
+  const { pinned = null, pinnedBelow = false, scope = null } = options;
   const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -FLOW_VIEW_MARGIN;
   const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
   const scrollRoot = findScrollContainer(element, scope);
-  // How far above and below where it is laid out a sibling is judged to be near the screen.
-  const highest = drawnInSight ? Math.min(fromY, toY) : 0;
-  const lowest = drawnInSight ? Math.max(fromY, toY) : 0;
+  // How far above and below where it is laid out a sibling is drawn during the glide.
+  const highest = Math.min(fromY, toY);
+  const lowest = Math.max(fromY, toY);
 
   const siblings: HTMLElement[] = [];
   const surfaces: { element: HTMLElement }[] = [];
