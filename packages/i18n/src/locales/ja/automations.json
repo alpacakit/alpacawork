@@ -21,7 +21,7 @@
   "ai": {
     "ask": "AI に聞く：{{ai}}",
     "coordinator": "コーディネーターに頼む：{{ai}}",
-    "ownerOrDefault": "今の担当（いなければ {{ai}}）",
+    "ownerOrDefault": "今の責任者（いなければ {{ai}}）",
     "purpose": "{{purpose}}：{{ai}}",
     "workOnTasks": "タスクを任せる AI：{{ai}}"
   },

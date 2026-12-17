@@ -21,7 +21,7 @@
   "ai": {
     "ask": "询问 AI：{{ai}}",
     "coordinator": "委托协调员：{{ai}}",
-    "ownerOrDefault": "current owner (else {{ai}})",
+    "ownerOrDefault": "当前负责人（若无则用 {{ai}}）",
     "purpose": "{{purpose}}：{{ai}}",
     "workOnTasks": "执行任务：{{ai}}"
   },

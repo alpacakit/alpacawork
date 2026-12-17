@@ -25,7 +25,7 @@
   "ai": {
     "ask": "Consulta a la IA: {{ai}}",
     "coordinator": "Delega en el coordinador: {{ai}}",
-    "ownerOrDefault": "current owner (else {{ai}})",
+    "ownerOrDefault": "responsable actual; si no, {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
     "workOnTasks": "Trabaja en tareas: {{ai}}"
   },
