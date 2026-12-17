@@ -461,7 +461,8 @@ test("Overview offers a jump to History while the URL still names a file on the 
   startI18n();
   useDeskTabs.setState(useDeskTabs.getInitialState());
   const patch = { name: "change.patch", size: 10, revision: "r1", at: "2026-09-24T10:00:00Z" };
-  const data = screenData(tree({ tasks: [dto({ id: "T1", files: [patch] })] }));
+  const note = { ...patch, name: "notes.md" };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", files: [patch, note] })] }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
   function PinnedDesk() {
@@ -476,7 +477,8 @@ test("Overview offers a jump to History while the URL still names a file on the 
     act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
-    fireEvent.click(view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!);
+    const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
+    fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
     const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-index-row]");
     expect(jump).not.toBeNull();
@@ -491,6 +493,17 @@ test("Overview offers a jump to History while the URL still names a file on the 
     expect(patchRow.getAttribute("aria-current")).toBe("true");
     fireEvent.click(patchRow);
     expect(view.container.querySelector("[data-diff-viewer]")).toBeNull();
+
+    const noteRow = view.container.querySelector('[data-file-row="notes.md"]')!;
+    fireEvent.pointerDown(noteRow);
+    fireEvent.click(noteRow);
+    fireEvent.click(overview);
+    expect(overview.getAttribute("aria-selected")).toBe("true");
+    expect(useViewStore.getState().view).toBe("T1/notes.md");
+    fireEvent.pointerDown(noteRow);
+    fireEvent.click(noteRow);
+    const noteTab = view.container.querySelector('[data-desk-tab="file:notes.md"] [role="tab"]');
+    expect(noteTab?.getAttribute("aria-selected")).toBe("true");
   } finally {
     view.unmount();
     useDeskTabs.setState(useDeskTabs.getInitialState());
