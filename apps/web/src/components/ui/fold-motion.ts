@@ -173,12 +173,13 @@ export function currentFoldHeight(body: HTMLElement): number {
 }
 
 /**
- * How long a fold has been moving, in ms. One whose start the compositor has not yet reported is taken from when it was
- * asked for: the compositor draws it from its next frame, while the page still reads it at its first.
+ * How long a fold has been moving, in ms, up to now. The page's own reading stops at its last frame, while the compositor
+ * goes on drawing when the page is busy; a move whose start the compositor has not yet reported is taken from when it
+ * was asked for.
  */
 function elapsed(session: FoldSession, record: FoldRecord): number {
-  const clip = session.clipAnimation;
-  return clip.startTime === null ? performance.now() - record.at : Number(clip.currentTime ?? 0);
+  const start = session.clipAnimation.startTime;
+  return performance.now() - (start === null ? record.at : Number(start));
 }
 
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */

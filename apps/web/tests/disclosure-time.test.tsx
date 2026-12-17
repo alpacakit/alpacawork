@@ -13,7 +13,7 @@ type RecordedAnimation = {
 };
 
 /** Stubs Element.animate and Element.getAnimations so compositor fold tests run through the real WAAPI lifecycle. */
-function installWaapiHarness(now = () => 0, { pending = false } = {}) {
+function installWaapiHarness(now = () => 0, { pending = false, lag = 0 } = {}) {
   const active = new Map<Element, Set<Animation>>();
   const recorded: RecordedAnimation[] = [];
 
@@ -39,7 +39,8 @@ function installWaapiHarness(now = () => 0, { pending = false } = {}) {
       id: opts.id ?? "",
       // Pending, the page has not been told when the compositor started it, and reads it at its first frame.
       startTime: pending ? null : startAt,
-      get currentTime() { return pending ? 0 : Math.max(0, now() - startAt); },
+      // The page reads a move at its last frame (`lag` ms ago), while the compositor goes on drawing.
+      get currentTime() { return pending ? 0 : Math.max(0, now() - lag - startAt); },
       get playState() { return state; },
       finished,
       cancel() {
@@ -154,10 +155,10 @@ test("unfolding, a disclosure goes on to its body's height as that height change
 });
 
 // Unfolding, rows giving way to shorter ones (laid out once in sight): the move goes on from where it was drawn rather
-// than pulling its edge, and the rows after it, back up the screen.
+// than pulling its edge, and the rows after it, back up the screen. The page, busy, last read the move a frame ago.
 test("unfolding, a disclosure whose body shrinks on the way goes on from where it was drawn", () => {
   let now = 0, height = 700;
-  const { recorded } = installWaapiHarness(() => now);
+  const { recorded } = installWaapiHarness(() => now, { lag: 17 });
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(performance, "now").mockImplementation(() => now);
