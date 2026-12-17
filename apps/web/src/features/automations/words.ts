@@ -155,7 +155,7 @@ export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agen
 
 /**
  * The AI rows split by stage: `condition.agent.run` models belong under Condition, `run`-stage AI calls
- * (`tasks.create` or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
+ * (`tasks.request`, `tasks.createAndRequest`, or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
  * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
  */
 export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[]; other: string[] } {
