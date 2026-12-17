@@ -173,7 +173,7 @@ async function showSettings({ firstRun = false } = {}) {
   }
   const connected = !!current?.server;
   firstRun = firstRun && !connected;
-  const window = onboardingWindow(parent, firstRun ? 570 : 480);
+  const window = onboardingWindow(parent, firstRun ? 630 : 480);
   settings = window;
   window.on('closed', () => { settings = undefined; });
   const loaded = await loadWindow(window, pageUrl(settingsPage, {

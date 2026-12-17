@@ -29,7 +29,7 @@ test('the waiting page updates its server address and only offers actionable des
     message: { textContent: '' },
     'update-bar': { hidden: true },
     'update-message': { textContent: '' },
-    'update-action': { addEventListener(_name, listener) { clickUpdate = listener; } },
+    'update-action': { hidden: false, addEventListener(_name, listener) { clickUpdate = listener; } },
     settings: { addEventListener() {} },
   };
   const previous = {
@@ -100,10 +100,16 @@ test('the waiting page updates its server address and only offers actionable des
     ]) {
       showUpdate({ phase });
       assert.equal(elements['update-bar'].hidden, false);
+      assert.equal(elements['update-action'].hidden, false);
       assert.ok(elements['update-message'].textContent);
       await clickUpdate();
     }
     assert.deepEqual(actions, ['download', 'restart', 'retry']);
+
+    showUpdate({ phase: { kind: 'failed', version: '0.2.1', code: 'not-in-applications' } });
+    assert.equal(elements['update-bar'].hidden, false);
+    assert.equal(elements['update-action'].hidden, true);
+    assert.equal(elements['update-message'].textContent, updateMessages.en.updateFailure['not-in-applications']);
 
     showUpdate({ phase: { kind: 'ready', version: '0.2.1', manualDownloadUrl: 'https://example.invalid' } });
     assert.equal(elements['update-action'].textContent, 'Download Update');

@@ -10,6 +10,9 @@ function updateBarContent(phase, text) {
     };
   }
   if (phase.kind === 'failed' && phase.code !== 'network') {
+    if (phase.code === 'not-in-applications') {
+      return { message: text.updateFailure[phase.code], label: null, action: null };
+    }
     return { message: text.updateFailure[phase.code], label: text.updateRetry, action: 'check' };
   }
   return null;
@@ -31,7 +34,8 @@ export function connectUpdateBar(updates, locale) {
     action = content?.action;
     if (content) {
       message.textContent = actionFailed ? text.updateFailed : content.message;
-      button.textContent = content.label;
+      button.hidden = !content.action;
+      if (content.label) button.textContent = content.label;
     }
   }
 
