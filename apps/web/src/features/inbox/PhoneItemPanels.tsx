@@ -104,7 +104,8 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
 
   const rootTitle = t(overview ? "inbox.side" : "inbox.history");
   const catalogOpen = useCheckCatalog(state => !!tab && !!state.place);
-  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}>
+  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}
+    overlay={<CheckCatalogLayer />}>
     {tab ? <>
       <header data-viewer-dock-grip inert={catalogOpen || undefined}>
         <span aria-hidden="true" />
@@ -134,7 +135,6 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
           <HiddenTabsButton edge="end" count={hiddenTabs.end} onReveal={reveal} />
         </div>
       </div>
-      <CheckCatalogLayer />
     </> : null}
   </DockedViewerSheet>;
 }

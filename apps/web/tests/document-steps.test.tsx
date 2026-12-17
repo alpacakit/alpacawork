@@ -192,5 +192,17 @@ test("the phone check detail opens one catalog over its sheet, from the check's 
     await waitFor(() => expect(catalog()).not.toBeNull());
     expect(catalog()!.closest("[data-viewer-dock-sheet]")).not.toBeNull();
     expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
+
+    // Closing the panel keeps its frame for a moment; the catalog opens once, in the reader behind it.
+    fireEvent.click(catalog()!.querySelector("button")!);
+    await waitFor(() => expect(catalog()).toBeNull());
+    act(() => useViewStore.getState().setView(null));
+    const closingGear = document.querySelector<HTMLButtonElement>("[data-phone-details] [data-check-catalog-open]")!;
+    await act(async () => { fireEvent.click(closingGear); await new Promise(r => setTimeout(r, 0)); });
+    expect(document.querySelector("[data-viewer-dock-sheet]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
+    expect(catalog()!.closest("[data-viewer-dock-sheet]")).toBeNull();
+    fireEvent.click(catalog()!.querySelector("button")!);
+    await waitFor(() => expect(catalog()).toBeNull());
   } finally { mobile.restore(); }
 });
