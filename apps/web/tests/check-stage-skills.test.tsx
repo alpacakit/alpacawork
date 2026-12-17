@@ -23,7 +23,7 @@ beforeAll(async () => { document.documentElement.dataset.language = "ja"; await 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 const pin = { version: 1, generation: 1 };
 const item = (): Item => ({
-  id: "C1", text: "Skill check", pass: "Skill check", how: "self", path: null, source: { kind: "none" },
+  id: "C1", text: "Skill check", pass: "Pass condition text", how: "review", reason: "Reason text", path: null, source: { kind: "none" },
   ...pin, status: "ok", ngs: 1, events: [
     { seq: 1, item: 1, kind: "added", at: "2026-12-04T10:00:00Z", run: null, because: null, uncounted: null,
       detail: { pass: "p", how: "self", path: null, text: "Skill check", source: { kind: "none" } } },
@@ -32,7 +32,7 @@ const item = (): Item => ({
   ],
 } as unknown as Item);
 
-const entry = (id: string, at: string, skills: string[]) => ({ kind: "skill_read" as const, id, at, run: "R1",
+const entry = (id: string, at: string, skills: string[], endedAt = at) => ({ kind: "skill_read" as const, id, at, endedAt, run: "R1",
   actor: { role: "owner" as const, agent: "claude" }, skills, timeSource: "reported" as const, state: "done" as const });
 read.timeline.mockResolvedValue({
   task: "T1", item: "C1", runs: {},
@@ -43,25 +43,40 @@ read.timeline.mockResolvedValue({
   ],
 } as TaskChecklistTimeline);
 
-test("the check stage book opens only the skills confirmed before the shown verdict and changes them with the verdict", async () => {
+test("the check stage shows pass criteria, reason, method and the selected verdict's confirmed skills open from the start", async () => {
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
     <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={item()} />
   </QueryClientProvider>);
   const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
-  const skills = await waitFor(() => within(stage).getByRole("button", { name: "スキル" }));
-  fireEvent.click(skills);
-  const latest = await within(document.body).findByRole("dialog", { name: "スキル" });
-  expect(within(latest).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork", "askmeclearly"]);
-  fireEvent.keyDown(latest, { key: "Escape" });
-  await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "スキル" })).toBeNull());
+  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  expect(details).toBeTruthy();
+  expect(within(details).queryByRole("button")).toBeNull();
+  expect(details.textContent).toContain("Pass condition text");
+  expect(details.textContent).toContain("Reason text");
+  expect(details.textContent).toContain("別 AI によるレビュー");
+  const latestSkills = await waitFor(() => within(details).getByText("AI が読んだスキル").parentElement!);
+  expect(within(latestSkills).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork", "askmeclearly"]);
+  expect(within(stage).queryByRole("button", { name: "スキル" })).toBeNull();
 
   fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
   const older = await within(stage).findByRole("button", { name: /1回目 NG/ });
   fireEvent.click(older);
   await waitFor(() => expect(within(stage).getByText("first note")).toBeTruthy());
-  const olderSkills = await waitFor(() => within(stage).getByRole("button", { name: "スキル" }));
-  fireEvent.click(olderSkills);
-  const earlier = await within(document.body).findByRole("dialog", { name: "スキル" });
-  expect(within(earlier).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork"]);
+  const olderSkills = await waitFor(() => within(details).getByText("AI が読んだスキル").parentElement!);
+  expect(within(olderSkills).getAllByRole("listitem").map(row => row.textContent)).toEqual(["alpacawork"]);
+  expect(details.textContent).toContain("Pass condition text");
+  cleanup();
+});
+
+test("the check stage omits the skills row when no confirmed read is available but keeps the other details open", async () => {
+  read.timeline.mockResolvedValueOnce({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={item()} />
+  </QueryClientProvider>);
+  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  await waitFor(() => expect(stage.textContent).toContain("Pass condition text"));
+  expect(stage.textContent).toContain("Reason text");
+  expect(stage.textContent).toContain("別 AI によるレビュー");
+  expect(stage.querySelector("[data-check-skills]")).toBeNull();
   cleanup();
 });

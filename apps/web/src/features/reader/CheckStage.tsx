@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, fileFormat, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -27,8 +26,7 @@ import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { useChecklistTimeline } from "./turns/ChecklistTimeline";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
 import { resultSkillNames } from "./turns/checklist-timeline-rows";
-import { ResultSkills } from "./turns/ResultSkills";
-import { TurnWordsScope } from "./turns/task-facts";
+import { ResultSkillList } from "./turns/ResultSkills";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
@@ -96,6 +94,7 @@ export function CheckStage({
     reversedVerdicts.find(entry => entry.verdict.seq === selectedSeq) ?? reversedVerdicts[0] ?? null;
   const latestEntry = reversedVerdicts[0] ?? null;
   const isPastVerdict = !!activeEntry && !!latestEntry && activeEntry.verdict.seq !== latestEntry.verdict.seq;
+  const activeSkills = activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
 
   const pairedComparison = useMemo(() => {
     if (!activeEntry) return null;
@@ -366,25 +365,18 @@ export function CheckStage({
                 )}
               </div>
 
-              {/* Reason callout and the skills confirmed before this verdict */}
-              {(activeEntry.verdict.note || (skillNamesBySeq.get(activeEntry.verdict.seq)?.length ?? 0) > 0) && (
-                <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
-                  {activeEntry.verdict.note && (
-                    <div
-                      data-verdict-note={activeEntry.verdict.kind}
-                      className={cn(
-                        "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
-                        activeEntry.verdict.kind === "ng"
-                          ? "border-(--sent-back) bg-verdict-ng-wash"
-                          : "border-done bg-verdict-ok-wash",
-                      )}
-                    >
-                      <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
-                    </div>
+              {/* Reason callout */}
+              {activeEntry.verdict.note && (
+                <div
+                  data-verdict-note={activeEntry.verdict.kind}
+                  className={cn(
+                    "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
+                    activeEntry.verdict.kind === "ng"
+                      ? "border-(--sent-back) bg-verdict-ng-wash"
+                      : "border-done bg-verdict-ok-wash",
                   )}
-                  <TurnWordsScope>
-                    <ResultSkills key={activeEntry.verdict.seq} names={skillNamesBySeq.get(activeEntry.verdict.seq) ?? []} />
-                  </TurnWordsScope>
+                >
+                  <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
                 </div>
               )}
 
@@ -503,13 +495,9 @@ export function CheckStage({
             <Message tone="empty" size="line" title={t("turns.checklist.status.unchecked")} />
           )}
 
-          {/* Compact collapsible pass criteria & method */}
+          {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
           {checklistItem && (
-            <details className="group border-t border-line pt-(--inbox-sp-2) text-sm text-muted">
-              <DisclosureSummary className="min-h-9 gap-1.5 font-medium hover:text-ink narrow:min-h-11">
-                <Caret className="transition-transform duration-(--inbox-dur) ease-(--inbox-ease-out) group-open:rotate-90" />
-                <span>{t("turns.checklist.pass")}</span>
-              </DisclosureSummary>
+            <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
               <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5">
                 {checklistItem.pass.trim() !== checklistItem.text.trim() && (
                   <>
@@ -525,8 +513,14 @@ export function CheckStage({
                 )}
                 <dt>{t("turns.checklist.howLabel")}</dt>
                 <dd className="text-ink">{t(`turns.checklist.how.${checklistItem.how}`)}</dd>
+                {activeSkills.length > 0 && (
+                  <>
+                    <dt>{t("turns.checklist.skillsLabel")}</dt>
+                    <dd className="min-w-0" data-check-skills><ResultSkillList names={activeSkills} /></dd>
+                  </>
+                )}
               </SummaryGrid>
-            </details>
+            </div>
           )}
           </div>
         </div>

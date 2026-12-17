@@ -1,19 +1,18 @@
-import { Tip } from "@/components/ui/tip";
-import { UseMark } from "@/components/ui/use-mark";
 import { useTurnWords } from "./turn-words";
 
-/** A result's confirmed skills behind a book icon; pressing it opens their names. */
+/** The skills confirmed read before a verdict, shown as names under their short heading. */
 export function ResultSkills({ names, className = "" }: { names: readonly string[]; className?: string }) {
   const { t } = useTurnWords();
   if (names.length === 0) return null;
-  const label = t("turns.skills");
-  return <div data-check-result-skills className={`flex justify-end ${className}`}>
-    <Tip heading={label} aria-label={label}
-      body={<ul className="m-0 list-none p-0 wrap-anywhere">{names.map(name => <li key={name}>{name}</li>)}</ul>}>
-      <button type="button" aria-label={label}
-        className="relative flex size-8 flex-none items-center justify-center rounded-md before:absolute before:-inset-1.5 before:content-[''] hover:bg-row-pointed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
-        <UseMark kind="skill" />
-      </button>
-    </Tip>
+  return <div data-check-skills className={`flex min-w-0 flex-col gap-1 ${className}`}>
+    <p className="m-0 text-soft">{t("turns.checklist.skillsLabel")}</p>
+    <ResultSkillList names={names} />
   </div>;
+}
+
+/** The confirmed skill names as a wrapping list, shared by the verdict screen and History. */
+export function ResultSkillList({ names }: { names: readonly string[] }) {
+  return <ul data-check-result-skills className="m-0 flex min-w-0 list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-ink">
+    {names.map(name => <li key={name} className="min-w-0 wrap-anywhere">{name}</li>)}
+  </ul>;
 }

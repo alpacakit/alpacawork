@@ -512,6 +512,7 @@
       "howHere": "このプロジェクトでは、{{how}}",
       "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
       "howLabel": "確認方法",
+      "skillsLabel": "AI が読んだスキル",
       "made": "このタスク専用のチェック",
       "ng": "NG {{n}}",
       "noCommit": "コミット不明",

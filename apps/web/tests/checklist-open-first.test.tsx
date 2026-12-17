@@ -488,62 +488,52 @@ test("a single result with its Run keeps its place in the timeline while its rec
   expect(said(row)).toBe("");
 });
 
-test("a chosen result opens the skills confirmed before its judgment from a book icon, without later names or record status", async () => {
-  const check = item("runSkills", "ng", [added("2026-12-04T09:00:00Z"),
-    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);
-  const run = (tally: Record<string, unknown>, endedAt: string | null = null) => ({ R1: { id: "R1", role: "worker" as const, agent: "claude",
-    modelId: null, effort: null, startedAt: null, endedAt, resumes: "R0",
-    tally: { skills: [], resumedFrom: "R0", priorSkills: [], stepSkillsUntimed: [], ...tally } } });
-  const opened = async (runs: Record<string, unknown>, entries: unknown[]) => {
+test("a chosen result shows the skills confirmed before its judgment inline with the check details, without later names", async () => {
+  const check = { ...item("runSkills", "ng", [added("2026-12-04T09:00:00Z"),
+    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]),
+    pass: "Pass for runSkills", reason: "Reason for runSkills", how: "self" as const };
+  const opened = async (entries: unknown[]) => {
     cleanup();
     read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
-    read.timeline.mockResolvedValueOnce({ runs, entries } as never);
+    read.timeline.mockResolvedValueOnce({ runs: {}, entries } as never);
     const { container } = renderChecklist();
     const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
     row.click();
-    return await waitFor(() => {
-      const result = row.parentElement!.querySelector<HTMLElement>("[data-check-row=result][data-check-selected]");
-      expect(result?.textContent).toContain("Run result note.");
-      return result!;
-    });
+    const well = row.parentElement!;
+    await waitFor(() => expect(well.querySelector("[data-check-row=result][data-check-selected]")?.textContent).toContain("Run result note."));
+    return well;
   };
   const runStart = { kind: "run_start", id: "start", at: "2026-12-04T09:59:00Z", run: "R1", actor: { role: "owner" } };
-  const readSkill = (id: string, at: string, skills: string[], state: "done" | "failed") =>
-    ({ kind: "skill_read", id, at, run: "R1", actor: { role: "owner" }, skills, timeSource: "reported", state });
+  const readSkill = (id: string, at: string, skills: string[], state: "done" | "failed", endedAt = at) =>
+    ({ kind: "skill_read", id, at, endedAt, run: "R1", actor: { role: "owner" }, skills, timeSource: "reported", state });
   const timeline = [
-    readSkill("skill", "2026-12-04T10:00:00Z", ["timed-skill"], "done"),
+    readSkill("skill", "2026-12-04T10:00:00Z", ["timed-skill"], "done", "2026-12-04T10:01:00Z"),
+    readSkill("spanning", "2026-12-04T10:04:00Z", ["spanning-skill"], "done", "2026-12-04T10:06:00Z"),
     readSkill("failed", "2026-12-04T10:01:00Z", ["failed-skill"], "failed"),
     readSkill("later", "2026-12-04T10:10:00Z", ["later-skill"], "done"),
   ];
-  const result = await opened(run({ status: "partial", skills: ["timed-skill", "recorded-skill", "later-skill"],
-    priorSkills: ["previous-skill"], stepSkillsUntimed: ["untimed-step"] }), [runStart, ...timeline]);
-  await waitFor(() => expect(within(result).getByRole("button", { name: "turns.skills" })).toBeTruthy());
-  // The icon carries no words; the record's status and the later-read skills stay out of the result.
-  expect(result.textContent).not.toContain("timed-skill");
-  expect(result.textContent).not.toContain("later-skill");
-  expect(result.textContent).not.toContain("skillsNone");
-  expect(result.textContent).not.toContain("previous-skill");
-  const skillToggle = within(result).getByRole("button", { name: "turns.skills" });
-  expect(skillToggle.getAttribute("aria-expanded")).toBe("false");
-  expect(skillToggle.textContent).toBe("");
-  skillToggle.click();
-  const skills = await within(document.body).findByRole("dialog", { name: "turns.skills" });
+  const well = await opened([runStart, ...timeline]);
+  // Pass criteria, reason, and method are open without pressing anything, even while the skills row is there.
+  expect(well.textContent).toContain("Pass for runSkills");
+  expect(well.textContent).toContain("Reason for runSkills");
+  expect(well.textContent).toContain("turns.checklist.how.self");
+  const skills = await waitFor(() => { const found = well.querySelector<HTMLElement>("[data-check-skills]"); expect(found).toBeTruthy(); return found!; });
+  expect(skills.textContent).toContain("turns.checklist.skillsLabel");
   expect(within(skills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["timed-skill"]);
-  fireEvent.keyDown(skills, { key: "Escape" });
-  await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull());
-  // A completed run's untimed tally never establishes a skill at the judgment: no timed read, no icon.
-  const completed = await opened(run({ status: "recorded", skills: ["completed-run-skill"], stepSkillsUntimed: ["untimed-step"] },
-    "2026-12-04T10:04:00Z"), [runStart]);
-  await waitFor(() => expect(completed.parentElement!.querySelector("[data-check-row=gap]")).toBeTruthy());
-  expect(within(completed).queryByRole("button", { name: "turns.skills" })).toBeNull();
-  expect(completed.textContent).not.toContain("completed-run-skill");
-  expect(completed.textContent).not.toContain("untimed-step");
-  // No confirmed skill leaves no icon and no status sentence.
-  const none = await opened(run({ status: "empty", priorSkills: ["alpacawork"] }), [runStart]);
-  await waitFor(() => expect(none.parentElement!.querySelector("[data-check-row=gap]")).toBeTruthy());
+  // The old book button and popup are gone; the spanning, failed and later reads stay out.
+  expect(within(well).queryByRole("button", { name: "turns.skills" })).toBeNull();
+  expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull();
+  expect(skills.textContent).not.toContain("spanning-skill");
+  expect(skills.textContent).not.toContain("failed-skill");
+  expect(skills.textContent).not.toContain("later-skill");
+  // No confirmed skill leaves no skills row, while the rest of the details stay open.
+  const none = await opened([runStart]);
+  await waitFor(() => expect(none.querySelector("[data-check-row=gap]")).toBeTruthy());
+  expect(none.querySelector("[data-check-skills]")).toBeNull();
   expect(within(none).queryByRole("button", { name: "turns.skills" })).toBeNull();
+  expect(none.textContent).toContain("Pass for runSkills");
+  expect(none.textContent).toContain("Reason for runSkills");
   expect(none.textContent).not.toContain("skillsNone");
-  expect(none.textContent).not.toContain("alpacawork");
 });
 
 test("a single result with its Run keeps its place when its records fail and are retried", async () => {

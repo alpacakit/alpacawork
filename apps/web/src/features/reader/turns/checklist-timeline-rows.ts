@@ -100,8 +100,9 @@ function setOff(said: readonly Extract<GapLine, { kind: "said" }>[], work: Work)
 /**
  * Skills confirmed read by each counted result's judgment time, keyed by the result event's seq.
  * The one rule for every verdict, shared by the verdict screen and History: a Run's read counts
- * when it finished successfully at or before that verdict. Later reads, failed or unfinished
- * reads, other Runs, and untimed tallies never count; earlier verdicts and reopenings do not narrow it.
+ * when it finished successfully at or before that verdict. Later completions (including a read
+ * started before the verdict), failed or unfinished reads, other Runs, and untimed tallies never
+ * count; earlier verdicts and reopenings do not narrow it.
  */
 export function resultSkillNames(item: Item, data: TaskChecklistTimeline | undefined): Map<number, string[]> {
   const result = new Map<number, string[]>();
@@ -118,7 +119,7 @@ export function resultSkillNames(item: Item, data: TaskChecklistTimeline | undef
     if (event.uncounted || (event.kind !== "ok" && event.kind !== "ng") || !event.run) continue;
     const until = time(event.at);
     const names = new Set((readsByRun.get(event.run) ?? [])
-      .filter(entry => time(entry.at) <= until)
+      .filter(entry => time(entry.endedAt ?? entry.at) <= until)
       .flatMap(entry => entry.skills));
     result.set(event.seq, [...names]);
   }

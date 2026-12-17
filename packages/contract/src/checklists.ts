@@ -210,20 +210,6 @@ export const checklistTimelineActorSchema = z.strictObject({
 });
 export type ChecklistTimelineActor = z.output<typeof checklistTimelineActorSchema>;
 
-/**
- * Run-wide skill tally as recorded in `tally.json`, kept distinct from timed step reads.
- * `out_of_scope`: the adapter's output format is not covered by the run-wide skill tally.
- * `empty`: the adapter is covered and tally completed with no recorded skill reads (carryover from prior runs is unknown).
- */
-export const checklistRunTallySchema = z.strictObject({
-  status: z.enum(['recorded', 'empty', 'out_of_scope', 'pending', 'partial', 'unsupported']),
-  skills: z.array(z.string().min(1)),
-  resumedFrom: z.string().min(1).nullable(),
-  priorSkills: z.array(z.string().min(1)),
-  stepSkillsUntimed: z.array(z.string().min(1)),
-});
-export type ChecklistRunTally = z.output<typeof checklistRunTallySchema>;
-
 export const checklistRunContextSchema = z.strictObject({
   id: z.string().min(1),
   role: taskRunRoleSchema,
@@ -233,7 +219,6 @@ export const checklistRunContextSchema = z.strictObject({
   startedAt: z.iso.datetime({ offset: true }).nullable(),
   endedAt: z.iso.datetime({ offset: true }).nullable(),
   resumes: z.string().min(1).nullable(),
-  tally: checklistRunTallySchema,
 });
 export type ChecklistRunContext = z.output<typeof checklistRunContextSchema>;
 
@@ -266,6 +251,7 @@ export const checklistTimelineEntrySchema = z.discriminatedUnion('kind', [
     run: z.string().min(1),
     actor: checklistTimelineActorSchema,
     skills: z.array(z.string().min(1)).min(1),
+    endedAt: timelineTime.nullable(),
     timeSource: z.enum(['reported', 'observed', 'transcript']),
     state: z.enum(['done', 'failed', 'running', 'unknown']),
   }),

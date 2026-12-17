@@ -529,6 +529,7 @@
       "howHere": "In this project: {{how}}",
       "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
+      "skillsLabel": "Skills read by AI",
       "made": "Only for this task",
       "ng": "Failed {{n}}",
       "noCommit": "commit unknown",

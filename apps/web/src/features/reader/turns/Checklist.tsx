@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { rememberOpener } from "@/lib/focus-return";
@@ -21,6 +21,8 @@ import { VerdictSquare } from "../VerdictSquare";
 import { ChecklistEventDeliverables, ChecklistVerdictVersions } from "./ChecklistDeliverableRefs";
 import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try, type TurnBoundary } from "./turn-checks";
 import { TurnCheckIndexList } from "./TurnChecks";
+import { ResultSkills } from "./ResultSkills";
+import { resultSkillNames } from "./checklist-timeline-rows";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -352,6 +354,8 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
   const { all, until, chosen, lead, current, leadInTimeline, sayLead } = state;
   const global = globalCheck(item.source);
   const reused = item.source.kind === "catalog" ? item.source.check : null;
+  const skillNames = useMemo(() => resultSkillNames(item, timelineRead.data), [item, timelineRead.data]);
+  const shownSkills = lead && (lead.kind === "ok" || lead.kind === "ng") ? skillNames.get(lead.seq) ?? [] : [];
   return <>
     {sayLead && lead && <Said variant={variant} saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
     <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={onPick}
@@ -378,6 +382,7 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
           : <span>{sourceWords(item.source, t)}</span>}
         {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <span className="text-soft">{t("turns.checklist.follows", { check: global })}</span>}</dd>
     </dl>
+    <ResultSkills names={shownSkills} className="border-t border-rule pt-3" />
   </>;
 }
 

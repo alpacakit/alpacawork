@@ -57,6 +57,22 @@ test("a result names the confirmed skills read by its Run up to its judgment, le
   expect([...resultSkillNames(item, data)]).toEqual([[1, ["first-skill"]], [2, ["first-skill", "later-skill"]]]);
 });
 
+test("a read that started before a verdict but finished after it does not count until a later verdict", () => {
+  type Item = TaskChecklistView["groups"][number]["items"][number];
+  const item = { id: "C1", events: [
+    { seq: 1, kind: "ng", at: at("10:10:00"), run: "R1", because: null, uncounted: null, detail: {} },
+    { seq: 2, kind: "ok", at: at("10:20:00"), run: "R1", because: null, uncounted: null, detail: {} },
+  ] } as unknown as Item;
+  const data = {
+    task: "T1", item: "C1", runs: {},
+    entries: [
+      { ...read("before", "10:02:00", "R1", ["before-skill"]), endedAt: at("10:05:00"), state: "done" },
+      { ...read("spanning", "10:04:00", "R1", ["spanning-skill"]), endedAt: at("10:15:00"), state: "done" },
+    ],
+  } as TaskChecklistTimeline;
+  expect([...resultSkillNames(item, data)]).toEqual([[1, ["before-skill"]], [2, ["before-skill", "spanning-skill"]]]);
+});
+
 test("a second verdict with no new reads keeps the skills its Run read before the first", () => {
   type Item = TaskChecklistView["groups"][number]["items"][number];
   const item = { id: "C1", events: [

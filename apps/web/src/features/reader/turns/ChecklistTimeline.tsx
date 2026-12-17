@@ -19,8 +19,7 @@ import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { scrollReport } from "../scroll-report";
 import { keepPressedRow } from "../reading-position";
-import { resultSkillNames, timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
-import { ResultSkills } from "./ResultSkills";
+import { timelineSegments, type Anchor, type Gap, type GapLine, type Work } from "./checklist-timeline-rows";
 import type { Try } from "./turn-checks";
 import { SeatMark, Use, useTurnWords } from "./turn-words";
 
@@ -191,7 +190,6 @@ export function ChecklistTimeline({
     return list;
   }, [drawn, item.events, until]);
   const segments = useMemo(() => timelineSegments(anchors, data?.entries ?? [], order), [anchors, data, order]);
-  const skillNames = useMemo(() => resultSkillNames(item, data), [item, data]);
   // Where each instruction is drawn: the fold it is in, and the line (a relay is drawn on the line of the words it passed on).
   const places = useMemo(() => new Map(segments.flatMap(segment => segment.kind !== "gap" ? [] : segment.lines.flatMap(line =>
     line.kind !== "said" ? [] : [line.entry, line.relayed].flatMap(entry => entry ? [[entry.id, { gap: segment.id, line: line.id }] as const] : [])))), [segments]);
@@ -298,10 +296,8 @@ export function ChecklistTimeline({
                       words are said whole just above, so it does not say them again. */}
                   {!full && notePreview && !(chosen && leadPlacement === "record") && <span className={`min-w-0 text-sm text-row-words ${chosen ? "line-clamp-2 wrap-anywhere" : "truncate"}`}>{notePreview}</span>}
                 </button>
-                {!full && chosen && <ResultSkills names={skillNames.get(event.seq) ?? []} className="px-2.5 pb-2" />}
                 {full && <div data-check-result-body className="flex flex-col gap-1 px-2.5 pb-2">
                   {full(event)}
-                  <ResultSkills names={skillNames.get(event.seq) ?? []} />
                 </div>}
               </div>
           </RailRow>;

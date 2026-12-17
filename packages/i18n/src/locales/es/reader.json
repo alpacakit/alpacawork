@@ -547,6 +547,7 @@
       "howHere": "En este proyecto: {{how}}",
       "howHereCommand": "En este proyecto se comprueba con este comando",
       "howLabel": "Método de comprobación",
+      "skillsLabel": "Skills leídas por la IA",
       "made": "Solo para esta tarea",
       "ng": "Fallidas {{n}}",
       "noCommit": "commit desconocido",
