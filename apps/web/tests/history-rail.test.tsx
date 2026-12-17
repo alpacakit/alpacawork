@@ -24,7 +24,7 @@ async function inEnglish() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; reviewing?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -32,7 +32,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
-    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", ...(asks ? { askedTo: "user" as const } : {}), at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
+    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", ...(asks ? { askedTo: asks === "parent" ? "T2" : "user" } : {}), at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", asks === "parent" ? "work" : "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
@@ -43,7 +43,8 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const base = screenData(tree({
     tasks: [reviewing ? taskFixture({ state: "waiting", baseState: "waiting", userRequested: true, ball: userBall("review", "E1", "2026-09-24T05:09:00Z") }) : dto()],
-    questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [],
+    questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])],
+      ...(asks === "parent" ? { destination: { kind: "task", taskId: "T2" } } : {}) })] : [],
     userReviews: reviewing ? { T1: [{ id: "E1", taskId: "T1", taskTitle: "Task one", title: "Empty searches show nothing", summary: "Done.", submittedAt: "2026-09-24T05:09:00Z" }] } : {},
   }));
   // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
@@ -454,17 +455,20 @@ test("checks added after a waiting question or report still appear in that turn'
         detail: { text: "Late check", pass: "Added after E1", how: "self", path: null, source: { kind: "none" } } }] };
   const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [addedAfter] }] };
 
-  const asked = await twoTurns({ asks: true, checklist });
-  const qBand = await waitFor(() => {
-    const found = asked.row("E1").querySelector<HTMLElement>("[data-question-turn-checks]");
-    expect(found).not.toBeNull();
-    return found!;
-  });
-  expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
-  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
-  expect(asked.row("E1").querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
-  expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
-  cleanup();
+  for (const asks of [true, "parent"] as const) {
+    const asked = await twoTurns({ asks, checklist });
+    const row = asked.row("E1");
+    const qBand = await waitFor(() => {
+      const found = row.querySelector<HTMLElement>("[data-question-turn-checks]");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
+    expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
+    expect(row.querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
+    expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
+    cleanup();
+  }
 
   const reported = await twoTurns({ checklist });
   const footer = await waitFor(() => {

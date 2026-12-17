@@ -1100,7 +1100,7 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
       return <HistoryItem key={row.key} row={row} hands={place.hands} reply={false} passed={place.passed} answers={place.answers}
         handed={NO_ROWS} verdicts={verdicts} endAbove={place.endAbove} figures={figures}
         turnHead={rowOwnsChecks ? turn.head : null}
-        turnNumber={row.report.turn?.part === "result" ? turn.head?.number : undefined}
+        turnNumber={rowOwnsChecks || row.report.turn?.part === "result" ? turn.head?.number : undefined}
         turnWork={turnWork} task={rowTask} gallery={gallery} onFollow={onFollow}
         onToggle={onToggle} flash={flashKey === row.key} onSlip={onSlip}
         defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
