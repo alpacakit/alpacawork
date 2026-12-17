@@ -730,6 +730,12 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   const f = await coordinatorRunFixture(t);
   const otherProject = (await f.post('task/new', { parent: 'none', kind: 'project', color: '#39659b', title: 'Other project' }) as { task: { id: string } }).task.id;
   const resultFile = join(f.root, 'preview-result.json');
+  const nested = (depth: number) => {
+    let value: unknown = 1;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const atLimit = nested(64), overLimit = nested(65);
 
   // 1. Preview with uses.coordinator: true
   const rawPreview = await f.post('automation/preview', {
@@ -748,7 +754,9 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
         /** Exercise preview behavior of coordinator.run. */
         export async function run(_event, context) {
           const out = {};
-          out.previewCall = await context.coordinator.run({ prompt: 'Plan something', data: { k: 1 }, ai: 'fast' });
+          out.previewCall = await context.coordinator.run({ prompt: 'Plan something', data: ${JSON.stringify(atLimit)}, ai: 'fast' });
+          try { await context.coordinator.run({ prompt: 'Too deep', data: ${JSON.stringify(overLimit)} }); }
+          catch (err) { out.tooDeep = err.code; }
           out.previewRunRead = (await context.runs.get({ runId: out.previewCall.runId })).run;
           try { await context.coordinator.run({ prompt: 'Bad ai', ai: 'undeclared' }); }
           catch (err) { out.badAi = err.code; }
@@ -766,7 +774,7 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   const preview = automationProgramPreviewSchema.parse(rawPreview.preview);
   assert.equal(preview.outcome.state, 'done', JSON.stringify(preview));
   assert.equal(preview.operations[0]?.name, 'coordinator.run');
-  assert.deepEqual(preview.operations[0]?.input, { ai: 'fast', prompt: 'Plan something', data: { k: 1 } });
+  assert.deepEqual(preview.operations[0]?.input, { ai: 'fast', prompt: 'Plan something', data: atLimit });
   const out = JSON.parse(readFileSync(resultFile, 'utf8'));
   assert.deepEqual(out.previewCall, {
     reply: '(preview) The coordinator was not run.',
@@ -782,6 +790,7 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   assert.equal(out.previewRunRead.reply, null);
   assert.equal(out.previewRunRead.preview, true);
   assert.deepEqual(out.previewRunRead.automation, { automationId: null, runNumber: null, kind: 'coordinator' });
+  assert.equal(out.tooDeep, 'invalid');
   assert.equal(out.badAi, 'forbidden');
   assert.equal(out.badProject, 'forbidden');
   assert.equal(out.overLimit, 'limit');

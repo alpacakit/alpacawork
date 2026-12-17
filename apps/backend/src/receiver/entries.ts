@@ -5,7 +5,7 @@ import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryT
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { bindCliOptions } from '@alpacawork/cli-kit';
 import { commandTree, type Command, type CommandInput } from '@alpacawork/contract/commands';
-import { hostEpisodeInput } from '@alpacawork/contract';
+import { hostEpisodeInput, jsonInput } from '@alpacawork/contract';
 import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
 import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
@@ -112,7 +112,7 @@ const subscribeEntry = defineEntry({
   parameters: [
     defineParameter({
       name: 'subscription', description: 'PushSubscription.toJSON() of this browser', requirement: required(),
-      codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }),
+      codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }),
     }),
     defineParameter({ name: 'label', description: 'Device name shown in the list', requirement: required(), codec: codecs.string() }),
   ],
@@ -241,8 +241,8 @@ const notices = withAct(defineEntryEndpoint(empty('notices'), {
   channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 const noticesSaveEntry = defineEntry({ name: 'save', parameters: [
-  defineParameter({ name: 'state', description: 'Notice checkpoint or one Task read', requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
-  defineParameter({ name: 'expectedRevision', description: 'Current notice revision', requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
+  defineParameter({ name: 'state', description: 'Notice checkpoint or one Task read', requirement: required(), codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }) }),
+  defineParameter({ name: 'expectedRevision', description: 'Current notice revision', requirement: required(), codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }) }),
 ], project: ({ values }) => values });
 const noticeSaveInput = personNoticesSaveInput.extend({
   state: z.union([personNoticesSaveInput.shape.state, noticeReadSchema]),
@@ -262,7 +262,7 @@ const noticesSave = withAct(withRequestLimit(defineEntryEndpoint(noticesSaveEntr
 
 const snippetsMarkEntry = defineEntry({ name: 'mark', parameters: [
   defineParameter({ name: 'used', description: 'Snippet put into the input', requirement: optional(), codec: codecs.string() }),
-  defineParameter({ name: 'seen', description: 'Snippets a list showed', requirement: optional(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
+  defineParameter({ name: 'seen', description: 'Snippets a list showed', requirement: optional(), codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }) }),
 ], project: ({ values }) => values });
 const snippetsMark = withAct(defineEntryEndpoint(snippetsMarkEntry, {
   handler: async (input: ReturnType<typeof snippetsMarkEntry.project>, context: Context) => {

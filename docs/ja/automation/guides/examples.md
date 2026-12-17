@@ -2,7 +2,7 @@
 
 よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
-AI を呼ぶ箇所の `ai` と `purpose` は、呼び出しのオブジェクトに直接、文字どおりに書きます（スプレッドを含む呼び出しや `ai` を変数で渡す呼び出しは札が出ず、`purpose` を変数にすると説明なしの札になります）。
+画面の AI の札はハンドラーの第 2 引数（`aw`）を使った直接呼び出しを静的に解析して作ります。札に表示するには `ai` と `purpose` を呼び出しのオブジェクトに直接、文字どおりに書きます（フォールバック配列に文字列と変数が混在する場合は静的に読めた名前だけが札に出ます。スプレッド・計算プロパティを含む呼び出しや `ai` を変数で渡す呼び出しは実行できても札が出ず、`purpose` を変数にすると説明なしの札になります）。
 
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
@@ -118,7 +118,7 @@ try {
 
 ## 見本 2: 知らせを仕分けして必要なときだけタスクにする
 
-`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや使う AI をスキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内の制約があるため、AI の返答は 1 行に整えて渡します。
+`coordinator.getContext()` で直近の決定を読み、`agent.run` に仕分けだけをさせ、タイトルや使う AI をスキーマで検証してからタスクを作る例です。`summary` は改行なし 300 文字以内の制約があるため、AI の返答は 1 行に整えて渡します。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`agent.run` と `tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -174,11 +174,12 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 };
 ```
 
-コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext` の行・`data.coordinator`・プロンプトの 1 文を省きます。
+- `tasks.createAndRequest` の `ai: reply.task.owner` は実行時に有効な書き方ですが、`ai` を変数で渡しているため、画面の AI の札にはこのタスク依頼（`purpose` を書いていても）は抽出されません。
+- コーディネーターのコンテキストを使わない場合は、`uses.coordinator`・`getContext` の行・`data.coordinator`・プロンプトの 1 文を省きます。
 
 ## 見本 3: コーディネーター役の AI に判断からタスク作成・依頼まで任せる
 
-プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを、画面のコーディネーターと同じように `coordinator.run` へ任せる例です。
+プロジェクト方針に従った判断・タスク作成・責任者の選定と依頼までを、画面のコーディネーターと同じように `coordinator.run` へ任せる例です。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`coordinator.run` に `projectId` を明示しないと `invalid` になります）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';
@@ -206,7 +207,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 ## 見本 4: 朝の見回り（既存タスクを読み、必要なときだけ追加で依頼する）
 
-`tasks.list` で最新の 100 件から、最終更新（`updatedAt`）から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です（`updatedAt` はタスク内容の最終更新時刻で、待機時間の目安として使います。100 件を超える場合は `nextCursor` で続きを読む処理を加えます）。
+`tasks.list` で最新の 100 件から、最終更新（`updatedAt`）から 2 日以上あなたを待っているタスクを絞り、見回り用タスクがあれば `canRequest` を確認して同じタスクへ追加依頼する例です（`updatedAt` はタスク内容の最終更新時刻で、待機時間の目安として使います。100 件を超える場合は `nextCursor` で続きを読む処理を加えます）。特定のプロジェクト（`--under <projectId>`）に登録して使う前提です（全プロジェクト向けとして `--under` なしで登録する場合は、`tasks.createAndRequest` に `projectId` を明示しないと `invalid` になります）。
 
 ```ts
 import type { Config, RunHandler } from 'alpacawork';

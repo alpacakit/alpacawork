@@ -131,9 +131,12 @@ export function acceptSignal(db: DatabaseSync, automation: BundleAutomation, dat
   if (prior) {
     if (prior.fingerprint !== fingerprint)
       throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Signal key belongs to different data');
-    return { automation: reference, receipt: { id: String(prior.id), at: String(prior.at),
-      status: prior.status as AutomationSignalResult['receipt']['status'],
-      reasonKind: prior.reason_kind as AutomationSignalResult['receipt']['reasonKind'] }, duplicate: true };
+    const status = prior.status as AutomationSignalResult['receipt']['status'];
+    const receipt = status === 'skipped'
+      ? { id: String(prior.id), at: String(prior.at), runNumber: Number(prior.run_number), status,
+          reasonKind: String(prior.reason_kind) }
+      : { id: String(prior.id), at: String(prior.at), runNumber: Number(prior.run_number), status, reasonKind: null };
+    return { automation: reference, receipt, duplicate: true };
   }
   if (!automation.live || automation.deleted)
     throw new Problem(PROBLEM_CODE.conflict, 'Only an enabled signal automation accepts signals');
@@ -157,5 +160,8 @@ export function acceptSignal(db: DatabaseSync, automation: BundleAutomation, dat
   db.prepare(`INSERT INTO automation_signal_receipts(automation_id,key,id,fingerprint,run_number,at,status,reason_kind,settled_at)
     VALUES (?,?,?,?,?,?,?,?,?)`).run(automation.uuid, delivery, id, fingerprint, receipt.number, at, receipt.status, reasonKind, refusal ? at : null);
   if (!refusal) touch(db, { kind: 'automation_signal', id });
-  return { automation: reference, receipt: { id, at, status: receipt.status, reasonKind }, duplicate: false };
+  const receiptView = receipt.status === 'skipped'
+    ? { id, at, runNumber: receipt.number, status: 'skipped' as const, reasonKind: reasonKind! }
+    : { id, at, runNumber: receipt.number, status: receipt.status, reasonKind: null };
+  return { automation: reference, receipt: receiptView, duplicate: false };
 }

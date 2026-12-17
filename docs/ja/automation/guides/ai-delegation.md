@@ -2,7 +2,7 @@
 
 自動化の中から AI を動かすには 3 つの方法があり、AI に答えさせるだけなら `agent.run`、タスクを作って作業を任せるなら `tasks.createAndRequest` / `tasks.request`、方針と文脈から判断ごと任せるなら `coordinator.run` を使います。各操作の入力・戻り値・エラーの完全な表は [context の操作](../reference/context.md) にあります。
 
-AI を呼ぶ各操作には、画面の「条件」「実行」の欄の AI の札に出る短い説明を `purpose` に書けます（省略すると「エージェントの実行」「タスクへの依頼」「コーディネーターの実行」と、呼び出しごとの既定の名前で出ます）。`ai` と `purpose` は呼び出しのオブジェクトに直接、文字どおりに書きます。スプレッドを含む呼び出しや `ai` を変数で渡す呼び出しは札が出ず、`purpose` を変数にすると説明なしの札になります。
+AI を呼ぶ各操作には、画面の「条件」「実行」の欄の AI の札に出る短い説明を `purpose` に書けます（省略すると「エージェントの実行」「タスクへの依頼」「コーディネーターの実行」と、呼び出しごとの既定の名前で出ます）。札はハンドラーの第 2 引数（`aw`）を使った直接呼び出しのオブジェクトリテラルを静的に解析して作るため、実行時に有効な書き方でも条件があります。`ai` と `purpose` を文字どおりの文字列で直接書いた呼び出しが札に出ます。`ai` のフォールバック配列に文字列と変数が混在する場合は静的に読めた名前だけが札に出ます。スプレッドや計算プロパティを含む呼び出し・`ai` を変数で渡す呼び出しは実行できても札が出ず（`purpose` を書いても抽出されません）、`purpose` だけを変数にすると説明なしの札になります。
 
 ## 3 つの方法の使い分け
 
@@ -14,7 +14,7 @@ AI を呼ぶ各操作には、画面の「条件」「実行」の欄の AI の�
 | 呼べる場所 | `condition`・`run` | `run` のみ | `run` のみ |
 | 必要な `config` | なし（`ai` 指定時は `uses.ai`） | `limits.tasksPerRun >= 1`（`ai` 指定時は `uses.ai`） | `uses.coordinator: true` と `limits.tasksPerRun >= 1` |
 | 構造化出力（`schema`） | 対応（`aw.z` で型付き JSON を受ける） | なし | なし（`reply`・`taskIds`・`refusedByLimit` が返る） |
-| プレビュー時の動作 | 実際に AI が動く（プレビュー用 1 日上限 50 回） | 実行しない（仮 ID を返す） | AI を動かさず仮の結果を返す |
+| プレビュー時の動作 | 実際に AI が動く（プロジェクトごと 1 日上限 50 回） | 実行しない（仮 ID を返す） | AI を動かさず仮の結果を返す |
 
 - 「コーディネーターのメモや直近のあなたの発言を踏まえて判断したいが、タスクの作成条件や使う AI はコードで固定したい」場合は、`aw.coordinator.getContext()` で読んだ内容を `agent.run` の `data` に渡し、返答を検証してからコード側で `tasks.createAndRequest` を呼びます（[見本 2](examples.md#見本-2-知らせを仕分けして必要なときだけタスクにする)）。
 - `agent.run` と `coordinator.run` のどちらも、画面のコーディネーター会話には入りません。`coordinator.run` が作成したタスクはプロジェクト直下に通常どおり表示されます。
@@ -80,7 +80,7 @@ if (task.state !== 'done' && task.waitingFor !== 'review') {
 let reply = task.report?.description ?? '';
 if (reply === '' && task.lastRun !== null) {
   const { run } = await aw.runs.get({ runId: task.lastRun.id });
-  if (run.replyStatus === 'present' && run.reply !== null) reply = run.reply;
+  if (run.replyStatus === 'present') reply = run.reply;
 }
 return { summary: `Finished ${task.id}.`, report: reply };
 ```
@@ -91,5 +91,5 @@ return { summary: `Finished ${task.id}.`, report: reply };
 ## 実行枠と制限時間
 
 - `agent.run` と `coordinator.run` は、タスクの Run とは別のワークスペース全体で同時 4 つの AI 実行枠を共有します。同じ自動化の回の中では、`agent.run` は同時 2 つまで、`coordinator.run` は 1 つずつ動きます。
-- どちらも 1 回の呼び出しで `config.limits.aiCallsPerDay`（既定 20、最大 200）を 1 消費します。
+- 本番（`live`）では 1 回の呼び出しで自動化ごとの `config.limits.aiCallsPerDay`（既定 20、最大 200）を 1 消費し、プレビューではプロジェクトごとに 1 日 50 回までの上限があります。さらに本番とプレビューを合わせてワークスペース全体で 1 日 200 回までです。テスト（`trial`）はこれらの日次 AI 呼び出し上限の判定対象外です（一覧表は [config.limits](../reference/program.md#configlimits)）。
 - AI 実行枠の空き待ち時間と `timeoutMs` の扱いは [操作オプション（OperationOptions・WaitOptions）](../reference/context.md#操作オプションoperationoptionswaitoptions) にあります。

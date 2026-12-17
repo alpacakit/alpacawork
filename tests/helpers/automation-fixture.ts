@@ -94,6 +94,7 @@ export function unlockAutomationCache(root: string): void {
 export type AutomationServerFixtureOptions = {
   automationTiming?: AutomationTimingOptions;
   installBuiltinAutomations?: boolean;
+  mcp?: boolean;
   stub?: AutomationAiStubOptions;
   /** Override the initial `config.yaml` written before starting the server. */
   writeConfig?: (root: string) => void;
@@ -164,6 +165,7 @@ export async function automationServerFixture(
     ...(options.installBuiltinAutomations !== undefined
       ? { installBuiltinAutomations: options.installBuiltinAutomations } : {}),
     ...(options.automationTiming ? { automationTiming: options.automationTiming } : {}),
+    ...(options.mcp ? { mcp: true } : {}),
   });
 
   const apiUrl = (path: string, query: Record<string, string> = {}) => {
