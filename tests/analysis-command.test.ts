@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
+import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, openServerWriter, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
@@ -687,6 +687,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
       assert.equal((await reader.usage(params, actor)).counts.value.launches, 4);
       await t.test('the finished marks ignore Run boundaries and advance on acceptance or calendar rollover', async t => {
+        t.after(openServerWriter(root));
         const projection = new ProjectionOwner({ root, generation: 'finished-marks-test', log: journal, locations: () => ({}),
           personal: async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
             presence: { state: 'away', until: null }, host: null, coordinatorWork: null }), published: () => {} });
@@ -794,13 +795,16 @@ test('analysis commands share selection, contribution and tally rules over a sma
       // Writes while reads are under way: each answer is the whole answer of one moment, and the reads after them are
       // what reading everything again gives. Every point a read may give the loop back does (a slice of 0), and the
       // writes come after more and more of those points.
-      const reRun = (run: number, session: string, output: number) => {
+      const updateRun = (run: number, session: { provider: string | null; id: string } | null, changes: { adapter?: string; output?: number } = {}) => {
         const record = JSON.parse(String(store.connection.prepare('SELECT record FROM runs WHERE id=?').get(run)!.record));
-        record.session = { provider: 'fixture', id: session };
-        record.usage = { ...record.usage, run: { ...record.usage.run, output } };
+        record.session = session;
+        if (changes.adapter !== undefined) record.launch.adapter = changes.adapter;
+        if (changes.output !== undefined) record.usage = { ...record.usage, run: { ...record.usage.run, output: changes.output } };
         store.connection.prepare('UPDATE runs SET record=? WHERE id=?').run(JSON.stringify(record), run);
         touch(store.connection, { kind: 'run', id: 'R' + run });
       };
+      const reRun = (run: number, session: string | null, output: number) =>
+        updateRun(run, session === null ? null : { provider: 'fixture', id: session }, { output });
       // A Run's session and its output tokens changed at once, and two Runs changed by two writes.
       const states = [
         [() => store.write(() => reRun(4, 'synthetic-session-1', 4 + 12_345))],
@@ -814,6 +818,15 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const fresh = new AnalysisReader(root, Date.parse(tallySince));
         try { return await read(fresh); } finally { fresh.close(); }
       };
+      await t.test('when a conversation loses its first Run, the next Run starts it', async () => {
+        store.write(() => reRun(1, 'synthetic-session-4', 1));
+        const shared = (await counted(reader)).counts.value.newConversations;
+        store.write(() => reRun(1, null, 1));
+        const remaining = await counted(reader);
+        assert.equal(remaining.counts.value.newConversations, shared);
+        assert.deepEqual(remaining, await wholly(counted));
+        store.write(() => reRun(1, 'synthetic-session-1', 1));
+      });
       const turns = (count: number) => (async () => { for (let i = 0; i < count; i++) await new Promise(resolve => setImmediate(resolve)); })();
       const seen = { counted: new Set<number>(), listed: new Set<number>() };
       let during = 0;
@@ -846,6 +859,18 @@ test('analysis commands share selection, contribution and tally rules over a sma
       } finally { setAnalysisSlice(); }
       // Writes came while reads were under way, and a read waiting its turn answered as of a later moment.
       assert.ok(during > 0 && seen.listed.size > 1, JSON.stringify({ during, counted: [...seen.counted], listed: [...seen.listed] }));
+
+      await t.test('conversation counts distinguish separators in adapter names and session IDs', async () => {
+        store.write(() => {
+          updateRun(1, { provider: 'claude', id: 'x\u0000y' }, { adapter: 'claude' });
+          updateRun(3, null);
+          updateRun(4, null, { adapter: 'claude\u0000x' });
+        });
+        assert.equal((await counted(reader)).counts.value.newConversations, 2);
+        store.write(() => updateRun(4, { provider: null, id: 'y' }));
+        assert.deepEqual([(await counted(reader)).counts.value.newConversations,
+          (await wholly<AnalysisUsageView>(counted)).counts.value.newConversations], [3, 3]);
+      });
     } finally { store.close(); reader.close(); tables(); changes.close(); }
   } finally {
     if (original) {

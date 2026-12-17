@@ -5,8 +5,8 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import type { AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
-import { beganBefore, clocks, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
-  type LaterHistory, type Round, firstConversations, launchOf, modelRun, prLinks, taskOutcome, type TaskHistorySummary,
+import { clocks, conversationKey, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
+  type LaterHistory, type Round, firstLaunch, launchOf, modelRun, prLinks, taskOutcome, type TaskHistorySummary,
   userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
 import type { Activity } from './presence.js';
@@ -273,14 +273,11 @@ export class FactsCache {
   private tree?: ReturnType<typeof ancestry>;
   private histories = new Map<string, TaskHistorySummary>();
   private deliverablePrs = new Map<string, ReadonlySet<string>>();
-  /** Each Run's launch (null before it is witnessed), each Task's launches, and each Task's first owner Run. */
-  private runs = new Map<string, FactLaunch | null>();
   private runsByTask = new Map<string, Map<string, FactLaunch>>();
   private firstOwners = new Map<string, RunEvidence>();
-  /** The launched Runs of each conversation (provider and session), and the one that began it. */
-  private sessions = new Map<string, Set<string>>();
-  private sessionOf = new Map<string, string>();
-  private firstOf = new Map<string, string>();
+  /** Launches grouped by provider and session ID. */
+  private sessions = new Map<string, Set<FactLaunch>>();
+  /** IDs of the Runs that began their conversations, shared with published facts. */
   private first = new Set<string>();
   /** Each Task's times of the user's actions (their own or the coordinator's for them), and the coordinator's messages. */
   private acts = new Map<string, number[]>();
@@ -328,51 +325,40 @@ export class FactsCache {
   }
 
   private keepRun({ run, launch }: ReturnType<typeof runFromRow>, changedSessions?: Set<string>) {
-    const previous = this.runs.get(run.id);
-    this.runs.set(run.id, launch);
     let own = this.runsByTask.get(run.task);
     if (!own) this.runsByTask.set(run.task, own = new Map());
+    const previous = own.get(run.id);
     if (launch) own.set(run.id, launch);
     else own.delete(run.id);
     const first = this.firstOwners.get(run.task);
     if (run.role === 'owner' && (!first || first.id === run.id || madeBefore(run, first))) this.firstOwners.set(run.task, run);
-    const before = this.sessionOf.get(run.id), after = launch?.session ? `${launch.provider}\u0000${launch.session}` : undefined;
-    if (before === after && previous?.started === launch?.started) return;
-    if (before !== undefined) {
-      this.sessions.get(before)?.delete(run.id); this.sessionOf.delete(run.id);
-      changedSessions?.add(before);
-    }
-    if (after !== undefined) {
+    const before = previous && conversationKey(previous), after = launch && conversationKey(launch);
+    if (previous && before) this.sessions.get(before)!.delete(previous);
+    if (launch && after) {
       let group = this.sessions.get(after);
       if (!group) this.sessions.set(after, group = new Set());
-      group.add(run.id); this.sessionOf.set(run.id, after);
-      changedSessions?.add(after);
+      group.add(launch);
     }
+    if (!changedSessions || (!before && !after) || (before === after && previous?.started === launch?.started)) return;
+
+    // Copy once before changing the set shared with earlier reads. Remove departing IDs before
+    // electing any new firsts: a Run can move straight from one conversation to another.
+    if (this.first === this.data?.first) this.first = new Set(this.first);
+    this.first.delete(run.id);
+    if (before) changedSessions.add(before);
+    if (after) changedSessions.add(after);
   }
 
-  /** The Run that began each conversation named (every one, for a full read), again from its launched Runs. */
-  private async settleFirst(keys: Iterable<string> | 'all', slices: Slices) {
-    if (keys === 'all') {
-      const first = new Map<string, FactLaunch>();
-      for (const launch of this.runs.values()) {
-        const key = launch && this.sessionOf.get(launch.id);
-        if (!key) continue;
-        const old = first.get(key);
-        if (!old || beganBefore(launch, old)) first.set(key, launch);
-        if (slices.due) await slices.pause();
+  private async settleFirst(keys: Iterable<string>, slices: Slices) {
+    for (const key of keys) {
+      const group = this.sessions.get(key)!;
+      const first = firstLaunch(group);
+      if (!first) this.sessions.delete(key);
+      else {
+        for (const launch of group) if (launch !== first) this.first.delete(launch.id);
+        this.first.add(first.id);
       }
-      for (const [key, launch] of first) { this.first.add(launch.id); this.firstOf.set(key, launch.id); }
-      return;
-    }
-    // The facts given out before hold the last set: it is copied, never changed.
-    const keyed = [...keys];
-    if (keyed.length) this.first = new Set(this.first);
-    for (const key of keyed) {
-      const old = this.firstOf.get(key);
-      if (old !== undefined) { this.first.delete(old); this.firstOf.delete(key); }
-      const launches = [...this.sessions.get(key) ?? []].map(id => this.runs.get(id)!);
-      for (const id of firstConversations(launches)) { this.first.add(id); this.firstOf.set(key, id); }
-      if (!launches.length) this.sessions.delete(key);
+      if (slices.due) await slices.pause();
     }
   }
 
@@ -387,7 +373,7 @@ export class FactsCache {
     const messaged = keys.some(key => key.kind === 'request' || key.kind === 'dialogue');
     const previous = this.data, taskIds = new Set(changedTasks);
     if (full) {
-      for (const kept of [this.histories, this.deliverablePrs, this.runs, this.runsByTask, this.firstOwners, this.sessions, this.sessionOf, this.firstOf, this.acts]) kept.clear();
+      for (const kept of [this.histories, this.deliverablePrs, this.runsByTask, this.firstOwners, this.sessions, this.acts]) kept.clear();
       this.first = new Set();
     }
     let nodes = previous?.nodes ?? new Map<string, TaskNode>();
@@ -444,7 +430,7 @@ export class FactsCache {
       if (!full) taskIds.add(item.run.task);
       if (slices.due) await slices.pause();
     }
-    await this.settleFirst(sessionKeys ?? 'all', slices);
+    await this.settleFirst(sessionKeys ?? this.sessions.keys(), slices);
     if (slices.due) await slices.pause();
     const moved = full || changedTasks.size > 0;
     const tree = this.tree = moved ? ancestry(nodes) : this.tree!;
