@@ -333,7 +333,7 @@
   position: relative;
 }
 
-[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head]::before {
+[data-phone-details] [data-widget-fold="open"] [data-widget-fold-head]::before {
   inset-block-end: 0;
 }
 

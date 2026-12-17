@@ -65,7 +65,7 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
  */
 function CheckFolder({ project, path, text, focus, when, top }: { project: string; path: string; text?: string; focus?: Focus; when?: string; top?: boolean }) {
   const read = useCheckFolder(project, path, text);
-  return <FolderContents read={read} failure={useReadFailure(read)} {...{ project, path, focus, when, top }} />;
+  return <FolderContents read={read} failure={useReadFailure(read, text)} {...{ project, path, focus, when, top }} />;
 }
 
 /**
