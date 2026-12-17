@@ -385,6 +385,9 @@ test("working card placed under a waiting question (askedNow) renders liveWorkin
   const card = document.querySelector('li[data-turn="turn-question"] [data-working-row]');
   expect(card).not.toBeNull();
   expect(document.querySelector('[data-report-feed] > ol > [data-working-row]')).toBeNull();
+  expect(card!.textContent).not.toContain("Projected member summary");
+  expect(card!.querySelector("[data-live-flow-reports]")?.textContent).toBe("1 report");
+  fireEvent.click(card!.querySelector("[data-turn-everyone]")!);
   expect(card!.textContent).toContain("Projected member summary");
 });
 
