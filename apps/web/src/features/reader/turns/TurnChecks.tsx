@@ -717,12 +717,10 @@ function TurnSummaryRow({
       </span>
       <TurnProgress counts={counts} thin />
       {(metaParts.length > 0 || trailingMeta) && (
-        <span className="flex w-full items-baseline justify-between gap-x-2 gap-y-0.5 text-xs text-soft tabular-nums">
-          <span data-turn-summary-meta className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            {metaParts.map((part, index) => (
-              <span key={index} className="whitespace-nowrap">{part}</span>
-            ))}
-          </span>
+        <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-soft tabular-nums">
+          {metaParts.map((part, index) => (
+            <span key={index} className="whitespace-nowrap">{part}</span>
+          ))}
           {trailingMeta}
         </span>
       )}
@@ -806,7 +804,7 @@ function IndexTurnRow({
       dataIndexRow={row.key}
       title={label}
       onClick={() => onJump(row.key)}
-      trailingMeta={<span className="flex-none whitespace-nowrap text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
+      trailingMeta={<span className="ms-auto flex-none whitespace-nowrap text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
     />
   );
 }
