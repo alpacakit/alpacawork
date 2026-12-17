@@ -9,12 +9,14 @@ import { updateCapabilities, assertUpdateCompatibility, assertUpdateHandoff, Upd
 import { loadJournal, saveJournal, type SwitchJournal } from '../apps/backend/test-dist/release/journal.js';
 import { readUpdateRecord, type PreparedCandidate } from '../apps/backend/test-dist/release/update-record.js';
 import type { NpmCandidate } from '../apps/backend/test-dist/release/npm-records.js';
-import { previousJournalSchema, previousRecordVersions, previousUpdateRecordSchema, type PreviousUpdateRecord } from './fixtures/pre-automatic-update-records.ts';
+import { introducedRecordVersions, previousJournalSchema, previousRecordVersions, previousUpdateRecordSchema, type PreviousUpdateRecord } from './fixtures/pre-automatic-update-records.ts';
 
-test('every record handed over by the previous release has a declared path to the current version', () => {
+test('every existing and newly introduced handoff record has a declared path to the current version', () => {
   const capabilities = updateCapabilities();
-  assert.deepEqual(Object.keys(capabilities.records).sort(), Object.keys(previousRecordVersions).sort());
+  const expected = [...Object.keys(previousRecordVersions), ...Object.keys(introducedRecordVersions)];
+  assert.deepEqual(Object.keys(capabilities.records).sort(), expected.sort());
   assert.doesNotThrow(() => assertUpdateCompatibility(capabilities, previousRecordVersions));
+  assert.doesNotThrow(() => assertUpdateCompatibility(capabilities, introducedRecordVersions));
 });
 
 test('the update reader migrates valid v3 records and rejects mixed or invalid records', t => {

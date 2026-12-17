@@ -12,7 +12,7 @@ import { CandidateRejection } from './npm-records.js';
 import { stageConfirmedNpmCandidate } from './npm-candidate.js';
 import { loadJournal, saveJournal, recovering, stoppedContinuationTarget, terminal } from './journal.js';
 import { switchTo, continueStoppedSwitch, prune, SwitchRunsActive, AutoSwitchDeferred } from './switch.js';
-import { readUpdateRecord, readUpdateRecordSnapshot, saveUpdateRecord, updateJournal, updateTarget, completedUpdate, compactUpdateRecord, isReplaceableAutomaticOperation, recordUpdateFailure, controllerAlive, isNpmCandidate, type UpdateOperation, type UpdateRecord } from './update-record.js';
+import { readUpdateRecord, readUpdateRecordSnapshot, handoffUpdateRecordVersion, saveUpdateRecord, updateJournal, updateTarget, completedUpdate, compactUpdateRecord, isReplaceableAutomaticOperation, recordUpdateFailure, controllerAlive, isNpmCandidate, type UpdateOperation, type UpdateRecord } from './update-record.js';
 import { resolveUpdateRuntime, updateRuntime, type UpdateRuntime } from './update-runtime.js';
 import { thisRelease } from './location.js';
 import { backendEntry } from '../app-paths.js';
@@ -63,7 +63,7 @@ export async function launchUpdateController(workspace:string,opId:string):Promi
    try{
     if(!group?.started)throw new Error('Spawned controller identity is unavailable');
     saved.controller={pid:group.pid,started:group.started};
-    saveUpdateRecord(releases,state,target!==null&&version===3?3:undefined);
+    saveUpdateRecord(releases,state,handoffUpdateRecordVersion(version,target!==null));
    }catch(error){void spawned.catch(()=>{});if(group)platform.run.forceStop(group);throw error;}
    return{child,spawned};
   }finally{closeSync(log);}
@@ -78,6 +78,7 @@ export async function launchUpdateController(workspace:string,opId:string):Promi
 }
 export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode:'run'|'continue'='run'):Promise<import('./switch.js').Serving|null>{
  const {releases,workspace}=runtime.place;
+ const continuing = mode === 'continue';
  let handedOff=false;
  let webBuild: string | null = null;
  const claim=await awaitUpdateDecision(releases,()=>{
@@ -90,28 +91,31 @@ export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode
   saved.failure = null;
   if (saved.phase === 'failed') saved.phase = saved.stagedAt === null ? 'fetching' : 'staged';
   saved.controller = { pid: process.pid, started };
-  const compatVersion: 3 | undefined = mode === 'continue' && version === 3 ? 3 : undefined;
-  saveUpdateRecord(releases, state, compatVersion);
-  return { saved, compatVersion };
+  saveUpdateRecord(releases, state, handoffUpdateRecordVersion(version, continuing));
+  return { saved, version };
  });
  if(!claim)return null;
- const { saved, compatVersion } = claim;
+ const { saved, version: claimedVersion } = claim;
+ const releaseClaim = (op: UpdateOperation) => {
+  if (op.controller?.pid === process.pid) op.controller = null;
+ };
  async function change(work: (op: UpdateOperation, state: UpdateRecord) => void): Promise<void> {
   await awaitUpdateDecision(releases, () => {
    const { state, version } = readUpdateRecordSnapshot(releases), op = state.operation;
    if (!op || op.opId !== opId) return;
    work(op, state);
    compactUpdateRecord(releases, state, undefined, webBuild);
-   saveUpdateRecord(releases, state, version === 3 ? compatVersion : undefined);
+   saveUpdateRecord(releases, state, handoffUpdateRecordVersion(version, continuing, claimedVersion));
   });
  }
  try{
   const target=updateTarget(releases,saved),journal=updateJournal(releases,saved);
-  if(mode==='continue'||journal&&!['waiting_runs','prepared','aborted'].includes(journal.phase)){
+  if(continuing||journal&&!['waiting_runs','prepared','aborted'].includes(journal.phase)){
    const j=journal;
    if(!j||j.opId!==opId||j.target!==thisRelease()||j.target!==target||j.phase==='waiting_runs'||j.phase==='prepared')throw new Error('Target continuation identity/phase differs');
    const ready=await continueStoppedSwitch(runtime.place,j);
    webBuild = ready.webBuild ?? null;
+   await change(releaseClaim);
    await recordUpdateTelemetry(workspace,loadJournal(runtime.place)?.phase==='committed');
    // Cleanup uses the target's code and the same release lock as CLI prune/reservations.
    // The update is already committed: a cleanup fault is diagnostic, never an application failure.
@@ -164,7 +168,7 @@ export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode
   });}
   throw error;
  }finally{
-  if(!handedOff)await change(op=>{if(op.controller?.pid===process.pid)op.controller=null;});
+  if(!handedOff)await change(releaseClaim);
  }
 }
 class AcquisitionFailure extends Error {

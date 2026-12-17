@@ -5,8 +5,13 @@ import { hasCode } from '@alpacawork/core';
 import { z } from 'zod';
 import { atomicJson } from './atomic-json.js';
 
+export const UPDATE_SETTINGS_VERSION = 1 as const;
+export function updateSettingsCapabilities() {
+  return { read: [UPDATE_SETTINGS_VERSION], write: UPDATE_SETTINGS_VERSION, migrate: [] };
+}
+
 const settingsSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(UPDATE_SETTINGS_VERSION),
   policy: z.enum(['default-on', 'default-off', 'enabled', 'disabled']),
 }).strict();
 export type AutomaticUpdatePolicy = z.infer<typeof settingsSchema>['policy'];
@@ -44,5 +49,5 @@ export function changeUpdatePolicyLocked(releases: string, change: (policy: Auto
   if (policy === current) return;
   const file = settingsPath(releases);
   mkdirSync(dirname(file), { recursive: true });
-  atomicJson(file, settingsSchema.parse({ version: 1, policy }));
+  atomicJson(file, settingsSchema.parse({ version: UPDATE_SETTINGS_VERSION, policy }));
 }

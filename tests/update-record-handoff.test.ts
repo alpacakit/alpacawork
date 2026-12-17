@@ -97,7 +97,8 @@ syncBuiltinESMExports();
     } finally { store.close(); }
   };
 
-  writeFileSync(installationFile, JSON.stringify({ ...installationFields, version: 4, uid: Number(owner) }));
+  const originalInstallation = JSON.stringify({ ...installationFields, version: previousRecordVersions.installation, uid: Number(owner) });
+  writeFileSync(installationFile, originalInstallation);
   assertHandoff();
   changeStop(true);
   await assert.rejects(resume(), /Committed stops have not all been published/);
@@ -113,10 +114,10 @@ syncBuiltinESMExports();
   assert.equal(existsSync(settingsFile), false);
 
   changeStop(false);
-  writeFileSync(installationFile, JSON.stringify(installation));
-  assert.equal(installation.version, 5);
+  assert.equal(readFileSync(installationFile, 'utf8'), originalInstallation);
   assertHandoff();
   const { stdout } = await resume();
+  assert.equal(readFileSync(installationFile, 'utf8'), originalInstallation);
   const ready = JSON.parse(stdout);
   assert.equal(typeof ready.webBuild, 'string');
   const completed = publications().slice(failed.length);

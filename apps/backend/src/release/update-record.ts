@@ -100,7 +100,15 @@ export function readUpdateRecordSnapshot(releases: string): { version: number | 
   }
 }
 
-// Remove this writer once all hosts have upgraded past v3 and the 3 -> 4 migration is retired.
+// The old deploy CLI polls .updates/state.json as strict v3 throughout the stopped handoff.
+// If restoreOld restarts the old server, that server also reads the record as v3.
+// Remove this bridge when all hosts have upgraded past v3 and the 3 -> 4 migration is retired.
+export function handoffUpdateRecordVersion(onDiskVersion: number | null, continuingStoppedHandoff: boolean,
+  claimedVersion = onDiskVersion): 3 | typeof UPDATE_RECORD_VERSION {
+  // Keep a newer version if another writer has already migrated the record.
+  return continuingStoppedHandoff && claimedVersion === 3 && onDiskVersion === 3 ? 3 : UPDATE_RECORD_VERSION;
+}
+
 function encodeLegacyRecord(state: UpdateRecord) {
   const { offer, operation, lastResult } = state;
   let legacyOperation = null;
@@ -115,10 +123,10 @@ function encodeLegacyRecord(state: UpdateRecord) {
   }
   return legacyRecordSchema.parse({ version: 3, offer, operation: legacyOperation, lastResult });
 }
-export function saveUpdateRecord(releases: string, state: UpdateRecord, compatVersion?: 3): void {
+export function saveUpdateRecord(releases: string, state: UpdateRecord, version: 3 | typeof UPDATE_RECORD_VERSION = UPDATE_RECORD_VERSION): void {
   const saved = state.operation ? { ...state, operation: { ...state.operation, candidate: recordCandidate(state.operation.candidate) } } : state;
   updateRecordSchema.parse(saved);
-  const record = compatVersion === 3 ? encodeLegacyRecord(saved) : saved;
+  const record = version === 3 ? encodeLegacyRecord(saved) : saved;
   mkdirSync(join(releases, '.updates'), { recursive: true });
   atomicJson(updateRecordPath(releases), record);
 }
