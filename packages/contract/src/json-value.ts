@@ -11,10 +11,10 @@ type JsonWalk =
   | { readonly kind: 'exit'; readonly object: object };
 
 /**
- * Checks a JSON value without recursion and with a bound on nesting depth. A container deeper than `JSON_VALUE_DEPTH`
- * is a validation failure, not a stack overflow.
+ * Checks a JSON value without recursion. When `maxDepth` is given, containers deeper than it are a validation failure;
+ * without it, only JSON representability is checked.
  */
-function validateJsonValue(value: unknown, context: z.RefinementCtx): void {
+function validateJsonValue(value: unknown, context: z.RefinementCtx, maxDepth: number | undefined): void {
   const stack: JsonWalk[] = [{ kind: 'value', value, depth: 1 }];
   const ancestors = new Set<object>();
   const fail = (message: string): void => {
@@ -49,8 +49,8 @@ function validateJsonValue(value: unknown, context: z.RefinementCtx): void {
       fail('JSON values cannot contain circular references');
       return;
     }
-    if (item.depth > JSON_VALUE_DEPTH) {
-      fail(`JSON value is nested deeper than ${JSON_VALUE_DEPTH} levels`);
+    if (maxDepth !== undefined && item.depth > maxDepth) {
+      fail(`JSON value is nested deeper than ${maxDepth} levels`);
       return;
     }
     ancestors.add(object);
@@ -78,7 +78,13 @@ function validateJsonValue(value: unknown, context: z.RefinementCtx): void {
   }
 }
 
-const base = z.lazy(() => z.unknown()).superRefine(validateJsonValue);
+function jsonSchema(maxDepth: number | undefined): z.ZodType<JsonValue> {
+  const base = z.lazy(() => z.unknown()).superRefine((value, context) => validateJsonValue(value, context, maxDepth));
+  return base.describe('Any JSON value.') as unknown as z.ZodType<JsonValue>;
+}
 
-/** The one definition of a JSON value for contract inputs and outputs. */
-export const automationJson = base.describe('Any JSON value.') as unknown as z.ZodType<JsonValue>;
+/** A JSON value supplied by a user. Containers deeper than `JSON_VALUE_DEPTH` are rejected. */
+export const jsonValue = jsonSchema(JSON_VALUE_DEPTH);
+
+/** A JSON value inside an input wrapper, record, or output. Only JSON representability is checked. */
+export const jsonRecord = jsonSchema(undefined);

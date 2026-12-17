@@ -7,7 +7,7 @@ import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
-import { JSON_VALUE_DEPTH, automationJson } from './json-value.js';
+import { JSON_VALUE_DEPTH, jsonRecord, jsonValue } from './json-value.js';
 
 export const AUTOMATION_MAX_BYTES = 65_536;
 export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: AUTOMATION_MAX_BYTES, totalBytes: 262_144, entry: 'main.ts' } as const;
@@ -47,9 +47,10 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const line = text(300).refine(value => !/[\r\n]/.test(value), 'Write one line');
 const bytes = (max: number) => z.string().refine(value => new TextEncoder().encode(value).length <= max,
   `Use at most ${max} UTF-8 bytes`);
-namedSchema('Json', automationJson, 'output');
-export { JSON_VALUE_DEPTH, automationJson };
-const jsonBytes = (max: number) => automationJson.superRefine((value, context) => {
+namedSchema('Json', jsonValue, 'output');
+namedSchema('Json', jsonRecord);
+export { JSON_VALUE_DEPTH, jsonRecord, jsonValue };
+const jsonBytes = (schema: z.ZodType, max: number) => schema.superRefine((value, context) => {
   let text: string | undefined;
   try { text = JSON.stringify(value); } catch { return; }
   if (text !== undefined && new TextEncoder().encode(text).length > max)
@@ -263,7 +264,7 @@ const signalItem = namedSchema('SignalItem', z.strictObject({
   at: date.describe('ISO 8601 UTC timestamp when this signal was received.'),
   by: signalSender.describe('Who sent this signal.'),
   key: z.string().max(512).nullable().describe('Caller-supplied idempotency key, or null if none was sent.'),
-  data: jsonBytes(AUTOMATION_SIGNAL_DATA_BYTES).describe('JSON value delivered with this signal (up to 64 KiB; incoming deliveries also enforce max nesting depth 8).'),
+  data: jsonBytes(jsonRecord, AUTOMATION_SIGNAL_DATA_BYTES).describe('JSON value delivered with this signal (up to 64 KiB; incoming deliveries also enforce max nesting depth 8).'),
 }).describe('One signal delivery included in a signal event batch.'), 'output');
 
 const taskMessageCommon = eventBase.extend({
@@ -501,7 +502,7 @@ const sdkTaskDetail = namedSchema('TaskDetail', sdkTaskSummary.extend({
   canRequest: z.boolean().describe('Whether this caller can currently send tasks.request to the task.'),
   report: taskReport.nullable().describe('Latest completion report from the owner, or null if none.'),
   question: taskQuestion.nullable().describe('Open user-addressed question on the task, or null if none.'),
-  values: z.record(z.string(), automationJson).describe('Task field values (such as goal or conclusion).'),
+  values: z.record(z.string(), jsonRecord).describe('Task field values (such as goal or conclusion).'),
   records: z.array(automationTaskRecordSchema).max(50).describe('Up to 50 most recent history records on the task, newest first.'),
   skills: taskSkillsSchema.nullable().describe('Observed skills on runs of the task, or null if no runs have been tallied yet.'),
 }).describe('Full task details returned by tasks.get and tasks.wait.'), 'output');
@@ -553,7 +554,7 @@ const taskTitle = text(MAX_TITLE_LENGTH);
 const taskTitleField = taskTitle.describe('Title for the new task.');
 const taskAwaitReviewField = z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).');
 const taskInstructionField = nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).');
-const taskDataField = jsonBytes(AUTOMATION_MAX_BYTES).optional()
+const taskDataField = jsonBytes(jsonValue, AUTOMATION_MAX_BYTES).optional()
   .describe(`Optional JSON reference material saved with this request (up to 64 KiB and ${JSON_VALUE_DEPTH} nesting levels; defaults to none).`);
 export const automationAiPurposeSchema = z.string().trim().min(1).max(40).refine(value => !/[\r\n]/.test(value), 'Write one line')
   .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a call with spread properties gets no pill, and a variable value shows the kind of use instead.');
@@ -831,9 +832,9 @@ export const automationOperations = {
   'agent.run': {
     input: z.strictObject({
       prompt: bytes(131_072).describe('Instruction for the AI (JSON of prompt and data combined up to 128 KiB).'),
-      data: jsonBytes(131_072).optional()
+      data: jsonBytes(jsonValue, 131_072).optional()
         .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
-      schema: automationJson.optional()
+      schema: jsonRecord.optional()
         .describe('Optional context.z Zod schema that must be convertible to JSON Schema for a validated JSON reply (defaults to a plain text string).'),
       ai: name.optional()
         .describe('Optional name of an AI declared in config.uses.ai (defaults to the workspace task AI stack).'),
@@ -842,7 +843,7 @@ export const automationOperations = {
         .describe('Optional project ID (defaults to the automation or event task project; required for global schedule or signal automations).'),
     }).describe('Input for agent.run.'),
     output: z.strictObject({
-      reply: automationJson.describe('Plain text reply, or validated JSON value when schema is supplied.'),
+      reply: jsonRecord.describe('Plain text reply, or validated JSON value when schema is supplied.'),
       runId: runIdSchema.describe('ID of the automation Run executed for this call (for example, R42).'),
     }).describe('Reply and Run ID returned by agent.run.'),
     phase: 'both', write: false, grant: 'ai',
@@ -870,7 +871,7 @@ export const automationOperations = {
     input: z.strictObject({
       prompt: bytes(131_072).refine(value => !!value.trim(), 'Provide a prompt')
         .describe('Instruction for the coordinator AI (JSON of prompt and data combined up to 128 KiB).'),
-      data: jsonBytes(131_072).optional()
+      data: jsonBytes(jsonValue, 131_072).optional()
         .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
       ai: aiChoice.optional()
         .describe('Optional AI alias or ordered fallback list of 1 to 20 distinct AI names declared in config.uses.ai (defaults to the workspace coordinator AI stack).'),
@@ -977,7 +978,7 @@ export const automationOperations = {
     input: z.strictObject({
       ...destination,
       method: z.enum(['POST', 'PUT', 'PATCH']).optional().describe('HTTP method to use (POST, PUT, or PATCH; defaults to POST).'),
-      body: jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON payload to send (up to 64 KiB; defaults to an empty body).'),
+      body: jsonBytes(jsonValue, AUTOMATION_MAX_BYTES).optional().describe('Optional JSON payload to send (up to 64 KiB; defaults to an empty body).'),
     }).describe('Input for destinations.send.'),
     output: destinationSendResponse, phase: 'run', write: true, grant: 'destinations',
     record: ({ to, method, body }: RecordedInput) => recordNamedInput(to, { to, method: method ?? 'POST', body: body ?? null }),
@@ -1016,7 +1017,7 @@ export type AutomationOperationRecordCode = z.infer<typeof operationRecordCode>;
 export const automationConditionResultSchema = z.strictObject({
   run: z.boolean().describe('Whether to proceed to run().'),
   reason: line.describe('Single-line explanation recorded in run history (up to 300 characters).'),
-  data: jsonBytes(16_384).optional()
+  data: jsonBytes(jsonValue, 16_384).optional()
     .describe('Optional JSON value passed to run() as conditionData (up to 16 KiB; defaults to null in run()).'),
 }).describe('Decision returned by condition().');
 export const automationRunResultSchema = z.strictObject({
@@ -1120,7 +1121,7 @@ export const automationProgramLimitsSchema = z.strictObject({
   timezone: z.string().describe('IANA timezone used for schedules and daily counts.'),
 }).describe('Execution limits of a saved automation version.');
 export const automationProgramFactsSchema = z.strictObject({
-  when: z.strictObject({ event: automationEventKindSchema, where: automationJson.nullable(), textKey: z.string(), filter: z.string().nullable() }),
+  when: z.strictObject({ event: automationEventKindSchema, where: jsonRecord.nullable(), textKey: z.string(), filter: z.string().nullable() }),
   limits: automationProgramLimitsSchema,
   ai: z.array(ai.extend({
     name: name.nullable(),
@@ -1138,10 +1139,10 @@ const operationUsage = z.strictObject({
 });
 export const automationPreviewOperationSchema = z.strictObject({
   name: name.describe('Operation name (for example, agent.run or tasks.create).'),
-  target: automationJson.nullable().describe('Target recorded for the operation, or null when it has no target.'),
-  input: automationJson,
+  target: jsonRecord.nullable().describe('Target recorded for the operation, or null when it has no target.'),
+  input: jsonRecord,
   replaced: z.boolean().describe('True when this write operation was simulated during an automation preview; false when it ran in a live or trial run.'),
-  result: automationJson.nullable().describe('Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here.'),
+  result: jsonRecord.nullable().describe('Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here.'),
   code: operationRecordCode.nullable().describe('Failure code when outcome is "failed", or null otherwise.'),
   usage: operationUsage.nullable().describe('AI usage for an agent.run or coordinator.run operation, or null for other operations.'),
   outcome: z.enum(['running', 'done', 'failed']).describe('Whether the operation is still running, completed successfully, or failed.'),
@@ -1413,7 +1414,7 @@ export const automationProgramListResultSchema = z.strictObject({
     outside: count.describe('Live outside operations today.'),
   }).optional().describe('Today’s usage counts when included.'),
 }).describe('Automations and optional pagination metadata returned by automation/list.');
-export const automationProgramEventInput = z.strictObject({ event: text(256).optional(), syntheticEvent: automationJson.optional() })
+export const automationProgramEventInput = z.strictObject({ event: text(256).optional(), syntheticEvent: jsonRecord.optional() })
   .refine(input => input.event === undefined || input.syntheticEvent === undefined, 'Select an event or supply an event file');
 
 const selection = z.strictObject({ automation: automationIdSchema });
@@ -1446,7 +1447,7 @@ export const automationProgramInputs = {
       'Use before only with one automation and without a cursor'),
   operate: z.strictObject({
     operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]),
-    input: automationJson,
+    input: jsonRecord,
     timeoutMs: z.number().finite().positive().optional(),
   }),
   new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
@@ -1505,7 +1506,7 @@ export const automationTrialReceiptSchema = z.strictObject({ number: positive })
 export const automationTrialExpiredDetailSchema = z.strictObject({ kind: z.literal('automation_preview_expired') });
 export type AutomationTrialCandidate = z.infer<typeof automationTrialCandidateSchema>;
 export const automationTrialCandidatesResultSchema = z.strictObject({
-  candidates: z.array(automationTrialCandidateSchema).max(5), example: automationJson.nullable(),
+  candidates: z.array(automationTrialCandidateSchema).max(5), example: jsonRecord.nullable(),
   trial: automationTrialLimitsSchema,
 });
 export const automationTrialPreviewResultSchema = z.strictObject({

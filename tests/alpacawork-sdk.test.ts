@@ -317,6 +317,22 @@ test('tasks.*, runs.get, opId deduplication, external data input, and Run creden
         const parsedInput = automationInputResultSchema.parse(await inputResponse.json());
         assert.deepEqual(parsedInput, { automation: null, run: null, data: { test: 'retry.spec.ts' } });
       }
+      // Saved reference data deeper than the new input limit remains readable.
+      const deepInput = (() => { let value: unknown = 0; for (let index = 0; index < 65; index++) value = [value]; return value; })();
+      {
+        const store = new ControlStore(f.root);
+        try {
+          store.write(db => {
+            db.prepare('UPDATE automation_task_inputs SET data=? WHERE task_id=?').run(JSON.stringify(deepInput), firstCar.taskId);
+          });
+        } finally { store.close(); }
+      }
+      const deepResponse = await fetch(new URL(`/api/commands/automation/input?task=${firstCar.taskId}`, server.url));
+      assert.equal(deepResponse.status, 200, await deepResponse.clone().text());
+      assert.deepEqual(automationInputResultSchema.parse(await deepResponse.json()), {
+        automation: null, run: null, data: deepInput,
+      });
+
       // A purged input retains its request and returns data: null.
       {
         const store = new ControlStore(f.root);
@@ -1208,6 +1224,23 @@ test('write data is validated as JSON before any request is sent', async t => {
   assert.deepEqual(requested, { taskId: 'T1', runId: 'R1', preview: false });
   assert.ok(deepBody?.includes('"data":' + '['.repeat(64) + '1' + ']'.repeat(64)),
     'task data at the contract depth limit must be serialized and sent');
+
+  let programBody: string | undefined;
+  const programFetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname === '/api/runtime/recovery') return Response.json(identity);
+    assert.equal(url.pathname, '/api/commands/automation/operate');
+    programBody = String((init as RequestInit | undefined)?.body ?? '');
+    return Response.json({ taskId: 'T1', runId: 'R1', preview: false });
+  };
+  await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'a'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
+    const viaProgram = await new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: programFetch }).tasks.request({
+      taskId: 'T1', instruction: 'Run', data: nested(64) as never,
+    });
+    assert.deepEqual(viaProgram, { taskId: 'T1', runId: 'R1', preview: false });
+  });
+  assert.ok(programBody?.includes('"data":' + '['.repeat(64) + '1' + ']'.repeat(64)),
+    'task data at the contract depth limit must pass through automation/operate');
 
   const g = await fakeServer(t, (request, response) => {
     if (request.url.pathname === '/api/runtime/recovery') return json(response, 200, identity);

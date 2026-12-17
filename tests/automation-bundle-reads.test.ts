@@ -75,7 +75,8 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   const error = { code: null, message: 'Synthetic failure', file: 'main.ts', line: 4 };
   const report = 'Synthetic report';
   const input = { name: 'alerts', body: 'Synthetic payload' };
-  const result = { status: 503, body: 'Synthetic response' };
+  const deep = (() => { let value: unknown = 0; for (let index = 0; index < 65; index++) value = [value]; return value; })();
+  const result = { status: 503, body: 'Synthetic response', detail: deep };
   const { id, number } = await write(db => {
     const draft = create(db, 'Synthetic delivery');
     updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,

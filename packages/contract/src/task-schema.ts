@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import type { FieldItem, FieldValue, TaskValues } from '@alpacawork/raw';
 import type { AnswerPart } from './questions.js';
-import { automationJson } from './json-value.js';
+import { jsonRecord } from './json-value.js';
 
 export const FIELD_TYPES = ['text', 'schema'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -427,7 +427,7 @@ export const taskValuesAtSchema = z.object({ task: z.string(), at: z.string(), v
   reason: z.enum(['not-created', 'not-recorded']).optional(), recordedSince: z.string() }).strict();
 export const taskValuesChangeSchema = z.strictObject({
   task: z.string(), changeLog: z.string(), at: z.string(),
-  fields: z.array(z.strictObject({ id: fieldIdSchema, before: automationJson, after: automationJson })),
+  fields: z.array(z.strictObject({ id: fieldIdSchema, before: jsonRecord, after: jsonRecord })),
 });
 export type TaskValuesAt = z.infer<typeof taskValuesAtSchema>;
 

@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { AUTOMATION_SIGNAL_DATA_BYTES } from '@alpacawork/contract/automation';
 import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_KEY_MAX, AUTOMATION_HOOK_STATUS, AUTOMATION_HOOK_WEBHOOK_ID_HEADER }
   from '@alpacawork/contract/automation-hook';
-import { automationJson } from '@alpacawork/contract/automation-program';
+import { jsonValue } from '@alpacawork/contract/automation-program';
 import { errorBody, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { hookAddress, missingHook, readHookTarget, receiveHook } from '../automations/hooks.js';
 import { assertSignalDepth, type AutomationIngress } from '../automations/signals.js';
@@ -39,7 +39,7 @@ async function readHookDelivery(req: IncomingMessage) {
     throw new Problem(PROBLEM_CODE.invalidInput, 'Expected JSON');
   }
   assertSignalDepth(parsed);
-  const data = automationJson.safeParse(parsed);
+  const data = jsonValue.safeParse(parsed);
   if (!data.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected JSON');
   return { key, publicKey: supplied ?? null, data: data.data };
 }

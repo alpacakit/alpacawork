@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 import { taskIdSchema } from './fields.js';
-import { JSON_VALUE_DEPTH, automationJson, type JsonValue } from './json-value.js';
+import { JSON_VALUE_DEPTH, jsonRecord, type JsonValue } from './json-value.js';
 export { JSON_VALUE_DEPTH };
 
 export { automationIdSchema };
@@ -69,7 +69,7 @@ export const automationInputInput = z.strictObject({ task: taskIdSchema, request
 export const automationInputResultSchema = z.strictObject({
   automation: automationIdSchema.nullable(),
   run: revision.nullable(),
-  data: automationJson,
+  data: jsonRecord,
 });
 export type AutomationSignalResult = z.infer<typeof automationSignalResultSchema>;
 export const automationListInput = z.strictObject({ under: automationProjectSchema.optional(), cursor: z.string().max(256).optional() });

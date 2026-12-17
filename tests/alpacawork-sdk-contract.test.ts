@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
-import { automationSignalResultSchema } from '@alpacawork/contract/automation';
-import { JSON_VALUE_DEPTH, automationJson, automationOperations } from '@alpacawork/contract/automation-program';
+import { automationInputResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
+import {
+  JSON_VALUE_DEPTH, automationOperations, automationPreviewOperationSchema, automationProgramInputs, jsonRecord, jsonValue,
+} from '@alpacawork/contract/automation-program';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, AlpacaworkError, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
 import { automationResponseShapes, automationShapes }
@@ -237,23 +239,42 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('runGetById', body => { body.run.replyStatus = 'missing'; });
 });
 
-test('contract JSON values reject nesting beyond the limit without a stack error', () => {
+test('contract JSON values bound user values but not wrappers and records', () => {
   const nested = (depth: number) => {
     let value: unknown = 1;
     for (let index = 0; index < depth; index++) value = [value];
     return value;
   };
   const atLimit = nested(JSON_VALUE_DEPTH);
-  const tooDeep = nested(5000);
-  assert.equal(automationJson.safeParse(atLimit).success, true);
-  assert.equal(automationJson.safeParse(nested(JSON_VALUE_DEPTH + 1)).success, false);
-  assert.equal(automationJson.safeParse(tooDeep).success, false);
-  const taskRequest = automationOperations['tasks.request'].input;
-  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: atLimit }).success, true);
-  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: tooDeep }).success, false);
+  const overLimit = nested(JSON_VALUE_DEPTH + 1);
+  const veryDeep = nested(5000);
+  assert.equal(jsonValue.safeParse(atLimit).success, true);
+  assert.equal(jsonValue.safeParse(overLimit).success, false);
+  assert.equal(jsonValue.safeParse(veryDeep).success, false);
+  assert.equal(jsonRecord.safeParse(veryDeep).success, true);
   const cycle: Record<string, unknown> = {};
   cycle.self = cycle;
-  assert.equal(automationJson.safeParse(cycle).success, false);
+  assert.equal(jsonValue.safeParse(cycle).success, false);
+  assert.equal(jsonRecord.safeParse(cycle).success, false);
+  const taskRequest = automationOperations['tasks.request'].input;
+  const coordinatorRun = automationOperations['coordinator.run'].input;
+  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: atLimit }).success, true);
+  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: overLimit }).success, false);
+  assert.equal(coordinatorRun.safeParse({ prompt: 'Plan', data: atLimit }).success, true);
+  assert.equal(coordinatorRun.safeParse({ prompt: 'Plan', data: overLimit }).success, false);
+  const operate = automationProgramInputs.operate;
+  assert.equal(operate.safeParse({
+    operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: atLimit },
+  }).success, true);
+  assert.equal(operate.safeParse({
+    operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: overLimit },
+  }).success, true);
+  const operation = {
+    name: 'coordinator.run', target: null, input: { prompt: 'Plan', data: overLimit }, replaced: false,
+    result: { nested: overLimit }, code: null, usage: null, outcome: 'done',
+  };
+  assert.equal(automationPreviewOperationSchema.safeParse(operation).success, true);
+  assert.equal(automationInputResultSchema.safeParse({ automation: null, run: null, data: overLimit }).success, true);
 });
 
 test('the direct requests parse against the registered contract routes', async () => {
