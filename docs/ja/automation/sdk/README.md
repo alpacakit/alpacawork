@@ -20,7 +20,7 @@ npm install @alpacakit/alpacawork-sdk@beta
 
 | 入口 | 選ぶ基準 | 必要な情報 | できること |
 | --- | --- | --- | --- |
-| `new AlpacaworkClient({ server })` | 呼んだ後に結果まで読む、またはタスク操作も行う | サーバーの URL（オリジン） | タスク操作・AI の実行（Run）参照・コーディネーターのメモ参照・自動化の一覧/詳細/呼び出し/履歴取得/実行中止 |
+| `new AlpacaworkClient({ server })` | 呼んだ後に結果まで読む、またはタスク操作も行う | サーバーの URL（オリジン） | タスク操作・AI の実行（Run）参照・コーディネーターのメモ参照・自動化の一覧/詳細/呼び出し/履歴取得/完了待ち/実行中止 |
 | `sendHook({ url, key, data })` | 発行済みの受信 URL だけを渡され、呼び出しを送るだけ（結果は読まない） | 発行済みの受信 URL | 発行先の 1 つの自動化を呼び出すだけ |
 
 - alpacawork サーバーには認証機能がなく、受信 URL（`/hooks/...`）とすべての API を同じ入口で受けます。`sendHook` を使うと CI へ渡す設定を受信 URL だけに絞れますが、ネットワーク上でサーバーに接続できる環境からの権限そのものを絞る仕組みは現時点ではありません。
@@ -43,6 +43,7 @@ npm install @alpacakit/alpacawork-sdk@beta
 - プロジェクト ID（例 `P1`）は `alpacawork task list --kind project` で確認します。
 - 別の PC からは `https://work.example.ts.net` のように `https:` のオリジンを指定します（`server` の形式ルールは [new AlpacaworkClient(options)](reference.md#new-alpacaworkclientoptions) にあります）。
 - SDK は環境変数 `ALPACAWORK_SERVER` を自動では読みません。環境変数から渡す場合は `new AlpacaworkClient({ server: process.env.ALPACAWORK_SERVER! })` のように明示します。
+- タスク依頼の `ai` を省略すると、設定画面の「タスク実行用 AI」の並びが使われます。明示する場合は `{ agent, model?, effort? }`（または予備を含めた配列）で指定し、`agent` には設定画面や `config.yaml` に登録した名前を使います。
 
 ## 例 1: タスクを作って依頼し、質問に答えて結果を読む
 
@@ -76,10 +77,11 @@ async function show(taskId: string) {
   console.log(task.report?.title, task.report?.description);
   if (task.lastRun === null) return;
   const { run } = await aw.runs.get({ runId: task.lastRun.id });
+  // replyStatus === 'present' で run.reply は string に絞り込まれる
   if (run.replyStatus === 'present') console.log(run.reply);
 }
 
-// 1. 作って依頼する
+// 1. 作って依頼する（ai は省略可。明示する場合は { agent, model?, effort? } または予備を含めた配列）
 const { taskId, runId } = await aw.tasks.createAndRequest({
   projectId: 'P1',
   title: 'Explain the failing tests on main',
@@ -119,7 +121,7 @@ export const run: RunHandler<typeof config> = async (event) => ({
 
 この `main.ts` は小さなデータ向けの例です。受信は 64 KiB まで受け付けますが、`report` の上限は UTF-8 で 16 KiB のため、大きなデータをそのまま返すとその回は `invalid` で失敗します。上限を超えそうなデータを扱う場合は、件数や必要な項目だけの要約を返してください。
 
-有効な `signal` 自動化へ送信し、対応する実行回を見つけて終了まで待つ例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した自動化 ID（例 `A3`）を渡します。受付後の回の探し方と見つからない場合の条件は [受付結果と対応する回の追跡](../guides/external-calls.md#受付結果と対応する回の追跡) にあります。
+有効な `signal` 自動化へ送信し、受付結果の `receipt.runNumber` を `automations.runs.wait` に渡して終了まで待つ例です。`AUTOMATION_ID` には画面または `aw.automations.list()` で確認した自動化 ID（例 `A3`）を渡します。`receipt.runNumber` には新規受付・まとめ（`coalesced`）・重複再送のいずれでも対応する実行回の番号が入ります（詳細は [呼び出し（`automations.signal`）](reference.md#呼び出しautomationssignal)）。
 
 ```ts
 import { AlpacaworkClient } from '@alpacakit/alpacawork-sdk';
@@ -136,68 +138,25 @@ const sent = await aw.automations.signal({
 });
 
 if (sent.receipt.status === 'skipped') {
-  console.error('受付時にスキップ:', sent.receipt.reasonKind);
+  console.error('受付時にスキップ:', sent.receipt.reasonKind, `(回 #${sent.receipt.runNumber})`);
   process.exit(1);
 }
 
-// 2. 対応する回を探す（最大 5 ページまで新しい順にたどる）
-let runNumber: number | null = null;
-let cursor: string | undefined;
-let reachedPageLimit = false;
+// 2. 対応する回が終わるまで待つ（accepted でも coalesced でも receipt.runNumber をそのまま使う）
+const { run } = await aw.automations.runs.wait(
+  { automationId, runNumber: sent.receipt.runNumber },
+  { timeoutMs: 10 * 60_000 },
+);
 
-for (let page = 0; page < 5 && runNumber === null; page++) {
-  const { runs, nextCursor } = await aw.automations.runs.list({
-    automationId,
-    limit: 50,
-    ...(cursor ? { cursor } : {}),
-  });
-
-  if (sent.receipt.status === 'accepted') {
-    // accepted: 新しく作られた回の event.ref が receipt.id と一致する
-    runNumber = runs.find(row => row.event.ref === sent.receipt.id)?.number ?? null;
-  } else {
-    // coalesced: 既存の待機回にまとまったため、各回の詳細にある event.items[].key から探す
-    for (const row of runs) {
-      if (row.event.kind !== 'signal') continue;
-      const detail = await aw.automations.runs.get({ automationId, runNumber: row.number });
-      if (detail.event?.kind === 'signal' && detail.event.items.some(item => item.key === key)) {
-        runNumber = row.number;
-        break;
-      }
-    }
-  }
-
-  if (runNumber !== null || nextCursor === null) break;
-  cursor = nextCursor;
-  if (page === 4) reachedPageLimit = true;
-}
-
-if (runNumber === null) {
-  console.error(
-    reachedPageLimit
-      ? '最新 5 ページの範囲に対応する回が見つかりませんでした（ページ上限に達しました）'
-      : '履歴に対応する回が見つかりませんでした（スキップされて既存の履歴にまとめられた、または同じ回に 20 件を超えて届いた可能性）',
-  );
-  process.exit(1);
-}
-
-// 3. 終了するまで待ち、結果を読む（待機中のまま長引いたときに備えて待ち期限を設ける）
-const waitDeadline = Date.now() + 10 * 60_000;
-for (;;) {
-  const { run } = await aw.automations.runs.get({ automationId, runNumber });
-  if (run.finishedAt !== null) {
-    console.log({
-      state: run.state, summary: run.summary, report: run.report,
-      reasonKind: run.reasonKind, reason: run.reason, error: run.error,
-    });
-    break;
-  }
-  if (Date.now() >= waitDeadline) {
-    console.error(`回 #${runNumber} が 10 分以内に終わりませんでした（現在の状態: ${run.state}）`);
-    process.exit(1);
-  }
-  await new Promise(resolve => setTimeout(resolve, 2000));
-}
+console.log({
+  number: run.number,
+  state: run.state,
+  summary: run.summary,
+  report: run.report,
+  reasonKind: run.reasonKind,
+  reason: run.reason,
+  error: run.error,
+});
 ```
 
 ## 例 3: 受信 URL へ送る（`sendHook`）
@@ -216,27 +175,40 @@ const delivered = await sendHook({
 if (!delivered.automationEnabled) {
   console.log('自動化は無効です');
 } else {
-  console.log(delivered.result.receipt.status, delivered.result.duplicate);
+  console.log(
+    delivered.result.receipt.status,
+    delivered.result.receipt.runNumber,
+    delivered.result.duplicate,
+  );
 }
 ```
 
 ## 例 4: 長く動くアプリで中断と `opId` による再送を扱う
 
-送信前に `opId` を自前の保存先へ記録しておき、`unknown_result` や `temporary` では同じ `opId` と同じ引数で送り直します。終了シグナル時は `abortSignal` で待ちだけをやめ（AI の作業は続きます）、次回起動時に再開します。
+自前の保存先（`db`）と利用者へ問いを表示して答えを待つ処理（`askAppUser`）をすでに持つアプリへ組み込む例です。`Job` はアプリ側で定義するレコード型で、`Job['input']` には SDK の `TaskCreateAndRequestInput` を使います。
+
+- **重複防止**: 送信前に `opId` を保存先へ記録しておき、`unknown_result` や `temporary` では同じ `opId` と同じ引数で送り直します。
+- **中断される範囲**: `SIGTERM` の `stopping.signal` は、作成再送の待機（`sleep`）・`tasks.wait`・`askAppUser` を中断します。すでに送った作成要求や回答要求の通信自体は途中で止めず、AI の作業もサーバー側で続きます。
+- **次回起動時の再開**: 起動時に未完了ジョブを `db.jobs.unfinished()` で読み出し、`taskId` が未保存なら同じ `opId` で `send` をやり直し、保存済みなら `watch` で待ち直します。
 
 ```ts
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { AlpacaworkClient, AlpacaworkError } from '@alpacakit/alpacawork-sdk';
+import {
+  AlpacaworkClient,
+  AlpacaworkError,
+  type TaskCreateAndRequestInput,
+} from '@alpacakit/alpacawork-sdk';
 
 const aw = new AlpacaworkClient({ server: 'https://work.example.ts.net' });
 const stopping = new AbortController();
 process.on('SIGTERM', () => stopping.abort());
 
-// db はアプリの保存先。Job = { id, opId, input, taskId, runId, result, error }
-// askAppUser はアプリの利用者に問いを見せて答えを待つ関数
+// db・Job・askAppUser はアプリ側で用意する前提の部品
+// Job = { id: string; opId: string; input: TaskCreateAndRequestInput; taskId: string | null; runId: string | null; result: unknown; error: string | null }
+// askAppUser(job: Job, question: TaskQuestion, signal: AbortSignal): Promise<string>
 
-async function start(input: Job['input']) {
+async function start(input: TaskCreateAndRequestInput) {
   const job = await db.jobs.insert({ opId: randomUUID(), input, taskId: null, runId: null, result: null, error: null });
   void resume(job);
 }
@@ -250,7 +222,7 @@ async function send(job: Job): Promise<Job> {
       const again = error instanceof AlpacaworkError &&
         (error.code === 'unknown_result' || error.code === 'temporary');
       if (!again || attempt === 5) throw error;
-      await sleep(attempt * 2000);
+      await sleep(attempt * 2000, undefined, { signal: stopping.signal });
     }
   }
 }
