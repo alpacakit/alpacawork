@@ -88,7 +88,7 @@ html[data-inbox-page] {
   --inbox-list-day-h: 36px;     /* a phone's day heading that is only read: lower than a finger's target */
   --inbox-time-col: 3.25em;     /* right-aligned elapsed-time column on list rows */
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
-  --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet */
+  --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet and → the next tile */
   --inbox-rail-w: calc(var(--inbox-gutter) * 2 + var(--inbox-ctrl-h)); /* the far-left project rail: gutter, tile, gutter */
   --inbox-rail-flow: var(--inbox-rail-w); /* what the rail takes from the columns: its own width, or only the frame gap while it stays out of the way (below) */
   --inbox-rail-rest-in: 120ms;  /* the pointer rests this long on the window's edge before the rail comes out */
