@@ -40,9 +40,13 @@
     "allVersions": "All",
     "verdictOnly": "With verdicts",
     "hourBucket": "{{hour}}:00",
-    "sideBySide": "Side by side",
     "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
-    "latestVerdict": "Latest: #{{n}} {{what}}"
+    "latestVerdict": "Latest: #{{n}} {{what}}",
+    "compareAgainst": "Compare against",
+    "comparePrevious": "Previous (Version {{n}})",
+    "compareInitial": "Initial (Version 1)",
+    "subjects": "Checked deliverables",
+    "thumbnails": "Thumbnails"
   },
   "answer": {
     "chosen": "Chosen",

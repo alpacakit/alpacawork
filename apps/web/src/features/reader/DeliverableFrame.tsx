@@ -13,6 +13,7 @@ import { expandMobileSheetIfNarrow, openInboxCheck, openInboxDeliverable } from 
 import { useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import {
   isDeliverableTextPart,
+  resolveCompareBaseOptions,
   resolveDeliverableMediaSlides,
   toSliderImages,
   type DeliverableFrameOverride,
@@ -52,7 +53,7 @@ export function DeliverableLink({
     <button
       type="button"
       className="inline-link inline cursor-pointer p-0 text-left"
-      onClick={() => openInboxDeliverable(undefined, props.deliverable, { version: props.version, mode: props.show, part: props.part })}
+      onClick={() => openInboxDeliverable(undefined, props.deliverable, { version: props.version, mode: props.show, against: props.against, part: props.part })}
     >
       {children}
     </button>
@@ -92,10 +93,17 @@ export function DeliverableFrame(props: Props) {
   const activeOverride = sharedStore ? sharedOverride : localOverride;
   const modeOverride = activeOverride?.mode;
   const compareWhole = activeOverride?.compareWhole;
+  const againstOverride = activeOverride?.against;
 
   const updateOverride = (patch: Partial<DeliverableFrameOverride>) => {
     const next: DeliverableFrameOverride = { ...activeOverride, ...patch };
-    if (next.mode === activeOverride?.mode && next.compareWhole === activeOverride?.compareWhole) return;
+    if (
+      next.mode === activeOverride?.mode &&
+      next.compareWhole === activeOverride?.compareWhole &&
+      next.against === activeOverride?.against
+    ) {
+      return;
+    }
     if (sharedStore && frameKey) sharedStore.set(frameKey, next);
     else setLocalOverride(next);
   };
@@ -113,7 +121,7 @@ export function DeliverableFrame(props: Props) {
   const frame = useDeliverableFrameState({
     id,
     version: props.version,
-    against: props.against,
+    against: againstOverride ?? props.against,
     requestedMode: modeOverride ?? props.show,
     label: props.part,
     caption: props.caption,
@@ -165,9 +173,11 @@ export function DeliverableFrame(props: Props) {
 
   const opened = {
     version: current?.number,
-    mode: modeOverride ?? props.show ?? (props.against ? "compare" : undefined),
+    mode: modeOverride ?? props.show ?? (againstOverride ?? props.against ? "compare" : undefined),
+    against: againstOverride ?? props.against,
     part: props.part,
   };
+  const compareBaseOptions = resolveCompareBaseOptions(current);
   const versionLabel = current && t("deliverable.version", { n: current.number });
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
   const hasMultipleVersions = (data.latest ?? 0) > 1;
@@ -353,6 +363,8 @@ export function DeliverableFrame(props: Props) {
             focusComparisons={focusComparisons}
             compareWhole={compareWhole ?? preferWholeCompare}
             preferWholeCompare={preferWholeCompare}
+            compareBaseOptions={compareBaseOptions}
+            onCompareBaseChange={nextBase => updateOverride({ mode: "compare", against: nextBase })}
             full={full}
             onCompareWholeChange={next => updateOverride({ compareWhole: next })}
             onOpenPart={openFrameSlide}

@@ -115,6 +115,7 @@ export function AnnotatedImage({
   triggerProps,
   maxHeightClass = "max-h-[28rem]",
   compact = false,
+  fillFrame = false,
 }: {
   src: string;
   alt: string;
@@ -124,6 +125,8 @@ export function AnnotatedImage({
   triggerProps?: Record<string, string | undefined>;
   maxHeightClass?: string;
   compact?: boolean;
+  /** Fills a fixed-height parent frame and centers the image vertically so sibling controls never shift. */
+  fillFrame?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const imgRef = useRef<HTMLImageElement>(null);
@@ -239,11 +242,12 @@ export function AnnotatedImage({
       data-cropped-region={showCropped && crop ? `${crop.x},${crop.y},${crop.w},${crop.h}` : undefined}
       className={cn(
         "relative flex w-full justify-center overflow-hidden rounded-(--inbox-r-sm) border border-transparent bg-(--inbox-fill) p-(--inbox-sp-2) narrow:p-(--inbox-sp-1)",
-        // Room for a picture still on its way, as tall as the placeholder of its frame, so what follows moves once at most.
-        !natural && "min-h-72",
+        fillFrame
+          ? "h-full items-center"
+          : !natural && "min-h-72",
       )}
     >
-      <div className="inline-flex max-w-full justify-center">
+      <div className={cn("inline-flex max-w-full justify-center", fillFrame && "max-h-full items-center")}>
         <div className="relative inline-block max-w-full align-top">
           {onOpen ? (
             <button
@@ -290,7 +294,7 @@ export function parseProseLine(raw: string): ProseLine {
   return { kind: "paragraph", text: trimmed };
 }
 
-/** Shared human-readable rendering of one parsed prose line, reused by AnnotatedDocument and DocumentTextDiff. */
+/** Shared human-readable rendering of one parsed prose line, used by AnnotatedDocument. */
 export function ProseLineView({ parsed, struck = false }: { parsed: Exclude<ProseLine, { kind: "blank" }>; struck?: boolean }) {
   if (parsed.kind === "heading") {
     return (

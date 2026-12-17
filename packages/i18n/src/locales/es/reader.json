@@ -40,9 +40,13 @@
     "allVersions": "Todas",
     "verdictOnly": "Solo con dictamen",
     "hourBucket": "{{hour}}:00",
-    "sideBySide": "Lado a lado",
     "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
-    "latestVerdict": "Más reciente: #{{n}} {{what}}"
+    "latestVerdict": "Más reciente: #{{n}} {{what}}",
+    "compareAgainst": "Comparar con",
+    "comparePrevious": "Anterior (Versión {{n}})",
+    "compareInitial": "Inicial (Versión 1)",
+    "subjects": "Entregables revisados",
+    "thumbnails": "Miniaturas"
   },
   "answer": {
     "chosen": "Elegida",

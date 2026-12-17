@@ -415,6 +415,55 @@ export function SourceViewToggle({
   );
 }
 
+/**
+ * Shared side-by-side / single-column diff layout toggle matching SourceViewToggle's surface grammar.
+ */
+export function DiffLayoutToggle({
+  split,
+  onChange,
+  variant = "inbox",
+  dataTestAttr,
+}: {
+  split: boolean;
+  onChange: (split: boolean) => void;
+  variant?: "inbox" | "stage";
+  dataTestAttr?: string;
+}) {
+  const { t } = useTranslation("reader");
+  const isStage = variant === "stage";
+  return (
+    <div
+      role="group"
+      aria-label={t("viewer.splitGroup")}
+      {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
+      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+    >
+      {([
+        { split: true, icon: "columns", label: t("viewer.split") },
+        { split: false, icon: "rows", label: t("viewer.unified") },
+      ] as const).map(({ split: option, icon, label }) => (
+        <button
+          key={icon}
+          type="button"
+          data-inbox-icon-button={!isStage ? "" : undefined}
+          data-stage-toggle={isStage ? "" : undefined}
+          aria-label={label}
+          aria-pressed={split === option}
+          title={label}
+          onClick={() => onChange(option)}
+          className={
+            isStage
+              ? "inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
+              : "flex cursor-pointer items-center justify-center"
+          }
+        >
+          <Icon name={icon} className={isStage ? "size-4" : "size-(--inbox-list-icon)"} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A file's name as a title: its name, folded where it is longer than the line. */
 function FileTitle({ path }: { path: string }) {
   return <span className="min-w-0 [overflow-wrap:anywhere]">{path.slice(path.lastIndexOf("/") + 1)}</span>;
