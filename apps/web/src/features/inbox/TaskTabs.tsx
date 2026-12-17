@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
+import { useTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
@@ -354,6 +354,7 @@ function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId
   const { t } = useTranslation("ui");
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, taskId);
+  const projectId = useTask(taskId)?.projectId;
   const lastCheck = history.data?.pages[0]?.checklist;
   const checkRead = useChecklistRead(taskId, lastCheck);
   const checklist = checkRead.data?.checklist;
@@ -369,7 +370,7 @@ function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId
         key={`${taskId}/${resolvedId}`}
         target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
         checklistItem={resolvedEntry?.item ?? null}
-        projectId={task.projectId}
+        projectId={projectId}
       />
     );
   }
