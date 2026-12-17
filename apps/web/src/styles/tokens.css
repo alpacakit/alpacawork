@@ -119,16 +119,19 @@
      Soft words keep 4.5:1 on both. */
   --you-ground: oklch(95.5% 0.022 225);
   --you-hover: oklch(93% 0.03 225);
-  /* The ground and hairline frame of a question put to you in History, in the page's cool slate instead of warm orange
-     so it harmonizes with the rest of the timeline while staying distinct from plain reports and your own cyan rows;
-     a crisper border and slightly cooler tint set an open wait apart from an answered question. Soft words keep 4.5:1
+  /* Waiting ground shared by non-history attention bands and active automation run pills. */
+  --question-wait: oklch(94.4% 0.05 68);
+  /* Cool slate surfaces and borders for History questions, pairing with your cyan rows while staying distinct from plain
+     reports; a deeper tint and crisper border distinguish an open wait from an answered question. Soft words keep 4.5:1
      on all four grounds. */
-  --question-ground: oklch(98.4% 0.006 260);
-  --question-hover: oklch(96.6% 0.010 260);
-  --question-line: var(--line);
-  --question-wait: oklch(97.8% 0.011 255);
-  --question-wait-hover: oklch(95.8% 0.016 255);
-  --question-wait-line: oklch(76% 0.032 255);
+  --history-question-ground: oklch(98.5% 0.005 260);
+  --history-question-hover: oklch(96.6% 0.010 260);
+  --history-question-line: var(--line);
+  --history-question-wait: oklch(96.6% 0.018 255);
+  --history-question-wait-hover: oklch(94.6% 0.024 255);
+  --history-question-wait-line: oklch(70% 0.045 255);
+  /* Horizontal inset shared by timeline rows, framed records, and sticky day dividers. */
+  --history-inset: 1rem;
   /* How much ink a History row's words take at rest. */
   --row-words-share: 85%;
   /* Grounds that differ by theme. On the light ground, what sits inside a white panel (a box of work, a quoted
@@ -248,12 +251,13 @@
   /* About as light as the work's box and told from it by its hue alone: a lighter ground outweighed every record. */
   --you-ground: oklch(28.5% 0.022 202);
   --you-hover: oklch(31% 0.03 202);
-  --question-ground: oklch(26.2% 0.009 260);
-  --question-hover: oklch(28.5% 0.011 260);
-  --question-line: var(--line);
-  --question-wait: oklch(27.6% 0.015 255);
-  --question-wait-hover: oklch(30.0% 0.018 255);
-  --question-wait-line: oklch(48% 0.032 255);
+  --question-wait: oklch(31.5% 0.046 66);
+  --history-question-ground: oklch(26.2% 0.009 260);
+  --history-question-hover: oklch(28.5% 0.011 260);
+  --history-question-line: var(--line);
+  --history-question-wait: oklch(28.0% 0.018 255);
+  --history-question-wait-hover: oklch(30.4% 0.022 255);
+  --history-question-wait-line: oklch(50% 0.042 255);
   --row-words-share: 70%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
   --work-box: var(--hover);
@@ -291,9 +295,9 @@
 [data-held] {
   --turn: var(--muted);
   /* A held task's question waits quietly too: its waiting ground and border fall back to an answered question's. */
-  --question-wait: var(--question-ground);
-  --question-wait-hover: var(--question-hover);
-  --question-wait-line: var(--question-line);
+  --history-question-wait: var(--history-question-ground);
+  --history-question-wait-hover: var(--history-question-hover);
+  --history-question-wait-line: var(--history-question-line);
 }
 
 @theme inline {
@@ -311,12 +315,13 @@
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);
   --color-party-you: var(--party-you);
-  --color-question-ground: var(--question-ground);
-  --color-question-hover: var(--question-hover);
-  --color-question-line: var(--question-line);
   --color-question-wait: var(--question-wait);
-  --color-question-wait-hover: var(--question-wait-hover);
-  --color-question-wait-line: var(--question-wait-line);
+  --color-history-question-ground: var(--history-question-ground);
+  --color-history-question-hover: var(--history-question-hover);
+  --color-history-question-line: var(--history-question-line);
+  --color-history-question-wait: var(--history-question-wait);
+  --color-history-question-wait-hover: var(--history-question-wait-hover);
+  --color-history-question-wait-line: var(--history-question-wait-line);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);
@@ -635,6 +640,7 @@ body:not([data-surface="pip"]) {
     --text-base--line-height: var(--text-phone-base--line-height);
     --text-display: 1.625rem;
     --spacing-list-icon: calc(var(--spacing) * 4);
+    --history-inset: 0.75rem;
   }
 }
 /* A finger's round action is 44px wherever the pointer is coarse (inputFinger), the coordinator's own window too. */

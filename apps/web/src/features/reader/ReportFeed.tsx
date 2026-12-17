@@ -1376,10 +1376,9 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
           <HeldCheckCount /></span>}</span></DisclosureBody>}
   </>;
   const ground = rowGround(row);
-  const framed = ground === "question" || ground === "question-waiting";
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
-    <ReaderCardFrame waiting={ground === "question-waiting"} data-record data-framed={framed ? "" : undefined} data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
+    <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
     <div className="flex items-baseline gap-2">
       {/* With nothing more to open it is no button: the same head in the same place, its room for the ⌄ kept (unseen),
           and its words can be selected, which is its copy. */}
@@ -1585,7 +1584,7 @@ const GUTTER = "[--gutter:--spacing(8)] narrow:[--gutter:--spacing(7)]";
  * it takes that ground whatever it is, jumped to a ring as well (LIT). Its words stand in from that edge as the work's box's do (INSET), so a ground
  * never sits tight on them; its mark still stands on the rail (--gutter, RailTime).
  */
-const RECORD_BOX = `group/row relative ${INSET} ${GUTTER}`;
+const RECORD_BOX = `group/row relative ${GUTTER}`;
 /**
  * The ground of a row a press opens, pointed at (--row-pointed): a wash lighter than the grounds set in the row (a slip,
  * its box of work), which keep theirs and so stay told from it: nothing inside a row changes as the pointer comes onto it.
@@ -1598,21 +1597,22 @@ const POINTED = "data-opens:hover:bg-row-pointed";
  * or not the pointer is on the row it landed on.
  */
 const LIT = "data-lit:outline-2 data-lit:-outline-offset-2 data-lit:outline-muted";
-const RECORD = `${RECORD_BOX} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
+const RECORD = `${RECORD_BOX} ${INSET} ${POINTED} [&[data-lit]:not(:hover)]:bg-row-pointed ${LIT}`;
 /**
  * Your own rows stand on a ground of your colour, so going back through it finds where you spoke at a glance; lit, the
  * ground goes a step deeper and stays yours. A question put to you stands in a cool slate frame beside these once it
  * was answered (QUESTION_RECORD), and takes a crisper frame while waiting on your answer (QUESTION_WAITING_RECORD).
  */
-const YOUR_RECORD = `${RECORD_BOX} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+const YOUR_RECORD = `${RECORD_BOX} ${INSET} ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
+/** Framed History records absorb their 1px border inside --history-inset so rail marks, text, and chevrons align with unframed rows. */
+const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} border px-[calc(var(--history-inset)-1px)] transition-colors`;
 /**
  * A question put to you that was answered stands on a cool slate ground with a hairline border, open and closed alike.
- * Pointed at or lit from elsewhere, it goes a step deeper, as your own rows' ground does, and turns to that over a
- * colour's own length (transition-colors).
+ * Pointed at or lit from elsewhere, it goes a step deeper, as your own rows' ground does.
  */
-const QUESTION_RECORD = `${RECORD_BOX} ${GROUND_ROOM} border border-question-line bg-question-ground transition-colors data-opens:hover:bg-question-hover [&[data-lit]:not(:hover)]:bg-question-hover ${LIT}`;
-/** One that still waits on your answer takes ReaderCardFrame's waiting ground and crisper border; pointed at or lit from elsewhere, a step deeper still. */
-const QUESTION_WAITING_RECORD = `${RECORD_BOX} ${GROUND_ROOM} transition-colors data-opens:hover:bg-question-wait-hover [&[data-lit]:not(:hover)]:bg-question-wait-hover ${LIT}`;
+const QUESTION_RECORD = `${FRAMED_RECORD_BOX} border-history-question-line bg-history-question-ground data-opens:hover:bg-history-question-hover [&[data-lit]:not(:hover)]:bg-history-question-hover ${LIT}`;
+/** One that still waits on your answer takes a deeper slate ground and crisper border; pointed at or lit from elsewhere, a step deeper still. */
+const QUESTION_WAITING_RECORD = `${FRAMED_RECORD_BOX} border-history-question-wait-line bg-history-question-wait data-opens:hover:bg-history-question-wait-hover [&[data-lit]:not(:hover)]:bg-history-question-wait-hover ${LIT}`;
 /** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
 const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, question: QUESTION_RECORD,
   "question-waiting": QUESTION_WAITING_RECORD };

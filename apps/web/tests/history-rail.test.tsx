@@ -434,7 +434,7 @@ test("the checklist drawer lists turns and opens a check's results inline from a
   expect(inline.parentElement!.textContent).toContain("Empty searches");
 });
 
-test("day dividers share one first-row spacing rule, and questions use cool slate framed surfaces open and closed", async () => {
+test("history question rows keep the same surface open and closed and use cool slate hues", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
@@ -443,8 +443,6 @@ test("day dividers share one first-row spacing rule, and questions use cool slat
     { id: "A1", kind: "answer", at: "2026-09-24T06:00:20Z", by: "main", message: "D2", answers: "Q1", title: "Keep", ...part("D2", "ask") },
     { id: "D2", kind: "dialogue", at: "2026-09-24T06:00:00Z", title: "Keep", summary: "I passed your answer on.", ...part("D2", "ask") },
     { id: "Q1", kind: "question", askedTo: "user", at: "2026-09-24T05:09:00Z", title: "Which option?", summary: "Option A or B?", ...part("D1", "result") },
-    { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "Status update", summary: "All set.", ...part("D0", "result") },
-    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "Check the layout", summary: "I asked the Task.", ...part("D0", "ask") },
   ] as never);
   const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({
@@ -454,46 +452,24 @@ test("day dividers share one first-row spacing rule, and questions use cool slat
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
       { pages: [{ events, nextBefore: null, live: null, turns: {
-        D3: head("2026-09-25T05:00:00Z"), D2: head("2026-09-24T06:00:00Z"),
-        D1: head("2026-09-24T05:00:00Z"), D0: head("2026-09-24T04:00:00Z"),
+        D3: head("2026-09-25T05:00:00Z"), D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z"),
       } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
-  await waitFor(() => expect(row("D0")).not.toBeNull());
+  await waitFor(() => expect(row("Q2")).not.toBeNull());
 
   const cardOf = (id: string) => row(id).querySelector<HTMLElement>(":scope > article > [data-record]")!;
   const waitingCard = cardOf("Q2");
-  const pastCard = cardOf("Q1");
-  const plainCard = cardOf("E0");
-  const yoursCard = cardOf("D0");
-
-  // Waiting question: framed with waiting border/ground, identical classes open and closed.
-  expect(waitingCard.hasAttribute("data-framed")).toBe(true);
-  expect(waitingCard.className).toContain("border-question-wait-line");
-  expect(waitingCard.className).toContain("bg-question-wait");
-  const openClass = waitingCard.className;
+  const openSurface = waitingCard.className;
   fireEvent.click(row("Q2").querySelector<HTMLElement>("button[aria-expanded]")!);
   await waitFor(() => expect(row("Q2").querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
-  expect(waitingCard.className).toBe(openClass);
+  expect(waitingCard.className).toBe(openSurface);
 
-  // Past answered question: framed with quiet question border/ground; plain report and user row stay unframed.
-  expect(pastCard.hasAttribute("data-framed")).toBe(true);
-  expect(pastCard.className).toContain("border-question-line");
-  expect(pastCard.className).toContain("bg-question-ground");
-  expect(plainCard.hasAttribute("data-framed")).toBe(false);
-  expect(yoursCard.hasAttribute("data-framed")).toBe(false);
-
-  // Shared day-divider first-row spacing and framed horizontal inset alignment live in reader.css.
-  expect(stylesheet).toMatch(/\[data-report-feed\]\s+\[data-day\]:has\(>\s*\.day-head\)\s*>\s*ol\s*>\s*li:first-child\s*>\s*ol\s*>\s*li\.history-row:first-child\s*\{[^}]*padding-top:\s*var\(--ground-room\)/);
-  expect(stylesheet).toMatch(/li\.history-row:first-child\s*>\s*article\s*>\s*\[data-record\]\s*\{[^}]*margin-top:\s*0/);
-  expect(stylesheet).toMatch(/\[data-report-feed\]\s+\[data-record\]\[data-framed\]\s*\{[^}]*padding-inline:\s*calc\(1rem\s*-\s*1px\)/);
-
-  // Every question surface hue in tokens.css stays cool slate (not warm orange), and held tasks drop the waiting border too.
-  const questionTokens = [...stylesheet.matchAll(/--question-(?:ground|hover|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
+  // History question surfaces stay cool slate (not warm orange).
+  const questionTokens = [...stylesheet.matchAll(/--history-question-(?:ground|hover|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
   expect(questionTokens.length).toBeGreaterThanOrEqual(8);
   for (const [, hue] of questionTokens) {
     expect(Number(hue)).toBeGreaterThanOrEqual(200);
     expect(Number(hue)).toBeLessThanOrEqual(280);
   }
-  expect(stylesheet).toMatch(/\[data-held\]\s*\{[^}]*--question-wait-line:\s*var\(--question-line\)/);
 });

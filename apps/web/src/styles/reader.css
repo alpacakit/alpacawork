@@ -45,12 +45,6 @@
 [data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
   margin-top: 0;
 }
-/* A framed History record (1px border) absorbs that border inside its horizontal inset so its rail mark,
- * leading text edge, and trailing disclosure chevron align with unframed rows. */
-[data-report-feed] [data-record][data-framed] {
-  padding-inline: calc(1rem - 1px);
-  @variant narrow { padding-inline: calc(0.75rem - 1px); }
-}
 /* The first day starts under the column's own padding. */
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
@@ -137,10 +131,9 @@
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; HISTORY_INSET). */
-  padding-left: calc(var(--gutter) + 1rem);
-  padding-right: 1rem;
-  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); padding-right: 0.75rem; }
+  /* Its words start where the rows' do, aligned with --history-inset (HISTORY_INSET). */
+  padding-left: calc(var(--gutter) + var(--history-inset));
+  padding-right: var(--history-inset);
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }
