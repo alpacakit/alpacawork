@@ -12,6 +12,7 @@ import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { cn } from "@/lib/utils";
 import { closeView } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
+import { TaskReadingLine } from "@/features/reader/Reader";
 import { ReaderBack } from "@/features/reader/ReaderHeader";
 import { useOpenTaskCore } from "./side-shared";
 import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
@@ -98,6 +99,7 @@ function OpenTaskChrome({
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const root = useWorkspaceInfo((info) => info.root);
+  const pane = useViewStore((state) => state.reader.pane);
   const history = useTaskHistory(root, task.id);
   const lastCheck = history.data?.pages[0]?.checklist;
   const checkRead = useChecklistRead(task.id, lastCheck);
@@ -183,7 +185,7 @@ function OpenTaskChrome({
       {!isHistory && (
         <div
           data-inbox-context-strip
-          className="flex flex-none items-center gap-(--inbox-sp-2)"
+          className="relative flex flex-none items-center gap-(--inbox-sp-2)"
         >
           {activeTab?.kind === "page" || activeTab?.kind === "files" ? (
             <ReaderBack />
@@ -216,6 +218,8 @@ function OpenTaskChrome({
               <span>{t("inbox.tabs.historyUpdated")}</span>
             </button>
           )}
+          {/* The strip ends the task's head over every tab but History, whose own head draws the line. */}
+          <TaskReadingLine key={task.id} taskId={task.id} pane={pane} />
         </div>
       )}
     </>

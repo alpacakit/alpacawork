@@ -6,6 +6,7 @@ import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
 import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
+import { usePhoneReaderInline } from "../src/features/inbox/PhoneDetails";
 import { queryClient } from "../src/data/query-client";
 import { assessRead, indexKey, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
@@ -241,6 +242,33 @@ test("a History still on its way shows only its placeholder, however long the vi
     await flush(READING_SHOWN_AFTER_MS * 2);
     expect([...document.querySelectorAll("[data-reading-column] [data-skeleton]")].map(each => each.getAttribute("data-skeleton"))).toEqual(["reports"]);
     expect(document.querySelector("[data-reading-line]")).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+function PhoneSheet() {
+  return <Reader mode="sheet" inline={usePhoneReaderInline()} />;
+}
+
+test("on a phone, the line of a Task read again runs under its tab row while the details replace History", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    const { value, data, index } = prepare();
+    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+    const calls = transport();
+    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+    act(() => useViewStore.getState().setReaderSummary(true));
+    render(<TestWorkspace data={data}><PhoneSheet /></TestWorkspace>);
+    act(() => { vi.advanceTimersToNextFrame(); });
+    await flush(0);
+    await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
+    await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
+    await flush(0);
+    act(() => { void queryClient.invalidateQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true }); });
+    await flush(READING_SHOWN_AFTER_MS * 2);
+    // Under the details it would cut across what they show; the tab row ends the head, as over History.
+    expect(document.querySelector("[data-phone-reading] [data-phone-nav] > [data-reading-line]")).not.toBeNull();
+    expect(document.querySelectorAll("[data-reading-line]")).toHaveLength(1);
   } finally { vi.useRealTimers(); }
 });
 
