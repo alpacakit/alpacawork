@@ -929,7 +929,7 @@ function PartStrip({
   onPick,
 }: {
   options: readonly PartStripOption[];
-  unchangedOptions: readonly string[];
+  unchangedOptions: readonly PartStripOption[];
   selected?: string;
   onPick: (label: string) => void;
 }) {
@@ -937,13 +937,14 @@ function PartStrip({
   const [strip, setStrip] = useState<HTMLDivElement | null>(null);
   const [foldOpen, setFoldOpen] = useState(false);
   const more = useScrollMore(strip);
+  const selectedUnchanged = !!selected && unchangedOptions.some(option => option.label === selected);
   useEffect(() => {
     const chosen = strip?.querySelector('[aria-pressed="true"]');
     if (strip && chosen) bringIntoRow(strip, chosen);
   }, [strip, selected]);
   useEffect(() => {
-    if (selected && unchangedOptions.includes(selected)) setFoldOpen(true);
-  }, [selected]);
+    if (selectedUnchanged) setFoldOpen(true);
+  }, [selectedUnchanged]);
   return (
     <div ref={setStrip} data-stage-parts="" data-more={more} className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]">
       <div className="flex w-max gap-1.5">
@@ -966,26 +967,27 @@ function PartStrip({
               variant="quiet"
               data-part-fold=""
               aria-expanded={foldOpen}
-              aria-pressed={selected ? unchangedOptions.includes(selected) : false}
+              aria-pressed={selectedUnchanged}
               onClick={() => setFoldOpen(open => !open)}
               className={cn(
                 "min-h-(--inbox-ctrl-h) shrink-0 gap-1 border border-line px-2.5 whitespace-nowrap text-soft",
-                selected && unchangedOptions.includes(selected) && "bg-(--inbox-selected) text-ink",
+                selectedUnchanged && "bg-(--inbox-selected) text-ink",
               )}
             >
               <span className="tabular-nums">{t("deliverable.countUnchanged", { count: unchangedOptions.length })}</span>
               <DisclosureChevron open={foldOpen} />
             </Button>
-            {foldOpen && unchangedOptions.map(label => (
+            {foldOpen && unchangedOptions.map(option => (
               <Button
-                key={label}
+                key={option.label}
                 variant="quiet"
                 data-stage-toggle=""
-                aria-pressed={label === selected}
-                onClick={() => onPick(label)}
-                className="min-h-(--inbox-ctrl-h) shrink-0 px-2.5 whitespace-nowrap text-soft"
+                aria-pressed={option.label === selected}
+                onClick={() => onPick(option.label)}
+                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap text-soft"
               >
-                {label}
+                {option.mark && <PartMark mark={option.mark} />}
+                {option.label}
               </Button>
             ))}
           </>

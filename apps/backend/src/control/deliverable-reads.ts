@@ -17,7 +17,7 @@ import { authorize, type Caller } from './authorize.js';
 import { checklistVersionResults, eventsOf, foldChecklist, type ChecklistVersionResult } from './checklist-events.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
-import { classifyPair, comparedRole, earlierOf } from './deliverable-compare.js';
+import { classifyPair, comparedRole, earlierOf, effectiveStatus } from './deliverable-compare.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf, type Part } from './deliverable-versions.js';
 
@@ -287,25 +287,31 @@ export function compareDeliverableVersions(store: ControlStore, caller: Caller, 
     const fits = (part: Part) => Number(part.bytes) <= DIFF_LIMITS.inputBytes;
     // Keep to-version ordinal order; removed parts follow in from-version order.
     const labels = [...right.keys(), ...[...left.keys()].filter(label => !right.has(label))];
-    const summary = { changed: 0, added: 0, removed: 0, unchanged: 0 };
-    const pairs = labels.map(label => {
+    const basePairs = labels.map(label => {
       const a = left.get(label) ?? null, b = right.get(label) ?? null;
       const status = classifyPair(a, b);
-      summary[status]++;
       const compare = status === 'changed' && !!a && !!b && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);
       return { label, status, from: a, to: b, compare };
     });
-    const added = pairs.filter(pair => pair.status === 'added').map(pair => pair.label);
+    const added = basePairs.filter(pair => pair.status === 'added').map(pair => pair.label);
     const earlier = earlierOf(db, id, from, to, role, added, right);
-    return { summary, pairs: pairs.map(pair => ({
-      ...pair,
-      ...(pair.status === 'added' ? { earlier: earlier.get(pair.label) ?? null } : {}),
-    })) };
+    const summary = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+    const pairs = basePairs.map(pair => {
+      if (pair.status !== 'added') {
+        summary[pair.status]++;
+        return pair;
+      }
+      const previous = earlier.get(pair.label) ?? null;
+      summary[effectiveStatus(pair.status, previous)]++;
+      return { ...pair, earlier: previous };
+    });
+    return { summary, pairs };
   });
   // Versions are immutable. Release the read transaction before verifying bytes and running diff.
   let remaining = REPORT_DIFF_COMMANDS;
   const parts = compared.pairs
-    .filter(pair => options.only !== 'changed' || pair.status !== 'unchanged')
+    .filter(pair => options.only !== 'changed'
+      || effectiveStatus(pair.status, 'earlier' in pair ? pair.earlier : null) !== 'unchanged')
     .map(({ compare, ...pair }) => {
       const diff = compare && remaining-- > 0 ? unifiedDiff(
         readDeliverableFile(store, caller, id, from, pair.label),

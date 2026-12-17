@@ -69,10 +69,19 @@ export type PairLook<P extends DeliverablePartLike = DeliverablePartLike> = {
 const partContent = <P extends DeliverablePartLike>(version: number, part: P | null): PairContent<P> =>
   part ? { kind: "part", version, part } : { kind: "absent", version };
 
-/** The strip mark a pair carries: unchanged has none, and an added part identical to its earlier version is marked same. */
+/** The comparison status a part has when an earlier version is taken into account. */
+export function effectiveStatus(
+  status: DeliverableComparisonStatus,
+  earlier?: { same: boolean } | null,
+): DeliverableComparisonStatus {
+  if (status === "added" && earlier) return earlier.same ? "unchanged" : "changed";
+  return status;
+}
+
+/** The strip mark a pair carries: a regular unchanged part has none, and one returned from an earlier version is marked same. */
 export function pairMark(pair: Pick<DeliverableComparisonPart, "status" | "earlier">): PairMark | null {
+  if (pair.status === "added" && pair.earlier) return pair.earlier.same ? "same" : "changed";
   if (pair.status === "unchanged") return null;
-  if (pair.status === "added" && pair.earlier?.same) return "same";
   return pair.status;
 }
 
@@ -111,27 +120,31 @@ export function pairLook<P extends DeliverablePartLike>(
     };
   }
   if (status === "added") {
-    const right: PairColumn<P> = {
-      version: to,
-      tag: earlier
-        ? earlier.same ? { kind: "sameAs", version: earlier.version } : { kind: "changedSince", version: earlier.version }
-        : { kind: "added", version: to },
-      content: partContent(to, toPart),
-    };
     if (!earlier) {
-      return { mark, single: false, left: { version: from, content: { kind: "absent", version: from } }, right, leftEarlier: false };
+      return {
+        mark,
+        single: false,
+        left: { version: from, content: { kind: "absent", version: from } },
+        right: { version: to, tag: { kind: "added", version: to }, content: partContent(to, toPart) },
+        leftEarlier: false,
+      };
     }
     if (earlier.same) {
       const left: PairColumn<P> = showBeside
         ? { version: earlier.version, note: { kind: "absentIn", version: from }, content: { kind: "part", version: earlier.version, part: earlier.part } }
         : { version: from, content: { kind: "absent", version: from, sameAs: earlier.version, showBeside: earlier.version } };
+      const right: PairColumn<P> = {
+        version: to,
+        ...(showBeside ? { tag: { kind: "sameAs", version: earlier.version } } : {}),
+        content: partContent(to, toPart),
+      };
       return { mark, single: false, left, right, leftEarlier: showBeside };
     }
     return {
       mark,
       single: false,
       left: { version: earlier.version, note: { kind: "absentIn", version: from }, content: { kind: "part", version: earlier.version, part: earlier.part } },
-      right,
+      right: { version: to, tag: { kind: "changedSince", version: earlier.version }, content: partContent(to, toPart) },
       leftEarlier: true,
     };
   }
@@ -380,12 +393,15 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
 
   // Comparison pair selection follows an explicit part, the linked whole part of a change part, or the first changed part.
   const sortedCompare = comparisonParts
-    ? [...comparisonParts].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
+    ? [...comparisonParts].sort((a, b) =>
+      STATUS_ORDER[effectiveStatus(a.status, a.earlier)] - STATUS_ORDER[effectiveStatus(b.status, b.earlier)])
     : [];
   const compareOptions: PartStripOption[] = sortedCompare
-    .filter(pair => pair.status !== "unchanged")
+    .filter(pair => effectiveStatus(pair.status, pair.earlier) !== "unchanged")
     .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
-  const unchangedOptions = sortedCompare.filter(pair => pair.status === "unchanged").map(pair => pair.label);
+  const unchangedOptions: PartStripOption[] = sortedCompare
+    .filter(pair => effectiveStatus(pair.status, pair.earlier) === "unchanged")
+    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
   const noFileChanges = mode === "compare" && !!comparisonParts && comparisonParts.length > 0
     && comparisonParts.every(pair => pair.status === "unchanged");
   const defaultCompareLabel = compareOptions[0]?.label ?? pairs[0]?.label ?? null;

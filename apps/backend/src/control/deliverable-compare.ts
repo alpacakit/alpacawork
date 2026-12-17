@@ -4,6 +4,15 @@ import { partColumns, type Part } from './deliverable-versions.js';
 export type PairStatus = 'changed' | 'unchanged' | 'added' | 'removed';
 export type EarlierPart = { version: number; same: boolean; part: Part };
 
+/**
+ * The comparison status a part has when an earlier version is taken into account: a part absent from the comparison
+ * base counts as changed when its earlier version differs, and unchanged when it holds the same content.
+ */
+export function effectiveStatus(status: PairStatus, earlier?: Pick<EarlierPart, 'same'> | null): PairStatus {
+  if (status === 'added' && earlier) return earlier.same ? 'unchanged' : 'changed';
+  return status;
+}
+
 /** Whether the two parts with the same label hold the same content. Different kinds always differ. */
 export function classifyPair(from: Part | null, to: Part | null): PairStatus {
   if (!from) return 'added';

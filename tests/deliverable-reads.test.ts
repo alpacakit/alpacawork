@@ -11,7 +11,7 @@ import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/wo
 import { ControlStore, openReadPointObserver } from '@alpacawork/db';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable,
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
-import { classifyPair } from '@alpacawork/backend/test-dist/control/deliverable-compare.js';
+import { classifyPair, effectiveStatus } from '@alpacawork/backend/test-dist/control/deliverable-compare.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -58,7 +58,7 @@ test('classifies compared parts, summarizes changes, finds earlier parts by vers
   for (const label of ['binary', 'long']) assert.equal(first.parts.find(pair => pair.label === label)!.diff, null);
 
   const comparison = compareDeliverableVersions(store, human, id, 2, 3);
-  assert.deepEqual(comparison.summary, { changed: 2, added: 2, removed: 1, unchanged: 1 });
+  assert.deepEqual(comparison.summary, { changed: 3, added: 0, removed: 1, unchanged: 2 });
   assert.deepEqual(comparison.parts.map(pair => [pair.label, pair.status]),
     [['a', 'unchanged'], ['b', 'added'], ['d', 'added'], ['binary', 'changed'], ['long', 'changed'], ['c', 'removed']]);
   assert.equal(comparison.parts.some(pair => pair.label === 'detail'), false);
@@ -70,9 +70,14 @@ test('classifies compared parts, summarizes changes, finds earlier parts by vers
   assert.equal('earlier' in pair('a'), false);
   assert.equal('earlier' in pair('c'), false);
   for (const label of ['a', 'b', 'd', 'binary', 'long', 'c']) assert.equal(pair(label).diff, null);
+  assert.equal(effectiveStatus('added', pair('b').earlier), 'unchanged');
+  assert.equal(effectiveStatus('added', pair('d').earlier), 'changed');
+  assert.equal(effectiveStatus('added', null), 'added');
+  assert.equal(effectiveStatus('removed'), 'removed');
+  assert.equal(effectiveStatus('unchanged'), 'unchanged');
 
   const changed = compareDeliverableVersions(store, human, id, 2, 3, { only: 'changed' });
-  assert.deepEqual(changed.parts.map(pair => pair.label), ['b', 'd', 'binary', 'long', 'c']);
+  assert.deepEqual(changed.parts.map(pair => pair.label), ['d', 'binary', 'long', 'c']);
   assert.deepEqual(changed.summary, comparison.summary);
 
   const from = pair('a').from!, to = pair('a').to!;

@@ -4,6 +4,7 @@ import { originalUrl } from "@/data/task-file-url";
 import { deliverableMediumId, isMarkdownMediumId, parseDeliverableMediumId } from "@/domain/markdown";
 import { deliverableAddress, viewerTarget } from "@/domain/viewer-target";
 import {
+  effectiveStatus,
   pairLook,
   resolveCompareBaseOptions,
   resolveDeliverableMediaSlides,
@@ -196,11 +197,14 @@ describe("comparison strip and pairLook", () => {
   });
 
   test("orders the strip changed, added, removed and folds unchanged, selecting the first changed part", () => {
+    const earlierPart = part("returned");
     const comparisonParts: DeliverableComparisonPart[] = [
       pair("same", "unchanged"),
       pair("removed", "removed"),
       pair("changed", "changed"),
       pair("added", "added", { earlier: null }),
+      pair("returned-same", "added", { earlier: { version: 1, same: true, part: earlierPart } }),
+      pair("returned-changed", "added", { earlier: { version: 1, same: false, part: earlierPart } }),
     ];
     const view = resolveDeliverableView({
       requestedMode: "compare",
@@ -209,23 +213,40 @@ describe("comparison strip and pairLook", () => {
       base: 1,
       comparisonParts,
     });
-    expect(view.options.map(option => option.label)).toEqual(["changed", "added", "removed"]);
-    expect(view.options.map(option => option.mark)).toEqual(["changed", "added", "removed"]);
-    expect(view.unchangedOptions).toEqual(["same"]);
+    expect(view.options.map(option => option.label)).toEqual(["changed", "returned-changed", "added", "removed"]);
+    expect(view.options.map(option => option.mark)).toEqual(["changed", "changed", "added", "removed"]);
+    expect(view.unchangedOptions).toEqual([
+      { label: "same", mark: null },
+      { label: "returned-same", mark: "same" },
+    ]);
     expect(view.noFileChanges).toBe(false);
     expect(view.selected).toBe("changed");
     expect(view.pair?.label).toBe("changed");
+    expect(effectiveStatus("added", { same: true })).toBe("unchanged");
+    expect(effectiveStatus("added", { same: false })).toBe("changed");
+    expect(effectiveStatus("added", null)).toBe("added");
 
     const explicit = resolveDeliverableView({
       requestedMode: "compare",
-      requestedPart: "same",
+      requestedPart: "returned-same",
       version: { number: 2 },
       parts: [part("same"), part("changed"), part("added")],
       base: 1,
       comparisonParts,
     });
-    expect(explicit.selected).toBe("same");
-    expect(explicit.pair?.label).toBe("same");
+    expect(explicit.selected).toBe("returned-same");
+
+    const allUnchanged = resolveDeliverableView({
+      requestedMode: "compare",
+      version: { number: 2 },
+      parts: [part("same")],
+      base: 1,
+      comparisonParts: [
+        pair("same", "unchanged"),
+        pair("returned-same", "added", { earlier: { version: 1, same: true, part: earlierPart } }),
+      ],
+    });
+    expect(allUnchanged.noFileChanges).toBe(false);
   });
 
   test("pairLook decides each status's mark, headings, tags and content", () => {
@@ -246,7 +267,7 @@ describe("comparison strip and pairLook", () => {
     const changedSince = pairLook(
       pair("x", "added", { earlier: { version: 10, same: false, part: earlierPart } }), 11, 12,
     );
-    expect(changedSince.mark).toBe("added");
+    expect(changedSince.mark).toBe("changed");
     expect(changedSince.left).toMatchObject({
       version: 10, note: { kind: "absentIn", version: 11 },
       content: { kind: "part", version: 10, part: earlierPart },
@@ -261,7 +282,8 @@ describe("comparison strip and pairLook", () => {
     expect(sameLook.left).toMatchObject({
       version: 11, content: { kind: "absent", version: 11, sameAs: 10, showBeside: 10 },
     });
-    expect(sameLook.right).toMatchObject({ version: 12, tag: { kind: "sameAs", version: 10 }, content: { kind: "part", version: 12 } });
+    expect(sameLook.right).toMatchObject({ version: 12, content: { kind: "part", version: 12 } });
+    expect(sameLook.right?.tag).toBeUndefined();
     const beside = pairLook(same, 11, 12, { showBeside: true });
     expect(beside.left).toMatchObject({
       version: 10, note: { kind: "absentIn", version: 11 },

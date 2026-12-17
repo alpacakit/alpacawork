@@ -104,7 +104,7 @@ function AbsentBox({ content, onShowBeside }: {
 }) {
   const { t } = useTranslation("reader");
   return (
-    <div data-pair-absent="" className="flex min-h-[180px] flex-col items-center justify-center gap-(--inbox-sp-2) rounded-(--inbox-r-sm) border border-dashed border-lit-line p-(--inbox-sp-4) text-center text-xs text-muted">
+    <div data-pair-absent="" className="flex min-h-[180px] flex-col items-center justify-center gap-(--inbox-sp-2) rounded-(--inbox-r-sm) border border-dashed border-lit-line p-(--inbox-sp-4) text-center text-xs text-muted @max-[30rem]/comparison:min-h-0 @max-[30rem]/comparison:flex-row @max-[30rem]/comparison:flex-wrap @max-[30rem]/comparison:py-2.5">
       <span>{t("deliverable.absentIn", { n: content.version })}</span>
       {content.sameAs != null && (
         <span className="inline-flex items-center gap-1.5 text-muted">
@@ -138,7 +138,7 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
         const kind = classifyDeliverablePart(part);
         const url = deliverablePartPath(id, version, part.label);
         return (
-          <figure key={part.label} data-same-part={part.label} className="m-0 flex max-w-full min-w-0 flex-col gap-(--inbox-sp-1)">
+          <figure key={part.label} data-same-part={part.label} className="m-0 flex min-w-[132px] max-w-full flex-col gap-(--inbox-sp-1)">
             <button
               type="button"
               disabled={!onOpenWholePart}
@@ -155,7 +155,7 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
                 )}
               </div>
             </button>
-            <figcaption title={part.label} className="w-0 min-w-full truncate text-micro text-muted">
+            <figcaption title={part.label} className="line-clamp-2 break-words text-micro text-muted">
               {part.label}
             </figcaption>
           </figure>
