@@ -64,7 +64,7 @@ import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpa
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
-import { historyReads, requireListedTask } from './task-read-entries.js';
+import { answerOnFrame, historyReads, requireListedTask } from './task-read-entries.js';
 import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim, requireOperationId } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
@@ -631,6 +631,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   startupCleanup.push(() => routing.close());
   context.readFrame = (floor, retain, after) => projection.read(
     Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain, after);
+  context.versionTurns = (task, versions) => answerOnFrame(context, frame => historyReads.versionTurns(frame, task, versions));
   context.readTaskFiles = async task => {
     const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
     const prior = queue.tail;
