@@ -27,8 +27,7 @@ export type FoldAnchorHost = {
   /**
    * Whether a fold here moves only what is seen of the scrollport: a close starts its edge no lower than the
    * scrollport's bottom and, when that edge would end above its top, lands at once with the first row seen below it
-   * held by `keepRow`; what follows glides wherever it is drawn in sight during the move. Otherwise a fold moves its
-   * whole height, and only what is laid out near the screen glides.
+   * held by `keepRow`. Otherwise a fold moves its whole height.
    */
   foldsWhereSeen: boolean;
   /** Synchronously settles scrollTop right after a fold commits a layout height change. */
@@ -161,17 +160,26 @@ export function onFoldSettled(scope: Element | null | undefined, listener: (body
 }
 
 /**
- * Current drawn visible height of a disclosure body in px, accounting for an in-flight compositor clip.
- * When idle, reads the laid-out height of `body`.
+ * Height in px a disclosure body is drawn at: where its move has got, from the move's own time, while one is under way;
+ * otherwise its laid-out height. The move is read from its time, not from where its clip is laid out: what the body holds
+ * may have grown or shrunk since the last frame was drawn, and a move the compositor has started is drawn on before the
+ * page is told when it started.
  */
-export function currentFoldHeight(body: HTMLElement, clip: HTMLElement | null): number {
+export function currentFoldHeight(body: HTMLElement): number {
   const session = activeFolds.get(body);
-  if (session && !session.finished && clip) {
-    const bodyRect = body.getBoundingClientRect();
-    const clipRect = clip.getBoundingClientRect();
-    return Math.max(0, Math.min(bodyRect.height, clipRect.bottom - bodyRect.top));
-  }
-  return body.getBoundingClientRect().height;
+  const record = lastRecord.get(body);
+  if (!session || session.finished || !record) return body.getBoundingClientRect().height;
+  return Math.max(0, record.from + (record.to - record.from) * eased(record.curve, elapsed(session, record) / record.time));
+}
+
+/**
+ * How long a fold has been moving, in ms, up to now. The page's own reading stops at its last frame, while the compositor
+ * goes on drawing when the page is busy; a move whose start the compositor has not yet reported is taken from when it
+ * was asked for.
+ */
+function elapsed(session: FoldSession, record: FoldRecord): number {
+  const start = session.clipAnimation.startTime;
+  return performance.now() - (start === null ? record.at : Number(start));
 }
 
 /** Cancels any active fold session on `body` and removes its in-flight compositor animations. */
@@ -209,9 +217,9 @@ export function closingFoldSummary(scope: HTMLElement | null | undefined): { hei
  * - Where the scrollport's reading-position owner asks for it (`foldsWhereSeen`), a close moves only where it is seen:
  *   its edge starts no lower than the scrollport's bottom, and a close whose edge would end above its top lands at
  *   once, the owner holding the first row seen below it where it stands.
- * - Pure `translate3d` FLIP on visible following siblings so surrounding layout shifts move without per-frame layout,
- *   unless the scrollport's reading-position owner holds a pinned row below `body` (in which case siblings stay still
- *   and the owner compensates `scrollTop` symmetrically when height commits).
+ * - Pure `translate3d` FLIP on following siblings drawn in sight during the move so surrounding layout shifts move
+ *   without per-frame layout, unless the scrollport's reading-position owner holds a pinned row below `body` (in which
+ *   case siblings stay still and the owner compensates `scrollTop` symmetrically when height commits).
  * - Synchronized surface edges on ancestor surfaces explicitly marked with `data-fold-surface` via `glideFlowAround`
  *   (`glideSurfaceEdge`, by `transform` both ways) so card fills and rounded corners keep pace with the gliding siblings
  *   without clipping hit-testing.
@@ -245,11 +253,9 @@ export function startFold({
 }): FoldSession | null {
   const prevSession = activeFolds.get(body);
   const prevRecord = lastRecord.get(body);
-  const prevAnim = preserveVelocity !== false && prevSession && !prevSession.finished ? prevSession.clipAnimation : null;
-  const speed = prevRecord && prevAnim
-    ? (prevRecord.to - prevRecord.from)
-      * slope(prevRecord.curve, Number(prevAnim.currentTime ?? performance.now() - prevRecord.at) / prevRecord.time)
-      / prevRecord.time
+  const moving = preserveVelocity !== false && prevSession && !prevSession.finished ? prevSession : null;
+  const speed = prevRecord && moving
+    ? (prevRecord.to - prevRecord.from) * slope(prevRecord.curve, elapsed(moving, prevRecord) / prevRecord.time) / prevRecord.time
     : 0;
 
   prevSession?.cancel();
@@ -312,7 +318,6 @@ export function startFold({
     pinned,
     pinnedBelow,
     scope: anchor?.scope,
-    drawnInSight: !!seen,
     siblingId: FOLD_SIBLING_ID,
     surfaceId: FOLD_SURFACE_ID,
     startTime: clipAnimation.startTime,
@@ -415,14 +420,29 @@ function isBelow(body: HTMLElement, target: HTMLElement): boolean {
 /** The four numbers of a cubic-bezier() curve, if it is one. */
 const bezier = (curve: string) => /^cubic-bezier\(([^)]+)\)$/.exec(curve.trim())?.[1]!.split(",").map(Number);
 
+const along = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
+const rate = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * a + 6 * (1 - t) * t * (b - a) + 3 * t ** 2 * (1 - b);
+/** Where on a curve with control points `x1` and `x2` along its time it stands `x` of the way through that time. */
+function solve(x1: number, x2: number, x: number) {
+  let low = 0, high = 1, t = Math.max(0, x);
+  for (let step = 0; step < 24; step++) { t = (low + high) / 2; if (along(x1, x2, t) < x) low = t; else high = t; }
+  return t;
+}
+
+/** How far through its move `curve` has carried it, `x` of the way through its time (at one speed when not a curve). */
+function eased(curve: string, x: number) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const [x1, y1, x2, y2] = bezier(curve) ?? [];
+  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) return x;
+  return along(y1, y2, solve(x1, x2, x));
+}
+
 /** How steep `curve` is `x` of the way through its time: 1 is the pace of a move at one speed. */
 function slope(curve: string, x: number) {
   const [x1, y1, x2, y2] = bezier(curve) ?? [];
   if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined || x >= 1) return 0;
-  const at = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
-  const rate = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * a + 6 * (1 - t) * t * (b - a) + 3 * t ** 2 * (1 - b);
-  let low = 0, high = 1, t = Math.max(0, x);
-  for (let step = 0; step < 24; step++) { t = (low + high) / 2; if (at(x1, x2, t) < x) low = t; else high = t; }
+  const t = solve(x1, x2, x);
   const dx = rate(x1, x2, t);
   return dx > 1e-6 ? rate(y1, y2, t) / dx : 0;
 }
