@@ -33,7 +33,7 @@ export function launchOf(run: RunEvidence): Launch | null {
     role: run.role, provider: run.session?.provider ?? run.launch.adapter, session: run.session?.id ?? null };
 }
 
-export const conversationKey = (run: Launch) => run.session ? `${run.provider}\u0000${run.session}` : undefined;
+export const conversationKey = (run: Launch) => run.session ? JSON.stringify([run.provider, run.session]) : undefined;
 
 /** The earliest launch in one conversation, breaking ties by Run number. */
 export function firstLaunch(launches: Iterable<Launch>) {

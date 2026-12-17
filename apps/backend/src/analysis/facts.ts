@@ -275,8 +275,9 @@ export class FactsCache {
   private deliverablePrs = new Map<string, ReadonlySet<string>>();
   private runsByTask = new Map<string, Map<string, FactLaunch>>();
   private firstOwners = new Map<string, RunEvidence>();
-  /** The launched Runs of each conversation (provider and session), and the one that began it. */
+  /** Launches grouped by provider and session ID. */
   private sessions = new Map<string, Set<FactLaunch>>();
+  /** IDs of the Runs that began their conversations, shared with published facts. */
   private first = new Set<string>();
   /** Each Task's times of the user's actions (their own or the coordinator's for them), and the coordinator's messages. */
   private acts = new Map<string, number[]>();
