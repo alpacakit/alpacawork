@@ -136,7 +136,7 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ taskId: string; instruction: string; data?: Json; ai?: string \| string[]; purpose?: string; urgent?: boolean }`（`instruction` は 160 KiB まで、`data` は 64 KiB まで、`purpose` は 40 文字まで） |
+| 入力 | `{ taskId: string; instruction: string; data?: Json; ai?: string \| string[]; purpose?: string; urgent?: boolean }`（`instruction` は 160 KiB まで、`data` は 64 KiB・入れ子 64 段まで、`purpose` は 40 文字まで） |
 | 戻り値 | `{ taskId: string; runId: string; preview: boolean }` |
 | 主なエラー | `invalid`・`not_found`・`forbidden`・`conflict`・`temporary`・`limit`・`unknown_result` |
 
@@ -227,7 +227,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 | 入力項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `prompt` | `string` | 必須 | AI への指示 |
-| `data` | [`Json`](program.md#json) | 任意 | 資料として渡す JSON（`prompt` と合わせて 128 KiB まで） |
+| `data` | [`Json`](program.md#json) | 任意 | 資料として渡す JSON（`prompt` と合わせて 128 KiB・入れ子 64 段まで） |
 | `schema` | `z.ZodType` | 任意 | `aw.z` で定義した構造化出力スキーマ（JSON Schema に変換できる型のみ。省略時は文字列） |
 | `ai` | `string` | 任意 | `config.uses.ai` に定義した名前（1 つのみ） |
 | `purpose` | `string` | 任意 | 画面の AI の札に出る短い説明（40 文字まで）。文字どおりの文字列で書く |
@@ -256,7 +256,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 | 入力項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `prompt` | `string` | 必須 | 自動化からの指示（空白のみ不可、あなたの言葉としては扱われない） |
-| `data` | [`Json`](program.md#json) | 任意 | コーディネーター役へ参考資料として渡す JSON（`prompt` と合わせて 128 KiB まで）。作成するタスクへは自動では付かないため、責任者に渡す内容は `prompt` などで依頼文に含めるよう指示する |
+| `data` | [`Json`](program.md#json) | 任意 | コーディネーター役へ参考資料として渡す JSON（`prompt` と合わせて 128 KiB・入れ子 64 段まで）。作成するタスクへは自動では付かないため、責任者に渡す内容は `prompt` などで依頼文に含めるよう指示する |
 | `ai` | `string \| string[]` | 任意 | `config.uses.ai` に定義した名前（1〜20 件、重複不可。省略時はコーディネーターの並び） |
 | `purpose` | `string` | 任意 | 画面の AI の札に出る短い説明（40 文字まで）。文字どおりの文字列で書く |
 | `projectId` | `string` | 条件つき | 対象プロジェクト ID。全プロジェクト向けの `schedule`・`signal` 自動化では必須（省略時は `invalid`）。プロジェクトに属する自動化で別プロジェクトを指定すると `forbidden` |
@@ -325,7 +325,7 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 
 | 項目 | 型・内容 |
 | --- | --- |
-| 入力 | `{ to: string; path?: string; method?: 'POST' \| 'PUT' \| 'PATCH'; body?: Json }`（`path` の制約は `destinations.get` と同じ、`method` 既定 `'POST'`、`body` は 64 KiB まで、省略時は空本文） |
+| 入力 | `{ to: string; path?: string; method?: 'POST' \| 'PUT' \| 'PATCH'; body?: Json }`（`path` の制約は `destinations.get` と同じ、`method` 既定 `'POST'`、`body` は 64 KiB・入れ子 64 段まで、省略時は空本文） |
 | 戻り値 | 実送信時 `{ preview: false; status: number; body: string \| null }`（429 を除く 500 未満のステータスが返るため、4xx は例外にならず `status` で判定する。`body` は 64 KiB まで、空・超過・中断は `null`）、プレビュー時 `{ preview: true; status: null; body: null }` |
 | 主なエラー | `invalid`・`forbidden`・`temporary`・`unknown_result` |
 

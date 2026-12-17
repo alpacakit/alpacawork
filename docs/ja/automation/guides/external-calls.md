@@ -67,7 +67,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 - **CLI から確認する**: `alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"` で状態と結果を取得します。
 - **Node.js SDK から待つ**: `aw.automations.runs.wait({ automationId, runNumber: sent.receipt.runNumber }, { timeoutMs })` で完了まで待てます（1 回だけ読むときは `aw.automations.runs.get`）。利用例は [SDK のはじめ方（例 2）](../sdk/README.md#例-2-自動化を呼び出して結果を読む) にあります。
-- **まとめられた見送り回（`skipped`）の番号**: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `automation run get` や `automations.runs.get`・`automations.runs.wait` で引けますが、まとめ先の回が返るため、返る `run.number` は受け取った番号と異なり `count` が増えています（番号を記録や照合に使う場合は注意してください）。
+- **まとめられた見送り回（`skipped`）の番号**: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `automation run get` や `automations.runs.get`・`automations.runs.wait` で引けますが、まとめ先の回が返るため、返る `run.number` は受け取った番号と異なり `count` が増えています（番号を記録や照合に使う場合は注意してください）。返る `run.event` や `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
 
 呼び出しごとの結果を外部へ自動で受け取りたい場合は、呼び出し本文と `destinations.send` の送信本文の両方に同じ照合用 ID を入れて送り返す構成が使えます（[送信コードの例](outgoing-webhook.md#送信コードの例)。ただし 1 バッチに 20 件を超えてまとまった呼び出しは `event.items` から押し出されるため、送信先への配信失敗も含めて照合用 ID のタイムアウト処理を置きます）。
 

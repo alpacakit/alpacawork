@@ -126,7 +126,7 @@ uses: {
 | --- | --- | --- | --- |
 | `run` | `boolean` | 必須 | `true` なら `run` へ進む、`false` ならスキップ |
 | `reason` | `string` | 必須 | 履歴に表示する 1 行の理由（1〜300 文字） |
-| `data` | [`Json`](#json) | 任意 | `run` へ渡す値（UTF-8 で 16 KiB まで）。`run` では `aw.conditionData` に入る（省略時は `null`） |
+| `data` | [`Json`](#json) | 任意 | `run` へ渡す値（UTF-8 で 16 KiB・入れ子 64 段まで）。`run` では `aw.conditionData` に入る（省略時は `null`） |
 
 戻り値がこの形に合わない場合（必須項目の欠落・改行や文字数超過・サイズ超過など）は `invalid` エラーで失敗します。
 
@@ -153,6 +153,8 @@ uses: {
 ```ts
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 ```
+
+入力や戻り値として渡す JSON 値の入れ子は、値の最上位の配列・オブジェクトを 1 段目として 64 段までです（外部呼び出し `signal` の `data` は 8 段まで）。超えると `invalid` になります。
 
 ## プレビューとテストの違い
 

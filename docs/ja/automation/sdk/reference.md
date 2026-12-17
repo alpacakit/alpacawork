@@ -77,7 +77,7 @@
 - `awaitReview` と `tasks.request`: `awaitReview` 省略時は `false`（完了でそのまま `done`）、`true` で完了後に確認待ち（`waitingFor: 'review'`）になります。通常の外部呼び出しから `tasks.request` を送ると、確認待ち（`waitingFor: 'review'`）や開いている問い（`waitingFor: 'answer'`）があっても拒否せず、それらを閉じて作業を再開します。プロジェクト自体への依頼は `invalid`、削除済みなど非アクティブなタスクや会話の再確認が必要な状態は `conflict` になります。
 - `tasks.answer`: あなたあての問いにあなたとして答えます。回答時点で Run はまだ作られていないため、回答後の Run は `task.lastRun` で読みます。
 - `tasks.list`: `title` は完全一致、`since` は指定時刻（ISO 8601、UTC）より後の作成、`state` は `TaskBaseState | readonly TaskBaseState[]`（空配列不可）、`limit` は 1〜100（既定 20、新しい順）、`automationId` はその自動化が直接作ったタスクのみ（子タスクは含まない）。
-- サイズ上限: `title` 200 文字、`instruction`・`answer` 160 KiB（`data` 添付時の案内 1 行を含む）、`data` 64 KiB、`tasks.comment` の `description` 16 KiB。`data` を付けた依頼では、責任者が `alpacawork automation input --task "$TASK_ID" --request "$REQUEST_ID"` で読みます。
+- サイズ上限: `title` 200 文字、`instruction`・`answer` 160 KiB（`data` 添付時の案内 1 行を含む）、`data` 64 KiB・入れ子 64 段まで（最上位の配列・オブジェクトを 1 段目）、`tasks.comment` の `description` 16 KiB。`data` を付けた依頼では、責任者が `alpacawork automation input --task "$TASK_ID" --request "$REQUEST_ID"` で読みます。
 
 ## コーディネーターの操作（`Coordinator`）
 
@@ -176,7 +176,7 @@ for (const message of ctx.messages) {
 - `runs.list` の絞り込みと失敗: `taskId` はそのタスクをきっかけに動いた本番（`mode: 'live'`）の回に絞ります。存在しない `automationId` は `not_found` です。端末からの `projectId` 指定には、そのプロジェクト・配下のプロジェクト・全プロジェクト向けの自動化が含まれ、存在しない `projectId` を渡しても `not_found` にならず全プロジェクト向けの履歴（なければ空配列）が返ります。
 - `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 - `runs.wait` は `run.state` が `'waiting'` でも `'running'` でもなくなるまで `automations.runs.get` をポーリングし、`{ run }` を返します（すでに終了していれば即座に返します）。待機中の `temporary` や 1 回の試行の時間切れは `timeoutMs` の範囲内で再試行し、`abortSignal` で中断すると `aborted` を投げます（自動化の実行自体は止まりません）。
-- まとめられた見送り回（`skipped`）の扱い: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。
+- まとめられた見送り回（`skipped`）の扱い: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。あわせて、返る `run.event`（`ref`）や `runs.get` の `event`（`ref`・`items` など）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
 
@@ -291,15 +291,15 @@ if (run.state === 'waiting' || run.state === 'running') {
 ## エラー（`AlpacaworkError`）
 
 - `TypeError` を投げる条件: `new AlpacaworkClient` の引数不正（`options` がオブジェクトでない、`server` 形式不正、`timeoutMs` が正の整数でない、`fetch` が `undefined` 以外かつ関数でない）と、`sendHook` の `input` がオブジェクトでない場合・`url` 形式不正。
-- `AlpacaworkError` を投げる条件: メソッド呼び出し時の引数・`options`・`opId`・`ai` 形式・`sendHook` の `key`/`data`/`options`/`fetch` 不正、送信前の JSON 値検査違反、リダイレクト（HTTP 3xx）、サーバー応答・通信エラーはすべて `AlpacaworkError` です（`error instanceof AlpacaworkError` で判別）。送信前の検査で断った `invalid` は通信していないため、どの経路でも `error.opId` は `null` になります。
-  - 送信前の JSON 値検査: 書く操作と `sendHook` は通信を行う前に値を検証し、`NaN`・`Infinity` などの非有限数、`BigInt`、関数、`Symbol`、循環参照、8 段より深い signal の `data`（`automations.signal`・`sendHook`。タスクの `data` は深さでは拒否しません）、プレーンオブジェクト以外のオブジェクト（`Date`・`Map` など）、配列内の `undefined`、`sendHook` の `data: undefined` を `AlpacaworkError`（`code: 'invalid'`、`opId: null`）で拒否します（オブジェクトの `undefined` プロパティは省略されます）。
+- `AlpacaworkError` を投げる条件: メソッド呼び出し時の引数・`options`・`opId`・`ai` 形式・`sendHook` の `key`/`data`/`options`/`fetch` 不正、送信前の JSON 値検査違反、リダイレクト（HTTP 3xx）、サーバー応答・通信エラーはすべて `AlpacaworkError` です（`error instanceof AlpacaworkError` で判別）。書く操作を送る前に失敗した場合（入力・オプション・JSON 値の検査による `invalid`、実行環境の認証情報検査による `forbidden`、送信前の復元 ID 確認の失敗、送信前の `aborted`・`timeout`）は、どの経路でも `error.opId` は `null` になります。
+  - 送信前の JSON 値検査: 書く操作と `sendHook` は通信を行う前に値を検証し、`NaN`・`Infinity` などの非有限数、`BigInt`、関数、`Symbol`、循環参照、上限を超える入れ子（値の最上位の配列・オブジェクトを 1 段目として、タスクの `data` など書く操作の JSON 値は 64 段まで、`automations.signal`・`sendHook` の `data` は 8 段まで）、プレーンオブジェクト以外のオブジェクト（`Date`・`Map` など）、配列内の `undefined`、`sendHook` の `data: undefined` を `AlpacaworkError`（`code: 'invalid'`、`opId: null`）で拒否します（オブジェクトの `undefined` プロパティは省略されます）。CLI や HTTP で直接送った場合も、サーバー側で同じ入れ子上限により `invalid` になります。
 
 ```ts
 class AlpacaworkError extends Error {
   readonly code: 'invalid' | 'not_found' | 'forbidden' | 'conflict' | 'limit'
       | 'temporary' | 'unknown_result' | 'timeout' | 'aborted';
   readonly operation: string;   // 例 'tasks.request'
-  readonly opId: string | null; // 書く操作で送信した X-Alpacawork-Op-Id（読む操作・sendHook・送信前の検査で断った invalid は null）
+  readonly opId: string | null; // 書く操作で送信した X-Alpacawork-Op-Id（読む操作・sendHook・送信前に失敗したエラーは null）
   readonly detail: Json | null; // サーバーまたは通信層の補足情報
 }
 ```
