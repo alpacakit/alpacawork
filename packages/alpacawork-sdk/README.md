@@ -78,5 +78,5 @@ await sendHook({ url: process.env.ALPACAWORK_HOOK_URL!, key: 'ci-42', data: { st
 
 The Japanese guides cover setup, permissions, all operations, examples, errors, and retries:
 
-- External SDK: [docs/ja/automation/sdk.md](https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/sdk.md)
-- Automation context API (`agent.run`, `coordinator.run`, `folder.*`, etc.): [docs/ja/automation/context.md](https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/context.md)
+- External SDK: [docs/ja/automation/sdk/README.md](https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/sdk/README.md) ([reference](https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/sdk/reference.md))
+- Automation context API (`agent.run`, `coordinator.run`, `folder.*`, etc.): [docs/ja/automation/reference/context.md](https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/reference/context.md)
