@@ -19,34 +19,51 @@ export function connectUpdateBar(updates, locale) {
   const bar = document.getElementById('update-bar');
   const message = document.getElementById('update-message');
   const button = document.getElementById('update-action');
-  const text = updateMessages[locale];
+  let phase = { kind: 'current' };
   let action;
+  let actionFailed = false;
   let busy = false;
 
-  function show({ phase }) {
+  function render() {
+    const text = updateMessages[locale];
     const content = updateBarContent(phase, text);
     bar.hidden = content === null;
     action = content?.action;
     if (content) {
-      message.textContent = content.message;
+      message.textContent = actionFailed ? text.updateFailed : content.message;
       button.textContent = content.label;
     }
   }
 
-  const unsubscribe = updates.subscribe(show);
+  const unsubscribe = updates.subscribe(state => {
+    phase = state.phase;
+    actionFailed = false;
+    render();
+  });
   // The main process sends the initial state when it presents the window.
   window.addEventListener('pagehide', unsubscribe, { once: true });
 
   button.addEventListener('click', async () => {
     if (busy || !action) return;
+    const offered = phase;
     button.disabled = busy = true;
+    actionFailed = false;
+    render();
     try {
       await updates[action]();
     } catch (error) {
       console.error(error);
-      message.textContent = text.updateFailed;
+      if (phase === offered) {
+        actionFailed = true;
+        render();
+      }
     } finally {
       button.disabled = busy = false;
     }
   });
+
+  return nextLocale => {
+    locale = nextLocale;
+    render();
+  };
 }

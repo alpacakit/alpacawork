@@ -15,5 +15,8 @@ export const onboardingChannels = {
   checkUpdates: 'onboarding:check-updates',
   applyUpdate: 'onboarding:apply-update',
   openUpdateDownload: 'onboarding:open-update-download',
+  saveAppearance: 'onboarding:save-appearance',
+  appearanceChanged: 'onboarding:appearance-changed',
+  openServerGuide: 'onboarding:open-server-guide',
   openLog: 'onboarding:open-log',
 };

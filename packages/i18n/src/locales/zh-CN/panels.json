@@ -354,7 +354,10 @@
     "title": "新建项目"
   },
   "push": {
-    "unsupportedDesktop": "桌面应用中无法使用。",
+    "unsupportedDesktop": "这台电脑无法接收通知。",
+    "desktopDevice": "桌面应用",
+    "desktopHint": "应用窗口打开时，可以在这台电脑上接收通知。",
+    "desktopSubscribed": "应用窗口打开时，这台电脑会接收通知。点击任务通知即可打开相应任务。",
     "denied": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后重试。",
     "devices": "已注册的设备",
     "hint": "即使关闭了界面，也会把在“{{events}}”中选择的变化通知你。",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { waitingScreenText } from '../src/messages.js';
+import { updateMessages, waitingScreenText } from '../src/messages.js';
 
 test('the waiting screen distinguishes a local start from a remote connection and shows the remote address separately', () => {
   const text = {
@@ -38,6 +38,7 @@ test('the waiting page updates its server address and only offers actionable des
     location: globalThis.location,
   };
   let listener;
+  let changeAppearance;
   let showUpdate;
   let clickUpdate;
   const actions = [];
@@ -52,6 +53,7 @@ test('the waiting page updates its server address and only offers actionable des
       alpacaworkOnboarding: {
         checkConnection: () => new Promise(() => {}),
         openConnectionSettings: () => {},
+        onAppearanceChanged: fn => { changeAppearance = fn; },
         onCheckRequested: fn => { listener = fn; },
         updates: {
           subscribe: fn => { showUpdate = fn; },
@@ -102,6 +104,18 @@ test('the waiting page updates its server address and only offers actionable des
       await clickUpdate();
     }
     assert.deepEqual(actions, ['download', 'restart', 'retry']);
+
+    showUpdate({ phase: { kind: 'ready', version: '0.2.1', manualDownloadUrl: 'https://example.invalid' } });
+    assert.equal(elements['update-action'].textContent, 'Download Update');
+    changeAppearance({ language: 'ja', theme: 'dark' });
+    assert.equal(globalThis.document.documentElement.lang, 'ja');
+    assert.equal(globalThis.document.documentElement.dataset.theme, 'dark');
+    assert.notEqual(elements['waiting-title'].textContent, remoteTitle);
+    assert.match(elements['update-message'].textContent, /0\.2\.1/);
+    assert.equal(elements['update-action'].textContent, updateMessages.ja.updateDownload);
+    await clickUpdate();
+    assert.equal(actions.at(-1), 'download');
+
     showUpdate({ phase: { kind: 'current' } });
     assert.equal(elements['update-bar'].hidden, true);
   } finally {

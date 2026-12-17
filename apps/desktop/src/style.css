@@ -87,6 +87,11 @@ h1 {
 
 h1:focus { outline: none; }
 
+p {
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
+
 .sub {
   color: var(--muted);
   margin: 0;
@@ -288,6 +293,103 @@ progress::-webkit-progress-value {
 @media (prefers-reduced-motion: reduce) {
   .spin { animation-duration: 2s; }
   button:not(:disabled):active { transform: none; }
+}
+
+.appearance {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 22px;
+  padding: 14px 16px;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-lg);
+  background: var(--lit);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.appearance label { margin: 0; font-weight: inherit; }
+
+.appearance select {
+  width: 100%;
+  max-width: 202px;
+  padding: 6px 10px;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-md);
+  background: var(--lit);
+  color: var(--ink);
+  font: inherit;
+}
+
+.theme-options {
+  display: flex;
+  justify-self: start;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-md);
+}
+
+.theme-options label {
+  position: relative;
+  display: flex;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.theme-options label + label { border-inline-start: 1px solid var(--lit-line); }
+.theme-options label:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.theme-options label:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+
+.theme-options input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.theme-options span {
+  display: block;
+  padding: 5px 12px;
+  border-radius: inherit;
+  text-align: center;
+}
+
+.theme-options input:checked + span {
+  background: var(--ink);
+  color: var(--lit);
+}
+.theme-options input:not(:checked) + span:hover { background: var(--hover); }
+
+.appearance select:focus-visible, .theme-options input:focus-visible + span, .server-guide a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+#choose-ai {
+  margin: 24px 0 0;
+  font: inherit;
+  font-weight: 600;
+}
+#choose .choices { margin-top: var(--space-related); }
+
+.server-guide {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-lg);
+  background: var(--lit);
+}
+
+.server-guide a {
+  color: var(--working);
+  font-weight: 600;
+}
+
+#guide-hint {
+  margin: var(--space-quiet) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .update-bar {

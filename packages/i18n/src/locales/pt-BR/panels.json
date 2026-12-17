@@ -370,7 +370,10 @@
     "title": "Novo projeto"
   },
   "push": {
-    "unsupportedDesktop": "Indisponível no app de desktop.",
+    "unsupportedDesktop": "As notificações não estão disponíveis neste PC.",
+    "desktopDevice": "App de desktop",
+    "desktopHint": "Receba notificações neste PC enquanto a janela do app estiver aberta.",
+    "desktopSubscribed": "Este PC recebe notificações enquanto a janela do app está aberta. Clique na notificação de uma tarefa para abri-la.",
     "denied": "As notificações estão bloqueadas para este site. Permita-as nas configurações do navegador e tente novamente.",
     "devices": "Dispositivos registrados",
     "hint": "Avisa você sobre as mudanças escolhidas em “{{events}}”, mesmo com a tela fechada.",

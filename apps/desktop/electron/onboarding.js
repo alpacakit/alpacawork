@@ -15,9 +15,12 @@ if (process.isMainFrame && location.protocol === 'alpacawork:' && location.hostn
     updates,
     checkConnection: () => ipcRenderer.invoke(onboardingChannels.checkConnection),
     openConnectionSettings: firstRun => ipcRenderer.invoke(onboardingChannels.openSettings, firstRun),
+    onAppearanceChanged: listener => { listen(onboardingChannels.appearanceChanged, listener); },
     onCheckRequested: listener => { listen(onboardingChannels.checkRequested, listener); },
   } : {
     updates,
+    saveAppearance: (key, value) => ipcRenderer.invoke(onboardingChannels.saveAppearance, key, value),
+    openServerGuide: () => ipcRenderer.invoke(onboardingChannels.openServerGuide),
     async installLocal(language, progress) {
       const stop = listen(onboardingChannels.installProgress, progress);
       try {

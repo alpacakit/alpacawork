@@ -1,24 +1,23 @@
 import type { RecordsReader } from './projection-contract.js';
 import { deliveryRetryDelay } from './delivery-retry.js';
 /**
- * Web Push from serve: the VAPID keys, the subscribed devices, and the events
+ * Notifications from serve: the VAPID keys, the subscribed devices, and the events
  * sent to them. serve is the only writer of
  * `<root>/.alpacawork/push.json`.
  *
  * An event is written before it is sent, and every device has its own delivery
  * record, so a restart never repeats a sent event and one failing device never
- * holds back another. Delivery goes through the browser vendors' push
- * services; only their hosts are accepted as endpoints, over https, on the
- * default port, without following redirects.
+ * holds back another. Browsers use their vendors' push services. Desktop
+ * apps receive notices over their current live feed without replay.
  */
 import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { buildPushPayload } from '@block65/webcrypto-web-push';
-import { hasCode, platform, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
+import { digestBytes, hasCode, platform, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
 import { META_DIRECTORY } from '@alpacawork/raw';
-import { endpointAllowed, pushPayloadSchema, pushSubscriptionSchema, userTurn, type Ball, type PushDevice, type PushPayload, type PushSubscriptionInput, type SettingValues } from '@alpacawork/contract';
+import { endpointAllowed, pushPayloadSchema, notificationSubscriptionSchema, userTurn, type Ball, type NotificationSubscription, type PushDevice, type PushPayload, type PushSubscriptionInput, type SettingValues } from '@alpacawork/contract';
 import { noticeStateSchema } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
@@ -51,7 +50,7 @@ const eventSchema = z.object({
   deliveries: z.record(z.string(), deliverySchema),
 }).strict();
 const deviceSchema = z.object({
-  id: z.string().min(1), label: z.string(), created_at: z.string(), subscription: pushSubscriptionSchema,
+  id: z.string().min(1), label: z.string(), created_at: z.string(), subscription: notificationSubscriptionSchema,
 }).strict();
 /** push.json names each Task by its ID (`T42`). */
 const PUSH_VERSION = 4;
@@ -76,7 +75,16 @@ async function generateVapid(): Promise<PushFile['vapid']> {
   if (!jwk.d || raw.length !== 65) throw new Error('Unexpected VAPID key shape');
   return { publicKey: base64url(raw), privateKey: jwk.d };
 }
-const deviceId = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex').slice(0, 16);
+/** Opaque device IDs let a screen manage registrations without exposing desktop feed tokens. */
+const browserDeviceId = (endpoint: string) => digestBytes(endpoint).slice(0, 16);
+const desktopDeviceId = (token: string) => digestBytes(token);
+
+export type DesktopPushConnection = {
+  openedAt: number;
+  /** False if this feed can no longer accept a notice. */
+  send: (payload: PushPayload) => boolean;
+};
+type FindDesktopConnection = (token: string) => DesktopPushConnection | undefined;
 
 /** How the sender reaches a push service; tests replace it. `retryAfter` is the service's Retry-After in seconds. */
 export type PushSender = (device: PushSubscriptionInput, payload: PushPayload, options: { urgency: 'normal' | 'high'; ttl: number; vapid: { subject: string; publicKey: string; privateKey: string } }) => Promise<{ status: number; retryAfter?: number }>;
@@ -220,12 +228,12 @@ export class PushStore {
   private seenTimer: ReturnType<typeof setTimeout> | undefined;
   private closing = false;
   private closed: Promise<void> | undefined;
-  private constructor(root: string, private readonly subject: string, private readonly sender: PushSender, private readonly log: (line: string) => void, private readonly writer: PushFileWriter) {
+  private constructor(root: string, private readonly subject: string, private readonly sender: PushSender, private readonly desktopConnection: FindDesktopConnection, private readonly log: (line: string) => void, private readonly writer: PushFileWriter) {
     this.file = join(root, META_DIRECTORY, PUSH_FILE);
   }
   /** Reads or creates `push.json`; a file that cannot be read or parsed is a start-up failure. */
-  static async open(root: string, options: { subject: string; sender?: PushSender; log?: (line: string) => void; writer?: PushFileWriter; readOnly?: boolean }): Promise<PushStore> {
-    const store = new PushStore(root, options.subject, options.sender ?? defaultSender, options.log ?? (line => console.error(line)), options.writer ?? replacePushFile);
+  static async open(root: string, options: { subject: string; sender?: PushSender; desktopConnection?: FindDesktopConnection; log?: (line: string) => void; writer?: PushFileWriter; readOnly?: boolean }): Promise<PushStore> {
+    const store = new PushStore(root, options.subject, options.sender ?? defaultSender, options.desktopConnection ?? (() => undefined), options.log ?? (line => console.error(line)), options.writer ?? replacePushFile);
     let raw: unknown;
     try { raw = JSON.parse(readFileSync(store.file, 'utf8')); }
     catch (error) {
@@ -292,12 +300,18 @@ export class PushStore {
   }
   get publicKey(): string { return this.data.vapid.publicKey; }
   devices(): PushDevice[] {
-    return this.data.subscriptions.map(({ id, label, created_at, subscription }) => ({ id, label, created_at, endpoint: subscription.endpoint }));
+    return this.data.subscriptions.map(({ id, label, created_at, subscription }) => ({
+      id, label, created_at, ...('kind' in subscription ? { kind: subscription.kind } : { endpoint: subscription.endpoint }),
+    }));
   }
-  async subscribe(input: PushSubscriptionInput, label: string): Promise<{ id: string }> {
+  registeredDesktopDeviceId(token: string | undefined): string | undefined {
+    if (!token) return undefined;
+    const id = desktopDeviceId(token);
+    return this.data.subscriptions.find(item => item.id === id)?.id;
+  }
+  async subscribe(subscription: NotificationSubscription, label: string): Promise<{ id: string }> {
     this.ensureOpen();
-    const subscription = input;
-    const id = deviceId(subscription.endpoint);
+    const id = 'kind' in subscription ? desktopDeviceId(subscription.token) : browserDeviceId(subscription.endpoint);
     const device: Device = { id, label: clip(label.trim(), 80), created_at: new Date().toISOString(), subscription };
     await this.edit(draft => {
       const existing = draft.subscriptions.findIndex(item => item.id === id);
@@ -410,9 +424,17 @@ export class PushStore {
   }
   private async deliver(now: number, presence: PresenceStatus, notices: NoticeSnapshot, language: ServerLocale): Promise<void> {
     await this.writes;
+    const routes = new Map<string, { kind: 'desktop'; connection?: DesktopPushConnection } |
+      { kind: 'web'; subscription: PushSubscriptionInput }>();
+    for (const { id, subscription } of this.data.subscriptions) {
+      routes.set(id, 'kind' in subscription
+        ? { kind: 'desktop', connection: this.desktopConnection(subscription.token) }
+        : { kind: 'web', subscription });
+    }
     const byDevice = new Map<string, { event: PushEvent; delivery: Extract<PushEvent['deliveries'][string], { attempts: number }> }[]>();
     for (const event of this.data.events) {
-      if (Date.parse(event.created_at) < now - DELIVERY_WINDOW_MS) {
+      const occurredAt = Date.parse(event.created_at);
+      if (occurredAt < now - DELIVERY_WINDOW_MS) {
         let closed = false;
         for (const [id, delivery] of Object.entries(event.deliveries)) {
           if (!('attempts' in delivery)) continue;
@@ -432,8 +454,11 @@ export class PushStore {
           baseline.log >= event.log_count && (!baseline.turnKey || event.key.endsWith(`:${baseline.turnKey}`));
         const held = event.key.startsWith(HOST_PUSH_PREFIX) ? event.key === this.hostHolding
           : isAutomationPushKey(event.key) ? this.automationHolding.has(event.key) : !!current && !opened;
-        if (!held) {
-          await this.event(event.key, current => { current.deliveries[id] = { closed_at: new Date(now).toISOString() }; });
+        const route = routes.get(id);
+        const connection = route?.kind === 'desktop' ? route.connection : undefined;
+        // A new window must not replay events from before it opened.
+        if (!held || connection && occurredAt < connection.openedAt) {
+          await this.settleDelivery(event.key, id, { closed_at: new Date(now).toISOString() });
           continue;
         }
         if (presence.state !== 'away') {
@@ -448,8 +473,9 @@ export class PushStore {
       }
     }
     for (const [id, eligible] of byDevice) {
+      const route = routes.get(id);
       const device = this.data.subscriptions.find(item => item.id === id);
-      if (!device) {
+      if (!device || !route) {
         for (const { event } of eligible) await this.event(event.key, current => { delete current.deliveries[id]; });
         continue;
       }
@@ -467,9 +493,16 @@ export class PushStore {
         }).join('\n'), 180),
         url: '/', tag: `pending:${createHash('sha256').update(group.map(({ event }) => event.key).join(',')).digest('hex').slice(0, 16)}`,
       };
+      // A broken or missing feed may return for the same window. Leave the delivery pending until then.
+      if (route.kind === 'desktop') {
+        if (route.connection?.send(payload)) {
+          for (const { event } of group) await this.settleDelivery(event.key, id, { sent_at: new Date(now).toISOString() });
+        }
+        continue;
+      }
       const urgency = group.some(({ event }) => event.urgency === 'high') ? 'high' : 'normal';
       let status: number, retryAfter: number | undefined, error = '';
-      try { ({ status, retryAfter } = await this.sender(device.subscription, payload, { urgency, ttl,
+      try { ({ status, retryAfter } = await this.sender(route.subscription, payload, { urgency, ttl,
         vapid: { subject: this.subject, ...this.data.vapid } })); }
       catch (cause) { status = 0; error = cause instanceof Error ? cause.message : String(cause); }
       if (status === 404 || status === 410) {
@@ -478,20 +511,21 @@ export class PushStore {
         continue;
       }
       for (const { event, delivery } of group) {
-        if (status >= 200 && status < 300) await this.event(event.key, current => {
-          if (current.deliveries[id]) current.deliveries[id] = { sent_at: new Date(now).toISOString() };
-        });
+        if (status >= 200 && status < 300) await this.settleDelivery(event.key, id, { sent_at: new Date(now).toISOString() });
         else {
           const attempts = status >= 400 && status < 500 && status !== 429 ? MAX_ATTEMPTS : delivery.attempts + 1;
           const message = error || `HTTP ${status}`;
           const wait = deliveryRetryDelay(delivery.attempts, retryAfter);
-          await this.event(event.key, current => {
-            if (current.deliveries[id]) current.deliveries[id] = { attempts, next_at: new Date(Date.now() + wait).toISOString(), error: message };
-          });
+          await this.settleDelivery(event.key, id, { attempts, next_at: new Date(Date.now() + wait).toISOString(), error: message });
           this.log(`Push to ${id} (${device.label}) failed for ${event.key}: ${message}${attempts >= MAX_ATTEMPTS ? '; giving up' : ''}`);
         }
       }
     }
+  }
+  private settleDelivery(event: string, id: string, result: z.infer<typeof deliverySchema>): Promise<void> {
+    return this.event(event, current => {
+      if (current.deliveries[id]) current.deliveries[id] = result;
+    });
   }
   close(): Promise<void> {
     return this.closed ??= (async () => {

@@ -1,9 +1,7 @@
-import { pageSettings } from './messages.js';
+import { applyAppearance, pageSettings } from './messages.js';
 import { connectUpdateBar } from './update-bar.js';
 const shell = window.alpacaworkOnboarding;
 const params = new URLSearchParams(location.search);
-const { text, locale } = pageSettings(params);
-connectUpdateBar(shell.updates, locale);
 const byId = (id) => document.getElementById(id);
 const address = byId('address');
 const addressMessage = byId('address-message');
@@ -11,9 +9,53 @@ const form = byId('remote');
 const connect = byId('connect');
 const progress = byId('progress');
 const cancel = byId('cancel');
+const language = byId('language');
+const theme = byId('theme');
+const settingsError = byId('appearance-error');
+const guideError = byId('guide-error');
 const screens = document.querySelectorAll('.screen');
 let current;
 let firstRun = params.get('firstRun') === '1';
+if (!firstRun) {
+  byId('welcome').dataset.text = 'changeAddress';
+  byId('choose-hint').hidden = true;
+  byId('appearance').hidden = true;
+  settingsError.hidden = true;
+}
+let { text, locale } = pageSettings(params);
+const setUpdateLocale = connectUpdateBar(shell.updates, locale);
+
+function syncChoices() {
+  language.value = locale;
+  const selected = document.documentElement.dataset.theme;
+  for (const option of theme.querySelectorAll('input')) option.checked = option.value === selected;
+}
+
+async function chooseAppearance(key, value) {
+  settingsError.textContent = '';
+  try {
+    const selected = await shell.saveAppearance(key, value);
+    ({ text, locale } = applyAppearance(selected.language, selected.theme));
+    setUpdateLocale(locale);
+  } catch {
+    settingsError.textContent = text.appearanceFailed;
+  }
+  syncChoices();
+}
+
+language.addEventListener('change', () => void chooseAppearance('language', language.value));
+theme.addEventListener('change', event => void chooseAppearance('theme', event.target.value));
+syncChoices();
+
+byId('guide').addEventListener('click', async event => {
+  event.preventDefault();
+  guideError.textContent = '';
+  try {
+    await shell.openServerGuide();
+  } catch {
+    guideError.textContent = text.guideFailed;
+  }
+});
 
 function show(id, focus = true) {
   current = id;
@@ -30,6 +72,7 @@ function showAddressError(message = '') {
 function showRemote() {
   firstRun = false;
   showAddressError();
+  guideError.textContent = '';
   show('remote');
 }
 

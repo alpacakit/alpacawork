@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
+import { DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
+import { desktopShell } from "@/lib/desktop-shell";
+import { recordFailure } from "@/lib/notify";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
@@ -147,8 +150,13 @@ export function useWorkspace() {
     setServerBuild(null);
     setConnection({ state: "connecting", message: () => i18n.t("workspace.connecting") });
     async function run() {
+      const notifications = desktopShell()?.notifications;
       await fetchEventSource("/api/events", {
         signal: controller.signal,
+        headers: notifications ? {
+          [DESKTOP_PUSH_HEADER]: notifications.token,
+          [DESKTOP_PUSH_OPENED_AT_HEADER]: String(notifications.openedAt),
+        } : undefined,
         openWhenHidden: true,
         // The library reads comments without telling; count every chunk the stream carries as heard.
         async fetch(input, init) {
@@ -182,6 +190,15 @@ export function useWorkspace() {
         },
         onmessage(event) {
           if (controller.signal.aborted || retired || !onlineManager.isOnline()) return;
+          if (event.event === DESKTOP_PUSH_EVENT && notifications) {
+            try {
+              const payload = pushPayloadSchema.parse(JSON.parse(event.data));
+              void notifications.show(payload).catch(error => recordFailure(error, "desktop notification"));
+            } catch (error) {
+              recordFailure(error, "desktop notification payload");
+            }
+            return;
+          }
           if (event.event !== "index" && event.event !== "patch") return;
           let accepted = false;
           try {
