@@ -127,7 +127,7 @@ const canStand = (report: ReportEvent) => !report.mark && !report.changed && !!r
 
 /** A closed row's picture: under its ⌄ from the words' line, never up across it, its foot reaching into the head's own
  * room below (-mb-2) so a one-line row is no taller; its column keeps the ⌄ at the right edge every row shares. */
-const FEED_THUMB = "relative z-1 col-start-4 col-end-6 row-start-2 justify-self-end -mb-2 h-8 w-12 flex-none self-start rounded-sm border border-line";
+const FEED_THUMB = "relative z-1 col-start-3 col-end-5 row-start-2 justify-self-end -mb-2 h-8 w-12 flex-none self-start rounded-sm border border-line";
 
 /** How far ahead of its end History is read. */
 const AHEAD = 800;
@@ -763,8 +763,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     });
   // One spacing rule with MarkdownBody's FLOW steps (4 attach · 8 block · 16 section): the rail owns a 16px gutter and
   // time, child link, body and nested groups all start at the time's left edge. A row's head keeps 10px above its
-  // words; an open body starts 12px under them and ends with its last block 8px further down; its copy takes no line of
-  // its own but stands on the head's first line (HeadCopy).
+  // words; an open body starts 12px under them and ends with its last block 8px further down.
   // A nested group (earlier reports, waiting actions) opens 16px below the body as a line plus 12px, like a quote.
   // The rail is the list's 1px left border, its left edge a pixel left of a row's edge (--rail): what stands on it is
   // centred on the border's centre, from a row's edge or a gutter further from inside its words (RailTime).
@@ -1270,7 +1269,7 @@ const waitingCheckRecord = (turn: Pick<FeedTurn, "above">): HistoryRow | undefin
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written keeps its
  * ink whatever points at it: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
-function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures, turnHead, turnNumber: number, embeddedWork }: RecordProps & { turnHead?: TurnHead | null; turnNumber?: number }) {
+function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures, turnHead, turnNumber, embeddedWork }: RecordProps & { turnHead?: TurnHead | null; turnNumber?: number }) {
   const { reader: t, ui, locale } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
   const stateWords = (state: TaskState) => stateWord(state, ui);
@@ -1377,16 +1376,14 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const sentPicture = sent?.files.find(file => file.media);
   const media = request ? sentPicture?.path && held(sentPicture.path)?.name : firstReportMedia(report.description ?? "") ?? undefined;
   const shownMedia = media && (home !== task.id || isMedia(media) && held(media)) ? media : null;
-  // Reserve the copy slot in both states so the first line wraps at the same width throughout the disclosure.
   const copy = opens && (report.note?.description
     ? () => reportCopy(report.note!.title, report.note!.description)
     : recordCopy(report));
   // The head's words stay a grid item as they were, unless a row that can open keeps them in the head: that one is wrapped
   // so its cut or full height moves with the row's open state rather than at once (DisclosureBody's swap).
   const directHead = handsOver || !opens;
-  const turnNumber = framed ? number : undefined;
   const hasThumb = !open && !!shownMedia;
-  const wordsColumns = hasThumb ? "col-span-3" : "col-span-4";
+  const wordsColumns = hasThumb ? "col-span-2" : "col-span-4";
   const saidWords = words === null ? null : (
     <span ref={wordsLine} data-row-said-lines data-leaving={leaving || undefined} aria-hidden={leaving || undefined} className={`${directHead ? `${wordsColumns} col-start-1 ` : ""}mt-0.5 block min-h-0 min-w-0 overflow-y-clip`}>
       <span ref={wordsBox} data-row-words dir="auto" title={same ? report.text : undefined} className={`min-w-0 ${dialogue || passed ? "text-sm" : "text-base"} ${heading || uncut ? "" : "line-clamp-2"} ${strong || heading ? "font-semibold" : "font-normal"} ${
@@ -1396,9 +1393,8 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     {verdicts && verdicts.head.seats > 0
       ? <TakenRecordRowLead {...leadProps} taskId={task.id} verdicts={verdicts} />
       : <RecordRowLead {...leadProps} taken={false} />}
-    {copy && <span aria-hidden className="col-start-3 row-start-1 w-7 narrow:w-11" />}
-    {turnNumber !== undefined && <TurnTag n={turnNumber} className="col-start-4 row-start-1 ml-2" />}
-    <span data-row-chevron className={`col-start-5 row-start-1 flex items-baseline justify-self-end ${turnNumber === undefined ? "ml-2 narrow:ml-1.5" : "ml-3"} ${opens ? "" : "invisible"}`}>
+    {turnNumber !== undefined && <TurnTag n={turnNumber} className="col-start-3 row-start-1 ml-2" />}
+    <span data-row-chevron className={`col-start-4 row-start-1 flex items-baseline justify-self-end ${turnNumber === undefined ? "ml-2 narrow:ml-1.5" : "ml-3"} ${opens ? "" : "invisible"}`}>
       <TextMark><DisclosureChevron open={open} /></TextMark>
     </span>
     {/* What the row says, closed: up to two lines, whatever it is, so a row never keeps a line's room it does not use.
@@ -1409,7 +1405,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     {(!bodySaysIt || leaving) && saidWords !== null && (directHead ? saidWords
       : <DisclosureBody open swap={open ? "open" : "closed"} className={`${wordsColumns} col-start-1 mr-0 pr-0`}>{saidWords}</DisclosureBody>)}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
-    {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-5 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
+    {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-4 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
@@ -1422,12 +1418,10 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
     <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
-    <div className="relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto] items-baseline">
-      {/* The press spans the copy control's slot so the header keeps one continuous hit area. */}
+    <div className="relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-baseline">
       {opens ? <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className={`${RECORD_PRESS} rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>{lines}</button>
         : <div data-row-whole className={RECORD_PRESS}>{lines}</div>}
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
-      {open && copy && <HeadCopy text={copy} />}
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}>{everOpened && <div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>
       {same && <p className="mb-2 text-base font-medium">{report.text}</p>}
@@ -1447,7 +1441,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
         <ol className="m-0 list-none p-0">{row.older.map(each => {
           const copied = recordCopy(each);
           return <li key={each.key} data-folded-report={each.key} className="border-t border-rule py-2">
-            {/* Its copy stands on its time's line, as a row's stands on its head's. */}
+            {/* Match the timestamp and copy control of the folded record. */}
             <p className="mb-1 flex items-center justify-between gap-2 text-xs tabular-nums text-muted"><time dateTime={each.at}>{label(each.at)}</time>
               {copied && <CopyButton clip={() => textClip(copied())} label={t("reportFeed.copy")} className="-my-1.5 size-7 min-h-7 narrow:-my-3.5 narrow:size-11 narrow:min-h-11" />}</p>
             <RecordBody report={each} {...context} /></li>;
@@ -1455,6 +1449,8 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {report.causes?.length ? <ul className="mt-2 m-0 list-none p-0 text-xs text-muted">{report.causes.map(cause => <li key={cause.id}>
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
+      {/* Copy lives inside the disclosure so the first line keeps its width in both states. */}
+      {copy && <BodyCopy text={copy} />}
     </div>}</DisclosureBody>
     {hasFooter && (framed ? (
       <div data-turn-footer-tray data-fold-surface="" className="-mx-(--card-px) rounded-b-[5px] bg-history-tray-ground px-(--card-px)">
@@ -1526,7 +1522,7 @@ function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonl
 function CloseRun({ runId, taskId }: { runId: string; taskId: string }) {
   const { t } = useTranslation("reader");
   const disabled = useWriteDisabled(taskId);
-  return <Button variant="outline" className="col-start-6 row-start-1 ml-2 min-h-7 px-2 text-xs" disabled={disabled}
+  return <Button variant="outline" className="col-start-5 row-start-1 ml-2 min-h-7 px-2 text-xs" disabled={disabled}
     onClick={() => useDialogStore.getState().openRun({ runId })}>{t("people:records.close")}</Button>;
 }
 
@@ -1541,8 +1537,8 @@ function recordCopy(report: ReportEvent): (() => string) | null {
 }
 
 /**
- * What a record says, as its row opens it: its words, then what it asks (`children`). Its copy stands on its row's head
- * (HeadCopy); held where it has no head of its own (`copy`: the words sent under a note), the copy closes them.
+ * What a record says, as its row opens it: its words, then what it asks (`children`). A folded record can include
+ * its own copy action with its words.
  */
 function RecordBody({ report, task, gallery, onFollow, copy, children }: { report: ReportEvent; task: MarkdownTask; gallery: ReadGallery; onFollow: (id: string) => void; copy?: boolean; children?: ReactNode }) {
   const openTaskFile = useViewStore(state => state.openTaskFile);
@@ -1669,7 +1665,7 @@ const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "
   "turn-waiting": TURN_WAITING_RECORD };
 /** A record's head. Its rows keep their own heights from the top (content-start): a phone's 44px floor, when an open row's
  * words have gone to its body, is room under the first line, not a taller first line its time would centre lower in. */
-const RECORD_PRESS = "col-start-1 col-end-6 row-start-1 grid min-w-0 grid-cols-subgrid content-start items-baseline py-2.5 text-left narrow:min-h-11";
+const RECORD_PRESS = "col-start-1 col-end-5 row-start-1 grid min-w-0 grid-cols-subgrid content-start items-baseline py-2.5 text-left narrow:min-h-11";
 /** The compact heading used outside a full record card. */
 const RECORD_HEAD = "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] content-start gap-x-2 narrow:gap-x-1.5 pt-2.5 pb-2.5 text-left narrow:min-h-11";
 
@@ -1710,7 +1706,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
       {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
           set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
       {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
-      <span data-row-ends className="-my-px ml-1.5 flex min-w-min max-w-full flex-1 items-baseline gap-x-1 narrow:my-0 narrow:ml-0.5 narrow:gap-x-0.5">
+      <span data-row-ends className="-my-px flex min-w-min max-w-full flex-1 items-baseline gap-x-1 narrow:my-0 narrow:gap-x-0.5">
         <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
         {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted" /></TextMark>
           <PartyTag end={name.ends[1]} pair /></>}
@@ -2146,17 +2142,6 @@ function BodyCopy({ text }: { text: () => string }) {
   // 4px round it, so its focus ring is not cut by the disclosure's clip.
   return <div className="flex items-center justify-end py-1 pl-1">
     <CopyButton clip={() => textClip(text())} label={t("reportFeed.copy")} className="press-end press-reach min-h-7 w-(--edge-press) narrow:min-h-11 narrow:w-(--edge-press) [--edge-press:--spacing(7)] [--edge-icon:--spacing(3.5)]" /></div>;
-}
-
-/**
- * An open row's copy, on its head's first line just left of its ⌃, centred on the line as the rail's mark is (--dot):
- * it takes no line of its own, so the body ends with its last words and what hangs under it follows them. It is drawn
- * while the row is open, on a phone as on a computer, and comes right after the head in the order of the keys.
- */
-function HeadCopy({ text }: { text: () => string }) {
-  const { t } = useTranslation("reader");
-  return <CopyButton clip={() => textClip(text())} label={t("reportFeed.copy")}
-    className="absolute top-(--dot) col-start-3 col-end-4 size-7 min-h-7 -translate-y-1/2 justify-self-center narrow:size-11 narrow:min-h-11" />;
 }
 
 /** The working row's mark: someone's Run is going, so it pulses (RailTime's `live`). */

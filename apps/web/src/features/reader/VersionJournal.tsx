@@ -70,9 +70,14 @@ function VersionRow({
         data-version-row={row.number}
         aria-pressed={selected}
         onClick={() => onSelect(row.number)}
-        className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
+        className="grid min-h-11 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 px-(--inbox-sp-2) py-1.5 text-left text-xs"
       >
-        <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-muted">
+        <span className="col-span-3 flex items-baseline gap-1.5 whitespace-nowrap">
+          <b className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
+          <time className="tabular-nums text-soft" dateTime={row.created_at}>{formatClock(row.created_at)}</time>
+          {row.turn && <TurnTag n={row.turn.number} className="ms-auto" />}
+        </span>
+        <span className="grid h-8 w-10 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-muted">
           {row.thumbnail ? (
             <img
               alt=""
@@ -84,36 +89,25 @@ function VersionRow({
             <Icon name="file" className="size-3.5" />
           )}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
-            <b className="font-semibold whitespace-nowrap tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
-            {row.turn && <TurnTag n={row.turn.number} />}
-            <span className="flex flex-1 items-center gap-1.5">
-              <time className="tabular-nums text-soft" dateTime={row.created_at}>{formatClock(row.created_at)}</time>
-              {(ngCount > 0 || okCount > 0) && (
-                <span className="ml-auto inline-flex items-center gap-1.5 tabular-nums">
-                  {ngCount > 0 && (
-                    <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-(--sent-back)">
-                      <VerdictSquare kind="ng" />
-                      {ngCount > 1 && <span>{ngCount}</span>}
-                    </span>
-                  )}
-                  {okCount > 0 && (
-                    <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-done">
-                      <VerdictSquare kind="ok" />
-                      {okCount > 1 && <span>{okCount}</span>}
-                    </span>
-                  )}
-                </span>
-              )}
-            </span>
-          </span>
-          {row.change && (
-            <span className="mt-0.5 line-clamp-2 text-xs text-muted" title={row.change}>
-              {row.change}
-            </span>
-          )}
+        <span className="min-w-0">
+          {row.change && <span className="line-clamp-2 text-muted" title={row.change}>{row.change}</span>}
         </span>
+        {(ngCount > 0 || okCount > 0) && (
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            {ngCount > 0 && (
+              <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
+                <VerdictSquare kind="ng" />
+                {ngCount > 1 && <span>{ngCount}</span>}
+              </span>
+            )}
+            {okCount > 0 && (
+              <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-done">
+                <VerdictSquare kind="ok" />
+                {okCount > 1 && <span>{okCount}</span>}
+              </span>
+            )}
+          </span>
+        )}
       </button>
     </li>
   );

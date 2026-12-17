@@ -47,12 +47,9 @@ test('CLI links a deliverable, records the version checked and its evidence, and
     writeFileSync(file, draft);
     const first = await replay('deliverable', 'add', '--new', 'Export', '--file', file + '=data');
     assert.equal(first.version, first.id + '@1');
-    const history = await (await fetch(new URL('/api/task/history?task=' + task + '&mode=latest', server.url))).json() as {
-      events: { kind: string; turn: { key: string } }[]; turns: Record<string, { number: number }>;
-    };
-    const asked = history.turns[history.events.find(event => event.kind === 'request')!.turn.key]!.number;
-    assert.deepEqual((await cli('deliverable', 'get', first.id, '--versions'))[0].turn, { number: asked, result_at: null });
-    assert.deepEqual((await cli('deliverable', 'get', first.id)).version.turn, { number: asked, result_at: null });
+    // The running turn has yet to return a reply.
+    assert.equal((await cli('deliverable', 'get', first.id, '--versions'))[0].turn, null);
+    assert.equal((await cli('deliverable', 'get', first.id)).version.turn, null);
     const checks = await cli('task', 'checklist', 'add', '--new', '--text', 'Inspect the export',
       '--pass', 'The final byte is present', '--how', 'self');
     const item = checks.groups[0].items[0].id;

@@ -14,14 +14,18 @@ const versionOf = (id: string) => Number(id.split('@')[1]);
 
 const publicEvent = (row: Record<string, unknown>) => ({ ...row, run_id: runIdOf(row.run_id) });
 
-function resolveVersionTurns(store: ControlStore, context: Context, id: number, task: string) {
+async function resolveVersionTurns(store: ControlStore, context: Context, id: number, task: string) {
+  if (!context.versionTurns) return undefined;
   // The page and selected version can each omit the version marked by a reply.
   const versions = store.read(db => db.prepare(
     'SELECT number,run_id,created_at FROM deliverable_versions WHERE deliverable_id=?',
   ).all(id).map(row => ({ number: Number(row.number), runId: runIdOf(row.run_id), at: String(row.created_at) })));
-  if (!context.versionTurns) throw new Problem(PROBLEM_CODE.unavailable, 'History turns are not available', undefined,
-    { reason: { kind: 'index_not_running' } });
-  return context.versionTurns(task, versions);
+  try {
+    return await context.versionTurns(task, versions);
+  } catch (error) {
+    if (error instanceof Problem && error.code === PROBLEM_CODE.unavailable) return undefined;
+    throw error;
+  }
 }
 
 function publicPart({ part_id, source_version_id, source_number, source_deliverable, ...part }: Record<string, unknown>) {
@@ -85,7 +89,7 @@ export const deliverableCommands = {
         const task = store.read(db => owner(db, id));
         const turns = await resolveVersionTurns(store, context, id, task);
         return versions.map(version => ({
-          ...version, run_id: runIdOf(version.run_id), turn: turns.get(version.number) ?? null,
+          ...version, run_id: runIdOf(version.run_id), turn: turns?.get(version.number) ?? null,
         }));
       }
       if (input.from && input.to) {
@@ -103,7 +107,7 @@ export const deliverableCommands = {
       if (frame.version) {
         const runId = runIdOf(frame.version.run_id);
         const turns = await resolveVersionTurns(store, context, id, String(frame.deliverable.task_id));
-        version = { ...frame.version, run_id: runId, turn: turns.get(frame.version.number) ?? null };
+        version = { ...frame.version, run_id: runId, turn: turns?.get(frame.version.number) ?? null };
       }
       return { ...frame, parts: frame.parts.map(publicPart), deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
         version, verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };

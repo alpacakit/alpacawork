@@ -283,13 +283,12 @@ test("a row pointed at says itself more strongly by its ground and words alone, 
   expect(document.querySelector('[data-work-row="D1"]')).toBeNull();
 });
 
-test("an open row's copy stands on its head line, taking no line of its own; a closed row has none", async () => {
+test("a reply's copy action is available when the body is open", async () => {
   const { row, reply } = await twoTurns();
   // The newest report stands open.
   const report = row("E1");
   const copy = within(report).getByRole("button", { name: "Copy" });
-  expect(copy.closest("[data-disclosure-body]")).toBeNull();
-  expect(copy.parentElement?.querySelector(":scope > button[aria-expanded='true']")).not.toBeNull();
+  expect(copy.closest("[data-disclosure-body]")?.getAttribute("data-open")).toBe("true");
   expect(within(reply("D1")).queryByRole("button", { name: "Copy" })).toBeNull();
 });
 

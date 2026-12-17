@@ -610,7 +610,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
         </div>
       </div>
 
-      {/* Secondary deliverable bar: mode switcher, version/time metadata, version actions, and version history toggle. */}
+      {/* Secondary deliverable bar: mode switcher, version/time metadata, version history toggle, and version actions. */}
       {showSecondaryBar && current && (
         <div
           data-deliverable-modebar=""
@@ -618,9 +618,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
         >
           <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
           <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
+          {historyButton && <span className="ms-auto">{historyButton}</span>}
           {latestButton}
           {restartAction}
-          {historyButton && <span className="ms-auto">{historyButton}</span>}
         </div>
       )}
 
@@ -697,18 +697,18 @@ function VersionMeta({
 }) {
   const { t, i18n } = useTranslation("reader");
   return (
-    <>
-      <span className="inline-flex shrink-0 items-baseline gap-1 text-xs tabular-nums text-muted">
+    <span data-version-meta="" className="inline-flex shrink-0 items-baseline gap-x-(--inbox-sp-2) whitespace-nowrap">
+      <span className="inline-flex items-baseline gap-1 text-xs tabular-nums text-muted">
         <strong className="font-semibold text-ink">
           {t("deliverable.version", { n: current.number })}
         </strong>
         {hasMultipleVersions && latest !== null && <span>/ {latest}</span>}
       </span>
-      <time className="shrink-0 text-xs tabular-nums text-soft" dateTime={current.created_at}>
+      <time className="text-xs tabular-nums text-soft" dateTime={current.created_at}>
         {formatLogTime(current.created_at, i18n.language)}
       </time>
       {current.turn && <TurnTag n={current.turn.number} />}
-    </>
+    </span>
   );
 }
 
