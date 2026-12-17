@@ -416,10 +416,16 @@ test("opening a check glides its disclosure height when async timeline entries a
   });
   const animated: { target: Element; frames: Keyframe[]; finish: () => void }[] = [];
   vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, frames, options) {
-    let finish!: () => void;
-    const finished = new Promise<void>(resolve => { finish = resolve; });
-    animated.push({ target: this, frames: Array.isArray(frames) ? frames : [], finish });
-    return { id: (options as KeyframeAnimationOptions | undefined)?.id ?? "", playState: "running", startTime: 0, currentTime: 0, finished, cancel() {} } as unknown as Animation;
+    let state: AnimationPlayState = "running";
+    let resolveFinished!: () => void;
+    const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
+    animated.push({ target: this, frames: Array.isArray(frames) ? frames : [], finish: () => {
+      if (state !== "running") return;
+      state = "finished";
+      resolveFinished();
+    } });
+    return { id: (options as KeyframeAnimationOptions | undefined)?.id ?? "", get playState() { return state; },
+      startTime: 0, currentTime: 0, finished, cancel() { state = "idle"; } } as unknown as Animation;
   });
   let resolveTimeline!: (value: Pick<TaskChecklistTimeline, "runs" | "entries">) => void;
   read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
