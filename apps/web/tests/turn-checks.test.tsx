@@ -68,7 +68,8 @@ test("ends are inclusive for snapshots, exclusive for turn boundaries, and open 
   const exclusive = turnChecks(list(items), { from, to, inclusive: false })!;
   expect(exclusive.active[0]).toMatchObject({ item: items[0], status: "unchecked", beforeStatus: "unchecked", hadNgInSpan: false,
     originKind: "carry-un" });
-  expect(turnChecks(list([item("later", [added(to)])]), { from, to, inclusive: false })).toBeNull();
+  expect(turnChecks(list([item("later", [added(to)])]), { from, to, inclusive: false }))
+    .toMatchObject({ total: 0, active: [], kept: [] });
 
   const live = turnChecks(list([item("after", [added(at(1)), sent("ok", at(120))])]), { from })!;
   expect(live.active[0]!.status).toBe("ok");
@@ -86,8 +87,9 @@ test("a result that did not count changes nothing, and a result sent with the re
   expect(found.kept.map(each => each.id)).toEqual(["late"]);
 });
 
-test("a request before the checklist had any item says nothing", () => {
-  expect(turnChecks(list([item("later", [added(at(90))])]), { from, to, inclusive: true })).toBeNull();
+test("a request before the checklist had any item returns an empty turn summary", () => {
+  expect(turnChecks(list([item("later", [added(at(90))])]), { from, to, inclusive: true }))
+    .toMatchObject({ total: 0, addedCount: 0, targetCount: 0, active: [], kept: [] });
 });
 
 test("initial entries fit when they can, and otherwise balance both origins with a representative OK in each", () => {

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { FeedWords, Today } from "@/features/reader/feed-context";
-import { ChecklistOf, turnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { ChecklistOf, EMPTY_CHECKLIST, turnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, TurnCheckIndexList, WorkingTurnChecks } from "@/features/reader/turns/TurnChecks";
 
 afterEach(cleanup);
@@ -141,9 +141,9 @@ test("review checks open by default as a green box, compacting to three rows on 
   expect(phone.container.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true");
 });
 
-test("a waiting question's checks stay folded until pressed, and checks with no active entries draw nothing", async () => {
+test("a waiting question's checks stay folded until pressed, and 0-check turns render static empty bars across turn states", async () => {
   const list = checklist([item("C1", "One", [added(t(10)), sent("ng", t(15))])]);
-  const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true })!;
+  const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true });
   const selected: string[] = [];
   const { container } = render(wrap(<QuestionTurnChecks checks={checks} onSelectItem={id => selected.push(id)} />));
   const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
@@ -153,12 +153,60 @@ test("a waiting question's checks stay folded until pressed, and checks with no 
   await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
   container.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]')!.click();
   expect(selected).toEqual(["C1"]);
+  cleanup();
 
   const emptyList = checklist([item("C1", "One", [added(t(-100)), sent("ok", t(-90))])]);
-  const empty = turnChecks(emptyList, { from: t(0), to: t(30), inclusive: true })!;
+  const empty = turnChecks(emptyList, { from: t(0), to: t(30), inclusive: true });
   expect(empty.total).toBe(0);
-  const footer = render(wrap(<PastTurnCheckFooter checks={empty} turnNumber={1} onSelectItem={() => {}} />));
-  expect(footer.container.querySelector("[data-turn-check-footer]")).toBeNull();
+
+  const past = render(wrap(<PastTurnCheckFooter checks={empty} turnNumber={1} onSelectItem={() => {}} />));
+  expect(past.container.querySelector('[data-turn-check-static="past"]')).not.toBeNull();
+  expect(past.container.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
+  expect(past.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+  cleanup();
+
+  const question = render(wrap(<QuestionTurnChecks checks={empty} onSelectItem={() => {}} />));
+  expect(question.container.querySelector('[data-turn-check-static="question"]')).not.toBeNull();
+  expect(question.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
+  expect(question.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+  cleanup();
+
+  const review = render(wrap(<ReviewDoneTurnChecks checks={empty} onSelectItem={() => {}} />));
+  expect(review.container.querySelector("[data-review-turn-checks]")?.className).not.toContain("bg-verdict-ok-wash");
+  expect(review.container.querySelector('[data-turn-check-static="review"]')).not.toBeNull();
+  expect(review.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
+  expect(review.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+  cleanup();
+
+  const working = render(wrap(<ChecklistOf.Provider value={EMPTY_CHECKLIST}><WorkingTurnChecks from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+  expect(working.container.querySelector('[data-turn-check-static="working"]')).not.toBeNull();
+  expect(working.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
+  expect(working.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+  expect(working.container.querySelector("[data-turn-check-preview]")).toBeNull();
+});
+
+test("0-check turns remain listed in both overview modes, jumpable in index mode and static in accordion mode", () => {
+  const list = checklist([item("C1", "Middle turn check", [added(t(70)), sent("ok", t(80))])]);
+  const turns = [boundary("T3", t(120), null, 3), boundary("T2", t(60), t(120), 2), boundary("T1", t(0), t(60), 1)];
+
+  const jumped: string[] = [];
+  const idx = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="index" onSelectItem={() => {}} onJumpTurn={key => jumped.push(key)} />));
+  const indexRows = [...idx.container.querySelectorAll<HTMLButtonElement>("[data-turn-index-row]")];
+  expect(indexRows.map(row => row.dataset.turnIndexRow)).toEqual(["T3", "T2", "T1"]);
+  expect(indexRows[0]!.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
+  expect(indexRows[1]!.querySelector("[data-turn-check-empty]")).toBeNull();
+  expect(indexRows[2]!.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
+  indexRows[0]!.click();
+  expect(jumped).toEqual(["T3"]);
+  cleanup();
+
+  const acc = render(wrap(<TurnCheckIndexList checklist={list} turns={turns} mode="accordion" onSelectItem={() => {}} />));
+  expect(acc.container.querySelector('[data-turn-accordion-static="T3"]')).not.toBeNull();
+  expect(acc.container.querySelector('[data-turn-accordion-toggle="T3"]')).toBeNull();
+  expect(acc.container.querySelector('[data-turn-accordion-static="T1"]')).not.toBeNull();
+  // Because the latest turn (T3) has 0 checks, T2 stays collapsed until explicitly opened.
+  expect(acc.container.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="T2"]')?.getAttribute("aria-expanded")).toBe("false");
+  expect(acc.container.querySelector("[data-turn-check-row]")).toBeNull();
 });
 
 test("the overview accordion resets its open turn when switching tasks and handles empty-to-loaded checklist transitions", () => {

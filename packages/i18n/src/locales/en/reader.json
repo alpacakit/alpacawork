@@ -612,6 +612,7 @@
         "resolved": "Resolved {{n}}",
         "toResolve": "To resolve {{n}}",
         "newCount": "New {{n}}",
+        "noneInTurn": "None added or resolved",
         "tagNgOk": "Fail→Pass",
         "tagNgTimesOk": "Fail ×{{n}}→Pass",
         "tagNgNth": "Fail #{{n}}",

@@ -26,7 +26,7 @@ import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
-import { turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { EMPTY_CHECKLIST, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
@@ -128,6 +128,7 @@ export type WidgetFacts = {
   automationRuns: readonly AutomationRun[] | undefined;
   automationNames: ReadonlyMap<string, string>;
   hasStats: boolean;
+  hasTurns?: boolean;
 };
 
 /** How many records each card lists at rest; the rest wait behind "n more". */
@@ -201,13 +202,13 @@ function childShares(progress: { done: number; total: number }, going: readonly 
  * waits for. A card with nothing in it is left out.
  */
 export function widgetsOf(facts: WidgetFacts): Widget[] {
-  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats } = facts;
+  const { task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns } = facts;
   const list: Widget[] = [];
 
-  if (checklist && countChecks(checklist.summary) > 0) {
+  if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
     const { ok, ng } = checklist.summary;
     const total = countChecks(checklist.summary);
-    const tone: WidgetBrief["tone"] = ng > 0 ? "ng" : ok === total ? "done" : undefined;
+    const tone: WidgetBrief["tone"] = ng > 0 ? "ng" : total > 0 && ok === total ? "done" : undefined;
     type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item, path: group.path ?? null })))
@@ -388,11 +389,12 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   );
   const { self } = useTaskMarks(id);
   const hasStats = self !== undefined;
-  const checklist = checkQuery.data?.checklist;
+  const hasTurns = turns.length > 0;
+  const checklist = checkQuery.data?.checklist ?? (noChecklist && task.kind === "task" && hasTurns ? EMPTY_CHECKLIST : undefined);
 
   const widgets = useMemo(
-    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats }),
-    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats],
+    () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns }),
+    [task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns],
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;

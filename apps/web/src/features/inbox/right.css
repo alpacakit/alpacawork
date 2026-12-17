@@ -229,6 +229,10 @@
   overflow: hidden;
 }
 
+[data-inbox] [data-widget-share]:empty {
+  background: var(--line);
+}
+
 [data-inbox] [data-widget-share] [data-part] {
   flex-basis: 0;
   min-width: var(--inbox-sp-1);

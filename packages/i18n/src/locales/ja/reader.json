@@ -592,6 +592,7 @@
         "resolved": "解消 {{n}} 件",
         "toResolve": "解消対象 {{n}} 件",
         "newCount": "新規 {{n}} 件",
+        "noneInTurn": "追加・解消なし",
         "tagNgOk": "NG→OK",
         "tagNgTimesOk": "NG×{{n}}→OK",
         "tagNgNth": "NG {{n}}回目",

@@ -137,10 +137,10 @@ test("a turn lists targets before added checks, tags transitions, and selects a 
   expect(selected).toEqual(["retried"]);
 });
 
-test("a question's checks stay folded until pressed, and a turn with no active checks draws no footer", async () => {
+test("a question's checks stay folded until pressed, and a turn with no active checks draws a static empty footer", async () => {
   const items = [passed, kept, waiting, sentBack];
   const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
-  const checks = turnChecks(list, { from, to, inclusive: true })!;
+  const checks = turnChecks(list, { from, to, inclusive: true });
   const { container, unmount } = render(ui(<QuestionTurnChecks checks={checks} onSelectItem={() => {}} />));
   const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -153,9 +153,12 @@ test("a question's checks stay folded until pressed, and a turn with no active c
 
   const onlyKept = { summary: summary([kept]), senders: {}, groups: [group("Screen", [kept])] };
   const emptyChecks = turnChecks(onlyKept, { from, to, inclusive: true });
-  expect(emptyChecks?.total).toBe(0);
-  const empty = render(ui(<PastTurnCheckFooter checks={emptyChecks!} turnNumber={1} onSelectItem={() => {}} />));
-  expect(empty.container.querySelector("[data-turn-check-footer]")).toBeNull();
+  expect(emptyChecks.total).toBe(0);
+  const empty = render(ui(<PastTurnCheckFooter checks={emptyChecks} turnNumber={1} onSelectItem={() => {}} />));
+  expect(empty.container.querySelector("[data-turn-check-footer]")).not.toBeNull();
+  expect(empty.container.querySelector('[data-turn-check-static="past"]')).not.toBeNull();
+  expect(empty.container.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
+  expect(empty.container.querySelector("[data-turn-check-toggle]")).toBeNull();
 });
 
 test("a past turn's checks footer expands beside the record and selects a check from its list", async () => {

@@ -592,6 +592,7 @@
         "resolved": "已解决 {{n}} 项",
         "toResolve": "待解决 {{n}} 项",
         "newCount": "新增 {{n}} 项",
+        "noneInTurn": "无新增或解决",
         "tagNgOk": "未通过→通过",
         "tagNgTimesOk": "未通过×{{n}}→通过",
         "tagNgNth": "第 {{n}} 次未通过",

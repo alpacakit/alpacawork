@@ -633,6 +633,7 @@
         "resolved": "Resolvidas {{n}}",
         "toResolve": "A resolver {{n}}",
         "newCount": "Novas {{n}}",
+        "noneInTurn": "Nenhuma adicionada ou resolvida",
         "tagNgOk": "Falha→Aprovada",
         "tagNgTimesOk": "{{n}} falhas→Aprovada",
         "tagNgNth": "Falha nº {{n}}",
