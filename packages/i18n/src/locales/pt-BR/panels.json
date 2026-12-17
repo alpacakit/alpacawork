@@ -722,6 +722,21 @@
     "serverVersion": "Servidor {{version}}",
     "serverTitle": "Atualização do servidor",
     "automatic": "Atualizar automaticamente",
+    "appAndServerVersion": "Aplicativo {{app}} · Servidor {{server}}",
+    "automaticServer": "Atualizar o servidor automaticamente",
+    "desktop": {
+      "title": "Aplicativo para computador (neste dispositivo)",
+      "automatic": "Atualizar o aplicativo para computador automaticamente",
+      "checking": "Verificando atualizações…",
+      "autoIdle": "Atualiza quando o PC está ocioso ou na próxima vez que o aplicativo abrir",
+      "overdueBody": "O aplicativo aguarda para reiniciar enquanto houver alterações não salvas ou uma caixa de diálogo aberta.",
+      "restartNow": "Reiniciar agora para atualizar",
+      "download": "Baixar",
+      "notInApplications": "Mova o alpacawork para a pasta Aplicativos e abra-o novamente.",
+      "signature": "Não foi possível verificar a assinatura da atualização. Tente novamente.",
+      "restartFailed": "Não foi possível reiniciar para atualizar. Tente novamente.",
+      "downloadFailed": "Não foi possível abrir a página de download. Tente novamente."
+    },
     "automaticFailed": "Não foi possível alterar a atualização automática. Tente novamente.",
     "card": {
       "afterRunsBody_many": "Esta versão só é instalada depois que os {{count}} agentes em execução pararem. Envie ao coordenador a instrução de pausa: ele pede aos agentes em execução que parem em um ponto seguro e interrompe os que não podem receber instruções enquanto trabalham.",

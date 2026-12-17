@@ -706,6 +706,21 @@
     "serverVersion": "服务器 {{version}}",
     "serverTitle": "服务器更新",
     "automatic": "自动更新",
+    "appAndServerVersion": "应用 {{app}} · 服务器 {{server}}",
+    "automaticServer": "自动更新服务器",
+    "desktop": {
+      "title": "桌面应用（此设备）",
+      "automatic": "自动更新桌面应用",
+      "checking": "正在检查更新…",
+      "autoIdle": "电脑空闲时或下次启动时更新",
+      "overdueBody": "有未保存的更改或打开的对话框时，应用会等待重启。",
+      "restartNow": "立即重启并更新",
+      "download": "下载",
+      "notInApplications": "请将 alpacawork 移到“应用程序”文件夹，然后重新打开。",
+      "signature": "无法验证更新签名，请重试。",
+      "restartFailed": "无法重启以更新，请重试。",
+      "downloadFailed": "无法打开下载页面，请重试。"
+    },
     "automaticFailed": "无法更改自动更新设置。请重试。",
     "card": {
       "afterRunsBody_other": "此版本需在运行中的智能体（{{count}} 个）停止后才能安装。向协调员发送暂停指示，它会通知运行中的智能体在合适节点停止，并终止无法在运行中接收指示的智能体。",

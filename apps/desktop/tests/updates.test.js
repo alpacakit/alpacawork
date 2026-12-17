@@ -227,7 +227,7 @@ test('idle and lock restarts wait for a safe response and preserve a background 
   t.mock.timers.tick(30_000);
   await setImmediate();
   assert.equal(scenario.published.at(-1).phase.overdue, true);
-  assert.deepEqual(scenario.installs, [{ silent: false, relaunch: true }]);
+  assert.deepEqual(scenario.installs, [{ silent: true, relaunch: true }]);
   assert.equal(scenario.confirmations, 0);
   const saved = scenario.windowStore.consume();
   assert.equal(saved.backgroundRestore, true);
@@ -265,6 +265,13 @@ test('manual restart works with automatic updates off and asks once before stagi
   assert.equal(scenario.nativeStages, 1);
   assert.equal(scenario.nativeRestarts, 1);
   assert.equal(scenario.windowStore.consume().backgroundRestore, false);
+});
+
+test('a manual Windows restart relaunches with the installer visible', async t => {
+  const { update, scenario } = desktop(t, 'win32');
+  await update.check();
+  await update.applyNow();
+  assert.deepEqual(scenario.installs, [{ silent: false, relaunch: true }]);
 });
 
 test('a native staging failure leaves the app running and clears the pending background restore', async t => {

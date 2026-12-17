@@ -1,4 +1,5 @@
 import type { UpdatePhase, UpdateStatus } from "@alpacawork/contract";
+import type { DesktopUpdateFailureCode, DesktopUpdatePhase, DesktopUpdateState } from "@alpacawork/contract/desktop-workspace";
 
 export type UpdateMarkKind = "attention" | "busy" | "reload" | "available";
 type Mark =
@@ -14,13 +15,48 @@ type CardState =
     wait: "manual" | "away" | "runs" | "overdue" | "overdue-runs";
   });
 
+type DesktopCardState =
+  | { kind: "current"; checkOverdue: boolean }
+  | Extract<DesktopUpdatePhase, { kind: "checking" | "downloading" }>
+  | { kind: "ready"; version: string; wait: "download" | "manual" | "overdue" | "idle" }
+  | { kind: "failed"; version: string | null; code: Exclude<DesktopUpdateFailureCode, "network"> };
+
+export function presentDesktopUpdate(desktop: DesktopUpdateState): { mark: Mark | null; card: DesktopCardState } {
+  const { phase, automatic, checkOverdue } = desktop;
+  switch (phase.kind) {
+    case "checking":
+    case "downloading":
+      return { mark: null, card: phase };
+    case "ready": {
+      const { version } = phase;
+      const wait = phase.manualDownloadUrl !== null ? "download" : !automatic ? "manual" : phase.overdue ? "overdue" : "idle";
+      return {
+        mark: wait === "idle" ? null : { kind: "available", label: "available", version },
+        card: { kind: "ready", version, wait },
+      };
+    }
+    case "failed":
+      if (phase.code !== "network") {
+        return { mark: { kind: "attention", label: "failed" }, card: { ...phase, code: phase.code } };
+      }
+      return { mark: null, card: { kind: "current", checkOverdue } };
+    case "current":
+      return { mark: null, card: { kind: "current", checkOverdue } };
+  }
+}
+
+const markPriority: Record<UpdateMarkKind, number> = { attention: 4, busy: 3, reload: 2, available: 1 };
+const higherMark = (current: Mark | null, next: Mark | null) =>
+  next && (!current || markPriority[next.kind] > markPriority[current.kind]) ? next : current;
+
 export const isSwitchingUpdate = (phase: UpdatePhase["kind"] | undefined) => phase === "applying" || phase === "recovering";
 export const holdsWorkspaceForUpdate = (status: UpdateStatus | undefined) =>
   status?.kind === "managed" && (isSwitchingUpdate(status.phase.kind) || status.phase.kind === "attention");
 
-export function presentUpdates({ status, reloadRequired }: {
+export function presentUpdates({ status, reloadRequired, desktop }: {
   status: UpdateStatus | undefined;
   reloadRequired: boolean;
+  desktop?: DesktopUpdateState | null;
 }): { mark: Mark | null; card: CardState; automatic: boolean | null; checkOverdue: boolean } {
   const managed = status?.kind === "managed" ? status : null;
   const phase = managed?.phase;
@@ -36,10 +72,6 @@ export function presentUpdates({ status, reloadRequired }: {
     card = { ...phase, wait };
     if (!automatic || overdue) mark = { kind: "available", label: "available", version: phase.version };
   }
-  if (reloadRequired) {
-    mark = { kind: "reload", label: "done" };
-    card = { kind: "reload", version: managed?.completion?.version ?? null };
-  }
   if (phase?.kind === "applying" || phase?.kind === "recovering") {
     mark = { kind: "busy", label: "busy" };
     card = phase;
@@ -48,5 +80,10 @@ export function presentUpdates({ status, reloadRequired }: {
     mark = { kind: "attention", label: phase.kind };
     card = phase;
   }
-  return { mark, card, automatic, checkOverdue };
+  if (reloadRequired) {
+    mark = higherMark(mark, { kind: "reload", label: "done" });
+    if (mark?.kind === "reload") card = { kind: "reload", version: managed?.completion?.version ?? null };
+  }
+  const desktopMark = desktop ? presentDesktopUpdate(desktop).mark : null;
+  return { mark: higherMark(mark, desktopMark), card, automatic, checkOverdue };
 }

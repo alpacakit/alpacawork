@@ -31,13 +31,17 @@ function stageMacUpdate(nativeUpdater) {
   });
 }
 
-function installWindowsUpdate(updater, exiting) {
+function installWindowsUpdate(updater, mode) {
+  const isSilent = mode !== 'restart';
+  const isForceRunAfter = mode !== 'quit';
   let failure;
   const capture = error => { failure = error; };
   updater.on('error', capture);
   try {
     // BaseUpdater.install reports failure synchronously and lets us select whether to relaunch.
-    if (!updater.install(exiting, !exiting)) throw failure ?? new Error('Could not start the desktop update installer');
+    if (!updater.install(isSilent, isForceRunAfter)) {
+      throw failure ?? new Error('Could not start the desktop update installer');
+    }
   } finally {
     updater.removeListener('error', capture);
   }
@@ -203,7 +207,7 @@ export function createDesktopUpdates({
       if (mode === 'quit') await Promise.resolve();
       rollbackWindow = saveWindow(mode === 'background');
       if (mac) await stageMacUpdate(nativeUpdater);
-      else installWindowsUpdate(updater, mode === 'quit');
+      else installWindowsUpdate(updater, mode);
       quitCommitted = true;
       if (mac && mode !== 'quit') {
         nativeUpdater.once('error', installFailed);
