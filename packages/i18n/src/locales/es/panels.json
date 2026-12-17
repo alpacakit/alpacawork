@@ -722,20 +722,20 @@
     "serverVersion": "Servidor {{version}}",
     "serverTitle": "Actualización del servidor",
     "automatic": "Actualizar automáticamente",
-    "appAndServerVersion": "Aplicación {{app}} · Servidor {{server}}",
+    "appAndServerVersion": "App {{app}} · Servidor {{server}}",
     "automaticServer": "Actualizar el servidor automáticamente",
     "desktop": {
-      "title": "Aplicación de escritorio (este dispositivo)",
-      "automatic": "Actualizar la aplicación de escritorio automáticamente",
+      "title": "App de escritorio (este dispositivo)",
+      "automatic": "Actualizar la app de escritorio automáticamente",
       "checking": "Buscando actualizaciones…",
-      "autoIdle": "Se actualiza cuando el PC está inactivo o al volver a abrir la aplicación",
-      "overdueBody": "La aplicación espera para reiniciarse mientras haya cambios sin guardar o un cuadro de diálogo abierto.",
+      "autoIdle": "Se actualiza cuando el PC está inactivo o al volver a abrir la app",
+      "overdueBody": "La app espera para reiniciarse mientras haya cambios sin guardar o una ventana de confirmación o configuración abierta.",
       "restartNow": "Reiniciar ahora para actualizar",
       "download": "Descargar",
       "notInApplications": "Mueve alpacawork a la carpeta Aplicaciones y vuelve a abrirlo.",
-      "signature": "No se pudo verificar la firma de la actualización. Vuelve a intentarlo.",
-      "restartFailed": "No se pudo reiniciar para actualizar. Vuelve a intentarlo.",
-      "downloadFailed": "No se pudo abrir la página de descarga. Vuelve a intentarlo."
+      "signature": "No se pudo verificar la firma de la actualización. Inténtalo de nuevo.",
+      "restartFailed": "No se pudo reiniciar para actualizar. Inténtalo de nuevo.",
+      "downloadFailed": "No se pudo abrir la página de descarga. Inténtalo de nuevo."
     },
     "automaticFailed": "No se pudo cambiar la actualización automática. Inténtalo de nuevo.",
     "card": {

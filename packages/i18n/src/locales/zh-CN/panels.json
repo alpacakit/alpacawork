@@ -713,7 +713,7 @@
       "automatic": "自动更新桌面应用",
       "checking": "正在检查更新…",
       "autoIdle": "电脑空闲时或下次启动时更新",
-      "overdueBody": "有未保存的更改或打开的对话框时，应用会等待重启。",
+      "overdueBody": "有未保存的更改或确认、设置窗口处于打开状态时，应用会等待重启。",
       "restartNow": "立即重启并更新",
       "download": "下载",
       "notInApplications": "请将 alpacawork 移到“应用程序”文件夹，然后重新打开。",

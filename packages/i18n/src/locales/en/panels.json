@@ -721,7 +721,7 @@
       "automatic": "Update the desktop app automatically",
       "checking": "Checking for updates…",
       "autoIdle": "Updates when the PC is idle or on next launch",
-      "overdueBody": "The app waits to restart while you have unsaved changes or a dialog is open.",
+      "overdueBody": "The app waits to restart while you have unsaved changes or a confirmation or settings window is open.",
       "restartNow": "Restart now to update",
       "download": "Download",
       "notInApplications": "Move alpacawork to the Applications folder, then open it again.",

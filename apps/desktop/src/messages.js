@@ -213,7 +213,7 @@ export const updateMessages = {
     updateRetry: 'Retry',
     updateFailure: {
       'not-in-applications': 'Move alpacawork to Applications, then reopen it.',
-      signature: 'The update could not be verified.',
+      signature: 'The update’s signature could not be verified.',
       disk: 'Free up disk space and try again.',
       network: 'Check your internet connection and try again.',
       other: 'The update could not be completed.',
@@ -228,7 +228,7 @@ export const updateMessages = {
     updateFailed: 'alpacawork をアップデートできませんでした。',
     updateRetry: '再試行',
     updateFailure: {
-      'not-in-applications': 'alpacawork を「アプリケーション」フォルダへ移動して開き直してください。',
+      'not-in-applications': 'alpacawork を「アプリケーション」フォルダに移動して開き直してください。',
       signature: 'アップデートの署名を確認できませんでした。',
       disk: 'ディスクの空き容量を増やしてから、再試行してください。',
       network: 'インターネット接続を確認してから、再試行してください。',
@@ -244,10 +244,10 @@ export const updateMessages = {
     updateFailed: 'No se pudo actualizar alpacawork.',
     updateRetry: 'Reintentar',
     updateFailure: {
-      'not-in-applications': 'Mueve alpacawork a Aplicaciones y vuelve a abrirlo.',
-      signature: 'No se pudo verificar la actualización.',
-      disk: 'Libera espacio en el disco y vuelve a intentarlo.',
-      network: 'Comprueba la conexión a internet y vuelve a intentarlo.',
+      'not-in-applications': 'Mueve alpacawork a la carpeta Aplicaciones y vuelve a abrirlo.',
+      signature: 'No se pudo verificar la firma de la actualización.',
+      disk: 'Libera espacio en el disco e inténtalo de nuevo.',
+      network: 'Comprueba la conexión a internet e inténtalo de nuevo.',
       other: 'No se pudo completar la actualización.',
     },
   },
@@ -261,7 +261,7 @@ export const updateMessages = {
     updateRetry: 'Tentar novamente',
     updateFailure: {
       'not-in-applications': 'Mova o alpacawork para Aplicativos e abra-o novamente.',
-      signature: 'Não foi possível verificar a atualização.',
+      signature: 'Não foi possível verificar a assinatura da atualização.',
       disk: 'Libere espaço no disco e tente novamente.',
       network: 'Verifique a conexão com a internet e tente novamente.',
       other: 'Não foi possível concluir a atualização.',
@@ -277,7 +277,7 @@ export const updateMessages = {
     updateRetry: '重试',
     updateFailure: {
       'not-in-applications': '请将 alpacawork 移到“应用程序”文件夹，然后重新打开。',
-      signature: '无法验证更新。',
+      signature: '无法验证更新签名。',
       disk: '请释放磁盘空间后重试。',
       network: '请检查网络连接后重试。',
       other: '无法完成更新。',
