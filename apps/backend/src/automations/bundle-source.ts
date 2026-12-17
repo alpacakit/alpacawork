@@ -2,7 +2,7 @@ import { isBuiltin, stripTypeScriptTypes } from 'node:module';
 import { posix } from 'node:path';
 import { parse, type ParseError } from '@babel/parser';
 import { Problem, PROBLEM_CODE, type Issue } from '@alpacawork/core';
-import { AUTOMATION_BUNDLE_LIMITS, isAutomationBundlePath } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_BUNDLE_LIMITS, automationAiPurposeSchema, isAutomationBundlePath } from '@alpacawork/contract/automation-program';
 
 export type BundleSource = { path: string; source: string };
 export type BundleDoc = {
@@ -37,7 +37,7 @@ type Export = { name: string; local: string | null; source?: string; anchor: Anc
 type Names = { bindings: Map<string, Binding>; exports: Export[]; starExports: Export[] };
 
 const { entry, files: maxFiles, fileBytes, totalBytes } = AUTOMATION_BUNDLE_LIMITS;
-const lineOf = (node: Pick<Anchor, 'loc'> | null | undefined) => node?.loc?.start.line ?? 1;
+const lineOf = (node: { loc?: { start?: { line?: number } } | null } | null | undefined) => node?.loc?.start?.line ?? 1;
 const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const badPathCharacters = /[\\\x00-\x1f\x7f:%?#]/;
 const configField = (path: ConfigPath) => ['config', ...path].map(String).join('.');
@@ -297,6 +297,8 @@ type SourceNode = {
   callee?: SourceNode; object?: SourceNode; property?: SourceNode; arguments?: SourceNode[]; properties?: SourceNode[];
   id?: SourceNode; left?: SourceNode; argument?: SourceNode; param?: SourceNode; params?: SourceNode[];
   elements?: (SourceNode | null)[]; expression?: SourceNode; body?: SourceNode;
+  quasis?: { value?: { cooked?: string | null } }[]; expressions?: SourceNode[];
+  loc?: { start?: { line?: number } } | null;
   kind?: string; declarations?: SourceNode[]; init?: SourceNode; specifiers?: SourceNode[]; local?: SourceNode; importKind?: string; declare?: boolean;
 };
 const propertyName = (node: SourceNode) => node.computed ? undefined
@@ -341,6 +343,15 @@ const erasedExpressions = new Set(['TSAsExpression', 'TSNonNullExpression', 'TST
 function sourceValue(node: SourceNode | undefined): SourceNode | undefined {
   while (node && erasedExpressions.has(node.type)) node = node.expression;
   return node;
+}
+function literalString(node: SourceNode | undefined): string | null {
+  const value = sourceValue(node);
+  if (value?.type === 'StringLiteral' && typeof value.value === 'string') return value.value;
+  if (value?.type === 'TemplateLiteral' && !value.expressions?.length) {
+    const cooked = value.quasis?.[0]?.value?.cooked;
+    return typeof cooked === 'string' ? cooked : null;
+  }
+  return null;
 }
 function globalFetchHost(node: SourceNode | undefined) {
   const value = sourceValue(node);
@@ -408,7 +419,7 @@ function callsGlobalFetch(program: Script['program']): boolean {
   return calls.some(isGlobal);
 }
 
-function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
+function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
   const param = fn.params[1];
   if (param?.type !== 'Identifier') return [];
   const contextParam = param.name;
@@ -426,11 +437,13 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ n
   }
 
   function aiNames(node: SourceNode | undefined, allowArray: boolean): string[] {
-    if (node?.type === 'StringLiteral' && typeof node.value === 'string') return [node.value];
+    const single = literalString(node);
+    if (single !== null) return [single];
     if (allowArray && node?.type === 'ArrayExpression' && node.elements) {
       const names: string[] = [];
       for (const item of node.elements) {
-        if (item?.type === 'StringLiteral' && typeof item.value === 'string') names.push(item.value);
+        const name = literalString(item ?? undefined);
+        if (name !== null) names.push(name);
       }
       return names;
     }
@@ -450,8 +463,14 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ n
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
         const keys = [...input.properties].reverse();
         const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
-        const purposeNode = keys.find(item => propertyName(item) === 'purpose')?.value as SourceNode | undefined;
-        const purpose = purposeNode?.type === 'StringLiteral' && typeof purposeNode.value === 'string' ? purposeNode.value : null;
+        const purposeProperty = keys.find(item => propertyName(item) === 'purpose');
+        const purposeLiteral = literalString(purposeProperty?.value as SourceNode | undefined);
+        let purpose: string | null = null;
+        if (purposeLiteral !== null) {
+          const parsed = automationAiPurposeSchema.safeParse(purposeLiteral);
+          if (parsed.success) purpose = parsed.data;
+          else report('purpose', lineOf(purposeProperty), parsed.error.issues.map(issue => issue.message).join('; '));
+        }
         const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
         const names = aiNames(ai, operation !== 'agent.run');
         if (names.length) {
@@ -548,7 +567,7 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
         continue;
       }
       const fn = binding.kind === 'function' ? binding.node : expression as FunctionNode;
-      for (const { name: ai, use, purpose } of recordedAiUses(fn, name)) {
+      for (const { name: ai, use, purpose } of recordedAiUses(fn, name, source.module.report)) {
         const target = ai === null ? defaultAiUses : (namedAiUses.get(ai) ?? []);
         if (!target.some(call => call.use === use && call.purpose === purpose)) target.push({ use, purpose });
         if (ai !== null) namedAiUses.set(ai, target);

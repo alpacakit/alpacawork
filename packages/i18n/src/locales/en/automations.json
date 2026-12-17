@@ -23,6 +23,7 @@
   "ai": {
     "ask": "Asks AI: {{ai}}",
     "coordinator": "Asks the coordinator: {{ai}}",
+    "ownerOrDefault": "current owner (else {{ai}})",
     "purpose": "{{purpose}}: {{ai}}",
     "workOnTasks": "Works on tasks: {{ai}}"
   },

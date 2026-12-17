@@ -9,6 +9,7 @@ import { z } from 'zod';
 import {
   automationEvents, automationOperations,
 } from '@alpacawork/contract/automation-program';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
@@ -242,7 +243,8 @@ test('a call records its literal purpose and ignores a variable, and an omitted 
       };
     }) => {
       const purpose = 'From a variable';
-      await context.agent.run({ purpose: 'Read the notice', prompt: 'Check' });
+      await context.agent.run({ purpose: '  Read the notice  ', prompt: 'Check' });
+      await context.agent.run({ purpose: \`Summarize the notice\`, prompt: 'Check with a backtick' });
       await context.agent.run({ purpose, prompt: 'Check again' });
       await context.tasks.request({ taskId: 'T1', instruction: 'Follow up', purpose: 'Follow up on the notice' });
       await context.tasks.createAndRequest({ title: 'Follow up', instruction: 'Handle the notice' });
@@ -255,8 +257,38 @@ test('a call records its literal purpose and ignores a variable, and an omitted 
     default: [
       { use: 'run.agent.run', purpose: null },
       { use: 'run.agent.run', purpose: 'Read the notice' },
+      { use: 'run.agent.run', purpose: 'Summarize the notice' },
       { use: 'tasks.createAndRequest', purpose: null },
       { use: 'tasks.request', purpose: 'Follow up on the notice' },
     ],
   });
+});
+
+test('a literal purpose that breaks the input rule is refused when saved, naming its file and line', () => {
+  for (const purpose of ['x'.repeat(41), 'First line\nSecond line']) {
+    const source = [
+      "export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };",
+      '/** Call an AI. */',
+      'export const run = async (_event: unknown, context: {',
+      '  agent: { run: (x: unknown) => Promise<{ reply: string; runId: string }> };',
+      '}) => {',
+      '  await context.agent.run({',
+      "    prompt: 'Check',",
+      `    purpose: ${JSON.stringify(purpose)},`,
+      '  });',
+      "  return { summary: 'done' };",
+      '};',
+    ].join('\n');
+    assert.throws(
+      () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false),
+      (error: unknown) => {
+        assert.ok(error instanceof Problem);
+        assert.equal(error.code, PROBLEM_CODE.invalidInput);
+        const issue = error.issues?.find(item => item.path === 'main.ts:purpose');
+        assert.ok(issue, JSON.stringify(error.issues));
+        assert.equal(issue.params?.line, 8);
+        return true;
+      },
+    );
+  }
 });

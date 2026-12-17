@@ -169,7 +169,8 @@ const aiUsageLabel = {
 export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[]; other: string[] } {
   const condition = new Set<string>(), run = new Set<string>(), other = new Set<string>();
   for (const row of facts.ai) {
-    const ai = aiName(row);
+    const model = aiName(row);
+    const ai = row.ownerOrDefault ? t("ai.ownerOrDefault", { ai: model }) : model;
     const label = row.purpose ? t("ai.purpose", { purpose: row.purpose, ai }) : row.use ? aiUsageLabel[row.use](t, ai) : null;
     if (label === null) continue;
     if (row.stage === "condition" || row.stage === "both") condition.add(label);

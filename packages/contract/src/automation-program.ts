@@ -540,8 +540,8 @@ const taskTitleField = taskTitle.describe('Title for the new task.');
 const taskAwaitReviewField = z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).');
 const taskInstructionField = nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).');
 const taskDataField = jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).');
-const aiPurpose = z.string().trim().min(1).max(40).refine(value => !/[\r\n]/.test(value), 'Write one line')
-  .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a string literal; a variable or other non-literal value is ignored.');
+export const automationAiPurposeSchema = z.string().trim().min(1).max(40).refine(value => !/[\r\n]/.test(value), 'Write one line')
+  .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a spread or variable value is ignored.');
 const taskCommentBodyFields = {
   title: taskTitle.describe('Comment title.'),
   description: bytes(16_384).describe('Comment body text (up to 16,384 UTF-8 bytes).'),
@@ -565,7 +565,7 @@ const taskRequestFields = {
   instruction: taskInstructionField,
   data: taskDataField,
   ai: aiChoice.optional().describe('Name or ordered fallback list of 1 to 20 distinct AI names declared in config.uses.ai when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
-  purpose: aiPurpose.optional(),
+  purpose: automationAiPurposeSchema.optional(),
   urgent: z.boolean().optional()
     .describe('Whether to mark the request urgent in live runs (defaults to false; ignored in trials).'),
 };
@@ -642,7 +642,6 @@ const sdkTaskRequestInput = z.strictObject({
   instruction: taskInstructionField,
   data: taskDataField,
   ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner).'),
-  purpose: aiPurpose.optional(),
 }).describe('Input for tasks.request.');
 const sdkTaskCreateAndRequestInput = z.strictObject({
   projectId: sdkProjectId,
@@ -651,7 +650,6 @@ const sdkTaskCreateAndRequestInput = z.strictObject({
   instruction: taskInstructionField,
   data: taskDataField,
   ai: sdkAiChoice.optional().describe('AI or ordered fallback list of AIs when placing the owner (omit to use the workspace default AI stack).'),
-  purpose: aiPurpose.optional(),
 }).describe('Input for tasks.createAndRequest.');
 const sdkTaskStopInput = z.strictObject({
   taskId: sdkTaskId,
@@ -824,7 +822,7 @@ export const automationOperations = {
         .describe('Optional context.z Zod schema that must be convertible to JSON Schema for a validated JSON reply (defaults to a plain text string).'),
       ai: name.optional()
         .describe('Optional name of an AI declared in config.uses.ai (defaults to the workspace task AI stack).'),
-      purpose: aiPurpose.optional(),
+      purpose: automationAiPurposeSchema.optional(),
       projectId: project.optional()
         .describe('Optional project ID (defaults to the automation or event task project; required for global schedule or signal automations).'),
     }).describe('Input for agent.run.'),
@@ -861,7 +859,7 @@ export const automationOperations = {
         .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
       ai: aiChoice.optional()
         .describe('Optional AI alias or ordered fallback list of 1 to 20 distinct AI names declared in config.uses.ai (defaults to the workspace coordinator AI stack).'),
-      purpose: aiPurpose.optional(),
+      purpose: automationAiPurposeSchema.optional(),
       projectId: project.optional()
         .describe('Target project ID (defaults to the automation project, or the event task project for global task-event automations; required for global schedule or signal automations).'),
       awaitReview: z.boolean().optional()

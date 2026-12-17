@@ -2,6 +2,8 @@
 
 よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
+AI を呼ぶ箇所の `ai` と `purpose` は、呼び出しのオブジェクトに直接、文字どおりに書きます（スプレッドや変数で渡すと札に反映されません）。
+
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
 `condition` で短い指示を除外し、`agent.run` で構造化抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成（`tasks.createAndRequest`）をコード側で行う例です。

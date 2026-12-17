@@ -47,11 +47,15 @@ function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "coordinator
 
 /**
  * The facts of a version. An AI row is said by the call it records (its purpose and use) and the AI it resolves to.
+ * When `tasks.request` omits `ai`, the run target can be the task's current owner instead of the default model.
  */
 function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
   return { ...facts, when: { ...facts.when, where: record(facts.when.where) },
-    ai: facts.ai.map(row => ({ name: row.name, agent: row.agent, model: row.model, effort: row.effort, purpose: row.purpose, costHint: row.costHint,
-      ...toAiUsage(row.uses) })) };
+    ai: facts.ai.map(row => {
+      const ownerOrDefault = row.name === null && row.uses?.length === 1 && row.uses[0] === "tasks.request";
+      return { name: row.name, agent: row.agent, model: row.model, effort: row.effort, purpose: row.purpose, costHint: row.costHint,
+        ...toAiUsage(row.uses), ...ownerOrDefault ? { ownerOrDefault: true } : {} };
+    }) };
 }
 
 export function toVersion(version: AutomationVersion): Version {

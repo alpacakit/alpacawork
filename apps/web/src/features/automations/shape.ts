@@ -30,6 +30,8 @@ export const factsSchema = z.object({
   /** Each AI it may use: one row per call (with its purpose) or an unused declaration. The cost is the last 7 days' average per call. */
   ai: z.array(z.object({ name: z.string().nullable(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
     purpose: z.string().nullable(),
+    /** True when the call is `tasks.request` with `ai` omitted: the task's owner if present, else the default model. */
+    ownerOrDefault: z.boolean().optional(),
     use: z.enum(["ask", "coordinator", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(),
     costHint: z.object({ perCallUsd: z.number() }).nullable() })),
   /** Where it may send: a destination's name and its host (null, and not ready, until a person enters it). */

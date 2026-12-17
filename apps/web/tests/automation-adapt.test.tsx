@@ -105,6 +105,37 @@ test("aiPills labels each call by its purpose or kind of use, never by the autho
     for (const alias of ["first", "second", "third", "fourth", "fifth", "sixth"]) expect(label).not.toContain(alias);
 });
 
+test("aiPills says the current owner or default model for tasks.request with omitted ai", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations") as never;
+  const say = (key: string, options: Record<string, unknown>) =>
+    (t as unknown as (key: string, options?: Record<string, unknown>) => string)(key, options);
+  const { aiPills } = await import("../src/features/automations/words");
+  const row = (purpose: string | null, uses: string[]) => ({
+    name: null, agent: "claude", model: "haiku", effort: "low", purpose, uses, costHint: null,
+  });
+  const shown = toVersion({
+    digest: "sha256:" + "a".repeat(64), contractVersion: 4, savedAt: "2026-11-27T00:00:00.000Z", savedBy: { kind: "human" },
+    files: [], parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
+    facts: {
+      when: { event: "signal", where: null, textKey: "trigger.signal", filter: null },
+      limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
+      ai: [row(null, ["tasks.request"]), row("Follow up", ["tasks.request"]), row(null, ["tasks.createAndRequest"])],
+      outside: [], directNetwork: false, coordinator: false,
+    },
+    docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, condition: null },
+    review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null },
+    preview: null,
+  } as Parameters<typeof toVersion>[0]);
+  const owner = say("ai.ownerOrDefault", { ai: "haiku(low)" });
+  expect(aiPills(t, shown.facts).run).toEqual([
+    say("ai.workOnTasks", { ai: owner }),
+    say("ai.purpose", { purpose: "Follow up", ai: owner }),
+    say("ai.workOnTasks", { ai: "haiku(low)" }),
+  ]);
+});
+
 test("the AI daily limit keeps the configured value whether AI runs in condition, in run, or only makes tasks", async () => {
   const { i18n, startI18n } = await import("@alpacawork/i18n");
   startI18n(); await i18n.changeLanguage("en");
