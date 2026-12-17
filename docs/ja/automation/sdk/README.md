@@ -159,7 +159,7 @@ console.log({
 });
 ```
 
-同じ日・同じ理由で見送られた回（`skipped`）は先の回にまとめられることがあります。まとめられたあとも `sent.receipt.runNumber` で `runs.wait`・`runs.get` を引けますが、まとめ先の回が返るため `run.number` は受け取った番号と異なり `count` が増えています（番号を記録に使う場合は注意してください）。
+同じ日・同じ理由で見送られた回（`skipped`）は先の回にまとめられることがあります。まとめられたあとも `sent.receipt.runNumber` で `runs.wait`・`runs.get` を引けますが、まとめ先の回が返るため `run.number` は受け取った番号と異なり `count` が増えています（番号を記録に使う場合は注意してください）。返る `run.event`（`runs.get` では外側の `event` も）もまとめ先の回のもので、受け取った呼び出しの内容とは異なることがあります。
 
 ## 例 3: 受信 URL へ送る（`sendHook`）
 
