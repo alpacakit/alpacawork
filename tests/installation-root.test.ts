@@ -9,7 +9,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
-import { InstallationStore, installationPath, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
+import { InstallationStore, type Installation } from '@alpacawork/backend/test-dist/installation/store.js';
 import { initializeInstallation, validateNewWorkspace } from '@alpacawork/backend/test-dist/installation/setup.js';
 import { findWorkspace, inspectWorkspace, selectWorkspace } from '@alpacawork/backend/test-dist/workspace.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
@@ -19,6 +19,7 @@ import { preserveFailureWorkspace } from './helpers/failure-workspace.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { ControlStore, controlDatabasePath, openControlMaintenanceDatabase, CONTROL_VERSION, validateControlMigrations, packagedMigrations } from '@alpacawork/db';
 import { problemReasonSchema } from '@alpacawork/core';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 
 import fs from 'node:fs';

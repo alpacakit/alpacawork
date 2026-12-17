@@ -10,13 +10,14 @@ import { mapWorkspace } from "./map";
 import { receiveServerFacts, useReadStore } from "../state/read-store";
 import { usePersonalSettings } from "./personal-settings";
 import { readState, resources } from "./resources";
+import { desktopShell } from "@/lib/desktop-shell";
 import { useApplyTheme } from "@/state/theme";
 import { useServerReadFacts, useDisplayReadFacts } from "./use-read-facts";
 import { conversationHeldByRelease, useConversation } from "@/features/coordinator/coordinator";
 import { Message } from "@/components/ui/message";
 import { readFailureReason } from "@/components/ui/loadable";
 import { HeldPage, HeldUpdateOverlay, UpdateCard, UpdateConfirmDialog } from "@/features/update/UpdateView";
-import { reloadByRequest, useReloadWhenUpdated, useUpdateCompletion, useUpdateStatus } from "@/features/update/update-state";
+import { desktopWorkAtRisk, reloadByRequest, useReloadWhenUpdated, useUpdateCompletion, useUpdateStatus } from "@/features/update/update-state";
 import { holdsWorkspaceForUpdate } from "@/features/update/update-presentation";
 import { fromOtherVersion, heldByRelease, unreachable } from "./client";
 
@@ -24,6 +25,7 @@ const HELD_RETRY_MS = 10_000;
 /** The frame is drawn as soon as language and theme are known; what it shows from the index follows the projection. */
 export function Workspace({ children }: { children: ReactNode }) {
   useApplyTheme();
+  useEffect(() => desktopShell()?.registerLeaveCheck(desktopWorkAtRisk), []);
   const client = useQueryClient();
   const { t } = useTranslation("panels");
   const feed = useWorkspace();

@@ -1,4 +1,5 @@
 /** Private per-case release root, local service adapter and cleanup Owner. */
+import { installationPath } from '@alpacawork/core/installation-path';
 import { preserveTestFailure } from "./failure-workspace.ts";
 /** Switch protocol through its real journal/files, with a local service adapter; systemd is exercised separately. */
 import assert from "node:assert/strict";
@@ -30,7 +31,7 @@ export const NEXT = CURRENT;
 
 export const futureSchema = { version: NEXT, history: [...controlSchemaManifest().history, { name: '20990101000000_next', hash: 'b'.repeat(64) }] };
 
-import { installationPath, workspaceIdentity } from '@alpacawork/backend/test-dist/installation/store.js';
+import { workspaceIdentity } from '@alpacawork/backend/test-dist/installation/store.js';
 import { serviceDefinition, servicePath } from '@alpacawork/backend/test-dist/installation/setup.js';
 
 export function setup(t:TestContext,formats:Record<string,string>,future:readonly string[]=[]){

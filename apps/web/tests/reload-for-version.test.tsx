@@ -1,15 +1,15 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
-import { draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
-import { reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
+import { draftKey, draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
+import { desktopWorkAtRisk, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
 import { hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "@/features/update/reload-holds";
 import { useToasts } from "@/lib/notify";
 
 afterEach(() => {
   cleanup();
   useReloadHolds.setState({ holds: new Set() });
-  useDraftStore.setState({ unavailable: false });
+  useDraftStore.setState({ entries: {}, unavailable: false });
   document.querySelector(`meta[name="${WEB_BUILD_META}"]`)?.remove();
   sessionStorage.clear();
   vi.useRealTimers();
@@ -103,7 +103,11 @@ test.each(["reconnection", "editing"])("%s between checks does not reset the bui
   expect(useToasts.getState().toasts.find(({ id }) => id === "browser-reload-required")).toBeDefined();
 });
 
-test("a manual reload checks current work at the moment it is requested", () => {
+test.each(["browser", "desktop"])("a manual reload in the %s checks current work at the moment it is requested", host => {
+  if (host === "desktop") vi.stubGlobal("alpacaworkDesktop", {
+    openConnectionSettings: vi.fn(),
+    registerLeaveCheck: vi.fn(),
+  });
   const reload = vi.fn();
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   useReloadHolds.getState().hold("attachment", true);
@@ -117,6 +121,22 @@ test("a manual reload checks current work at the moment it is requested", () => 
   reloadByRequest(reload);
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(reload).toHaveBeenCalledTimes(2);
+});
+
+test("a stored draft survives reloading but triggers a warning before switching servers", () => {
+  const reload = vi.fn();
+  const confirm = vi.spyOn(window, "confirm");
+  expect(desktopWorkAtRisk("switch")).toBe(false);
+  useDraftStore.setState({
+    entries: {
+      [draftKey("/fixture", "project", null)]: { status: "editing", values: { name: "Project draft", cwd: "", parent: "" } },
+    },
+  });
+  expect(desktopWorkAtRisk("switch")).toBe(true);
+  expect(desktopWorkAtRisk("reload")).toBe(false);
+  reloadByRequest(reload);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(confirm).not.toHaveBeenCalled();
 });
 
 test("an editable field protects recent typing for five seconds and ignores focus alone", () => {

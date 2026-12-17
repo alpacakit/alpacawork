@@ -10,11 +10,12 @@ import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
 import { notify, recordFailure } from "@/lib/notify";
 import { createElement, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { useDraftStore } from "@/features/forms/draft-store";
+import { hasOriginBoundInput, useDraftStore } from "@/features/forms/draft-store";
 import { APP_VERSION } from "@/lib/app-version";
 import { deviceValue, type DeviceValue } from "@/lib/device-storage";
 import { hasVolatileDrafts, hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "./reload-holds";
 import { isSwitchingUpdate, presentUpdates } from "./update-presentation";
+import type { DesktopLeave } from "@alpacawork/contract/desktop-workspace";
 
 const api = createApi();
 
@@ -322,6 +323,10 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
 export function reloadByRequest(reload: () => void = () => location.reload()): void {
   if (hasWorkAtRisk() && !window.confirm(i18n.t("panels:workspaceStop.reloadDiscard"))) return;
   reload();
+}
+
+export function desktopWorkAtRisk(action: DesktopLeave): boolean {
+  return hasWorkAtRisk() || (action === "switch" && hasOriginBoundInput());
 }
 
 /**

@@ -7,12 +7,13 @@ import { createServer } from 'node:net';
 import { mkdirSync, existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { environmentWithPath, platform, Problem, PROBLEM_CODE, validateService, type ServiceDefinition } from '@alpacawork/core';
+import { absolutePath, installationPath } from '@alpacawork/core/installation-path';
 import { initializeWorkspace } from '../control/initialize.js';
 import { assertSupportedWorkspaceLocation, selectWorkspace, userHome, type WorkspaceRequest } from '../workspace.js';
 import { dirname, join } from 'node:path';
 import { PUBLIC_HOST_PATTERN } from '@alpacawork/contract/inputs';
-import { absolutePath, assertProductDirectory } from './files.js';
-import { InstallationStore, installationPath, assertInstallationIdentity, workspaceIdentity as readWorkspaceIdentity, installationVersion, type Installation, type InstallationFacts } from './store.js';
+import { assertProductDirectory } from './files.js';
+import { InstallationStore, assertInstallationIdentity, workspaceIdentity as readWorkspaceIdentity, installationVersion, type Installation, type InstallationFacts } from './store.js';
 
 /** What setup uses when the person names nothing else. Uninstall looks for the same when no record says otherwise. */
 export const DEFAULT_SERVICE_NAME = 'alpacawork.service';

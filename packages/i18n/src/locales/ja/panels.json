@@ -354,6 +354,7 @@
     "title": "プロジェクトを作成"
   },
   "push": {
+    "unsupportedDesktop": "デスクトップアプリでは受け取れません。",
     "denied": "このサイトの通知がブロックされています。ブラウザーの設定で許可してから、もう一度試してください。",
     "devices": "登録した端末",
     "hint": "「{{events}}」で選んだ変化を、画面を閉じていても通知します。",
@@ -369,6 +370,11 @@
     "unsupported": "この環境では受け取れません。HTTPS で画面を開いてください（iPhone は先にホーム画面へ追加）。"
   },
   "settings": {
+    "desktopConnection": {
+      "change": "変更",
+      "label": "接続先",
+      "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。"
+    },
     "apps": {
       "askBody": "alpacaworkが動いているPCのターミナルでClaude CodeやCodexなどのAIを開き、次の指示（Tailscaleを使う場合の文）を貼り付けます。スマホから開くHTTPSのURLをAIが用意します。",
       "askPrompt": "alpacawork をスマホから使えるようにしてください。alpacawork スキルの手順書（references/setup.md の「Connect」と、この PC の OS の節）に従って、この PC に HTTPS の入口を作り、その名前を setup で alpacawork に設定してください。VPN アプリ（Tailscale）は、この PC とスマホに入れてログイン済みです。sudo が要るコマンドなど、私にしかできないことがあれば教えてください。インターネットには公開しないでください。",
@@ -697,6 +703,8 @@
     "waiting": "送信待ち（{{time}} 以降に送ります）"
   },
   "update": {
+    "serverVersion": "サーバー {{version}}",
+    "serverTitle": "サーバーのアップデート",
     "automatic": "自動でアップデートする",
     "automaticFailed": "自動アップデートの設定を変更できませんでした。もう一度お試しください。",
     "card": {

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { desktopShell } from "./desktop-shell";
 import { hasCoarsePointer, isInstalledApp, subscribeCoarsePointer, subscribeInstalledApp } from "./input-capabilities";
 
 /** Chrome's and Edge's offer to install the page (not in TypeScript's DOM types). */
@@ -36,6 +37,7 @@ const keep = (next: InstallPromptEvent | null) => { offer = next; changed(); };
 
 /** Starts keeping the browser's offer; called once, as the page starts. */
 export function watchDesktopApp(at: Window = window) {
+  if (at.alpacaworkDesktop) return;
   at.addEventListener("beforeinstallprompt", event => {
     // A touch screen's browser shows its own banner, which is left to it.
     if (hasCoarsePointer(at)) return;
@@ -64,7 +66,7 @@ const INSTALLED: DesktopApp = { kind: "installed" };
 const MENU: DesktopApp = { kind: "menu" };
 
 export const desktopApp = (): DesktopApp =>
-  isInstalledApp() ? INSTALLED
+  desktopShell() || isInstalledApp() ? INSTALLED
     : hasCoarsePointer() ? null
     : offer ? PROMPT
     : isMacSafari(navigator.userAgent, navigator.maxTouchPoints) ? MENU

@@ -354,6 +354,7 @@
     "title": "新建项目"
   },
   "push": {
+    "unsupportedDesktop": "桌面应用中无法使用。",
     "denied": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后重试。",
     "devices": "已注册的设备",
     "hint": "即使关闭了界面，也会把在“{{events}}”中选择的变化通知你。",
@@ -369,6 +370,11 @@
     "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。"
   },
   "settings": {
+    "desktopConnection": {
+      "change": "更改",
+      "label": "连接",
+      "openFailed": "无法打开连接设置。请重试。"
+    },
     "apps": {
       "askBody": "在运行 alpacawork 的电脑上，用终端打开 Claude Code 或 Codex 等 AI 智能体，粘贴下面这段指示（按使用 Tailscale 的情况编写）。它会准备好供手机打开的 HTTPS URL。",
       "askPrompt": "请让我能在手机上使用 alpacawork。按照 alpacawork 技能的设置指南（references/setup.md 中的“Connect”，以及这台电脑的操作系统对应的部分）操作：在这台电脑上创建 HTTPS 入口，并用 setup 把它的名称告诉 alpacawork。VPN 应用（Tailscale）已在这台电脑和我的手机上安装并登录。如果有只有我才能做的事（例如需要 sudo 的命令），请告诉我。不要把它暴露到互联网上。",
@@ -697,6 +703,8 @@
     "waiting": "等待发送（{{time}} 之后发送）"
   },
   "update": {
+    "serverVersion": "服务器 {{version}}",
+    "serverTitle": "服务器更新",
     "automatic": "自动更新",
     "automaticFailed": "无法更改自动更新设置。请重试。",
     "card": {
