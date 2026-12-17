@@ -65,7 +65,7 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
   let watching = true, watchingRuns = false, scheduled = false;
   let localFault: unknown;
   let nextControllerCheck = 0;
-  let lastLaunch: { opId: string; phase: UpdateOperation['phase']; failed: boolean } | undefined;
+  let lastLaunchFailedOpId: string | null = null;
   const recoverController = controllerRecovery();
 
   function eligibility(op: UpdateOperation, facts: ReturnType<typeof readUpdateRuns>, requiresNoRuns = op.requiresNoRuns) {
@@ -103,7 +103,7 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
         if (journal && !terminal(journal)) return null;
         const automatic = automaticUpdatesEnabled(readUpdatePolicy(releases));
         const accepted = acceptAutomaticUpdateLocked(scope, automatic, retryNetwork);
-        if (accepted) lastLaunch = undefined;
+        if (accepted) lastLaunchFailedOpId = null;
         retryNetwork = false;
         const op = accepted ?? state.operation;
         if (!op || completedUpdate(releases, op, journal) || op.phase === 'failed') return null;
@@ -113,8 +113,7 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
           nextControllerCheck = performance.now() + CONTROLLER_CHECK;
           return { delay: CONTROLLER_CHECK };
         }
-        const interrupted = op.controller !== null || lastLaunch?.opId === op.opId &&
-          (lastLaunch.failed || op.phase === 'fetching' && lastLaunch.phase === 'fetching');
+        const interrupted = op.controller !== null || lastLaunchFailedOpId === op.opId;
         if (op.phase === 'staged') {
           watchingRuns = op.requiresNoRuns;
           const gate = eligibility(op, readUpdateRuns(workspace, op.requiresNoRuns));
@@ -122,21 +121,21 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
         }
         const recovery = recoverController(op.opId, interrupted);
         if (recovery === 'fail') {
+          lastLaunchFailedOpId = null;
           recordUpdateFailure(releases, state, op, journal, { kind: 'controller_stopped', category: 'other' });
           saveUpdateRecord(releases, state);
           return null;
         }
-        return { launch: { opId: op.opId, phase: op.phase, failed: false } };
+        return { launchOpId: op.opId };
       });
       watching = result !== null;
       localFault = undefined;
-      if (result?.launch) {
-        const launch = result.launch;
-        void launchUpdateController(workspace, launch.opId).then(started => {
-          if (started) lastLaunch = launch;
+      if (result?.launchOpId) {
+        const launchOpId = result.launchOpId;
+        void launchUpdateController(workspace, launchOpId).then(started => {
+          if (started && lastLaunchFailedOpId === launchOpId) lastLaunchFailedOpId = null;
         }).catch(error => {
-          launch.failed = true;
-          lastLaunch = launch;
+          lastLaunchFailedOpId = launchOpId;
           options.report(error);
         });
         nextControllerCheck = performance.now() + CONTROLLER_CHECK;

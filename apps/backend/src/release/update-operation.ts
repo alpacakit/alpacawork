@@ -177,7 +177,7 @@ function acceptUpdateLocked(workspace: string, current: ReturnType<typeof manage
 export function acceptAutomaticUpdateLocked(current: ReturnType<typeof managedScope>, automatic: boolean, retryNetwork: boolean): UpdateOperation | null {
   const { workspace } = current;
   const { releases, state, journal } = current;
-  if (isMigrationVerifying(workspace) || !allowsAutomaticOperation('auto', () => automatic)) return null;
+  if (isMigrationVerifying(workspace) || !automatic) return null;
   const op = state.operation;
   const offer = state.offer;
   if (op && !completedUpdate(releases, op, journal)) {

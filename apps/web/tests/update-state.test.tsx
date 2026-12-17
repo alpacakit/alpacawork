@@ -163,7 +163,7 @@ test("while a page that only waits for the update is shown, a stopped update is 
   } finally { vi.useRealTimers(); }
 });
 
-test("staged updates use the regular interval once no agent is blocking them", () => {
+test("staged updates without run constraints use the regular interval and do not poll in background", () => {
   const interval = (data: object) => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: { kind: "managed", phase: data } } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
@@ -171,7 +171,7 @@ test("staged updates use the regular interval once no agent is blocking them", (
     const staged = { ...available, kind: "ready", requiresNoRuns: true, overdue: false };
     expect(interval({ ...available, runs: 0, requiresNoRuns: true })).toBe(30_000);
     expect(interval({ ...staged, runs: 2 })).toBe(30_000);
-    expect(interval({ ...staged, runs: 0 })).toBe(600_000);
+    expect(interval({ ...staged, runs: 0 })).toBe(30_000);
     expect(interval({ ...staged, requiresNoRuns: false })).toBe(600_000);
     expect(updateStatusQuery.refetchIntervalInBackground).toBe(false);
   } finally { vi.useRealTimers(); }

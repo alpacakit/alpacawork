@@ -170,7 +170,7 @@ class AcquisitionFailure extends Error {
   this.category = acquisitionCategory(detail ?? kind, status);
  }
 }
-/** Startup completes a reserved handoff; unreserved work can be handled by the running receiver. */
+/** Startup resumes manual updates or a reserved handoff once; failures require explicit retry. */
 export async function resumeKnownUpdates(workspace:string):Promise<void>{
  const runtime = updateRuntime(workspace);
  if (!runtime) return;
@@ -178,5 +178,5 @@ export async function resumeKnownUpdates(workspace:string):Promise<void>{
  const op = readUpdateRecord(releases).operation;
  if (!op || op.phase === 'failed') return;
  const journal = updateJournal(releases, op);
- if (journal && !terminal(journal) && journal.phase !== 'waiting_runs') await launchUpdateController(workspace, op.opId);
+ if (op.origin === 'manual' || journal && !terminal(journal) && journal.phase !== 'waiting_runs') await launchUpdateController(workspace, op.opId);
 }

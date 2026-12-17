@@ -53,8 +53,8 @@ export const updateStatusQuery = queryOptions({
     const kind = phase?.kind;
     // Not read (the serve restarting in a switch, say): asked again soon, not at the next regular check.
     if (isSwitchingUpdate(kind) || Date.now() < followUntil || waiting > 0) return FOLLOW_MS;
-    return kind === "attention" || kind === "preparing" || (phase?.kind === "ready" && phase.requiresNoRuns && phase.runs > 0)
-      || (phase?.kind === "available" && phase.requiresNoRuns) || query.state.status === "error" ? ATTENTION_MS : CHECK_MS; },
+    return kind === "attention" || kind === "preparing"
+      || ((phase?.kind === "ready" || phase?.kind === "available") && phase.requiresNoRuns) || query.state.status === "error" ? ATTENTION_MS : CHECK_MS; },
   refetchIntervalInBackground: false,
 });
 

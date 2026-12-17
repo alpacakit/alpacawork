@@ -53,6 +53,7 @@ test('only automatic updates that require stopping wait for uninterrupted quiet'
 test('an interrupted automatic operation gets one restart even when its failure cannot be saved', () => {
   const recover = controllerRecovery();
   assert.equal(recover('update', false), 'start');
+  assert.equal(recover('update', false), 'start', 'a clean stop (such as toggling automatic updates off) does not consume the retry budget');
   assert.equal(recover('update', true), 'retry');
   for (let check = 0; check < 3; check++) {
     assert.equal(recover('update', true), 'fail', 'the previous failure was never persisted');
