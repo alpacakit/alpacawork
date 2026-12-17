@@ -26,17 +26,17 @@ export interface AlpacaworkClientOptions {
    */
   server: string | URL;
   /** Budget for one method call, retries included, as a positive integer in milliseconds. Defaults to 65000. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   /** The fetch implementation to use. Defaults to the global `fetch`. */
-  fetch?: typeof globalThis.fetch;
+  fetch?: typeof globalThis.fetch | undefined;
 }
 
 /** Options for one read call. */
 export interface RequestOptions {
   /** Cancels the call. */
-  abortSignal?: AbortSignal;
+  abortSignal?: AbortSignal | undefined;
   /** Overrides the client's `timeoutMs` for this call; a positive integer in milliseconds. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
 }
 
 /** Options for one write call. */
@@ -45,7 +45,7 @@ export interface WriteOptions extends RequestOptions {
    * Caller-supplied deduplication key (`X-Alpacawork-Op-Id`, 1 to 256 visible ASCII characters).
    * Resending the same write with the same `opId` and input returns the original result instead of writing twice.
    */
-  opId?: string;
+  opId?: string | undefined;
 }
 
 /**
@@ -65,7 +65,7 @@ export interface WaitOptions {
   /** Maximum time to wait in milliseconds (positive integer). */
   timeoutMs: number;
   /** Cancels waiting without stopping the task or automation run. */
-  abortSignal?: AbortSignal;
+  abortSignal?: AbortSignal | undefined;
 }
 
 /** Input for {@link Tasks.wait}. */
@@ -188,8 +188,9 @@ export interface Automations {
    * `key` is an optional retry key (1 to 512 characters); when omitted, the request `opId` is used for deduplication.
    * When the first call had an explicit `key`, resending with the same `key` and `data` while its receipt record
    * remains does not run the automation twice; it returns `duplicate: true`. Returns the automation and receipt
-   * (status `accepted`, `coalesced`, or `skipped`, plus a reason code when skipped).
-   * Fails with `invalid` for malformed input, `data` over 64 KiB or deeper than 8 levels, or a bad `key`; `not_found`
+   * (status `accepted`, `coalesced`, or `skipped`, plus a reason code when skipped). The receipt keeps the run number
+   * first returned even if that run is later folded into an earlier skipped run.
+   * Fails with `invalid` for malformed input, `data` over 64 KiB or deeper than the contract nesting limit, or a bad `key`; `not_found`
    * for a missing or out-of-scope automation; `conflict` when the automation is not enabled or is not a `signal`
    * automation, or when the key was used with different data; `forbidden` when the caller cannot signal it; and
    * `limit`/`temporary`/`timeout`/`aborted`/`unknown_result` from limits or transport outcomes.
@@ -209,7 +210,8 @@ export interface AutomationRuns {
    */
   list(input?: AutomationRunListInput, options?: RequestOptions): Promise<AutomationRunListResult>;
   /**
-   * Reads one automation run and its retained event.
+   * Reads one automation run and its retained event. A folded skipped run number resolves to the run it was folded
+   * into (same day and same skip reason), so the returned `run.number` can differ from the requested number.
    * Returns `run` (including `run.event`, the compact event reference) and top-level `event` with the retained full event
    * data when available, or null when it was not retained.
    * Fails with `invalid` for malformed input and `not_found` when the run or its automation does not exist or is outside scope.
@@ -217,7 +219,8 @@ export interface AutomationRuns {
   get(input: AutomationRunGetInput, options?: RequestOptions): Promise<AutomationRunGetResult>;
   /**
    * Waits until the automation run is no longer `waiting` or `running` and returns `{ run }`; returns immediately when
-   * the run has already finished. `options.timeoutMs` is required and caps the wait.
+   * the run has already finished. A folded skipped run number resolves to the run it was folded into, so the returned
+   * `run.number` can differ from the requested number. `options.timeoutMs` is required and caps the wait.
    * Fails with `invalid` for malformed input or options, `not_found` when the automation or run does not exist or is
    * out of scope, `timeout` when the wait budget expires, or `aborted` when `options.abortSignal` is aborted.
    * Transient read failures are retried until the timeout.
@@ -277,7 +280,7 @@ function mapWireInput(
   return out;
 }
 
-function validateTaskAiForAuth(ai: unknown, mode: 'program' | 'run' | 'human', operation: string, opId: string): void {
+function validateTaskAiForAuth(ai: unknown, mode: 'program' | 'run' | 'human', operation: string): void {
   if (ai === undefined) return;
   const isStringChoice = typeof ai === 'string' || (Array.isArray(ai) && ai.length > 0 && ai.every(item => typeof item === 'string'));
   if (mode === 'program') {
@@ -286,7 +289,6 @@ function validateTaskAiForAuth(ai: unknown, mode: 'program' | 'run' | 'human', o
         'invalid',
         operation,
         'In automation runs, ai must be a declared AI name (string or string[]) from config.uses.ai, not an { agent } object.',
-        opId,
       );
     }
     return;
@@ -296,7 +298,6 @@ function validateTaskAiForAuth(ai: unknown, mode: 'program' | 'run' | 'human', o
       'invalid',
       operation,
       'Outside automation runs, ai must be an { agent, model?, effort? } object or array of objects, not an automation AI name.',
-      opId,
     );
   }
 }
@@ -315,8 +316,8 @@ async function callSharedWrite<T>(
   const body = { ...requireInputObject(input, operation) };
   const call = budgetForOperation(base, operation, options);
   const opId = resolveOpId(options, operation);
-  const auth = resolveCallerAuth(operation, opId);
-  if (checkAi) validateTaskAiForAuth(body.ai, auth.mode, operation, opId);
+  const auth = resolveCallerAuth(operation);
+  if (checkAi) validateTaskAiForAuth(body.ai, auth.mode, operation);
   const shape = automationResponseShapes[route];
   if (auth.mode === 'program') {
     return operateProgram<T>(base, operation, body, call, shape, auth, { write: true, opId });
@@ -417,7 +418,7 @@ class TasksClient implements Tasks {
     const body = { ...requireInputObject(input, operation) };
     const call = budgetForOperation(this.#base, operation, options);
     const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
+    const auth = resolveCallerAuth(operation);
     return writeCommand<TaskAnswerResult>(this.#base, automationRoutes.taskAnswer.path, body, call, opId,
       automationResponseShapes.taskAnswer, operation, auth);
   }
@@ -513,7 +514,7 @@ class AutomationRunsClient implements AutomationRuns {
     const raw = requireInputObject(input, operation);
     const call = budgetForOperation(this.#base, operation, options);
     const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
+    const auth = resolveCallerAuth(operation);
     const body = mapWireInput(automationInputRenames.runStop, raw, operation);
     return writeCommand<AutomationRunStopResult>(this.#base, automationRoutes.runStop.path, body, call, opId,
       automationResponseShapes.runStop, operation, auth);
@@ -555,7 +556,7 @@ class AutomationsClient implements Automations {
     const raw = requireInputObject(input, operation);
     const call = budgetForOperation(this.#base, operation, options);
     const opId = resolveOpId(options, operation);
-    const auth = resolveCallerAuth(operation, opId);
+    const auth = resolveCallerAuth(operation);
     const body = mapWireInput(automationInputRenames.signal, raw, operation);
     return writeCommand<AutomationSignalResult>(this.#base, automationRoutes.signal.path, body, call, opId,
       automationResponseShapes.signal, operation, auth);

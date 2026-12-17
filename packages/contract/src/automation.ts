@@ -41,7 +41,7 @@ const automationReference = z.strictObject({
 const automationReceiptBase = {
   id: z.uuid().describe('Receipt ID for this signal delivery.'),
   at: date.describe('ISO 8601 UTC timestamp when the signal was received.'),
-  runNumber: z.number().int().positive().describe('Run number the receipt belongs to (the accepted, coalesced, or skipped run; the same number for a duplicate send).'),
+  runNumber: z.number().int().positive().describe('Run number the receipt belongs to (the same number for a duplicate send). Same-day, same-reason skipped runs may be folded into an earlier run; automations.runs.get and automations.runs.wait resolve a folded number to the folded-into run, whose run.number can differ from this number.'),
 };
 export const automationSignalResultSchema = z.strictObject({
   automation: automationReference,

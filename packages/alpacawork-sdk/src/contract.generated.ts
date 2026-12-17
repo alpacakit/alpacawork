@@ -397,7 +397,7 @@ export type AutomationSignalResult = {
         id: string;
         /** ISO 8601 UTC timestamp when the signal was received. */
         at: string;
-        /** Run number the receipt belongs to (the accepted, coalesced, or skipped run; the same number for a duplicate send). */
+        /** Run number the receipt belongs to (the same number for a duplicate send). Same-day, same-reason skipped runs may be folded into an earlier run; automations.runs.get and automations.runs.wait resolve a folded number to the folded-into run, whose run.number can differ from this number. */
         runNumber: number;
         /** The signal was accepted and a new run was queued. */
         status: "accepted";
@@ -409,7 +409,7 @@ export type AutomationSignalResult = {
         id: string;
         /** ISO 8601 UTC timestamp when the signal was received. */
         at: string;
-        /** Run number the receipt belongs to (the accepted, coalesced, or skipped run; the same number for a duplicate send). */
+        /** Run number the receipt belongs to (the same number for a duplicate send). Same-day, same-reason skipped runs may be folded into an earlier run; automations.runs.get and automations.runs.wait resolve a folded number to the folded-into run, whose run.number can differ from this number. */
         runNumber: number;
         /** The signal was added to a pending batch run. */
         status: "coalesced";
@@ -421,7 +421,7 @@ export type AutomationSignalResult = {
         id: string;
         /** ISO 8601 UTC timestamp when the signal was received. */
         at: string;
-        /** Run number the receipt belongs to (the accepted, coalesced, or skipped run; the same number for a duplicate send). */
+        /** Run number the receipt belongs to (the same number for a duplicate send). Same-day, same-reason skipped runs may be folded into an earlier run; automations.runs.get and automations.runs.wait resolve a folded number to the folded-into run, whose run.number can differ from this number. */
         runNumber: number;
         /** The signal was skipped and recorded in a skipped run. */
         status: "skipped";
@@ -1088,7 +1088,7 @@ export type AutomationRunListInput = {
 export type AutomationRunGetInput = {
   /** Automation ID (for example, A1). */
   automationId: string;
-  /** Run number within the automation. */
+  /** Run number within the automation. A folded skipped run resolves to the run it was folded into. */
   runNumber: number;
 };
 
@@ -4458,6 +4458,7 @@ export const automationHookPath = /^\/hooks\/([A-Za-z0-9_-]{43})$/;
 export const automationHookKeyHeader = "Idempotency-Key";
 export const automationHookKeyMax = 512;
 export const automationHookStatus = {"received":202,"duplicate":200,"disabled":204} as const;
+export const automationSignalDepth = 8;
 
 export const recoveryProtocol = 2;
 export const restoreHeader = "X-Alpacawork-Restore-Id";

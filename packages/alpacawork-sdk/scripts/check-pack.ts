@@ -75,7 +75,12 @@ async function use() {
   await client.automations.runs.wait({ automationId: 'A1', runNumber: run.number }, {});
   const cursor: string | undefined = undefined;
   await client.automations.runs.list({ cursor });
-  await client.automations.get({ automationId: 'A1' });
+  const timeoutMs: number | undefined = undefined;
+  const fetchOption: typeof globalThis.fetch | undefined = undefined;
+  const optional = new AlpacaworkClient({ server: 'http://127.0.0.1:5499', timeoutMs, fetch: fetchOption });
+  await optional.automations.runs.list({}, { timeoutMs, abortSignal: undefined });
+  await optional.tasks.create({ projectId: 'P1', title: 'T' }, { opId: undefined, timeoutMs, abortSignal: undefined });
+  await optional.automations.get({ automationId: 'A1' });
   await client.automations.list({ projectId: 'P1' });
   const fallbackAi = [{ agent: 'claude' }, { agent: 'codex' }] as const;
   const created = await client.tasks.createAndRequest(
@@ -85,6 +90,7 @@ async function use() {
   // @ts-expect-error external SDK ai must be an Ai object or array, not an automation AI name
   await client.tasks.request({ taskId: created.taskId, instruction: 'Inspect', ai: 'worker' });
   const waited = await client.tasks.wait({ taskId: created.taskId }, { timeoutMs: 60_000 });
+  await optional.tasks.wait({ taskId: created.taskId }, { timeoutMs: 60_000, abortSignal: undefined });
   if (waited.task.lastRun) {
     const detail = await client.runs.get({ runId: waited.task.lastRun.id });
     if (detail.run.replyStatus === 'present') {
@@ -95,7 +101,9 @@ async function use() {
       console.log(noReply);
     }
   }
-  await sendHook({ url: hook, key: 'k', data: { status: 'failed' } });
+  await sendHook({ url: hook, key: 'k', data: { status: 'failed' } }, {
+    fetch: fetchOption, timeoutMs, abortSignal: undefined,
+  });
   // @ts-expect-error data must be a JSON value
   await sendHook({ url: hook, key: 'k', data: () => 1 });
   // @ts-expect-error automationId is required

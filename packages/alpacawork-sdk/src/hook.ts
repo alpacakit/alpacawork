@@ -15,13 +15,13 @@ export interface SendHookInput {
    * (`conflict`). After a restore or after the record expires, read the run history before sending again.
    */
   key: string;
-  /** JSON data for the automation (up to 64 KiB, depth 8). It arrives as `event.items[].data`. */
+  /** JSON data for the automation (up to 64 KiB, up to the contract nesting limit). It arrives as `event.items[].data`. */
   data: Json;
 }
 
 /** Options for {@link sendHook}. */
 export interface SendHookOptions extends RequestOptions {
-  fetch?: typeof globalThis.fetch;
+  fetch?: typeof globalThis.fetch | undefined;
 }
 
 /** What a hook delivery returned. */

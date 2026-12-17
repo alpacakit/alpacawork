@@ -3,7 +3,7 @@ import {
 } from './errors.ts';
 import {
   PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, automationHookStatus,
-  automationRoutes, initialRestoreId, recoveryProtocol, restoreHeader,
+  automationRoutes, automationSignalDepth, initialRestoreId, recoveryProtocol, restoreHeader,
   type AutomationSignalResult, type Json, type ProblemCode, type Retry,
 } from './contract.generated.ts';
 import type { SendHookResult } from './hook.ts';
@@ -16,12 +16,12 @@ export interface TransportOptions {
 }
 
 export interface CallOptions {
-  abortSignal?: AbortSignal;
-  timeoutMs?: number;
+  abortSignal?: AbortSignal | undefined;
+  timeoutMs?: number | undefined;
 }
 
 export interface WriteCallOptions extends CallOptions {
-  opId?: string;
+  opId?: string | undefined;
 }
 
 export interface Budget {
@@ -112,31 +112,31 @@ function readEnv(): Record<string, string | undefined> {
  * Resolves only the two alpacawork credentials (`ALPACAWORK_PROGRAM_TOKEN` and `ALPACAWORK_RUN` +
  * `ALPACAWORK_RUN_TOKEN`). Claude Code and Codex session environment variables are deliberately ignored.
  */
-export function resolveCallerAuth(operation: string, opId: string | null = null): CallerAuth {
+export function resolveCallerAuth(operation: string): CallerAuth {
   const env = readEnv();
   const program = env.ALPACAWORK_PROGRAM_TOKEN;
   const run = env.ALPACAWORK_RUN;
   const runToken = env.ALPACAWORK_RUN_TOKEN;
   if (program !== undefined) {
     if (run !== undefined || runToken !== undefined || !HEX_64.test(program)) {
-      throw new AlpacaworkError('forbidden', operation, 'Invalid or ambiguous automation program credential.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Invalid or ambiguous automation program credential.');
     }
     const restoreId = env.ALPACAWORK_PROGRAM_RESTORE_ID;
     if (restoreId === undefined) {
-      throw new AlpacaworkError('forbidden', operation, 'Missing automation program restore identity.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Missing automation program restore identity.');
     }
     if (restoreId !== initialRestoreId && !UUID.test(restoreId)) {
-      throw new AlpacaworkError('forbidden', operation, 'Invalid automation program restore identity.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Invalid automation program restore identity.');
     }
     return { mode: 'program', authorization: `Alpacawork-Program ${program}`, restoreId };
   }
   if ((run === undefined) !== (runToken === undefined)) {
     throw new AlpacaworkError('forbidden', operation,
-      'ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must be supplied together.', opId);
+      'ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must be supplied together.');
   }
   if (run !== undefined && runToken !== undefined) {
     if (!RUN_ID.test(run) || !HEX_64.test(runToken)) {
-      throw new AlpacaworkError('forbidden', operation, 'Invalid Run credential.', opId);
+      throw new AlpacaworkError('forbidden', operation, 'Invalid Run credential.');
     }
     return { mode: 'run', authorization: `Alpacawork-Run ${run}:${runToken}`, restoreId: null };
   }
@@ -171,7 +171,7 @@ function validateAbortSignal(value: unknown, operation: string): AbortSignal | u
 
 const OP_ID_PATTERN = /^[!-~]+$/;
 
-function jsonText(value: unknown, operation: string, what: string, stack: Set<object>): string | undefined {
+function jsonText(value: unknown, operation: string, what: string, stack: Set<object>, depth: number): string | undefined {
   if (value === null) return 'null';
   switch (typeof value) {
     case 'string':
@@ -196,12 +196,15 @@ function jsonText(value: unknown, operation: string, what: string, stack: Set<ob
   if (stack.has(object)) {
     throw new AlpacaworkError('invalid', operation, `${what} must not contain circular references.`);
   }
+  if (depth > automationSignalDepth) {
+    throw new AlpacaworkError('invalid', operation, `${what} must not be nested deeper than ${automationSignalDepth} levels.`);
+  }
   stack.add(object);
   try {
     if (Array.isArray(object)) {
       const parts: string[] = [];
       for (const item of object) {
-        const text = jsonText(item, operation, what, stack);
+        const text = jsonText(item, operation, what, stack, depth + 1);
         if (text === undefined) {
           throw new AlpacaworkError('invalid', operation, `${what} must not contain undefined values in arrays.`);
         }
@@ -215,7 +218,7 @@ function jsonText(value: unknown, operation: string, what: string, stack: Set<ob
     }
     const parts: string[] = [];
     for (const [key, entry] of Object.entries(object)) {
-      const text = jsonText(entry, operation, what, stack);
+      const text = jsonText(entry, operation, what, stack, depth + 1);
       if (text === undefined) continue;
       parts.push(JSON.stringify(key) + ':' + text);
     }
@@ -226,8 +229,8 @@ function jsonText(value: unknown, operation: string, what: string, stack: Set<ob
 }
 
 /** Validates that a value is representable as JSON and serializes it without silently changing values. */
-export function toJsonText(value: unknown, operation: string, what = 'input'): string {
-  const text = jsonText(value, operation, what, new Set());
+export function toJsonText(value: unknown, operation: string, what = 'input', rootDepth = 1): string {
+  const text = jsonText(value, operation, what, new Set(), rootDepth);
   if (text === undefined) {
     throw new AlpacaworkError('invalid', operation, `${what} must be a JSON value.`);
   }
@@ -469,7 +472,7 @@ async function attempt(
   if (call.abortSignal?.aborted) {
     return {
       state: 'not_sent',
-      error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', opId, null,
+      error: new AlpacaworkError('aborted', operation, 'The call was cancelled.', null, null,
         { cause: call.abortSignal.reason }),
     };
   }
@@ -477,7 +480,7 @@ async function attempt(
   if (remaining <= 0) {
     return {
       state: 'not_sent',
-      error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', opId),
+      error: new AlpacaworkError('timeout', operation, 'The call budget ran out.', null),
     };
   }
   // Passing only the timeout signal when no caller signal exists keeps `AbortSignal.any` out of the common path.
@@ -571,7 +574,6 @@ async function resolveRestoreId(
   base: TransportOptions,
   call: Budget,
   operation: string,
-  opId: string | null,
   auth: CallerAuth,
 ): Promise<string> {
   if (auth.mode === 'program') return auth.restoreId;
@@ -580,14 +582,14 @@ async function resolveRestoreId(
   if (auth.mode === 'run') headers.set('Authorization', auth.authorization);
   const raw = await attempt(base, {
     url: buildUrl(base.server, '/api/runtime/recovery', {}), method: 'GET', headers,
-  }, call, operation, opId);
+  }, call, operation, null);
   if (raw.state !== 'response') {
-    if (raw.state === 'problem') throw problemToError(raw.problem, operation, opId);
+    if (raw.state === 'problem') throw problemToError(raw.problem, operation, null);
     throw raw.error;
   }
   if (!isRecord(raw.body) || raw.body.protocol !== recoveryProtocol || typeof raw.body.restoreId !== 'string' ||
       !(raw.body.restoreId === initialRestoreId || UUID.test(raw.body.restoreId))) {
-    throw invalidAnswer(operation, opId, 'The recovery identity answer was not an alpacawork answer.');
+    throw invalidAnswer(operation, null, 'The recovery identity answer was not an alpacawork answer.');
   }
   return raw.body.restoreId;
 }
@@ -706,7 +708,7 @@ async function writeLoop(base: TransportOptions, request: WriteRequest, call: Bu
       try { await sleep(delay, call.abortSignal); }
       catch {
         if (unknown) throw unconfirmedWrite(request.operation, request.opId, 'aborted', unknown.attempts, unknown.error);
-        throw new AlpacaworkError('aborted', request.operation, 'The call was cancelled.', request.opId, null,
+        throw new AlpacaworkError('aborted', request.operation, 'The call was cancelled.', null, null,
           { cause: call.abortSignal?.reason });
       }
     }
@@ -728,7 +730,7 @@ async function writeLoop(base: TransportOptions, request: WriteRequest, call: Bu
     }
   }
   const fallback = unknown ?? {
-    error: new AlpacaworkError('timeout', request.operation, 'The call budget ran out.', request.opId),
+    error: new AlpacaworkError('timeout', request.operation, 'The call budget ran out.', null),
     reason: 'timeout',
     attempts: maxAttempts,
   };
@@ -745,8 +747,8 @@ export async function writeCommand<T>(
   operation: string,
   auth: CallerAuth,
 ): Promise<T> {
-  const body = toJsonText(input, operation, 'input');
-  const restoreId = await resolveRestoreId(base, call, operation, opId, auth);
+  const body = toJsonText(input, operation, 'input', 0);
+  const restoreId = await resolveRestoreId(base, call, operation, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set('X-Alpacawork-Op-Id', opId);
@@ -775,11 +777,11 @@ export async function operateProgram<T>(
   options: { readonly write: boolean; readonly opId?: string; readonly timeoutMs?: number; readonly capAttempt?: boolean },
 ): Promise<T> {
   const wireOpId = options.write ? (options.opId ?? globalThis.crypto.randomUUID()) : globalThis.crypto.randomUUID();
-  const visibleOpId = options.write ? wireOpId : null;
-  const payload: Record<string, unknown> = { operation, input };
-  if (options.timeoutMs !== undefined) payload.timeoutMs = options.timeoutMs;
-  const body = toJsonText(payload, operation, 'input');
-  const restoreId = await resolveRestoreId(base, call, operation, visibleOpId, auth);
+  const inputText = toJsonText(input, operation, 'input', 0);
+  const parts = [`"operation":${JSON.stringify(operation)}`, `"input":${inputText}`];
+  if (options.timeoutMs !== undefined) parts.push(`"timeoutMs":${toJsonText(options.timeoutMs, operation, 'timeoutMs')}`);
+  const body = `{${parts.join(',')}}`;
+  const restoreId = await resolveRestoreId(base, call, operation, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set('Authorization', auth.authorization);
