@@ -125,6 +125,23 @@ test('Antigravity counts usage from a checkpoint during a prompt once', async t 
     [{ usedTokens: 34, compacted: false }]);
 });
 
+test('Antigravity places held-back responses back to back, ending where the last was read, however the pipe splits them', async t => {
+  // Counted at the read that brought them, held-back responses would read as made in that one moment.
+  const h = setup(t);
+  h.send('one', 'held');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const counts = h.events().filter(event => event.type === 'model.output');
+  // Each count is sent when it is read; the earlier one, said again under its ID, moves before the later one.
+  const latest = new Map(counts.map(event => [event.id, event]));
+  const placed = [...latest.values()].map(({ tokens, span }) =>
+    span ? [tokens, Date.parse(span.endedAt) - Date.parse(span.startedAt)] : [tokens]);
+  assert.deepEqual(placed, [[30, 3000], [20, 2000], [5]]);
+  const [first, second] = [...latest.values()];
+  assert.equal(first.span.endedAt, second.span.startedAt);
+  assert.deepEqual(counts.map(event => event.tokens), [30, 30, 20, 5]);
+});
+
 test('Antigravity checks for a checkpoint before reporting compaction success', async t => {
   for (const checkpoint of [true, false]) {
     const h = setup(t, 'fixture-conversation');
