@@ -106,7 +106,7 @@ function primaryPreview(db: DatabaseSync, versionId: number): DeliverablePartPre
 }
 
 /** Checklist verdicts that inspected versions of one deliverable, grouped by checklist item with evidence and addresses. */
-export function readDeliverableChecks(store: ControlStore, caller: Caller, id: number): DeliverableChecksView {
+export function readDeliverableChecks(store: ControlStore, caller: Caller, id: number, all = false): DeliverableChecksView {
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task: owner(db, id), quote: null });
     const rows = db.prepare(`SELECT e.seq, t.external_id AS task, e.task_id, e.item, e.kind, e.at, e.run_id, e.detail,
@@ -122,7 +122,13 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
 
     const resultsByTask = new Map([...new Set(rows.map(row => String(row.task_id)))]
       .map(taskId => [taskId, checklistVersionResultsForTask(db, taskId)] as const));
-    const seqs = [...new Set(rows.map(row => Number(row.seq)))];
+    const kept = rows.flatMap(row => {
+      const result = resultsByTask.get(String(row.task_id))?.get(`${Number(row.item)}:${Number(row.version_id)}`);
+      const inEffect = result?.seq === Number(row.seq) && result.inEffect;
+      return all || inEffect ? [{ row, result }] : [];
+    });
+    if (!kept.length) return { id: 'D' + id, items: [] };
+    const seqs = [...new Set(kept.map(({ row }) => Number(row.seq)))];
     const placeholders = seqs.map(() => '?').join(',');
 
     const evidenceBySeq = new Map<number, DeliverableEvidenceVersion[]>();
@@ -171,7 +177,7 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
 
     const previewCache = new Map<number, DeliverablePartPreview | null>();
     const groups = new Map<string, DeliverableCheckItemGroup>();
-    for (const row of rows) {
+    for (const { row, result } of kept) {
       const task = String(row.task);
       const itemNum = Number(row.item);
       const itemKey = `${task}:C${itemNum}`;
@@ -197,7 +203,6 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
       const versionId = Number(row.version_id);
       if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(db, versionId));
       const seq = Number(row.seq);
-      const result = resultsByTask.get(String(row.task_id))?.get(`${itemNum}:${versionId}`);
       group.verdicts.push({
         seq,
         kind: String(row.kind) as 'ok' | 'ng',

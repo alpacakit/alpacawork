@@ -54,9 +54,12 @@ export function prepareVersion(root: string, input: VersionInput): PreparedVersi
 }
 const contentColumns = ['kind','blob','path','ref','repo','source_version_id','source_label','area_x','area_y','area_w','area_h'] as const;
 
+export const partColumns = `v.role,v.label,v.ordinal,v.part_id,p.kind,p.blob,b.bytes,p.path,p.ref,p.repo,
+  p.source_version_id,s.number AS source_number,s.deliverable_id AS source_deliverable,p.source_label,p.area_x,p.area_y,p.area_w,p.area_h`;
+export type Part = ReturnType<typeof partsOf>[number];
+
 export function partsOf(db: DatabaseSync, version: number) {
-  return db.prepare(`SELECT v.role,v.label,v.ordinal,v.part_id,p.kind,p.blob,b.bytes,p.path,p.ref,p.repo,
-    p.source_version_id,s.number AS source_number,s.deliverable_id AS source_deliverable,p.source_label,p.area_x,p.area_y,p.area_w,p.area_h FROM version_parts v
+  return db.prepare(`SELECT ${partColumns} FROM version_parts v
     JOIN deliverable_parts p ON p.id=v.part_id LEFT JOIN blobs b ON b.digest=p.blob LEFT JOIN deliverable_versions s ON s.id=p.source_version_id WHERE v.version_id=? ORDER BY v.ordinal`).all(version);
 }
 

@@ -96,6 +96,12 @@ test('multipart rejects duplicate, missing-index, text and oversized file fields
   const add = routes.get('POST /api/commands/deliverable/add')!;
   for (const extra of [{ bytes: [0] }, { digest: 'a'.repeat(64) }, { blob: 'a'.repeat(64) }])
     assert.throws(() => add.parse({ id: 'D1', parts: [{ kind: 'file', label: 'a', path: 'a', role: 'whole', ...extra }] }));
+  const get = routes.get('GET /api/commands/deliverable/get')!;
+  assert.throws(() => get.parseQuery({ id: ['D1'], only: ['changed'] }));
+  assert.throws(() => get.parseQuery({ id: ['D1'], versions: ['true'], only: ['changed'] }));
+  assert.throws(() => get.parseQuery({ id: ['D1'], all: ['true'] }));
+  assert.doesNotThrow(() => get.parseQuery({ id: ['D1'], from: ['1'], to: ['2'], only: ['changed'] }));
+  assert.doesNotThrow(() => get.parseQuery({ id: ['D1'], checks: ['true'], all: ['true'] }));
 });
 
 test('registered entries persist one version per operation and serve authorized historical parts', async t => {

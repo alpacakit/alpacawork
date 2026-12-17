@@ -75,9 +75,11 @@ const COMPARE_D1_1_2 = {
   id: "D1",
   from: 1,
   to: 2,
+  summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
   parts: [
     {
       label: "phone",
+      status: "changed",
       from: { label: "phone", role: "whole", kind: "file", path: "phone-v1.png", ref: null },
       to: { label: "phone", role: "whole", kind: "file", path: "phone.png", ref: null },
       diff: null,
@@ -345,8 +347,10 @@ describe("deliverable media slider", () => {
       id: "D2",
       from: 3,
       to: 4,
+      summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
       parts: [{
         label: "spec",
+        status: "changed",
         from: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
         to: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
         diff: "--- a/spec.md\n+++ b/spec.md\n@@ -1,2 +1,2 @@\n # Spec\n-Old v3 line.\n+Final v4 line.\n",
@@ -356,8 +360,10 @@ describe("deliverable media slider", () => {
       id: "D2",
       from: 1,
       to: 4,
+      summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
       parts: [{
         label: "spec",
+        status: "changed",
         from: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
         to: { label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null },
         diff: "--- a/spec.md\n+++ b/spec.md\n@@ -1,2 +1,2 @@\n # Spec\n-Original v1 draft.\n+Final v4 line.\n",
