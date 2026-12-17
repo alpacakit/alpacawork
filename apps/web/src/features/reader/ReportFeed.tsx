@@ -96,7 +96,7 @@ import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
-import { HeldCheckCount, HeldCheckFold, PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, WorkingTurnChecks } from "./turns/TurnChecks";
+import { HeldCheckCount, HeldCheckFold, TurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, WorkingTurnChecks } from "./turns/TurnChecks";
 import { ClosedQuestion, FeedTask, FeedWaitingActions } from './WaitingReportActions';
 import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
@@ -1049,7 +1049,7 @@ type FeedTurnSectionProps = {
 const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnNumber, self, rowTask, agentAt, flashKey, firstReportKey, standing, named, askedLive, liveCard, liveWork, gallery, onFollow, onToggle, onSlip }: FeedTurnSectionProps) {
   const { turn, places, carded } = plan;
   const endRow = turnEnd(turn), end = !!endRow;
-  const resultless = !end && !carded && !!turn.head && !turn.head.live;
+  const resultlessHead = !end && !carded ? turn.head : null;
   return <FeedTurnKey.Provider value={turn.key}><li data-turn={turn.key} className={`relative [&_article]:border-b-0 ${hasNextTurn ? TURN_ROOM : ""}`}>
     <ol className="m-0 flex list-none flex-col p-0">{places.map(place => {
       if (place.part === "work") {
@@ -1078,17 +1078,17 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnN
         onToggle={onToggle} flash={flashKey === row.key} onSlip={onSlip}
         defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
     })}{askedLive && <WorkingRow {...askedLive} rowTask={rowTask} onFollow={onFollow} inTurn />}</ol>
-    {resultless && turn.head && <ResultlessTurnChecks taskId={rowTask.id} head={turn.head} turnNumber={turnNumber} />}
+    {resultlessHead && <ResultlessTurnChecks taskId={rowTask.id} head={resultlessHead} turnNumber={turnNumber} />}
   </li></FeedTurnKey.Provider>;
 });
 
-/** A past turn with no result record still shows its checks at its foot when any check was active in its span. */
+/** A turn without a result or working card shows its checks at its foot. */
 function ResultlessTurnChecks({ taskId, head, turnNumber }: { taskId: string; head: TurnHead; turnNumber: number | null }) {
   const { checks } = useTurnChecks(turnHeadSpan(head));
   if (!checks || checks.total === 0) return null;
   return <div className={`relative ${ROW_ROOM} pl-(--gutter)`}>
     <div className={INSET}>
-      <PastTurnCheckFooter checks={checks} turnNumber={turnNumber} onSelectItem={id => openInboxCheck(taskId, id)} />
+      <TurnCheckFooter checks={checks} turnNumber={turnNumber} live={head.live} onSelectItem={id => openInboxCheck(taskId, id)} />
     </div>
   </div>;
 }
@@ -1408,7 +1408,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
         <button type="button" onClick={() => onFollow(cause.taskId)} className="min-h-7 text-left underline hover:text-ink narrow:min-h-11">
           {t("reportFeed.row.cause", { at: label(cause.at), title: cause.title || t("reportFeed.row.kind.report") })}</button></li>)}</ul> : null}
     </div>}</DisclosureBody>
-    {pastResult && checks && <PastTurnCheckFooter checks={checks} turnNumber={turnNumber} onSelectItem={openCheck} />}
+    {pastResult && checks && <TurnCheckFooter checks={checks} turnNumber={turnNumber} onSelectItem={openCheck} />}
     {/* Under the reply, closed or open, what was passed on of your words, one slip for each Task as the conversation
         has: each opens what the Task was told under itself. A jump to one of those records lands on its slip
         (readerEventElement), which History opens as it does a row. */}

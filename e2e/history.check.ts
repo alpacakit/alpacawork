@@ -366,6 +366,16 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await link.click();
   await expect(check).toBeInViewport();
   await keepShot(page, 'desktop-turn-checks-revealed');
+
+  const current = index.locator('[data-turn-index-row]').last();
+  const currentKey = await current.getAttribute('data-turn-index-row');
+  expect(currentKey).not.toBe(key);
+  await current.click();
+  const currentTurn = page.locator(`[data-inbox-center-pane] [data-turn="${currentKey}"]`);
+  const currentToggle = currentTurn.locator('[data-turn-check-toggle]');
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(currentTurn.getByRole('button', { name: /Check the saved file/ })).toBeInViewport();
+  await keepShot(page, 'desktop-current-turn-checks-revealed');
 });
 
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
