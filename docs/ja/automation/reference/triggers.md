@@ -375,7 +375,7 @@ export const config = {
 | `at` | `string` | 届いた時刻 |
 | `by` | `SignalSender` | 呼び出し元（下表） |
 | `key` | `string \| null` | 重複防止キー。なければ `null` |
-| `data` | [`Json`](program.md#json) | 渡された JSON（外部からの受付時は 64 KiB・入れ子 8 段まで。CLI の `--event-file` ではこの `SignalEvent` の型で検証される） |
+| `data` | [`Json`](program.md#json) | 渡された JSON（外部からの受付時は 64 KiB・入れ子 8 段まで。CLI の `--event-file` や画面から手動で渡すイベントの `items[].data` は 64 KiB・入れ子 64 段まで） |
 
 `SignalSender`（`by`）の構造です。
 
