@@ -129,8 +129,9 @@
   --history-turn-wait: oklch(96.6% 0.018 255);
   --history-turn-wait-hover: oklch(94.6% 0.024 255);
   --history-turn-wait-line: oklch(70% 0.045 255);
-  --history-tray-ground: oklch(94.6% 0.011 255);
-  --history-tray-line: color-mix(in oklab, var(--ink) 8%, transparent);
+  --history-tray-ground: oklch(0% 0 0 / 3.5%);
+  --turn-tag-line: color-mix(in oklab, var(--ink) 16%, transparent);
+  --turn-tag-fill: color-mix(in oklab, var(--ink) 4%, transparent);
   /* Horizontal inset shared by timeline rows, framed records, and sticky day dividers. */
   --history-inset: 1rem;
   /* How much ink a History row's words take at rest. */
@@ -259,8 +260,9 @@
   --history-turn-wait: oklch(28.0% 0.018 255);
   --history-turn-wait-hover: oklch(30.4% 0.022 255);
   --history-turn-wait-line: oklch(50% 0.042 255);
-  --history-tray-ground: oklch(18.5% 0.008 258);
-  --history-tray-line: color-mix(in oklab, var(--ink) 9%, transparent);
+  --history-tray-ground: oklch(0% 0 0 / 16%);
+  --turn-tag-line: color-mix(in oklab, var(--ink) 18%, transparent);
+  --turn-tag-fill: color-mix(in oklab, var(--ink) 5%, transparent);
   --row-words-share: 70%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
   --work-box: var(--hover);
@@ -326,7 +328,8 @@
   --color-history-turn-wait-hover: var(--history-turn-wait-hover);
   --color-history-turn-wait-line: var(--history-turn-wait-line);
   --color-history-tray-ground: var(--history-tray-ground);
-  --color-history-tray-line: var(--history-tray-line);
+  --color-turn-tag-line: var(--turn-tag-line);
+  --color-turn-tag-fill: var(--turn-tag-fill);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);

@@ -1,3 +1,4 @@
+import type { DeliverableTurnInput } from '../entries.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
@@ -818,11 +819,11 @@ export class ProjectedHistory {
     return { window, part: event => parts.get(event), head: key => heads.get(key), live, figures };
   }
 
-  /** The History turn each deliverable version belongs to: by the Run that added it, else by when it was added. */
-  versionTurns(frame: PublishedFrame, id: string, versions: readonly { runId: string | null; at: string }[]): (DeliverableVersionTurn | null)[] {
-    if (!versions.length || isProject(frame, id)) return versions.map(() => null);
+  /** Mark the latest version of this deliverable available to each History reply. */
+  versionTurns(frame: PublishedFrame, id: string, versions: readonly DeliverableTurnInput[]): ReadonlyMap<number, DeliverableVersionTurn> {
+    if (!versions.length || isProject(frame, id)) return new Map();
     const history = finishRecords(this.eventSteps(frame, id));
-    if (!history.events.length) return versions.map(() => null);
+    if (!history.events.length) return new Map();
     const pv = frame.requiredPv.history[id] ?? 0;
     const fromTurns = history.turns && frame.pv >= this.publication && history.turns.events === history.events && history.turns.pv === pv
       ? history.turns.boundaries : undefined;
@@ -832,8 +833,14 @@ export class ProjectedHistory {
       boundaries = historyTurnBoundaries(history.events, causes);
       history.bounds = { events: history.events, pv, boundaries };
     }
-    const turns = boundaries;
-    return versions.map(version => turns.recordTurn(version.runId === null ? undefined : version.runId as RunId, version.at) ?? null);
+    const latestByTurn = new Map<number, number>();
+    for (const version of versions) {
+      const turn = boundaries.recordTurn(version.runId ?? undefined, version.at);
+      if (!turn?.result || Date.parse(version.at) > Date.parse(turn.result.at)) continue;
+      const number = turn.order + 1;
+      if (version.number > (latestByTurn.get(number) ?? 0)) latestByTurn.set(number, version.number);
+    }
+    return new Map([...latestByTurn].map(([number, version]) => [version, { number }]));
   }
 
   read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {

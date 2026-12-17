@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 const paths = {
   /* The display language, marked so that it is found in a language one cannot read. */
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
+  tag: <><path d="M3.5 4.5v6.3a1.5 1.5 0 0 0 .44 1.06l8.2 8.2a1.5 1.5 0 0 0 2.12 0l6.3-6.3a1.5 1.5 0 0 0 0-2.12l-8.2-8.2A1.5 1.5 0 0 0 11.3 3H5a1.5 1.5 0 0 0-1.5 1.5z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none" /></>,
   microphone: <><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6" /></>,
   todo: <circle cx="12" cy="12" r="8" />,
   doing: (

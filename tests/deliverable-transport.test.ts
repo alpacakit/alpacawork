@@ -118,7 +118,7 @@ test('registered entries persist one version per operation and serve authorized 
     const command = serverCommandTree.commands.find(spec => spec.id === 'deliverable/' + name)!;
     const { implementation } = serverCommands.get(command.method + ' ' + command.path)!;
     const context = { root, caller: () => human, opId, uploads,
-      versionTurns: async (_task: string, versions: readonly { runId: string | null; at: string }[]) => versions.map(() => null) };
+      versionTurns: async () => new Map() };
     const values = command.parse(input);
     const prepared = await implementation.prepareWrite?.(root, values, context);
     return command.handler(values, { ...context, ...prepared });

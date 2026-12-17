@@ -10,6 +10,7 @@ import { Seg } from "@/components/ui/tabs";
 import { calendarDays, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useDeliverableHistory, type HistoryFilter, type HistoryRow } from "./deliverable-data";
+import { TurnTag } from "./turns/TurnTag";
 import { VerdictSquare } from "./VerdictSquare";
 
 export type { HistoryFilter };
@@ -84,25 +85,28 @@ function VersionRow({
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-xs">
-            <b className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
-            <time className="tabular-nums text-soft">{formatClock(row.created_at)}</time>
-            {(ngCount > 0 || okCount > 0) && (
-              <span className="ml-auto inline-flex items-center gap-1.5 tabular-nums">
-                {ngCount > 0 && (
-                  <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-(--sent-back)">
-                    <VerdictSquare kind="ng" />
-                    {ngCount > 1 && <span>{ngCount}</span>}
-                  </span>
-                )}
-                {okCount > 0 && (
-                  <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-done">
-                    <VerdictSquare kind="ok" />
-                    {okCount > 1 && <span>{okCount}</span>}
-                  </span>
-                )}
-              </span>
-            )}
+          <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
+            <b className="font-semibold whitespace-nowrap tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
+            {row.turn && <TurnTag n={row.turn.number} />}
+            <span className="flex flex-1 items-center gap-1.5">
+              <time className="tabular-nums text-soft" dateTime={row.created_at}>{formatClock(row.created_at)}</time>
+              {(ngCount > 0 || okCount > 0) && (
+                <span className="ml-auto inline-flex items-center gap-1.5 tabular-nums">
+                  {ngCount > 0 && (
+                    <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-(--sent-back)">
+                      <VerdictSquare kind="ng" />
+                      {ngCount > 1 && <span>{ngCount}</span>}
+                    </span>
+                  )}
+                  {okCount > 0 && (
+                    <span className="inline-flex items-center gap-(--inbox-sp-0) text-xs font-medium text-done">
+                      <VerdictSquare kind="ok" />
+                      {okCount > 1 && <span>{okCount}</span>}
+                    </span>
+                  )}
+                </span>
+              )}
+            </span>
           </span>
           {row.change && (
             <span className="mt-0.5 line-clamp-2 text-xs text-muted" title={row.change}>

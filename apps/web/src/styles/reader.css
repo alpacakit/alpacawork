@@ -49,7 +49,7 @@
  * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
  * .history-footer-{band,head,title} own the single-line row rhythm and embedded title style. */
 [data-turn-footer-tray] > :not(:empty) ~ [data-turn-work]:not(:empty) {
-  border-top: 1px solid var(--color-history-tray-line);
+  border-top: 1px solid var(--color-rule);
 }
 .history-footer-band {
   margin-inline: -0.25rem;
@@ -81,7 +81,7 @@
 }
 [data-turn-footer-tray] .turn-lines,
 [data-turn-footer-tray] .flow-head {
-  background: var(--color-history-tray-ground);
+  background: transparent;
 }
 /* The first day starts under the column's own padding. */
 [data-day]:first-child { --day-gap: 0px; }

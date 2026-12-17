@@ -60,10 +60,8 @@ export const deliverableSummary = z.object({ id: deliverableId, name, note: z.st
   parts: z.array(z.object({ label, description: z.string() })) });
 const event = z.looseObject({ seq: positive });
 export const deliverableVersionTurn = z.strictObject({
-  /** 1-based canonical History turn number the version was added in. */
+  /** The 1-based History turn whose reply marks this version. */
   number: positive,
-  /** When the Task's reply that ended the turn was recorded; null while the turn has no reply. */
-  result_at: z.iso.datetime({ offset: true }).nullable(),
 });
 export type DeliverableVersionTurn = z.infer<typeof deliverableVersionTurn>;
 const verdictEvent = z.looseObject({ seq: positive, role: z.enum(['subject', 'evidence']),
@@ -78,7 +76,7 @@ export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
   version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string(),
-    turn: deliverableVersionTurn.nullable().optional() }).nullable(), parts: z.array(deliverableStoredPart),
+    turn: deliverableVersionTurn.nullable() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(verdictEvent), addresses: z.array(event),
   checkCount: z.number().int().nonnegative().optional(),
   run: z.looseObject({ id: z.string(), launch: z.object({ modelId: z.string().nullable(), effort: z.string().nullable() }),

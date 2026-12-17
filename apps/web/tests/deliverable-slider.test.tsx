@@ -44,7 +44,7 @@ function mockDeliverableTransport() {
 const FRAME_DOC_V1 = {
   latest: 1,
   deliverable: { id: "D2", name: "Release Guide", note: "", task_id: "T1" },
-  version: { number: 1, based_on: null, change: "Initial draft", source: "agent", created_at: "2026-10-10T12:00:00Z" },
+  version: { turn: null, number: 1, based_on: null, change: "Initial draft", source: "agent", created_at: "2026-10-10T12:00:00Z" },
   parts: [
     { label: "guide", role: "whole", kind: "file", path: "guide.md", ref: null },
   ],
@@ -58,7 +58,7 @@ const FRAME_DOC_V1 = {
 const FRAME_D1_V2 = {
   latest: 2,
   deliverable: { id: "D1", name: "Slider screen", note: "", task_id: "T1" },
-  version: { number: 2, based_on: 1, change: "Updated slider", source: "agent", created_at: "2026-10-10T12:00:00Z" },
+  version: { turn: null, number: 2, based_on: 1, change: "Updated slider", source: "agent", created_at: "2026-10-10T12:00:00Z" },
   parts: [
     { label: "phone", role: "whole", kind: "file", path: "phone.png", ref: null },
     { label: "clip", role: "whole", kind: "file", path: "clip.mp4", ref: null },
@@ -335,7 +335,7 @@ describe("deliverable media slider", () => {
     const docV4 = {
       latest: 4,
       deliverable: { id: "D2", name: "Design Spec", note: "", task_id: "T1" },
-      version: { number: 4, based_on: 3, change: "Refined summary", source: "agent", created_at: "2026-10-10T12:00:00Z" },
+      version: { turn: null, number: 4, based_on: 3, change: "Refined summary", source: "agent", created_at: "2026-10-10T12:00:00Z" },
       parts: [{ label: "spec", role: "whole", kind: "file", path: "spec.md", ref: null }],
       preceding: 3,
       following: null,

@@ -71,6 +71,8 @@ import { authorize, commandAction, decide, isAutomationAiCaller, runMayDo, type 
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
+export type DeliverableTurnInput = { number: number; runId: string | null; at: string };
+
 export interface Context {
   agentInspection?: import('./agents/availability.js').InspectionEnvironment;
   automationLanguage?: () => UiLocale;
@@ -118,7 +120,7 @@ export interface Context {
   /** A person's CLI working directory (its real path, `X-Alpacawork-Cwd`; null when not sent), for the cwd rule (`projectAtCwd`). */
   cwd?: string | null;
   /** Server-only: the History turn each deliverable version was added in, from the published History. */
-  versionTurns?: (task: string, versions: readonly { runId: string | null; at: string }[]) => Promise<readonly (DeliverableVersionTurn | null)[]>;
+  versionTurns?: (task: string, versions: readonly DeliverableTurnInput[]) => Promise<ReadonlyMap<number, DeliverableVersionTurn>>;
 }
 
 /**

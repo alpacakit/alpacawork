@@ -232,7 +232,7 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   const end = /\[&(>ol>li:last-child:not\(:has\(>article>\[data-yours\]\)\))\]:pb-4/.exec(turn("D1").className);
   expect(end).not.toBeNull();
   expect(turn("D0").className).not.toContain(end![0]);
-  expect(reply("D0").querySelector("button[aria-expanded]")?.className).toContain("pb-2.5");
+  expect(reply("D0").querySelector("button[aria-expanded]")?.className).toMatch(/\bp[by]-2\.5\b/);
   // What stands on a ground keeps the room outside it that words keep inside a row: your words' ground, so a ground's
   // edge stands as far from the next row as words do.
   const yours = document.querySelector<HTMLElement>("[data-turn] [data-record][data-yours]")!;
@@ -462,7 +462,8 @@ test("checks added after a waiting question or report still appear in that turn'
     return found!;
   });
   expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
-  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
+  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
+  expect(asked.row("E1").querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
   expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
   cleanup();
 
@@ -473,7 +474,8 @@ test("checks added after a waiting question or report still appear in that turn'
     return found!;
   });
   expect(footer.querySelector("[data-turn-check-empty]")).toBeNull();
-  expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
+  expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
+  expect(reported.row("E1").querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
 });
 
 test("jumping to a zero-check awaiting-review turn re-opens a report the user collapsed", async () => {
@@ -526,9 +528,9 @@ test("history question rows keep the same surface open and closed and use cool s
   await waitFor(() => expect(row("Q2").querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(waitingCard.className).toBe(openSurface);
 
-  // History turn card and footer tray surfaces stay cool slate (not warm orange).
-  const turnTokens = [...stylesheet.matchAll(/--history-(?:turn|tray)-(?:ground|hover|line|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
-  expect(turnTokens.length).toBeGreaterThanOrEqual(12);
+  // The turn card sets the hue that the transparent footer tray inherits.
+  const turnTokens = [...stylesheet.matchAll(/--history-turn-(?:ground|hover|line|wait|wait-hover|wait-line):\s*oklch\([^)]*\s(\d+(?:\.\d+)?)\)/g)];
+  expect(turnTokens.length).toBeGreaterThanOrEqual(10);
   for (const [, hue] of turnTokens) {
     expect(Number(hue)).toBeGreaterThanOrEqual(200);
     expect(Number(hue)).toBeLessThanOrEqual(280);

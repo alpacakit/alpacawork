@@ -521,6 +521,7 @@
     "continueHint": "Adiciona {{id}} ao campo de mensagem. Escreva e envie instruções para continuar esta tarefa de onde parou"
   },
   "turns": {
+    "tag": "Turno {{n}}",
     "after": {
       "asked": "correção solicitada",
       "label": "Depois",
@@ -655,9 +656,9 @@
         "tagNgNth": "Falha nº {{n}}",
         "tagRecheck": "Reverificar",
         "turnLabel": "Turno {{n}} ({{k}})",
-        "turnOkLabel_one": "Turno {{n}} · {{count}} aprovada",
-        "turnOkLabel_many": "Turno {{n}} · {{count}} aprovadas",
-        "turnOkLabel_other": "Turno {{n}} · {{count}} aprovadas",
+        "checksLabel_one": "{{count}} verificação",
+        "checksLabel_many": "{{count}} verificações",
+        "checksLabel_other": "{{count}} verificações",
         "currentTurn": "Em andamento",
         "goToHistory": "Ir ao histórico",
         "loadOlder": "Carregar turnos anteriores",

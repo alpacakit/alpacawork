@@ -44,6 +44,7 @@ import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { readsAsProse } from "./diff/diff-files";
 import { useImageViewer } from "./ImageSlider";
 import { ProductionMeta } from "./ProductionMeta";
+import { TurnTag } from "./turns/TurnTag";
 import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { VerdictSquare } from "./VerdictSquare";
 import { VersionJournal, type HistoryFilter } from "./VersionJournal";
@@ -551,7 +552,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
           <SheetTopBar title={data.deliverable.name} onClose={onClose} actions={<HeadTakes takes={takes} words={false} />} />
           {current && (
             <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) pb-1 text-xs">
-              <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} showTime={false} />
+              <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
               <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
                 <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
                 {sourceToggle}
@@ -587,7 +588,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   }
 
   const useDesktopSplit = !narrow;
-  const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast);
+  const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast || !!current.turn);
 
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
@@ -598,7 +599,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
             {data.deliverable.name}
           </h2>
           {!showSecondaryBar && current && (
-            <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} showTime />
+            <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} />
           )}
         </div>
         <div className="flex flex-none items-center gap-(--inbox-sp-1)">
@@ -616,7 +617,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
           className="flex flex-none flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
         >
           <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
-          <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} showTime />
+          <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
           {latestButton}
           {restartAction}
           {historyButton && <span className="ms-auto">{historyButton}</span>}
@@ -689,12 +690,10 @@ function VersionMeta({
   current,
   latest,
   hasMultipleVersions,
-  showTime,
 }: {
-  current: { number: number; created_at: string };
+  current: NonNullable<FrameState["current"]>;
   latest: number | null;
   hasMultipleVersions: boolean;
-  showTime: boolean;
 }) {
   const { t, i18n } = useTranslation("reader");
   return (
@@ -705,11 +704,10 @@ function VersionMeta({
         </strong>
         {hasMultipleVersions && latest !== null && <span>/ {latest}</span>}
       </span>
-      {showTime && (
-        <time className="hidden shrink-0 text-xs tabular-nums text-soft sm:inline" dateTime={current.created_at}>
-          {formatLogTime(current.created_at, i18n.language)}
-        </time>
-      )}
+      <time className="shrink-0 text-xs tabular-nums text-soft" dateTime={current.created_at}>
+        {formatLogTime(current.created_at, i18n.language)}
+      </time>
+      {current.turn && <TurnTag n={current.turn.number} />}
     </>
   );
 }

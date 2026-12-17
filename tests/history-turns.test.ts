@@ -943,20 +943,24 @@ test('a checklist relates requests by their receiving run and answers by their q
   assert.deepEqual(Object.keys(result.runs), ['R2']);
 });
 
-test('a deliverable version belongs to the turn of the Run that added it, else of when it was added', () => {
-  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1')]),
+test('a History reply marks only the latest deliverable version available in its turn', () => {
+  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1'), report('second', 8, 'R2')]),
     placements: [place('T2', 'owner')],
-    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('later', 'T2', 'owner', 6, human, 'R2')],
-    runs: [run('R1', 'T2', 'owner', 'start', 1, 5), run('R2', 'T2', 'owner', 'later', 6, 9, { state: 'running', ended_at: null })] };
+    requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('later', 'T2', 'owner', 6, human, 'R2'),
+      request('pending', 'T2', 'owner', 10, human, 'R3')],
+    runs: [run('R1', 'T2', 'owner', 'start', 1, 5), run('R2', 'T2', 'owner', 'later', 6, 9),
+      run('R3', 'T2', 'owner', 'pending', 10, 13, { state: 'running', ended_at: null })] };
   const point = frame(new FakeRecords([bundle('P1'), current]));
   const versions = [
-    { runId: 'R1', at: at(2) }, { runId: null, at: at(5) },
-    { runId: 'R2', at: at(7) }, { runId: null, at: at(8) },
+    { number: 4, runId: 'R1', at: at(5) },
+    { number: 3, runId: null, at: at(3) },
+    { number: 2, runId: 'R1', at: at(3) },
+    { number: 1, runId: 'R1', at: at(2) },
+    { number: 5, runId: 'R2', at: at(7) },
+    { number: 6, runId: null, at: at(8) },
+    { number: 7, runId: 'R3', at: at(11) },
   ];
-  assert.deepEqual(new ProjectedHistory().versionTurns(point, 'T2', versions), [
-    { number: 1, result_at: at(4) }, { number: 1, result_at: at(4) },
-    { number: 2, result_at: null }, { number: 2, result_at: null },
-  ]);
+  assert.deepEqual(new ProjectedHistory().versionTurns(point, 'T2', versions), new Map([[3, { number: 1 }], [6, { number: 2 }]]));
 });
 
 test('TurnHead.number keeps the canonical 1-based turn index across paged History reads and live turns', () => {

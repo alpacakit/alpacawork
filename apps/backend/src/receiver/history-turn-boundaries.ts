@@ -1,4 +1,4 @@
-import type { DeliverableVersionTurn, EventTurn, RunId } from '@alpacawork/contract';
+import type { EventTurn, RunId } from '@alpacawork/contract';
 import type { TurnLink } from '@alpacawork/contract/analysis';
 import type { TurnCauses } from './history-turn-causes.js';
 import type { HistoryEvent } from './task-reads.js';
@@ -120,8 +120,6 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       key = undefined;
     }
   };
-  const turnInfo = (turn: Boundary | undefined): DeliverableVersionTurn | undefined =>
-    turn && { number: turn.order + 1, result_at: turn.result?.at ?? null };
   const open = (event: HistoryEvent, beforeFirstAsk: boolean): Boundary => {
     const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null, order: boundaries.length };
     boundaries.push(boundary);
@@ -228,7 +226,7 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     ofRun: (run: RunId, at?: string) => turnOf(undefined, run, at)?.turn.key,
     atTime: (at: string) => atTime(at)?.key,
     /** The turn a record was written in: by the Run written at that time, else by its time. */
-    recordTurn: (run: RunId | undefined, at: string) => turnInfo(
-      (run ? turnOf(undefined, run, at)?.turn : undefined) ?? atTime(at)) };
+    recordTurn: (run: RunId | undefined, at: string) =>
+      (run ? turnOf(undefined, run, at)?.turn : undefined) ?? atTime(at) };
 }
 export type HistoryTurnBoundaries = ReturnType<typeof historyTurnBoundaries>;
