@@ -563,10 +563,11 @@ export function WorkingTurnChecks({
  * on a phone, six on a computer), using a green all-OK heading only when every check in the turn passed; otherwise
  * showing actual counts and an inline progress pill (or a static empty row when the turn has zero checks).
  */
-export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: OpenCheck; inTray?: boolean }) {
+export function ReviewDoneTurnChecks({ checks, onSelectItem, inTray = false }: { checks: TurnChecks; onSelectItem: OpenCheck; inTray?: boolean }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(true);
+  const label = t("turns.checklist.turnView.checksLabel", { count: checks.total });
   const empty = checks.total === 0;
   const allOk = !empty && checks.ng.length === 0 && checks.unchecked.length === 0;
   return (
@@ -575,8 +576,8 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray 
         checks={checks}
         {...fold}
         title={allOk
-          ? <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.turnOkLabel", { n: turnNumber, count: checks.ok.length })}</>
-          : turnHeading(turnNumber, checks.total, t)}
+          ? <><VerdictSquare kind="ok" size="sm" />{label}</>
+          : label}
         origin={originSummary(checks, t)}
         progressInline
         footerRow
@@ -595,7 +596,7 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray 
 }
 
 /** A waiting question's compact checks band inside the footer tray, folded until pressed so its choices stay in view. */
-export function QuestionTurnChecks({ checks, turnNumber, onSelectItem, inTray = false }: { checks: TurnChecks; turnNumber: number; onSelectItem: OpenCheck; inTray?: boolean }) {
+export function QuestionTurnChecks({ checks, onSelectItem, inTray = false }: { checks: TurnChecks; onSelectItem: OpenCheck; inTray?: boolean }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
@@ -604,7 +605,7 @@ export function QuestionTurnChecks({ checks, turnNumber, onSelectItem, inTray = 
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
-        title={turnHeading(turnNumber, checks.total, t)}
+        title={t("turns.checklist.turnView.checksLabel", { count: checks.total })}
         origin={originSummary(checks, t)}
         progressInline
         footerRow
@@ -631,7 +632,7 @@ export function PastTurnCheckFooter({
   inTray = false,
 }: {
   checks: TurnChecks;
-  turnNumber: number;
+  turnNumber?: number;
   onSelectItem: OpenCheck;
   embedded?: boolean;
   inTray?: boolean;
@@ -647,7 +648,9 @@ export function PastTurnCheckFooter({
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
-        title={turnHeading(turnNumber, checks.total, t)}
+        title={turnNumber === undefined
+          ? t("turns.checklist.turnView.checksLabel", { count: checks.total })
+          : turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressInline
         footerRow

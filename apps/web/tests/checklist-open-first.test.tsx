@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
@@ -149,7 +149,7 @@ test("a question's checks stay folded until pressed, and a turn with no active c
   const items = [passed, kept, waiting, sentBack];
   const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
   const checks = turnChecks(list, { from, to, inclusive: true });
-  const { container, unmount } = render(ui(<QuestionTurnChecks checks={checks} turnNumber={1} onSelectItem={() => {}} />));
+  const { container, unmount } = render(ui(<QuestionTurnChecks checks={checks} onSelectItem={() => {}} />));
   const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector("[data-turn-check-row]")).toBeNull();
@@ -411,12 +411,21 @@ test("opening a check glides its disclosure height when async timeline entries a
   const callbacks: (() => void)[] = [];
   vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { callbacks.push(cb); } observe() {} unobserve() {} disconnect() {} });
   let height = 240;
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("flow-root") ? height : 0; });
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: 240 } as DOMRect));
-  const animated: { target: Element; frames: Keyframe[]; options: KeyframeAnimationOptions }[] = [];
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 300, this.classList.contains("flow-root") ? height : Number.parseFloat(this.style.height) || 240);
+  });
+  const animated: { target: Element; frames: Keyframe[]; finish: () => void }[] = [];
   vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, frames, options) {
-    animated.push({ target: this, frames: Array.isArray(frames) ? frames : [], options: (options ?? {}) as KeyframeAnimationOptions });
-    return { id: (options as KeyframeAnimationOptions | undefined)?.id ?? "", playState: "running", startTime: 0, currentTime: 0, finished: new Promise<void>(() => {}), cancel() {} } as unknown as Animation;
+    let state: AnimationPlayState = "running";
+    let resolveFinished!: () => void;
+    const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
+    animated.push({ target: this, frames: Array.isArray(frames) ? frames : [], finish: () => {
+      if (state !== "running") return;
+      state = "finished";
+      resolveFinished();
+    } });
+    return { id: (options as KeyframeAnimationOptions | undefined)?.id ?? "", get playState() { return state; },
+      startTime: 0, currentTime: 0, finished, cancel() { state = "idle"; } } as unknown as Animation;
   });
   let resolveTimeline!: (value: Pick<TaskChecklistTimeline, "runs" | "entries">) => void;
   read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
@@ -426,7 +435,7 @@ test("opening a check glides its disclosure height when async timeline entries a
     const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
     row.click();
     const body = await waitFor(() => { const found = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body]"); expect(found?.dataset.open).toBe("true"); return found!; });
-    // Simulate settled initial disclosure height before the async timeline resolves.
+    await act(async () => { for (const move of animated) move.finish(); });
     for (const cb of callbacks) cb();
     animated.length = 0;
     height = 520;
@@ -437,6 +446,7 @@ test("opening a check glides its disclosure height when async timeline entries a
       expect(clipMove!.frames[0]).toEqual({ transform: "translate3d(0px, -280px, 0px)" });
       expect(clipMove!.frames[1]).toEqual({ transform: "translate3d(0px, 0px, 0px)" });
     });
+    await act(async () => { for (const move of animated) move.finish(); });
     expect(body.style.height).toBe("");
   } finally {
     vi.restoreAllMocks();

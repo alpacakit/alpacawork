@@ -4,7 +4,8 @@
    `duration-(--motion-base)`, `ease-out`, `animate-rise` or lib/motion.ts, never a number of ms or a curve.
 
    Length  --motion-fast 120ms  in place: hover, press, a colour, a chevron, a switch, a hover card
-           --motion-base 200ms  appears or moves within its place: a row, a report, a popover, a dialog, the reader, a disclosure
+           --motion-base 200ms  appears or moves within its place: a row, a report, a popover, a dialog, the reader
+           --motion-unfold 240ms  a short disclosure
            --motion-slow 320ms  crosses the screen: a sheet from the bottom, a toast
            --motion-tint 2000ms "this changed here": a row or a report tinted, holding, then fading
            --motion-beat 3400ms a sign of work at work: it moves for one beat, then stands as long (lib/work-beat.ts)
@@ -27,7 +28,7 @@
            ease-in      leaves (a toast going)
            ease-in-out  turns over in place (a switch, a chevron)
            ease-unfold  a disclosure's height, both ways: moving from its first frame, so a press is answered at once,
-                        then settling; as long as the way it goes, base to slow (components/ui/disclosure.tsx)
+                        then settling; timed by distance, from unfold to slow (components/ui/fold-motion.ts)
            ease-pop     a small overshoot, only for something landing (a new time mark, a copy's ✓, the all-answered ring)
    Answer choice: on a computer, one card becomes its input chip along a gently raised cubic arc,
            cubic-bezier(0.3,0,0.2,1), slow ×1.6–2.2 by distance; a turn carries its current velocity into the new leg.
@@ -68,6 +69,7 @@
 :root {
   --motion-fast: 120ms;
   --motion-base: 200ms;
+  --motion-unfold: 240ms;
   --motion-slow: 320ms;
   --motion-tint: 2000ms;
   --motion-read: 500ms;
@@ -80,7 +82,7 @@
   --ease-fling: cubic-bezier(0.3, 0.3, 0.8, 0.6);
   --ease-move: cubic-bezier(0.3, 0, 0, 1);
   /* A disclosure's height (components/ui/disclosure.tsx): also only script reads it. */
-  --ease-unfold: cubic-bezier(0.2, 0, 0, 1);
+  --ease-unfold: cubic-bezier(0.25, 0.35, 0.5, 1);
   --motion-shift: 6px;
   --motion-shift-far: 16px;
   --motion-sheet: 100%;
@@ -172,6 +174,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-base: var(--motion-fast);
+    --motion-unfold: var(--motion-fast);
     --motion-slow: var(--motion-fast);
     --motion-stamp: var(--motion-fast);
     --motion-fling: var(--motion-fast);

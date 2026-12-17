@@ -566,7 +566,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const parent = row.offsetParent as HTMLElement | null;
         let parentTop = parentTopCache.get(parent);
         if (parentTop === undefined) {
-          parentTop = parent ? layoutTop(parent) : 0;
+          parentTop = parent ? layoutTop(parent) + parent.clientTop : 0;
           parentTopCache.set(parent, parentTop);
         }
         return row.offsetTop + parentTop - layout.columnTop;

@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK } from "@/components/ui/button";
 import { rememberOpener } from "@/lib/focus-return";
+import { cn } from "@/lib/utils";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -49,15 +50,17 @@ export const WORDS_MARK = "mr-1 inline-flex h-lh items-center align-top";
 /** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
 export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
-/** The list of reusable checks, opened from a checklist heading. */
-export function CheckCatalogButton({ taskId, projectId, className = "" }: { taskId: string; projectId: string; className?: string }) {
+/**
+ * The list of reusable checks, opened from a checklist heading: a gear at the heading's end, as the other headings open
+ * what stands behind them (the coordinator's AI, the limits' order), named in its label and tooltip.
+ */
+export function CheckCatalogButton({ taskId, projectId, className }: { taskId: string; projectId: string; className?: string }) {
   const { t } = useTurnWords();
   const label = t("checkCatalog.open");
-  return <Button type="button" variant="quiet" data-check-catalog-open aria-label={label} title={label}
+  return <Button type="button" variant="ghost" size="icon" data-check-catalog-open aria-label={label} title={label}
     onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
-    className={`gap-0.5 px-1.5 text-xs font-medium text-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}>
-    <span className="truncate">{label}</span>
-    <Icon name="right" className="size-3 flex-none" />
+    className={cn(HEAD_MARK, "text-muted hover:text-ink", className)}>
+    <Icon name="settings" className="size-3.5" />
   </Button>;
 }
 
@@ -154,14 +157,13 @@ function ChecklistBody({ taskId, projectId, list: providedList, read, last, turn
   const [focusedCheck, setFocusedCheck] = useState<{ id: string; nonce: number } | null>(null);
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = last !== undefined && read.isError && read.data?.of !== last;
-  const catalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-1/2" />;
-  const standaloneCatalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-full" />;
+  const catalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto -me-1.5" />;
   const reading = useViewerReading();
   const turnMode = !!list && !!turns?.length;
   return <CatalogScope value={{ task: taskId, project: projectId }}>
     {face === "read" ? <>{behind && failure}
       {turnMode ? <>
-        <div className="flex justify-end py-1 narrow:py-1.5">{standaloneCatalog}</div>
+        <div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
         <TurnCheckIndexList
           checklist={list}
           turns={turns!}
@@ -178,7 +180,7 @@ function ChecklistBody({ taskId, projectId, list: providedList, read, last, turn
         </ul>}
       </> : <ul className="m-0 list-none p-0"><Folders list={list!} inWell shown={item => ({ item, status: item.status })} counts={list!.groups.length > 1} headingAction={catalog} reading={reading} /></ul>}
       </>
-      : <><div className="flex justify-end py-1 narrow:py-1.5">{standaloneCatalog}</div>
+      : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
         {face === "failed" ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
   </CatalogScope>;
 }

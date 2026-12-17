@@ -1127,7 +1127,7 @@ function ChecklistWidgetCard({
   );
   return (
     <WidgetSection card={card} label={label} count={card.count} folds={phone}
-      action={<CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-full" />}>
+      action={<CheckCatalogButton taskId={taskId} projectId={projectId} />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
       {checklist && turns.length > 0 ? (
         <TurnCheckIndexList
@@ -1475,16 +1475,10 @@ function WidgetSection({ card, label, count, folds, action, children }: {
 }) {
   const [open, setOpen] = useState(false);
   const gist = folds ? card.gist : undefined;
-  const actionRow = action && (
-    <div data-widget-caption-action className="pointer-events-none relative z-2 flex justify-end py-1 narrow:py-1.5 [&>button]:pointer-events-auto">
-      {action}
-    </div>
-  );
   if (!gist) {
     return (
       <section data-inbox-widget={card.key} aria-label={label} tabIndex={-1} className="flex flex-col">
-        <Caption icon={card.icon} label={label} count={count} />
-        {actionRow}
+        <Caption icon={card.icon} label={label} count={count} action={action} />
         {children}
       </section>
     );
@@ -1497,8 +1491,8 @@ function WidgetSection({ card, label, count, folds, action, children }: {
         count={count}
         figure={<GistFigure gist={gist} hidden={open} />}
         fold={{ open, toggle: () => setOpen((prev) => !prev) }}
+        action={action}
       />
-      {actionRow}
       <DisclosureBody open={!open}>
         <GistBody gist={gist} />
       </DisclosureBody>
@@ -1510,15 +1504,17 @@ function WidgetSection({ card, label, count, folds, action, children }: {
   );
 }
 
-function Caption({ icon, label, count, figure, end, fold }: {
+function Caption({ icon, label, count, figure, end, fold, action }: {
   icon: IconName;
   label: string;
   count?: ReactNode;
   /** Said before the count while the card is folded. */
   figure?: ReactNode;
   end?: ReactNode;
-  /** The heading is the button that folds and unfolds its card. */
+  /** The heading's words are the button that folds and unfolds its card. */
   fold?: { open: boolean; toggle: () => void };
+  /** A head mark at the heading's end (a gear to what stands behind the card), on the heading's line. */
+  action?: ReactNode;
 }) {
   const line = (
     <>
@@ -1529,20 +1525,24 @@ function Caption({ icon, label, count, figure, end, fold }: {
       {end}
     </>
   );
-  return fold ? (
-    <button
-      type="button"
-      data-widget-caption
-      data-widget-fold-head
-      aria-expanded={fold.open}
-      onClick={fold.toggle}
-      className="flex w-full flex-none cursor-pointer items-center text-left"
-    >
-      {line}
-      <DisclosureChevron open={fold.open} />
-    </button>
-  ) : (
-    <div data-widget-caption className="flex flex-none items-center">{line}</div>
+  // A folding heading's words are its button, whose press stretches over the heading's whole line (and, folded, the whole
+  // section: phone-details.css), so the chevron after it folds too; a mark stands between them, above that press.
+  return (
+    <div data-widget-caption className="flex flex-none items-center">
+      {fold ? (
+        <button
+          type="button"
+          data-widget-fold-head
+          aria-expanded={fold.open}
+          onClick={fold.toggle}
+          className="flex min-w-0 flex-1 cursor-pointer items-center text-left"
+        >
+          {line}
+        </button>
+      ) : line}
+      {action && <span data-widget-caption-action className="flex flex-none items-center">{action}</span>}
+      {fold && <DisclosureChevron open={fold.open} />}
+    </div>
   );
 }
 

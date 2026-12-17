@@ -44,8 +44,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
     cancelRelease.current = null;
     if (body.current) cancelFold(body.current);
   }, []);
-  // The height of what it holds, however tall the body is drawn.
-  const whole = () => held.current?.offsetHeight ?? 0;
+  // Translation leaves this height intact. Keep subpixels so the clip and following rows land at the natural height.
+  const whole = () => held.current?.getBoundingClientRect().height ?? 0;
   // The height drawn last, kept only while open where what it holds can take another's place.
   const drawn = useRef<number | null>(null), swapped = useRef(swap);
   const swaps = swap !== undefined;
@@ -158,7 +158,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // heading inside (a turn's lane heading) still sticks to the reader's scroller.
   return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
     className={cn("-mr-3 overflow-hidden pr-3", className)}>
-    <div ref={clip} data-disclosure-clip className="overflow-clip">
+    <div ref={clip} data-disclosure-clip className="h-full overflow-clip">
       <div ref={held} className="flow-root">{open || seen || peeks ? children : null}</div>
     </div>
   </div>;
@@ -200,8 +200,13 @@ function scheduleIdle(run: () => void): () => void {
   return () => clearTimeout(id);
 }
 
-/** The disclosure's icon is centred with the other parts of its row's head. */
-export function DisclosureChevron({ open }: { open: boolean }) {
+/**
+ * The disclosure's icon is centred with the other parts of its row's head. `busy`: what it opens is still being read past
+ * the unseen wait, so the turning ring stands in its place, in the same box, and nothing beside it moves.
+ */
+export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?: boolean }) {
+  const box = "press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted";
+  if (busy) return <Icon name="pending" className={`${box} animate-spin`} />;
   // Rotating an HTML wrapper instead added a height retarget and forced layout when opening work history in Chromium.
-  return <Icon name="down" className={`press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
+  return <Icon name="down" className={`${box} row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
 }

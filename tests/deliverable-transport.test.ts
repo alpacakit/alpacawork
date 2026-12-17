@@ -7,6 +7,7 @@ import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { INITIAL_RESTORE_ID, RECOVERY_PROTOCOL } from '@alpacawork/contract/recovery';
 import { ControlStore } from '@alpacawork/db';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverCommands, serverCommandTree } from '@alpacawork/backend/test-dist/receiver/entries.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { commandUpload, deliverableFileResponse } from '@alpacawork/backend/test-dist/receiver/deliverable-transport.js';
@@ -117,7 +118,8 @@ test('registered entries persist one version per operation and serve authorized 
   const invoke = async (name: string, input: Record<string, unknown>, opId = name, uploads: Uint8Array[] = []) => {
     const command = serverCommandTree.commands.find(spec => spec.id === 'deliverable/' + name)!;
     const { implementation } = serverCommands.get(command.method + ' ' + command.path)!;
-    const context = { root, caller: () => human, opId, uploads };
+    const context = { root, caller: () => human, opId, uploads,
+      versionTurns: async () => { throw new Problem(PROBLEM_CODE.unavailable, "History projection is unavailable"); } };
     const values = command.parse(input);
     const prepared = await implementation.prepareWrite?.(root, values, context);
     return command.handler(values, { ...context, ...prepared });
@@ -129,10 +131,12 @@ test('registered entries persist one version per operation and serve authorized 
   const first = await add('abcd');
   assert.deepEqual(await add('abcd'), first);
   await assert.rejects(add('changed'));
-  assert.equal((await invoke('get', { id, versions: true, only: 'marked' }) as unknown[]).length, 1);
+  const history = await invoke('get', { id, versions: true, only: 'marked' }) as { number: number; turn: unknown }[];
+  assert.deepEqual(history.map(({ number, turn }) => ({ number, turn })), [{ number: 1, turn: null }]);
   await invoke('add', { id, change: 'Reviewed', basedOn: id + '@1' }, 'second');
   await invoke('get', { id, from: 1, to: 2 });
-  await invoke('get', { id, version: 1 });
+  const frame = await invoke('get', { id, version: 1 }) as { version: { turn: unknown } };
+  assert.equal(frame.version.turn, null);
   await invoke('get', { task });
   assert.deepEqual(await invoke('export', { id: id + '@1' }), { id: id + '@1', files: [{ label: 'video', path: 'clip.mp4' }] });
   const request = new Request(origin, { headers: { range: 'bytes=1-2' } });

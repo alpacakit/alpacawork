@@ -51,6 +51,7 @@ const FRAME = (number: number) => ({
   latest: 60,
   version: {
     number,
+    turn: null,
     source: "agent",
     run: null,
     based_on: number > 1 ? number - 1 : null,
@@ -66,6 +67,7 @@ const FRAME = (number: number) => ({
 const HISTORY = [
   {
     number: 60,
+    turn: null,
     source: "agent",
     change: "Latest adjustment",
     created_at: "2026-12-13T14:50:00Z",
@@ -74,6 +76,7 @@ const HISTORY = [
   },
   {
     number: 54,
+    turn: null,
     source: "agent",
     change: "Checked version",
     created_at: "2026-12-13T14:10:00Z",
@@ -82,6 +85,7 @@ const HISTORY = [
   },
   {
     number: 52,
+    turn: null,
     source: "agent",
     change: "Needs spacing fix",
     created_at: "2026-12-13T13:40:00Z",
