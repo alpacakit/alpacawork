@@ -7,7 +7,7 @@
     "run": "実行",
     "takes": "入力",
     "throws": "エラー",
-    "trigger": "条件",
+    "condition": "条件",
     "when": "トリガー",
     "specs": "入出力の仕様",
     "cliDetails": "CLI の呼び出し方法",
@@ -642,7 +642,7 @@
     "summary": "概要",
     "noRun": "{{task}} ではまだ実行されていません。",
     "stepEvent": "1. イベント",
-    "stepTrigger": "2. 条件判定",
+    "stepCondition": "2. 条件判定",
     "stepRun": "3. 実行"
   },
   "help": {

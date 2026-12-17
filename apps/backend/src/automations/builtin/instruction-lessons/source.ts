@@ -7,9 +7,9 @@ function jsdoc(summary: string, detail?: string): string {
 }
 
 export function instructionLessons(locale: UiLocale) {
-  const { name, trigger, run, runDetail, ...words } = instructionLessonsWords[locale];
+  const { name, condition, run, runDetail, ...words } = instructionLessonsWords[locale];
   const source = instructionLessonsProgram
-    .replace('/** @triggerDescription */', () => jsdoc(trigger))
+    .replace('/** @conditionDescription */', () => jsdoc(condition))
     .replace('/** @runDescription */', () => jsdoc(run, runDetail));
   return { name, files: [{ path: 'main.ts', source }, { path: 'words.ts', source: 'export const words = ' + JSON.stringify(words, null, 2) + ';\n' }] };
 }

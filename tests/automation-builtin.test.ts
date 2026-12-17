@@ -73,8 +73,8 @@ console.log('2.1.330');
       limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
       uses: { ai: { judge: { agent: 'claude', model: 'haiku', effort: 'low' }, worker: { agent: 'claude', model: 'opus', effort: 'low' } } },
     };
-    /** Legacy trigger. */
-    export const trigger = async () => ({ run: false, reason: 'legacy' });
+    /** Legacy condition. */
+    export const condition = async () => ({ run: false, reason: 'legacy' });
     /** Legacy run. */
     export const run = async () => ({ summary: 'legacy' });
   ` }];
@@ -240,7 +240,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   const tasks: string[] = [];
   for (let i = 1; i <= 6; i++) tasks.push(await flow.plan(`Instruction source ${i}`));
 
-  // Short (< 30 chars) and truncated instructions are skipped in trigger without calling AI.
+  // Short (< 30 chars) and truncated instructions are skipped in condition without calling AI.
   const shortRun = await runInstruction(tasks[0]!, 'short-1', 'Too short (< 30 chars)');
   assert.equal(shortRun.run.state, 'skipped');
   assert.equal(shortRun.run.operations.length, 0);
@@ -259,7 +259,7 @@ test('instruction-lessons tallies rules in rules.json, keeps preview read-only, 
   }));
   assert.ok(truncatedPreview.preview);
   assert.equal(truncatedPreview.preview.ran, false);
-  assert.equal(truncatedPreview.preview.trigger?.run, false);
+  assert.equal(truncatedPreview.preview.condition?.run, false);
   assert.equal(truncatedPreview.preview.operations.length, 0);
 
   // Run 1 (coordinator role, 35 chars >= 30): count 1, saved to rules.json, no proposal task yet.

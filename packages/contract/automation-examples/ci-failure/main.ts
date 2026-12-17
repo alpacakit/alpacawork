@@ -1,4 +1,4 @@
-import type { Config, Json, RunHandler, TriggerHandler } from 'alpacawork';
+import type { Config, Json, RunHandler, ConditionHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'signal' },
@@ -17,7 +17,7 @@ function failure(data: Json): data is { [name: string]: Json; result: 'failed' }
  *
  * @returns Whether the batch contains a failure.
  */
-export const trigger: TriggerHandler<typeof config> = event => {
+export const condition: ConditionHandler<typeof config> = event => {
   const failed = event.items.some(({ data }) => failure(data));
   return { run: failed, reason: failed ? 'CI reported a failure.' : 'No CI failure in the batch.' };
 };

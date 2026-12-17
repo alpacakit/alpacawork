@@ -1,6 +1,6 @@
 # context の操作
 
-`trigger` と `run` は、第2引数のコンテキスト（このページの例では `aw` と表記。型は `TriggerContext`・`RunContext`）を通じてタスクの参照・作成・依頼、AI の実行、記憶フォルダの読み書き、送信先への送信などを行います。いずれの操作も `await` で完了を待ちます。
+`condition` と `run` は、第2引数のコンテキスト（このページの例では `aw` と表記。型は `ConditionContext`・`RunContext`）を通じてタスクの参照・作成・依頼、AI の実行、記憶フォルダの読み書き、送信先への送信などを行います。いずれの操作も `await` で完了を待ちます。
 
 タスク・Run・コーディネーターの操作は、外部プログラム向け [SDK（`AlpacaworkClient`）](sdk.md) と基本の名前・戻り値が共通です（一部の引数の違いは [自動化の中（context）との違い](sdk.md#自動化の中contextとの違い)）。
 
@@ -20,7 +20,7 @@
 
 「条件つき」の対象範囲や必要な設定は、[権限と上限](#権限と上限) と各操作の節にあります。
 
-| 操作 | 概要 | `trigger` | `run` | 待つ範囲 |
+| 操作 | 概要 | `condition` | `run` | 待つ範囲 |
 | --- | --- | --- | --- | --- |
 | [`tasks.create`](#taskscreate) | タスクを作成する（依頼しない） | 不可 | 可 | 待たない |
 | [`tasks.request`](#tasksrequest) | タスクへ作業を依頼する | 不可 | 条件つき | 受付まで |
@@ -54,7 +54,7 @@
 | 目的 | **AI に答えさせるだけ**（抽出・分類・判定・要約）。タスク作成や記憶の保存は自動化のコードが行う | **画面のコーディネーターと同じ指示とプロジェクト方針で判断し、必要なら AI 自身がタスクを作って依頼する** |
 | AI が読むもの | `prompt` と `data` のみ（`coordinator.md` やプロジェクト方針は読まない） | 画面のコーディネーターと同じ起動指示（`coordinator.md`・メモとその後の利用者発言）・プロジェクト方針・`prompt`・`data` |
 | AI ができる操作 | alpacawork の参照のみ（書く操作はすべて拒否） | 対象プロジェクト直下のタスク作成・依頼・コメントのみ（詳しくは [`coordinator.run`](#coordinatorrun)） |
-| 呼べる場所 | `trigger`・`run` | `run` のみ |
+| 呼べる場所 | `condition`・`run` | `run` のみ |
 | 必要な設定 | なし（`ai` を指定する場合は `config.uses.ai`） | `config.uses.coordinator: true` と `config.limits.tasksPerRun`（1以上） |
 | 構造化出力（`schema`） | 対応（`aw.z` で型付き JSON を受ける） | なし（`reply` と `taskIds`・`refusedByLimit` が返る） |
 | 画面の会話への影響 | **画面のコーディネーターの会話には入らない** | **画面のコーディネーターの会話には入らない**（作ったタスクはプロジェクト直下に通常どおり表示される） |
@@ -71,7 +71,7 @@
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
 | `preview` | `boolean` | プレビュー実行中なら `true` |
-| `triggerData` | [`Json`](README.md#json) | `trigger` が返した `data`。なければ `null`（`run` のみ） |
+| `conditionData` | [`Json`](README.md#json) | `condition` が返した `data`。なければ `null`（`run` のみ） |
 | `abortSignal` | `AbortSignal` | 中止または時間切れを通知するシグナル |
 | `z` | `typeof z` | `agent.run` の `schema` を定義するための Zod（Zod v4） |
 
@@ -151,9 +151,9 @@ import type { AlpacaworkError } from 'alpacawork';
 | --- | --- | --- |
 | `invalid` | 引数・形式・応答スキーマが合わない | 失敗。`agent.run` は `detail.phase`（`'input'` か `'output'`）を見る |
 | `not_found` | その ID の対象が存在しない、または見えない | 失敗。ID と対象範囲を確認する |
-| `forbidden` | 見えるが、その操作は許されていない | 失敗。呼ぶ場所（`trigger`/`run`）・相手・`config.uses` を見直す |
+| `forbidden` | 見えるが、その操作は許されていない | 失敗。呼ぶ場所（`condition`/`run`）・相手・`config.uses` を見直す |
 | `conflict` | 今の状態ではできない、または読んだ後に変わった | 失敗。`tasks.get` や `folder.get` で読み直して決め直す |
-| `limit` | 自動化の上限（`tasksPerRun`・`aiCallsPerDay` など）に達した | `trigger` はスキップ、`run` は中止（[自動無効になる失敗](README.md#実行履歴の確認)に数えない） |
+| `limit` | 自動化の上限（`tasksPerRun`・`aiCallsPerDay` など）に達した | `condition` はスキップ、`run` は中止（[自動無効になる失敗](README.md#実行履歴の確認)に数えない） |
 | `temporary` | 一時的に利用できない（`detail.reason`: `'unreachable'`・`'no_ai'`・`'ai_limit_after_write'` など） | 失敗。後でやり直す。`coordinator.run` は `detail.taskIds` を確認する |
 | `unknown_result` | 書く操作を送ったが結果が分からない | 失敗。作り直さず・`tasks.stop` せず、読んで確認する（下を参照） |
 | `timeout` | `timeoutMs` または残り時間に達した | 失敗。`tasks.wait` なら仕事は継続中。`agent.run`・`coordinator.run` は AI が停止済み |
@@ -289,7 +289,7 @@ type CoordinatorContext = {
 
 ## tasks.wait
 
-`task.waitingFor` が `'ai'` でなくなるまで待ち、最新の `TaskDetail` を返します。すでに AI の番でないタスクにはすぐ返ります。`trigger`・`run` の両方で使えます。
+`task.waitingFor` が `'ai'` でなくなるまで待ち、最新の `TaskDetail` を返します。すでに AI の番でないタスクにはすぐ返ります。`condition`・`run` の両方で使えます。
 
 ```ts
 const { task } = await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000 });
@@ -319,7 +319,7 @@ const { task } = await aw.tasks.wait({ taskId }, { timeoutMs: 5 * 60_000 });
 
 ## tasks.get
 
-対象範囲内のタスクの詳細を取得します。`trigger`・`run` の両方で使えます。
+対象範囲内のタスクの詳細を取得します。`condition`・`run` の両方で使えます。
 
 ```ts
 const { task } = await aw.tasks.get({ taskId: event.task.id });
@@ -331,7 +331,7 @@ const { task } = await aw.tasks.get({ taskId: event.task.id });
 
 ## tasks.list
 
-アーカイブされていないタスクを新しく作った順に一覧取得します。引数なしでも呼べます。`trigger`・`run` の両方で使えます。
+アーカイブされていないタスクを新しく作った順に一覧取得します。引数なしでも呼べます。`condition`・`run` の両方で使えます。
 
 - **入力**:
   - `projectId?: string` — プロジェクト ID（省略時の対象は[省略したときの決まり](#projectidai-などを省略したときの決まり)）
@@ -347,7 +347,7 @@ const { task } = await aw.tasks.get({ taskId: event.task.id });
 
 ## runs.get
 
-AI の実行（Run）の状態と最後の返答を取得します。タスクの Run だけでなく、`agent.run`・`coordinator.run` が返した `runId` も読めます。`trigger`・`run` の両方で使えます。
+AI の実行（Run）の状態と最後の返答を取得します。タスクの Run だけでなく、`agent.run`・`coordinator.run` が返した `runId` も読めます。`condition`・`run` の両方で使えます。
 
 ```ts
 const { run } = await aw.runs.get({ runId: task.lastRun.id });
@@ -361,7 +361,7 @@ if (run.replyStatus === 'present') console.log(run.reply);
 
 ## agent.run
 
-タスクを作らずに AI を 1 回動かし、最後の返答まで待ちます。設定画面で有効なエージェントを通常どおり起動しますが、alpacawork に対する操作は参照のみで、書く操作はすべて拒否されます。`coordinator.md` やプロジェクト方針は読みません。`trigger`・`run` の両方で使えます。
+タスクを作らずに AI を 1 回動かし、最後の返答まで待ちます。設定画面で有効なエージェントを通常どおり起動しますが、alpacawork に対する操作は参照のみで、書く操作はすべて拒否されます。`coordinator.md` やプロジェクト方針は読みません。`condition`・`run` の両方で使えます。
 
 - **入力**:
   - `prompt: string` — AI への指示
@@ -376,7 +376,7 @@ if (run.replyStatus === 'present') console.log(run.reply);
 
 ## coordinator.getContext
 
-開いている画面のコーディネーター会話のメモと、その後の利用者の発言を読みます。`config.uses.coordinator: true` が必要です。`trigger`・`run` の両方で使えます。
+開いている画面のコーディネーター会話のメモと、その後の利用者の発言を読みます。`config.uses.coordinator: true` が必要です。`condition`・`run` の両方で使えます。
 
 ```ts
 const coordinator = await aw.coordinator.getContext();
@@ -421,7 +421,7 @@ const coordinator = await aw.coordinator.getContext();
 
 ## folder.list
 
-[記憶フォルダ（folder.*）](#記憶フォルダfolder) にあるテキストファイル一覧をパス順で取得します。`trigger`・`run` の両方で使えます。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) にあるテキストファイル一覧をパス順で取得します。`condition`・`run` の両方で使えます。
 
 - **入力**: `{ projectId?: string }`（省略可）
 - **戻り値**: `{ location: { projectId: string, path: string } | null, files: { path: string, bytes: number, digest: string, updatedAt: string }[] }`（保存前のプレビューでは `location: null`）
@@ -429,7 +429,7 @@ const coordinator = await aw.coordinator.getContext();
 
 ## folder.get
 
-[記憶フォルダ（folder.*）](#記憶フォルダfolder) のテキストファイルを 1 件読み込みます。`trigger`・`run` の両方で使えます。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) のテキストファイルを 1 件読み込みます。`condition`・`run` の両方で使えます。
 
 - **入力**: `{ path: string, projectId?: string }`
 - **戻り値**: `{ path: string, content: string | null, digest: string | null }`（ファイルがない場合は `content`・`digest` ともに `null`）
@@ -437,7 +437,7 @@ const coordinator = await aw.coordinator.getContext();
 
 ## folder.put
 
-[記憶フォルダ（folder.*）](#記憶フォルダfolder) のテキストファイルを照合つきで保存します。`trigger`・`run` の両方で使えます。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) のテキストファイルを照合つきで保存します。`condition`・`run` の両方で使えます。
 
 - **入力**: `{ path: string, content: string, expectedDigest: string | null, projectId?: string }`
   - `expectedDigest`: 直前に `folder.get` 等で読んだ `digest`。新規作成時は `null`。
@@ -447,7 +447,7 @@ const coordinator = await aw.coordinator.getContext();
 
 ## folder.edit
 
-[記憶フォルダ（folder.*）](#記憶フォルダfolder) の既存テキストファイルを照合つきで部分編集し、1回の保存で確定します。`trigger`・`run` の両方で使えます。
+[記憶フォルダ（folder.*）](#記憶フォルダfolder) の既存テキストファイルを照合つきで部分編集し、1回の保存で確定します。`condition`・`run` の両方で使えます。
 
 - **入力**: `{ path: string, expectedDigest: string, edits: { oldText: string, newText: string }[], projectId?: string }`
   - `edits` は 1〜20 件を順に適用します。`oldText` が空文字なら末尾に追記します。空でない `oldText` はファイル内にちょうど 1 か所だけ存在する必要があります。
@@ -456,7 +456,7 @@ const coordinator = await aw.coordinator.getContext();
 
 ## destinations.get
 
-`config.uses.destinations` に定義した送信先から HTTP GET でデータを取得します。`trigger`・`run` の両方で使えます。
+`config.uses.destinations` に定義した送信先から HTTP GET でデータを取得します。`condition`・`run` の両方で使えます。
 
 - **入力**: `{ to: string, path?: string }`（`path` は相対パスのみ、`..` と `#` は不可）
 - **戻り値**: `{ status: number, body: string | null }`（`body` は 64 KiB まで。空・超過・中断は `null`。429 を除く 400 番台はエラーにならず `status` に返る）
@@ -472,7 +472,7 @@ const coordinator = await aw.coordinator.getContext();
 
 ## automation.get
 
-この自動化の当日分（`config.timezone` 基準）の実行数・タスク作成数・AI 呼び出し数を取得します。`trigger`・`run` の両方で使えます。
+この自動化の当日分（`config.timezone` 基準）の実行数・タスク作成数・AI 呼び出し数を取得します。`condition`・`run` の両方で使えます。
 
 - **入力**: なし
 - **戻り値**: `{ today: { runs: number, tasksCreated: number, aiCalls: number } }`
@@ -494,7 +494,7 @@ const coordinator = await aw.coordinator.getContext();
 `agent.run` で答えるだけにし、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成（`tasks.createAndRequest`）をプログラムが行う例です。
 
 ```ts
-import type { Config, RunHandler, TriggerHandler } from 'alpacawork';
+import type { Config, RunHandler, ConditionHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'task.message', where: { by: 'human', type: 'instruction', role: 'user' } },
@@ -509,7 +509,7 @@ export const config = {
 } satisfies Config;
 
 /** Ignore short or truncated instructions before running AI. */
-export const trigger: TriggerHandler<typeof config> = async event => ({
+export const condition: ConditionHandler<typeof config> = async event => ({
   run: event.description.length >= 40 && !event.descriptionTruncated,
   reason: 'Long enough to hold a rule',
 });

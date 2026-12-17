@@ -31,7 +31,7 @@ export function describeAutomation(t: TFunction<"automations">, automation: List
   if (version.hasTasks) action.push("tasks");
   if (version.hasAi) action.push("ai");
   if (version.hasDestinations) action.push("send");
-  if (automation.week?.operations.length) action.push("report");
+  if (automation.week.operations.length) action.push("report");
   if (!action.length) action.push("local");
   const label = trigger === "signal" ? t(hook === "http" ? "trigger.signalHttp" : "trigger.signalCli") : whenText(t, when, timezone);
   return { automation, trigger, hook, action, withCondition, notes, label, where: when.where };

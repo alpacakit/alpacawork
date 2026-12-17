@@ -257,7 +257,7 @@ function normalizeType(schema: z.ZodType, io: 'input' | 'output', ignoreName: st
         throw new Error('The contract has ' + definition.type + ' outside an object field at ' + at +
           '; the SDK cannot omit it');
       }
-      return normalizeType(definition.innerType as z.ZodType, io, ignoreName, at, true);
+      return withDoc(normalizeType(definition.innerType as z.ZodType, io, ignoreName, at, true), schema.description);
     case 'nullable':
       return build({ kind: 'nullable', inner: normalizeType(definition.innerType as z.ZodType, io, ignoreName, at, field) });
     case 'pipe':
@@ -691,31 +691,31 @@ emit('Automation', automationSource, automationRule);
 const inputRule = (fields: Readonly<Record<string, FieldRule>>): FieldRule => ({ input: fields });
 emit('AutomationListInput', commandSource('list', 'input'), inputRule({
   projectId: { from: 'under', doc: 'Project ID (for example, P1). Omit to list every automation.' },
-}), { io: 'input', shape: false });
+}), { io: 'input', shape: false, description: 'Input for automations.list, with an optional project filter.' });
 emit('AutomationGetInput', commandSource('get', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
-}), { io: 'input', shape: false });
+}), { io: 'input', shape: false, description: 'Input for automations.get.' });
 emit('AutomationSignalInput', commandSource('signal', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
   data: { doc: 'JSON reference data (up to 64 KiB, depth 8). Arrives as `event.items[].data`.', rule: true },
   key: { doc: 'Retry key for this occurrence (1 to 512 characters). Arrives as `event.items[].key`.', rule: true },
-}), { io: 'input', shape: false });
+}), { io: 'input', shape: false, description: 'Input for automations.signal.' });
 emit('AutomationRunListInput', commandSource('runList', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Only runs of this automation.' },
   taskId: { from: 'task', doc: 'Only runs that created this task.' },
   projectId: { from: 'under', doc: 'Only runs in this project.' },
   limit: { doc: 'Maximum runs (1 to 200). Defaults to 50.', rule: true },
   cursor: { doc: '`nextCursor` of the previous page.', rule: true },
-}), { io: 'input', shape: false });
+}), { io: 'input', shape: false, description: 'Filters and pagination options for automations.runs.list.' });
 emit('AutomationRunGetInput', commandSource('runGet', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
   runNumber: { from: 'number', doc: 'Run number within the automation.' },
-}), { io: 'input', shape: false });
+}), { io: 'input', shape: false, description: 'Input for automations.runs.get.' });
 emit('AutomationRunStopInput', commandSource('runStop', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Automation ID (for example, A1).' },
   runNumber: { from: 'number', doc: 'Run number within the automation.' },
   expectedRunVersion: { doc: 'The `version` of the run you read; a run that changed since is refused (`conflict`).', rule: true },
-}), { io: 'input', shape: false });
+}), { io: 'input', shape: false, description: 'Input for automations.runs.stop.' });
 emit('TaskCreateInput', commandSource('taskCreate', 'input'), true, { io: 'input', shape: false });
 emit('TaskRequestInput', commandSource('taskRequest', 'input'), true, { io: 'input', shape: false });
 emit('TaskCreateAndRequestInput', commandSource('taskCreateAndRequest', 'input'), true, { io: 'input', shape: false });

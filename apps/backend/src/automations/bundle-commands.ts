@@ -361,7 +361,7 @@ export const bundleCommands = {
           ? events[0]! : bundleEventChoice(db, root, version.config, project, automation, input, now);
         return { automation, project, version, event, events };
       });
-      const preview = event ? await runtime(context).preview(project, automation, version, event, actor(context), input.run ? 'run' : 'trigger', caller(context)) : null;
+      const preview = event ? await runtime(context).preview(project, automation, version, event, actor(context), input.run ? 'run' : 'condition', caller(context)) : null;
       return { events, preview };
     },
   },
@@ -373,7 +373,7 @@ export const bundleCommands = {
       const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, 'The destination is not configured', undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
-      const selected = db.prepare(`SELECT event,json_extract(result,'$.outcome.state') AS state,json_extract(result,'$.trigger.run') AS should_run,
+      const selected = db.prepare(`SELECT event,json_extract(result,'$.outcome.state') AS state,json_extract(result,'$.condition.run') AS should_run,
         json_extract(result,'$.folderSnapshot') AS folder_snapshot
         FROM automation_previews WHERE automation_id=? AND digest=? AND at>=?
         AND json_extract(result,'$.hash')=?`).get(automation.uuid, automation.latest, new Date(now.getTime() - 7 * 86_400_000).toISOString(), input.previewHash);

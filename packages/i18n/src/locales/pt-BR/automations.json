@@ -9,7 +9,7 @@
     "run": "Execução",
     "takes": "Recebe",
     "throws": "Falha quando",
-    "trigger": "Condição",
+    "condition": "Condição",
     "when": "Gatilho",
     "specs": "Entradas e saídas",
     "cliDetails": "Instruções para a CLI",
@@ -702,7 +702,7 @@
     "summary": "Resumo",
     "noRun": "Esta automação ainda não foi executada em {{task}}.",
     "stepEvent": "1. Evento",
-    "stepTrigger": "2. Condição",
+    "stepCondition": "2. Condição",
     "stepRun": "3. Execução"
   },
   "help": {

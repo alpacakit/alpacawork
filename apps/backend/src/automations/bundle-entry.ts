@@ -4,11 +4,11 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { z } from 'zod';
 import { platform, redactSecrets } from '@alpacawork/core';
 import {
-  automationOperations, automationRunResultSchema, automationTriggerResultSchema, isNoInputAutomationOperation,
+  automationOperations, automationRunResultSchema, automationConditionResultSchema, isNoInputAutomationOperation,
   type AutomationOperation,
 } from '@alpacawork/contract/automation-program';
 import {
-  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_TRIGGER_MS, PhaseClock, bundleError, bundleReply,
+  AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_CONDITION_MS, PhaseClock, bundleError, bundleReply,
   inputInvalidError, validateOperationTimeout,
   type BundleControl, type BundleError, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundlePhase, type RunPermission,
 } from './bundle-ipc.js';
@@ -71,14 +71,14 @@ function parseCallOptions(operation: AutomationOperation, options: unknown): Cal
 function buildContext(
   phase: BundlePhase,
   operate: (phase: BundlePhase, name: AutomationOperation, input: unknown, options: CallOptions) => Promise<unknown>,
-  meta: { preview: boolean; abortSignal: AbortSignal; triggerData?: unknown },
+  meta: { preview: boolean; abortSignal: AbortSignal; conditionData?: unknown },
 ) {
   const groups: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> = {};
   const members: Record<string, unknown> = {
     z,
     abortSignal: meta.abortSignal,
     preview: meta.preview,
-    ...(phase === 'run' ? { triggerData: meta.triggerData ?? null } : {}),
+    ...(phase === 'run' ? { conditionData: meta.conditionData ?? null } : {}),
   };
   for (const [operation, definition] of Object.entries(automationOperations) as [AutomationOperation, (typeof automationOperations)[AutomationOperation]][]) {
     if (definition.phase !== 'both' && definition.phase !== phase) continue;
@@ -121,7 +121,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
   const allowed = bundleReply<RunPermission>();
   const pending = new Map<number, { reply: ReturnType<typeof bundleReply<unknown>>; name: AutomationOperation }>();
   let id = 0;
-  let phase: BundlePhase = 'trigger';
+  let phase: BundlePhase = 'condition';
   const send = (message: BundleMessage) => channel.postMessage(message);
   const operate = async (phase: BundlePhase, name: AutomationOperation, input: unknown, options: CallOptions): Promise<unknown> => {
     if (controller.signal.aborted) {
@@ -176,7 +176,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
     pending.clear();
   }, { once: true });
 
-  let trigger: BundleOutcome['trigger'] = null;
+  let condition: BundleOutcome['condition'] = null;
   let outcome: BundleOutcome;
   const meta = { preview: launch.preview, abortSignal: controller.signal };
   try {
@@ -184,31 +184,31 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
     Atomics.store(programStarted, 0, 1);
     const entry = await import(/* @vite-ignore */ pathToFileURL(launch.entry).href);
     controller.signal.throwIfAborted();
-    if (typeof entry.trigger === 'function') {
-      const output: unknown = await entry.trigger(launch.event, buildContext('trigger', operate, meta));
-      trigger = programResult('trigger', automationTriggerResultSchema, output);
+    if (typeof entry.condition === 'function') {
+      const output: unknown = await entry.condition(launch.event, buildContext('condition', operate, meta));
+      condition = programResult('condition', automationConditionResultSchema, output);
     }
-    if (trigger?.run === false) outcome = { state: 'skipped', trigger, reason: trigger.reason, result: null, error: null };
-    else if (launch.preview && !launch.previewRun) outcome = { state: 'done', trigger, result: null, error: null };
+    if (condition?.run === false) outcome = { state: 'skipped', condition, reason: condition.reason, result: null, error: null };
+    else if (launch.preview && !launch.previewRun) outcome = { state: 'done', condition, result: null, error: null };
     else {
-      send({ type: 'before-run', trigger });
+      send({ type: 'before-run', condition });
       const permit = await allowed.promise;
-      if (!permit.allowed) outcome = { state: 'skipped', trigger, result: null, reason: permit.reason, error: null };
+      if (!permit.allowed) outcome = { state: 'skipped', condition, result: null, reason: permit.reason, error: null };
       else {
         phase = 'run';
         controller.signal.throwIfAborted();
         if (typeof entry.run !== 'function') throw new AlpacaworkError('invalid', 'run', 'Export run as a function');
-        const output: unknown = await entry.run(launch.event, buildContext('run', operate, { ...meta, triggerData: trigger?.data ?? null }));
+        const output: unknown = await entry.run(launch.event, buildContext('run', operate, { ...meta, conditionData: condition?.data ?? null }));
         const result = programResult('run', automationRunResultSchema, output);
-        outcome = { state: 'done', trigger, result, error: null };
+        outcome = { state: 'done', condition, result, error: null };
       }
     }
   } catch (error) {
     if (error instanceof AlpacaworkError && error.code === 'limit') {
-      outcome = { state: phase === 'trigger' ? 'skipped' : 'stopped', limit: error.operation,
-        reason: error.message, trigger, result: null, error: null };
+      outcome = { state: phase === 'condition' ? 'skipped' : 'stopped', limit: error.operation,
+        reason: error.message, condition, result: null, error: null };
     } else {
-      outcome = { state: 'failed', trigger, result: null, error: describe(error, launch.entry) };
+      outcome = { state: 'failed', condition, result: null, error: describe(error, launch.entry) };
     }
   }
   send({ type: 'outcome', outcome });
@@ -219,7 +219,7 @@ function supervise(): void {
   const group = platform.run.enterGroup(() => stop(false));
   if (!process.connected || !process.send) { process.exitCode = 1; return; }
   let worker: Worker | undefined;
-  let phase: BundlePhase = 'trigger';
+  let phase: BundlePhase = 'condition';
   let timeoutMinutes = 10;
   let finished = false;
   let stopping = false;
@@ -261,7 +261,7 @@ function supervise(): void {
     if (message.type === 'launch') {
       if (worker) return;
       timeoutMinutes = message.launch.timeoutMinutes;
-      clock.reset(message.launch.triggerMs ?? BUNDLE_TRIGGER_MS);
+      clock.reset(message.launch.conditionMs ?? BUNDLE_CONDITION_MS);
       const programStarted = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
       const input: BundleWorkerInput = { launch: message.launch, programStarted };
       worker = new Worker(fileURLToPath(import.meta.url), { workerData: input });
@@ -273,7 +273,7 @@ function supervise(): void {
         if (finished || stopping) return;
         finished = true;
         clock.stop();
-        send({ type: 'outcome', outcome: { state: 'failed', trigger: null, result: null,
+        send({ type: 'outcome', outcome: { state: 'failed', condition: null, result: null,
           error: Atomics.load(programStarted, 0) === 1 ? describe(error, message.launch.entry) : bundleError('program_start_failed') } });
       });
       worker.once('exit', () => {
@@ -281,7 +281,7 @@ function supervise(): void {
         finished = true;
         clock.stop();
         if (!stopping)
-          send({ type: 'outcome', outcome: { state: 'failed', trigger: null, result: null,
+          send({ type: 'outcome', outcome: { state: 'failed', condition: null, result: null,
             error: bundleError('program_no_result') } });
       });
       return;

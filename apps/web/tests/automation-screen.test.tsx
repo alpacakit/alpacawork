@@ -89,7 +89,7 @@ test("the description orders the relevant stages and opens input and output deta
   const base = version();
   const described = automation({ latest: version({ docs: {
     run: { ...base.docs.run, returns: "Task identifier" },
-    trigger: { summary: "Selects one event", body: "", params: [], returns: null, throws: [] },
+    condition: { summary: "Selects one event", body: "", params: [], returns: null, throws: [] },
   } }) });
   seedAutomations(data, listOf([described]));
   opened(described.id);
@@ -121,8 +121,8 @@ test("a draft whose AI review found something is turned on from its band, saying
 });
 
 test("a new version waits beside the one running, what differs marked; dropping it puts back the one running", async () => {
-  const live = version({ digest: "sha256:" + "1".repeat(64), docs: { run: { summary: "Asks when 1 or more wait", body: "", params: [], returns: null, throws: [] }, trigger: null } });
-  const latest = version({ digest: "sha256:" + "2".repeat(64), docs: { run: { summary: "Asks when 3 or more wait", body: "", params: [], returns: null, throws: [] }, trigger: null } });
+  const live = version({ digest: "sha256:" + "1".repeat(64), docs: { run: { summary: "Asks when 1 or more wait", body: "", params: [], returns: null, throws: [] }, condition: null } });
+  const latest = version({ digest: "sha256:" + "2".repeat(64), docs: { run: { summary: "Asks when 3 or more wait", body: "", params: [], returns: null, throws: [] }, condition: null } });
   const waiting = automation({ id: "A3", latest, live, awaitingEnable: true, attention: [{ kind: "awaiting_enable", at: "2026-11-27T07:10:00.000Z", run: null, reasonKind: null, reasonText: null }] });
   const data = screenData();
   seedAutomations(data, listOf([waiting]));
@@ -409,7 +409,7 @@ test("a review shows the full required finding before enabling and discloses not
 
 test("a scheduled automation previews a run now without asking for an event", async () => {
   const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { event: "schedule", where: { cron: "0 9 * * *" }, textKey: "trigger.schedule", filter: null } },
-    docs: { run: { summary: "Sums up", body: "", params: [], returns: null, throws: [] }, trigger: { summary: "Only on weekdays", body: "", params: [], returns: null, throws: [] } } }) });
+    docs: { run: { summary: "Sums up", body: "", params: [], returns: null, throws: [] }, condition: { summary: "Only on weekdays", body: "", params: [], returns: null, throws: [] } } }) });
   const data = screenData(tree());
   seedAutomations(data, listOf([clocked]), { A4: [] });
   const sent: unknown[] = [];
@@ -580,7 +580,7 @@ test("overview places judge AI under condition, worker AI under run, and lists a
       },
       docs: {
         ...base.docs,
-        trigger: { summary: "Checks whether the instruction is reusable", body: "", params: [], returns: null, throws: [] },
+        condition: { summary: "Checks whether the instruction is reusable", body: "", params: [], returns: null, throws: [] },
       },
     }),
   });
@@ -616,7 +616,7 @@ test("overview places run-only agent.run under run and shows tasksPerRun=0 and l
         limits: { ...base.facts.limits, perDay: 10, aiCallsPerDay: 5, tasksPerRun: 0, timeoutMinutes: 5, waitForPrevious: true, timezone: localZone },
         ai: [{ name: "summarizer", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", costHint: null }],
       },
-      docs: { ...base.docs, trigger: null },
+      docs: { ...base.docs, condition: null },
     }),
   });
   seedAutomations(data, listOf([item]));
@@ -650,7 +650,7 @@ test("a message trigger names the senders the configuration allows, not only the
     const id = `M${index}`;
     const item = automation({ id, builtin: null, latest: version({
       facts: { ...base.facts, when: { event: "task.message", where: one.where, textKey: "trigger.message", filter: null } },
-      docs: { ...base.docs, trigger: null },
+      docs: { ...base.docs, condition: null },
     }) });
     seedAutomations(data, listOf([item]));
     useViewStore.setState({ automation: { id, pane: "about" } });

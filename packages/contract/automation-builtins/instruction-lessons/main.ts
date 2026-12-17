@@ -1,4 +1,4 @@
-import type { Config, RunHandler, TriggerHandler } from 'alpacawork';
+import type { Config, RunHandler, ConditionHandler } from 'alpacawork';
 
 import { words } from './words.ts';
 
@@ -8,8 +8,8 @@ export const config = {
   limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
 } satisfies Config;
 
-/** @triggerDescription */
-export const trigger: TriggerHandler<typeof config> = async event => {
+/** @conditionDescription */
+export const condition: ConditionHandler<typeof config> = async event => {
   if (event.descriptionTruncated) return { run: false, reason: words.truncated };
   if ([...event.description.trim()].length < 30) return { run: false, reason: words.tooShort };
   return { run: true, reason: words.longEnough };

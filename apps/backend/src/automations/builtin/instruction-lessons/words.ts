@@ -2,7 +2,7 @@ import type { UiLocale } from '@alpacawork/core/ui-language';
 
 type InstructionLessonsWords = {
   name: string;
-  trigger: string;
+  condition: string;
   run: string;
   runDetail: string;
   longEnough: string;
@@ -19,7 +19,7 @@ type InstructionLessonsWords = {
 
 const en: InstructionLessonsWords = {
   name: 'Propose rules from repeated instructions',
-  trigger: 'Runs on instructions of 30 characters or more (skips truncated text).',
+  condition: 'Runs on instructions of 30 characters or more (skips truncated text).',
   run: 'Extracts reusable rules from instructions and counts how often they appear.',
   runDetail: 'At 3 occurrences, creates a proposal task for your review (does not edit policies or checklists automatically).',
   longEnough: 'Instruction is at least 30 characters and not truncated',
@@ -41,7 +41,7 @@ const en: InstructionLessonsWords = {
 
 const ja: InstructionLessonsWords = {
   name: '繰り返される指示からルールを提案',
-  trigger: '30 文字以上の指示を対象にします（途中で省略された本文は除外）。',
+  condition: '30 文字以上の指示を対象にします（途中で省略された本文は除外）。',
   run: '今後の作業でも守るべきルールを指示から抽出し、出現回数を記録します。',
   runDetail: '同じルールが 3 回に達すると、プロジェクト方針やチェックリストへの追加を提案するタスクを作成します（自動で書き換えません）。',
   longEnough: '30 文字以上で本文が省略されていません',
@@ -63,7 +63,7 @@ const ja: InstructionLessonsWords = {
 
 const zhCN: InstructionLessonsWords = {
   name: '从重复指示中提议规则',
-  trigger: '仅处理不少于 30 个字符的指示（跳过被截断的正文）。',
+  condition: '仅处理不少于 30 个字符的指示（跳过被截断的正文）。',
   run: '从指示中提取可复用的规则并记录出现次数。',
   runDetail: '同一规则达到 3 次时，创建提议任务供你审核（不会自动修改项目准则或检查清单）。',
   longEnough: '指示不少于 30 个字符且正文未被截断',
@@ -85,7 +85,7 @@ const zhCN: InstructionLessonsWords = {
 
 const es: InstructionLessonsWords = {
   name: 'Proponer reglas de instrucciones repetidas',
-  trigger: 'Evalúa instrucciones de 30 caracteres o más (omite las recortadas).',
+  condition: 'Evalúa instrucciones de 30 caracteres o más (omite las recortadas).',
   run: 'Extrae reglas reutilizables y cuenta cuántas veces aparecen.',
   runDetail: 'Cuando una regla llega a 3 apariciones, crea una tarea de propuesta para tu revisión (no edita políticas ni listas automáticamente).',
   longEnough: 'La instrucción tiene al menos 30 caracteres y no está recortada',
@@ -107,7 +107,7 @@ const es: InstructionLessonsWords = {
 
 const ptBR: InstructionLessonsWords = {
   name: 'Propor regras de instruções repetidas',
-  trigger: 'Avalia instruções com 30 caracteres ou mais (ignora textos truncados).',
+  condition: 'Avalia instruções com 30 caracteres ou mais (ignora textos truncados).',
   run: 'Extrai regras reutilizáveis e conta quantas vezes aparecem.',
   runDetail: 'Quando uma regra atinge 3 ocorrências, cria uma tarefa de proposta para sua revisão (não altera políticas nem listas automaticamente).',
   longEnough: 'A instrução tem pelo menos 30 caracteres e não está truncada',
