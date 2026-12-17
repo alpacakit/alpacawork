@@ -2,11 +2,12 @@ import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
+import { useInboxStore } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
-import { decideItem,dto,historyFixture,questionFixture,screenData,TestWorkspace,tree } from "./fixtures";
+import { decideItem,dto,historyFixture,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -22,12 +23,15 @@ async function inEnglish() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; reviewing?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
-  onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); });
+  onTestFinished(() => {
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+  });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
-    { id: "E1", kind: asks ? "question" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
+    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
@@ -36,7 +40,11 @@ async function twoTurns({ live = false, reading = false, asks = false, checklist
   const head = (from: string, to: string | null = null) => ({ from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
-  const base = screenData(tree({ tasks: [dto()], questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [] }));
+  const base = screenData(tree({
+    tasks: [reviewing ? taskFixture({ state: "waiting", baseState: "waiting", userRequested: true, ball: userBall("review", "E1", "2026-09-24T05:09:00Z") }) : dto()],
+    questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [],
+    userReviews: reviewing ? { T1: [{ id: "E1", taskId: "T1", taskTitle: "Task one", title: "Empty searches show nothing", summary: "Done.", submittedAt: "2026-09-24T05:09:00Z" }] } : {},
+  }));
   // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
@@ -467,4 +475,23 @@ test("checks added after a waiting question or report still appear in that turn'
   });
   expect(footer.querySelector("[data-turn-check-empty]")).toBeNull();
   expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
+});
+
+test("jumping to a zero-check awaiting-review turn re-opens a report the user collapsed", async () => {
+  const emptyChecklist = { summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {}, groups: [] };
+  const { row } = await twoTurns({ reviewing: true, checklist: emptyChecklist });
+  const report = row("E1");
+  await waitFor(() => expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull());
+  const headButton = report.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  expect(headButton.getAttribute("aria-expanded")).toBe("true");
+
+  // Collapsing keeps DisclosureBody's children mounted in DOM; jumping from the sidebar must still re-open the report.
+  fireEvent.click(headButton);
+  await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
+  expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
+
+  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1"); });
+  await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
+  expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
+  expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
 });

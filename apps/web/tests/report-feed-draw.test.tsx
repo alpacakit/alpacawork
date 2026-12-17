@@ -4,6 +4,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { queryClient } from "../src/data/query-client";
 import { indexKey, resources } from "../src/data/resources";
+import { turnResources } from "../src/data/turns";
 import { LiveReaderPeopleContext, useLiveReaderPeople } from "../src/data/queries";
 import * as historyRows from "../src/domain/history-rows";
 import * as historyTurns from "../src/domain/history-turns";
@@ -411,4 +412,58 @@ test("working card stands under a waiting question from the first frame while Hi
   expect(document.querySelector('[data-report-feed] > ol > [data-working-row]')).toBeNull();
   const rows = [...document.querySelectorAll<HTMLElement>('[data-report-feed] li[data-report-key], [data-report-feed] li[data-working-row]')];
   expect(rows.map(row => row.hasAttribute('data-working-row'))).toEqual([false, true]);
+});
+
+test("a turn with both a waiting question and a live working card renders its check band only once", () => {
+  const question = questionFixture({ id: "Q1", askedAt: "2026-09-25T10:01:00.000Z", decide: [decideItem("Approve next step?")] });
+  const value = tree({
+    tasks: [taskFixture({
+      id: "T1",
+      ball: userBall("question", "Q1", "2026-09-25T10:01:00.000Z", { questionId: "Q1" }),
+    })],
+    questions: [question],
+    userQuestions: { T1: [{ ...question, destination: { kind: "user" as const }, taskTitle: "Task one" }] },
+    placements: [{
+      id: "P1", taskId: "T1", agentId: "AP1", profileKey: "codex", responsible: true,
+      active: true, revision: 1, startedAt: "2026-09-25T10:00:00.000Z", endedAt: null, headRunId: "R1",
+      runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: "2026-09-25T10:00:00.000Z" },
+    }],
+    runs: [run("R1", { state: "running", startedAt: "2026-09-25T10:00:00.000Z", endedAt: null })],
+  });
+  const data = screenData(value);
+  const events = historyFixture([
+    {
+      id: "Q1",
+      kind: "question",
+      at: "2026-09-25T10:01:00.000Z",
+      title: "Approve next step?",
+      summary: "Waiting on user confirmation",
+      askedTo: "user",
+      turn: { key: "turn-question", part: "result" },
+    },
+  ]);
+  const head = { from: "2026-09-25T10:00:00.000Z", to: null, seats: 1, tokens: null, version: "v-live", live: true, reasons: [] };
+  const liveProjection = {
+    key: "turn-question",
+    head,
+    work: { version: "v-live", ms: 5000, toResult: false, tokens: null, seats: [], jobs: [], notes: [], working: [], verdicts: [] },
+  };
+  const emptyChecklist = { summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {}, groups: [] };
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, {
+    pages: [{ events, nextBefore: null, live: liveProjection, turns: { "turn-question": head }, checklist: "1:" }],
+    pageParams: [null],
+  });
+  queryClient.setQueryData(turnResources.checklist(value.root, "T1", "1:").queryKey, { of: "1:", checklist: emptyChecklist } as never);
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  function LiveFeed() {
+    return <LiveReaderPeopleContext value={useLiveReaderPeople("T1")}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></LiveReaderPeopleContext>;
+  }
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><LiveFeed /></TestWorkspace>);
+  const turn = document.querySelector<HTMLElement>('li[data-turn="turn-question"]')!;
+  expect(turn.querySelector("[data-working-row]")).not.toBeNull();
+  expect(turn.querySelectorAll("[data-question-turn-checks]")).toHaveLength(1);
+  expect(turn.querySelectorAll("[data-working-turn-checks]")).toHaveLength(0);
+  expect(turn.querySelectorAll("[data-turn-check-empty]")).toHaveLength(1);
 });
