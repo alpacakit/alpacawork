@@ -200,8 +200,13 @@ function scheduleIdle(run: () => void): () => void {
   return () => clearTimeout(id);
 }
 
-/** The disclosure's icon is centred with the other parts of its row's head. */
-export function DisclosureChevron({ open }: { open: boolean }) {
+/**
+ * The disclosure's icon is centred with the other parts of its row's head. `busy`: what it opens is still being read past
+ * the unseen wait, so the turning ring stands in its place, in the same box, and nothing beside it moves.
+ */
+export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?: boolean }) {
+  const box = "press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted";
+  if (busy) return <Icon name="pending" className={`${box} animate-spin`} />;
   // Rotating an HTML wrapper instead added a height retarget and forced layout when opening work history in Chromium.
-  return <Icon name="down" className={`press-end size-3 flex-none [--edge-press:--spacing(3)] [--edge-icon:--spacing(3)] text-muted row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
+  return <Icon name="down" className={`${box} row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
 }

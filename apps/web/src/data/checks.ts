@@ -16,7 +16,10 @@ export function useCheckFolder(project: string, under: string, text = '', enable
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ queryKey: ['check-catalog', root, project, under, text] as const, enabled: !!root && enabled, staleTime: 0,
     placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => api.request(route('checklist/list', { project, ...under && { under }, ...text && { text } }), checkListResultSchema, signal) });
+    // The words a list was found for travel with it, so a list kept on the page while new words are read is still drawn
+    // as the list it is (a search's flat matches, or a folder's rows), not as the one asked for next.
+    queryFn: async ({ signal }) => ({ text,
+      ...await api.request(route('checklist/list', { project, ...under && { under }, ...text && { text } }), checkListResultSchema, signal) }) });
 }
 
 /** One check as `checklist get` reads it: its pass condition, how it is checked and the tasks it came from. */

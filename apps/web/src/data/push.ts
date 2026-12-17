@@ -12,6 +12,7 @@ import { useWorkspaceStore } from "./workspace-store";
 import { resources } from "./resources";
 import { ApiError } from "./client";
 import { i18n } from "@alpacawork/i18n";
+import { desktopShell } from "@/lib/desktop-shell";
 import { notify, recordFailure } from "@/lib/notify";
 
 /**
@@ -21,11 +22,12 @@ import { notify, recordFailure } from "@/lib/notify";
  * iPhone has them only as a Home Screen web app.
  */
 export const pushSupported = () =>
-  typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined" && "PushManager" in window && "Notification" in window;
+  !desktopShell() && typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined" && "PushManager" in window && "Notification" in window;
 
 /** Registered once at start-up; nothing else depends on it, so a failure is only logged. */
 export function registerServiceWorker() {
-  if (!("serviceWorker" in navigator)) return;
+  // In the desktop app a failed page load hands recovery to its waiting screen.
+  if (desktopShell() || !("serviceWorker" in navigator)) return;
   navigator.serviceWorker.register("/sw.js").catch((error: unknown) => recordFailure(error, "service worker registration"));
 }
 

@@ -370,6 +370,7 @@
     "title": "Novo projeto"
   },
   "push": {
+    "unsupportedDesktop": "Indisponível no app de desktop.",
     "denied": "As notificações estão bloqueadas para este site. Permita-as nas configurações do navegador e tente novamente.",
     "devices": "Dispositivos registrados",
     "hint": "Avisa você sobre as mudanças escolhidas em “{{events}}”, mesmo com a tela fechada.",
@@ -385,6 +386,11 @@
     "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início)."
   },
   "settings": {
+    "desktopConnection": {
+      "change": "Alterar",
+      "label": "Conexão",
+      "openFailed": "Não foi possível abrir as configurações de conexão. Tente novamente."
+    },
     "apps": {
       "askBody": "No PC que executa o alpacawork, abra em um terminal um agente de IA, como o Claude Code ou o Codex, e cole esta instrução (escrita para o Tailscale). A IA prepara a URL HTTPS que o seu celular vai abrir.",
       "askPrompt": "Configure o alpacawork para que eu possa usá-lo no meu celular. Siga o guia de configuração da skill alpacawork (references/setup.md: “Connect” e a parte referente ao sistema operacional deste PC): crie o ponto de entrada HTTPS neste PC e informe o nome dele ao alpacawork com o setup. O app de VPN (Tailscale) está instalado e com login feito neste PC e no meu celular. Avise-me quando houver algo que só eu possa fazer, como um comando que precise de sudo. Não o exponha à internet.",
@@ -713,6 +719,8 @@
     "waiting": "Aguardando (enviado após {{time}})"
   },
   "update": {
+    "serverVersion": "Servidor {{version}}",
+    "serverTitle": "Atualização do servidor",
     "automatic": "Atualizar automaticamente",
     "automaticFailed": "Não foi possível alterar a atualização automática. Tente novamente.",
     "card": {

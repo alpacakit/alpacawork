@@ -35,7 +35,6 @@ import {
   EDITOR_SCROLL_CLASS,
   LABEL_LAYER_CLASS,
   editorMaxHeight,
-  inputHintTitleKey,
   isAttachmentPaste,
   isEditorLong,
   resolveEnterAction,
@@ -292,8 +291,8 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   const snippets = useSnippets(useConversation(state => state.engaged)), saved = snippets.data?.snippets;
   const open = useConversation(state => state.open);
   const example = useSnippetExample();
-  const latest = useRef({ saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, t, disabled, attaching, partial });
-  latest.current = { saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, t, disabled, attaching, partial };
+  const latest = useRef({ saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, disabled, attaching, partial });
+  latest.current = { saved, example, projects, catalog, draftKey, onSend, onLong, placeholder, disabled, attaching, partial };
   const synced = useRef<{ editor: Editor; key: string } | null>(null);
   // Last canonical serialized doc reflected in this editor. Updating it right before our own write lets the
   // synchronous store subscriber distinguish self-writes from external updates without a separate flag.
@@ -417,7 +416,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         view.dispatch(view.state.tr.replaceSelection(new Slice(fragment, 1, 1)).scrollIntoView().setMeta('uiEvent', 'paste'));
         return true;
       },
-      attributes: () => ({ title: latest.current.t(inputHintTitleKey(at)), role: 'textbox', 'aria-multiline': 'true', 'aria-label': t('coordinatorCard.sendTo'), 'data-one-input': '', class: EDITOR_INPUT_CLASS }),
+      attributes: () => ({ role: 'textbox', 'aria-multiline': 'true', 'aria-label': t('coordinatorCard.sendTo'), 'data-one-input': '', class: EDITOR_INPUT_CLASS }),
       handleKeyDown: (view, event) => {
         // Direct editor props run before suggestion plugins and StarterKit.
         // Enter belongs to the chooser while it is open, including no matches, unless it only offers what it lists.

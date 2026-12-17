@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { selectServer } from '@alpacawork/cli-kit';
@@ -21,7 +22,7 @@ import { readUpdateRecord, updateJournal, completedUpdate, controllerAlive } fro
 import { acceptPreparedUpdate } from '../release/update-operation.js';
 import { launchUpdateController } from '../release/update-controller.js';
 import { resolveUpdateRuntime, candidateEnvironment, npmAcquisitionRuntime } from '../release/update-runtime.js';
-import { InstallationStore, installationPath } from './store.js';
+import { InstallationStore } from './store.js';
 import { installationSkillsRoot } from './setup.js';
 import { confirmInstallation, type InstallationTerminal } from './confirmation.js';
 import { readSetupSkills } from './setup-skills.js';

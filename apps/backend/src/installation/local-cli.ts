@@ -1,9 +1,10 @@
 /** Read the existing installation facts for the public local command. No second record or saved endpoint. */
 import { hasCode, platform } from '@alpacawork/core';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { appRoot } from '../app-paths.js';
 import { loadJournal, stoppedContinuationTarget } from '../release/journal.js';
 import { linkTarget } from '../release/layout.js';
-import { InstallationStore, installationPath } from './store.js';
+import { InstallationStore } from './store.js';
 
 export function localCli(env: Readonly<Record<string, string | undefined>> = process.env, intent: 'client' | 'deploy' = 'client'): { release: string; server?: string } {
   const record = new InstallationStore(installationPath(env)).read();

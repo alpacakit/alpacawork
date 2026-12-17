@@ -1,0 +1,76 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
+import { api } from "@/data/resources";
+import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
+import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
+
+const top = { projects: [], splitSuggested: false, checks: [],
+  folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] };
+const found = { projects: [], splitSuggested: false, folders: [],
+  checks: [{ id: "K7", project: "P1", path: "Screens/Phone", text: "Nothing runs off a phone's width", when: "When a phone screen changes" }] };
+
+/** What `get` finds once it is there. */
+const once = <T,>(get: () => T | null | undefined) => waitFor(() => get() ?? (() => { throw new Error("not there yet"); })());
+
+afterEach(() => { cleanup(); closeCheckCatalog(false); vi.restoreAllMocks(); });
+
+test("the list's search asks once the typing rests, keeps the last list until the matches are read, and changes it all at once", async () => {
+  // Each read answers when the test says, so what stands between asking and answering can be seen.
+  const asked: { text: string; answer: (listed: unknown) => void }[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
+    asked.push({ text: new URL(String(url), "http://x").searchParams.get("text") ?? "", answer });
+  }) as never);
+  const answer = async (text: string, listed: unknown) => {
+    const read = await once(() => asked.find(each => each.text === text));
+    asked.splice(asked.indexOf(read), 1);
+    await act(async () => read.answer(listed));
+  };
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
+  // The top's list is not kept once the search has left it, so clearing the words reads it again.
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  await answer("", top);
+  await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
+  const field = container.querySelector<HTMLInputElement>('input[name="check-search"]')!;
+  const path = () => container.querySelector('[data-check="K7"] .text-xs')?.textContent;
+
+  for (const typed of ["s", "sc", "scr"]) fireEvent.change(field, { target: { value: typed } });
+  await waitFor(() => expect(asked.map(each => each.text)).toEqual(["scr"]));
+  expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull();
+  await answer("scr", found);
+  // The folder goes in the same drawing the matches come in.
+  await waitFor(() => expect(path()).toBe("Screens/Phone"));
+  expect(container.querySelector('[data-check-folder="Screens"]')).toBeNull();
+
+  fireEvent.change(field, { target: { value: "" } });
+  await waitFor(() => expect(asked.map(each => each.text)).toEqual([""]));
+  // Until the top is read, the matches stay as matches, each with its folder said under it.
+  expect(path()).toBe("Screens/Phone");
+  await answer("", top);
+  await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
+  expect(container.querySelector('[data-check="K7"]')).toBeNull();
+});
+
+test("asking again for a folder that could not be read keeps it open on its failure until the read settles", async () => {
+  const pending: ((listed: unknown) => void)[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => {
+    const under = new URL(String(url), "http://x").searchParams.get("under");
+    if (!under) return Promise.resolve(top) as never;
+    return (pending.length ? new Promise(answer => pending.push(answer)) : (pending.push(() => {}), Promise.reject(new Error("down")))) as never;
+  });
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
+  fireEvent.click(folder.querySelector("button")!);
+  const retry = await once(() => folder.querySelector<HTMLButtonElement>("[data-read-failure] button"));
+  fireEvent.click(retry);
+  await waitFor(() => expect(pending).toHaveLength(2));
+  expect(folder.querySelector("[data-read-failure]")).not.toBeNull();
+  expect(folder.querySelector("[data-disclosure-clip]")!.parentElement!.hasAttribute("inert")).toBe(false);
+  await act(async () => pending[1]!({ ...top, folders: [], checks: found.checks }));
+  await waitFor(() => expect(folder.querySelector('[data-check="K7"]')).not.toBeNull());
+});

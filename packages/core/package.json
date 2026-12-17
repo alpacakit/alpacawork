@@ -21,6 +21,10 @@
       "types": "./dist/installed-skills.d.ts",
       "default": "./dist/installed-skills.js"
     },
+    "./installation-path": {
+      "types": "./dist/installation-path.d.ts",
+      "default": "./dist/installation-path.js"
+    },
     "./host-measurement": {
       "types": "./dist/platform/host-measurement.d.ts",
       "default": "./dist/platform/host-measurement.js"
