@@ -202,7 +202,6 @@
     "viewList": "リスト",
     "noMatches": "条件に合う自動化はありません",
     "clearFilters": "絞り込みを解除",
-    "colName": "自動化",
     "dayTasks_other": "タスク {{count}}",
     "dayDone_other": "完了 {{count}}",
     "daySkipped_other": "スキップ {{count}}",
@@ -210,16 +209,7 @@
     "lastArrivedAt": "最終受信 {{time}}",
     "notArrived": "受信なし",
     "col": {
-      "trigger": "トリガー",
-      "action": "実行",
-      "condition": "条件",
-      "recent": "直近24時間",
-      "when": "スケジュール",
-      "next": "次回実行",
-      "change": "状態変更",
-      "hook": "受信方式",
-      "lastArrived": "最終受信",
-      "stats": "累計"
+      "hook": "受信方式"
     },
     "runs_other": "{{count}}回"
   },
@@ -383,10 +373,6 @@
     "dayDone_other": "完了 {{count}}",
     "dayRunning_other": "実行中 {{count}}",
     "dayStopped_other": "停止 {{count}}",
-    "col": {
-      "time": "時刻",
-      "body": "内容"
-    },
     "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {

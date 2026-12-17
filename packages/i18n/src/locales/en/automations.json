@@ -209,7 +209,6 @@
     "viewList": "List",
     "noMatches": "No automations match these filters",
     "clearFilters": "Clear filters",
-    "colName": "Automation",
     "dayTasks_one": "{{count}} task",
     "dayTasks_other": "{{count}} tasks",
     "dayDone_one": "{{count}} done",
@@ -220,16 +219,7 @@
     "lastArrivedAt": "Last received {{time}}",
     "notArrived": "Not received",
     "col": {
-      "trigger": "Trigger",
-      "action": "Action",
-      "condition": "Condition",
-      "recent": "Last 24 hours",
-      "when": "Schedule",
-      "next": "Next run",
-      "change": "Change",
-      "hook": "Source",
-      "lastArrived": "Last received",
-      "stats": "Totals"
+      "hook": "Source"
     },
     "runs_other": "{{count}} runs",
     "runs_one": "{{count}} run"
@@ -403,10 +393,6 @@
     "dayRunning_other": "{{count}} running",
     "dayStopped_one": "{{count}} stopped",
     "dayStopped_other": "{{count}} stopped",
-    "col": {
-      "time": "Time",
-      "body": "Details"
-    },
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}"
   },

@@ -216,7 +216,6 @@
     "viewList": "Lista",
     "noMatches": "Nenhuma automação corresponde aos filtros",
     "clearFilters": "Limpar filtros",
-    "colName": "Automação",
     "dayTasks_many": "{{count}} tarefas",
     "dayTasks_one": "{{count}} tarefa",
     "dayTasks_other": "{{count}} tarefas",
@@ -230,16 +229,7 @@
     "lastArrivedAt": "Último recebimento: {{time}}",
     "notArrived": "Sem recebimentos",
     "col": {
-      "trigger": "Gatilho",
-      "action": "Ação",
-      "condition": "Condição",
-      "recent": "Últimas 24 horas",
-      "when": "Programação",
-      "next": "Próxima execução",
-      "change": "Mudança",
-      "hook": "Origem",
-      "lastArrived": "Último recebimento",
-      "stats": "Totais"
+      "hook": "Origem"
     },
     "runs_other": "{{count}} execuções",
     "runs_one": "{{count}} execução",
@@ -423,10 +413,6 @@
     "dayStopped_many": "{{count}} paradas",
     "dayStopped_one": "{{count}} parada",
     "dayStopped_other": "{{count}} paradas",
-    "col": {
-      "time": "Hora",
-      "body": "Detalhes"
-    },
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}"

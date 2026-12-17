@@ -53,6 +53,14 @@ export const SENT_BACK_INK = "color-mix(in oklab, var(--sent-back) 76%, var(--in
 // `back`: a result sent back and not put right since; `sentBack`: its fix sent back again.
 const END_TONE = { adopted: "var(--done)", back: "var(--sent-back)", sentBack: "var(--sent-back)", dropped: "var(--stopped)", failed: "var(--error)" } as const;
 const END_ICON = { adopted: "check", back: "reply", sentBack: "reply", dropped: "close", failed: "error" } as const satisfies Record<string, IconName>;
+const END_WORD = {
+  adopted: "turns.end.adopted",
+  back: "turns.took.fix",
+  dropped: "turns.end.dropped",
+  failed: "turns.end.failed",
+  sentBack: "turns.end.sentBack",
+  working: "turns.end.working",
+} as const;
 type End = "working" | "reported" | "interrupted" | keyof typeof END_TONE;
 
 export function useTurnWords() {
@@ -88,8 +96,7 @@ export function EndWord({ end, chained, quiet }: { end: End; chained?: boolean; 
   if (end === "reported") return null;
   // A fix that stopped or went wrong before its result: said calmly where only its kind of end is known.
   if (end === "interrupted") return <span className="text-soft">{t("turns.end.interrupted")}</span>;
-  const word = end === "working" ? t("turns.end.working") : end === "sentBack" ? t(chained ? "turns.end.leftSentBack" : "turns.end.sentBack")
-    : end === "back" ? t("turns.took.fix") : t(`turns.end.${end}`);
+  const word = t(end === "sentBack" && chained ? "turns.end.leftSentBack" : END_WORD[end]);
   if (end === "working") return <span className="text-soft">{word}</span>;
   // Quiet: a later turn's end beside this turn's own verdict, which it must not outweigh; its mark keeps the colour.
   const tone = end === "sentBack" || end === "back" ? SENT_BACK_INK : END_TONE[end];

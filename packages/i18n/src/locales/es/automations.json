@@ -216,7 +216,6 @@
     "viewList": "Lista",
     "noMatches": "Ninguna automatización coincide con los filtros",
     "clearFilters": "Quitar filtros",
-    "colName": "Automatización",
     "dayTasks_many": "{{count}} tareas",
     "dayTasks_one": "{{count}} tarea",
     "dayTasks_other": "{{count}} tareas",
@@ -230,16 +229,7 @@
     "lastArrivedAt": "Última recepción: {{time}}",
     "notArrived": "Sin recepciones",
     "col": {
-      "trigger": "Disparador",
-      "action": "Acción",
-      "condition": "Condición",
-      "recent": "Últimas 24 horas",
-      "when": "Programación",
-      "next": "Próxima ejecución",
-      "change": "Cambio",
-      "hook": "Origen",
-      "lastArrived": "Última recepción",
-      "stats": "Totales"
+      "hook": "Origen"
     },
     "runs_other": "{{count}} ejecuciones",
     "runs_one": "{{count}} ejecución",
@@ -423,10 +413,6 @@
     "dayStopped_many": "{{count}} detenidas",
     "dayStopped_one": "{{count}} detenida",
     "dayStopped_other": "{{count}} detenidas",
-    "col": {
-      "time": "Hora",
-      "body": "Detalles"
-    },
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}"
