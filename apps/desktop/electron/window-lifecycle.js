@@ -21,6 +21,7 @@ export function createWindowLifecycle(isQuittingForUpdate = () => false) {
     });
     window.on('session-end', quit);
     window.on('close', event => {
+      // The updater may close windows before Electron emits before-quit.
       if (appLifetime.signal.aborted || isQuittingForUpdate()) return;
       if (installer) {
         // Treat closing during setup as Cancel, so the choices remain available after it stops.

@@ -147,6 +147,7 @@ export function HeldUpdateOverlay() {
 export function VersionLine() {
   const { t } = useTranslation("panels");
   const desktop = useDesktopUpdateState();
+  // The server version is known while the shell returns its initial update state.
   const version = desktop
     ? t("update.appAndServerVersion", { app: desktop.version, server: APP_VERSION })
     : desktopShell() ? t("update.serverVersion", { version: APP_VERSION }) : `alpacawork ${APP_VERSION}`;
@@ -162,7 +163,7 @@ export function useOpenSettingsFromGear() {
 
 export function UpdateSettingsTab() {
   const { t } = useTranslation("panels");
-  if (!desktopShell()?.updates) return <ServerUpdateSettings />;
+  if (!desktopShell()) return <ServerUpdateSettings />;
   return <div data-settings-update className="space-y-8">
     <section aria-labelledby="server-update-title">
       <h4 id="server-update-title" className="m-0 mb-3 text-base font-semibold">{t("update.serverTitle")}</h4>
@@ -270,7 +271,8 @@ function useDesktopCard(version: string, state: ReturnType<typeof presentDesktop
         other: t("update.card.failedBody.other"),
       };
       return { tone: "warn", title: t("update.card.failed"), from: state.version ? version : null, to: state.version ?? version,
-        body: body[state.code], action: { label: t("update.retry"), run: () => void checkForDesktopUpdate() } };
+        body: body[state.code], action: state.code === "not-in-applications" ? undefined
+          : { label: t("update.retry"), run: () => void checkForDesktopUpdate() } };
     }
   }
 }

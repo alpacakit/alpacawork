@@ -12,6 +12,7 @@ export async function readLeaveStatus(readRisk, signal, timeout = 1000) {
   try {
     // The race ends the wait even if readRisk ignores the deadline it uses for cleanup.
     const atRisk = await Promise.race([readRisk(deadline), unavailable]);
+    // A busy event loop can deliver the reply before running an expired timer.
     if (deadline.aborted || performance.now() >= expiresAt) return 'unknown';
     if (atRisk === false) return 'safe';
     if (atRisk === true) return 'at-risk';

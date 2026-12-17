@@ -5,6 +5,7 @@ import { draftKey, draftStorageUnavailable, useDraftStore } from "@/features/for
 import { desktopWorkAtRisk, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
 import { hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "@/features/update/reload-holds";
 import { useToasts } from "@/lib/notify";
+import { desktopBridge } from "./desktop-shell-fixture";
 
 afterEach(() => {
   cleanup();
@@ -104,10 +105,7 @@ test.each(["reconnection", "editing"])("%s between checks does not reset the bui
 });
 
 test.each(["browser", "desktop"])("a manual reload in the %s checks current work at the moment it is requested", host => {
-  if (host === "desktop") vi.stubGlobal("alpacaworkDesktop", {
-    openConnectionSettings: vi.fn(),
-    registerLeaveCheck: vi.fn(),
-  });
+  if (host === "desktop") vi.stubGlobal("alpacaworkDesktop", desktopBridge());
   const reload = vi.fn();
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   useReloadHolds.getState().hold("attachment", true);

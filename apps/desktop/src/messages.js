@@ -222,7 +222,7 @@ export const updateMessages = {
   ja: {
     updateCheck: 'アップデートを確認…',
     updateRestart: '再起動して更新',
-    updateDownload: 'ダウンロード',
+    updateDownload: 'アップデートをダウンロード',
     updateReady: '{version} にアップデートできます。',
     updateCurrent: 'alpacawork は最新バージョンです。',
     updateFailed: 'alpacawork をアップデートできませんでした。',

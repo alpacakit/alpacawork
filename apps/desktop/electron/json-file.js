@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
-export function readJson(file) {
+export function readJson(file, onInvalid = () => null) {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT' || error instanceof SyntaxError) return null;
+    if (error.code === 'ENOENT') return null;
+    if (error instanceof SyntaxError) return onInvalid(error);
     throw error;
   }
 }

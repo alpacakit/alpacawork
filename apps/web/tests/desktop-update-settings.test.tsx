@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { adapterCatalog, DEFAULT_LIMITS, SKILL_OFFERS } from "@alpacawork/contract";
-import type { DesktopUpdateState, DesktopUpdatesBridge, DesktopWorkspaceBridge } from "@alpacawork/contract/desktop-workspace";
+import type { DesktopUpdateState, DesktopUpdatesBridge } from "@alpacawork/contract/desktop-workspace";
 import { activateLocale, i18n, startI18n } from "@alpacawork/i18n";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../src/data/query-client";
@@ -9,11 +9,10 @@ import { UpdateMark, useGearLabel } from "../src/features/update/UpdateView";
 import { APP_VERSION } from "../src/lib/app-version";
 import { notify, useToasts } from "../src/lib/notify";
 import { TestWorkspace } from "./fixtures";
+import { desktopBridge, desktopCurrent as installed } from "./desktop-shell-fixture";
 
-const desktopVersion = "0.2.0";
+const desktopVersion = installed.version;
 const ready = { kind: "ready", version: "0.2.1", overdue: false, manualDownloadUrl: null } as const;
-const installed: DesktopUpdateState = { version: desktopVersion, automatic: true, supportsAutoInstall: true, checkOverdue: false, phase: { kind: "current" } };
-const legacy: DesktopWorkspaceBridge = { openConnectionSettings: async () => {}, registerLeaveCheck: () => () => {} };
 const update = (key: string) => i18n.t(`panels:update.${key}`);
 const updateTab = () => i18n.t("panels:settings.tabs.update");
 
@@ -64,7 +63,7 @@ function workspaceBridge() {
     applyNow: vi.fn(async () => {}),
     openDownload: vi.fn(async () => {}),
   } satisfies DesktopUpdatesBridge;
-  window.alpacaworkDesktop = { ...legacy, updates };
+  window.alpacaworkDesktop = desktopBridge(updates);
   return { updates, initial, emit: (state: DesktopUpdateState) => act(() => send(state)), unsubscribe };
 }
 
@@ -124,7 +123,11 @@ test("the desktop card offers Linux download, permanent failure retry and overdu
 
   emit({ ...installed, phase: { kind: "failed", version: ready.version, code: "not-in-applications" } });
   expect(app.getByText(update("desktop.notInApplications"))).toBeTruthy();
+  expect(app.queryByRole("button", { name: update("retry") })).toBeNull();
   expect(document.querySelector("[data-update-mark='attention']")).toBeTruthy();
+
+  emit({ ...installed, phase: { kind: "failed", version: ready.version, code: "signature" } });
+  expect(app.getByText(update("desktop.signature"))).toBeTruthy();
   const network = { ...installed, checkOverdue: true, phase: { kind: "failed", version: null, code: "network" } } as const;
   updates.check.mockImplementationOnce(async () => { emit(network); return network; });
   await act(async () => fireEvent.click(app.getByRole("button", { name: update("retry") })));
@@ -135,15 +138,11 @@ test("the desktop card offers Linux download, permanent failure retry and overdu
   expect(updates.check).toHaveBeenCalledTimes(2);
 });
 
-test.each([
-  { environment: "browser or PWA", bridge: undefined, footer: `alpacawork ${APP_VERSION}` },
-  { environment: "older desktop app", bridge: legacy, footer: `Server ${APP_VERSION}` },
-])("$environment keeps its single server card and version line", async ({ bridge, footer }) => {
-  window.alpacaworkDesktop = bridge;
+test("a browser or PWA keeps its single server card and version line", async () => {
   settings();
   expect(await screen.findByRole("switch", { name: update("automatic") })).toBeTruthy();
-  expect(screen.getByRole("tab", { name: bridge ? update("serverTitle") : updateTab() })).toBeTruthy();
-  expect(screen.getByText(footer, { selector: "[data-version-line]" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: updateTab() })).toBeTruthy();
+  expect(screen.getByText(`alpacawork ${APP_VERSION}`, { selector: "[data-version-line]" })).toBeTruthy();
   expect(document.querySelector("[data-desktop-update-section]")).toBeNull();
   expect(document.querySelectorAll("[data-update-card]")).toHaveLength(1);
 });

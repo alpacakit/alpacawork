@@ -9,9 +9,13 @@ import { createDesktopUpdates } from '../electron/updates.js';
 import { createUpdaterStore } from '../electron/updater-store.js';
 import { createWindowStateStore } from '../electron/window-state.js';
 
-function desktop(t, platform, { packaged = true } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'desktop-updates-'));
-  t.after(() => rmSync(root, { force: true, recursive: true }));
+function desktop(t, platform, { packaged = true, previous } = {}) {
+  const root = previous?.root ?? mkdtempSync(join(tmpdir(), 'desktop-updates-'));
+  if (previous) previous.stop();
+  else {
+    t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+    t.after(() => rmSync(root, { force: true, recursive: true }));
+  }
   const store = createUpdaterStore(root);
   const windowStore = createWindowStateStore(root);
   const scenario = {
@@ -25,6 +29,7 @@ function desktop(t, platform, { packaged = true } = {}) {
     nativeStages: 0,
     nativeRestarts: 0,
     quits: 0,
+    quitRequests: 0,
     installs: [],
     errors: [],
     opened: [],
@@ -39,6 +44,7 @@ function desktop(t, platform, { packaged = true } = {}) {
   const updater = new EventEmitter();
   updater.checkForUpdates = async () => {
     scenario.checks++;
+    await scenario.feedWait;
     if (scenario.checkError) throw scenario.checkError;
     return { isUpdateAvailable: scenario.target !== null, updateInfo: { version: scenario.target } };
   };
@@ -48,9 +54,10 @@ function desktop(t, platform, { packaged = true } = {}) {
     assert.equal(updater.autoInstallOnAppQuit, false);
     if (scenario.downloadError) throw scenario.downloadError;
   };
-  updater.install = (silent, relaunch) => {
+  updater.quitAndInstall = (silent, relaunch) => {
     scenario.installs.push({ silent, relaunch });
-    return true;
+    if (scenario.installError) updater.emit('error', scenario.installError);
+    else globalThis.setImmediate(quit);
   };
   const nativeUpdater = new EventEmitter();
   nativeUpdater.checkForUpdates = () => {
@@ -69,7 +76,7 @@ function desktop(t, platform, { packaged = true } = {}) {
     app: {
       getVersion: () => '0.2.0',
       isInApplicationsFolder: () => scenario.installedInApplications,
-      quit: () => scenario.quits++,
+      quit,
     },
     platform,
     powerMonitor: power,
@@ -93,9 +100,13 @@ function desktop(t, platform, { packaged = true } = {}) {
     fault: error => scenario.errors.push(error),
     now: () => scenario.now,
   });
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  t.after(update.start());
-  return { update, power, updater, scenario, store };
+  function quit() {
+    scenario.quitRequests++;
+    if (!update.interceptQuit()) scenario.quits++;
+  }
+  const stop = update.start();
+  t.after(stop);
+  return { update, power, scenario, store, root, stop };
 }
 
 test('startup and hourly checks run independently of the server, and an unpackaged app skips them', async t => {
@@ -117,7 +128,7 @@ test('startup and hourly checks run independently of the server, and an unpackag
 });
 
 test('a Linux update opens its release page and never downloads an installer', async t => {
-  const { update, scenario, updater } = desktop(t, 'linux');
+  const { update, scenario } = desktop(t, 'linux');
   const state = await update.check();
   assert.equal(state.supportsAutoInstall, false);
   assert.deepEqual(state.phase, {
@@ -127,25 +138,21 @@ test('a Linux update opens its release page and never downloads an installer', a
   await update.openDownload();
   await update.applyNow();
   assert.equal(update.interceptQuit(), false);
-  assert.equal(updater.autoInstallOnAppQuit, false);
   assert.equal(scenario.downloads, 0);
   assert.deepEqual(scenario.opened, [state.phase.manualDownloadUrl]);
   assert.deepEqual(scenario.published.at(-1), state);
 });
 
 test('a Mac download remains reversible until quit and honors both switch directions', async t => {
-  const { update, scenario, updater, store } = desktop(t, 'darwin');
+  const { update, scenario, store } = desktop(t, 'darwin');
   assert.equal((await update.check()).phase.kind, 'ready');
-  assert.equal(updater.autoInstallOnAppQuit, true);
   assert.equal(scenario.nativeStages, 0);
   update.setAutomatic(false);
   assert.equal(store.read().automatic, false);
-  assert.equal(updater.autoInstallOnAppQuit, false);
   assert.equal(update.interceptQuit(), false);
   assert.equal(scenario.nativeStages, 0);
 
   update.setAutomatic(true);
-  assert.equal(updater.autoInstallOnAppQuit, true);
   assert.equal(update.interceptQuit(), true);
   await setImmediate();
   assert.equal(scenario.nativeStages, 1);
@@ -162,26 +169,43 @@ test('Windows can enable on-quit installation after the file was downloaded with
   assert.deepEqual(scenario.installs, []);
   update.setAutomatic(true);
   assert.equal(update.interceptQuit(), true);
+  await Promise.resolve();
   await setImmediate();
   assert.deepEqual(scenario.installs, [{ silent: true, relaunch: false }]);
+  assert.equal(scenario.quitRequests, 1);
   assert.equal(scenario.quits, 1);
 });
 
-test('a Mac outside Applications skips downloads and Retry rechecks the moved app', async t => {
-  const { update, scenario } = desktop(t, 'darwin');
-  scenario.installedInApplications = false;
-  assert.deepEqual((await update.check()).phase, { kind: 'failed', version: '0.2.1', code: 'not-in-applications' });
-  assert.equal(scenario.downloads, 0);
-  scenario.installedInApplications = true;
-  assert.equal((await update.check()).phase.kind, 'ready');
+test('a Mac moved from Downloads to Applications downloads on the next startup check', async t => {
+  const previous = desktop(t, 'darwin');
+  previous.scenario.installedInApplications = false;
+  assert.deepEqual((await previous.update.check(false)).phase, { kind: 'failed', version: '0.2.1', code: 'not-in-applications' });
+  assert.equal(previous.scenario.downloads, 0);
+
+  const { update, scenario } = desktop(t, 'darwin', { previous });
+  t.mock.timers.tick(2000);
+  await setImmediate();
+  assert.equal(update.read().phase.kind, 'ready');
   assert.equal(scenario.downloads, 1);
+});
+
+test('a suppressed update keeps its signature failure after restart', async t => {
+  const previous = desktop(t, 'win32');
+  previous.scenario.downloadError = new Error('Invalid signature');
+  assert.equal((await previous.update.check(false)).phase.code, 'signature');
+
+  const { update, scenario } = desktop(t, 'win32', { previous });
+  t.mock.timers.tick(2000);
+  await setImmediate();
+  assert.deepEqual(update.read().phase, { kind: 'failed', version: '0.2.1', code: 'signature' });
+  assert.equal(scenario.downloads, 0);
 });
 
 test('a failed version is skipped by periodic checks until a new version or a manual retry', async t => {
   const { update, scenario, store } = desktop(t, 'win32');
   scenario.downloadError = new Error('Invalid signature');
   assert.equal((await update.check(false)).phase.code, 'signature');
-  assert.equal(store.read().suppressedVersion, '0.2.1');
+  assert.deepEqual(store.read().suppressedFailure, { version: '0.2.1', code: 'signature' });
   await update.check(false);
   assert.equal(scenario.downloads, 1);
   assert.equal((await update.check()).phase.code, 'signature');
@@ -193,13 +217,35 @@ test('a failed version is skipped by periodic checks until a new version or a ma
   assert.equal(scenario.downloads, 3);
 });
 
+test('manual retry queues one fresh check when an automatic check is still running', async t => {
+  const { update, scenario, store } = desktop(t, 'win32');
+  scenario.downloadError = new Error('Invalid signature');
+  await update.check(false);
+  scenario.downloadError = undefined;
+
+  const feed = Promise.withResolvers();
+  scenario.feedWait = feed.promise;
+  const automatic = update.check(false);
+  await setImmediate();
+  assert.equal(scenario.checks, 2);
+  const manual = update.check();
+  const secondManual = update.check();
+  feed.resolve();
+  assert.equal((await automatic).phase.code, 'signature');
+  assert.equal((await manual).phase.kind, 'ready');
+  assert.equal((await secondManual).phase.kind, 'ready');
+  assert.equal(scenario.checks, 3);
+  assert.equal(scenario.downloads, 2);
+  assert.equal(store.read().suppressedFailure, null);
+});
+
 test('a transient check failure ages across checks and a successful response clears it', async t => {
   const { update, scenario, store } = desktop(t, 'win32');
   scenario.checkError = new Error('net::ERR_INTERNET_DISCONNECTED');
   assert.equal((await update.check(false)).phase.code, 'network');
   scenario.now += 172_800_000;
   assert.equal((await update.check(false)).checkOverdue, true);
-  assert.equal(store.read().suppressedVersion, null);
+  assert.equal(store.read().suppressedFailure, null);
   scenario.checkError = undefined;
   scenario.target = null;
   const state = await update.check(false);
@@ -271,7 +317,28 @@ test('a manual Windows restart relaunches with the installer visible', async t =
   const { update, scenario } = desktop(t, 'win32');
   await update.check();
   await update.applyNow();
+  await setImmediate();
   assert.deepEqual(scenario.installs, [{ silent: false, relaunch: true }]);
+  assert.equal(scenario.quits, 1);
+});
+
+test('a synchronous Windows install failure rolls back the background restart and allows retry', async t => {
+  const { update, power, scenario } = desktop(t, 'win32');
+  await update.check();
+  scenario.installError = new Error('Cannot find the installer');
+  power.emit('lock-screen');
+  await setImmediate();
+  assert.equal(update.read().phase.kind, 'failed');
+  assert.equal(scenario.quits, 0);
+  assert.equal(scenario.windowStore.consume().backgroundRestore, false);
+  assert.deepEqual(scenario.errors, [scenario.installError]);
+
+  scenario.installError = undefined;
+  assert.equal((await update.check()).phase.kind, 'ready');
+  await update.applyNow();
+  await setImmediate();
+  assert.equal(scenario.quits, 1);
+  assert.equal(scenario.installs.length, 2);
 });
 
 test('a native staging failure leaves the app running and clears the pending background restore', async t => {
@@ -284,7 +351,7 @@ test('a native staging failure leaves the app running and clears the pending bac
   assert.equal(scenario.quits, 0);
   assert.equal(scenario.windowStore.consume().backgroundRestore, false);
   assert.equal(update.read().phase.code, 'signature');
-  assert.equal(store.read().suppressedVersion, '0.2.1');
+  assert.deepEqual(store.read().suppressedFailure, { version: '0.2.1', code: 'signature' });
 });
 
 test('a Mac that cannot relaunch still quits after staging and disarms background restoration', async t => {

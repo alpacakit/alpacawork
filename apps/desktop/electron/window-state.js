@@ -28,8 +28,29 @@ export function workspaceRestore(state, server, displays, primary) {
   return {
     url: url?.origin === server.origin ? url : server,
     bounds: validBounds(state.bounds) ? fitBounds(state.bounds, displays, primary.workArea) : undefined,
-    minimized: state.minimized,
-    backgroundRestore: state.backgroundRestore,
+  };
+}
+
+export function createWorkspaceRestoration() {
+  let pending = null;
+  return {
+    read: () => pending,
+    remember(state) {
+      pending = state;
+    },
+    show(window, { connected, keepFocus, restore = pending }) {
+      if (keepFocus || restore?.backgroundRestore) window.showInactive();
+      else window.show();
+      if (restore?.backgroundRestore && restore.minimized) window.minimize();
+      if (connected) {
+        pending = null;
+      } else if (restore?.backgroundRestore) {
+        // If the user opens the waiting window, the workspace should open in view.
+        window.once('focus', () => {
+          if (pending === restore) pending = { ...restore, backgroundRestore: false };
+        });
+      }
+    },
   };
 }
 

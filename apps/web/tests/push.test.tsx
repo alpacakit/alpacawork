@@ -7,6 +7,7 @@ import { deviceLabel, registerServiceWorker } from "../src/data/push";
 import { queryClient } from "../src/data/query-client";
 import { PROJECT_TASK, TestWorkspace, tree, viewsOf } from "./fixtures";
 import { adapterCatalog, DEFAULT_LIMITS } from "@alpacawork/contract";
+import { desktopBridge } from "./desktop-shell-fixture";
 
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); queryClient.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -23,10 +24,7 @@ test("only the browser registers the service worker", () => {
   registerServiceWorker();
   expect(register).toHaveBeenCalledExactlyOnceWith("/sw.js");
 
-  vi.stubGlobal("alpacaworkDesktop", {
-    openConnectionSettings: vi.fn(),
-    registerLeaveCheck: vi.fn(),
-  });
+  vi.stubGlobal("alpacaworkDesktop", desktopBridge());
   registerServiceWorker();
   expect(register).toHaveBeenCalledOnce();
 });

@@ -717,9 +717,9 @@
       "restartNow": "立即重启并更新",
       "download": "下载",
       "notInApplications": "请将 alpacawork 移到“应用程序”文件夹，然后重新打开。",
-      "signature": "无法验证更新签名，请重试。",
-      "restartFailed": "无法重启以更新，请重试。",
-      "downloadFailed": "无法打开下载页面，请重试。"
+      "signature": "无法验证更新签名。请重试。",
+      "restartFailed": "无法重启以更新。请重试。",
+      "downloadFailed": "无法打开下载页面。请重试。"
     },
     "automaticFailed": "无法更改自动更新设置。请重试。",
     "card": {

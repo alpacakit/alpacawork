@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  canAutoRestart, checkOverdue, classifyUpdateError, isPermanentFailure, isSuppressed,
+  canAutoRestart, checkOverdue, classifyUpdateError, isPermanentFailure,
   readyOverdue, supportsAutoInstall,
 } from '../electron/update-policy.js';
 
@@ -39,16 +39,14 @@ test('the ready and unavailable notices appear at their separate time thresholds
   assert.equal(checkOverdue(null, time + 48 * hour), false);
 });
 
-test('only a permanent failure can suppress the exact offered version', () => {
+test('only permanent failures can suppress an update', () => {
   const code = classifyUpdateError(new Error('New version is not signed by the application owner: invalid signature'));
   assert.equal(code, 'signature');
   assert.equal(isPermanentFailure(code), true);
   const network = classifyUpdateError(new Error('net::ERR_INTERNET_DISCONNECTED'));
   assert.equal(network, 'network');
   assert.equal(isPermanentFailure(network), false);
+  assert.equal(isPermanentFailure('not-in-applications'), false);
   assert.equal(classifyUpdateError(Object.assign(new Error(), { code: 'ENOSPC' })), 'disk');
   assert.equal(classifyUpdateError(new Error('Corrupt archive')), 'other');
-  const record = { suppressedVersion: '0.2.1' };
-  assert.equal(isSuppressed(record, '0.2.1'), true);
-  assert.equal(isSuppressed(record, '0.2.10'), false);
 });

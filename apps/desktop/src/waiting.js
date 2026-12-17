@@ -49,6 +49,7 @@ async function checkUntilConnected() {
   // Wait for the main process to register this window before sending its first request.
   await waitForWake(wake.signal);
   window.addEventListener('online', retryNow);
+  // A background restart must not open the first-run dialog over another app.
   let firstRunShown = params.get('background') === '1';
   let delay = 1000;
   while (true) {

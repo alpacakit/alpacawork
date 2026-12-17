@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { desktopShell } from "@/lib/desktop-shell";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { FieldHint } from "@/components/ui/field";
 import { useDialogBack, useDialogStore, type SettingsFocus, type SettingsTab } from "@/state/dialog-store";
@@ -49,9 +48,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t } = useTranslation("panels");
-  const desktop = desktopShell();
-  const tabTitle = (tab: SettingsTab) =>
-    tab === "update" && desktop && !desktop.updates ? t("update.serverTitle") : t(`settings.tabs.${tab}`);
+  const tabTitle = (tab: SettingsTab) => t(`settings.tabs.${tab}`);
   const coarsePointer = useCoarsePointer();
   const narrow = useNarrow();
   const updateMarked = useUpdateMarked();

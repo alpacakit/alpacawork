@@ -15,7 +15,7 @@ import { onboardingChannels } from './onboarding-channels.js';
 import { shouldWaitForServer } from './navigation.js';
 import { restrictPermissions } from './permissions.js';
 import { createWindowLifecycle } from './window-lifecycle.js';
-import { createWindowStateStore, workspaceRestore } from './window-state.js';
+import { createWindowStateStore, createWorkspaceRestoration, workspaceRestore } from './window-state.js';
 import { createUpdaterStore } from './updater-store.js';
 import { createDesktopUpdates } from './updates.js';
 
@@ -26,6 +26,7 @@ const waitingPage = '/waiting.html';
 const mac = process.platform === 'darwin';
 const workspacePartition = 'persist:workspace';
 const windows = createWindowLifecycle(() => updates?.quitCommitted());
+const restoration = createWorkspaceRestoration();
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
 protocol.registerSchemesAsPrivileged([{ scheme: 'alpacawork', privileges: { standard: true, secure: true } }]);
 
@@ -37,7 +38,6 @@ let locale;
 let surfaceColor;
 let updates;
 let windowStateStore;
-let pendingRestore;
 const leaving = new WeakSet();
 
 function fault(error) {
@@ -154,7 +154,7 @@ async function showSettings({ firstRun = false } = {}) {
   sendOnboardingUpdates(window, settingsPage, updates.read());
 }
 
-function present(loaded, server, restore = pendingRestore) {
+function present(loaded, server, restore) {
   if (!loaded || loaded.signal.aborted) return false;
   const { window } = loaded;
   const previous = current?.window;
@@ -168,15 +168,7 @@ function present(loaded, server, restore = pendingRestore) {
     surfaceColor = undefined;
     nativeTheme.themeSource = 'system';
   }
-  if ((server && settings) || restore?.backgroundRestore) window.showInactive();
-  else window.show();
-  if (restore?.minimized && (server || restore.backgroundRestore)) window.minimize();
-  if (!server && restore?.backgroundRestore) {
-    window.once('focus', () => {
-      if (pendingRestore === restore) pendingRestore = { ...restore, backgroundRestore: false, minimized: false };
-    });
-  }
-  if (server) pendingRestore = null;
+  restoration.show(window, { connected: !!server, keepFocus: !!(server && settings), restore });
   previous?.destroy();
   // The waiting page can request its first check only after it owns the main window.
   if (server) window.webContents.send(channels.readAppearance);
@@ -188,7 +180,7 @@ function present(loaded, server, restore = pendingRestore) {
 async function showWaiting(signal = windows.signalFor(current?.window)) {
   if (signal.aborted) return false;
   const server = waitingServer();
-  const options = { server, background: pendingRestore?.backgroundRestore ? '1' : '' };
+  const options = { server, background: restoration.read()?.backgroundRestore ? '1' : '' };
   return present(await loadWindow(onboardingWindow(), pageUrl(waitingPage, options), signal), null);
 }
 
@@ -227,7 +219,7 @@ async function openWorkspace(url, signal, bounds) {
   function onLoadFailure(_event, code, _description, _url, isMainFrame) {
     if (current?.window === window && shouldWaitForServer(code, isMainFrame)) {
       contents.removeListener('did-fail-load', onLoadFailure);
-      pendingRestore = workspaceSnapshot(false);
+      restoration.remember(workspaceSnapshot(false));
       showWaiting(windows.signalFor(window)).catch(fault);
     }
   }
@@ -364,12 +356,12 @@ async function checkConnection(window) {
   if (signal.aborted || window !== current?.window || preference !== target) return 'waiting';
   if (!result.url) return result.state ?? 'waiting';
   return changeConnection(async () => {
-    const restore = workspaceRestore(pendingRestore, result.url, screen.getAllDisplays(), screen.getPrimaryDisplay());
+    const restore = workspaceRestore(restoration.read(), result.url, screen.getAllDisplays(), screen.getPrimaryDisplay());
     let loaded = await openWorkspace(restore.url, signal, restore.bounds).catch(() => null);
     if (!loaded && restore.url !== result.url) {
       loaded = await openWorkspace(result.url, signal, restore.bounds).catch(() => null);
     }
-    if (!present(loaded, result.url, restore)) return 'waiting';
+    if (!present(loaded, result.url)) return 'waiting';
     if (!target) settings?.webContents.send(onboardingChannels.localConnected);
     return 'connected';
   });
@@ -409,7 +401,10 @@ function publishWindowUpdates(state) {
 }
 
 function workspaceSnapshot(backgroundRestore) {
-  if (!current?.server) return pendingRestore && { ...pendingRestore, backgroundRestore };
+  if (!current?.server) {
+    const pending = restoration.read();
+    return pending && { ...pending, backgroundRestore };
+  }
   const { window, server } = current;
   return {
     bounds: window.getNormalBounds(),
@@ -589,7 +584,7 @@ async function start() {
   restrictPermissions(session.fromPartition(workspacePartition), connectedOrigin);
   windowStateStore = createWindowStateStore(userData);
   try {
-    pendingRestore = windowStateStore.consume();
+    restoration.remember(windowStateStore.consume());
   } catch (error) {
     fault(error);
   }
@@ -599,7 +594,7 @@ async function start() {
     updater: app.isPackaged ? electronUpdater.autoUpdater : null,
     nativeUpdater,
     powerMonitor,
-    store: createUpdaterStore(userData),
+    store: createUpdaterStore(userData, fault),
     restartContext: () => ({
       isInstalling: windows.isInstalling(),
       changingConnection,

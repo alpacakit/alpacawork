@@ -39,12 +39,9 @@ export function canAutoRestart(state, context) {
   return canConsiderAutoRestart(state, context) && context.leaveStatus === 'safe';
 }
 
-export function isSuppressed(record, version) {
-  return record.suppressedVersion !== null && record.suppressedVersion === version;
-}
-
 export function isPermanentFailure(code) {
-  return code !== 'network';
+  // In particular, the app's location can change without a new release.
+  return code === 'signature' || code === 'disk' || code === 'other';
 }
 
 export function classifyUpdateError(error) {

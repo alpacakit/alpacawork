@@ -42,5 +42,5 @@ export interface DesktopUpdatesBridge {
 export interface DesktopWorkspaceBridge {
   openConnectionSettings(): Promise<void>;
   registerLeaveCheck(check: (action: DesktopLeave) => boolean): () => void;
-  updates?: DesktopUpdatesBridge;
+  updates: DesktopUpdatesBridge;
 }
