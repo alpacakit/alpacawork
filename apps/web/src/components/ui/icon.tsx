@@ -43,8 +43,6 @@ const paths = {
       <path d="M8.5 12h7" />
     </>
   ),
-  /* A checklist item made in its own task rather than taken from the reused ones: a four-pointed spark. */
-  madeHere: <path d="M12 4c.6 5.2 2.8 7.4 8 8-5.2.6-7.4 2.8-8 8-.6-5.2-2.8-7.4-8-8 5.2-.6 7.4-2.8 8-8z" />,
   stopped: (
     <>
       <circle cx="12" cy="12" r="8" />

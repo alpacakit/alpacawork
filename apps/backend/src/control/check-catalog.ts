@@ -41,8 +41,9 @@ export function listChecks(db: DatabaseSync, project: string, options: { under?:
   const underFolder = (path: string) => scoped.filter(check => check.path === path || check.path.startsWith(path + '/'));
   const listed = [...folders.values()].flatMap(folder => {
     const found = query === undefined ? pathParent(folder.path) === under : foldSnippet(folder.path + ' ' + folder.when).includes(query);
-    const count = found ? underFolder(folder.path).length : 0;
-    return count > 0 ? [{ ...folder, count }] : [];
+    if (!found) return [];
+    const count = underFolder(folder.path).length;
+    return options.scope !== undefined && count === 0 ? [] : [{ ...folder, count }];
   });
   return { projects: scopes.map(scope => ({ project: scope.id, revision: revisions.get(scope)! })), folders: listed,
     checks: (query === undefined ? direct : scoped.filter(check => matchSnippet(snippetOf(check), query) !== null ||

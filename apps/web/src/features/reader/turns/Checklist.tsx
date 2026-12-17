@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { rememberOpener } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
@@ -356,12 +357,7 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
 }) {
   const { t } = useTurnWords();
   const { all, until, chosen, lead, current, leadInTimeline, sayLead } = state;
-  const projects = useProjects();
   const global = globalCheck(item.source);
-  const reused = item.source.kind === "catalog" ? item.source.check : null;
-  const registration = item.source.kind === "catalog" ? checkRegistration(item.source.project, scope?.project ?? null, projects) : null;
-  const follows = item.source.kind === "catalog"
-    ? followingGlobal(item.source.project, item.source.check, item.source.global) : undefined;
   const skillNames = useMemo(() => resultSkillNames(item, timelineRead.data), [item, timelineRead.data]);
   const shownSkills = lead && (lead.kind === "ok" || lead.kind === "ng") ? skillNames.get(lead.seq) ?? [] : [];
   return <>
@@ -381,19 +377,36 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
         {global && item.howText && <span data-check-meta-note className="whitespace-pre-wrap wrap-anywhere">{t("turns.checklist.howHere", { how: item.howText })}</span>}
         {global && item.command && <>{!item.howText && <span data-check-meta-note>{t("turns.checklist.howHereCommand")}</span>}
           <code data-check-code className="font-mono wrap-anywhere whitespace-pre-wrap">{item.command}</code></>}</dd>
-      {/* A reused one by its number, opening it in the list of checks, or what this task's own was made from. */}
-      <dt className="text-soft">{t("turns.checklist.sourceLabel")}</dt>
-      <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
-        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          {reused && scope
-            ? <button type="button" data-check-source-btn onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
-                className="-mx-1 cursor-pointer rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5">{sourceWords(item.source, t)}</button>
-            : <span>{sourceWords(item.source, t)}</span>}
-          {registration && <span data-check-registration className="text-soft">{registrationWords(registration, t)}</span>}
-        </span>
-        {follows && <span className="text-soft">{t("turns.checklist.follows", { check: follows })}</span>}</dd>
+      <CheckSourceMeta item={item} scope={scope} t={t} labelClassName="text-soft" />
     </dl>
     <ResultSkills names={shownSkills} className="border-t border-rule pt-3" />
+  </>;
+}
+
+/**
+ * Where a check comes from, shown in every detail view: a reused check by its number opening the list at that check,
+ * the project it is registered in, or what made this task's own; then the global check it follows, when it is another.
+ */
+export function CheckSourceMeta({ item, scope, t, labelClassName }: {
+  item: Item; scope: { task: string; project: string } | null; t: TFunction<"reader">; labelClassName?: string;
+}) {
+  const projects = useProjects();
+  const reused = item.source.kind === "catalog" ? item.source.check : null;
+  const registration = item.source.kind === "catalog" ? checkRegistration(item.source.project, scope?.project ?? null, projects) : null;
+  const follows = item.source.kind === "catalog"
+    ? followingGlobal(item.source.project, item.source.check, item.source.global) : undefined;
+  return <>
+    <dt className={labelClassName}>{t("turns.checklist.sourceLabel")}</dt>
+    <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
+      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        {reused && scope
+          ? <button type="button" data-check-source-btn onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
+              className="-mx-1 cursor-pointer rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5">{sourceWords(item.source, t)}</button>
+          : <span>{sourceWords(item.source, t)}</span>}
+        {registration && <span data-check-registration className="text-soft">{registrationWords(registration, t)}</span>}
+      </span>
+      {follows && <span className="text-soft">{t("turns.checklist.follows", { check: follows })}</span>}
+    </dd>
   </>;
 }
 
@@ -522,7 +535,7 @@ export function CheckOrigin({ source }: { source: Item["source"] }) {
 }
 
 /** Where a check comes from, in the words a reader knows: a reused check by its number, or made in this task and from what. */
-export function sourceWords(source: Item["source"], t: ReturnType<typeof useTurnWords>["t"]) {
+export function sourceWords(source: Item["source"], t: TFunction<"reader">) {
   switch (source.kind) {
     case "catalog": return t("turns.checklist.source.catalog", { check: source.check });
     case "none": return t("turns.checklist.source.none");

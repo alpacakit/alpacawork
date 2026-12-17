@@ -24,6 +24,8 @@ type Summary = Listed["checks"][number];
 type Focus = Pick<CheckCatalogPlace, "check" | "path">;
 
 const within = (path: string, focus: Focus | undefined) => !!focus?.path && (focus.path === path || focus.path.startsWith(path + "/"));
+/** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
+const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
 export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
   const { t } = useTranslation("reader");
@@ -90,7 +92,7 @@ function CheckFolder({ project, path, text, scope, focus, when, top }: {
   project: string; path: string; text?: string; scope: CheckScopeFilter; focus?: Focus; when?: string; top?: boolean;
 }) {
   const read = useCheckFolder(project, path, text, scope);
-  return <FolderContents read={read} failure={useReadFailure(read, text)} {...{ project, path, scope, focus, when, top }} />;
+  return <FolderContents read={read} failure={useReadFailure(read, readKey(scope, text))} {...{ project, path, scope, focus, when, top }} shown />;
 }
 
 /**
@@ -111,40 +113,43 @@ const folderFace = (read: ReturnType<typeof useCheckFolder>, failure: Failure) =
 const checkFace = (read: ReturnType<typeof useCatalogCheck>, failure: Failure) => failure.failed ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
 
 /** A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once. */
-function FolderContents({ read, failure, project, path, scope, focus, when, top = false }: {
+function FolderContents({ read, failure, project, path, scope, focus, when, top = false, shown }: {
   read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; path: string; scope: CheckScopeFilter;
-  focus?: Focus; when?: string; top?: boolean;
+  focus?: Focus; when?: string; top?: boolean; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
   const face = folderFace(read, failure);
   if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
   const { folders, checks } = read.data!;
-  // Drawn for the words it was found for: a list kept while new words are read changes all at once when they arrive.
+  // Drawn for the conditions it was found for: a list kept while new words are read changes all at once when they arrive.
   const found = read.data!.text;
+  const resultScope = read.data!.scope ?? scope;
   if (top && !folders.length && !checks.length) {
-    const words = scope !== "all" ? "checkCatalog.noFilterMatch" : found ? "checkCatalog.noMatch" : "checkCatalog.empty";
+    const words = resultScope !== "all" ? "checkCatalog.noFilterMatch" : found ? "checkCatalog.noMatch" : "checkCatalog.empty";
     return <p className="m-0 text-sm text-soft">{t(words)}</p>;
   }
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;
-  return <ul className={cn("m-0 list-none p-0", top ? "border-y border-rule py-1" : "pb-1 pl-3")}>
+  return <ul className={cn("m-0 list-none p-0", top ? "border-b border-rule py-1" : "pb-1 pl-3")}>
     {checks.map(check => <CheckRow key={check.id} project={project} check={check} focus={focus} flat={flat} when={when} />)}
-    {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} focus={focus} flat={flat} top={top} />)}
+    {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} focus={focus} flat={flat} top={top} parentShown={shown} />)}
   </ul>;
 }
 
 /** A folder is a heading over its rows, quieter than they are, its count beside its name and when it is needed under it. */
-function FolderRow({ project, folder, scope, focus, flat, top }: {
+function FolderRow({ project, folder, scope, focus, flat, top, parentShown }: {
   project: string; folder: Listed["folders"][number]; scope: CheckScopeFilter; focus?: Focus; flat: boolean; top: boolean;
+  parentShown: boolean;
 }) {
   const { t } = useTranslation("reader");
   const [open, setOpen] = useState(() => within(folder.path, focus));
   const name = flat ? folder.path : folder.path.slice(folder.path.lastIndexOf("/") + 1);
-  const read = useCheckFolder(project, folder.path, "", scope, open);
-  const failure = useReadFailure(read);
+  const visible = open && parentShown;
+  const read = useCheckFolder(project, folder.path, "", scope, visible);
+  const failure = useReadFailure(read, readKey(scope));
   const face = folderFace(read, failure);
-  const line = useReadLine(open, face === "wait");
+  const line = useReadLine(visible, face === "wait");
   return <li className={cn(top && "border-t border-rule first:border-t-0")} data-check-folder={folder.path}>
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined} onClick={() => setOpen(!open)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -153,7 +158,7 @@ function FolderRow({ project, folder, scope, focus, flat, top }: {
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
-      <FolderContents read={read} failure={failure} project={project} path={folder.path} scope={scope} focus={focus} when={folder.when} /></DisclosureBody>
+      <FolderContents read={read} failure={failure} project={project} path={folder.path} scope={scope} focus={focus} when={folder.when} shown={line.shown} /></DisclosureBody>
   </li>;
 }
 

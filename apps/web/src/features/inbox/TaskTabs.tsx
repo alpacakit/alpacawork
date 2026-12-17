@@ -392,6 +392,7 @@ function OpenTaskChecklistBody({ task, itemId, seq }: { task: OpenTask; itemId: 
         key={`${task.id}/${resolvedId}`}
         target={{ kind: "checklist", task: task.id, item: resolvedId, seq }}
         checklistItem={resolvedEntry?.item ?? null}
+        projectId={task.projectId}
       />
     );
   }

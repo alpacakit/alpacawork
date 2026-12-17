@@ -24,7 +24,7 @@ import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
 import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
 import { useChecklistTimeline } from "./turns/ChecklistTimeline";
-import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
+import { CHECK_MARK, CHECK_TONE, CheckSourceMeta } from "./turns/Checklist";
 import { resultSkillNames } from "./turns/checklist-timeline-rows";
 import { ResultSkills } from "./turns/ResultSkills";
 import { TurnWordsScope } from "./turns/task-facts";
@@ -44,9 +44,11 @@ const isImagePath = (path: string | null | undefined) => !!path && isImage(path)
 export function CheckStage({
   target,
   checklistItem: propChecklistItem,
+  projectId,
 }: {
   target: ChecklistViewerTarget & { item: string };
   checklistItem?: ChecklistItem | null;
+  projectId?: string;
 }) {
   const { t, i18n } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
@@ -466,6 +468,7 @@ export function CheckStage({
                   )}
                   <dt>{t("turns.checklist.howLabel")}</dt>
                   <dd className="text-ink">{t(`turns.checklist.how.${checklistItem.how}`)}</dd>
+                  <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
                 </SummaryGrid>
                 <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
               </div>

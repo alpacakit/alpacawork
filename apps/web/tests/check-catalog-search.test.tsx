@@ -91,3 +91,37 @@ test("choosing a registration scope asks the list for it and keeps it when the s
   fireEvent.change(field, { target: { value: "" } });
   expect(container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!.checked).toBe(true);
 });
+
+test("switching scope drops the previous scope's rows and folders before reading the new list", async () => {
+  const pending: { params: URLSearchParams; answer: (listed: unknown) => void }[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
+    pending.push({ params: new URL(String(url), "http://x").searchParams, answer });
+  }) as never);
+  const answer = async (match: (params: URLSearchParams) => boolean, listed: unknown) => {
+    const read = await once(() => pending.find(entry => match(entry.params)));
+    pending.splice(pending.indexOf(read), 1);
+    await act(async () => read.answer(listed));
+  };
+  const allTop = { projects: [], splitSuggested: false, checks: [],
+    folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 2 }] };
+  const openFolder = { projects: [], splitSuggested: false, folders: [],
+    checks: [{ id: "K7", project: "P1", path: "Screens", text: "Old check", when: "When a screen changes" }] };
+  const globalTop = { projects: [], splitSuggested: false, checks: [],
+    folders: [{ path: "Global", when: "Global work", project: null, count: 1 }] };
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  await answer(params => !params.get("under") && !params.get("scope"), allTop);
+  const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
+  fireEvent.click(folder.querySelector("button")!);
+  await answer(params => params.get("under") === "Screens", openFolder);
+  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
+
+  fireEvent.click(container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!);
+  // While the global list is read, the old scope's rows and folder are gone; no hidden folder is read for the new scope.
+  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).toBeNull());
+  expect(container.querySelector('[data-check-folder="Screens"]')).toBeNull();
+  expect(pending.some(entry => entry.params.get("scope") === "global" && entry.params.get("under") === "Screens")).toBe(false);
+  await answer(params => params.get("scope") === "global" && !params.get("under"), globalTop);
+  await waitFor(() => expect(container.querySelector('[data-check-folder="Global"]')).not.toBeNull());
+});
