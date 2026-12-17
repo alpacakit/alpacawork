@@ -49,6 +49,14 @@ function pageUrl(path, options) {
   return onboardingOrigin + path + '?' + new URLSearchParams({ lang: locale, ...options });
 }
 
+function waitingServer() {
+  return preference?.host ?? '';
+}
+
+function requestWaitingCheck(window) {
+  window.webContents.send(onboardingChannels.checkRequested, waitingServer());
+}
+
 async function changeConnection(change) {
   if (changingConnection) return 'busy';
   changingConnection = true;
@@ -156,13 +164,15 @@ function present(loaded, server) {
   else window.show();
   previous?.destroy();
   // The waiting page can request its first check only after it owns the main window.
-  window.webContents.send(server ? channels.readAppearance : onboardingChannels.checkRequested);
+  if (server) window.webContents.send(channels.readAppearance);
+  else requestWaitingCheck(window);
   return true;
 }
 
 async function showWaiting(signal = windows.signalFor(current?.window)) {
   if (signal.aborted) return false;
-  const options = preference ? { server: preference.host } : {};
+  const server = waitingServer();
+  const options = server ? { server } : {};
   return present(await loadWindow(onboardingWindow(), pageUrl(waitingPage, options), signal), null);
 }
 
@@ -315,7 +325,7 @@ async function retry() {
   if (!current) return;
   const { window, server } = current;
   if (server) await reloadWorkspace(window);
-  else window.webContents.send(onboardingChannels.checkRequested);
+  else requestWaitingCheck(window);
 }
 
 async function checkConnection(window) {
@@ -394,7 +404,9 @@ async function installLocal(window, language, signal) {
     }
     if (!await leaveWorkspace(current?.window, 'switch', () => rememberConnection(null), signal)) return 'cancelled';
     if (signal.aborted) return 'cancelled';
-    return await showWaiting(signal) ? 'done' : 'cancelled';
+    if (current?.server) return await showWaiting(signal) ? 'done' : 'cancelled';
+    requestWaitingCheck(current.window);
+    return 'done';
   } catch (error) {
     if (signal.aborted) return 'cancelled';
     fault(error);

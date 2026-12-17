@@ -20,3 +20,61 @@ test('the waiting screen distinguishes a local start from a remote connection an
     address: 'desk.example:8443',
   });
 });
+
+test('the waiting page changes its title and address when a recheck notification carries the current server', async () => {
+  const elements = {
+    'waiting-title': { textContent: '' },
+    'waiting-hint': { textContent: '' },
+    'waiting-address': { textContent: '', hidden: false },
+    message: { textContent: '' },
+    settings: { addEventListener() {} },
+  };
+  const previous = {
+    window: globalThis.window,
+    document: globalThis.document,
+    location: globalThis.location,
+  };
+  let listener;
+  try {
+    globalThis.location = { search: '?lang=en&server=desk.example.invalid%3A8443' };
+    globalThis.document = {
+      documentElement: { lang: '', dataset: {} },
+      querySelectorAll: () => [],
+      getElementById: id => elements[id],
+    };
+    globalThis.window = {
+      alpacaworkOnboarding: {
+        checkConnection: () => new Promise(() => {}),
+        openConnectionSettings: () => {},
+        onCheckRequested: fn => { listener = fn; },
+      },
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    await import('../src/waiting.js');
+    const remoteTitle = elements['waiting-title'].textContent;
+    const remoteHint = elements['waiting-hint'].textContent;
+    assert.notEqual(remoteTitle, '');
+    assert.equal(elements['waiting-address'].textContent, 'desk.example.invalid:8443');
+    assert.equal(elements['waiting-address'].hidden, false);
+
+    listener('');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.notEqual(elements['waiting-title'].textContent, remoteTitle);
+    assert.notEqual(elements['waiting-hint'].textContent, remoteHint);
+    assert.equal(elements['waiting-address'].textContent, '');
+    assert.equal(elements['waiting-address'].hidden, true);
+
+    listener('desk.example.invalid:8443');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(elements['waiting-title'].textContent, remoteTitle);
+    assert.equal(elements['waiting-hint'].textContent, remoteHint);
+    assert.equal(elements['waiting-address'].textContent, 'desk.example.invalid:8443');
+    assert.equal(elements['waiting-address'].hidden, false);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+});
