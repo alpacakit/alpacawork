@@ -576,7 +576,7 @@ const taskInstructionField = nonblankInstruction.describe('Work instruction for 
 const taskDataField = jsonBytes(jsonValue, AUTOMATION_MAX_BYTES).optional()
   .describe(`Optional JSON reference material saved with this request (up to 64 KiB and ${JSON_VALUE_DEPTH} nesting levels; defaults to none).`);
 export const automationAiPurposeSchema = z.string().trim().min(1).max(40).refine(value => !/[\r\n]/.test(value), 'Write one line')
-  .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a call with spread properties gets no pill, and a variable value shows the kind of use instead.');
+  .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a call with spread properties gets no pill, and a variable value shows a default label for the call instead.');
 const taskCommentBodyFields = {
   title: taskTitle.describe('Comment title.'),
   description: bytes(16_384).describe('Comment body text (up to 16,384 UTF-8 bytes).'),

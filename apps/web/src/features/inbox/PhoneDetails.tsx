@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -53,10 +53,11 @@ export function usePhoneReaderInline(): ReaderInline {
     place,
     handlesUrlView,
     foldFlow: detailsOpen ? foldFlow : undefined,
-    render: (task, currentPane) => (
+    render: (task, currentPane, reading) => (
       <PhoneDetails
         task={task}
         pane={currentPane}
+        reading={reading}
         open={detailsOpen && selected === task.id}
         foldFlow={foldFlow}
         activeTab={task.id === selected && currentPane === pane ? activeTab : tabFromView(task.id, currentPane, target)}
@@ -66,9 +67,11 @@ export function usePhoneReaderInline(): ReaderInline {
   }), [place, handlesUrlView, detailsOpen, selected, pane, activeTab, target, onChange]);
 }
 
-export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }: {
+export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow, reading }: {
   task: Task; pane: ReaderPane; open: boolean; activeTab: InboxTab | null; onChange: (open: boolean) => void;
   foldFlow: RefObject<HTMLDivElement | null>;
+  /** The task's reading line (Reader's TaskReadingLine) while the details or an item replace History under the tab row. */
+  reading?: ReactNode;
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
@@ -224,6 +227,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
           </button>
         ) : null}
       </div>
+      {reading}
     </div>
     {inlineTab && (
       <div data-phone-item>
