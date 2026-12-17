@@ -1,8 +1,10 @@
 // The alpacawork screen's Service Worker. It receives Web Push, opens
 // the screen on tap, and keeps the screen's build files so the app opens without downloading
 // them again. serve writes this build's files and version into BUILD; the dev server leaves
-// the empty list, so nothing is cached there.
-const BUILD = /*__PWA_BUILD__*/{ version: "dev", files: [], precache: [] };
+// the empty list, so nothing is cached there. serve also writes the notification images as
+// data: URLs: the browser fetches a notification's images over the network, bypassing this
+// worker, and a phone that cannot reach the server at that moment shows a letter instead.
+const BUILD = /*__PWA_BUILD__*/{ version: "dev", files: [], precache: [], images: {"icon":"/icons/icon-192-2c.png","badge":"/icons/badge-96-2c.png"} };
 const CACHE = "alpacawork-" + BUILD.version;
 const FILES = new Set(BUILD.files);
 const hashed = (path) => path.startsWith("/assets/");
@@ -139,7 +141,7 @@ self.addEventListener("push", (event) => {
   const url = payload && typeof payload.url === "string" && /^\/(\?[^\s#]*)?$/.test(payload.url) ? payload.url : "/";
   const tag = payload && typeof payload.tag === "string" && payload.tag ? payload.tag : undefined;
   event.waitUntil(self.registration.showNotification(title, {
-    body, tag, data: { url }, icon: "/icons/icon-192-2c.png", badge: "/icons/badge-96-2c.png", renotify: !!tag,
+    body, tag, data: { url }, icon: BUILD.images.icon, badge: BUILD.images.badge, renotify: !!tag,
   }));
 });
 

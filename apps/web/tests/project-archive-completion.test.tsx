@@ -92,11 +92,11 @@ test('archive ends only the editing draft and preserves the stored create-projec
   const createKey = draftKey('/fixture', 'project', null);
   const draft = { values: { name: 'Unsent new project', cwd: '/later', parent: 'none', color: '#39659b' }, status: 'editing' as const };
   act(() => { expect(commitDrafts({ [createKey]: draft })).toBe(true); });
-  const storage = sessionStorage.getItem('alpacawork-input-drafts-v10');
+  const storage = sessionStorage.getItem('alpacawork-input-drafts-v11');
   await act(async () => { await admit(); });
   expect(useDialogStore.getState().dialog).toBeNull();
   expect(useDraftStore.getState().entries[createKey]).toEqual(draft);
-  expect(sessionStorage.getItem('alpacawork-input-drafts-v10')).toBe(storage);
+  expect(sessionStorage.getItem('alpacawork-input-drafts-v11')).toBe(storage);
 });
 
 test('two archive presses before rerender send once and the confirmed operation still ends the opening', async () => {

@@ -41,14 +41,14 @@
     "checkTimeout": "処理を短くするか、時間上限を延ばすようコーディネーターに依頼してください。",
     "coordinator": "コーディネーター",
     "coordinatorNote": "コーディネーターのメモと履歴を参照し、コーディネーターとしてタスクを作成・依頼します（AI は有効なエージェントから選択します）。",
-    "destinationsMissing": "送信先を設定すると有効にできます",
+    "destinationsMissing": "送信先を設定すると有効にできます。",
     "diff": "差分を表示",
-    "direct": "直接操作",
+    "direct": "直接実行される操作",
     "directNote": "プログラムが直接実行する操作は停止できません。",
     "discard": "新しい版を破棄",
     "instruction": "依頼内容：{{text}}",
-    "intentNothing": "作成や送信などの操作はありません",
-    "madeByAsk": "あなたの依頼「{{words}}」",
+    "intentNothing": "タスク作成や外部送信などの操作はありません",
+    "madeByAsk": "依頼内容：「{{words}}」",
     "readRuns": "履歴を表示",
     "review": "AI レビュー",
     "switchVersion": "新しい版に切り替え",
@@ -123,13 +123,12 @@
   },
   "empty": {
     "title": "自動化はまだありません",
-    "lead": "入力欄に自動化の内容を入力して送信してください。スケジュール、タスクイベント、外部呼び出しをトリガーにできます。",
-    "create": "自動化を作成",
+    "lead": "入力欄から作成したい内容を送信してください。定期実行、タスクの状態変更、外部呼び出しをきっかけに動かせます。",
     "examplesTitle": "依頼の例",
     "examples": {
-      "schedule": "毎週月曜9時に、作業中のタスクをまとめて報告して",
-      "state": "タスクが完了したら、結果を Slack に通知して",
-      "signal": "CI が失敗した通知を受け取ったら、原因を調査するタスクを作って"
+      "schedule": "毎週月曜9時に、作業中のタスクをまとめて報告する自動化を作成して",
+      "state": "タスクが完了したら、結果を Slack に通知する自動化を作成して",
+      "signal": "CI が失敗した通知を受け取ったら、原因を調査するタスクを作る自動化を作成して"
     },
     "customTitle": "カスタム自動化はまだありません"
   },
@@ -156,7 +155,7 @@
     "rest": "下書き・無効"
   },
   "hook": {
-    "cli": "この PC からは CLI でも呼び出せます（{{command}}）。",
+    "cli": "この端末からは CLI でも呼び出せます（{{command}}）。",
     "copy": "受信 URL をコピー",
     "example": "呼び出し例（URL はシークレットから読み込みます）",
     "exampleCopy": "呼び出し例をコピー",
@@ -286,7 +285,7 @@
     "consecutive_failures": "3 回連続で失敗しました。",
     "program_contract_changed": "alpacawork の更新により、この版は実行できなくなりました。",
     "withDetail": "{{reason}}{{detail}}",
-    "builtinAiUnavailable": "指示の判定には Claude が必要です。"
+    "builtinAiUnavailable": "指示からルールを抽出するには有効な AI が必要です。"
   },
   "review": {
     "close": "閉じる",
@@ -330,7 +329,7 @@
       "cooldown": "前回の実行から十分な間隔が空いていませんでした",
       "daily_limit": "1日の回数上限に達しました",
       "definition_changed": "自動化の内容が変更されました",
-      "destination_missing": "送信先が設定されていません。",
+      "destination_missing": "送信先が設定されていません",
       "error": "プログラムがエラーで停止しました",
       "forbidden": "許可されていない操作でした",
       "internal_error": "内部エラーでタスクを作成できませんでした",
@@ -351,7 +350,7 @@
       "program_no_result": "プログラムが結果を返さずに終了しました",
       "program_start_failed": "プログラムを開始できませんでした",
       "program_timeout": "時間上限に達したため停止しました",
-      "program_unavailable": "この PC ではプログラムを実行できませんでした",
+      "program_unavailable": "この環境ではプログラムを実行できませんでした",
       "review_unavailable": "AI レビューを実行できませんでした",
       "run_cancelled": "無効になったか、内容が変更・停止されたため中止しました",
       "schedule_expired": "予定時刻を過ぎていました",
@@ -491,9 +490,9 @@
     "intent": "実行予定の処理",
     "missing": "送信先が設定されていません。",
     "newVersion": "新しい版でテストします。切り替えるまでは現在の版が稼働し続けます。",
-    "noCondition": "このイベントで実行します",
+    "noCondition": "条件なし（このイベントで実行）",
     "noEvent": "過去7日に該当するイベントがありません。",
-    "nothing": "実行される処理はありません",
+    "nothing": "実行予定の処理はありません",
     "open": "テスト実行",
     "pass": "条件に一致しました（{{reason}}）",
     "passes": "条件",
@@ -512,7 +511,7 @@
     "willStop": "タスク停止（{{number}}件）",
     "willWriteFolder": "自動化フォルダへ書き込み（{{path}}）",
     "willSend": "{{names}} へ送信",
-    "write": "JSON を手動入力してテスト",
+    "write": "JSON を手動入力",
     "writeLabel": "テストデータ（JSON）"
   },
   "weekday": {
@@ -538,11 +537,11 @@
     "savedBy": "alpacawork が保存",
     "badge": "内蔵",
     "about": "alpacawork に内蔵されている自動化です。",
-    "notice": "内蔵の自動化「指示から再利用可能なルールを抽出」を追加しました。繰り返し現れるルールを数え、3 回に達するとプロジェクトのルールとして提案します。",
+    "notice": "内蔵の自動化「繰り返される指示からルールを提案」を追加しました。繰り返し現れるルールを数え、3 回に達するとプロジェクト方針やチェックリストへの追加を提案します。",
     "dismiss": "閉じる",
     "changed": "コードを変更したため、alpacawork を更新してもこの自動化は上書きされません。初期状態に戻すには、版の一覧から alpacawork が保存した版を選択してください。",
-    "installClaude": "Claude を設定してから有効にしてください。",
-    "instructionLessonsAbout": "alpacawork に内蔵されている自動化です。利用者やコーディネーターが送信した 30 文字以上の指示から AI が再利用可能なルールを抽出し、記憶フォルダの rules.json に出現回数を記録します。同じルールが 3 回に達すると、プロジェクトのルールとして提案するタスクを 1 件作成します。rules.json が 60,000 バイトを超えると、最後に数えた日が古いルールから削除します。"
+    "configureAi": "AI の設定でエージェントを有効にしてから、この自動化を有効にしてください。",
+    "instructionLessonsAbout": "繰り返される指示からルールを見つけ、プロジェクト方針やチェックリストへの追加を提案する内蔵の自動化です。"
   },
   "home": {
     "failedCount_other": "失敗 {{count}}",
@@ -582,7 +581,7 @@
     "toMenu": "変更後の状態",
     "anyState": "すべて",
     "by": "送信元",
-    "whose": "対象",
+    "whose": "実行者",
     "scheduleView": "定期実行の表示",
     "actor": {
       "human": "あなた",
@@ -639,11 +638,36 @@
     "runMissing": "この実行が見つかりません",
     "otherRuns_other": "{{task}} でのこの自動化の実行（{{count}}件）",
     "tune": "{{id}} を調整",
-    "openDetails": "{{id}} の詳細を開く ↗",
+    "openDetails": "{{id}} の詳細を開く",
     "summary": "概要",
     "noRun": "{{task}} ではまだ実行されていません。",
-    "stepEvent": "1. イベント（受信内容）",
-    "stepCondition": "2. 条件（条件判定）",
-    "stepRun": "3. Run（実行内容）"
+    "stepEvent": "1. イベント",
+    "stepCondition": "2. 条件判定",
+    "stepRun": "3. 実行"
+  },
+  "help": {
+    "label": "自動化のヘルプ"
+  },
+  "docs": {
+    "overview": "仕組みと設定",
+    "tutorial": "チュートリアル",
+    "japaneseLabel": "{{label}}（日本語）",
+    "japaneseNote": "ドキュメントは現在日本語で提供されています。"
+  },
+  "guide": {
+    "start": "ガイドを開始",
+    "progress": "ガイド {{current}} / {{total}}",
+    "close": "ガイドを閉じる",
+    "back": "戻る",
+    "next": "次へ",
+    "done": "完了",
+    "tryExample": "例を入れる",
+    "steps": {
+      "create": "<b>自動化は入力欄から言葉で作成できます。</b>定期実行、タスクの状態変更、外部呼び出しをきっかけに動かしたい内容をそのまま送信してください。",
+      "examples": "<b>依頼の例からすぐに試せます。</b>例を選択すると入力欄へ文章が入るため、必要に応じて書き換えて送信できます。",
+      "filters": "<b>一覧と履歴を切り替え、条件で絞り込めます。</b>トリガー・条件・実行内容で絞り込み、履歴タブから実行結果を確認できます。",
+      "control": "<b>一覧のスイッチで有効・無効を切り替えられます。</b>行を開くと概要、コード、履歴とテスト実行を確認できます。下書きや新しい版は詳細を確認してから有効にします。",
+      "safeStart": "<b>作成した自動化は確認してから有効にできます。</b>最初は下書きとして追加され、詳細のコード確認やテスト実行を済ませてから動かします。"
+    }
   }
 }

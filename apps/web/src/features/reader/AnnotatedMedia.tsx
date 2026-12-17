@@ -1,10 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { useHighlightedLines } from "./deliverable-data";
 
@@ -26,20 +23,96 @@ export type MediaCrop = {
 };
 
 /**
- * Single authoritative viewer for deliverable and check images:
+ * Single authoritative overlay for percentage-positioned NG/OK/change callout boxes and labels,
+ * shared by inline deliverable previews (AnnotatedImage) and the fullscreen slider (ImageSliderDialog).
+ */
+export function ImageAnnotationsOverlay({
+  natural,
+  annotations,
+  compact = false,
+}: {
+  natural: { w: number; h: number } | null;
+  annotations: readonly MediaAnnotation[];
+  compact?: boolean;
+}) {
+  const boxes = useMemo(() => {
+    if (!natural || natural.w <= 0 || natural.h <= 0 || annotations.length === 0) return [];
+    return annotations
+      .filter(a => a.w > 0 && a.h > 0)
+      .map(a => {
+        const left = Math.max(0, Math.min(100, (a.x / natural.w) * 100));
+        const top = Math.max(0, Math.min(100, (a.y / natural.h) * 100));
+        const width = Math.max(1, Math.min(100 - left, (a.w / natural.w) * 100));
+        const height = Math.max(1, Math.min(100 - top, (a.h / natural.h) * 100));
+        // Prefer placing the pill below the box whenever room exists below so it clears preceding rows; otherwise above.
+        const roomBelow = 100 - (top + height);
+        const labelBelow = roomBelow >= 14;
+        const center = left + width / 2;
+        const alignRight = center > 56;
+        return { ...a, left, top, width, height, labelBelow, alignRight };
+      });
+  }, [annotations, natural]);
+
+  if (boxes.length === 0) return null;
+
+  return (
+    <>
+      {boxes.map(box => (
+        <div
+          key={box.id}
+          data-annotation={box.tone}
+          style={{
+            left: `${box.left}%`,
+            top: `${box.top}%`,
+            width: `${box.width}%`,
+            height: `${box.height}%`,
+          }}
+          className={cn(
+            "pointer-events-none absolute rounded-(--inbox-r-mark) border-2 outline outline-1 outline-(--inbox-sheet,var(--paper))",
+            box.tone === "ng"
+              ? "border-(--sent-back) bg-verdict-ng-wash"
+              : box.tone === "ok"
+                ? "border-done bg-verdict-ok-wash"
+                : "border-(--inbox-accent) bg-transparent",
+          )}
+        >
+          {box.label && (
+            <span
+              data-annotation-label={box.tone}
+              className={cn(
+                "absolute z-1 w-max max-w-44 truncate rounded-(--inbox-r-mark) font-medium outline outline-1 outline-(--inbox-sheet,var(--paper))",
+                box.tone === "change" || compact ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs font-semibold",
+                box.tone === "ng"
+                  ? "bg-(--sent-back) text-(--inbox-on-status,var(--lit))"
+                  : box.tone === "ok"
+                    ? "bg-done text-(--inbox-on-status,var(--lit))"
+                    : "bg-(--inbox-accent) text-(--inbox-on-accent)",
+                box.labelBelow ? "top-full mt-1" : "bottom-full mb-1",
+                box.alignRight ? "right-0" : "left-0",
+              )}
+            >
+              {box.label}
+            </span>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Single authoritative preview for deliverable and check images:
  * - Renders percentage-positioned NG/OK/change callout frames from stored area_x/y/w/h coordinates.
- * - Optionally crops to a stored region at rest (for focused comparison of a base version) and
- *   expands to the full image centered on that region when pressed.
- * - Enlarges inline inside the page layout (no modal/scrim/portal) while preserving every
- *   annotation frame and label, and never displays internal part filenames.
+ * - Optionally crops to a stored region at rest (for focused comparison of a base version).
+ * - Opens in the common ImageSliderDialog when pressed (`onOpen`), keeping one unified viewer across the app.
  */
 export function AnnotatedImage({
   src,
   alt,
   annotations = [],
   crop = null,
-  expanded: controlledExpanded,
-  onExpandedChange,
+  onOpen,
+  triggerProps,
   maxHeightClass = "max-h-[28rem]",
   compact = false,
 }: {
@@ -47,35 +120,19 @@ export function AnnotatedImage({
   alt: string;
   annotations?: readonly MediaAnnotation[];
   crop?: MediaCrop | null;
-  expanded?: boolean;
-  onExpandedChange?: (next: boolean) => void;
+  onOpen?: (from: HTMLElement | null) => void;
+  triggerProps?: Record<string, string | undefined>;
   maxHeightClass?: string;
   compact?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const imgRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [cropDrawn, setCropDrawn] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [localExpanded, setLocalExpanded] = useState(false);
 
-  const isExpanded = controlledExpanded ?? localExpanded;
-  const showCropped = !!crop && !isExpanded;
-  const setExpanded = (next: boolean) => {
-    if (onExpandedChange) onExpandedChange(next);
-    else setLocalExpanded(next);
-  };
-
-  useEffect(() => {
-    setLocalExpanded(false);
-  }, [src]);
-
-  useEscapeLayer(isExpanded, ESCAPE_LAYER.image, () => {
-    setExpanded(false);
-    return true;
-  });
+  const showCropped = !!crop;
 
   // Before paint, so a picture the browser already holds never shows the room kept for one still on its way.
   useLayoutEffect(() => {
@@ -125,53 +182,11 @@ export function AnnotatedImage({
     setCropDrawn(true);
   }, [showCropped, cropX, cropY, cropW, cropH, naturalW, naturalH]);
 
-  const boxes = useMemo(() => {
-    if (!natural || natural.w <= 0 || natural.h <= 0) return [];
-    const sourceAnnotations = annotations.length > 0
-      ? annotations
-      : crop && isExpanded
-        ? [{ id: "crop-focus", x: crop.x, y: crop.y, w: crop.w, h: crop.h, tone: "change" as const }]
-        : [];
-    return sourceAnnotations
-      .filter(a => a.w > 0 && a.h > 0)
-      .map(a => {
-        const left = Math.max(0, Math.min(100, (a.x / natural.w) * 100));
-        const top = Math.max(0, Math.min(100, (a.y / natural.h) * 100));
-        const width = Math.max(1, Math.min(100 - left, (a.w / natural.w) * 100));
-        const height = Math.max(1, Math.min(100 - top, (a.h / natural.h) * 100));
-        // Prefer placing the pill below the box whenever room exists below so it clears preceding rows; otherwise above.
-        const roomBelow = 100 - (top + height);
-        const labelBelow = roomBelow >= 14;
-        const center = left + width / 2;
-        const alignRight = center > 56;
-        return { ...a, left, top, width, height, labelBelow, alignRight };
-      });
-  }, [annotations, crop, isExpanded, natural]);
-
   const pictureShape = showCropped && crop
     ? (crop.w > crop.h ? "wide" : "tall")
     : natural
       ? (natural.w > natural.h ? "wide" : "tall")
       : undefined;
-
-  // Enlarged, a picture shows at its own size: a small phone screenshot is not stretched into a blur, and a large one
-  // shows every detail, scrolled within the frame.
-  const expandedWidthPx = isExpanded && natural ? natural.w : undefined;
-
-  // Once the expanded width has committed to the DOM, center the primary annotation box + label in view.
-  useEffect(() => {
-    if (!isExpanded || !expandedWidthPx || !scrollRef.current || !natural || boxes.length === 0) return;
-    const container = scrollRef.current;
-    const focusBox = boxes[0]!;
-    const targetH = expandedWidthPx * (natural.h / natural.w);
-    const pad = 12;
-    const centerX = pad + ((focusBox.left + focusBox.width / 2) / 100) * expandedWidthPx;
-    const centerY = pad + ((focusBox.top + focusBox.height / 2) / 100) * targetH + (focusBox.labelBelow ? 14 : -14);
-    container.scrollTo({
-      left: Math.max(0, centerX - container.clientWidth / 2),
-      top: Math.max(0, centerY - container.clientHeight / 2),
-    });
-  }, [isExpanded, expandedWidthPx, natural, boxes]);
 
   if (failed) {
     return (
@@ -183,135 +198,71 @@ export function AnnotatedImage({
     );
   }
 
+  const media = (
+    <>
+      {showCropped && (
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={alt}
+          className={cn(
+            "rounded-(--inbox-r-sm) object-contain max-w-full",
+            maxHeightClass,
+            cropDrawn ? "block" : "hidden",
+          )}
+        />
+      )}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        onLoad={event => {
+          const target = event.currentTarget;
+          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
+            setNatural({ w: target.naturalWidth, h: target.naturalHeight });
+          }
+        }}
+        onError={() => setFailed(true)}
+        className={cn(
+          "rounded-(--inbox-r-sm) object-contain max-w-full",
+          showCropped && cropDrawn ? "hidden" : "block",
+          maxHeightClass,
+        )}
+      />
+    </>
+  );
+
   return (
     <div
       data-inline-image-frame=""
-      data-expanded={isExpanded || undefined}
       data-picture={pictureShape}
       data-cropped-region={showCropped && crop ? `${crop.x},${crop.y},${crop.w},${crop.h}` : undefined}
-      // A picture at rest is set apart by its fill alone; the line shows only while it is enlarged, marking the picture
-      // being read. The line keeps its width when clear, so nothing moves as it shows.
       className={cn(
-        "relative w-full rounded-(--inbox-r-sm) border transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out)",
-        isExpanded
-          ? "flex flex-col border-lit-line bg-bg"
-          : "flex justify-center overflow-hidden border-transparent bg-(--inbox-fill) p-(--inbox-sp-2) narrow:p-(--inbox-sp-1)",
+        "relative flex w-full justify-center overflow-hidden rounded-(--inbox-r-sm) border border-transparent bg-(--inbox-fill) p-(--inbox-sp-2) narrow:p-(--inbox-sp-1)",
         // Room for a picture still on its way, as tall as the placeholder of its frame, so what follows moves once at most.
         !natural && "min-h-72",
       )}
     >
-      {/* Enlarged, the close button stands in its own row above the picture, so it never covers what is being read. */}
-      {isExpanded && (
-        <div className="flex justify-end border-b border-line p-(--inbox-sp-1)">
-          <Button
-            variant="quiet"
-            data-inline-image-close=""
-            aria-label={t("imageSlider.closeImage")}
-            title={t("imageSlider.closeImage")}
-            onClick={() => setExpanded(false)}
-            className="size-(--inbox-ctrl-h) rounded-(--inbox-r-sm) p-0 text-ink narrow:size-11"
-          >
-            <Icon name="close" className="size-4" />
-          </Button>
-        </div>
-      )}
-
-      <div
-        ref={scrollRef}
-        className={cn(
-          isExpanded
-            ? "max-h-[70vh] w-full overflow-auto p-(--inbox-sp-3)"
-            : "inline-flex max-w-full justify-center",
-        )}
-      >
-        <div
-          className={cn(
-            // Enlarged, the picture is centred while narrower than the frame and scrolls from its start when wider.
-            isExpanded ? "relative mx-auto" : "relative inline-block max-w-full align-top",
-          )}
-          style={isExpanded && expandedWidthPx ? { width: `${expandedWidthPx}px` } : undefined}
-        >
-          <button
-            type="button"
-            data-inline-image-toggle=""
-            aria-expanded={isExpanded}
-            aria-label={alt}
-            className={cn(
-              "block p-0 text-left",
-              isExpanded ? "w-full cursor-zoom-out" : "max-w-full cursor-zoom-in",
-            )}
-            onClick={() => setExpanded(!isExpanded)}
-          >
-            {showCropped && (
-              <canvas
-                ref={canvasRef}
-                role="img"
-                aria-label={alt}
-                className={cn(
-                  "rounded-(--inbox-r-sm) object-contain max-w-full",
-                  maxHeightClass,
-                  cropDrawn ? "block" : "hidden",
-                )}
-              />
-            )}
-            <img
-              ref={imgRef}
-              src={src}
-              alt={alt}
-              onLoad={event => {
-                const target = event.currentTarget;
-                if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-                  setNatural({ w: target.naturalWidth, h: target.naturalHeight });
-                }
-              }}
-              onError={() => setFailed(true)}
-              className={cn(
-                "rounded-(--inbox-r-sm) object-contain",
-                showCropped && cropDrawn ? "hidden" : "block",
-                isExpanded ? "h-auto w-full max-w-none" : cn("max-w-full", maxHeightClass),
-              )}
-            />
-          </button>
-
-          {!showCropped && boxes.map(box => (
-            <div
-              key={box.id}
-              data-annotation={box.tone}
-              style={{
-                left: `${box.left}%`,
-                top: `${box.top}%`,
-                width: `${box.width}%`,
-                height: `${box.height}%`,
-              }}
-              className={cn(
-                "pointer-events-none absolute rounded-(--inbox-r-mark) border-2 outline outline-1 outline-(--inbox-sheet,var(--paper))",
-                box.tone === "ng"
-                  ? "border-(--sent-back) bg-verdict-ng-wash"
-                  : box.tone === "ok"
-                    ? "border-done bg-verdict-ok-wash"
-                    : "border-(--inbox-accent) bg-transparent",
-              )}
+      <div className="inline-flex max-w-full justify-center">
+        <div className="relative inline-block max-w-full align-top">
+          {onOpen ? (
+            <button
+              type="button"
+              data-deliverable-image-trigger=""
+              aria-label={alt}
+              {...triggerProps}
+              className="block max-w-full cursor-zoom-in p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              onClick={event => onOpen(event.currentTarget)}
             >
-              {box.label && (
-                <span
-                  data-annotation-label={box.tone}
-                  className={cn(
-                    "absolute z-1 w-max max-w-44 truncate rounded-(--inbox-r-mark) font-medium outline outline-1 outline-(--inbox-sheet,var(--paper))",
-                    box.tone === "change" || (compact && !isExpanded) ? "px-1.5 py-0.5 text-micro" : "px-2 py-0.5 text-xs font-semibold",
-                    box.tone === "ng"
-                      ? "bg-(--sent-back) text-(--inbox-on-status,var(--lit))"
-                      : box.tone === "ok"
-                        ? "bg-done text-(--inbox-on-status,var(--lit))"
-                        : "bg-(--inbox-accent) text-(--inbox-on-accent)",
-                    box.labelBelow ? "top-full mt-1" : "bottom-full mb-1",
-                    box.alignRight ? "right-0" : "left-0",
-                  )}
-                >
-                  {box.label}
-                </span>
-              )}
-            </div>
-          ))}
+              {media}
+            </button>
+          ) : (
+            media
+          )}
+
+          {!showCropped && (
+            <ImageAnnotationsOverlay natural={natural} annotations={annotations} compact={compact} />
+          )}
         </div>
       </div>
     </div>
@@ -398,9 +349,7 @@ export function AnnotatedDocument({
       data-annotated-document=""
       className={cn(
         "flex flex-col gap-(--inbox-sp-1) font-sans text-ink",
-        embedded
-          ? "max-h-[min(70vh,32rem)] overflow-auto"
-          : "rounded-(--inbox-r-md) border border-line bg-lit p-(--inbox-sp-4)",
+        embedded && "max-h-[min(70vh,32rem)] overflow-auto",
       )}
     >
       {lines.map((raw, idx) => {

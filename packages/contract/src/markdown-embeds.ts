@@ -16,7 +16,7 @@ export const EMBEDS = {
   diffFence: { written: { fence: ['diff', 'patch'] }, gallery: false, report: false },
   /** ```mermaid: a diagram, in the gallery as a picture. */
   diagram: { written: { fence: ['mermaid'] }, gallery: true, report: false },
-  deliverable: { written: { scheme: 'deliverable:' }, gallery: false, report: true },
+  deliverable: { written: { scheme: 'deliverable:' }, gallery: true, report: true },
   image: { written: { file: 'image' }, gallery: true, report: true },
   video: { written: { file: 'video' }, gallery: true, report: true },
   audio: { written: { file: 'audio' }, gallery: true, report: true },

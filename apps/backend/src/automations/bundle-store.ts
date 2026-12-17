@@ -298,6 +298,12 @@ export function bundleDestinationReadiness(db: DatabaseSync, root: string, proje
   return { outside, missingDestinations: outside.filter(row => !row.ready).map(row => row.name) };
 }
 
+export function bundleMissingDestinations(db: DatabaseSync, root: string, project: string | null, names: readonly string[]): string[] {
+  if (!names.length) return [];
+  if (project === null) return [...names];
+  return bundleDestinationReadiness(db, root, project, names).missingDestinations;
+}
+
 function bundleWhen(config: AutomationConfig, filter: string | null) {
   return { event: config.on.event, where: config.on.where ?? null, textKey: automationEvents[config.on.event].textKey, filter };
 }
@@ -312,9 +318,27 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
   }));
 }
 
+function isReviewPending(review: { state: string; acknowledged?: unknown }): boolean {
+  return review.state === 'running' || (review.state !== 'ok' && !review.acknowledged);
+}
+
+/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, or missing destinations). */
+export function bundleNeedsBeforeEnable(options: {
+  latestEverEnabled: boolean;
+  review: { state: string; acknowledged?: unknown };
+  missingDestinations: readonly string[];
+}): boolean {
+  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0;
+}
+
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
-  const versions = new Map<string, Map<string, { savedAt: string; view: AutomationListEntry['latest'] }>>();
-  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.condition.summary') AS condition_summary,
+  const versions = new Map<string, Map<string, {
+    savedAt: string;
+    review: AutomationVersion['review'];
+    destinations: string[];
+    view: AutomationListEntry['latest'];
+  }>>();
+  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,v.review,json_extract(v.docs,'$.condition.summary') AS condition_summary,
     json_type(v.docs,'$.condition')='object' AS has_condition,
     json_array_length(v.ai_uses,'$.default')>0 AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
@@ -322,13 +346,19 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
   for (const row of rows) {
     const uuid = String(row.id);
     const config = JSON.parse(String(row.config)) as AutomationConfig & { timezone: string };
+    const destinations = [...(config.uses?.destinations ?? [])];
     const byDigest = versions.get(uuid) ?? new Map();
-    byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
-      when: bundleWhen(config, row.condition_summary as string | null), timezone: config.timezone,
-      hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
-      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
-      hasDestinations: (config.uses?.destinations?.length ?? 0) > 0,
-    } });
+    byDigest.set(String(row.digest), {
+      savedAt: String(row.saved_at),
+      review: automationReviewResultSchema.parse(JSON.parse(String(row.review))),
+      destinations,
+      view: {
+        when: bundleWhen(config, row.condition_summary as string | null), timezone: config.timezone,
+        hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
+        hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
+        hasDestinations: destinations.length > 0,
+      },
+    });
     versions.set(uuid, byDigest);
   }
   return versions;
@@ -428,19 +458,19 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
       if (automation.builtin && version.savedBy.kind === 'system') {
-        checkBuiltinAi(root, version.config);
+        checkBuiltinAi(root, version.config, version.aiUses);
       } else {
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }
-      const { missingDestinations } = automation.projectUuid === null
-        ? { missingDestinations: [...(version.config.uses?.destinations ?? [])] }
-        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
+      const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
-      if (version.review.state === 'running' || (version.review.state !== 'ok' && !command.acknowledge))
-        throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling');
-      if (version.review.state !== 'ok') {
+      const reviewPending = isReviewPending(version.review);
+      if (version.review.state === 'running' || (reviewPending && !command.acknowledge))
+        throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling',
+          undefined, { reason: { kind: 'automation_review_unacknowledged' } });
+      if (reviewPending) {
         acknowledgement = { by: actor, at, reviewAt: version.review.at };
         updateBundleReview(db, automation, automation.latest, { ...version.review, acknowledged: { by: actor, at } });
       }

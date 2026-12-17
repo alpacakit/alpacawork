@@ -200,19 +200,17 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
 
 /**
  * What ground a row stands on: yours (where you spoke), a question put to you that was answered or still waits on your
- * answer, or none. Your rows keep their ground open and closed, so opening one is no jump of its ground or the room
- * outside it. An answered question keeps its warm ground closed, and a waiting one a step deeper, so both are found
- * among the closed rows; open, both take the page's ground as any row does: warm ground marks what is to be found or
- * answered, and once open it is read rather than found, its panel on the quiet well. A question that closed without an
+ * answer, or none. A row keeps its ground open and closed, so opening one moves nothing but what it shows: warm ground
+ * marks a question put to you, a step deeper while it still waits on your answer. A question that closed without an
  * answer (withdrawn, expired, replaced by the next request) takes none: there is no answer to go back to.
  */
-export type RowGround = 'plain' | 'yours' | 'question' | 'question-waiting' | 'question-open';
-export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>, open: boolean): RowGround {
+export type RowGround = 'plain' | 'yours' | 'question' | 'question-waiting';
+export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>): RowGround {
   if (flow.from.party === 'you') return 'yours';
   // Only a question put to you stands out; one put to another AI reads as any row.
   if (report.kind !== 'question' || report.askedTo !== 'user') return 'plain';
-  if (outcome?.kind === 'waiting' && outcome.on === 'you') return open ? 'question-open' : 'question-waiting';
-  return outcome?.kind === 'answered' ? (open ? 'question-open' : 'question') : 'plain';
+  if (outcome?.kind === 'waiting' && outcome.on === 'you') return 'question-waiting';
+  return outcome?.kind === 'answered' ? 'question' : 'plain';
 }
 
 /** Which row opens for each address: its own row, and the row of the repeat a record is part of. */

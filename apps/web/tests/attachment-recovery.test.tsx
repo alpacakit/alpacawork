@@ -24,7 +24,7 @@ const receipt = { path, absolutePath: `/api/tasks/T1/file?path=${encodeURICompon
 const record = { destination: `task:T1`, requestId, opId, name: "note.txt", size: 4 };
 function seed(values: Record<string, string>, draft = key) {
   const entries = { [draft]: { values: { body: "", requestId, ...values }, status: "editing" as const } };
-  sessionStorage.setItem("alpacawork-input-drafts-v10", JSON.stringify({ version: 6, entries }));
+  sessionStorage.setItem("alpacawork-input-drafts-v11", JSON.stringify({ version: 6, entries }));
   useDraftStore.setState({ entries, unavailable: false });
 }
 type FileProps = { draft?: string; destination?: AttachmentDestination };
@@ -53,7 +53,7 @@ test("saves the upload identity before sending bytes and keeps it after a lost r
     setRequestHeader() {}
     send() {
       sent = this as unknown as XMLHttpRequest;
-      const saved = JSON.parse(sessionStorage.getItem("alpacawork-input-drafts-v10")!).entries[lostKey].values;
+      const saved = JSON.parse(sessionStorage.getItem("alpacawork-input-drafts-v11")!).entries[lostKey].values;
       expect(JSON.parse(saved.uploadOps!)).toMatchObject([{ destination: `task:T1`, requestId, name: "note.txt", size: 4 }]);
     }
   }
@@ -305,16 +305,16 @@ test('a restore refusal whose retirement cannot persist keeps the disk evidence 
   let full = false, retained = '';
   const set = Storage.prototype.setItem;
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name, value) {
-    if (full && name === 'alpacawork-input-drafts-v10') throw new DOMException('full', 'QuotaExceededError');
+    if (full && name === 'alpacawork-input-drafts-v11') throw new DOMException('full', 'QuotaExceededError');
     set.call(this, name, value);
   });
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
-    retained = sessionStorage.getItem('alpacawork-input-drafts-v10')!; full = true; return refused();
+    retained = sessionStorage.getItem('alpacawork-input-drafts-v11')!; full = true; return refused();
   }).mockResolvedValueOnce(refused()).mockResolvedValueOnce(new Response('{}', { status: 200 }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   render(<Files draft={draft} />); fireEvent.click(screen.getByRole('button', { name: 'Remove note.txt' }));
   await waitFor(() => expect(screen.getByText('Could not save the draft')).toBeTruthy());
-  expect(fetcher).toHaveBeenCalledTimes(1); expect(sessionStorage.getItem('alpacawork-input-drafts-v10')).toBe(retained);
+  expect(fetcher).toHaveBeenCalledTimes(1); expect(sessionStorage.getItem('alpacawork-input-drafts-v11')).toBe(retained);
   expect(useDraftStore.getState().unavailable).toBe(true);
   const oldId = new Headers(fetcher.mock.calls[0]![1]?.headers).get('X-Alpacawork-Op-Id')!, index = queryClient.getQueryData<import('@alpacawork/contract/control').ProjectedIndexDTO>(['index'])!;
   const pin = 'alpacawork-write-identity:' + JSON.stringify([index.root, oldId]), oldPin = sessionStorage.getItem(pin);

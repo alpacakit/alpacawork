@@ -4,7 +4,6 @@ import { useMarksLabels, useProjectMarks, type ProjectMark } from '@/data/projec
 import { cn } from '@/lib/utils';
 import { choiceWord } from '@alpacawork/contract';
 import { badgeClass, labelPlaceClass, taskTitleClass } from './label-style';
-import { useTranslation } from 'react-i18next';
 
 const faceClass = {
   task: 'bg-hover text-muted',
@@ -37,11 +36,9 @@ export function ProjectLabelText({ mark }: { mark: ProjectMark }) {
 }
 /**
  * An automation's badge, wherever it is drawn (the input, its folded line, a sent message): its number and name as a
- * task's label has them, or, for one to ask for, the words "new automation".
+ * task's label has them.
  */
 export function AutomationLabelText({ id, name }: { id: string; name: string }) {
-  const { t } = useTranslation('ui');
-  if (id === 'new') return <span data-label-title className="min-w-0 truncate text-ink">{t('input.newAutomation')}</span>;
   // The name takes what its face leaves (AUTOMATION_FACE), not a task title's few characters.
   return <><span data-label-id className="shrink-0 text-ink tabular-nums">{id}</span><span data-label-title className="min-w-0 truncate">{name}</span></>;
 }

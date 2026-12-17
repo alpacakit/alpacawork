@@ -14,8 +14,8 @@ import type { ProjectShelf } from '../control/project-shelf.js';
 import type { seatSettings } from '../control/wake.js';
 import {
   PROOF_OWNER_INDEXES, PROOF_PART_NAMES, TASK_SUMMARY_FIELDS, recordVersionOf,
-  type CoordinatorRunFact, type ProjectedTaskSummary, type ProofOwnerIndex,
-  type ProofPartName, type RecordsReader, type TaskBundle, type TaskDerived, type TaskId,
+  type CoordinatorRunFact, type MessageRow, type ProjectedTaskSummary, type ProofOwnerIndex,
+  type ProofPartName, type RecordsReader, type ScreenMessage, type TaskBundle, type TaskDerived, type TaskId,
   type TaskProof, type TaskRecordPart, type TaskRecordParts, type TaskSummary, type TaskSummaryFacts,
 } from './projection-contract.js';
 import { ancestorsOf, parentOf, projectOf, schemaOf, scopesOf, subtreeOf } from './task-tree.js';
@@ -705,7 +705,7 @@ export class DerivationReader implements RecordsReader {
     return this.records.coordinatorRequestOfRun(run);
   }
 
-  screenMessage(id: string): { at: string; text: string } | undefined {
+  screenMessage(id: string): ScreenMessage | undefined {
     return this.records.screenMessage(id);
   }
 
@@ -715,6 +715,10 @@ export class DerivationReader implements RecordsReader {
 
   coordinatorRun(message: string): CoordinatorRunFact | undefined {
     return this.records.coordinatorRun(message);
+  }
+
+  messageRow(message: string): MessageRow {
+    return this.records.messageRow(message);
   }
 
   catalog(): FieldCatalog { return this.records.catalog(); }

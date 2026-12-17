@@ -23,7 +23,7 @@ type SignalJson = z.infer<ReturnType<typeof z.json>>;
 export type AutomationSignalData = Record<string, SignalJson>;
 
 export const automationHookResultSchema = z.strictObject({ url: z.url() });
-export const automationBadgeTargetSchema = z.union([automationIdSchema, z.literal('new')]);
+export const automationBadgeTargetSchema = automationIdSchema;
 const automationBadgeMatchSchema = z.enum(['match', 'mismatch', 'no_badge']);
 export const automationMessageChangeSchema = z.strictObject({
   automationId: automationIdSchema, kind: z.enum(['created', 'edited']),

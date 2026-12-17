@@ -270,6 +270,46 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
   });
 });
 
+// The phone sheet's summary is a tab of its own beside History, kept as the panes are when the next task opens.
+test.describe('summary tab on a phone', () => {
+  test.use({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
+
+  test('stays chosen when the next task opens and on Back', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await page.locator('[data-read="T112"]:visible').first().click();
+    await shown(page, 'T112');
+    const summary = reader(page).locator('[data-phone-switch]');
+    await summary.click();
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    const order = await ids(page);
+    await next(page).click();
+    await shown(page, order[order.indexOf('T112') + 1]!);
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
+    await page.goBack();
+    await shown(page, 'T112');
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('is what closing a tab opened from it comes back to, after the next task opens', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await page.locator('[data-read="T112"]:visible').first().click();
+    await shown(page, 'T112');
+    const summary = reader(page).locator('[data-phone-switch]');
+    await summary.click();
+    await reader(page).locator('[data-inbox-widget="context"]').click();
+    const context = reader(page).locator('[data-task-about]');
+    await expect(context).toBeVisible();
+    const order = await ids(page);
+    await next(page).click();
+    await shown(page, order[order.indexOf('T112') + 1]!);
+    await expect(context).toBeVisible();
+    await reader(page).locator('[data-inbox-tab="page"] [data-inbox-tab-close]').click();
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
+  });
+});
+
 test.use({ isolated: true });
 
 test('viewing steps preserve the explicit task/answer draft and reply metadata without sending anything', async ({ page, runtime }) => {
@@ -280,7 +320,7 @@ test('viewing steps preserve the explicit task/answer draft and reply metadata w
       { type: 'answerLabel', attrs: { task: 'T111', question: 'Ldraft', n: '1', name: 'Keep this choice', answer: 'Option1' } },
       { type: 'text', text: ' Keep this unsent message.' },
     ] }] };
-    sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries: {
+    sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries: {
       [JSON.stringify([root, 'coordinator', conversationId])]: { status: 'editing', values: {
         doc: JSON.stringify(doc), requestId: 'retained-request', context: 'T112', replyTo: 'retained-reply',
       } },
@@ -293,7 +333,7 @@ test('viewing steps preserve the explicit task/answer draft and reply metadata w
   const field = page.locator('[data-one-input]');
   await expect(field).toContainText('Keep this unsent message.');
   const kept = async () => page.evaluate(() => {
-    const entries = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries;
+    const entries = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries;
     const values = (Object.values(entries) as { values: Record<string, string> }[]).find(entry => entry.values.requestId === 'retained-request')!.values;
     const doc = JSON.parse(values.doc!);
     // The automatic viewing badge may be replaced; explicit content must survive unchanged.

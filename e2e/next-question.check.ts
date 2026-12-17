@@ -279,7 +279,7 @@ for (const [width, count] of [[390, 1]] as [number, 1 | 2][]) residualQuestionTe
     };
     // Observe the persisted browser boundary, without writing its store or calling product internals.
     const localSubmissions = () => page.evaluate(() => {
-      const raw = sessionStorage.getItem('alpacawork-input-drafts-v10');
+      const raw = sessionStorage.getItem('alpacawork-input-drafts-v11');
       const entries = raw ? JSON.parse(raw).entries as Record<string, { values: Record<string, string> }> : {};
       return Object.entries(entries).filter(([, entry]) => !!entry.values.reader).map(([key, entry]) => ({
         key, requestId: entry.values.requestId, stage: entry.values.stage, reader: JSON.parse(entry.values.reader!),
@@ -359,7 +359,7 @@ for (const [width, count] of [[390, 1]] as [number, 1 | 2][]) residualQuestionTe
       // A visually covered question must not remain operable through Tab/Space or exposed to assistive readers.
       const close = reader(page).locator('[data-empty-deck]').getByRole('button', { name: 'Close', exact: true });
       const keyboard: unknown[] = [];
-      const inputBefore = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v10'));
+      const inputBefore = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v11'));
       let hiddenQuestion = false, hiddenControl = false;
       for (const key of ['Tab', 'Shift+Tab']) {
         await close.focus();
@@ -377,7 +377,7 @@ for (const [width, count] of [[390, 1]] as [number, 1 | 2][]) residualQuestionTe
         if (hiddenQuestion) break;
       }
       if (hiddenQuestion) await page.keyboard.press('Space');
-      const inputAfter = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v10'));
+      const inputAfter = await page.evaluate(() => sessionStorage.getItem('alpacawork-input-drafts-v11'));
       const aria = await reader(page).ariaSnapshot();
       await info.attach('completion-keyboard', { contentType: 'application/json', body: JSON.stringify({ keyboard, inputBefore, inputAfter, aria }, null, 2) });
       await page.screenshot({ path: info.outputPath('completion-after-keyboard.png') });

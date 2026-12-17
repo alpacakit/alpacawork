@@ -37,9 +37,10 @@
   height: var(--inbox-ctrl-sm-h);
 }
 
-/* Reader heading: the reading inset of the middle column. */
+/* Reader heading: the reading inset of the middle column. Its row has the same room over it (to the tab bar's line)
+   as under it (to its own line once the reports scroll under it), and the head keeps its height, so the title does not move. */
 [data-inbox-center-pane] [data-inbox-center] [data-reader-header] header {
-  padding: var(--inbox-sp-2) var(--inbox-pad-read) 0;
+  padding: var(--inbox-sp-1) var(--inbox-pad-read);
 }
 [data-inbox-center-pane] [data-inbox-center] [data-reader-head-row] {
   margin-inline: calc(var(--inbox-sp-2) * -1);

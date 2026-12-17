@@ -106,8 +106,8 @@ test('close, remount and a draft-store reload preserve document JSON and request
   act(() => current().commands.setContent(textDocument('Retain after reload')));
   const key = input.key, saved = input.entry.values;
   view.unmount();
-  expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries[key].values.doc).toBe(saved.doc);
-  useDraftStore.setState({ entries: JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries });
+  expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries[key].values.doc).toBe(saved.doc);
+  useDraftStore.setState({ entries: JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries });
   mount();
   expect(current().getText()).toBe('Retain after reload');
   expect(input.entry.values.requestId).toBe(saved.requestId);
@@ -358,7 +358,7 @@ test('loading draft merge keeps one reply reference and one automation badge, an
   act(() => setConversationState({ conversation: null }));
   // QueryCache delivers removals through its scheduled subscription; edit only once the loading draft is actually shown.
   await waitFor(() => expect(JSON.parse(input.key)[2]).toBe('loading'));
-  act(() => input.change(() => aboutAutomation(replyTo(textDocument('Loading words'), incoming), { id: 'new', name: '' })));
+  act(() => input.change(() => aboutAutomation(replyTo(textDocument('Loading words'), incoming), { id: 'A2', name: 'Loading' })));
   act(() => setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
   expect(replyIn(input.doc)).toEqual(retained);
   expect(inlines(input.doc).filter(node => node.type === 'replyLabel')).toHaveLength(1);
@@ -489,17 +489,17 @@ test('pending words leave the editor immediately; editing identical next words p
 
 
 test.each([
-  ['A2106', null, 'A2106'], ['new', null, undefined],
+  ['A2106', null, 'A2106'],
   // A badge put in for the next message while the last is still on its way stays when that one is admitted.
-  ['new', 'A2106', 'A2106'], ['new', 'new', 'new'], ['A2106', 'new', 'new'],
+  ['A2106', 'A7', 'A7'],
 ] as const)('sending with the %s badge, the next badge %s, leaves %s in the input', (sent, next, left) => {
   mount();
-  act(() => { automationInDraft(sent === 'new' ? 'new' : { id: sent, name: 'Morning digest' }); });
+  act(() => { automationInDraft({ id: sent, name: 'Morning digest' }); });
   act(() => { current().commands.focus('end'); current().commands.insertContent('make it 8:30'); });
   expect(automationIn(input.doc)?.id).toBe(sent);
   const key = input.key, requestId = input.entry.values.requestId!;
   act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: sent, attachments: [] }, input.entry.values, { from: key }); });
-  if (next) act(() => { automationInDraft(next === 'new' ? 'new' : { id: next, name: 'Morning digest' }, { pressed: true }); });
+  if (next) act(() => { automationInDraft({ id: next, name: 'Other digest' }, { pressed: true }); });
   const entries = { ...useDraftStore.getState().entries };
   expect(consumeInput(entries, entries[outgoingKey('/fixture', requestId)]!)).toBe(true);
   expect(automationIn(draftDocument(entries[key]!.values))?.id).toBe(left);
@@ -508,45 +508,29 @@ test.each([
 
 test('a message sent with a badge comes back into its words under the badge put in since, one badge only', () => {
   mount();
-  act(() => { automationInDraft('new'); });
+  act(() => { automationInDraft({ id: 'A2106', name: 'Morning digest' }); });
   act(() => { current().commands.focus('end'); current().commands.insertContent('every morning at 9'); });
   const id = input.entry.values.requestId!, key = input.key;
-  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: 'new', attachments: [] }, input.entry.values, { from: key }); });
-  act(() => { automationInDraft('new', { pressed: true }); });
+  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: 'A2106', attachments: [] }, input.entry.values, { from: key }); });
+  act(() => { automationInDraft({ id: 'A7', name: 'Other digest' }, { pressed: true }); });
   // Withdrawn before it went, its words come back into the input, which holds only the next badge.
   act(() => { expect(cancelUnsent('/fixture', id)).toBe('cancelled'); });
   if (canTakeBack(useDraftStore.getState().entries, '/fixture', id, key)) act(() => { expect(takeBack('/fixture', id, key)).toBe(true); });
-  expect(serialize(input.doc)).toBe('every morning at 9');
+  expect(serialize(input.doc)).toContain('every morning at 9');
   expect(inlines(input.doc).filter(node => node.type === 'automationLabel')).toHaveLength(1);
 });
 
-test('a message withdrawn while the next is also on its way comes back with its own badge', () => {
+test('a refused message sent with one automation badge comes back under the badge put in since', () => {
   mount();
-  act(() => { automationInDraft('new'); });
-  act(() => { current().commands.focus('end'); current().commands.insertContent('first words'); });
-  const first = input.entry.values.requestId!, key = input.key;
-  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: 'new', attachments: [] }, input.entry.values, { from: key }); });
-  act(() => { automationInDraft('new', { pressed: true }); });
-  act(() => { current().commands.focus('end'); current().commands.insertContent('second words'); });
-  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: 'new', attachments: [] }, input.entry.values, { from: key }); });
-  act(() => { expect(cancelUnsent('/fixture', first)).toBe('cancelled'); });
-  if (canTakeBack(useDraftStore.getState().entries, '/fixture', first, key)) act(() => { expect(takeBack('/fixture', first, key)).toBe(true); });
-  expect(serialize(input.doc)).toBe('first words');
-  expect(automationIn(input.doc)?.id).toBe('new');
-});
-
-test.each([['new', 'A2106'], ['A2106', 'new']] as const)('a refused message sent with the %s badge comes back under the %s badge put in since', (sent, next) => {
-  mount();
-  const target = (id: string) => id === 'new' ? 'new' as const : { id, name: 'Morning digest' };
-  act(() => { automationInDraft(target(sent)); });
+  act(() => { automationInDraft({ id: 'A2106', name: 'Morning digest' }); });
   act(() => { current().commands.focus('end'); current().commands.insertContent('words'); });
   const id = input.entry.values.requestId!, key = input.key;
-  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: sent, attachments: [] }, input.entry.values, { from: key }); });
-  act(() => { automationInDraft(target(next), { pressed: true }); });
+  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: 'A2106', attachments: [] }, input.entry.values, { from: key }); });
+  act(() => { automationInDraft({ id: 'A7', name: 'Other digest' }, { pressed: true }); });
   act(() => { refuse('/fixture', id, 'refused'); });
   if (canTakeBack(useDraftStore.getState().entries, '/fixture', id, key)) act(() => { expect(takeBack('/fixture', id, key)).toBe(true); });
   expect(serialize(input.doc)).toContain('words');
-  expect(automationIn(input.doc)?.id).toBe(next);
+  expect(automationIn(input.doc)?.id).toBe('A7');
 });
 
 test('the automation shown in the panel is the badge of an input with nothing written, and leaves with it', () => {
@@ -575,9 +559,9 @@ test('a badge chosen while the conversation loads, before any words, stays when 
   mount();
   act(() => setConversationState({ conversation: null }));
   await waitFor(() => expect(JSON.parse(input.key)[2]).toBe('loading'));
-  act(() => { automationInDraft('new'); });
+  act(() => { automationInDraft({ id: 'A2106', name: 'Morning digest' }); });
   act(() => setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
-  expect(automationIn(input.doc)?.id).toBe('new');
+  expect(automationIn(input.doc)?.id).toBe('A2106');
 });
 
 test.each(['reply', 'change', 'intend'] as const)('programmatic %s edits only the visible input while the earlier reply/body stay retained', kind => {

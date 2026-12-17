@@ -11,7 +11,7 @@ const entry = (text: string, requestId = crypto.randomUUID()) => ({ status: 'edi
 function seed() {
   screenData();
   const entries = { [key]: entry('Coordinator body') };
-  sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries }));
+  sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries }));
   useDraftStore.setState(readDrafts());
   return entries;
 }
@@ -125,34 +125,43 @@ for (const stage of ['checking', 'posted', 'accepted', 'refused'] as const) test
   expect(readDrafts().entries[elsewhere]).toEqual(sent);
 });
 
-test('v7 project-qualified storage is not read or rewritten by the v10 editor', () => {
+test('v7 project-qualified storage is not read or rewritten by the v11 editor', () => {
   const raw = JSON.stringify({ version: 6, entries: { [draftKey('/fixture', 'request', 'alp/T3')]: entry('old words') } });
   sessionStorage.setItem('alpacawork-input-drafts-v7', raw);
   expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
   expect(sessionStorage.getItem('alpacawork-input-drafts-v7')).toBe(raw);
 });
 
-test('v8 storage, which could hold a draft of the removed title input, is not read or rewritten by the v10 editor', () => {
+test('v8 storage, which could hold a draft of the removed title input, is not read or rewritten by the v11 editor', () => {
   const raw = JSON.stringify({ version: 6, entries: { [draftKey('/fixture', 'title', 'T3')]: { status: 'editing', values: { title: 'old words' }, expected: 'hash', original: 'old' },
     [key]: entry('Coordinator body') } });
   sessionStorage.setItem('alpacawork-input-drafts-v8', raw);
-  sessionStorage.removeItem('alpacawork-input-drafts-v10');
+  sessionStorage.removeItem('alpacawork-input-drafts-v11');
   expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
   expect(sessionStorage.getItem('alpacawork-input-drafts-v8')).toBe(raw);
 });
 
-test('v9 storage, which could hold a draft of the removed create input, is not read or rewritten by the v10 editor', () => {
+test('v9 storage, which could hold a draft of the removed create input, is not read or rewritten by the v11 editor', () => {
   const raw = JSON.stringify({ version: 6, entries: { [draftKey('/fixture', 'create', 'P100')]: { status: 'editing', values: { title: 'old words' }, expected: 'hash' },
     [key]: entry('Coordinator body') } });
   sessionStorage.setItem('alpacawork-input-drafts-v9', raw);
-  sessionStorage.removeItem('alpacawork-input-drafts-v10');
+  sessionStorage.removeItem('alpacawork-input-drafts-v11');
   expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
   expect(sessionStorage.getItem('alpacawork-input-drafts-v9')).toBe(raw);
 });
 
+test('v10 storage, which could hold a removed new-automation badge draft, is not read or rewritten by the v11 editor', () => {
+  const legacyDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'new' } }, { type: 'text', text: ' Build a schedule' }] }] };
+  const raw = JSON.stringify({ version: 6, entries: { [key]: { status: 'editing', values: { doc: JSON.stringify(legacyDoc), requestId: crypto.randomUUID() } } } });
+  sessionStorage.setItem('alpacawork-input-drafts-v10', raw);
+  sessionStorage.removeItem('alpacawork-input-drafts-v11');
+  expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
+  expect(sessionStorage.getItem('alpacawork-input-drafts-v10')).toBe(raw);
+});
+
 /** A retained store holding `entry` under `key`, read as the input reads it at the start. */
 const stored = (key: string, entry: object) => {
-  sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries: { [key]: entry } }));
+  sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries: { [key]: entry } }));
   return readDrafts();
 };
 
@@ -165,7 +174,7 @@ test('a retained draft of an input that no longer exists is let go alone; the dr
     [draftKey('/fixture', 'title', 'T3')]: { status: 'editing', values: { title: 'old words' }, expected: 'hash' },
     [draftKey('/fixture', 'edit', 'T3')]: { status: 'editing', values: { values: '{}' }, expected: 'hash' } };
   const kept = entry('Coordinator body');
-  sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries: { ...removed, [key]: kept } }));
+  sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries: { ...removed, [key]: kept } }));
   expect(readDrafts()).toEqual({ entries: { [key]: kept }, unavailable: false });
   expect(stored(draftKey('/fixture', 'edit', 'T3'), removed[draftKey('/fixture', 'edit', 'T3')]!)).toEqual({ entries: {}, unavailable: false });
 });

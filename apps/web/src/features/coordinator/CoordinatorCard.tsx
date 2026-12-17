@@ -99,7 +99,6 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const answered = useSitting(state => state.emptied?.taskId ?? null);
   const showing = useViewStore(readerShows), panel = showing === answered ? null : showing;
   const automationId = useViewStore(state => state.automation?.id ?? null);
-  const automationsFace = useViewStore(state => state.automations !== null);
   const shownAutomation = useAutomation(automationId).data;
   const project = useViewStore(state => state.project);
   const behind = useTask(project);
@@ -121,10 +120,10 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
     if (before.project && before.project !== state.project) closeInputDraft(draftKey, before.project);
   }), [draftKey]);
   useEffect(() => { if (retired) closeInputDraft(draftKey, retired.taskId); }, [retired, draftKey]);
-  // Away from the automations face and with no automation open, a left-over "new automation" badge comes off an untouched draft.
+  // With no automation open, a left-over automation badge comes off an untouched draft.
   useEffect(() => {
-    if (!automationsFace && !automationId && conversation?.id) automationLeftDraft(null);
-  }, [automationsFace, automationId, conversation?.id]);
+    if (!automationId && conversation?.id) automationLeftDraft(null);
+  }, [automationId, conversation?.id]);
   useEffect(() => {
     // Observe after the editor's mount lifecycle; its initial transaction must precede canonical draft seeding.
     // Browsing only observes a composing draft. Recovery may fill a prepared input; the notice's explicit Open

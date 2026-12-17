@@ -1,0 +1,393 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { clipFramedBox, duration, easing, type BoxRect } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import type { GuideAlign, GuideSide } from "./guide-definition";
+
+export type Box = { left: number; top: number; width: number; height: number };
+export type Placed = { target: Box; x: number; y: number; side: GuideSide; arrow: number };
+
+const MARGIN = 8;
+const GAP = 12;
+const ARROW_ROOM = 16;
+/** How far the ring is drawn outside its part: its offset and its line (ring-offset-2, ring-2). */
+const RING = 4;
+/** How much of a part's top counts as its head: where a tall part is looked for when its middle is out of sight. */
+const HEAD = 40;
+const OPPOSITE: Record<GuideSide, GuideSide> = { top: "bottom", bottom: "top", left: "right", right: "left" };
+const ACROSS: Record<GuideSide, GuideSide[]> = { top: ["right", "left"], bottom: ["right", "left"], left: ["top", "bottom"], right: ["top", "bottom"] };
+const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
+
+/** Button styles shared by guide balloons (inverted against bg-ink). */
+export const BALLOON_PRIMARY = "pointer-events-auto border-bg bg-bg font-semibold text-ink hover:border-bg hover:bg-bg/85 hover:text-ink";
+export const BALLOON_SECONDARY = "pointer-events-auto border-bg/40 bg-transparent text-bg hover:bg-bg/15";
+
+/** Where a balloon stands on one side of its part, and how far it had to move away from it (`away`) to stand clear. */
+type Standing = { x: number; y: number; side: GuideSide; away: number; inView: boolean };
+const overlaps = (x: number, y: number, size: { width: number; height: number }, box: Box) =>
+  x < box.left + box.width && x + size.width > box.left && y < box.top + box.height && y + size.height > box.top;
+
+/**
+ * A balloon of `size` on `side` of `target`, lined up with it as `align` says and kept inside the view along that side:
+ * right by the target, then moved off each box of `clear` it would stand over, along the target where its arrow still
+ * lands on it, else away from it, until it stands over none.
+ */
+function standing(target: Box, size: { width: number; height: number }, view: { width: number; height: number }, side: GuideSide, align: GuideAlign,
+  clear: readonly Box[]): Standing {
+  const middleX = target.left + target.width / 2, middleY = target.top + target.height / 2;
+  const upright = side === "top" || side === "bottom";
+  let x: number, y: number;
+  if (upright) {
+    const along = align === "start" ? target.left : align === "end" ? target.left + target.width - size.width : middleX - size.width / 2;
+    x = clamp(along, MARGIN, view.width - size.width - MARGIN);
+    y = side === "top" ? target.top - GAP - size.height : target.top + target.height + GAP;
+  } else {
+    const down = align === "start" ? target.top : align === "end" ? target.top + target.height - size.height : middleY - size.height / 2;
+    y = clamp(down, MARGIN, view.height - size.height - MARGIN);
+    x = side === "left" ? target.left - GAP - size.width : target.left + target.width + GAP;
+  }
+  const from = upright ? y : x;
+  const over = (atX: number, atY: number) => clear.find(box => overlaps(atX, atY, size, box));
+  // Along the target, as far as its arrow still lands on it: to one end of the box in its way or the other, the nearer.
+  const along = (box: Box): number | null => {
+    const [at, length, low, span, start, end, room] = upright
+      ? [x, size.width, box.left, box.width, target.left, target.left + target.width, view.width]
+      : [y, size.height, box.top, box.height, target.top, target.top + target.height, view.height];
+    const reach = Math.min(2 * ARROW_ROOM, end - start);
+    const fits = (each: number) => each >= MARGIN && each + length <= room - MARGIN && Math.min(each + length, end) - Math.max(each, start) >= reach
+      && !(upright ? over(each, y) : over(x, each));
+    const nearest = (places: number[]) => places.filter(fits).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] ?? null;
+    // A gap from the box where there is room for one, else right against it.
+    return nearest([low - GAP - length, low + span + GAP]) ?? nearest([low - length, low + span]);
+  };
+  // Each move takes it clear of one box it stood over: along the target where that is enough, else away from it, past
+  // that box; so it is clear of them all within as many moves as there are boxes.
+  for (let moves = 0; moves <= clear.length; moves++) {
+    const box = over(x, y);
+    if (!box) break;
+    const slid = along(box);
+    if (slid !== null) { if (upright) x = slid; else y = slid; break; }
+    if (side === "top") y = box.top - GAP - size.height;
+    else if (side === "bottom") y = box.top + box.height + GAP;
+    else if (side === "left") x = box.left - GAP - size.width;
+    else x = box.left + box.width + GAP;
+  }
+  const inView = side === "top" ? y >= MARGIN : side === "bottom" ? y + size.height <= view.height - MARGIN
+    : side === "left" ? x >= MARGIN : x + size.width <= view.width - MARGIN;
+  return { x, y, side, away: Math.abs((upright ? y : x) - from), inView: inView && !clear.some(box => overlaps(x, y, size, box)) };
+}
+
+/**
+ * Where a balloon of `size` stands in a view of `view`, pointing at `target`: beside it, clear of every box of `clear`
+ * (the parts whose content stays read), on the side where it stands nearest the target; the side asked for when it is
+ * as near there as anywhere, then the opposite one, then either side across.
+ */
+export function placeBalloon(target: Box, size: { width: number; height: number }, view: { width: number; height: number }, asked: GuideSide,
+  align: GuideAlign = "middle", clear: readonly Box[] = []): Placed {
+  const sides = [asked, OPPOSITE[asked], ...ACROSS[asked]];
+  const stands = (boxes: readonly Box[]) => sides.map(side => standing(target, size, view, side, align, boxes)).filter(each => each.inView)
+    .reduce<Standing | null>((best, each) => best && best.away <= each.away ? best : each, null);
+  const holds = (box: Box) => box.left <= target.left && box.top <= target.top
+    && box.left + box.width >= target.left + target.width && box.top + box.height >= target.top + target.height;
+  // Over the target's own edge only where the balloon leaves most of it seen (a conversation, not a button).
+  const roomy = 2 * size.width <= target.width || 2 * size.height <= target.height;
+  const stood = stands(clear) ?? stands(clear.filter(box => !holds(box))) ?? (roomy ? standing(target, size, view, asked, align, []) : null)
+    ?? stands([]) ?? standing(target, size, view, asked, align, []);
+  const x = clamp(stood.x, MARGIN, view.width - size.width - MARGIN), y = clamp(stood.y, MARGIN, view.height - size.height - MARGIN);
+  const middleX = target.left + target.width / 2, middleY = target.top + target.height / 2;
+  return stood.side === "top" || stood.side === "bottom"
+    ? { target, x, y, side: stood.side, arrow: clamp(middleX - x, ARROW_ROOM, size.width - ARROW_ROOM) }
+    : { target, x, y, side: stood.side, arrow: clamp(middleY - y, ARROW_ROOM, size.height - ARROW_ROOM) };
+}
+
+/**
+ * The first element marked as `selector` that is seen: laid out and shown, and at its middle or at its head (a tall part
+ * whose middle is below the fold) it (or what is in it) is what stands in front, so not scrolled out of its pane, under
+ * a fixed heading or under another surface. The balloon and its ring take no press, so they never stand in front.
+ */
+export const shownPart = (selector: string): HTMLElement | null => shownParts(selector)[0] ?? null;
+
+/** Every element marked as `selector` that is seen (shownPart). */
+export function shownParts(selector: string): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(selector)].filter(element => {
+    if (element.closest("[inert], [aria-hidden=true]")) return false;
+    if (typeof element.checkVisibility === "function" && !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    const box = element.getBoundingClientRect();
+    if (box.width < 4 || box.height < 4) return false;
+    const across = box.left + box.width / 2;
+    return [box.top + box.height / 2, box.top + Math.min(box.height, HEAD) / 2].some(down => inFront(element, across, down));
+  });
+}
+
+/** The nearest box `element` (itself included) scrolls in: one that lets its content overflow and scroll. */
+function scrollerOf(element: Element | null): HTMLElement | null {
+  for (let at = element instanceof HTMLElement ? element : element?.parentElement ?? null; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if (overflowY === "auto" || overflowY === "scroll") return at;
+  }
+  return null;
+}
+
+/**
+ * Whether `element` (or what is in it) is what stands in front at this point of the screen. The guide's own buttons
+ * are looked through: the balloon only points at what is there.
+ */
+const inFront = (element: Element, across: number, down: number) => {
+  if (typeof document.elementsFromPoint !== "function") return false;
+  const front = document.elementsFromPoint(across, down).find(each => !each.closest("[data-guide-balloon]"));
+  return !!front && element.contains(front);
+};
+
+/**
+ * Where what a pane scrolls is seen in it: its box, less the room it keeps clear at its ends for what stands over them
+ * there (its scroll padding: the list's head, the input and its row over a detail's foot).
+ */
+function seenArea(pane: HTMLElement) {
+  const box = pane.getBoundingClientRect(), room = getComputedStyle(pane);
+  return { top: box.top + (parseFloat(room.scrollPaddingTop) || 0), bottom: box.bottom - (parseFloat(room.scrollPaddingBottom) || 0) };
+}
+
+/**
+ * What of a part (`box`) is seen in the pane it scrolls in (`seen`, seenArea): the ring goes round that and the balloon
+ * points at it, never over what stands at the pane's ends. All of the part where none of it is seen there.
+ */
+export function seenPart(box: Box, seen: { top: number; bottom: number }): Box {
+  const top = Math.max(box.top, seen.top), bottom = Math.min(box.top + box.height, seen.bottom);
+  return bottom > top ? { ...box, top, height: bottom - top } : box;
+}
+
+/**
+ * `element`'s box as seen: in the pane it scrolls in (seenPart; its whole box where it scrolls in none), less what
+ * stands over it there (frontPart: a detail widened over the list), from its middle or its head, whichever is in front.
+ */
+export function seenBoxOf(element: HTMLElement): Box {
+  const pane = scrollerOf(element.parentElement);
+  const box = pane ? seenPart(boxOf(element), seenArea(pane)) : boxOf(element);
+  const across = box.left + box.width / 2, front = (x: number, y: number) => inFront(element, x, y);
+  const down = [box.top + box.height / 2, box.top + Math.min(box.height, HEAD) / 2].find(y => front(across, y));
+  return down === undefined ? box : frontPart(box, { x: across, y: down }, front);
+}
+
+/**
+ * What of a part (`box`) stands in front (`front`), from a point of it that does (`from`): as far across and down from
+ * that point, each way, as it still does, to the pixel; where something stands over it, kept the ring's own width
+ * (RING) short of that.
+ */
+export function frontPart(box: Box, from: { x: number; y: number }, front: (x: number, y: number) => boolean): Box {
+  const reach = (seen: number, edge: number, inFrontAt: (at: number) => boolean) => {
+    const toward = edge > seen ? 1 : -1, last = edge - toward * 0.5;
+    if (inFrontAt(last)) return edge;
+    let hidden = last;
+    while (Math.abs(hidden - seen) > 1) { const middle = (seen + hidden) / 2; if (inFrontAt(middle)) seen = middle; else hidden = middle; }
+    const stop = toward > 0 ? Math.ceil(seen) : Math.floor(seen);
+    return Math.abs(edge - stop) <= RING ? edge : stop - toward * RING;
+  };
+  const left = reach(from.x, box.left, x => front(x, from.y)), right = reach(from.x, box.left + box.width, x => front(x, from.y));
+  const top = reach(from.y, box.top, y => front(from.x, y)), bottom = reach(from.y, box.top + box.height, y => front(from.x, y));
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
+/**
+ * The first element marked as `selector` that is laid out and shown in a box it scrolls in, but out of sight there
+ * (seenArea).
+ */
+export function outOfPane(selector: string): HTMLElement | null {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    if (element.closest("[inert], [aria-hidden=true]")) continue;
+    if (typeof element.checkVisibility === "function" && !element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const scroller = scrollerOf(element.parentElement);
+    if (!scroller) continue;
+    const box = element.getBoundingClientRect(), pane = seenArea(scroller);
+    const kept = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+    const head = box.top + Math.min(box.height, HEAD) / 2;
+    const seen = box.top >= pane.top + kept - 1 && head <= pane.bottom && inFront(element, box.left + box.width / 2, head);
+    if (!seen || fitsIn(box.height, pane) && box.bottom > pane.bottom + 1) return element;
+  }
+  return null;
+}
+
+/** Brings `element` into what the box it scrolls in shows (seenArea): whole where it fits there, else from its head. */
+export function bringIn(element: HTMLElement) {
+  const pane = scrollerOf(element.parentElement);
+  element.scrollIntoView({ block: bringInAt(element.getBoundingClientRect().height, pane ? seenArea(pane) : null) });
+}
+
+/** Whether a part of `height` fits whole in what its pane shows (`seen`, seenArea). */
+const fitsIn = (height: number, seen: { top: number; bottom: number }) => height <= seen.bottom - seen.top;
+
+/** Where a part of `height` is brought in its pane (`seen`, seenArea; none where it scrolls in none): whole where it fits, else from its head. */
+export const bringInAt = (height: number, seen: { top: number; bottom: number } | null): ScrollLogicalPosition =>
+  seen && !fitsIn(height, seen) ? "start" : "nearest";
+
+/** The moves carrying a part now: those of what it stands in that come to an end. */
+export function movesOf(element: Element): Animation[] {
+  const moves: Animation[] = [];
+  for (let box: Element | null = element; box; box = box.parentElement)
+    moves.push(...(box.getAnimations?.() ?? []).filter(each => each.playState === "running" && Number.isFinite(Number(each.effect?.getComputedTiming().endTime))));
+  return moves;
+}
+
+export const boxOf = (element: Element): Box => {
+  const box = element.getBoundingClientRect();
+  return { left: box.left, top: box.top, width: box.width, height: box.height };
+};
+
+export const samePlaced = (a: Placed | null | undefined, b: Placed | null) => a === b || !!a && !!b && a.x === b.x && a.y === b.y && a.side === b.side && a.arrow === b.arrow
+  && a.target.left === b.target.left && a.target.top === b.target.top && a.target.width === b.target.width && a.target.height === b.target.height;
+
+/**
+ * While the balloon (at `balloon`, or none) stands over a box that scrolls, that box gets room at its end as tall as
+ * the balloon reaches into it (`data-guide-room`, parts.css), so what the balloon covers can be scrolled out from under
+ * it. Returns the box that has the room now.
+ */
+export function keepRoom(before: HTMLElement | null, balloon: DOMRect | null): HTMLElement | null {
+  const under = balloon && typeof document.elementsFromPoint === "function"
+    ? scrollerOf(document.elementsFromPoint(balloon.left + balloon.width / 2, balloon.top + balloon.height / 2)
+      .find(element => !element.closest("[data-guide-balloon]")) ?? null)
+    : null;
+  const room = under && balloon ? roomUnder(under.getBoundingClientRect(), balloon) : 0;
+  if (before && (before !== under || !room)) { before.removeAttribute("data-guide-room"); before.style.removeProperty("--guide-room"); }
+  if (!under || !room) return null;
+  under.setAttribute("data-guide-room", "");
+  under.style.setProperty("--guide-room", `${room}px`);
+  return under;
+}
+
+/** The room a box needs at its end for what a balloon over it covers to be scrolled clear: from the balloon's top to the box's foot. */
+export const roomUnder = (box: Pick<DOMRect, "top" | "bottom">, balloon: Pick<DOMRect, "top" | "bottom">) =>
+  balloon.bottom > box.top && balloon.top < box.bottom ? Math.round(box.bottom - balloon.top) : 0;
+
+/**
+ * Tracks a target element matching `selector`, scrolls it into view once if outside its scroll pane,
+ * places the balloon clear of `clear` selectors, reserves scroll room under the balloon, and keeps following
+ * layout, scroll, resize, and animations until unmounted or paused.
+ */
+export function useBalloonPlacement({
+  balloonRef,
+  active,
+  stepId,
+  selector,
+  side = "top",
+  align,
+  clear,
+  reach = 0,
+  isPaused,
+  onMeasured,
+}: {
+  balloonRef: RefObject<HTMLDivElement | null>;
+  active: boolean;
+  stepId: string | null;
+  selector: string | null;
+  side?: GuideSide;
+  align?: GuideAlign;
+  clear?: readonly string[];
+  reach?: number;
+  isPaused?: () => boolean;
+  onMeasured?: (placed: Placed | null, stepId: string | null) => void;
+}): Placed | null {
+  const [placement, setPlacement] = useState<(Placed & { step: string }) | null>(null);
+  const latest = useRef({ clear, reach, isPaused, onMeasured });
+  latest.current = { clear, reach, isPaused, onMeasured };
+
+  useLayoutEffect(() => {
+    if (!active || !selector || !stepId) {
+      setPlacement(null);
+      latest.current.onMeasured?.(null, null);
+      return;
+    }
+    // Not looked at yet for this step: its first look is always kept, so a step whose part is not on the screen never
+    // stands where the step before it stood.
+    let last: Placed | null | undefined;
+    // A part not wholly in its pane is brought into view once, when its step begins and the part is there; after that
+    // the person scrolls.
+    let settled = false;
+    // The box the balloon stands over and scrolls (keepRoom).
+    let roomed: HTMLElement | null = null;
+    let over = false;
+    const update = () => {
+      if (over || latest.current.isPaused?.()) return;
+      let target = shownPart(selector);
+      const moves = target ? movesOf(target) : [];
+      if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
+      if (!settled) {
+        const away = outOfPane(selector);
+        if (away) { bringIn(away); target = shownPart(selector); }
+        settled = !!away || !!target;
+      }
+      const own = balloonRef.current?.getBoundingClientRect();
+      // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
+      const clearBoxes = target ? (latest.current.clear ?? []).flatMap(item => {
+        const holder = target.closest(item);
+        return (holder ? [holder] : shownParts(item)).map(boxOf);
+      }) : [];
+      const seen = target ? seenBoxOf(target) : null;
+      const extra = latest.current.reach ?? 0;
+      const box = seen && extra > 0 ? { ...seen, top: seen.top - extra, height: seen.height + 2 * extra } : seen;
+      const next = seen && box && own
+        ? { ...placeBalloon(box, { width: own.width, height: own.height }, { width: innerWidth, height: innerHeight }, side, align, clearBoxes), target: seen }
+        : null;
+      if (!samePlaced(last, next)) {
+        last = next;
+        setPlacement(next && { ...next, step: stepId });
+      }
+      latest.current.onMeasured?.(next, next ? stepId : null);
+      roomed = keepRoom(roomed, next && own ? own : null);
+    };
+    update();
+    // A part comes and goes with the data, and moves with layout and motion no event reports, so it is looked at again
+    // a few times a second too.
+    const timer = setInterval(update, 250);
+    addEventListener("resize", update);
+    addEventListener("scroll", update, true);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      over = true;
+      clearInterval(timer);
+      removeEventListener("resize", update);
+      removeEventListener("scroll", update, true);
+      document.removeEventListener("visibilitychange", update);
+      keepRoom(roomed, null);
+    };
+  }, [active, balloonRef, stepId, selector, side, align]);
+
+  return placement && placement.step === stepId ? placement : null;
+}
+
+/** The quiet highlight ring around the active guide target, animated smoothly when moving between targets. */
+export function GuideRing({ target }: { target: Box | null }) {
+  const ringRef = useRef<HTMLDivElement>(null);
+  const prevTargetRef = useRef<BoxRect | null>(null);
+  useLayoutEffect(() => {
+    const prev = prevTargetRef.current;
+    prevTargetRef.current = target;
+    if (prev && target && ringRef.current) {
+      const radius = getComputedStyle(ringRef.current).borderRadius;
+      clipFramedBox(ringRef.current, prev, target, {
+        fromRadius: radius,
+        toRadius: radius,
+        duration: duration("fast"),
+        easing: easing("in-out"),
+      });
+    }
+  }, [target?.left, target?.top, target?.width, target?.height]);
+  if (!target) return null;
+  return <div ref={ringRef} aria-hidden="true" data-guide-ring
+    className="pointer-events-none fixed z-(--layer-guide) rounded-md ring-2 ring-turn ring-offset-2 ring-offset-bg"
+    style={{ left: target.left, top: target.top, width: target.width, height: target.height }} />;
+}
+
+/** Inverted guide balloon surface with an optional directional arrow pointing at the anchored target. */
+export function BalloonSurface({ placed, children, className }: { placed: Placed | null; children: ReactNode; className?: string }) {
+  const side = placed?.side ?? "top";
+  const arrow: CSSProperties | null = placed
+    ? side === "top" ? { top: "100%", left: placed.arrow }
+    : side === "bottom" ? { bottom: "100%", left: placed.arrow }
+    : side === "left" ? { left: "100%", top: placed.arrow }
+    : { right: "100%", top: placed.arrow }
+    : null;
+  return <div role="status" className={cn("relative rounded-lg bg-ink py-2 pr-1 pl-3 text-bg shadow-float", className)}>
+    {arrow && <i aria-hidden="true" style={arrow} className={cn("absolute size-3 rotate-45 bg-ink",
+      side === "top" || side === "bottom" ? "-translate-x-1/2" : "-translate-y-1/2",
+      side === "top" ? "-translate-y-1/2" : side === "bottom" ? "translate-y-1/2" : side === "left" ? "-translate-x-1/2" : "translate-x-1/2")} />}
+    {children}
+  </div>;
+}

@@ -113,7 +113,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             onClick={() => void read.refetch()}>{t("translation:retry")}</Button>
         </p>}
         {waiting && <PendingRegion pending shape="rows" />}
-        {shown && <SummaryGrid data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
+        {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
           <Fact name={t("try.passes")}>{shown.condition
             ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })

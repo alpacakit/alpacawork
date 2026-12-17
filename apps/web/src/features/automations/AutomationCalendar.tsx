@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createCalendar, DayGrid, destroyCalendar, TimeGrid, type Calendar } from "@event-calendar/core";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useWaited } from "@/components/ui/loadable";
 import { Seg } from "@/components/ui/tabs";
@@ -96,17 +96,17 @@ export default function AutomationCalendar({ scheduled }: { scheduled: Automatio
         : t("calendar.scope", { active: activeCount })}
     </p>
     <div className="calendar-toolbar">
-      <div className="calendar-move flex items-center gap-1">
-        <Button type="button" variant="outline" onClick={() => calendar.current?.gotoDate()}>{t("calendar.today")}</Button>
-        <Button type="button" variant="ghost" size="icon" aria-label={t("calendar.previous")} onClick={() => calendar.current?.prev()}>
+      <div className="calendar-move flex items-center gap-1 narrow:gap-1.5">
+        <Button type="button" variant="outline" className="narrow:min-h-8" onClick={() => calendar.current?.gotoDate()}>{t("calendar.today")}</Button>
+        <Button type="button" variant="ghost" size="icon" aria-label={t("calendar.previous")} className={HEAD_MARK} onClick={() => calendar.current?.prev()}>
           <Icon name="left" />
         </Button>
-        <Button type="button" variant="ghost" size="icon" aria-label={t("calendar.next")} onClick={() => calendar.current?.next()}>
+        <Button type="button" variant="ghost" size="icon" aria-label={t("calendar.next")} className={HEAD_MARK} onClick={() => calendar.current?.next()}>
           <Icon name="right" />
         </Button>
       </div>
       <h2 aria-live="polite" className="calendar-period m-0 text-base font-semibold tabular-nums">{period}</h2>
-      <Seg label={t("calendar.period")} value={month ? "month" : "range"}
+      <Seg size="sm" label={t("calendar.period")} value={month ? "month" : "range"}
         items={[["range", narrow ? t("calendar.day") : t("calendar.week")], ["month", t("calendar.month")]]}
         onChange={next => setMonth(next === "month")} />
     </div>

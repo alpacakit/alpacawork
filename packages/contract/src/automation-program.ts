@@ -1328,8 +1328,10 @@ export const automationProgramViewSchema = z.strictObject({
   disabledReason: z.string().nullable().describe('Reason the automation was automatically disabled, or null if none.'),
   latest: automationVersionSchema.describe('Latest saved version.'),
   live: automationVersionSchema.nullable().describe('Currently enabled version, or null when not enabled.'),
+  lastEnabledDigest: digestSchema.nullable().describe('Digest of the most recently enabled version, or null when never enabled.'),
   awaitingEnable: z.boolean().describe('Whether a newer saved version is waiting to be enabled.'),
   everEnabled: z.boolean().describe('Whether the automation has ever been enabled.'),
+  needsBeforeEnable: z.boolean().describe('Whether enabling the latest saved version requires the before-enable confirmation band.'),
   nextAt: date.nullable().describe('Next scheduled run time, or null when none is scheduled.'),
   day: automationDaySchema.describe('Today’s run counts in the automation timezone.'),
   week: automationWeekSchema.describe('Recent 7-day run counts and operations.'),
@@ -1368,7 +1370,7 @@ const listedVersion = z.strictObject({
 }).describe('Summary of a saved automation version.');
 export const automationListEntrySchema = automationProgramViewSchema.pick({
   builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
-  awaitingEnable: true, everEnabled: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
+  awaitingEnable: true, everEnabled: true, needsBeforeEnable: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
 }).extend({
   latest: listedVersion.describe('Summary of the latest saved version.'),
   live: listedVersion.nullable().describe('Summary of the enabled version, or null when not enabled.'),

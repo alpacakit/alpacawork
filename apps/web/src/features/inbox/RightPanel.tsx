@@ -26,7 +26,8 @@ import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
-import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
@@ -372,7 +373,9 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   const root = useWorkspaceInfo((info) => info.root);
   const { id } = task;
   const history = useTaskHistory(root, id);
-  const lastCheck = history.data?.pages[0]?.checklist;
+  const pages = history.data?.pages;
+  const turns = useMemo(() => turnBoundaries(pages, !!history.hasNextPage), [pages, history.hasNextPage]);
+  const lastCheck = pages?.[0]?.checklist;
   const checkQuery = useChecklistRead(id, lastCheck);
   const noChecklist = !!history.data && lastCheck === undefined;
   const checksLoading = !noChecklist && (history.isPending || checkQuery.isPending);
@@ -393,7 +396,15 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   );
   const detailLoading = !detail || detail.id !== id;
   const automationLoading = automationQuery.isLoading;
-  return { widgets, loading: detailLoading || checksLoading || automationLoading, checklist };
+  return {
+    widgets,
+    loading: detailLoading || checksLoading || automationLoading,
+    checklist,
+    turns,
+    hasOlderTurns: !!history.hasNextPage,
+    loadOlderTurns: history.fetchNextPage,
+    loadingOlderTurns: history.isFetchingNextPage,
+  };
 }
 
 /**
@@ -523,17 +534,22 @@ type ReadySnapshot = {
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
 };
 
 function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: RightPlacement }) {
   const { task, detail, shelves, index, lists } = data;
-  const { widgets, loading, checklist } = useWidgets(data);
+  const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
   const { t } = useTranslation("ui");
   // Keep the last complete set inert until the shared loading delay elapses, adjusting state during render so ready updates commit once.
   const waited = useWaited(loading);
+  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
   const ready = useMemo(
-    () => (loading ? null : { task, detail, shelves, index, lists, widgets, checklist }),
-    [loading, task, detail, shelves, index, lists, widgets, checklist],
+    () => (loading ? null : { task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlderTurns: loadOlder, loadingOlderTurns }),
+    [loading, task, detail, shelves, index, lists, widgets, checklist, turns, hasOlderTurns, loadOlder, loadingOlderTurns],
   );
   const [held, setHeld] = useState<ReadySnapshot | null>(ready);
   if (ready !== null && held !== ready) setHeld(ready);
@@ -566,6 +582,10 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
             lists={shown.lists}
             widgets={shown.widgets}
             checklist={shown.checklist}
+            turns={shown.turns}
+            hasOlderTurns={shown.hasOlderTurns}
+            loadOlderTurns={shown.loadOlderTurns}
+            loadingOlderTurns={shown.loadingOlderTurns}
             arrived={arrived}
           />
         </TurnWordsScope>
@@ -808,6 +828,10 @@ export const Widgets = memo(function Widgets({
   lists,
   widgets,
   checklist,
+  turns,
+  hasOlderTurns,
+  loadOlderTurns,
+  loadingOlderTurns,
   arrived,
 }: {
   task: Task;
@@ -817,6 +841,10 @@ export const Widgets = memo(function Widgets({
   lists: Lists;
   widgets: Widget[];
   checklist: TaskChecklistView | undefined;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
   arrived: Arrived;
   phone?: boolean;
 }) {
@@ -865,6 +893,10 @@ export const Widgets = memo(function Widgets({
               label={label}
               checklist={checklist}
               deliverableNames={deliverableNames}
+              turns={turns}
+              hasOlderTurns={hasOlderTurns}
+              loadOlderTurns={loadOlderTurns}
+              loadingOlderTurns={loadingOlderTurns}
               arrived={arrived}
               phone={phone}
             />
@@ -972,6 +1004,10 @@ function ChecklistWidgetCard({
   label,
   checklist,
   deliverableNames,
+  turns,
+  hasOlderTurns,
+  loadOlderTurns,
+  loadingOlderTurns,
   arrived,
   phone,
 }: {
@@ -980,12 +1016,20 @@ function ChecklistWidgetCard({
   label: string;
   checklist: TaskChecklistView | undefined;
   deliverableNames: ReadonlyMap<string, string>;
+  turns: readonly TurnBoundary[];
+  hasOlderTurns: boolean;
+  loadOlderTurns: () => void;
+  loadingOlderTurns: boolean;
   arrived: Arrived;
   phone?: boolean;
 }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
+  const isHistory = useViewStore((state) => !tabFromView(taskId, state.reader.pane, state.view));
+  const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
+  const focusedTurn = useInboxStore((state) => state.turnJump?.taskId === taskId ? state.turnJump.turnKey : null);
+  const jumpToTurn = useInboxStore((state) => state.jumpToTurn);
   const activeCheck = useActiveTabKey(taskId, "checklist");
   const activeDeliverable = useActiveTabKey(taskId, "deliverable");
   const openChecks = useOpenTabKeys(taskId, "checklist");
@@ -1021,9 +1065,8 @@ function ChecklistWidgetCard({
   const restFresh = card.rest.some((item) => arrived(card.key, item.key));
   const foldedFresh = card.folded.some((item) => arrived(card.key, item.key));
 
-  return (
-    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
-      {checklist && <CheckFigure summary={checklist.summary} />}
+  const flatList = (
+    <>
       <ul className="m-0 flex list-none flex-col p-0">
         {card.rows.map((item) => row(card, item))}
       </ul>
@@ -1057,6 +1100,25 @@ function ChecklistWidgetCard({
           />
         </>
       )}
+    </>
+  );
+  return (
+    <WidgetSection card={card} label={label} count={card.count} folds={phone}>
+      {checklist && <CheckFigure summary={checklist.summary} />}
+      {checklist && turns.length > 0 ? (
+        <TurnCheckIndexList
+          taskId={taskId}
+          checklist={checklist}
+          turns={turns}
+          mode={turnMode}
+          hasOlderTurns={hasOlderTurns}
+          onLoadOlder={loadOlderTurns}
+          loadingOlder={loadingOlderTurns}
+          onSelectItem={(itemId) => openInboxCheck(taskId, itemId)}
+          onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey)}
+          focusedTurn={turnMode === "index" ? focusedTurn : null}
+        />
+      ) : flatList}
     </WidgetSection>
   );
 }

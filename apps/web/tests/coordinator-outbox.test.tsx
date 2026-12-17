@@ -720,12 +720,12 @@ test('opening another refused answer parks a recovered original even when its te
   expect(parkedReaderDraft(useDraftStore.getState().entries, root, cid, 'T1')).toBeNull();
 });
 
-test('a file sent with only a new automation badge stays with its send when another badge is put in', () => {
+test('a file sent with only an automation badge stays with its send when another badge is put in', () => {
   const id = setup();
   const files = [{ name: 'a.txt', path: `attachments/${id}/a.txt`, absolutePath: '/a.txt', size: 1 }];
-  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'new', name: '' } }] }] };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'A1', name: 'Morning' } }] }] };
   updateDraft(key, { values: { ...values('', id), doc: JSON.stringify(doc), attachments: JSON.stringify(files), phase: 'composing' } });
-  freeze(root, { ...fixed(''), automation: 'new', attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
+  freeze(root, { ...fixed(''), automation: 'A1', attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
   mutateInput(key, values => badged(values, { id: 'A7', name: 'Other' }, true));
   const visible = availableInput(useDraftStore.getState().entries, root, key)!;
   expect(attachmentsOf(visible)).toEqual([]);

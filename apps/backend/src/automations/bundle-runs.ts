@@ -9,7 +9,7 @@ import { addAutomationStats, touch } from '@alpacawork/db';
 import { readFilePublication } from '../control/file-journal.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
-import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
+import { automationLocalDay, bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
   AUTOMATION_DESTINATION_OPERATIONS_SQL, AUTOMATION_TASK_CREATE_OPERATIONS_SQL,
@@ -651,6 +651,8 @@ function bundleReadStates(db: DatabaseSync, uuids: string, read: RunScope) {
       AND (r.activation_epoch=a.activation_epoch OR a.disabled_reason='consecutive_failures') AND ${read.owned('r')}
       ORDER BY r.finished_at DESC,r.number DESC LIMIT 1) AS failure,
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled,
+    EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' AND c.digest=a.latest_digest) AS latest_ever_enabled,
+    (SELECT c.digest FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' ORDER BY c.revision DESC LIMIT 1) AS last_enabled_digest,
     (SELECT r.at FROM automation_runs r WHERE r.automation_id=a.id AND r.state='running' AND r.phase='stopping'
       AND ${read.owned('r')} ORDER BY r.at LIMIT 1) AS stopped,
     (SELECT c.at FROM automation_changes c WHERE c.automation_id=a.id AND c.revision=a.revision) AS changed,
@@ -670,8 +672,8 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string, read: 
   const disabledReason = !read.workspaceTotals(a.project) && a.disabledReason === 'consecutive_failures' ? null : a.disabledReason;
   if ((disabledReason === 'consecutive_failures' || disabledReason === 'program_contract_changed') && row.changed)
     attention.push({ kind: 'disabled', at: String(row.changed) });
-  const awaitingEnable = a.enabled && a.latest !== a.live;
-  if (awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
+  const awaitingEnable = a.enabled ? a.latest !== a.live : Boolean(row.ever_enabled) && !Boolean(row.latest_ever_enabled);
+  if (a.enabled && awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
   if (row.stopped) attention.push({ kind: 'stopping', at: String(row.stopped) });
   return {
     id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason,
@@ -711,6 +713,12 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const failure = details.get(runKey(a.uuid, failedNumber));
   return {
     ...base, latest, live,
+    lastEnabledDigest: typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null,
+    needsBeforeEnable: bundleNeedsBeforeEnable({
+      latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
+      review: latest.review,
+      missingDestinations: latest.missingDestinations,
+    }),
     day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
     lastRun: run ? { ...lastRunSummary(run, details), event: { kind: run.trigger_kind as AutomationRunSummary['event']['kind'],
       ref: String(run.trigger_ref), manual: Boolean(run.manual) } } : null,
@@ -720,7 +728,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   };
 }
 
-export function bundleListEntries(db: DatabaseSync, automations: BundleAutomation[], now: Date, readScope: string | null = null): AutomationListEntry[] {
+export function bundleListEntries(db: DatabaseSync, root: string, automations: BundleAutomation[], now: Date, readScope: string | null = null): AutomationListEntry[] {
   if (!automations.length) return [];
   const ids = JSON.stringify(automations.map(a => a.uuid));
   const read = bundleRunScope(readScope);
@@ -738,7 +746,13 @@ export function bundleListEntries(db: DatabaseSync, automations: BundleAutomatio
     const day = days.get(a.uuid)!;
     const state = states.get(a.uuid)!;
     const run = byOwner.get(a.uuid);
+    const missingDestinations = bundleMissingDestinations(db, root, a.projectUuid, latest.destinations);
     return { ...bundleBaseView(a, state, latest.savedAt, read), latest: latest.view, live,
+      needsBeforeEnable: bundleNeedsBeforeEnable({
+        latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
+        review: latest.review,
+        missingDestinations,
+      }),
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
       lastRun: run ? lastRunSummary(run, details) : null,

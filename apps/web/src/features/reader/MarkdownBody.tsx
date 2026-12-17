@@ -7,8 +7,8 @@ import { CodeBlock } from "./CodeBlock";
 import { CELL_FLOOR, TableFrame } from "./TableFrame";
 import type { DiffSource } from "./diff/DiffSummary";
 import { FENCE_PARTS, FILE_PARTS, fenceLabel } from "./embeds";
-import { useQuery } from "@tanstack/react-query";
-import { createContext, createElement, memo, useCallback, useContext, useMemo, Fragment, useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createElement, memo, useCallback, useContext, useMemo, Fragment, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -20,7 +20,7 @@ import { useTaskExists, useWorkspaceInfo } from "@/data/queries";
 import { savedFileLink, taskFilesLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "./FileLinkAnchor";
 import { mediaKind } from "@/domain/task-files";
-import { ExpandVideo, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
+import { ExpandableTaskVideo, mediaUnavailable, TaskAudio, VideoPoster } from "./TaskMedia";
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
@@ -38,24 +38,21 @@ import { PROSE_MEASURE } from "@/components/ui/prose";
 import { CapCentred } from "@/components/ui/text-mark";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
+import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
+import { deliverableFrameKey, DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
 
 /** What Markdown reads of the Task it is written in: its ID, title and files. Narrow, so a row holding the same three
  * is not drawn again when anything else of its Task changes (ReportFeed). */
 export type MarkdownTask = Pick<TaskDetail, "id" | "title" | "files">;
 
-export type GalleryImage = SliderImage & { reportKey: string };
+export type GalleryImage = SliderImage & { reportKey: string; rowKey?: string };
 export type ReadGallery = () => GalleryImage[];
 
 /** A managed file's display contract, independent of the Task or conversation that owns it. */
 /** `src` is a managed file's address (a Task's or the coordinator's), `href` where its name leads on this screen. */
 /** A published file a body names. `removed`: it was there and has been cleaned away (said so, with nothing to open). */
 export type MarkdownFile = { path: string; name: string; src: string | null; href: string | null; size: number; readable?: false; removed?: true };
-
-/** One body owns opening; the feed can supply its wider gallery and URL identity. */
-const MarkdownGallery = createContext<{
-  open: (from: HTMLElement | null, medium: string | SliderImage) => boolean;
-} | null>(null);
 
 type EmbedScope = ReferenceScope & { root: string; report: boolean; files?: MarkdownFile[] };
 
@@ -202,6 +199,10 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
 }) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
+  const queryClient = useQueryClient();
+  const feedOverrides = useContext(DeliverableOverrideStoreContext);
+  const [standaloneOverrides] = useState(() => new DeliverableOverrideStore());
+  const overrides = feedOverrides ?? standaloneOverrides;
   const { open: openViewer, viewer } = useImageViewer();
   const openUrl = useOpenUrlImage();
   const document = useMemo(() => markdownDocument(text), [text]);
@@ -213,32 +214,45 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
   const key = galleryReportKey ?? "body";
   const origin = location.origin;
   const scope = useMemo(() => ({ task, root, sourceFile, origin, report, files }), [task, root, sourceFile, origin, report, files]);
-  const bodyImages = useMemo(() => {
-    if (gallery || !document.media.length) return EMPTY_SLIDES;
+  const readBodyImages = useCallback((): SliderImage[] => {
+    if (!document.media.length) return EMPTY_SLIDES;
     const slides: SliderImage[] = [];
     for (const medium of document.media) {
-      const id = markdownMediumId(key, medium);
       if ("source" in medium) {
-        slides.push({ id, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
+        slides.push({ id: markdownMediumId(key, medium), path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
         continue;
+      }
+      if (medium.kind === "file") {
+        const ref = deliverableReference(medium.path);
+        if (ref) {
+          slides.push(...resolveCachedDeliverableSlides(ref, {
+            key,
+            occurrence: medium.occurrence,
+            caption: medium.alt,
+            root,
+            queryClient,
+            override: overrides.get(deliverableFrameKey(key, medium.occurrence)),
+            t,
+          }));
+          continue;
+        }
       }
       if (medium.kind === "link" && !sourceFile) continue;
       const source = imageSource(imageTarget(medium.path, scope));
-      const slide = source && fileMediaSlide(id, medium.alt, source);
+      const slide = source && fileMediaSlide(markdownMediumId(key, medium), medium.alt, source);
       if (slide) slides.push(slide);
     }
     return slides.length ? slides : EMPTY_SLIDES;
-  }, [gallery, document, key, scope, sourceFile, t]);
+  }, [document, key, scope, sourceFile, root, queryClient, overrides, t]);
   const open = useCallback((from: HTMLElement | null, medium: string | SliderImage) => {
-    const images = typeof medium === "string" ? gallery?.() ?? bodyImages : [medium];
+    const images = typeof medium === "string" ? (gallery?.() ?? readBodyImages()) : [medium];
     const active = typeof medium === "string" ? images.findIndex(image => image.id === medium) : 0;
     if (active < 0) return false;
-    pauseTaskMedia();
     if (typeof medium === "string" && gallery && from?.closest("[data-report-feed]")) openUrl(from, medium);
     else openViewer(from, images, active);
     return true;
-  }, [gallery, bodyImages, openUrl, openViewer]);
-  const galleryValue = useMemo(() => ({ open }), [open]);
+  }, [gallery, readBodyImages, openUrl, openViewer]);
+  const galleryValue = useMemo(() => ({ open, overrides }), [open, overrides]);
   const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
   const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
@@ -397,10 +411,14 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
       ? <button ref={trigger} type="button" onClick={open} {...triggerProps} className="block max-w-full cursor-zoom-in">
           <VideoPoster src={src} onError={() => setBroken(true)} className={flow.video} />
         </button>
-      : <span className="relative block w-fit max-w-full">
-          <TaskVideo src={src} aria-label={alt || path} onError={() => setBroken(true)} className={flow.video} />
-          <ExpandVideo buttonRef={trigger} onClick={open} triggerProps={triggerProps} />
-        </span>
+      : <ExpandableTaskVideo
+          src={src}
+          label={alt || path}
+          onError={() => setBroken(true)}
+          className={flow.video}
+          onExpand={mediaId ? from => gallery?.open(from, mediaId) : undefined}
+          triggerProps={triggerProps}
+        />
     : <button ref={trigger} type="button" className={flow.imageButton} {...triggerProps} onClick={open}>
         <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} className={flow.image} />
       </button>;
@@ -538,15 +556,18 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   /** A Markdown link or image, `label` its drawn words (HTML in it included). */
   const link = (node: Extract<InlineNode, { kind: "link" }>, label: ReactNode) => {
     const { image, href } = node;
+    const medium = content.media.find(item => item.at === node.at)?.medium;
     const ref = deliverableReference(href);
     if (ref) {
       const props = { deliverable: ref.id, version: ref.version, part: ref.part, against: ref.against, show: ref.show };
       const flow = FLOW[variant ?? "page"];
       return image
-        ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline" className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />
+        ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline"
+            mediaKey={mediaKey} galleryReportKey={galleryReportKey}
+            occurrence={medium?.kind === "file" ? medium.occurrence : undefined}
+            className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />
         : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
     }
-    const medium = content.media.find(item => item.at === node.at)?.medium;
     const mediaId = medium && markdownMediumId(mediaKey, medium);
     if (image) {
       const target = imageTarget(href, scope);

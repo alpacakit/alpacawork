@@ -47,7 +47,7 @@ const withTask = (bundles: TaskBundle[], id: string, fields: Parameters<typeof t
 /** The seat source of the whole read, as the tree made it before: one source over every Task. */
 function eagerSeats(bundles: readonly TaskBundle[]) {
   const tasks = bundles.map(item => item.task);
-  const seats = seatSourceOf(tasks, { records: bundles.flatMap(item => item.runs), runError: null, agents: [],
+  const seats = seatSourceOf(tasks, { records: bundles.flatMap(item => item.runs), runError: null,
     placements: bundles.flatMap(item => item.placements), requests: bundles.flatMap(item => item.requests),
     returns: bundles.flatMap(item => item.returns), waitCycles: [], headRunIds: new Map(), resultStates: new Map(),
     questionClosures: new Map(), uncertainInputs: new Map(), inputClosed: new Set() }, { profiles: new Set(['fake']), automaticLimit: 20 });

@@ -141,9 +141,9 @@ test("an operation's target is said in the person's words: a destination by name
       { ordinal: 3, at: "2026-11-27T00:00:00.000Z", durationMs: 1, taskState: null, outcome: "failed", name: "destinations.send", target: { name: "ledger", host: "hooks.receiver.test" }, input: {}, replaced: false, result: { status: 500 }, code: "temporary", usage: null },
     ] } as never, null);
   expect(run.operations.map(operation => operationText(t, operation))).toEqual(["Read status (status.example.com)", "Add a note to the new task",
-    "Could not send to ledger (hooks.receiver.test): The destination answered 500"]);
+    "Could not send to ledger (hooks.receiver.test): The destination responded with HTTP 500"]);
   const { reasonText } = await import("../src/features/automations/words");
-  expect(reasonText(t, run)).toBe("The destination answered 500");
+  expect(reasonText(t, run)).toBe("The destination responded with HTTP 500");
 });
 
 test("task write operations render human-readable text for live, preview, and failed outcomes without raw operation names", async () => {

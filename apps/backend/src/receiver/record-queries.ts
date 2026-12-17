@@ -6,7 +6,7 @@
 import { hasRequesterSeat, isSeatContinuation, type ReadRunRecord, type RunId } from '@alpacawork/contract';
 import { isCoordinatorRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { StoredRequestFacts } from '@alpacawork/runs';
-import type { TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary } from './projection-contract.js';
+import type { MessageRow, RecordsReader, TaskBundle, TaskId, TaskRecordPart, TaskRecordParts, TaskSummary } from './projection-contract.js';
 import { parentOf } from './task-tree.js';
 import {
   historyNames, historyReferrersOf,
@@ -154,4 +154,38 @@ export function historyReferrersQueryOf(port: RecordQueryPort, task: TaskId): re
     run => port.values('runWritesTo', run),
     id => port.recordParts(id, logParts)?.task.meta.log ?? [],
   );
+}
+
+export type MessageRowReverseIndex = 'messageTasks' | 'runByRequest' | 'joinedMessages';
+const MESSAGE_ROW_REVERSE_INDEXES = new Set<ReverseIndexName>(['messageTasks', 'runByRequest', 'joinedMessages']);
+export const isMessageRowReverseIndex = (index: ReverseIndexName): index is MessageRowReverseIndex =>
+  MESSAGE_ROW_REVERSE_INDEXES.has(index);
+
+export const messageDepKey = {
+  reverse: (index: MessageRowReverseIndex, key: string) => `rev:${index}:${key}`,
+  run: (id: RunId) => `run:${id}`,
+  request: (id: string) => `req:${id}`,
+};
+
+export type MessageRowSource = Pick<
+  RecordsReader,
+  'screenMessage' | 'messageTasks' | 'coordinatorTrials' | 'coordinatorRequestOfRun' | 'joinedMessages' | 'coordinatorRun'
+>;
+
+/** Single Owner constructing one scope-independent `MessageRow` from the standard `RecordsReader` methods. */
+export function messageRowOf(reader: MessageRowSource, message: string): MessageRow {
+  const screen = reader.screenMessage(message);
+  const tasks = Object.freeze([...reader.messageTasks(message)]);
+  const trials = Object.freeze([...reader.coordinatorTrials(message)]);
+  const nextSet = new Set<string>();
+  for (const trial of trials) {
+    if (trial.state === 'joined' && trial.into) {
+      const carrier = reader.coordinatorRequestOfRun(trial.into);
+      if (carrier) nextSet.add(carrier);
+    }
+    for (const joined of reader.joinedMessages(trial.id)) nextSet.add(joined);
+  }
+  const next = Object.freeze([...nextSet]);
+  const reply = reader.coordinatorRun(message)?.execution;
+  return Object.freeze({ screen, tasks, trials, next, reply });
 }

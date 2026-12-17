@@ -96,7 +96,7 @@ export function parseStoredAgent(row: Record<string, unknown>): StoredAgent {
  */
 export interface RunSnapshot {
   records: RunRecord[] | null; runError: Problem | null;
-  agents: StoredAgent[]; placements: StoredPlacement[];
+  placements: StoredPlacement[];
   requests: StoredRequest[]; returns: StoredReturn[]; waitCycles: StoredWaitCycle[];
   headRunIds: Map<string, RunId | null>;
   resultStates: Map<RunId, RunResultState>;
@@ -664,7 +664,7 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
     },
     /**
      * One project's Task Runs, placements, Requests, returns, wait cycles, question closes and unknown
-     * receipts at one read point, or the whole workspace's; every agent.
+     * receipts at one read point, or the whole workspace's.
      */
     snapshot<Records extends readonly ReadRunRecord[]>(project: string | undefined, taskIds: readonly string[] | undefined,
       decode: (rows: Record<string, unknown>[]) => Records): Omit<RunSnapshot, 'records'> & { records: Records | null } {
@@ -674,7 +674,6 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
       // from this same read point so the screen can show unknown activity.
       let records: Records | null = null, runError: Problem | null = null;
       try { records = decode(rows); } catch (error) { runError = error instanceof Problem ? error : runsUnavailable(error); }
-      const agents = storageOperation(() => db.prepare('SELECT * FROM agents ORDER BY created_at, id').all().map(parseStoredAgent));
       const [taskCondition, taskParameters] = scoped(PROJECT_REQUESTS_SQL, project, taskIds);
       const placements = storageOperation(() => db.prepare(`SELECT * FROM placements WHERE ${taskCondition} ORDER BY started_at, id`)
         .all(...taskParameters).map(parseStoredPlacement));
@@ -698,7 +697,7 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
           headRunIds.set(run.placementId, run.id);
       }
       const resultStates = new Map(rows.map(row => [runIdOf(Number(row.id)), String(row.result_state) as RunResultState]));
-      return { records, runError, agents, placements, requests, returns, waitCycles, headRunIds, resultStates,
+      return { records, runError, placements, requests, returns, waitCycles, headRunIds, resultStates,
         questionClosures, uncertainInputs: uncertain, inputClosed };
     },
     /** Every Run, the coordinator's too (settle, host monitor, startup recovery). */

@@ -45,16 +45,16 @@
     "coordinatorNote": "Reads the coordinator’s memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).",
     "destinationsMissing": "Set the destination to turn it on.",
     "diff": "View changes",
-    "direct": "Direct",
+    "direct": "Direct operations",
     "directNote": "Operations the program performs directly cannot be stopped.",
     "discard": "Discard new version",
     "instruction": "Instruction: {{text}}",
     "intentNothing": "No tasks created or external sends",
-    "madeByAsk": "Your request: “{{words}}”",
+    "madeByAsk": "Request: “{{words}}”",
     "readRuns": "View history",
-    "review": "Review",
+    "review": "AI review",
     "switchVersion": "Switch to the new version",
-    "tried": "Trial",
+    "tried": "Trial result",
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version."
   },
@@ -75,14 +75,14 @@
     "today": "Today",
     "truncated": "Some runs are hidden. Choose a shorter period.",
     "week": "Week",
-    "scopeWithInactive": "Showing {{active}} active scheduled automation(s) ({{inactive}} draft/off excluded)",
-    "scope": "Showing {{active}} active scheduled automation(s)"
+    "scopeWithInactive": "Active scheduled automations: {{active}} ({{inactive}} draft or off excluded)",
+    "scope": "Active scheduled automations: {{active}}"
   },
   "code": {
     "compareLive": "Compare with running version",
     "entry": "main",
     "failed": "Could not load the files",
-    "noDiff": "No code changes.",
+    "noDiff": "No code changes",
     "running": "Running",
     "timeLimit": "Time limit {{duration}}",
     "versionNumber": "Version {{number}}",
@@ -128,13 +128,12 @@
   },
   "empty": {
     "title": "No automations yet",
-    "lead": "Describe the automation in the input and send it. You can trigger on schedules, task events, or external calls.",
-    "create": "Create an automation",
+    "lead": "Describe what you want to automate in the input box. Automations can run on a schedule, on task events, or from external calls.",
     "examplesTitle": "Examples",
     "examples": {
-      "schedule": "Every Monday at 9:00, summarize tasks in progress",
-      "state": "When a task is done, post the result to Slack",
-      "signal": "When a CI failure arrives, create a task to investigate the cause"
+      "schedule": "Create an automation to summarize tasks in progress every Monday at 9:00",
+      "state": "Create an automation to post results to Slack when a task is done",
+      "signal": "Create an automation to investigate the cause when a CI failure arrives"
     },
     "customTitle": "No custom automations yet"
   },
@@ -161,7 +160,7 @@
     "rest": "Drafts & off"
   },
   "hook": {
-    "cli": "You can also trigger this via CLI from this PC ({{command}}).",
+    "cli": "You can also trigger this via CLI from this machine ({{command}}).",
     "copy": "Copy receiving URL",
     "example": "Example call (read the URL from a secret)",
     "exampleCopy": "Copy example call",
@@ -297,7 +296,7 @@
     "consecutive_failures": "Failed 3 times in a row.",
     "program_contract_changed": "This version can no longer run after an alpacawork update.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "Recognizing reusable guidance requires Claude."
+    "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
   "review": {
     "close": "Close",
@@ -331,19 +330,19 @@
     "noLine": "—",
     "output": "View end of output",
     "outputHide": "Hide end of output",
-    "pending_one": "{{count}} external trigger waiting to run once ready",
-    "pending_other": "{{count}} external triggers waiting to run together once ready",
+    "pending_one": "{{count}} external call waiting to run once ready.",
+    "pending_other": "{{count}} external calls waiting to run together once ready.",
     "reason": {
       "aborted": "The operation was cancelled",
       "ai_unavailable": "The assigned AI was not available (Settings → AI)",
-      "answered": "The destination answered {{status}}",
+      "answered": "The destination responded with HTTP {{status}}",
       "automation_expired": "Past its end date",
       "cancelled": "Stopped manually",
       "conflict": "The task could not accept this action in its current state",
       "cooldown": "Too soon after the previous run",
       "daily_limit": "Reached the daily limit",
       "definition_changed": "The automation was modified",
-      "destination_missing": "A destination is missing.",
+      "destination_missing": "A destination is missing",
       "error": "The program stopped with an error",
       "forbidden": "The operation was not allowed",
       "internal_error": "Could not create the task due to an internal error",
@@ -364,7 +363,7 @@
       "program_no_result": "The program finished without returning a result",
       "program_start_failed": "Could not start the program",
       "program_timeout": "Stopped at its time limit",
-      "program_unavailable": "This PC could not run the program",
+      "program_unavailable": "This machine could not run the program",
       "review_unavailable": "Could not complete AI review",
       "run_cancelled": "Stopped because it was turned off, modified, or cancelled",
       "schedule_expired": "The scheduled time had passed",
@@ -439,7 +438,7 @@
       "question": "question",
       "report": "report",
       "send_back": "send-back",
-      "instruction": "Instruction"
+      "instruction": "instruction"
     },
     "message": {
       "ai": {
@@ -514,9 +513,9 @@
     "intent": "Planned actions",
     "missing": "A destination is missing.",
     "newVersion": "You are trying the new version. The current version stays active until you switch.",
-    "noCondition": "This event starts the automation",
+    "noCondition": "No condition (runs on this event)",
     "noEvent": "No matching events in the past 7 days.",
-    "nothing": "Nothing will run",
+    "nothing": "No planned actions",
     "open": "Try",
     "pass": "Condition met ({{reason}})",
     "passes": "Condition",
@@ -535,7 +534,7 @@
     "willStop": "stop tasks · {{number}}",
     "willWriteFolder": "write to the automation folder ({{path}})",
     "willSend": "send to {{names}}",
-    "write": "Enter data manually",
+    "write": "Enter JSON manually",
     "writeLabel": "Trial data (JSON)"
   },
   "weekday": {
@@ -561,11 +560,11 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "alpacawork added the built-in automation “Extract reusable rules from instructions”. It counts recurring rules from instructions and proposes them as project rules once they reach 3 occurrences.",
+    "notice": "Added the built-in automation “Propose rules from repeated instructions”. It counts recurring rules in instructions and proposes adding any that reach 3 occurrences to the project policy or checklist.",
     "dismiss": "Dismiss",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
-    "installClaude": "Install Claude, then turn on this automation.",
-    "instructionLessonsAbout": "Built into alpacawork. When a user or the coordinator sends an instruction of 30 characters or more, AI extracts reusable rules and records their counts in rules.json in the automation memory folder. Once a rule reaches 3 occurrences, it creates one task proposing it as a project rule. When rules.json exceeds 60,000 bytes, the least recently counted rules are removed."
+    "configureAi": "Enable an agent in AI settings, then turn on this automation.",
+    "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
   },
   "home": {
     "failedCount_one": "{{count}} failed",
@@ -669,11 +668,36 @@
     "otherRuns_one": "Run of this automation on {{task}} ({{count}})",
     "otherRuns_other": "Runs of this automation on {{task}} ({{count}})",
     "tune": "Adjust {{id}}",
-    "openDetails": "Open {{id}} details ↗",
+    "openDetails": "Open {{id}} details",
     "summary": "Overview",
     "noRun": "This automation has not run on {{task}} yet.",
     "stepEvent": "1. Event",
     "stepCondition": "2. Condition",
     "stepRun": "3. Run"
+  },
+  "help": {
+    "label": "Automation help"
+  },
+  "docs": {
+    "overview": "How it works & settings",
+    "tutorial": "Tutorial",
+    "japaneseLabel": "{{label}} (Japanese)",
+    "japaneseNote": "Documentation is currently available in Japanese."
+  },
+  "guide": {
+    "start": "Start guide",
+    "progress": "Guide {{current}} / {{total}}",
+    "close": "Close guide",
+    "back": "Back",
+    "next": "Next",
+    "done": "Done",
+    "tryExample": "Insert example",
+    "steps": {
+      "create": "<b>Create automations in plain language from the input.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
+      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input so you can adjust the wording and send it.",
+      "filters": "<b>Switch between List and History, and narrow down with filters.</b> Filter by trigger, condition, or action, and check results in History.",
+      "control": "<b>Toggle automations on or off from the list.</b> Open any row for Overview, Code, History, and trial runs. Drafts and new versions are reviewed in the detail panel before turning on.",
+      "safeStart": "<b>Review automations before turning them on.</b> New ones start as drafts, so you can inspect the code and run a trial first."
+    }
   }
 }
