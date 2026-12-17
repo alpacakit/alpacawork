@@ -5,6 +5,8 @@ type InstructionLessonsWords = {
   condition: string;
   run: string;
   runDetail: string;
+  agentPurpose: string;
+  taskPurpose: string;
   longEnough: string;
   tooShort: string;
   truncated: string;
@@ -22,6 +24,8 @@ const en: InstructionLessonsWords = {
   condition: 'Runs on instructions of 30 characters or more (skips truncated text).',
   run: 'Extracts reusable rules from instructions and counts how often they appear.',
   runDetail: 'At 3 occurrences, creates a proposal task for your review (does not edit policies or checklists automatically).',
+  agentPurpose: 'Extracts rules from instructions',
+  taskPurpose: 'Rule proposal task',
   longEnough: 'Instruction is at least 30 characters and not truncated',
   tooShort: 'Instruction is under 30 characters',
   truncated: 'Instruction text was truncated',
@@ -44,6 +48,8 @@ const ja: InstructionLessonsWords = {
   condition: '30 文字以上の指示を対象にします（途中で省略された本文は除外）。',
   run: '今後の作業でも守るべきルールを指示から抽出し、出現回数を記録します。',
   runDetail: '同じルールが 3 回に達すると、プロジェクト方針やチェックリストへの追加を提案するタスクを作成します（自動で書き換えません）。',
+  agentPurpose: '指示からルールを抜き出す',
+  taskPurpose: 'ルールの提案をまとめるタスク',
   longEnough: '30 文字以上で本文が省略されていません',
   tooShort: '指示が 30 文字未満でした',
   truncated: '指示の本文が途中で省略されていました',
@@ -66,6 +72,8 @@ const zhCN: InstructionLessonsWords = {
   condition: '仅处理不少于 30 个字符的指示（跳过被截断的正文）。',
   run: '从指示中提取可复用的规则并记录出现次数。',
   runDetail: '同一规则达到 3 次时，创建提议任务供你审核（不会自动修改项目准则或检查清单）。',
+  agentPurpose: '从指示中提取规则',
+  taskPurpose: '规则提议任务',
   longEnough: '指示不少于 30 个字符且正文未被截断',
   tooShort: '指示少于 30 个字符',
   truncated: '指示正文已被截断',
@@ -88,6 +96,8 @@ const es: InstructionLessonsWords = {
   condition: 'Evalúa instrucciones de 30 caracteres o más (omite las recortadas).',
   run: 'Extrae reglas reutilizables y cuenta cuántas veces aparecen.',
   runDetail: 'Cuando una regla llega a 3 apariciones, crea una tarea de propuesta para tu revisión (no edita políticas ni listas automáticamente).',
+  agentPurpose: 'Extrae reglas de las instrucciones',
+  taskPurpose: 'Tarea de propuesta de reglas',
   longEnough: 'La instrucción tiene al menos 30 caracteres y no está recortada',
   tooShort: 'La instrucción tiene menos de 30 caracteres',
   truncated: 'El texto de la instrucción se recortó',
@@ -110,6 +120,8 @@ const ptBR: InstructionLessonsWords = {
   condition: 'Avalia instruções com 30 caracteres ou mais (ignora textos truncados).',
   run: 'Extrai regras reutilizáveis e conta quantas vezes aparecem.',
   runDetail: 'Quando uma regra atinge 3 ocorrências, cria uma tarefa de proposta para sua revisão (não altera políticas nem listas automaticamente).',
+  agentPurpose: 'Extrai regras das instruções',
+  taskPurpose: 'Tarefa de proposta de regras',
   longEnough: 'A instrução tem pelo menos 30 caracteres e não está truncada',
   tooShort: 'A instrução tem menos de 30 caracteres',
   truncated: 'O texto da instrução foi truncado',

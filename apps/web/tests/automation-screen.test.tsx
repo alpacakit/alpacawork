@@ -574,8 +574,8 @@ test("overview places judge AI under condition, worker AI under run, and lists a
         ...base.facts,
         limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
         ai: [
-          { name: "judge", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "condition", costHint: null },
-          { name: "worker", agent: "claude", model: "opus", effort: "low", use: "task", stage: "run", costHint: null },
+          { name: "judge", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "ask", stage: "condition", costHint: null },
+          { name: "worker", agent: "claude", model: "opus", effort: "low", purpose: null, use: "task", stage: "run", costHint: null },
         ],
       },
       docs: {
@@ -614,7 +614,7 @@ test("overview places run-only agent.run under run and shows tasksPerRun=0 and l
       facts: {
         ...base.facts,
         limits: { ...base.facts.limits, perDay: 10, aiCallsPerDay: 5, tasksPerRun: 0, timeoutMinutes: 5, waitForPrevious: true, timezone: localZone },
-        ai: [{ name: "summarizer", agent: "claude", model: "haiku", effort: "low", use: "ask", stage: "run", costHint: null }],
+        ai: [{ name: "summarizer", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "ask", stage: "run", costHint: null }],
       },
       docs: { ...base.docs, condition: null },
     }),

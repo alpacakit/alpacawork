@@ -2,6 +2,8 @@
 
 よくある自動化パターンの `main.ts` 全体例です。ファイル構成や各操作の仕様は [プログラムの書式](../reference/program.md)・[context の操作](../reference/context.md) にあります。
 
+AI を呼ぶ箇所の `ai` と `purpose` は、呼び出しのオブジェクトに直接、文字どおりに書きます（スプレッドを含む呼び出しや `ai` を変数で渡す呼び出しは札が出ず、`purpose` を変数にすると説明なしの札になります）。
+
 ## 見本 1: あなたの指示から決まりを拾い、記憶に書き足してタスクにする
 
 `condition` で短い指示を除外し、`agent.run` で構造化抽出だけを行わせ、記憶フォルダ（`folder.get`・`folder.put`）への集計とタスク作成（`tasks.createAndRequest`）をコード側で行う例です。
@@ -42,6 +44,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   // 2. AI は答えるだけ。記憶の保存やタスク作成はさせない
   const { reply } = await aw.agent.run({
     ai: 'reader',
+    purpose: '指示からルールを抜き出す',
     prompt: 'Pick the rules in data.instruction that should hold for later work. ' +
       'For each, give the index of the same rule in data.known, or null if it is new. ' +
       'Answer only. Do not edit files and do not create tasks.',
@@ -70,6 +73,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   const ripe = rules.filter(r => r.count >= 3 && r.askedIn === null);
   if (ripe.length === 0) return { summary: `Counted ${reply.found.length} rule(s).` };
   const { taskId } = await aw.tasks.createAndRequest({
+    purpose: 'ルールの提案をまとめるタスク',
     title: TITLE,
     instruction: 'The rules in the reference data were given 3 times or more. Propose where each belongs.',
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
@@ -101,6 +105,7 @@ try {
   await aw.tasks.request({
     taskId,
     ai: 'worker',
+    purpose: 'ルールの提案をまとめるタスク',
     instruction: 'The rules in the reference data were given 3 times or more. Propose where each belongs.',
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
   });
@@ -141,6 +146,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
   const { reply } = await aw.agent.run({
     ai: 'sorter',
+    purpose: '知らせへの対応が必要かを仕分けする',
     prompt: 'Decide whether the notices in data.notices need a task. A task is only for something that must be acted on. ' +
       'data.coordinator is what the user recently decided with the coordinator; follow it. ' +
       'Test failures go to worker, wording to writer. ' +
@@ -158,6 +164,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
   if (reply.task === null) return { summary: oneLine(`No task: ${reply.reason}`) };
 
   const { taskId } = await aw.tasks.createAndRequest({
+    purpose: '仕分けた知らせへの対応タスク',
     title: reply.task.title,
     instruction: reply.task.instruction,
     data: { notices },
@@ -187,6 +194,7 @@ const oneLine = (text: string, max = 300) => text.replace(/\s+/g, ' ').trim().sl
 /** Let the coordinator inspect notices and create tasks for items needing action. */
 export const run: RunHandler<typeof config> = async (event, aw) => {
   const { reply, taskIds, refusedByLimit } = await aw.coordinator.run({
+    purpose: '知らせへの対応を判断してタスクを頼む',
     prompt: 'Look at the notices in data.notices. Create and request a task only for those that need action.',
     data: { notices: event.items.map(item => item.data) },
   });
@@ -231,7 +239,7 @@ export const run: RunHandler<typeof config> = async (_event, aw) => {
   });
   const first = mine[0];
   if (!first) {
-    const { taskId } = await aw.tasks.createAndRequest({ title: TITLE, instruction: INSTRUCTION, data, ai: 'worker' });
+    const { taskId } = await aw.tasks.createAndRequest({ purpose: '朝の見回りのまとめタスク', title: TITLE, instruction: INSTRUCTION, data, ai: 'worker' });
     return { summary: `Started ${taskId} for ${stuck.length} task(s).` };
   }
 
@@ -241,7 +249,7 @@ export const run: RunHandler<typeof config> = async (_event, aw) => {
   if (!task.canRequest) {
     return { summary: `${task.id} cannot take a request (${task.waitingFor ?? task.state}).`, notify: true };
   }
-  const { runId } = await aw.tasks.request({ taskId: task.id, instruction: INSTRUCTION, data });
+  const { runId } = await aw.tasks.request({ taskId: task.id, purpose: '朝の見回りの追加依頼', instruction: INSTRUCTION, data });
   return { summary: `Asked ${task.id} again (${runId}) for ${stuck.length} task(s).` };
 };
 ```

@@ -23,10 +23,11 @@
     "disable": "Desactivar"
   },
   "ai": {
-    "default": "IA predeterminada: {{ai}}",
-    "judge": "IA de condición: {{ai}}",
-    "named": "{{name}}: {{ai}}",
-    "task": "Asigna tareas a {{ai}}"
+    "ask": "Consulta a la IA: {{ai}}",
+    "coordinator": "Delega en el coordinador: {{ai}}",
+    "ownerOrDefault": "responsable actual; si no, {{ai}}",
+    "purpose": "{{purpose}}: {{ai}}",
+    "workOnTasks": "Trabaja en tareas: {{ai}}"
   },
   "attention": {
     "failedOff": "Desactivada por fallos",

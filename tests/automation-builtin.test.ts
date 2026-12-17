@@ -101,7 +101,10 @@ console.log('2.1.330');
   assert.equal(version().config.uses?.ai, undefined);
   assert.deepEqual(version().aiUses, {
     named: {},
-    default: ['run.agent.run'],
+    default: [
+      { use: 'run.agent.run', purpose: instructionLessonsWords.en.agentPurpose },
+      { use: 'tasks.createAndRequest', purpose: instructionLessonsWords.en.taskPurpose },
+    ],
   });
   assert.equal(version().review.state, 'ok');
   assert.equal(version().savedBy.kind, 'system');
