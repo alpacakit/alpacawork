@@ -5,7 +5,7 @@ import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { isDatedRead } from "@/data/read-model";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { type Listed, type HomeRow, openListedTask, useListedRow, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
-import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type ComponentProps, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
@@ -85,6 +85,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     useListedTasks(mode, setListMode);
   const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
+  // What the rows stand on inside the scroller: the pull moves it as a whole, so the rows' places are read against it.
+  const sheet = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (scrollRoot.current) scrollRoot.current.scrollTop = 0; }, [mode]);
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
 
@@ -105,7 +107,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, earlierDays]);
   useListNavigationSource(navigation);
-  useListMotion(scrollRoot, [navigation]);
+  useListMotion(sheet, [navigation]);
 
   const otherCount =
     home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished + closedCounts.shelved;
@@ -278,21 +280,22 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       {!overlaid && back}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
         className={overlaid ? "isolate me-0 overscroll-y-none pe-0" : "pb-(--inbox-sp-4)"}>
-        {overlaid ? <PullableList scroll={scrollRoot}>{back}{content}</PullableList> : content}
+        <div ref={sheet} className="relative">
+          {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
+          {overlaid && back}
+          {content}
+        </div>
       </ListScroll>
     </div>
   );
 }
 
-function PullableList({ scroll, children }: { scroll: RefObject<HTMLDivElement | null>; children: ReactNode }) {
-  const sheet = useRef<HTMLDivElement>(null);
+/** A phone's pull to read the list again: it draws `sheet` down inside `scroll`, and its mark in the room it opens. */
+function ListPull({ scroll, sheet }: { scroll: RefObject<HTMLDivElement | null>; sheet: RefObject<HTMLDivElement | null> }) {
   const mark = useRef<HTMLDivElement>(null);
   const offline = useOfflineShown();
   usePullToRefresh(scroll, sheet, mark, !offline, () => useConnection.getState().refresh());
-  return <div ref={sheet} className="relative">
-    <div className="relative h-0"><PullMark mark={mark} /></div>
-    {children}
-  </div>;
+  return <div className="relative h-0"><PullMark mark={mark} /></div>;
 }
 
 /**

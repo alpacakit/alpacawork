@@ -2003,6 +2003,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * there under any of them, so rows joining into a group, or a group taking in another row, move rather than arrive.
  * An item marked `data-motion-sticky` (an opened parent's head, first in its row) is placed by its row, and does not
  * move while it is stuck to the top: there it stands still whatever moves under it.
+ * Places are read against `box`, so `box` is what the items stand on and move with as one: when something moves the
+ * whole list (a pull drawing its sheet down), `box` is that sheet, not the scroller around it, and the move is no change.
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
