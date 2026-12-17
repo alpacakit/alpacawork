@@ -9,7 +9,7 @@ import { ChangeLog, ControlStore, keepControlChanges } from '@alpacawork/db';
 import { INITIAL_RESTORE_ID, RECOVERY_PROTOCOL } from '@alpacawork/contract/recovery';
 import { prepareBlob } from '@alpacawork/backend/test-dist/control/deliverable-blobs.js';
 import { cliRun } from './helpers/http-cli.ts';
-import { readDeliverableChecks } from '@alpacawork/backend/test-dist/control/deliverable-checks-read.js';
+import { readCheckItemHistory, readDeliverableChecks } from '@alpacawork/backend/test-dist/control/deliverable-checks-read.js';
 import { listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { checklistVersionResults, type ChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
@@ -144,6 +144,24 @@ test('deliverable reads use the checklist fold marks per item and version, and e
     saw: [`D${id}@2`] } }, actor, caller, randomUUID());
   assert.deepEqual(readDeliverableChecks(store, human, id).items[0]?.verdicts.map(v =>
     [v.version, v.kind, v.final, v.inEffect]), [[1, 'ng', true, false], [2, 'ok', false, false], [2, 'ng', false, false], [2, 'ok', true, true]]);
+});
+
+test('an opened check lists only the results the checklist counted, so its latest is the item state', async t => {
+  const flow = await taskFlow(t);
+  const reviewer = await flow.work(await flow.task('Review twice at once'));
+  const store = new ControlStore(flow.root);
+  t.after(() => store.close());
+  const { actor, caller } = ownerOf(reviewer);
+  const send = (kind: 'ok' | 'ng', generation: number, note: string) => writeChecklist(flow.root, reviewer.id,
+    { kind, input: { item: 'C1', version: 1, generation, note } }, actor, caller, randomUUID());
+  writeChecklist(flow.root, reviewer.id, { kind: 'add', input: { new: true, text: 'Guide works', pass: 'Runs', how: 'self' } },
+    actor, caller, randomUUID());
+  send('ng', 0, 'First reviewer: broken');
+  // A second reviewer that started on the same round answers after the NG: kept in the record, not counted.
+  const late = send('ok', 0, 'Second reviewer: fine');
+  assert.equal(late.item.status, 'ng');
+  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1').verdicts.map(v => [v.kind, v.note]),
+    [['ng', 'First reviewer: broken']]);
 });
 
 test('checklist updates touch every subject deliverable of another task, and an unversioned OK clears the active NG', async t => {

@@ -76,6 +76,7 @@ export function CheckStage({
     return null;
   }, [propChecklistItem, checklistRead.data, target.item]);
 
+  // The server sends only the results the checklist counted, so a verdict's place is its number as every list of checks shows it.
   const reversedVerdicts = useMemo(
     () => verdicts.map((v, idx) => ({ verdict: v, round: idx + 1 })).reverse(),
     [verdicts],

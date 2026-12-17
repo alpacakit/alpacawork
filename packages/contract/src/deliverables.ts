@@ -119,6 +119,7 @@ export const checkItemVerdict = z.object({
   evidence: z.array(deliverableCheckEvidence),
   addressedBy: z.array(z.object({ deliverable: deliverableId, version: positive })),
 });
+/** The results that counted on one checklist item, oldest first: the n-th verdict is the item's n-th result. */
 export const checkItemHistory = z.object({
   task: taskIdSchema,
   item: z.string(),

@@ -3,7 +3,7 @@ import { fileKind } from '@alpacawork/contract';
 import { runIdOf } from '@alpacawork/contract/run';
 import type { ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
-import { checklistVersionResultsForTask } from './checklist-events.js';
+import { checklistVersionResultsForTask, foldChecklist, taskChecklistEvents, type ChecklistEvent } from './checklist-events.js';
 import { owner } from './deliverable-reads.js';
 import { partsOf } from './deliverable-versions.js';
 
@@ -261,31 +261,24 @@ export type CheckItemHistoryView = {
   verdicts: CheckItemVerdict[];
 };
 
-/** Full chronological verdict history of one checklist item, with inspected deliverable snapshots, evidence areas, and addressing versions. */
+/**
+ * The results that counted on one checklist item, oldest first, with inspected deliverable snapshots, evidence areas,
+ * and addressing versions. Which results count is the checklist fold's (`foldChecklist`): one sent from a check started
+ * before the item's latest NG, reopening or setting aside stays out, as it does in the checklist itself, so the n-th
+ * verdict here is the item's n-th result everywhere and the last one is the result the item's state was decided by.
+ */
 export function readCheckItemHistory(store: ControlStore, caller: Caller, task: string, item: string): CheckItemHistoryView {
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task, quote: null });
     const itemNum = Number(item.replace(/^C/, ''));
-    const addedRow = db.prepare(`SELECT e.detail FROM checklist_events e
-      JOIN tasks t ON t.id=e.task_id
-      WHERE t.external_id=? AND e.item=? AND e.kind='added'
-      ORDER BY e.seq ASC LIMIT 1`).get(task, itemNum);
-    let text = `C${itemNum}`;
-    if (addedRow && typeof addedRow.detail === 'string') {
-      try {
-        const parsed = JSON.parse(addedRow.detail) as { text?: string };
-        if (typeof parsed.text === 'string' && parsed.text) text = parsed.text;
-      } catch { /* fallback to item id */ }
-    }
+    const events = taskChecklistEvents(db, task).filter(event => event.item === itemNum);
+    const added = events.find(event => event.kind === 'added');
+    const text = added?.kind === 'added' && added.detail.text ? added.detail.text : `C${itemNum}`;
+    const { counted } = foldChecklist(events);
+    const results = events.filter((event): event is Extract<ChecklistEvent, { kind: 'ok' | 'ng' }> => counted.has(event.seq));
+    if (!results.length) return { task, item: `C${itemNum}`, text, verdicts: [] };
 
-    const eventRows = db.prepare(`SELECT e.seq, e.kind, e.at, e.run_id, e.detail
-      FROM checklist_events e
-      JOIN tasks t ON t.id=e.task_id
-      WHERE t.external_id=? AND e.item=? AND e.kind IN ('ok', 'ng')
-      ORDER BY e.seq ASC`).all(task, itemNum);
-    if (!eventRows.length) return { task, item: `C${itemNum}`, text, verdicts: [] };
-
-    const seqs = eventRows.map(row => Number(row.seq));
+    const seqs = results.map(event => event.seq);
     const placeholders = seqs.map(() => '?').join(',');
 
     const previewCache = new Map<number, DeliverablePartPreview | null>();
@@ -354,26 +347,16 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
       addressedBySeq.set(seq, list);
     }
 
-    const verdicts: CheckItemVerdict[] = eventRows.map(row => {
-      const seq = Number(row.seq);
-      let note: string | null = null;
-      if (typeof row.detail === 'string') {
-        try {
-          const parsed = JSON.parse(row.detail) as { note?: string };
-          if (typeof parsed.note === 'string' && parsed.note) note = parsed.note;
-        } catch { /* ignore */ }
-      }
-      return {
-        seq,
-        kind: String(row.kind) as 'ok' | 'ng',
-        at: String(row.at),
-        run_id: runIdOf(row.run_id),
-        note,
-        subjects: subjectsBySeq.get(seq) ?? [],
-        evidence: evidenceBySeq.get(seq) ?? [],
-        addressedBy: addressedBySeq.get(seq) ?? [],
-      };
-    });
+    const verdicts: CheckItemVerdict[] = results.map(event => ({
+      seq: event.seq,
+      kind: event.kind,
+      at: event.at,
+      run_id: event.run,
+      note: event.detail.note || null,
+      subjects: subjectsBySeq.get(event.seq) ?? [],
+      evidence: evidenceBySeq.get(event.seq) ?? [],
+      addressedBy: addressedBySeq.get(event.seq) ?? [],
+    }));
 
     return { task, item: `C${itemNum}`, text, verdicts };
   });
