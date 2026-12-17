@@ -47,7 +47,7 @@ fs.renameSync = function(from, to) {
 }; syncBuiltinESMExports();
 `);
   await f.start();
-  const status = async () => ok(await f.call('/api/update/status'));
+  const status = async () => ok(await f.call('/api/update/status')).phase;
   const available = await until(status, value => value.kind === 'available');
   const review = ok(await f.call('/api/update/review?candidateId=' + available.candidateId));
   const input = { opId: randomUUID(), candidateId: available.candidateId, reviewDigest: review.reviewDigest };
@@ -85,7 +85,7 @@ fs.renameSync = function(from, to) {
   try {
     await until(() => { assert.equal(child.exitCode, null, log); return existsSync(join(f.root, 'gate-recovery_intent')); }, Boolean, 30000);
     assert.equal(json(journal).phase, 'recovery_intent');
-    assert.deepEqual(await status(), { kind: 'recovering', opId: input.opId, version: '0.3.1' }, 'CLI progress cannot depend on the dead update controller');
+    assert.deepEqual(await status(), { kind: 'recovering', version: '0.3.1' }, 'CLI progress cannot depend on the dead update controller');
     child.kill('SIGKILL'); await exited;
     assert.deepEqual(await status(), { kind: 'attention', opId: input.opId, version: '0.3.1' });
     assert.deepEqual(ok(await f.call('/api/update/review')).resume, input);

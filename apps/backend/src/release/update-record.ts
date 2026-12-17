@@ -10,8 +10,9 @@ import { candidateSchema, packageFactsSchema, idSchema, reject, stable, type Npm
 import { namesSchema, pathSchema } from '../installation/skill-write-contract.js';
 import { releasePath } from './edition.js';
 import { releaseOperationRunning } from './layout.js';
-import { updateRunConflictSchema } from '@alpacawork/contract';
-export const UPDATE_RECORD_VERSION = 3 as const;
+import { updateCompletionSchema, updateRunConflictSchema } from '@alpacawork/contract';
+import { suppressedFailureSchema, updateFailureCategorySchema, versionKey } from './update-policy.js';
+export const UPDATE_RECORD_VERSION = 4 as const;
 const controllerSchema = z.object({ pid: z.number().int().positive(), started: z.string().min(1) }).strict();
 export type PreparedCandidate = Pick<NpmCandidate, 'candidateId' | 'exactVersion' | 'facts' | 'edition' | 'expectedActive'> & { kind: 'prepared'; origin: string };
 const preparedCandidateSchema = z.object({ kind: z.literal('prepared'), origin: z.string().min(1), candidateId: idSchema,
@@ -20,19 +21,25 @@ const preparedCandidateSchema = z.object({ kind: z.literal('prepared'), origin: 
 export const isNpmCandidate = (candidate: NpmCandidate | PreparedCandidate): candidate is NpmCandidate => !('kind' in candidate);
 const operationSchema = z.object({ opId: idSchema, workspace: z.string(), candidate: z.union([candidateSchema, preparedCandidateSchema]),
   reviewDigest: z.string().regex(/^[a-f0-9]{64}$/), skills: z.object({ root: pathSchema, place: namesSchema }).strict(),
+  origin: z.enum(['auto', 'manual']), stagedAt: z.iso.datetime().nullable(), requiresNoRuns: z.boolean(),
+  installationMethod: z.enum(['setup', 'deploy']).optional(),
   phase: z.enum(['fetching','staged','failed']), controller: controllerSchema.nullable(),
-  failure: z.object({ kind: z.string(), category: z.enum(['network','disk','other']), cause: z.string().optional(), runConflict: updateRunConflictSchema.optional() }).strict().nullable(),
+  failure: z.object({ kind: z.string(), category: updateFailureCategorySchema, cause: z.string().optional(), runConflict: updateRunConflictSchema.optional() }).strict().nullable(),
 }).strict();
 export type UpdateOperation = z.infer<typeof operationSchema>;
 const resultSchema = z.object({ opId: idSchema, candidateId: idSchema, reviewDigest: z.string(), version: z.string(),
   result: z.enum(['committed','cancelled','withdrawn','recovered']) }).strict();
 const updateRecordSchema = z.object({ version: z.literal(UPDATE_RECORD_VERSION), offer: candidateSchema.nullable(),
-  operation: operationSchema.nullable(), lastResult: resultSchema.nullable() }).strict();
+  operation: operationSchema.nullable(), lastResult: resultSchema.nullable(),
+  suppressedFailure: suppressedFailureSchema.nullable(), unreachableSince: z.iso.datetime().nullable(),
+  lastCompletion: updateCompletionSchema.nullable() }).strict();
 export type UpdateRecord = z.infer<typeof updateRecordSchema>;
 const updateRecordPath = (releases: string) => join(releases, '.updates', 'state.json');
 export const updateTarget = (releases: string, op: UpdateOperation) => releasePath(releases, {source:op.candidate.facts.source, edition:op.candidate.edition});
 /** A pending record names only the target this host runs; the package's full list stays with acquisition. */
 export function recordCandidate<T extends NpmCandidate | PreparedCandidate>(candidate: T): T {
+  // Already compacted records must keep their original target for replay.
+  if (candidate.facts.targets.length === 1) return candidate;
   const target = hostTarget();
   if (!target || !candidate.facts.targets.includes(target)) return candidate;
   return { ...candidate, facts: { ...candidate.facts, targets: [target] } };
@@ -40,7 +47,7 @@ export function recordCandidate<T extends NpmCandidate | PreparedCandidate>(cand
 export function readUpdateRecord(releases: string): UpdateRecord {
   let raw: unknown;
   try { raw = JSON.parse(readFileSync(updateRecordPath(releases), 'utf8')); }
-  catch (error) { if (hasCode(error, 'ENOENT')) return { version: UPDATE_RECORD_VERSION, offer: null, operation: null, lastResult: null }; return reject('record_invalid', error); }
+  catch (error) { if (hasCode(error, 'ENOENT')) return { version: UPDATE_RECORD_VERSION, offer: null, operation: null, lastResult: null, suppressedFailure: null, unreachableSince: null, lastCompletion: null }; return reject('record_invalid', error); }
   const parsed = updateRecordSchema.safeParse(raw);
   if (!parsed.success) reject('record_invalid', parsed.error);
   return parsed.data;
@@ -91,6 +98,23 @@ export function replaceableUpdate(releases: string, op: UpdateOperation, journal
   const application = journalForOperation(releases, op, journal);
   return (!application || application.phase === 'aborted') && !completedUpdate(releases, op, application);
 }
+
+export function isReplaceableAutomaticOperation(releases: string, op: UpdateOperation, journal: SwitchJournal | null): boolean {
+  return op.origin === 'auto' && replaceableUpdate(releases, op, journal);
+}
+
+export function recordUpdateFailure(releases: string, state: UpdateRecord, op: UpdateOperation, journal: SwitchJournal | null,
+  failure: NonNullable<UpdateOperation['failure']>): void {
+  op.controller = null;
+  if (replaceableUpdate(releases, op, journal)) op.phase = 'failed';
+  op.failure = failure;
+  if (op.origin === 'auto' && isNpmCandidate(op.candidate)) {
+    const at = new Date().toISOString();
+    if (failure.category === 'network') state.unreachableSince ??= at;
+    else if (completedUpdate(releases, op, journal) !== 'withdrawn')
+      state.suppressedFailure = { key: versionKey(op.candidate), category: failure.category, at };
+  }
+}
 function finishUpdate(state: UpdateRecord, op: UpdateOperation, result: NonNullable<UpdateRecord['lastResult']>['result']): void {
   state.lastResult = { opId: op.opId, candidateId: op.candidate.candidateId, reviewDigest: op.reviewDigest,
     version: op.candidate.exactVersion, result };
@@ -99,7 +123,14 @@ function finishUpdate(state: UpdateRecord, op: UpdateOperation, result: NonNulla
 /** Before replacing a completed operation, retain only its public result. Never called by GET. */
 export function compactUpdateRecord(releases: string, state: UpdateRecord, journal?: SwitchJournal | null): void {
   const op = state.operation, result = op && completedUpdate(releases, op, journal);
-  if (op && result) finishUpdate(state, op, result);
+  if (op && result) {
+    if (result === 'committed') state.lastCompletion = completionFor(op, journal === undefined ? updateJournal(releases, op) : journal);
+    finishUpdate(state, op, result);
+  }
+}
+export function completionFor(op: UpdateOperation, journal: SwitchJournal | null) {
+  return { opId: op.opId, version: op.candidate.exactVersion,
+    requiresNoRuns: op.requiresNoRuns, webBuild: journal?.ready?.webBuild ?? null };
 }
 export function setAsideUpdate(state: UpdateRecord, op: UpdateOperation): void {
   finishUpdate(state, op, 'cancelled');
@@ -116,7 +147,7 @@ export function admitUpdate(releases: string, state: UpdateRecord, journal: Swit
   compactUpdateRecord(releases, compacted, journal);
   const pending = compacted.operation;
   if (pending && 'target' in request && updateTarget(releases, pending) === request.target &&
-      pending.workspace === request.workspace && stable(pending.skills) === stable(request.skills)) return { kind: 'resume', op: pending };
+      pending.origin === 'manual' && pending.workspace === request.workspace && stable(pending.skills) === stable(request.skills)) return { kind: 'resume', op: pending };
   if (pending && !replaceableUpdate(releases, pending, journal)) throw new UpdateAdmissionRefusal('pending_operations', journal, pending);
   if (journal && !terminal(journal)) throw new UpdateAdmissionRefusal('operation_busy', journal);
   return pending ? { kind: 'replace', old: pending } : { kind: 'new', lastResult: compacted.lastResult };
@@ -147,9 +178,11 @@ export function observeUpdate(releases: string, op: UpdateOperation, journal: Sw
   const result = completedUpdate(releases, op, application);
   if (result) return result;
   const stage = executionStage(application);
+  if (stage === 'fetching' && op.phase === 'staged' && op.origin === 'auto') return 'staged';
   const alive = controllerAlive(op) || stage !== 'fetching' && !options?.decisionLockHeld && releaseOperationRunning(releases);
   if (alive) return stage;
   if (stage !== 'fetching') return 'stopped';
+  if (op.phase === 'staged') return 'stopped';
   if (op.failure?.kind === 'unsupported') return 'unsupported';
   return op.phase === 'failed' || application?.phase === 'aborted' ? 'failed' : 'stopped';
 }

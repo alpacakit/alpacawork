@@ -40,9 +40,13 @@
     "allVersions": "全部",
     "verdictOnly": "仅含判定",
     "hourBucket": "{{hour}}点档",
-    "sideBySide": "并排对比",
     "viewingPastVerdict": "正在查看历史判定（第{{n}}次 {{what}}）",
-    "latestVerdict": "最新：第{{n}}次 {{what}}"
+    "latestVerdict": "最新：第{{n}}次 {{what}}",
+    "compareAgainst": "对比版本",
+    "comparePrevious": "上一版（第 {{n}} 版）",
+    "compareInitial": "最初版本（第 1 版）",
+    "subjects": "检查的成果",
+    "thumbnails": "缩略图"
   },
   "answer": {
     "chosen": "已选择",
@@ -578,8 +582,6 @@
         "test": "运行了测试"
       },
       "turnView": {
-        "thisTurn": "本回合 {{n}} 项",
-        "okThisTurn": "本回合通过 {{n}} 项",
         "targetSection": "↻ 解决・重新确认 ({{n}})",
         "addedSection": "+ 新增 ({{n}})",
         "showMore": "显示其余 {{n}} 项",
@@ -587,13 +589,13 @@
         "resolved": "已解决 {{n}} 项",
         "toResolve": "待解决 {{n}} 项",
         "newCount": "新增 {{n}} 项",
+        "noneInTurn": "没有新增或已解决的检查项",
         "tagNgOk": "未通过→通过",
         "tagNgTimesOk": "未通过×{{n}}→通过",
         "tagNgNth": "第 {{n}} 次未通过",
         "tagRecheck": "重新确认",
         "turnLabel": "第 {{n}} 回合 · {{k}} 项",
-        "turnLabelAt": "{{at}} 回合 · {{k}} 项",
-        "currentTurnLabel": "进行中的回合 · {{k}} 项",
+        "turnOkLabel_other": "第 {{n}} 回合 · 通过 {{count}} 项",
         "currentTurn": "进行中",
         "goToHistory": "前往历史",
         "loadOlder": "加载更早的回合",
@@ -695,9 +697,9 @@
       "askedAgain": "修改请求",
       "exchanges": "交互记录",
       "flow": "自 {{at}} 请求以来的记录",
-      "reported": "{{at}} 报告"
+      "reports_other": "{{count}} 份报告",
+      "reportsFailed_other": "（{{count}} 份出错）"
     },
-    "moreSeats_other": "显示其他智能体（{{count}}）",
     "noted": "：{{note}}",
     "nothing": "没有工作记录",
     "order": {

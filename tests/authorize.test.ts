@@ -154,7 +154,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   { act: 'field.delete', action: { name: 'field.delete' }, task: null, allow: proxies },
   { act: 'field.use', action: { name: 'field.use' }, task: project, allow: ['own', 'parent', 'sibling', ...proxies],
     note: 'a responsible Run of a Task in the project, never a member or another project\'s' },
-  ...(['update.review', 'update.confirm', 'update.cancel', 'screen', 'coordinator.screen', 'runtime', 'admin'] as const)
+  ...(['update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check', 'screen', 'coordinator.screen', 'runtime', 'admin'] as const)
     .map(name => ({ act: name, action: { name }, task: null, allow: ['human'] as Who[] })),
   { act: 'release', action: { name: 'release' }, task: child(), allow: ['own', 'human'],
     note: "decided on the Run's own Task: its responsible's Run, never its worker's" },

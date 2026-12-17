@@ -357,7 +357,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   };
   const decide = (decision: Decision) => mark(verdictOf(decision, after(index, decision, key, dependencies)));
   // A server started again may have read more of what a Run used than one that held the same records.
-  mark([generation, boundary.from, turn.to, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
+  mark([generation, boundary.order, boundary.from, turn.to, boundary.result?.at, boundary.result?.runId, boundary.asks.map(event => [
     event.id, event.at, event.author?.kind, event.author?.kind === 'parent' ? index.records.summary(event.author.taskId)?.title ?? null : null,
   ])]);
   for (const run of turn.coordinator) observe(run);
@@ -431,7 +431,7 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   facts.decisions.forEach(decide);
   const takenLine = turnTakenLine(facts.decisions.map(decision => decision.taken));
   const version = createHash('sha256').update(JSON.stringify(versionInputs)).digest('base64url');
-  const head = { from: boundary.from, to: turn.to, seats: seats.size, tokens: facts.tokens, version, live, reasons: facts.reasons, ...(takenLine && { takenLine }) };
+  const head = { number: boundary.order + 1, from: boundary.from, to: turn.to, seats: seats.size, tokens: facts.tokens, version, live, reasons: facts.reasons, ...(takenLine && { takenLine }) };
   return { head, dependencies, readiness };
 }
 

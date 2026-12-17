@@ -101,6 +101,11 @@ export function isDeliverableTextPart(part: DeliverablePartLike | null | undefin
   return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || kind === "html";
 }
 
+/** Parts whose text diff can be rendered via the unified diff viewer. */
+export function isTextComparableKind(kind: DeliverablePartMediaKind): boolean {
+  return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
+}
+
 /** Parts that support toggling between rendered output and numbered source lines, reusing fileReading's rule (same as fileDocument). */
 export function supportsSourceToggle(part: DeliverablePartLike | null | undefined): boolean {
   return !!part && part.kind === "file" && fileReading(part.path ?? part.label) !== "lines";
@@ -123,7 +128,34 @@ export function defaultCompareAgainst(
   version: { number: number; based_on?: number | null } | null | undefined,
   against?: number | null,
 ): number | null {
-  return against ?? version?.based_on ?? (version && version.number > 1 ? version.number - 1 : null);
+  if (against != null) return against;
+  if (!version || version.number <= 1) return null;
+  const basedOn = version.based_on;
+  if (basedOn != null && basedOn >= 1 && basedOn < version.number) return basedOn;
+  return version.number - 1;
+}
+
+export type CompareBaseOptions = {
+  /** Default previous version resolved by `defaultCompareAgainst`. */
+  previous: number;
+  /** Initial version (always `1` when `current.number >= 3`). */
+  initial: number;
+  /** All earlier versions from `current.number - 1` down to `1`. */
+  all: number[];
+};
+
+/**
+ * Single authoritative Owner for deciding which earlier versions can be selected as a comparison base.
+ * Returns `null` when fewer than 2 earlier versions exist (v1 or v2), so no redundant picker is rendered.
+ */
+export function resolveCompareBaseOptions(
+  version: { number: number; based_on?: number | null } | null | undefined,
+): CompareBaseOptions | null {
+  if (!version || version.number < 3) return null;
+  const previous = defaultCompareAgainst(version) ?? version.number - 1;
+  const all: number[] = [];
+  for (let n = version.number - 1; n >= 1; n--) all.push(n);
+  return { previous, initial: 1, all };
 }
 
 export type DeliverableSlideKey = string;
@@ -153,6 +185,7 @@ export function toSliderImages(
 export type DeliverableFrameOverride = {
   mode?: DeliverableMode;
   compareWhole?: boolean;
+  against?: number;
 };
 
 /**

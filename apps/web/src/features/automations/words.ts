@@ -153,29 +153,31 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
+/** One label for each kind of AI use when the call has no purpose of its own. */
+const aiUsageLabel = {
+  ask: (t: T, ai: string) => t("ai.ask", { ai }),
+  coordinator: (t: T, ai: string) => t("ai.coordinator", { ai }),
+  task: (t: T, ai: string) => t("ai.workOnTasks", { ai }),
+} satisfies Record<NonNullable<Facts["ai"][number]["use"]>, (t: T, ai: string) => string>;
+
 /**
- * The AI rows split by stage: `trigger.agent.run` models belong under Condition, `run`-stage AI calls
- * (`tasks.create` or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
- * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
+ * The AI rows split by stage: `condition.agent.run` models belong under Condition, `run`-stage AI calls
+ * (`tasks.request`, `tasks.createAndRequest`, `coordinator.run`, or `run.agent.run`) belong under Run, shared AIs appear in both,
+ * and AIs whose stage could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
+ * A pill says the call's purpose when written, else the kind of use; the author's alias is never shown.
  */
-export function aiPills(t: T, facts: Facts, _hasTrigger = Boolean(facts.when.filter)): { condition: string[]; run: string[]; other: string[] } {
-  const condition: string[] = [];
-  const run: string[] = [];
-  const other: string[] = [];
+export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[]; other: string[] } {
+  const condition = new Set<string>(), run = new Set<string>(), other = new Set<string>();
   for (const row of facts.ai) {
-    const label = row.name === null ? t("ai.default", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) });
-    if (row.stage === "condition" || row.stage === "both") {
-      condition.push(t("ai.judge", { ai: aiName(row) }));
-    }
-    if (row.stage === "run" || row.stage === "both") {
-      if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
-      else run.push(label);
-    }
-    if (!row.stage) {
-      other.push(label);
-    }
+    const model = aiName(row);
+    const ai = row.ownerOrDefault ? t("ai.ownerOrDefault", { ai: model }) : model;
+    const label = row.purpose ? t("ai.purpose", { purpose: row.purpose, ai }) : row.use ? aiUsageLabel[row.use](t, ai) : null;
+    if (label === null) continue;
+    if (row.stage === "condition" || row.stage === "both") condition.add(label);
+    if (row.stage === "run" || row.stage === "both") run.add(label);
+    if (!row.stage) other.add(label);
   }
-  return { condition, run, other };
+  return { condition: [...condition], run: [...run], other: [...other] };
 }
 
 /** Description for a built-in automation, explaining what it does when known. */
@@ -187,14 +189,14 @@ export function builtinAbout(t: T, builtin: string): string {
 export const usd = (value: number) => value >= 1 ? value.toFixed(2).replace(/\.00$/, "") : value >= 0.01 ? value.toFixed(2) : value.toPrecision(1);
 
 /**
- * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `trigger` said, or the
+ * A run's line, after its outcome word: what `run` reported it did, why it was skipped (what `condition` said, or the
  * limit it met), what it is waiting for, or why it failed. Null when there is nothing more to say.
  */
-export function runLine(t: T, run: Pick<Run, "state" | "summary" | "trigger" | "reasonKind" | "reasonText" | "error" | "folded" | "httpStatus">): string | null {
+export function runLine(t: T, run: Pick<Run, "state" | "summary" | "condition" | "reasonKind" | "reasonText" | "error" | "folded" | "httpStatus">): string | null {
   const folded = run.folded ? t("runs.folded", { count: run.folded + 1 }) : "";
   if (run.state === "done" || run.state === "stopped" && run.summary) return run.summary;
   if (run.state === "skipped") {
-    const why = run.trigger && !run.trigger.run ? t("runs.rejected", { reason: run.trigger.reason }) : reasonText(t, run);
+    const why = run.condition && !run.condition.run ? t("runs.rejected", { reason: run.condition.reason }) : reasonText(t, run);
     return why && `${why}${folded}`;
   }
   if (run.state === "waiting") return !run.reasonKind || run.reasonKind === "previous_run_active"
@@ -225,7 +227,6 @@ export function reasonWords(t: T, kind: string): string | null {
   switch (kind) {
     case "destination_missing": return t("runs.reason.destination_missing");
     case "timeout": return t("runs.reason.program_timeout");
-    case "program_wait_expired": return t("runs.reason.start_wait_expired");
     case "unavailable": return t("runs.reason.ai_unavailable");
     case "skipped": return t("runs.state.skipped");
     default: return knownWords(t, `runs.reason.${kind}`);
@@ -312,8 +313,7 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   }
   if (operation.name === "agent.run" || operation.name === "coordinator.run") {
     const answer = typeof result.reason === "string" ? result.reason
-      : typeof result.reply === "string" ? result.reply
-      : typeof result.answer === "string" ? result.answer : "";
+      : typeof result.reply === "string" ? result.reply : "";
     return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
   }
   if (operation.name === "destinations.send")

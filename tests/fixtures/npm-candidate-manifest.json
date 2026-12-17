@@ -125,9 +125,9 @@
         },
         "update": {
           "read": [
-            3
+            4
           ],
-          "write": 3,
+          "write": 4,
           "migrate": []
         }
       }

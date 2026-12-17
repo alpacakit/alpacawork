@@ -32,25 +32,30 @@ export function toPreview(preview: AutomationTrialPreview): Preview {
   return { ...preview, intents: preview.intents.map(({ request, ...intent }) => ({ ...toIntent(intent), request })) };
 }
 
-function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
+function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "coordinator" | "task"; stage?: "condition" | "run" | "both" } {
   if (!uses?.length) return {};
-  const hasAsk = uses.some(u => u === "agent.run" || u === "trigger.agent.run" || u === "run.agent.run" || u === "coordinator.run");
+  const hasAsk = uses.some(u => u === "agent.run" || u === "condition.agent.run" || u === "run.agent.run");
+  const hasCoordinator = uses.includes("coordinator.run");
   const hasTask = uses.some(u => u === "tasks.request" || u === "tasks.createAndRequest");
-  const hasTrigger = uses.includes("trigger.agent.run");
-  const hasRun = uses.includes("run.agent.run") || uses.includes("coordinator.run") || hasTask;
-  const use = hasAsk && !hasTask ? "ask" as const : hasTask && !hasAsk ? "task" as const : undefined;
-  const stage = hasTrigger && hasRun ? "both" as const : hasTrigger ? "condition" as const : hasRun ? "run" as const : undefined;
+  const hasCondition = uses.includes("condition.agent.run");
+  const hasRun = uses.includes("run.agent.run") || hasCoordinator || hasTask;
+  const kinds = [hasAsk, hasCoordinator, hasTask].filter(Boolean).length;
+  const use = kinds !== 1 ? undefined : hasAsk ? "ask" as const : hasCoordinator ? "coordinator" as const : "task" as const;
+  const stage = hasCondition && hasRun ? "both" as const : hasCondition ? "condition" as const : hasRun ? "run" as const : undefined;
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
 }
 
 /**
- * The facts of a version. An AI row is said as a short judgement or as whom a task is given to only when the server
- * read it used one way alone; used both ways, or not read, it is said by its name.
+ * The facts of a version. An AI row is said by the call it records (its purpose and use) and the AI it resolves to.
+ * When `tasks.request` omits `ai`, the run target can be the task's current owner instead of the default model.
  */
 function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
   return { ...facts, when: { ...facts.when, where: record(facts.when.where) },
-    ai: facts.ai.map(row => ({ name: row.name, agent: row.agent, model: row.model, effort: row.effort, costHint: row.costHint,
-      ...toAiUsage(row.uses) })) };
+    ai: facts.ai.map(row => {
+      const ownerOrDefault = row.name === null && row.uses?.length === 1 && row.uses[0] === "tasks.request";
+      return { name: row.name, agent: row.agent, model: row.model, effort: row.effort, purpose: row.purpose, costHint: row.costHint,
+        ...toAiUsage(row.uses), ...ownerOrDefault ? { ownerOrDefault: true } : {} };
+    }) };
 }
 
 export function toVersion(version: AutomationVersion): Version {
@@ -110,7 +115,7 @@ export function toRun(automationId: string, run: ServerRun): Run {
 
 export function toRunSummary(automationId: string, run: AutomationRunSummary): Run {
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
-    event: run.event, digest: run.digest, trigger: run.trigger, summary: run.summary, notify: run.notify,
+    event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify,
     reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt,
     runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
@@ -166,12 +171,12 @@ export function listRowFromAutomation(automation: Automation): ListedAutomation 
   const version = (saved: Version): ListedVersion => ({
     when: saved.facts.when, timezone: saved.facts.limits.timezone,
     hasTasks: saved.facts.limits.tasksPerRun > 0, hasAi: saved.facts.ai.length > 0,
-    hasDestinations: saved.facts.outside.length > 0, hasCondition: !!saved.docs.trigger,
+    hasDestinations: saved.facts.outside.length > 0, hasCondition: !!saved.docs.condition,
   });
   return { ...item, latest: version(latest), live: live && version(live), lastRun: lastRun ? {
-    number: lastRun.number, state: lastRun.state, at: lastRun.at, lastAt: lastRun.lastAt ?? lastRun.at,
-    tasks: lastRun.tasks.map(({ id, title }) => ({ id, title })), httpStatus: lastRun.httpStatus ?? null,
-  } : null, week: { operations: week?.operations ?? [] }, day: day ?? { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 } };
+    number: lastRun.number, state: lastRun.state, at: lastRun.at, lastAt: lastRun.lastAt,
+    tasks: lastRun.tasks.map(({ id, title }) => ({ id, title })), httpStatus: lastRun.httpStatus,
+  } : null, week: { operations: week.operations }, day };
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {

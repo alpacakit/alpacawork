@@ -54,7 +54,7 @@ export const automationBundleDigest = (files: AutomationBundle, version = AUTOMA
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = orderedBundle(input);
   let checked: (AutomationConfig & { timezone: string }) | undefined;
-  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine, declaredUses) => {
+  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine) => {
     const decoded = automationConfigSchema.safeParse(config);
     const issues: Issue[] = [];
     const issue = (keys: readonly PropertyKey[], message: string) => issues.push({
@@ -338,8 +338,8 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
     destinations: string[];
     view: AutomationListEntry['latest'];
   }>>();
-  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,v.review,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
-    json_type(v.docs,'$.trigger')='object' AS has_condition,
+  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,v.review,json_extract(v.docs,'$.condition.summary') AS condition_summary,
+    json_type(v.docs,'$.condition')='object' AS has_condition,
     json_array_length(v.ai_uses,'$.default')>0 AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
       ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)`).all(uuids);
@@ -353,7 +353,7 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
       review: automationReviewResultSchema.parse(JSON.parse(String(row.review))),
       destinations,
       view: {
-        when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
+        when: bundleWhen(config, row.condition_summary as string | null), timezone: config.timezone,
         hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
         hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
         hasDestinations: destinations.length > 0,
@@ -405,23 +405,30 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
   const defaultUses = saved.aiUses.default;
-  const aiFacts: AutomationVersion['facts']['ai'] = choices.map(([name, row]) => {
+  const aiFacts: AutomationVersion['facts']['ai'] = [];
+  for (const [name, row] of choices) {
     const mean = meanByAlias.get(name);
-    const uses = Object.hasOwn(saved.aiUses.named, name) ? saved.aiUses.named[name]! : null;
-    return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
-  });
+    const costHint = typeof mean === 'number' ? { perCallUsd: mean } : null;
+    const calls = Object.hasOwn(saved.aiUses.named, name) ? saved.aiUses.named[name]! : [];
+    if (!calls.length) aiFacts.push({ name, ...row, uses: null, purpose: null, costHint });
+    else for (const call of calls) aiFacts.push({ name, ...row, uses: [call.use], purpose: call.purpose, costHint });
+  }
   if (defaultUses.length) {
-    const resolved = defaultUses.every(use => use === 'coordinator.run')
-      ? resolveCoordinatorBundleAiStack(root, db, null, now.getTime())[0] ?? null
-      : resolveDefaultBundleAi(root);
-    aiFacts.push({
-      name: null,
-      agent: resolved?.agent ?? 'default',
-      model: resolved?.model ?? null,
-      effort: resolved?.effort ?? null,
-      uses: defaultUses,
-      costHint: null,
-    });
+    const taskDefault = defaultUses.some(call => call.use !== 'coordinator.run') ? resolveDefaultBundleAi(root) : null;
+    const coordinatorDefault = defaultUses.some(call => call.use === 'coordinator.run')
+      ? resolveCoordinatorBundleAiStack(root, db, null, now.getTime())[0] ?? null : null;
+    for (const call of defaultUses) {
+      const resolved = call.use === 'coordinator.run' ? coordinatorDefault : taskDefault;
+      aiFacts.push({
+        name: null,
+        agent: resolved?.agent ?? 'default',
+        model: resolved?.model ?? null,
+        effort: resolved?.effort ?? null,
+        uses: [call.use],
+        purpose: call.purpose,
+        costHint: null,
+      });
+    }
   }
   return {
     digest, contractVersion: saved.contractVersion, savedAt: saved.savedAt, savedBy: saved.savedBy,
@@ -430,7 +437,7 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     outsideEffects: effects,
     sourceRequest: includeSource ? versionSourceRequest(db, automation.uuid, digest) : null,
     facts: {
-      when: bundleWhen(config, saved.docs.trigger?.summary ?? null),
+      when: bundleWhen(config, saved.docs.condition?.summary ?? null),
       limits: { perDay: config.limits.perDay, cooldownMinutes: config.limits.cooldownMinutes ?? 0, waitForPrevious: config.limits.waitForPrevious ?? true,
         until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
@@ -458,7 +465,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
       if (automation.builtin && version.savedBy.kind === 'system') {
-        checkBuiltinAi(root, version.config);
+        checkBuiltinAi(root, version.config, version.aiUses);
       } else {
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }

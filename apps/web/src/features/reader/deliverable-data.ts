@@ -154,11 +154,12 @@ export function resolveCachedDeliverableSlides(
   if (!data?.version) return [];
 
   const requestedMode = override?.mode ?? ref.show;
+  const effectiveAgainst = override?.against ?? ref.against;
   const initial = deriveDeliverableFrame({
     data,
     requestedMode,
     requestedPart: ref.part,
-    against: ref.against,
+    against: effectiveAgainst,
     caption,
   });
   const comparison = initial.needsComparison && initial.base && initial.current
@@ -176,7 +177,7 @@ export function resolveCachedDeliverableSlides(
         comparison,
         requestedMode,
         requestedPart: ref.part,
-        against: ref.against,
+        against: effectiveAgainst,
         caption,
       })
     : initial;
@@ -245,7 +246,7 @@ export function ensureDeliverableSlidesLoaded(
     data: frameQuery.data,
     requestedMode: override?.mode ?? ref.show,
     requestedPart: ref.part,
-    against: ref.against,
+    against: override?.against ?? ref.against,
   });
   if (!derived.current) return false;
 

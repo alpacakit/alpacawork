@@ -13,8 +13,8 @@ export const version = (extra: Partial<Version> = {}): Version => ({
   files: [{ path: "main.ts", bytes: 400 }],
   facts: { when: { event: "signal", where: {}, textKey: "trigger.signal", filter: null },
     limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
-    ai: [{ name: "worker", agent: "claude", model: "opus", effort: "high", use: "task", costHint: null }], outside: [] },
-  docs: { run: doc("Counts the waiting tasks and asks for one summary task"), trigger: null },
+    ai: [{ name: "worker", agent: "claude", model: "opus", effort: "high", purpose: null, use: "task", costHint: null }], outside: [] },
+  docs: { run: doc("Counts the waiting tasks and asks for one summary task"), condition: null },
   parts: [], direct: [],
   review: { state: "ok", findings: [], summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null },
   preview: null, ...extra,
@@ -33,9 +33,10 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
 
 /** One run: done, having made no task, unless told otherwise. */
 export const run = (number: number, extra: Partial<Run> = {}): Run => ({
-  automationId: "A2", number, version: 1, at: "2026-11-27T00:00:00.000Z", kind: "real", state: "done", phase: null,
-  event: { kind: "signal", ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), trigger: null, summary: "Did it", notify: false,
-  reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], ...extra,
+  automationId: "A2", number, version: 1, at: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z",
+  kind: "real", state: "done", phase: null,
+  event: { kind: "signal", ref: `s${number}`, manual: false }, digest: "sha256:" + "a".repeat(64), condition: null, summary: "Did it", notify: false,
+  reasonKind: null, reasonText: null, error: null, startedAt: null, endedAt: null, tasks: [], httpStatus: null, ...extra,
 });
 
 export const listOf = (automations: Automation[]) => ({ automations });
@@ -57,13 +58,13 @@ export const serverCandidate = (ref: string) => ({
   kind: "signal", ref, at: "2026-11-27T00:37:00.000Z", title: "service: api", fields: [["service", "api"]], hasMore: false,
 });
 
-/** A showing as the server answers it: `trigger` alone, or with what `run` would do. */
+/** A showing as the server answers it: `condition` alone, or with what `run` would do. */
 export const serverPreview = (ref: string, reason: string, intents: unknown[] = [], summary: string | null = null, ran = summary !== null) => ({
-  hash: `p-${ref}${intents.length ? "-run" : ""}`, trigger: { run: true, reason }, ran, intents, judgments: [],
+  hash: `p-${ref}${intents.length ? "-run" : ""}`, condition: { run: true, reason }, ran, intents, judgments: [],
   outcome: { state: "done", summary, error: null } });
 
 /** A run as the server answers it. */
 export const serverRun = (number: number, mode: "live" | "trial" = "live") => ({ number, version: 1, digest: "a".repeat(64), activationRevision: null,
   event: { kind: "signal", ref: `s${number}`, manual: false }, mode, state: "done", phase: null, at: "2026-11-27T01:00:00.000Z", lastAt: "2026-11-27T01:00:00.000Z",
-  startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1, reasonKind: null, reason: null, trigger: null, summary: "did it",
+  startedAt: null, phaseStartedAt: null, runStartedAt: null, finishedAt: null, count: 1, reasonKind: null, reason: null, condition: null, summary: "did it",
   report: null, notify: false, error: null, operations: [], output: [] });

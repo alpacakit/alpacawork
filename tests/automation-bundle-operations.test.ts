@@ -36,12 +36,12 @@ async function operationFixture(t: TestContext) {
   return { ...f, get aiCalls() { return f.stub.readPrompts(); }, post: f.postAutoRaw, json: f.parseJson };
 }
 
-test('uncaught SDK limits skip the trigger or stop the run without making the automation fail', async t => {
+test('uncaught SDK limits skip the condition or stop the run without making the automation fail', async t => {
   const f = await operationFixture(t);
   try {
-    const triggerLimited = await f.enable('Limit before action', { on: scheduled, limits: { perDay: 10, aiCallsPerDay: 1 }, uses: { ai: { reader } } }, `
+    const conditionLimited = await f.enable('Limit before action', { on: scheduled, limits: { perDay: 10, aiCallsPerDay: 1 }, uses: { ai: { reader } } }, `
 /** Read two answers before starting. */
-export async function trigger(_event, context) {
+export async function condition(_event, context) {
   await context.agent.run({ ai: 'reader', prompt: 'First answer' });
   await context.agent.run({ ai: 'reader', prompt: 'Second answer' });
   return { run: true, reason: 'Ready' };
@@ -49,7 +49,7 @@ export async function trigger(_event, context) {
 /** Record the result. */
 export function run() { return { summary: 'Ran' }; }
 `);
-    const { run: skipped } = await f.finished(triggerLimited, await f.runNow(triggerLimited, 'trigger limit'));
+    const { run: skipped } = await f.finished(conditionLimited, await f.runNow(conditionLimited, 'condition limit'));
     assert.equal(skipped.state, 'skipped', skipped.reason ?? undefined);
     assert.equal(skipped.reasonKind, 'limit:agent.run');
     assert.equal(skipped.runStartedAt, null);
@@ -68,7 +68,7 @@ export async function run(_event, context) {
       assert.equal(run.reasonKind, 'limit:tasks.create');
       assert.notEqual(run.runStartedAt, null);
     }
-    for (const automation of [triggerLimited, runLimited]) {
+    for (const automation of [conditionLimited, runLimited]) {
       const view = (await f.getAutomation(automation)).automation;
       assert.equal(view.enabled, true);
       assert.deepEqual(view.attention, []);
@@ -82,8 +82,8 @@ test('the SDK confines names and writes to the current grant and revokes it when
     const credential = join(f.root, 'synthetic-operation-credential.json');
     const automation = await f.enable('Check operation grants', { on: scheduled, limits: { perDay: 10, tasksPerRun: 1 } }, `
 import { writeFile } from 'node:fs/promises';
-/** Try an undeclared AI and check writes are absent from trigger context. */
-export async function trigger(_event, context) {
+/** Try an undeclared AI and check writes are absent from condition context. */
+export async function condition(_event, context) {
   const checks = [];
   try { await context.agent.run({ ai: 'undeclared', prompt: 'Unused' }); }
   catch (error) { checks.push(error.code); }
@@ -109,11 +109,11 @@ export async function run(_event, context) {
     const headers = { Authorization: `Alpacawork-Program ${token}`, 'X-Alpacawork-Client': 'cli',
       [CONTRACT_HEADER]: String(CLI_CONTRACT), [RESTORE_HEADER]: restoreId };
     const active = await f.readRun(automation, number);
-    assert.equal(active.run.trigger?.reason, 'forbidden,undefined,undefined,undefined,undefined,undefined,undefined,undefined');
+    assert.equal(active.run.condition?.reason, 'forbidden,undefined,undefined,undefined,undefined,undefined,undefined,undefined');
     assert.deepEqual(f.aiCalls, []);
     const list = await f.json(f.post('operate', { operation: 'tasks.list', input: {} }, headers));
     assert.ok(Array.isArray(list.tasks));
-    assert.ok(!list.tasks.some((task: { title: string }) => task.title === 'Blocked during trigger'));
+    assert.ok(!list.tasks.some((task: { title: string }) => task.title === 'Blocked during condition'));
     const waitWithoutTimeout = await f.post('operate', { operation: 'tasks.wait', input: { taskId: 'T1' } }, headers);
     assert.equal(waitWithoutTimeout.status, 400);
     const waitErr = await waitWithoutTimeout.json() as { error: { code: string; detail?: { code?: string } } };
@@ -201,7 +201,7 @@ export async function run(event, context) {
   } finally { await f.close(); }
 });
 
-test('coordinator.getContext requires uses.coordinator and reads memo and messages in trigger and run', async t => {
+test('coordinator.getContext requires uses.coordinator and reads memo and messages in condition and run', async t => {
   const f = await operationFixture(t);
   try {
     const memoAt = '2026-12-15T01:00:00.000Z';
@@ -231,14 +231,14 @@ test('coordinator.getContext requires uses.coordinator and reads memo and messag
       on: scheduled, limits: { perDay: 10 }, uses: { coordinator: true },
     }, `
 /** Inspect coordinator context before running. */
-export async function trigger(_event, context) {
+export async function condition(_event, context) {
   const ctx = await context.coordinator.getContext();
   return { run: ctx.memo?.text === 'Secret coordinator memo', reason: 'Read context', data: ctx };
 }
 /** Return the context read in run. */
 export async function run(_event, context) {
   const ctx = await context.coordinator.getContext();
-  return { summary: 'Read coordinator context', report: JSON.stringify({ trigger: context.triggerData, run: ctx }) };
+  return { summary: 'Read coordinator context', report: JSON.stringify({ condition: context.conditionData, run: ctx }) };
 }
 `);
     assert.equal((await f.getAutomation(allowed)).automation.latest.facts.coordinator, true);
@@ -249,7 +249,7 @@ export async function run(_event, context) {
       messages: [{ at: messageAt, text: 'Follow-up from user' }],
       truncated: false,
     };
-    assert.deepEqual(JSON.parse(succeeded.report!), { trigger: expected, run: expected });
+    assert.deepEqual(JSON.parse(succeeded.report!), { condition: expected, run: expected });
     const recorded = succeeded.operations.filter(op => op.name === 'coordinator.getContext');
     assert.equal(recorded.length, 2);
     assert.deepEqual(recorded[0]!.result, { hasMemo: true, messageCount: 1, truncated: false });
@@ -350,12 +350,12 @@ export async function run(_event, context) {
   } finally { await f.close(); }
 });
 
-test('trigger folder writes are conditional, atomic, scoped, and simulated during preview', async t => {
+test('condition folder writes are conditional, atomic, scoped, and simulated during preview', async t => {
   const f = await operationFixture(t);
   try {
-    const automation = await f.enable('Keep notes between triggers', { on: scheduled, limits: { perDay: 10 } }, `
+    const automation = await f.enable('Keep notes between conditions', { on: scheduled, limits: { perDay: 10 } }, `
 /** Save and verify a note within this automation’s folder. */
-export async function trigger(event, { folder }) {
+export async function condition(event, { folder }) {
   const { files } = await folder.list();
   const { content, digest } = await folder.get({ path: 'notes.md' });
   if (files.some(file => file.path === 'link.md')) throw Error('Listed a symbolic link');
@@ -405,7 +405,7 @@ export function run() { return { summary: 'Ready' }; }
     const preview = () => f.json(f.post('preview', { automation, version, trial: true, syntheticEvent: event }))
       .then(automationTrialPreviewResultSchema.parse);
     const first = (await preview()).preview!;
-    assert.equal(first.trigger?.reason, 'note note');
+    assert.equal(first.condition?.reason, 'note note');
     assert.equal(first.intents.some(intent => intent.name === 'folder.put' && intent.outcome === 'done'), true);
     assert.throws(() => journal.readTaskFile(f.project, path), { code: 'not_found' });
     const skipped = await f.finished(automation, await f.runNow(automation, 'skip'));
@@ -420,7 +420,7 @@ export function run() { return { summary: 'Ready' }; }
     assert.equal(String(journal.readTaskFile(f.project, path)), 'note note');
     symlinkSync(file, join(file, '..', 'link.md'));
     const second = (await preview()).preview!;
-    assert.equal(second.trigger?.reason, 'updated safely');
+    assert.equal(second.condition?.reason, 'updated safely');
     assert.equal(String(journal.readTaskFile(f.project, path)), 'note note');
 
     const control = new ControlStore(f.root);
@@ -451,7 +451,7 @@ test('automation.get reports live daily counts without counting trials, and task
       on: scheduled, limits: { perDay: 10, tasksPerRun: 1 }, uses: { ai: { reader } },
     }, `
 /** Read today’s live counts. */
-export async function trigger(_event, context) {
+export async function condition(_event, context) {
   const { today } = await context.automation.get();
   return { run: true, reason: JSON.stringify(today) };
 }
@@ -467,10 +467,10 @@ export async function run(_event, context) {
     const receipt = await f.json(f.post('try', { automation, previewHash: trial.hash }));
     assert.equal((await f.finished(automation, receipt.run.number)).run.state, 'done');
     const first = await f.finished(automation, await f.runNow(automation, 'first live'));
-    assert.deepEqual(JSON.parse(first.run.trigger!.reason), { runs: 0, tasksCreated: 0, aiCalls: 0 });
+    assert.deepEqual(JSON.parse(first.run.condition!.reason), { runs: 0, tasksCreated: 0, aiCalls: 0 });
     assert.equal(first.run.state, 'done');
     const second = await f.finished(automation, await f.runNow(automation, 'second live'));
-    assert.deepEqual(JSON.parse(second.run.trigger!.reason), { runs: 1, tasksCreated: 1, aiCalls: 1 });
+    assert.deepEqual(JSON.parse(second.run.condition!.reason), { runs: 1, tasksCreated: 1, aiCalls: 1 });
     assert.equal(second.run.state, 'done');
 
     const unrelated = await f.task('Unrelated task');
@@ -501,7 +501,7 @@ test('folder operations honor projectId scoping across project, global task, glo
     // 1. Project-scoped automation: own projectId allowed, another project forbidden, non-project invalid.
     const scoped = await f.enable('Project-scoped folder check', { on: scheduled, limits: { perDay: 10 } }, `
 /** Verify projectId rules for a project-scoped automation. */
-export async function trigger(_event, { folder }) {
+export async function condition(_event, { folder }) {
   const codes = [];
   const defaultList = await folder.list();
   const ownList = await folder.list({ projectId: ${JSON.stringify(f.project)} });
@@ -524,12 +524,12 @@ export async function trigger(_event, { folder }) {
   }
   return { run: false, reason: codes.join(',') };
 }
-/** Skip after trigger checks. */
+/** Skip after condition checks. */
 export function run() {}
 `);
     const scopedRun = await f.finished(scoped, await f.runNow(scoped, 'scoped'));
     assert.equal(scopedRun.run.state, 'skipped');
-    assert.equal(scopedRun.run.trigger?.reason, 'list:forbidden,get:forbidden,put:forbidden,list:invalid');
+    assert.equal(scopedRun.run.condition?.reason, 'list:forbidden,get:forbidden,put:forbidden,list:invalid');
     assert.equal(String(journal.readTaskFile(f.project, `automations/${scoped}/scoped.md`)), 'from own');
 
     // 2. Global automation on task event: omitted projectId uses task's project; explicit projectId accesses another project.
@@ -537,7 +537,7 @@ export function run() {}
       on: { event: 'task.state_changed', where: { to: 'done' } }, limits: { perDay: 10 },
     }, `
 /** Read and write both the event task’s project and an explicit project. */
-export async function trigger(_event, { folder }) {
+export async function condition(_event, { folder }) {
   const def = await folder.list();
   await folder.put({ path: 'from-task.md', content: 'in-first', expectedDigest: null });
   await folder.put({ path: 'other.md', content: 'in-second', expectedDigest: null, projectId: ${JSON.stringify(secondProject)} });
@@ -546,7 +546,7 @@ export async function trigger(_event, { folder }) {
   catch (error) { missingCode = error.code; }
   return { run: false, reason: [def.location?.projectId, missingCode].join(',') };
 }
-/** Skip after trigger checks. */
+/** Skip after condition checks. */
 export function run() {}
 `, null);
     const taskEvent = {
@@ -558,14 +558,14 @@ export function run() {}
       await f.json(f.post('run/now', { automation: globalTask, syntheticEvent: taskEvent })),
     ).run.number;
     const globalTaskRun = await f.finished(globalTask, globalTaskNumber);
-    assert.equal(globalTaskRun.run.trigger?.reason, `${f.project},not_found`);
+    assert.equal(globalTaskRun.run.condition?.reason, `${f.project},not_found`);
     assert.equal(String(journal.readTaskFile(f.project, `automations/${globalTask}/from-task.md`)), 'in-first');
     assert.equal(String(journal.readTaskFile(secondProject, `automations/${globalTask}/other.md`)), 'in-second');
 
     // 3. Global schedule automation: omitted projectId throws invalid; explicit projectId works across multiple projects with multi-project preview & trial snapshot checks.
     const globalSchedule = await f.enable('Global schedule folder check', { on: scheduled, limits: { perDay: 10 } }, `
 /** Access two projects explicitly in one global schedule run. */
-export async function trigger(_event, { folder }) {
+export async function condition(_event, { folder }) {
   let omittedCode = 'none';
   try { await folder.list(); }
   catch (error) { omittedCode = error.code; }
@@ -586,7 +586,7 @@ export function run() { return { summary: 'Done' }; }
     const gsPreview = automationTrialPreviewResultSchema.parse(
       await f.json(f.post('preview', { automation: globalSchedule, version: gsView.latest.digest, trial: true, syntheticEvent: gsEvent })),
     ).preview!;
-    assert.equal(gsPreview.trigger?.reason, 'invalid,A,B');
+    assert.equal(gsPreview.condition?.reason, 'invalid,A,B');
     assert.throws(() => journal.readTaskFile(f.project, `automations/${globalSchedule}/state.md`), { code: 'not_found' });
     assert.throws(() => journal.readTaskFile(secondProject, `automations/${globalSchedule}/state.md`), { code: 'not_found' });
 
@@ -601,7 +601,7 @@ export function run() { return { summary: 'Done' }; }
     const gsFresh = automationTrialPreviewResultSchema.parse(
       await f.json(f.post('preview', { automation: globalSchedule, version: gsView.latest.digest, trial: true, syntheticEvent: gsEvent })),
     ).preview!;
-    assert.equal(gsFresh.trigger?.reason, 'invalid,A,XB');
+    assert.equal(gsFresh.condition?.reason, 'invalid,A,XB');
     const gsTrial = await f.json(f.post('try', { automation: globalSchedule, previewHash: gsFresh.hash }));
     const gsTrialRun = await f.finished(globalSchedule, gsTrial.run.number);
     assert.equal(gsTrialRun.run.state, 'done');
@@ -616,7 +616,7 @@ export function run() { return { summary: 'Done' }; }
         source: `
 export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 10 } })};
 /** Check unsaved preview folder behavior. */
-export async function trigger(_event, { folder }) {
+export async function condition(_event, { folder }) {
   const before = await folder.list();
   await folder.put({ path: 'draft.md', content: 'temp', expectedDigest: null });
   const after = await folder.get({ path: 'draft.md' });
@@ -631,7 +631,7 @@ export function run() {}
       }],
       syntheticEvent: gsEvent,
     }))).preview!;
-    assert.equal(unsaved.trigger?.reason, 'null,temp,forbidden');
+    assert.equal(unsaved.condition?.reason, 'null,temp,forbidden');
   } finally { await f.close(); }
 });
 
@@ -642,8 +642,8 @@ for (const interruption of ['reserved', 'receipted', 'conflict'] as const) {
     const original = FileJournal.prototype.putTaskFile;
     try {
       const automation = await f.enable('Save a recovery note', { on: scheduled, limits: { perDay: 10 } }, `
-/** Save a note during the trigger. */
-export async function trigger(_event, { folder }) {
+/** Save a note during the condition. */
+export async function condition(_event, { folder }) {
   try {
     await folder.put({ path: 'notes.md', content: 'Saved note', expectedDigest: null });
     return { run: false, reason: 'Saved' };
@@ -698,7 +698,7 @@ test('a trial expires if previewed memory changes after the condition starts', a
       on: scheduled, uses: { ai: { reader } }, limits: { perDay: 10, tasksPerRun: 1 },
     }, `
 /** Read a note after checking the input. */
-export async function trigger(_event, context) {
+export async function condition(_event, context) {
   await context.agent.run({
     ai: 'reader',
     prompt: 'STUB_PLAN:' + JSON.stringify({ activeDir: ${JSON.stringify(activeDir)}, gate: ${JSON.stringify(gateFile)}, reply: 'checked' }),
@@ -726,13 +726,13 @@ export async function run(_event, context) {
     unlinkSync(gateFile);
     const saved = await f.json(f.post('try', { automation, previewHash: preview.hash }));
     await waitFor(() => (existsSync(activeDir) && readdirSync(activeDir).length > 0 ? true : undefined),
-      'trial trigger agent.run to start');
+      'trial condition agent.run to start');
     writeFileSync(join(f.root, 'tasks', f.project, file), 'Changed after the trial started');
     writeFileSync(gateFile, 'trial-go');
     const { run } = await f.finished(automation, saved.run.number);
     assert.equal(run.state, 'skipped');
     assert.match(run.reason ?? '', /run the preview again/);
-    assert.equal(run.trigger?.reason, 'folder.get: conflict');
+    assert.equal(run.condition?.reason, 'folder.get: conflict');
     assert.equal(run.operations.some(row => row.name === 'tasks.create'), false);
     assert.equal(String(journal.readTaskFile(f.project, file)), 'Changed after the trial started');
   } finally { await f.close(); }

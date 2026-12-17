@@ -179,6 +179,23 @@ test('serve recovery removes only temporary files matching a completed Run in DB
   assert.equal(existsSync(join(h.folder, 'result.tmp')), false);
 });
 
+test('serve startup validation aborts before cleaning earlier Run files when a later Run is invalid', async t => {
+  const h = await setup(t, true, 'final reply');
+  writeFileSync(join(h.folder, 'prompt.tmp'), 'Original prompt');
+  writeFileSync(join(h.folder, 'result.tmp'), 'final reply');
+  const store = new RunStore(h.root, { busyTimeoutMs: 0 });
+  try {
+    store.write(tx => createFixtureRun(store, tx, { requestId: globalThis.crypto.randomUUID(), task: h.taskId, placementId: 'Pother', agent: 'fake', role: 'worker', resumes: null, continues: false,
+      session: null, caller: null, cwd: h.root, launch: { adapter: 'codex', env: [], argv: ['unused-fake'], path: '/bin', values: {} } }, 'Later prompt'));
+  } finally { store.close(); }
+  const db = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite')));
+  try { db.exec("UPDATE runs SET record = json_set(record, '$.extra', 1) WHERE id = 2"); } finally { db.close(); }
+  assert.equal((await h.http(h.id)).body.files[0].text, 'final reply');
+  assert.equal((await h.http('R2')).body.error.code, 'runs_unavailable');
+  assert.equal(readFileSync(join(h.folder, 'prompt.tmp'), 'utf8'), 'Original prompt');
+  assert.equal(readFileSync(join(h.folder, 'result.tmp'), 'utf8'), 'final reply');
+});
+
 test('serve starts with conflicting temporary output, preserves evidence and reports review alongside a healthy Run', async t => {
   let observations = 0, deliveries = 0;
   const observe = PushStore.prototype.observeChanged, tick = PushStore.prototype.tick;

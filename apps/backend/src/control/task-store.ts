@@ -1,7 +1,7 @@
 import { nextWorkspaceNumber } from './workspace-number.js';
 import { returnCauseIds, returnCauses } from '@alpacawork/runs';
 import { liveEndpoints, liveRequestIds } from './live-endpoints.js';
-import { taskLogs, taskEvent, routingHistory, TASK_RECORD_COLUMNS, TASK_RECORD_JOINS } from './task-history.js';
+import { taskLogs, taskEventsById, routingTaskLogs } from './task-history.js';
 import { controlTaskView } from './task-dto.js';
 /** Task snapshots are read from the control database; the task hash is derived from identity and revision. */
 import { randomUUID } from 'node:crypto';
@@ -198,43 +198,6 @@ function readTasks(db: DatabaseSync, root: string, project: string | undefined,
     values: row.task_values === null ? undefined : decodeValues(row.task_values) }));
   return { root, tasks, fields: readTaskFields(db) };
 }
-/**
- * Sparse Requests need the preceding state once per Task, then only changes between their first and last ordinal.
- * Read state columns without decoding unrelated events, as the old indexed predecessor lookup did.
- */
-function requestStates(db: DatabaseSync, rows: readonly Record<string, unknown>[]): Map<string, TaskLog['fromState']> {
-  const ordinal = (row: Record<string, unknown>) => BigInt(String(row.ordinal));
-  const requests = rows.filter(row => row.request_id !== null).sort((a, b) => ordinal(a) < ordinal(b) ? -1 : ordinal(a) > ordinal(b) ? 1 : 0);
-  const result = new Map<string, TaskLog['fromState']>();
-  if (!requests.length) return result;
-  const changes = db.prepare(`WITH selected AS (
-      SELECT task_id,min(ordinal) AS first,max(ordinal) AS last FROM task_log
-      WHERE id IN (SELECT value FROM json_each(?)) GROUP BY task_id
-    ) SELECT p.task_id,CAST(p.ordinal AS TEXT) AS ordinal,
-      CASE WHEN json_extract(p.entry,'$.stage.version')=1 THEN
-        CASE WHEN json_extract(p.entry,'$.stage.hold') THEN 'held' ELSE json_extract(p.entry,'$.stage.baseState') END
-        ELSE json_extract(p.entry,'$.toState') END AS state
-      FROM selected s CROSS JOIN task_log p ON p.task_id=s.task_id
-      WHERE p.ordinal>=coalesce((SELECT prior.ordinal FROM task_log prior
-        WHERE prior.task_id=s.task_id AND prior.ordinal<s.first AND json_extract(prior.entry,'$.toState') IS NOT NULL
-        ORDER BY prior.ordinal DESC LIMIT 1),s.first)
-        AND p.ordinal<s.last AND json_extract(p.entry,'$.toState') IS NOT NULL
-      ORDER BY p.task_id,p.ordinal`).all(JSON.stringify(requests.map(row => row.id)));
-  const byTask = new Map<string, typeof changes>();
-  for (const change of changes) {
-    const id = String(change.task_id), group = byTask.get(id) ?? [];
-    group.push(change); byTask.set(id, group);
-  }
-  const positions = new Map<string, number>();
-  for (const row of requests) {
-    const id = String(row.task_id), states = byTask.get(id) ?? [];
-    let position = positions.get(id) ?? 0;
-    while (position < states.length && ordinal(states[position]!) < ordinal(row)) position++;
-    positions.set(id, position);
-    result.set(String(row.id), position === 0 ? null : states[position - 1]!.state as TaskLog['fromState']);
-  }
-  return result;
-}
 /** Shared codec for a snapshot and a targeted read; both include the same immutable history. */
 function decodeTask(row: Record<string, unknown>, log: TaskLog[]): ControlTask {
   return { ...decodeTaskMetadata(row, log), values: decodeValues(row.task_values) };
@@ -259,7 +222,6 @@ export function readRoutingTasks(db: DatabaseSync, ids: readonly string[], seats
 /** The caller owns one SQLite read point across every checkpoint; no business decision crosses that boundary. */
 export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], seats: readonly string[], root: string, context: RoutingReadContext | undefined = controlReadContext(db)): RoutingReadSteps<RoutingTask[]> {
   if (!ids.length) return [];
-  const selected = JSON.stringify(ids);
   const metadata = readTaskMetadataRows(db, ids, context);
   const rows = [...metadata.values()].sort((a, b) => Number(a.number) - Number(b.number));
   yield;
@@ -291,13 +253,16 @@ export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], 
     yield;
   }
   const causes = returnCauses(db, seats);
-  const logs = taskLogs(db, root, rows.filter(row => history.has(String(row.external_id)) || causes.has(String(row.id)))
-    .map(row => String(row.id)));
+  const relevantIds: string[] = [];
+  const taskCauses = new Map<string, ReadonlySet<string>>();
   for (const row of rows) {
-    const uuid = String(row.id), log = logs.get(uuid);
-    if (log) logs.set(uuid, routingHistory(log, history.has(String(row.external_id)), causes.get(uuid) ?? new Set()));
-    yield;
+    const uuid = String(row.id);
+    if (history.has(String(row.external_id))) relevantIds.push(uuid);
+    const rowCauses = causes.get(uuid);
+    if (rowCauses?.size) taskCauses.set(uuid, rowCauses);
   }
+  const logs = routingTaskLogs(db, relevantIds, taskCauses);
+  yield;
   const byId = new Map<string, RoutingTask>();
   for (const row of rows) {
     const id = String(row.external_id);
@@ -368,12 +333,7 @@ export class TaskRepository {
   }
   /** Coordinator write receipts consume the same events as every Task reader. */
   events(ids: readonly string[]): Map<string, TaskLog> {
-    const rows = this.connection.prepare(`SELECT l.task_id,CAST(l.ordinal AS TEXT) AS ordinal,${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
-      WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(ids));
-    const states = requestStates(this.connection, rows);
-    return new Map(rows.map(row => {
-      const event = taskEvent(row, states.get(String(row.id)) ?? null); return [event.id, event];
-    }));
+    return new Map(taskEventsById(this.connection, ids).map(({ event }) => [event.id, event]));
   }
   /** One project's Tasks with every project Task, or without a project the whole workspace's (`PROJECT_READ`). */
   snapshot(project?: string, taskIds?: readonly string[]): ControlSnapshot {

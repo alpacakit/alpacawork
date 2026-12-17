@@ -182,7 +182,7 @@ export class RunSlotGate {
 }
 
 /**
- * Coordinates phase clock pauses for one automation run: pauses Trigger/Run time only while this run has calls
+ * Coordinates phase clock pauses for one automation run: pauses Condition/Run time only while this run has calls
  * waiting for an AI slot and zero calls actively executing, so concurrent calls within the same run never freeze time.
  */
 export class AiWaitTracker {

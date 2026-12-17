@@ -83,7 +83,7 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
   </li>;
 }
 
-/** Stopping a run where it is: only one in `trigger` or `run` (one stopping says so already). */
+/** Stopping a run where it is: only one in `condition` or `run` (one stopping says so already). */
 function StopRun({ automation, run }: { automation: string; run: Run }) {
   const { t } = useTranslation("automations");
   const stop = useRunStop();
@@ -92,7 +92,7 @@ function StopRun({ automation, run }: { automation: string; run: Run }) {
 }
 
 /**
- * What is kept of one run, read when it is opened: what arrived (as names and values), whether `trigger` let it through,
+ * What is kept of one run, read when it is opened: what arrived (as names and values), whether `condition` let it through,
  * what each short question to an AI answered, what alpacawork did for it, and the end of what it printed (on a press).
  * At most five lines.
  */
@@ -110,13 +110,13 @@ function RunOpened({ automation, run, facts }: { automation: string; run: Run; f
 function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
   const { t } = useTranslation("automations");
   const [output, setOutput] = useState(false);
-  const { triggerAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run), {
+  const { conditionAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run), {
     headline: runLine(t, run),
   });
-  const asks = [...triggerAsks, ...runAsks];
+  const asks = [...conditionAsks, ...runAsks];
   return <SummaryGrid stackOnNarrow className="my-0 text-sm">
     {!!run.event.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={run.event.fields} kind={run.event.kind} /></Fact>}
-    {run.trigger && <Fact name={t("try.passes")}>{t(run.trigger.run ? "try.pass" : "runs.rejected", { reason: run.trigger.reason })}</Fact>}
+    {run.condition && <Fact name={t("try.passes")}>{t(run.condition.run ? "try.pass" : "runs.rejected", { reason: run.condition.reason })}</Fact>}
     {asks.map((operation, at) => <Fact key={at} name={t("runs.judged")}>{askText(t, operation)}</Fact>)}
     {(runOperations.length > 0 || showDidNothing) && <Fact name={t("runs.didFor")}>
       {runOperations.length ? runOperations.map((operation, at) => <p key={at} className="m-0">{operationText(t, operation, facts)}</p>) : t("runs.didNothing")}</Fact>}

@@ -394,7 +394,8 @@ test('migration 20261215200000_automation_agent_run renames ai.ask records, recr
       default: [],
     });
     for (const uses of Object.values(parsedUses.named)) {
-      for (const use of uses) automationAiUseSchema.parse(use);
+      // The manual data patch renames the condition stage recorded by this historical migration.
+      for (const use of uses) automationAiUseSchema.parse(use.replace('trigger.agent.run', 'condition.agent.run'));
     }
     const emptyVer = migrated.prepare('SELECT ai_uses FROM automation_versions WHERE automation_id=?').get('a2') as { ai_uses: string };
     assert.deepEqual(JSON.parse(emptyVer.ai_uses), { named: {}, default: [] });
@@ -483,26 +484,26 @@ async function fillAutomationAiPool(
   return { blockerRuns };
 }
 
-test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool, then resets PhaseClock for the run phase', { timeout: 30_000 }, async t => {
-  const triggerMs = 1_200;
-  const phaseMarginMs = 400; // Post-wait trigger call has ~800 ms to run via the single test timing override.
-  const holdFullMs = 1_400; // Deliberately exceeds triggerMs so an unpaused parent or child clock must time out.
-  const runCallDelayMs = 950; // Exceeds triggerMs - phaseMarginMs (800 ms), so it only succeeds if PhaseClock reset for run().
+test('Condition calling agent.run pauses PhaseClock while waiting for a full pool, then resets PhaseClock for the run phase', { timeout: 30_000 }, async t => {
+  const conditionMs = 1_200;
+  const phaseMarginMs = 400; // Post-wait condition call has ~800 ms to run via the single test timing override.
+  const holdFullMs = 1_400; // Deliberately exceeds conditionMs so an unpaused parent or child clock must time out.
+  const runCallDelayMs = 950; // Exceeds conditionMs - phaseMarginMs (800 ms), so it only succeeds if PhaseClock reset for run().
   const f = await automationServerFixture(t, {
-    automationTiming: { triggerMs, phaseMarginMs },
+    automationTiming: { conditionMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'pool-release-gate');
   // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
-  const waiterId = await f.enable('Trigger waiter', {
+  const waiterId = await f.enable('Condition waiter', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10, timeoutMinutes: 1 },
   }, `
-    /** Call agent.run inside trigger while the workspace AI pool is saturated. */
-    export async function trigger(_event, context) {
+    /** Call agent.run inside condition while the workspace AI pool is saturated. */
+    export async function condition(_event, context) {
       const { reply } = await context.agent.run({
         prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'approved-after-wait' }),
       });
-      return { run: true, reason: 'Trigger got: ' + reply };
+      return { run: true, reason: 'Condition got: ' + reply };
     }
     /** Run agent.run under the reset run-phase PhaseClock budget. */
     export async function run(_event, context) {
@@ -515,7 +516,7 @@ test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool,
   const { blockerRuns } = await fillAutomationAiPool(f, gateFile);
 
   const waiterNumber = await f.runNow(waiterId, 'wait-while-full');
-  // Confirm the trigger's automation AI Run is actually queued behind the saturated pool.
+  // Confirm the condition's automation AI Run is actually queued behind the saturated pool.
   await waitFor(() => {
     const store = new RunStore(f.root, { busyTimeoutMs: 1_000 }, true);
     try {
@@ -523,14 +524,14 @@ test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool,
         isAutomationRun(run) && run.automation.automationId === waiterId && run.state === 'queued');
       return queued?.id;
     } finally { store.close(); }
-  }, 'trigger agent.run to enter queued state');
+  }, 'condition agent.run to enter queued state');
 
   await delay(holdFullMs);
   writeFileSync(gateFile, 'go');
 
   const settled = await f.finished(waiterId, waiterNumber);
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
-  assert.equal(settled.run.trigger?.reason, 'Trigger got: approved-after-wait');
+  assert.equal(settled.run.condition?.reason, 'Condition got: approved-after-wait');
   assert.equal(settled.run.summary, 'Completed: ran-under-run-clock');
 
   for (const blocker of blockerRuns) {
@@ -541,7 +542,7 @@ test('Trigger calling agent.run pauses PhaseClock while waiting for a full pool,
 
 test('agent.run enforces explicit timeoutMs including wait via Run-layer deadline, and caps both omitted and oversized timeoutMs at the phase margin before deadline', { timeout: 30_000 }, async t => {
   const f = await automationServerFixture(t, {
-    automationTiming: { triggerMs: 1_300, phaseMarginMs: 800 },
+    automationTiming: { conditionMs: 1_300, phaseMarginMs: 800 },
   });
   const poolGate = join(f.root, 'saturated-pool-gate');
   const hangGate = join(f.root, 'hang-after-start-gate');
@@ -584,14 +585,14 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
     assert.equal(done.run.state, 'done');
   }
 
-  // 2. With timeoutMs omitted, a hanging AI times out 5 s before Trigger's limit so trigger can catch and settle.
+  // 2. With timeoutMs omitted, a hanging AI times out 5 s before Condition's limit so condition can catch and settle.
   const graceId = await f.enable('Omitted timeoutMs grace', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10 },
   }, `
     import { writeFileSync } from 'node:fs';
-    /** Catch pre-deadline timeout before trigger itself expires. */
-    export async function trigger(_event, context) {
+    /** Catch pre-deadline timeout before condition itself expires. */
+    export async function condition(_event, context) {
       try {
         await context.agent.run({
           prompt: 'STUB_PLAN:' + JSON.stringify({ gate: ${JSON.stringify(hangGate)} }),
@@ -602,13 +603,13 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
         return { run: false, reason: 'caught:' + error.code };
       }
     }
-    /** Unused when trigger catches timeout and skips. */
+    /** Unused when condition catches timeout and skips. */
     export async function run() { return { summary: 'unreachable' }; }
   `);
 
   const graceRun = await f.finished(graceId, await f.runNow(graceId, 'grace-timeout-check'));
   assert.equal(graceRun.run.state, 'skipped', JSON.stringify(graceRun.run));
-  assert.equal(graceRun.run.trigger?.reason, 'caught:timeout');
+  assert.equal(graceRun.run.condition?.reason, 'caught:timeout');
   const graceResult = JSON.parse(readFileSync(graceResultFile, 'utf8'));
   assert.equal(graceResult.code, 'timeout');
   assert.match(graceResult.detail.runId, /^R\d+$/);
@@ -619,8 +620,8 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
     limits: { perDay: 10, aiCallsPerDay: 10 },
   }, `
     import { writeFileSync } from 'node:fs';
-    /** Verify oversized timeoutMs caps at 5 s before trigger deadline. */
-    export async function trigger(_event, context) {
+    /** Verify oversized timeoutMs caps at 5 s before condition deadline. */
+    export async function condition(_event, context) {
       const t0 = Date.now();
       try {
         await context.agent.run({
@@ -634,13 +635,13 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
         return { run: false, reason: 'caught:' + error.code };
       }
     }
-    /** Unused when trigger catches timeout and skips. */
+    /** Unused when condition catches timeout and skips. */
     export async function run() { return { summary: 'unreachable' }; }
   `);
 
   const cappedRun = await f.finished(cappedId, await f.runNow(cappedId, 'capped-timeout-check'));
   assert.equal(cappedRun.run.state, 'skipped', JSON.stringify(cappedRun.run));
-  assert.equal(cappedRun.run.trigger?.reason, 'caught:timeout');
+  assert.equal(cappedRun.run.condition?.reason, 'caught:timeout');
   const cappedResult = JSON.parse(readFileSync(cappedResultFile, 'utf8'));
   assert.equal(cappedResult.code, 'timeout');
   assert.match(cappedResult.detail.runId, /^R\d+$/);
@@ -648,11 +649,11 @@ test('agent.run enforces explicit timeoutMs including wait via Run-layer deadlin
 });
 
 test('agent.run through HTTP automation/operate shares the same PhaseClock and enforces timeoutMs', { timeout: 30_000 }, async t => {
-  const triggerMs = 1_200;
+  const conditionMs = 1_200;
   const phaseMarginMs = 400;
-  const holdFullMs = 1_400; // Exceeds triggerMs so HTTP automation/operate must pause the same PhaseClock.
+  const holdFullMs = 1_400; // Exceeds conditionMs so HTTP automation/operate must pause the same PhaseClock.
   const f = await automationServerFixture(t, {
-    automationTiming: { triggerMs, phaseMarginMs },
+    automationTiming: { conditionMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'http-operate-pool-gate');
   const resultFile = join(f.root, 'http-operate-result.json');
@@ -678,13 +679,13 @@ test('agent.run through HTTP automation/operate shares the same PhaseClock and e
       return { status: res.status, body: await res.json() };
     };
     /** Call agent.run via HTTP automation/operate while the pool is saturated. */
-    export async function trigger() {
+    export async function condition() {
       const timedOut = await callOperate({ prompt: 'Short timeout via HTTP operate' }, 180);
       const ok = await callOperate({ prompt: 'STUB_PLAN:' + JSON.stringify({ reply: 'http-ok' }) });
       writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ timedOut, ok }));
       return { run: true, reason: 'HTTP operate got: ' + (ok.body?.reply ?? 'none') };
     }
-    /** Finish once trigger succeeds. */
+    /** Finish once condition succeeds. */
     export async function run() {
       return { summary: 'HTTP operate passed' };
     }
@@ -707,7 +708,7 @@ test('agent.run through HTTP automation/operate shares the same PhaseClock and e
 
   const settled = await f.finished(waiterId, waiterNumber);
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));
-  assert.equal(settled.run.trigger?.reason, 'HTTP operate got: http-ok');
+  assert.equal(settled.run.condition?.reason, 'HTTP operate got: http-ok');
 
   const out = JSON.parse(readFileSync(resultFile, 'utf8'));
   assert.notEqual(out.timedOut.status, 200, 'explicit timeoutMs via HTTP automation/operate must time out');

@@ -28,7 +28,7 @@ function mount(clock: string, paused = false, open = true) {
   });
   seedPersonal({ status: 'ready', values: { ...defaultSettings(),
     'push.quiet': true, 'push.quietTo': '11:00', 'push.timeZone': 'UTC' }, revision: 'r1' });
-  queryClient.setQueryData(['update-status'], { kind: 'none' });
+  queryClient.setQueryData(['update-status'], { kind: 'unmanaged' });
   const data = screenData();
   if (paused) data.info.presence = { state: 'muted', until: '2026-10-16T02:00:00.000Z' };
   const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));

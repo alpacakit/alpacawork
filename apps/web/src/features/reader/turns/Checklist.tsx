@@ -19,7 +19,7 @@ import { scrollReport } from "../scroll-report";
 import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline } from "./ChecklistTimeline";
 import { VerdictSquare } from "../VerdictSquare";
 import { ChecklistEventDeliverables, ChecklistVerdictVersions } from "./ChecklistDeliverableRefs";
-import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try, type TurnBoundary } from "./turn-checks";
+import { asOf, ChecklistOf, EMPTY_CHECKLIST, resultRuns, standingAt, tries, useChecklistRead, type Try, type TurnBoundary } from "./turn-checks";
 import { TurnCheckIndexList } from "./TurnChecks";
 import { ResultSkills } from "./ResultSkills";
 import { resultSkillNames } from "./checklist-timeline-rows";
@@ -69,31 +69,36 @@ function useCatalogScope() {
 }
 
 /** What reading the checklist shows: its list, the failure that kept it (a list read before may stand behind it), or the wait. */
-export const checklistFace = (read: ReturnType<typeof useChecklistRead>) =>
-  read.data?.checklist ? "read" as const : read.errorUpdateCount ? "failed" as const : "wait" as const;
+export const checklistFace = (read: ReturnType<typeof useChecklistRead>, list?: TaskChecklistView | null) =>
+  list || read.data?.checklist ? "read" as const : read.errorUpdateCount ? "failed" as const : "wait" as const;
 
 /** The checklist at History's revision, also used by the reports that show checks as of their result. */
-export function TaskChecklist({ taskId, projectId, last, showBar = true, turns, hasOlderTurns, onLoadOlder, loadingOlder, children }: {
-  taskId: string; projectId: string; last: string | undefined; showBar?: boolean; children?: ReactNode;
+export function TaskChecklist({ taskId, projectId, last, emptyReady = false, showBar = true, turns, hasOlderTurns, onLoadOlder, loadingOlder, children }: {
+  taskId: string; projectId: string; last: string | undefined; emptyReady?: boolean; showBar?: boolean;
+  children?: ReactNode | ((drawerOpen: boolean) => ReactNode);
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const read = useChecklistRead(taskId, last);
-  const list = last === undefined ? undefined : read.data?.checklist ?? (read.isError ? undefined : null);
+  const list = last === undefined
+    ? (emptyReady ? EMPTY_CHECKLIST : undefined)
+    : read.data?.checklist ?? (read.isError ? undefined : null);
+  const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || !!turns?.length)) || (emptyReady && !!turns?.length));
+  const address = checklistAddress(taskId);
+  const open = useViewStore(state => state.view === address);
+  const drawerOpen = barVisible && open;
   return <ChecklistOf.Provider value={list}>
-    {showBar && last !== undefined && (!list || list.groups.length > 0) && <ChecklistBar taskId={taskId} list={list} read={read} last={last} projectId={projectId}
+    {barVisible && <ChecklistBar taskId={taskId} address={address} open={open} list={list} read={read} last={last} projectId={projectId}
       turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />}
-    {children}
+    {typeof children === "function" ? children(drawerOpen) : children}
   </ChecklistOf.Provider>;
 }
 
-function ChecklistBar({ taskId, projectId, list, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
-  taskId: string; projectId: string; list: TaskChecklistView | null | undefined;
-  read: ReturnType<typeof useChecklistRead>; last: string;
+function ChecklistBar({ taskId, projectId, address, open, list, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
+  taskId: string; projectId: string; address: string; open: boolean; list: TaskChecklistView | null | undefined;
+  read: ReturnType<typeof useChecklistRead>; last: string | undefined;
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const { t } = useTurnWords();
-  const address = checklistAddress(taskId);
-  const open = useViewStore(state => state.view === address);
   const entry = useViewerEntry();
   const [shownEntry, setShownEntry] = useState(entry);
   // Leave the contents attached to the same history entry until the closing animation is over.
@@ -128,10 +133,10 @@ function ChecklistBar({ taskId, projectId, list, read, last, turns, hasOlderTurn
       </span>
     </button>
     <div ref={contents} id={drawer}>
-      <DisclosureBody open={open} swap={checklistFace(read)} release>
+      <DisclosureBody open={open} swap={checklistFace(read, list)} release>
         <div data-checklist-drawer className="mt-1 rounded-md bg-well px-3 py-1">
           <ViewerEntryId key={shownEntry ?? address} value={shownEntry}>
-            <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />
+            <ChecklistBody taskId={taskId} projectId={projectId} list={list} read={read} last={last} turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />
           </ViewerEntryId>
         </div>
       </DisclosureBody>
@@ -139,15 +144,16 @@ function ChecklistBar({ taskId, projectId, list, read, last, turns, hasOlderTurn
   </section>;
 }
 
-function ChecklistBody({ taskId, projectId, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
-  taskId: string; projectId: string; read: ReturnType<typeof useChecklistRead>; last: string;
+function ChecklistBody({ taskId, projectId, list: providedList, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
+  taskId: string; projectId: string; list: TaskChecklistView | null | undefined; read: ReturnType<typeof useChecklistRead>; last: string | undefined;
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const { t } = useTurnWords();
-  const face = checklistFace(read), list = read.data?.checklist;
+  const list = providedList ?? read.data?.checklist;
+  const face = checklistFace(read, list);
   const [focusedCheck, setFocusedCheck] = useState<{ id: string; nonce: number } | null>(null);
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
-  const behind = read.isError && read.data?.of !== last;
+  const behind = last !== undefined && read.isError && read.data?.of !== last;
   const catalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-1/2" />;
   const standaloneCatalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto max-w-full" />;
   const reading = useViewerReading();

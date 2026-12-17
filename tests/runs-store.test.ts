@@ -548,6 +548,33 @@ test('a coordinator Run and its message stay out of every Task-side read; only t
   } finally { store.close(); }
 });
 
+test('readStates validates every Run in order without retaining full details and fails closed on a broken record', () => {
+  const conversationId = openConversation();
+  const store = open();
+  try {
+    const [ended, coordinator, running] = store.write(tx => {
+      const done = createFixtureRun(store, tx, fields(), 'done');
+      tx.update({ ...done, state: 'running', started_at: time });
+      tx.update({ ...done, state: 'failed', reason: 'launch', ended_at: time });
+      const coord = message(tx, conversationId);
+      const active = createFixtureRun(store, tx, fields(), 'active');
+      tx.update({ ...active, state: 'running', started_at: time });
+      return [done, coord, active] as const;
+    });
+    const states = store.readStates();
+    assert.deepEqual(states, store.read().map(({ id, state }) => ({ id, state })));
+    assert.deepEqual(states, [
+      { id: ended.id, state: 'failed' },
+      { id: coordinator.id, state: 'queued' },
+      { id: running.id, state: 'running' },
+    ]);
+    for (const entry of states) assert.deepEqual(Object.keys(entry).sort(), ['id', 'state']);
+    inspect(db => db.prepare('UPDATE runs SET record = ? WHERE id = 2').run(JSON.stringify({ ...coordinator, extra: 1 })));
+    assert.throws(() => store.readStates(), { code: 'runs_unavailable' });
+    assert.equal(store.get(ended.id)?.state, 'failed', 'a failed scan rolls back cleanly and leaves the store usable');
+  } finally { store.close(); }
+});
+
 test('a coordinator message is fixed with its Run', () => {
   const conversationId = openConversation();
   const store = open();

@@ -5,28 +5,24 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { startI18n } from "@alpacawork/i18n";
 
 const calls = vi.hoisted(() => ({ requests: [] as { path: string; data?: unknown; opId?: string; basis?: unknown }[],
-  confirmFail: null as unknown, reviews: {} as Record<string, unknown>, reviewFail: null as unknown, status: { kind: "none" } as unknown,
-  saves: [] as [string, unknown][], values: {} as Record<string, unknown> }));
+  confirmFail: null as unknown, reviews: {} as Record<string, unknown>, reviewFail: null as unknown, status: { kind: "unmanaged" } as unknown }));
 vi.mock("../src/data/client", async (original) => {
   const real = await original<typeof import("../src/data/client")>();
   return { ...real, createApi: () => ({ request: async (path: string, _schema: unknown, _signal?: unknown, data?: unknown, opId?: string, basis?: unknown) => {
     calls.requests.push({ path, data, opId, basis });
-    if (path === "update/status") return calls.status;
+    if (["update/status", "update/automatic", "update/check"].includes(path)) return calls.status;
     if (path.startsWith("update/review")) { if (calls.reviewFail) throw calls.reviewFail; return calls.reviews[path]; }
     if (path === "update/confirm" && calls.confirmFail) throw calls.confirmFail;
-    return { opId: (data as { opId: string }).opId, terminal: path === "update/cancel" ? "cancelled" : null };
+    return { opId: (data as { opId: string }).opId, terminal: null };
   } }) };
 });
 vi.mock("../src/data/connection", async (original) => ({ ...await original<typeof import("../src/data/connection")>(), workspaceWriteBasis: () => ({ kind: "workspace" }) }));
-vi.mock("../src/data/personal-settings", async (original) => ({ ...await original<typeof import("../src/data/personal-settings")>(),
-  usePersonalSettings: { subscribe: () => () => undefined, getState: () => ({ root: "/fixture", status: "ready", fresh: true, values: calls.values,
-    save: async (key: string, value: unknown) => { calls.saves.push([key, value]); return true; } }) } }));
 const failures = vi.hoisted(() => [] as unknown[]);
 vi.mock("../src/lib/notify", async (original) => {
   const real = await original<typeof import("../src/lib/notify")>();
   return { ...real, notify: { ...real.notify, failure: (error: unknown) => { failures.push(error); } } };
 });
-import { approveStart, continueUpdate, postponeUpdate, pressUpdate, retryUpdate, updateStatusQuery, useUpdateLocal, useWaitingForUpdate } from "../src/features/update/update-state";
+import { approveStart, continueUpdate, checkForUpdate, pressUpdate, retryUpdate, setAutomaticUpdate, updateStatusQuery, useUpdateLocal, useWaitingForUpdate } from "../src/features/update/update-state";
 import { renderHook } from "@testing-library/react";
 import { ApiError } from "../src/data/client";
 import { queryClient } from "../src/data/query-client";
@@ -36,14 +32,14 @@ import { indexOf, tree } from "./fixtures";
 beforeAll(() => startI18n());
 const d = (c: string) => c.repeat(64);
 const OP = "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", OTHER = "7d0c5f1e-0a8b-4a43-9a4d-6f1d2f0b9c22";
-const ready = (extra: object = {}) => ({ kind: "ready", candidateId: "c1", version: "0.10.0", reviewDigest: d("a"), skills: ["alpacawork"], resume: null, ...extra });
+const ready = (extra: object = {}) => ({ kind: "ready", candidateId: "c1", version: "0.10.0", reviewDigest: d("a"), skills: ["alpacawork"], automatic: false, confirmationRequired: true, resume: null, ...extra });
 const resume = { opId: OP, candidateId: "c1", reviewDigest: d("a") };
-const available = { kind: "available", candidateId: "c1", version: "0.10.0", runs: 2, requiresNoRuns: false, changes: null, note: null } as const;
+const available = { kind: "available", candidateId: "c1", version: "0.10.0", runs: 2, requiresNoRuns: false } as const;
 const failed = { kind: "failed", candidateId: "c1", version: "0.10.0", category: "other" } as const;
 const attention = { kind: "attention", opId: OP, version: "0.10.0" } as const;
 const confirmed = () => calls.requests.filter((each) => each.path === "update/confirm").map((each) => each.data);
 beforeEach(() => {
-  calls.requests = []; calls.saves = []; calls.values = {}; calls.reviewFail = null; calls.confirmFail = null; calls.status = { kind: "none" }; failures.length = 0;
+  calls.requests = []; calls.reviewFail = null; calls.confirmFail = null; calls.status = { kind: "unmanaged" }; failures.length = 0;
   calls.reviews = { "update/review?candidateId=c1": ready(), "update/review": { kind: "unavailable" } };
   queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree()));
   useUpdateLocal.setState({ confirm: null, sending: false });
@@ -52,29 +48,27 @@ beforeEach(() => {
 test("the button reads the review first and opens the one confirmation; nothing is confirmed before the person says so", async () => {
   await pressUpdate(available);
   expect(confirmed()).toEqual([]);
-  expect(useUpdateLocal.getState().confirm).toMatchObject({ candidateId: "c1", version: "0.10.0", runs: 2, reviewDigest: d("a") });
+  expect(useUpdateLocal.getState().confirm).toMatchObject({ version: "0.10.0", runs: 2, request: { candidateId: "c1", reviewDigest: d("a") } });
 });
 
-test("Update confirms that review's three values as a new operation, with the write basis; only the dialog saves the setting", async () => {
+test("Update confirms that review's three values as a new operation with the write basis", async () => {
   await pressUpdate(available);
-  await approveStart(useUpdateLocal.getState().confirm!, false);
+  await approveStart(useUpdateLocal.getState().confirm!);
   const [sent] = calls.requests.filter((each) => each.path === "update/confirm");
   expect(sent!.data).toEqual({ opId: expect.any(String), candidateId: "c1", reviewDigest: d("a") });
   expect((sent!.data as { opId: string }).opId).not.toBe(OP);
   expect(sent!.basis).toEqual({ kind: "workspace" });
-  expect(calls.saves).toEqual([["update.confirm", false]]);
 });
 
-test("confirmation off: a new update starts at once from its review, the setting untouched", async () => {
-  calls.values = { "update.confirm": false };
+test("automatic updates on: a new update starts immediately", async () => {
+  calls.reviews["update/review?candidateId=c1"] = ready({ automatic: true, confirmationRequired: false });
   await pressUpdate(available);
   expect(useUpdateLocal.getState().confirm).toBeNull();
   expect(confirmed()).toEqual([{ opId: expect.any(String), candidateId: "c1", reviewDigest: d("a") }]);
-  expect(calls.saves).toEqual([]);
 });
 
 test("a retry resends the operation the release still holds with its same three values; no confirmation asked", async () => {
-  calls.reviews["update/review?candidateId=c1"] = ready({ resume });
+  calls.reviews["update/review?candidateId=c1"] = ready({ resume, confirmationRequired: false });
   await retryUpdate(failed);
   expect(useUpdateLocal.getState().confirm).toBeNull();
   expect(confirmed()).toEqual([resume]);
@@ -83,7 +77,7 @@ test("a retry resends the operation the release still holds with its same three 
 test("a retry with no operation held asks again, like a new update", async () => {
   await retryUpdate(failed);
   expect(confirmed()).toEqual([]);
-  expect(useUpdateLocal.getState().confirm).toMatchObject({ candidateId: "c1", runs: 0 });
+  expect(useUpdateLocal.getState().confirm).toMatchObject({ runs: 0, request: { candidateId: "c1" } });
 });
 
 test("a review that is not ready confirms nothing and says it cannot start now", async () => {
@@ -95,7 +89,7 @@ test("a review that is not ready confirms nothing and says it cannot start now",
 });
 
 test("needing attention: Continue resumes the operation the review names, with its same three values", async () => {
-  calls.reviews["update/review"] = ready({ resume });
+  calls.reviews["update/review"] = ready({ resume, confirmationRequired: false });
   await continueUpdate(attention);
   expect(confirmed()).toEqual([resume]);
 });
@@ -108,13 +102,12 @@ test("needing attention, the review resumes nothing or another operation: nothin
   expect(failures.map((each) => (each as ApiError).retry)).toEqual(["later", "later"]);
 });
 
-test("a confirmation read in another workspace is closed unsent: no setting saved, nothing sent", async () => {
+test("a confirmation read in another workspace is closed unsent", async () => {
   await pressUpdate(available);
   const shown = useUpdateLocal.getState().confirm!;
   receiveFullIndex(queryClient, { ...indexOf(tree()), root: "/other-workspace", generation: "other-generation" });
-  await approveStart(shown, false);
+  await approveStart(shown);
   expect(confirmed()).toEqual([]);
-  expect(calls.saves).toEqual([]);
   expect((failures[0] as ApiError).retry).toBe("reread");
 });
 
@@ -122,9 +115,8 @@ test("reads cleared and rebuilt at the same workspace: an older confirmation is 
   await pressUpdate(available);
   const shown = useUpdateLocal.getState().confirm!;
   queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree()));
-  await approveStart(shown, true);
+  await approveStart(shown);
   expect(confirmed()).toEqual([]);
-  expect(calls.saves).toEqual([]);
 });
 
 test("the workspace changing while the review is read: no confirmation opens, nothing is sent", async () => {
@@ -139,18 +131,18 @@ test("the workspace changing while the review is read: no confirmation opens, no
 });
 
 test("a second press while the first is answered sends nothing more", async () => {
-  calls.values = { "update.confirm": false };
+  calls.reviews["update/review?candidateId=c1"] = ready({ automatic: true, confirmationRequired: false });
   await Promise.all([pressUpdate(available), pressUpdate(available)]);
   expect(confirmed()).toHaveLength(1);
 });
 
 test("after a press the status is followed closely for a while, even while it still reads as before", async () => {
-  const interval = () => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: failed } });
+  const interval = () => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: { kind: "managed", phase: failed } } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(Date.now() + 600_000); // past any press of an earlier test
     const before = interval();
-    calls.reviews["update/review?candidateId=c1"] = ready({ resume });
+    calls.reviews["update/review?candidateId=c1"] = ready({ resume, confirmationRequired: false });
     await retryUpdate(failed);
     expect([before, interval()]).toEqual([10 * 60_000, 3_000]);
     vi.setSystemTime(Date.now() + 61_000);
@@ -159,7 +151,7 @@ test("after a press the status is followed closely for a while, even while it st
 });
 
 test("while a page that only waits for the update is shown, a stopped update is read every 3 s; 30 s otherwise", async () => {
-  const interval = () => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: attention } });
+  const interval = () => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: { kind: "managed", phase: attention } } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(Date.now() + 1_200_000);
@@ -171,18 +163,37 @@ test("while a page that only waits for the update is shown, a stopped update is 
   } finally { vi.useRealTimers(); }
 });
 
-test("a version that switches only while no agent works is read every 30 s, also when none works now, so its button follows an agent that starts", () => {
-  const interval = (data: object) => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data } });
+test("staged updates without run constraints use the regular interval and do not poll in background", () => {
+  const interval = (data: object) => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: { kind: "managed", phase: data } } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(Date.now() + 1_800_000);
-    expect([interval({ ...available, runs: 0, requiresNoRuns: true }), interval({ ...available, runs: 2, requiresNoRuns: true }),
-      interval({ ...available, runs: 0 })]).toEqual([30_000, 30_000, 10 * 60_000]);
+    const staged = { ...available, kind: "ready", requiresNoRuns: true, overdue: false };
+    expect(interval({ ...available, runs: 0, requiresNoRuns: true })).toBe(30_000);
+    expect(interval({ ...staged, runs: 2 })).toBe(30_000);
+    expect(interval({ ...staged, runs: 0 })).toBe(30_000);
+    expect(interval({ ...staged, requiresNoRuns: false })).toBe(600_000);
+    expect(updateStatusQuery.refetchIntervalInBackground).toBe(false);
   } finally { vi.useRealTimers(); }
 });
 
-test("postponing cancels the waiting operation with the write basis", async () => {
-  await postponeUpdate(OP);
-  expect(calls.requests).toEqual([expect.objectContaining({ path: "update/cancel", data: { opId: OP }, basis: expect.objectContaining({ kind: "workspace" }) })]);
+test("a staged automatic operation still asks for confirmation after automatic updates are turned off", async () => {
+  calls.reviews["update/review?candidateId=c1"] = ready({ resume });
+  await pressUpdate({ ...available, kind: "ready", overdue: false });
+  expect(confirmed()).toEqual([]);
+  await approveStart(useUpdateLocal.getState().confirm!);
+  expect(confirmed()).toEqual([resume]);
 });
 
+test("the automatic toggle and check publish their status with a workspace write basis", async () => {
+  calls.status = { kind: "managed", automatic: true, phase: { kind: "preparing", version: "0.10.0" }, checkOverdue: true, completion: null };
+  await setAutomaticUpdate(true);
+  expect(queryClient.getQueryData(updateStatusQuery.queryKey)).toEqual(calls.status);
+  calls.status = { kind: "managed", automatic: true, phase: { kind: "current" }, checkOverdue: false, completion: null };
+  await Promise.all([checkForUpdate(), checkForUpdate()]);
+  expect(queryClient.getQueryData(updateStatusQuery.queryKey)).toEqual(calls.status);
+  expect(calls.requests).toEqual([
+    { path: "update/automatic", data: { enabled: true }, opId: expect.any(String), basis: { kind: "workspace" } },
+    { path: "update/check", data: {}, opId: expect.any(String), basis: { kind: "workspace" } },
+  ]);
+});

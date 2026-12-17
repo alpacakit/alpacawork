@@ -1,4 +1,4 @@
-import type { Config, RunHandler, TriggerHandler } from 'alpacawork';
+import type { Config, RunHandler, ConditionHandler } from 'alpacawork';
 
 import { words } from './words.ts';
 
@@ -6,14 +6,10 @@ export const config = {
   on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
   // Count instructions even while an earlier proposal task is still active or failed.
   limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
-  uses: { ai: {
-    reader: { agent: 'claude', model: 'haiku', effort: 'low' },
-    worker: { agent: 'claude', model: 'opus', effort: 'medium' },
-  } },
 } satisfies Config;
 
-/** @triggerDescription */
-export const trigger: TriggerHandler<typeof config> = async event => {
+/** @conditionDescription */
+export const condition: ConditionHandler<typeof config> = async event => {
   if (event.descriptionTruncated) return { run: false, reason: words.truncated };
   if ([...event.description.trim()].length < 30) return { run: false, reason: words.tooShort };
   return { run: true, reason: words.longEnough };
@@ -46,7 +42,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
   // 2. Ask the AI to answer only; the program owns memory writes.
   const { reply } = await aw.agent.run({
-    ai: 'reader',
+    purpose: '__AGENT_PURPOSE__',
     prompt: words.prompt,
     data: {
       instruction: event.description,
@@ -88,12 +84,14 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
   // 4. Propose a task only for kept rules that reached 3 occurrences and were not asked yet.
   const ripe = fitted.rules.filter(r => r.count >= 3 && r.askedIn === null);
-  if (ripe.length === 0) return { summary: words.counted.replace('{count}', String(counted)) };
+  if (ripe.length === 0) {
+    return { summary: counted === 1 ? words.countedOne : words.counted.replace('{count}', String(counted)) };
+  }
   const { taskId } = await aw.tasks.createAndRequest({
+    purpose: '__TASK_PURPOSE__',
     title: words.title,
     instruction: words.instruction,
     data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
-    ai: 'worker',
     awaitReview: true,
   });
 

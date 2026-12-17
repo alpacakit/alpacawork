@@ -40,9 +40,13 @@
     "allVersions": "All",
     "verdictOnly": "With verdicts",
     "hourBucket": "{{hour}}:00",
-    "sideBySide": "Side by side",
     "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
-    "latestVerdict": "Latest: #{{n}} {{what}}"
+    "latestVerdict": "Latest: #{{n}} {{what}}",
+    "compareAgainst": "Compare against",
+    "comparePrevious": "Previous (Version {{n}})",
+    "compareInitial": "Initial (Version 1)",
+    "subjects": "Checked deliverables",
+    "thumbnails": "Thumbnails"
   },
   "answer": {
     "chosen": "Chosen",
@@ -598,8 +602,6 @@
         "test": "Ran the test"
       },
       "turnView": {
-        "thisTurn": "This turn ({{n}})",
-        "okThisTurn": "Passed this turn ({{n}})",
         "targetSection": "↻ Resolve / recheck ({{n}})",
         "addedSection": "+ Added ({{n}})",
         "showMore": "Show {{n}} more",
@@ -607,13 +609,14 @@
         "resolved": "Resolved {{n}}",
         "toResolve": "To resolve {{n}}",
         "newCount": "New {{n}}",
+        "noneInTurn": "None added or resolved",
         "tagNgOk": "Fail→Pass",
         "tagNgTimesOk": "Fail ×{{n}}→Pass",
         "tagNgNth": "Fail #{{n}}",
         "tagRecheck": "Recheck",
         "turnLabel": "Turn {{n}} ({{k}})",
-        "turnLabelAt": "Turn · {{at}} ({{k}})",
-        "currentTurnLabel": "Turn in progress ({{k}})",
+        "turnOkLabel_one": "Turn {{n}} · Passed {{count}}",
+        "turnOkLabel_other": "Turn {{n}} · Passed {{count}}",
         "currentTurn": "In progress",
         "goToHistory": "To history",
         "loadOlder": "Load older turns",
@@ -729,10 +732,11 @@
       "askedAgain": "Fix request",
       "exchanges": "Exchange history",
       "flow": "History since {{at}} request",
-      "reported": "Reported · {{at}}"
+      "reports_one": "{{count}} report",
+      "reports_other": "{{count}} reports",
+      "reportsFailed_one": "({{count}} failed)",
+      "reportsFailed_other": "({{count}} failed)"
     },
-    "moreSeats_one": "Show {{count}} more agent",
-    "moreSeats_other": "Show {{count}} more agents",
     "noted": ": {{note}}",
     "nothing": "No work recorded",
     "order": {

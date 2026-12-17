@@ -37,6 +37,52 @@
   --day-clear: calc(var(--day-head) + 0.5rem);
   margin-top: var(--day-gap);
 }
+/* Every History row directly under a day divider starts the same --ground-room below its rule,
+ * whether or not the row carries a ground of its own, while the rail line runs whole across the gap. */
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child {
+  padding-top: var(--ground-room);
+}
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
+  margin-top: 0;
+}
+/* Shared footer rows for History turn checks and embedded work details:
+ * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
+ * .history-footer-{band,head,title} own the single-line row rhythm and embedded title style. */
+[data-turn-footer-tray] > :not(:empty) ~ :not(:empty) {
+  border-top: 1px solid var(--color-history-tray-line);
+}
+.history-footer-band {
+  margin-inline: -0.25rem;
+  padding-block: 0.25rem;
+}
+.history-footer-head {
+  @apply text-xs;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem;
+  text-align: left;
+  @variant narrow { min-height: 2.75rem; }
+}
+.history-footer-title {
+  @apply text-xs;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.history-footer-title[data-done] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-done);
+}
+[data-turn-footer-tray] .turn-lines,
+[data-turn-footer-tray] .flow-head {
+  background: var(--color-history-tray-ground);
+}
 /* The first day starts under the column's own padding. */
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
@@ -123,10 +169,9 @@
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; HISTORY_INSET). */
-  padding-left: calc(var(--gutter) + 1rem);
-  padding-right: 1rem;
-  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); padding-right: 0.75rem; }
+  /* Its words start where the rows' do, aligned with --history-inset (HISTORY_INSET). */
+  padding-left: calc(var(--gutter) + var(--history-inset));
+  padding-right: var(--history-inset);
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }

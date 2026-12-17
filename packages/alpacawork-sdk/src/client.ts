@@ -49,18 +49,21 @@ export interface WriteOptions extends RequestOptions {
 }
 
 /**
- * AI choice for placing a task owner: `{ agent, model?, effort? }` (or fallback list) outside automations,
- * or a declared `config.uses.ai` name (or fallback list) when called with `ALPACAWORK_PROGRAM_TOKEN`.
+ * AI choice for placing a task owner: `{ agent, model?, effort? }` or an ordered fallback list
+ * outside automations, or a declared `config.uses.ai` name or fallback list when called with
+ * `ALPACAWORK_PROGRAM_TOKEN`.
  */
 export type TaskAiChoice = Ai | Ai[] | string | string[];
 
 /** Input for {@link Tasks.request}. */
 export type TaskRequestInput = Omit<GeneratedTaskRequestInput, 'ai'> & {
+  /** Name or ordered fallback list of AIs when placing a new owner; omit when the task already has an owner. */
   ai?: TaskAiChoice;
 };
 
 /** Input for {@link Tasks.createAndRequest}. */
 export type TaskCreateAndRequestInput = Omit<GeneratedTaskCreateAndRequestInput, 'ai'> & {
+  /** Name or ordered fallback list of AIs when placing the owner; omit to use the workspace default AI stack. */
   ai?: TaskAiChoice;
 };
 
@@ -80,63 +83,157 @@ export type TaskWaitResult = TaskGetResult;
 
 /** Task operations on one server. */
 export interface Tasks {
-  /** Creates a task without assigning an AI or requesting work. */
+  /**
+   * Creates a task directly under a project without assigning an AI or requesting work.
+   * Returns the created task ID and `preview: false` in a live or trial run; in an automation preview,
+   * returns a simulated task ID and `preview: true` without creating the task.
+   * Fails with `invalid` for malformed input, `not_found` when the project does not exist or is not visible,
+   * `forbidden` when the caller cannot create a task there, and `conflict` when the project's state refuses new tasks.
+   */
   create(input: TaskCreateInput, options?: WriteOptions): Promise<TaskCreateResult>;
-  /** Requests work on a task, placing an owner first if none is assigned. */
+  /**
+   * Requests work on a task, placing an owner first when none is assigned.
+   * `ai` selects an AI or ordered fallback list; omit it when the task already has an owner (passing it throws `invalid`).
+   * Returns the task ID, created run ID, and `preview: false` in a live or trial run; in an automation preview,
+   * returns the task ID, a simulated run ID, and `preview: true` without requesting work.
+   * Fails with `invalid` for malformed input or AI choice, `not_found` for a missing or out-of-scope task,
+   * `forbidden` when the caller cannot request work or the AI is undeclared, `conflict` when the task is held,
+   * stopped, awaiting review, has an open user question, or failed with `awaitReview: true`, `limit` at a run or AI limit,
+   * `temporary` when no usable AI is available, and `timeout`/`aborted`/`unknown_result` from transport outcomes.
+   */
   request(input: TaskRequestInput, options?: WriteOptions): Promise<TaskRequestResult>;
-  /** Atomically creates a task, places its owner, and requests work in one save. */
+  /**
+   * Atomically creates a task directly under a project, places its owner, and requests work in one save.
+   * If the request is refused, no task, owner, or request remains.
+   * Returns the created task ID, created run ID, and `preview: false` in a live or trial run; in an automation preview,
+   * returns simulated task and run IDs and `preview: true` without saving.
+   * Fails with `invalid` for malformed input, `not_found` when the project does not exist or is not visible,
+   * `forbidden` when the caller cannot create there, `conflict` when the project's state refuses new tasks,
+   * `limit` at a run or AI limit, `temporary` when no usable AI is available, and `timeout`/`aborted`/`unknown_result`
+   * from transport outcomes.
+   */
   createAndRequest(input: TaskCreateAndRequestInput, options?: WriteOptions): Promise<TaskCreateAndRequestResult>;
-  /** Stops a task along with its descendant tasks and active runs. */
+  /**
+   * Stops a task along with its descendant tasks and active runs.
+   * Returns the stopped task ID and `preview: false` in a live or trial run; in an automation preview,
+   * returns the task ID and `preview: true` without stopping the task.
+   * Fails with `invalid` for malformed input, `not_found` for a missing or out-of-scope task, `forbidden` when the caller
+   * cannot stop it, `conflict` when the task is awaiting review or failed with `awaitReview: true` or is otherwise not
+   * stoppable, and `unknown_result` when the stop is committed but publication is unconfirmed.
+   */
   stop(input: TaskStopInput, options?: WriteOptions): Promise<TaskStopResult>;
-  /** Records a comment on a task. */
+  /**
+   * Records a comment on a task.
+   * Returns the task ID, the recorded `at` timestamp, and `preview: false` in a live or trial run; in an automation preview,
+   * returns the task ID, the operation timestamp, and `preview: true` without saving the comment.
+   * Fails with `invalid` for malformed input or a project target, `not_found` for a missing or out-of-scope task,
+   * `forbidden` when the caller cannot comment there, `conflict` when the task state refuses the comment, and
+   * `timeout`/`aborted`/`unknown_result` from transport outcomes.
+   */
   comment(input: TaskCommentInput, options?: WriteOptions): Promise<TaskCommentResult>;
-  /** Answers an open question addressed to the user. */
+  /**
+   * Answers an open user-addressed question. Returns the answered task ID.
+   * Fails with `invalid` for malformed input, `not_found` when the question or task does not exist or is out of scope,
+   * `forbidden` when the caller cannot answer it, `conflict` when the question is no longer open or the task changed,
+   * and `timeout`/`aborted`/`unknown_result` from transport outcomes.
+   */
   answer(input: TaskAnswerInput, options?: WriteOptions): Promise<TaskAnswerResult>;
-  /** Reads one task, its turn state, owner, latest owner run, completion report, open question, values, and recent records. */
+  /**
+   * Reads one task, its turn state, owner, latest owner run, completion report, open question, values, and recent records.
+   * Returns `task` with the full task details.
+   * Fails with `invalid` for malformed input and `not_found` when the task does not exist or is outside the caller's scope.
+   */
   get(input: TaskGetInput, options?: RequestOptions): Promise<TaskGetResult>;
-  /** Lists active tasks newest first with cursor pagination. */
+  /**
+   * Lists active tasks newest first with cursor pagination. Without `projectId`, lists tasks across accessible projects.
+   * Returns the matching `tasks` and `nextCursor` (or null when no further pages exist).
+   * Fails with `invalid` for malformed input such as an empty `state` array or bad cursor, `not_found` when `projectId`
+   * does not exist, and `forbidden` when the caller cannot read the requested project.
+   */
   list(input?: TaskListInput, options?: RequestOptions): Promise<TaskListResult>;
-  /** Waits until `task.waitingFor` is no longer `'ai'` and returns the task details. */
+  /**
+   * Waits until `task.waitingFor` is no longer `'ai'` and returns the task details; returns immediately when already
+   * not waiting on AI or for a preview task. `options.timeoutMs` is required and caps the wait.
+   * Fails with `invalid` for malformed input or options, `not_found` for a missing or out-of-scope task, `timeout` when
+   * the wait budget expires, or `aborted` when `options.abortSignal` is aborted. Transient read failures are retried
+   * until the timeout.
+   */
   wait(input: TaskWaitInput, options: WaitOptions): Promise<TaskWaitResult>;
 }
 
 /** AI run operations on one server. */
 export interface Runs {
-  /** Reads one AI run and its final reply, following joined and superseded runs. */
+  /**
+   * Reads one AI run and its final reply, following joined and superseded runs while keeping the requested ID and
+   * reporting `actualRunId`. Returns `run`, including reply and reply availability.
+   * Fails with `invalid` for malformed input and `not_found` when the run does not exist or is outside the caller's scope.
+   */
   get(input: RunGetInput, options?: RequestOptions): Promise<RunGetResult>;
 }
 
 /** The automations of one server. */
 export interface Automations {
-  /** Lists automations, optionally in one project. Same as `alpacawork automation list`. */
+  /**
+   * Lists automations, optionally in one project. Returns automation entries with latest/live version summaries.
+   * Fails with `invalid` for malformed input and `forbidden` when the requested project is outside the caller's access.
+   */
   list(input?: AutomationListInput, options?: RequestOptions): Promise<AutomationListResult>;
-  /** Reads one automation. Same as `alpacawork automation get`. */
+  /**
+   * Reads one automation with its latest and enabled versions, statistics, and latest run.
+   * Fails with `invalid` for malformed input and `not_found` when the automation does not exist or is outside the caller's scope.
+   */
   get(input: AutomationGetInput, options?: RequestOptions): Promise<AutomationGetResult>;
   /**
-   * Sends a signal to an enabled automation whose trigger is `signal`. Same as `alpacawork automation signal`.
+   * Sends a signal to an enabled automation whose trigger event is `signal`.
+   * `key` is an optional retry key (1 to 512 characters); when omitted, the request `opId` is used for deduplication.
    * When the first call had an explicit `key`, resending with the same `key` and `data` while its receipt record
-   * remains does not run the automation twice; it returns `duplicate: true`.
+   * remains does not run the automation twice; it returns `duplicate: true`. Returns the automation and receipt
+   * (status `accepted`, `coalesced`, or `skipped`, plus a reason code when skipped).
+   * Fails with `invalid` for malformed input, `data` over 64 KiB or deeper than 8 levels, or a bad `key`; `not_found`
+   * for a missing or out-of-scope automation; `conflict` when the automation is not enabled or is not a `signal`
+   * automation, or when the key was used with different data; `forbidden` when the caller cannot signal it; and
+   * `limit`/`temporary`/`timeout`/`aborted`/`unknown_result` from limits or transport outcomes.
    */
   signal(input: AutomationSignalInput, options?: WriteOptions): Promise<AutomationSignalResult>;
+  /** Run operations for automations on this server. */
   readonly runs: AutomationRuns;
 }
 
 /** The runs of automations. */
 export interface AutomationRuns {
-  /** Lists runs, newest first. Same as `alpacawork automation run list`. */
+  /**
+   * Lists automation runs newest first with optional filters and cursor pagination.
+   * Returns matching run summaries and `nextCursor` (or null when no further pages exist).
+   * Fails with `invalid` for malformed input or an invalid cursor and `forbidden` when the project is outside access.
+   */
   list(input?: AutomationRunListInput, options?: RequestOptions): Promise<AutomationRunListResult>;
-  /** Reads one run and its retained event. Same as `alpacawork automation run get`. */
+  /**
+   * Reads one automation run and its retained event.
+   * Returns `run` (including `run.event`, the compact event reference) and top-level `event` with the retained full event
+   * data when available, or null when it was not retained.
+   * Fails with `invalid` for malformed input and `not_found` when the run or its automation does not exist or is outside scope.
+   */
   get(input: AutomationRunGetInput, options?: RequestOptions): Promise<AutomationRunGetResult>;
   /**
-   * Stops a run that is waiting or running. Same as `alpacawork automation run stop`.
-   * `expectedRunVersion` is the `version` of the run you read; a run that changed since is refused (`conflict`).
+   * Stops a waiting or running automation run. `expectedRunVersion` is the `version` of the run you read; a run that
+   * changed since is refused with `conflict`.
+   * Returns `{ automation: { id, project }, run }`; `run` is the run after the request, which may still be stopping if it
+   * was running, or skipped/stopped when it had not started or was settled.
+   * Fails with `invalid` for malformed input, `not_found` when the automation or run does not exist or is out of scope,
+   * `conflict` when the run finished or changed since `expectedRunVersion`, `forbidden` when the caller cannot stop it,
+   * and `timeout`/`aborted`/`unknown_result` from transport outcomes.
    */
   stop(input: AutomationRunStopInput, options?: WriteOptions): Promise<AutomationRunStopResult>;
 }
 
 /** The coordinator context of one server. */
 export interface Coordinator {
-  /** Reads the open coordinator conversation's memo and subsequent user messages (up to 8 messages and 8 KiB). */
+  /**
+   * Reads the open coordinator conversation's memo and subsequent user messages (up to 8 messages and 8 KiB).
+   * There is no input object: `options` is the first argument. Returns `{ memo, messages, truncated }`, with
+   * `memo: null` and `messages: []` when no conversation is open.
+   * Fails with `invalid` for malformed options and `forbidden` when the caller has no coordinator read access.
+   */
   getContext(options?: RequestOptions): Promise<CoordinatorContext>;
 }
 
@@ -439,12 +536,20 @@ class AutomationsClient implements Automations {
 export class AlpacaworkClient {
   /** The validated server origin, for example `https://work.example.ts.net`. */
   readonly server: string;
+  /** Task operations on this server. */
   readonly tasks: Tasks;
+  /** AI run read operations on this server. */
   readonly runs: Runs;
+  /** Automation operations on this server. */
   readonly automations: Automations;
+  /** Coordinator context operations on this server. */
   readonly coordinator: Coordinator;
   readonly #base: TransportOptions;
 
+  /**
+   * Creates a client for one server. Validates the server origin and timeout without making a network request.
+   * Throws `TypeError` for an invalid server URL or non-positive timeout.
+   */
   constructor(options: AlpacaworkClientOptions) {
     if (typeof options !== 'object' || options === null) {
       throw new TypeError('AlpacaworkClient options must be an object.');

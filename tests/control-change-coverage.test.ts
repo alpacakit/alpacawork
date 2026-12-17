@@ -97,7 +97,7 @@ test('seeded real operations cover writers and every committed row change has it
   const files = [{ path: 'main.ts', source: `
 export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1, waitForPrevious: false }, uses: { destinations: ['synthetic'] } };
 /** Proceed with a synthetic delivery. */
-export function trigger() { return { run: true, reason: 'Accepted' }; }
+export function condition() { return { run: true, reason: 'Accepted' }; }
 /** Record a synthetic delivery. */
 export async function run(event, context) {
   if (event.items.some(item => item.data?.hold)) {

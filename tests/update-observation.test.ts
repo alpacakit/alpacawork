@@ -62,7 +62,7 @@ test('review/confirm/replay/cancel use one record; edits are accepted and consum
  offer(f, 'same-version');
  assert.equal(read().offer, null, 'discovery does not re-offer the pending version');
  offer(f, 'newer', '0.3.1');
- const available=ok(await f.call('/api/update/status'));
+ const available=ok(await f.call('/api/update/status')).phase;
  assert.equal(available.kind,'available');assert.equal(available.candidateId,'newer');assert.equal(available.version,'0.3.1');
  assert.deepEqual(ok(await f.call('/api/update/review?candidateId=fixed')).resume,input);
  const replacementReview=ok(await f.call('/api/update/review?candidateId=newer'));
@@ -121,7 +121,7 @@ test('confirm reads current under its lock and reads scope, runtime and receipt 
   const report=t.mock.method(process.report,'getReport');syncBuiltinESMExports();
   try{
    assert.deepEqual(await f.operation.confirmUpdate(f.workspace,input),{...input,terminal:null});
-   assert.equal(currentReads,1,step);assert.equal(report.mock.callCount(),1,'one runtime resolution on '+step);
+   assert.equal(currentReads,1,step);assert.equal(report.mock.callCount(),0,'confirmation uses the candidate’s pinned target on '+step);
    for(const file of ['.updates/state.json','switch.json'])assert.equal(reads.filter(p=>p===join(f.releases,file)).length,1,file);
    assert.equal(opens.filter(p=>p===join(f.control,'installed.json')).length,1);
   }finally{read.mock.restore();open.mock.restore();link.mock.restore();report.mock.restore();syncBuiltinESMExports();}
@@ -135,7 +135,7 @@ test('confirm reads current under its lock and reads scope, runtime and receipt 
    observed.push(String(args[0]));return Reflect.apply(originalReadStatus,fs,args);
   });syncBuiltinESMExports();
   try{
-   assert.deepEqual(status.updateStatus(f.workspace),{kind:'attention',opId:input.opId,version:review.version});
+   assert.deepEqual(status.updateStatus(f.workspace).phase,{kind:'attention',opId:input.opId,version:review.version});
    for(const file of ['.updates/state.json','switch.json'])assert.equal(observed.filter(p=>p===join(f.releases,file)).length,1,file);
   }finally{count.mock.restore();syncBuiltinESMExports();}
   assert.deepEqual(readFileSync(join(f.releases,'.updates/state.json')),before);

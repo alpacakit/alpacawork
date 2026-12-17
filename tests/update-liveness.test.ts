@@ -37,10 +37,14 @@ test('stage belongs to the journal, progress requires a live executor, and termi
  const op:UpdateOperation={opId:randomUUID(),workspace,
   candidate:{facts:{source:'a'.repeat(40)},edition:'production'} as UpdateOperation['candidate'],
   reviewDigest:'b'.repeat(64),skills:{root:join(releases,'skills'),place:['alpacawork']},
-  phase:'failed',controller,failure:{kind:'application_failed',category:'other'}};
+  origin:'manual',stagedAt:null,requiresNoRuns:false,phase:'failed',controller,failure:{kind:'application_failed',category:'other'}};
  const journal:SwitchJournal={version:4,skillsWriteStarted:false,opId:op.opId,workspace,old:'/old',target:join(releases,'a'.repeat(40)),
   previous:null,phase:'waiting_runs',schema:null};
  assert.equal(observeUpdate(releases,op,null),'fetching','a live retry takes precedence over the old failure');
+ const staged = { ...op, phase: 'staged' as const, failure: null };
+ assert.equal(observeUpdate(releases,staged,null),'fetching','a manual apply is already starting');
+ assert.equal(observeUpdate(releases,{...staged,controller:null},null),'stopped','a manual apply that stopped needs Continue');
+ assert.equal(observeUpdate(releases,{...staged,origin:'auto',controller:null},null),'staged','automatic staging is a normal wait');
  for(const [phase,expected] of [['waiting_runs','waiting_runs'],['target_ready','applying'],['restoring_old','recovering'],['recovery_intent','recovering']] as const){
   journal.phase=phase;assert.equal(observeUpdate(releases,op,journal),expected,phase);
   assert.equal(observeUpdate(releases,{...op,controller:null},journal),'stopped',phase);
@@ -71,9 +75,9 @@ test('replacement follows the reserved journal and keeps same-update retries', (
  const op: UpdateOperation = {
   opId: 'pending', workspace, candidate: { exactVersion: '1.2.3', facts: { source: 'a'.repeat(40) }, edition: 'production' } as UpdateOperation['candidate'],
   reviewDigest: 'b'.repeat(64), skills: { root: join(tmpdir(), 'skills'), place: ['alpacawork'] },
-  phase: 'failed', controller: null, failure: { kind: 'application_failed', category: 'other' },
+  origin: 'manual', stagedAt: null, requiresNoRuns: false, phase: 'failed', controller: null, failure: { kind: 'application_failed', category: 'other' },
  };
- const state: UpdateRecord = { version: 3, offer: null, operation: op, lastResult: null };
+ const state: UpdateRecord = { version: 4, offer: null, operation: op, lastResult: null, suppressedFailure: null, unreachableSince: null, lastCompletion: null };
  const base: SwitchJournal = { version: 4, skillsWriteStarted: false, opId: op.opId, workspace, old: null,
   target, previous: null, phase: 'prepared', schema: null };
  const recovery = { id: randomUUID(), backup: '/backup', target: '/old', source: target, reader: target, replaced: [], failure: '/failure' };

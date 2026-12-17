@@ -9,7 +9,7 @@
     "run": "Execução",
     "takes": "Recebe",
     "throws": "Falha quando",
-    "trigger": "Condição",
+    "condition": "Condição",
     "when": "Gatilho",
     "specs": "Entradas e saídas",
     "cliDetails": "Instruções para a CLI",
@@ -23,10 +23,11 @@
     "disable": "Desligar"
   },
   "ai": {
-    "default": "IA padrão: {{ai}}",
-    "judge": "IA de condição: {{ai}}",
-    "named": "{{name}}: {{ai}}",
-    "task": "Atribui tarefas a {{ai}}"
+    "ask": "Consulta a IA: {{ai}}",
+    "coordinator": "Delega ao coordenador: {{ai}}",
+    "ownerOrDefault": "responsável atual; se não houver, {{ai}}",
+    "purpose": "{{purpose}}: {{ai}}",
+    "workOnTasks": "Trabalha em tarefas: {{ai}}"
   },
   "attention": {
     "failedOff": "Desligada por falhas",
@@ -307,7 +308,7 @@
     "consecutive_failures": "Falhou 3 vezes seguidas.",
     "program_contract_changed": "Esta versão não pode mais ser executada após uma atualização do alpacawork.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "É necessário configurar o Claude para executar esta automação integrada."
+    "builtinAiUnavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
   },
   "review": {
     "close": "Fechar",
@@ -583,11 +584,11 @@
     "savedBy": "Salva pelo alpacawork",
     "badge": "Integrada",
     "about": "Esta automação está integrada ao alpacawork.",
-    "notice": "O alpacawork adicionou a automação integrada “Extrair regras reutilizáveis das instruções”. Ela conta regras recorrentes nas instruções e propõe adicioná-las como política do projeto quando atingem 3 ocorrências.",
+    "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”. Ela conta regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações quando atingem 3 ocorrências.",
     "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
-    "installClaude": "Configure o Claude e depois ligue esta automação.",
-    "instructionLessonsAbout": "Automação integrada ao alpacawork. A IA extrai regras reutilizáveis das instruções enviadas e cria uma tarefa propondo-as como política do projeto quando uma regra aparece 3 vezes."
+    "configureAi": "Ative um agente nas configurações de IA e depois ligue esta automação.",
+    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",
@@ -702,7 +703,7 @@
     "summary": "Resumo",
     "noRun": "Esta automação ainda não foi executada em {{task}}.",
     "stepEvent": "1. Evento",
-    "stepTrigger": "2. Condição",
+    "stepCondition": "2. Condição",
     "stepRun": "3. Execução"
   },
   "help": {

@@ -82,8 +82,8 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     else this.launch(purpose);
   }
   /** What the Run sees of a process: a compaction's own events are not the Run's. */
-  protected emit(turn: T, event: BridgeEvent): void {
-    if (turn.purpose.kind === 'instruction') this.io.emit(event);
+  protected emit(turn: T, ...events: BridgeEvent[]): void {
+    if (turn.purpose.kind === 'instruction') this.io.emit(...events);
   }
   /** Tell the conversation's identity, the first time it is known. */
   protected announce(thread: string): void {

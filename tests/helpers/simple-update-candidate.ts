@@ -18,18 +18,21 @@ export async function simpleUpdateCandidate(t: TestContext, f: Awaited<ReturnTyp
  assembleFixtureDistribution(resolve('.'),built,image,sha,built=>{
   prepareUpdateFixtureRuntime(built,f.root);
   for (const [file, bytes] of Object.entries(changes)) writeFileSync(join(built, file), bytes);
-  if(unknown){const file=backendBundleWith(built,'update: one(3)');let code=readFileSync(file,'utf8');
-   code=code.replace('update: one(3)', 'update: {read:[999],write:999,migrate:[]}');
+  const html = join(built, 'apps/backend/public/index.html');
+  writeFileSync(html, readFileSync(html, 'utf8') + '\n<!-- Synthetic next browser build -->\n');
+  if(unknown){const file=backendBundleWith(built,'update: one(4)');let code=readFileSync(file,'utf8');
+   code=code.replace('update: one(4)', 'update: {read:[999],write:999,migrate:[]}');
    assert(code.includes('write:999'));writeFileSync(file,code);}
  });
  const manifest=JSON.parse(readFileSync(join(image,'package.json'),'utf8'));
- assert.equal(manifest.alpacawork.update.records.update.write,unknown?999:3);
+ assert.equal(manifest.alpacawork.update.records.update.write,unknown?999:4);
  assert.equal(manifest.alpacawork.update.records.journal.write,4);
  const archive=join(f.root,'candidate.tgz');
  npmTarball(archive,['--format=ustar','--transform=s,^,package/,',...readdirSync(image)],image);
- const bytes=readFileSync(archive);let origin='';let failMetadata=false,downloads=0;
+ const bytes=readFileSync(archive);let origin='';let failMetadata=false,downloads=0,observations=0;
  const registry=createServer((req,res)=>{
   if(req.url?.endsWith('.tgz')){downloads++;res.end(bytes);return;}
+  observations++;
   if(failMetadata){res.writeHead(503);res.end('{}');return;}
   const version={...manifest,dist:{tarball:origin+'/'+sha+'.tgz',integrity:'sha512-'+createHash('sha512').update(bytes).digest('base64')}};
   res.setHeader('content-type','application/json');res.end(JSON.stringify({name:manifest.name,'dist-tags':{latest:manifest.version},versions:{[manifest.version]:version}}));
@@ -38,5 +41,5 @@ export async function simpleUpdateCandidate(t: TestContext, f: Awaited<ReturnTyp
  t.after(()=>new Promise<void>((done,reject)=>{registry.closeAllConnections();registry.close(error=>error?reject(error):done());}));
  writeFileSync(f.runtime.registry.userConfig,'registry='+origin+'/\n');
  f.configureUpdate({registry:{...f.runtime.registry,npmCli:resolve(dirname(process.execPath),'../lib/node_modules/npm/bin/npm-cli.js'),packageName:manifest.name,deadlineMs:20000,fetchTimeoutMs:5000}});
- return{sha,image,manifest,failMetadata:(value:boolean)=>{failMetadata=value;},downloads:()=>downloads};
+ return{sha,image,manifest,failMetadata:(value:boolean)=>{failMetadata=value;},downloads:()=>downloads,observations:()=>observations};
 }

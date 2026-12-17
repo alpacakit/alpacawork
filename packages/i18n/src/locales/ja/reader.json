@@ -40,9 +40,13 @@
     "allVersions": "すべて",
     "verdictOnly": "判定のある版のみ",
     "hourBucket": "{{hour}}時台",
-    "sideBySide": "並べて比較",
     "viewingPastVerdict": "過去の判定（{{n}}回目 {{what}}）を表示中",
-    "latestVerdict": "最新: {{n}}回目 {{what}}"
+    "latestVerdict": "最新: {{n}}回目 {{what}}",
+    "compareAgainst": "比較対象",
+    "comparePrevious": "前の版（版 {{n}}）",
+    "compareInitial": "最初の版（版 1）",
+    "subjects": "対象成果物",
+    "thumbnails": "サムネイル一覧"
   },
   "answer": {
     "chosen": "選択済み",
@@ -578,8 +582,6 @@
         "test": "テスト実行"
       },
       "turnView": {
-        "thisTurn": "このターン {{n}} 件",
-        "okThisTurn": "このターンで OK {{n}} 件",
         "targetSection": "↻ 解消・再確認 ({{n}})",
         "addedSection": "+ 新規追加 ({{n}})",
         "showMore": "ほか {{n}} 件を表示",
@@ -587,13 +589,13 @@
         "resolved": "解消 {{n}} 件",
         "toResolve": "解消対象 {{n}} 件",
         "newCount": "新規 {{n}} 件",
+        "noneInTurn": "追加・解消なし",
         "tagNgOk": "NG→OK",
         "tagNgTimesOk": "NG×{{n}}→OK",
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
         "turnLabel": "ターン {{n}} · {{k}} 件",
-        "turnLabelAt": "{{at}} のターン · {{k}} 件",
-        "currentTurnLabel": "作業中のターン · {{k}} 件",
+        "turnOkLabel_other": "ターン {{n}} · OK {{count}} 件",
         "currentTurn": "作業中",
         "goToHistory": "履歴へ",
         "loadOlder": "さらに古いターンを読み込む",
@@ -695,9 +697,9 @@
       "askedAgain": "修正依頼",
       "exchanges": "やり取りの履歴",
       "flow": "{{at}} 依頼からの履歴",
-      "reported": "{{at}} 報告"
+      "reports_other": "報告 {{count}}件",
+      "reportsFailed_other": "（エラー {{count}}件）"
     },
-    "moreSeats_other": "ほかの担当を表示（{{count}}件）",
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",
     "order": {

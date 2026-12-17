@@ -40,9 +40,13 @@
     "allVersions": "Todas",
     "verdictOnly": "Solo con dictamen",
     "hourBucket": "{{hour}}:00",
-    "sideBySide": "Lado a lado",
     "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
-    "latestVerdict": "Más reciente: #{{n}} {{what}}"
+    "latestVerdict": "Más reciente: #{{n}} {{what}}",
+    "compareAgainst": "Comparar con",
+    "comparePrevious": "Anterior (Versión {{n}})",
+    "compareInitial": "Inicial (Versión 1)",
+    "subjects": "Entregables revisados",
+    "thumbnails": "Miniaturas"
   },
   "answer": {
     "chosen": "Elegida",
@@ -619,8 +623,6 @@
         "test": "Ejecutó la prueba"
       },
       "turnView": {
-        "thisTurn": "Este turno ({{n}})",
-        "okThisTurn": "Aprobadas en este turno ({{n}})",
         "targetSection": "↻ Resolver / revisar ({{n}})",
         "addedSection": "+ Añadidas ({{n}})",
         "showMore": "Mostrar {{n}} más",
@@ -628,13 +630,15 @@
         "resolved": "Resueltas {{n}}",
         "toResolve": "Por resolver {{n}}",
         "newCount": "Nuevas {{n}}",
+        "noneInTurn": "Ninguna añadida ni resuelta",
         "tagNgOk": "Fallo→Aprobada",
         "tagNgTimesOk": "{{n}} fallos→Aprobada",
         "tagNgNth": "Fallo n.º {{n}}",
         "tagRecheck": "Revisar",
         "turnLabel": "Turno {{n}} ({{k}})",
-        "turnLabelAt": "Turno · {{at}} ({{k}})",
-        "currentTurnLabel": "Turno en curso ({{k}})",
+        "turnOkLabel_one": "Turno {{n}} · {{count}} aprobada",
+        "turnOkLabel_many": "Turno {{n}} · {{count}} aprobadas",
+        "turnOkLabel_other": "Turno {{n}} · {{count}} aprobadas",
         "currentTurn": "En curso",
         "goToHistory": "Ir al historial",
         "loadOlder": "Cargar turnos anteriores",
@@ -764,11 +768,13 @@
       "askedAgain": "Solicitud de corrección",
       "exchanges": "Historial de intercambios",
       "flow": "Historial desde la solicitud de las {{at}}",
-      "reported": "Informado · {{at}}"
+      "reports_one": "{{count}} informe",
+      "reports_many": "{{count}} informes",
+      "reports_other": "{{count}} informes",
+      "reportsFailed_one": "({{count}} con error)",
+      "reportsFailed_many": "({{count}} con error)",
+      "reportsFailed_other": "({{count}} con error)"
     },
-    "moreSeats_one": "Mostrar {{count}} agente más",
-    "moreSeats_many": "Mostrar {{count}} agentes más",
-    "moreSeats_other": "Mostrar {{count}} agentes más",
     "noted": ": {{note}}",
     "nothing": "No hay trabajo registrado",
     "order": {

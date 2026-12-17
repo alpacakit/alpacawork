@@ -10,6 +10,13 @@ type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
 type Sent = Extract<Event, { kind: "ok" | "ng" }>;
 
+/** Empty checklist view for turns in tasks that have not added any checklist items yet. */
+export const EMPTY_CHECKLIST: TaskChecklistView = {
+  summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 },
+  senders: {},
+  groups: [],
+};
+
 /**
  * The Task's checklist as History last read it, for the records that tell what a request checked. null: History says
  * it has one, still being read (the records keep the room of what they will say of it); undefined: none, or not to be had.
@@ -99,7 +106,7 @@ const RANK = { ng: 0, unchecked: 1, ok: 2 } as const;
  * Uncouned events change nothing; excluded items and items added after the span are out of it. The span is inclusive
  * at its end by default, and half-open when `inclusive` is false.
  */
-export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnChecks | null {
+export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnChecks {
   const start = Date.parse(span.from);
   const bounded = span.to !== undefined;
   const end = bounded ? Date.parse(span.to!) : Infinity;
@@ -168,7 +175,6 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
   const ok = active.filter(entry => entry.status === "ok");
   const ng = active.filter(entry => entry.status === "ng");
   const unchecked = active.filter(entry => entry.status === "unchecked");
-  if (!active.length && !kept.length) return null;
   return {
     from: span.from,
     at: span.to ?? null,
@@ -249,7 +255,7 @@ export type TurnBoundary = {
   from: string;
   to: string | null;
   live: boolean;
-  number: number | null;
+  number: number;
 };
 
 /**
@@ -268,29 +274,24 @@ export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): 
 
 /**
  * The loaded History's turn boundaries, newest first, preserving each turn's server-provided end (`head.to`)
- * regardless of `live` so neither unloaded page gaps nor an earlier still-working turn overlap into a newer turn.
- * Numbers are assigned only once all older pages are loaded (`!hasOlderTurns`), so loading older history never
- * renumbers existing turns.
+ * and canonical 1-based number (`head.number`) regardless of `live` or unloaded older pages.
  */
-export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined, hasOlderTurns = false): TurnBoundary[] {
+export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined): TurnBoundary[] {
   const heads = collectTurnHeads(pages);
   const live = pages?.[0]?.live;
   const ordered = [...heads.entries()]
     .map(([key, head]) => ({ key, head }))
-    .sort((a, b) => Date.parse(b.head.from) - Date.parse(a.head.from) || a.key.localeCompare(b.key));
-  return ordered.map(({ key, head }, at) => {
-    const isLive = head.live || live?.key === key;
-    return {
-      key,
-      from: head.from,
-      to: head.to,
-      live: isLive,
-      number: hasOlderTurns ? null : ordered.length - at,
-    };
-  });
+    .sort((a, b) => b.head.number - a.head.number || Date.parse(b.head.from) - Date.parse(a.head.from) || a.key.localeCompare(b.key));
+  return ordered.map(({ key, head }) => ({
+    key,
+    from: head.from,
+    to: head.to,
+    live: head.live || live?.key === key,
+    number: head.number,
+  }));
 }
 
-export type IndexedTurn = TurnBoundary & { checks: TurnChecks | null };
+export type IndexedTurn = TurnBoundary & { checks: TurnChecks };
 export type TurnCheckIndex = { turns: IndexedTurn[]; earlier: Item[] };
 
 /**
@@ -303,7 +304,7 @@ export function buildTurnCheckIndex(list: TaskChecklistView, turns: readonly Tur
     checks: turnChecks(list, turnHeadSpan(turn)),
   }));
   const activeIds = new Set<string>();
-  for (const turn of indexed) for (const entry of turn.checks?.active ?? []) activeIds.add(entry.item.id);
+  for (const turn of indexed) for (const entry of turn.checks.active) activeIds.add(entry.item.id);
   const earlier: Item[] = [];
   for (const group of list.groups) {
     for (const item of group.items) {

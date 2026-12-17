@@ -30,6 +30,8 @@ export const bridgeToolEventSchema = z.discriminatedUnion('type', [
 ]);
 export type BridgeToolEvent = z.infer<typeof bridgeToolEventSchema>;
 export const bridgeModelOutputSchema = z.object({ type: z.literal('model.output'), tokens: z.int().nonnegative(),
+  /** A count said again under its ID replaces the one said before: its span moved. */
+  id: z.string().min(1).max(RUN_TOOL_ID_LIMIT).optional(),
   /** The span the agent said this count covers: both ends, or neither when it does not know them. */
   span: z.object({ startedAt: z.iso.datetime({ offset: true }), endedAt: z.iso.datetime({ offset: true }) }).strict().optional() }).strict();
 

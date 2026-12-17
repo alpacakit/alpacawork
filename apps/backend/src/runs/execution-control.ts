@@ -354,17 +354,39 @@ export function executionReferences(store: Pick<RunStore, 'connection' | 'root'>
     return { contractUsers, runtimeUsers };
   });
 }
+const unfinishedRunFilter = `state IS NULL OR state NOT IN (${RUN_ENDED_STATES.map(() => '?').join(',')})`;
+export const countUnpublishedStops = (db: DatabaseSync) =>
+  Number(db.prepare("SELECT count(*) AS n FROM run_commands WHERE type IN ('stop','cancel-input') AND published=0").get()!.n);
+
+export const updateRunSequence = (db: DatabaseSync) =>
+  Number(db.prepare('SELECT next_number FROM run_sequence WHERE singleton=1').get()!.next_number);
+
+export function inspectUpdateRuns(store: Pick<RunStore, 'connection' | 'root'>) {
+  const db = store.connection;
+  return inTransaction({ root: store.root, db, borrowed: true, savepoint: 'update_runs',
+    exec: (connection, sql) => connection.exec(sql),
+    notSynchronous: () => new Problem(PROBLEM_CODE.invalidInput, 'Update Run inspection must be synchronous'),
+  }, 'BEGIN', () => {
+    const sequence = updateRunSequence(db);
+    const unfinished = Number(db.prepare(`SELECT count(*) AS n FROM runs INDEXED BY runs_state WHERE ${unfinishedRunFilter}`).get(...RUN_ENDED_STATES)!.n);
+    const stops = countUnpublishedStops(db);
+    return { sequence, stops, runs: Math.max(unfinished, executionObligations(store).length) };
+  });
+}
+
+export function inspectWorkspaceSchema(db: DatabaseSync, root: string) {
+  const host = join(root, '.alpacawork', 'host.sqlite');
+  return { schema: Number(db.prepare('PRAGMA user_version').get()!.user_version), control: controlSchemaState(db),
+    host: existsSync(host) ? inspectDatabaseHistory(host, 'host', { busyTimeoutMs: 1000 }) : null };
+}
+
 /** Same execution references for FORMAT preflight and release collection. */
 export function inspectExecution(store: Pick<RunStore, 'connection' | 'root'>) {
   const db = store.connection;
   const { contractUsers, runtimeUsers } = executionReferences(store);
-  const unpublishedStops = Number(db.prepare("SELECT count(*) AS n FROM run_commands WHERE type IN ('stop','cancel-input') AND published=0").get()!.n);
-  const host = join(store.root, '.alpacawork', 'host.sqlite');
-  return { workspace: store.root, schema: Number(db.prepare('PRAGMA user_version').get()!.user_version),
-    control: controlSchemaState(db), host: existsSync(host) ? inspectDatabaseHistory(host, 'host', { busyTimeoutMs: 1000 }) : null,
-    // The state index contains id+state; scan it without reading historical Run records.
-    // NOT IN deliberately retains unknown states, and NULL needs its explicit arm.
-    unfinishedRuns: db.prepare(`SELECT id FROM runs INDEXED BY runs_state
-      WHERE state IS NULL OR state NOT IN (${RUN_ENDED_STATES.map(() => '?').join(',')}) ORDER BY id`)
-      .all(...RUN_ENDED_STATES).map(row => 'R' + row.id), contractUsers, runtimeUsers, unpublishedStops };
+  // The state index covers this query without reading prompts or historical Run records.
+  const unfinishedRuns = db.prepare(`SELECT id FROM runs INDEXED BY runs_state WHERE ${unfinishedRunFilter} ORDER BY id`)
+    .all(...RUN_ENDED_STATES).map(row => 'R' + row.id);
+  return { workspace: store.root, ...inspectWorkspaceSchema(db, store.root),
+    unfinishedRuns, contractUsers, runtimeUsers, unpublishedStops: countUnpublishedStops(db) };
 }

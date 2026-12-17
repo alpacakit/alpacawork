@@ -7,7 +7,7 @@ import type { FeedTurn } from "../src/domain/history-turns";
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 const row = (key: string, minute: number, kind: string, turn?: { key: string; part: string }, more: object = {}) => ({ key, report: { key, id: key, kind, at: at(minute), text: key, taskId: "T1", ...(turn ? { turn } : {}), ...more },
   flow: { from: { party: "self" }, to: null }, name: { own: { party: "self" } }, older: [], sameTitle: false, outcome: null }) as unknown as HistoryRow;
-const head = (version: string): TurnHead => ({ from: at(0), to: null, seats: 1, tokens: null, version, live: false, reasons: [] });
+const head = (version: string, number = 1): TurnHead => ({ number, from: at(0), to: null, seats: 1, tokens: null, version, live: false, reasons: [] });
 
 test("a turn's records are its end, its work and what was asked; what waits on somebody is never folded into the work", () => {
   const rows = [row("done", 9, "review", { key: "t", part: "result" }), row("open", 8, "question", { key: "t", part: "work" }, { question: "open", pinned: true }),
@@ -160,7 +160,7 @@ test("a row hands up only to the row above that wrote to whoever it went to, and
   expect(turnEnd({ above: [above[0]!, above[3]!] })).toBeNull();
 });
 
-test("a turn's rail: the work is the owner's row under the report it produced, stands above what it is of until one comes, and each says whether it handed on to what is above it", () => {
+test("a turn's rail: the work embeds in the report it produced, stands above what it is of until one comes, and each says whether it handed on to what is above it", () => {
   const you = { party: "you" } as const, owner = { party: "self", taskId: "T1", role: "owner" } as const;
   const said = (key: string, minute: number, kind: string, from: object, to: object | null, part: string) =>
     ({ ...row(key, minute, kind, { key: "t", part }), flow: { from, to } }) as unknown as HistoryRow;
@@ -168,16 +168,17 @@ test("a turn's rail: the work is the owner's row under the report it produced, s
   const ask = said("ask", 1, "request", you, owner, "ask"), done = { ...said("done", 5, "report", owner, you, "result"), outcome: { kind: "confirmed", who: "you", at: at(6) } } as HistoryRow, confirm = said("confirm", 6, "confirm", you, owner, "after");
   const [ended] = feedTurns([confirm, done, ask], new Map([["t", head("a")]]));
   const rail = turnRail(ended!, self, true);
-  // Your request hands up to the owner's work, the work to its report, the report to your confirmation.
-  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["confirm", "done", "work", "ask"]);
-  expect(rail.map(place => place.hands)).toEqual([false, true, true, true]);
-  expect(rail[0]).toMatchObject({ verdicts: true });
-  expect(rail[1]).toMatchObject({ verdicts: false, endAbove: true });
-  // The work starts when it was asked for: the time of what handed it on.
-  expect(rail[2]).toMatchObject({ part: "work", at: at(1) });
+  // Your request hands up to the owner's report (which embeds the turn's work), and the report to your confirmation.
+  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["confirm", "done", "ask"]);
+  expect(rail.map(place => place.hands)).toEqual([false, true, true]);
+  expect(rail[0]).toMatchObject({ verdicts: true, work: false });
+  expect(rail[1]).toMatchObject({ verdicts: false, endAbove: true, work: true });
   // Until the report comes the work stands on the rail above your words, the owner's: your words hand it on.
   const [going] = feedTurns([ask], new Map([["t", head("b")]]));
-  expect(turnRail(going!, self, true).map(place => [place.row?.key ?? place.part, place.hands])).toEqual([["work", false], ["ask", true]]);
+  const standingRail = turnRail(going!, self, true);
+  expect(standingRail.map(place => [place.row?.key ?? place.part, place.hands])).toEqual([["work", false], ["ask", true]]);
+  // The work starts when it was asked for: the time of what handed it on.
+  expect(standingRail[0]).toMatchObject({ part: "work", at: at(1) });
   // A turn that shows no work has no place for it.
   expect(turnRail(going!, self, false).map(place => place.row?.key)).toEqual(["ask"]);
 });
@@ -209,11 +210,12 @@ test("a turn's rail: the work going on stands at the top, but below a question o
   const again = feedTurns([fresh, { ...ask }], new Map([["t", head("b")]]), [], [asking!]);
   expect(again[0]!.above.includes(fresh)).toBe(false);
   expect(turnHolding(again, fresh.key)?.key).toBe("t");
-  // Once the work ends, it stands under the question it produced: where it stood.
-  for (const rows of [[waiting, ask], [waiting, note, ask]]) {
-    const [ended] = feedTurns(rows, new Map([["t", head("d")]]));
-    const [live] = feedTurns(rows, new Map([["t", head("f")]]));
-    expect(turnRail(ended!, self, true).map(place => place.row?.key ?? place.part)).toEqual(turnRail(live!, self, true, true).map(place => place.row?.key ?? place.part));
+  // Once the work ends, it embeds inside the first result it produced instead of standing as a separate row.
+  for (const [rows, embeddedKey] of [[[waiting, ask], "q"], [[waiting, note, ask], "note"]] as const) {
+    const [ended] = feedTurns([...rows], new Map([["t", head("d")]]));
+    const endedRail = turnRail(ended!, self, true);
+    expect(endedRail.some(place => place.part === "work")).toBe(false);
+    expect(endedRail.find(place => place.part === "record" && place.work)?.row?.key).toBe(embeddedKey);
   }
 });
 
@@ -240,16 +242,16 @@ test("a turn's rail: what was passed on of your words stands right above them, n
   const rail = turnRail(turn, { from: owner, to: owner }, true);
   // The reply's row stands from the start, with no words of its own yet: what was passed on of your words has no row
   // of its own, so nothing has to move when the reply is written.
-  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["later", "first", "work", replyKey("ask"), "ask"]);
-  expect(rail.map(place => place.part)).toEqual(["record", "record", "work", "reply", "record"]);
-  expect(rail.map(place => place.part === "record" ? place.passed : null)).toEqual([false, false, null, null, false]);
-  expect(rail[3]).toMatchObject({ part: "reply", handed: [newer, older] });
-  expect(rail[3]!.row!.report.description ?? null).toBeNull();
-  // The work stands under the report that ended the turn; how it was taken stands under the question that waits on you.
-  expect(rail[0]).toMatchObject({ verdicts: true });
-  expect(rail[1]).toMatchObject({ verdicts: false });
-  // Your words hand up to the reply, and the reply to the work it passed a request on to.
-  expect(rail.map(place => place.hands)).toEqual([false, false, true, true, true]);
+  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["later", "first", replyKey("ask"), "ask"]);
+  expect(rail.map(place => place.part)).toEqual(["record", "record", "reply", "record"]);
+  expect(rail.map(place => place.part === "record" ? place.passed : null)).toEqual([false, false, null, false]);
+  expect(rail[2]).toMatchObject({ part: "reply", handed: [newer, older] });
+  expect(rail[2]!.row!.report.description ?? null).toBeNull();
+  // The work embeds in the report that ended the turn; how it was taken stands under the question that waits on you.
+  expect(rail[0]).toMatchObject({ verdicts: true, work: false });
+  expect(rail[1]).toMatchObject({ verdicts: false, work: true });
+  // Your words hand up to the reply, and the reply to the report it passed a request on to.
+  expect(rail.map(place => place.hands)).toEqual([false, false, true, true]);
 });
 
 test("a turn's rail: a dialogue is your words and, right above them, the Coordinator's reply, which holds what it passed on of them and hands up to the work", () => {
@@ -261,19 +263,20 @@ test("a turn's rail: a dialogue is your words and, right above them, the Coordin
   const first = said("first", 5, "report", owner, you), later = said("later", 9, "question", owner, you, { currentWait: true });
   const turn: FeedTurn = { key: "t", at: 0, head: head("d"), above: [later, first], work: [], asks: [ask], passed: new Map([["ask", [older, newer]]]), told: [] };
   const rail = turnRail(turn, { from: owner, to: owner }, true);
-  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["later", "first", "work", replyKey("ask"), "ask"]);
-  expect(rail.map(place => place.part)).toEqual(["record", "record", "work", "reply", "record"]);
+  expect(rail.map(place => place.row?.key ?? place.part)).toEqual(["later", "first", replyKey("ask"), "ask"]);
+  expect(rail.map(place => place.part)).toEqual(["record", "record", "reply", "record"]);
   // What was passed on has no row: the reply holds it, newest first, and opens it from its slips.
-  expect(rail[3]).toMatchObject({ part: "reply", handed: [newer, older] });
-  // Your words hand up to the reply, the reply (as the request it passed on) to the work and the work to its report; the
-  // work starts when the request was passed on.
-  expect(rail.map(place => place.hands)).toEqual([false, false, true, true, true]);
-  expect(rail[2]).toMatchObject({ part: "work", at: newer.report.at });
-  // Passed on to another Task later too, the reply still hands up through the request the owner above took up.
+  expect(rail[2]).toMatchObject({ part: "reply", handed: [newer, older] });
+  expect(rail[1]).toMatchObject({ part: "record", work: true });
+  // Your words hand up to the reply, and the reply (as the request it passed on) to the owner's report.
+  expect(rail.map(place => place.hands)).toEqual([false, false, true, true]);
+  // Passed on to another Task later too, the reply still hands up through the request the owner above took up,
+  // and on a resultless turn the standalone work row starts when that request was passed on.
   const child = said("child", 4, "request", coordinator, { party: "child", taskId: "T2", role: "owner" });
   const both = turnRail({ ...turn, passed: new Map([["ask", [older, child]]]) }, { from: owner, to: owner }, true);
-  expect(both[3]).toMatchObject({ part: "reply", handed: [child, older], hands: true });
-  expect(both[2]).toMatchObject({ part: "work", at: older.report.at });
+  expect(both[2]).toMatchObject({ part: "reply", handed: [child, older], hands: true });
+  const standingBoth = turnRail({ ...turn, above: [], passed: new Map([["ask", [older, child]]]) }, { from: owner, to: owner }, true);
+  expect(standingBoth[0]).toMatchObject({ part: "work", at: older.report.at });
   // Each row is the record with only its own part: the reply is the Coordinator's to you, your words are yours alone.
   const { words, reply } = dialogueRows(ask)!;
   expect(reply).toMatchObject({ key: "reply:ask", report: { key: "ask", text: "", description: "I asked the owner." }, flow: { from: coordinator, to: you }, name: { ends: [{ party: "coordinator" }, { party: "you" }] } });

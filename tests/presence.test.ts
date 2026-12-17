@@ -262,3 +262,26 @@ test('a DST gap can connect consecutive daily quiet intervals until an actual re
     { state: 'muted', until: '2027-03-15T06:30:00.000Z' });
   assert.equal(presence.status(values, at('2027-03-15T06:30:00Z')).state, 'away');
 });
+
+test('automatic updates use every screen and ignore notification mute and manual away', () => {
+  const h = fixture();
+  const muted = { ...settings(), 'push.mutedUntil': '2026-10-15T00:00:00Z' };
+  assert.equal(h.presence.isAwayForUpdate(muted), false, 'startup grace');
+  assert.equal(h.presence.isAwayForUpdate(null), false, 'unreadable settings');
+  h.report('first', 0);
+  h.time(5_000); h.report('second', 5_000);
+  h.presence.away();
+  assert.equal(h.presence.status(muted, epoch + 5_000).state, 'muted');
+  h.time(10_000); h.report('second', 5_000, 10_000);
+  h.time(40_000);
+  assert.equal(h.presence.isAwayForUpdate(muted), false, 'first screen is still present');
+  h.report('first', 0, 40_000, 3); h.report('first', 0, null, 2);
+  h.time(69_999); assert.equal(h.presence.isAwayForUpdate(muted), false);
+  h.time(70_000); assert.equal(h.presence.isAwayForUpdate(muted), true);
+  h.report('first', 70_000);
+  assert.equal(h.presence.isAwayForUpdate(muted), false, 'input during mute defers the update');
+
+  const noScreens = fixture();
+  noScreens.time(299_999); assert.equal(noScreens.presence.isAwayForUpdate(muted), false);
+  noScreens.time(300_000); assert.equal(noScreens.presence.isAwayForUpdate(muted), true);
+});

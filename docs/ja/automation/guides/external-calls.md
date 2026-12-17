@@ -1,0 +1,95 @@
+# 外部からの実行
+
+CI やスクリプト、ほかのサービスから自動化を実行し、結果を確認するまでの全体像と、方法の選び方です。
+
+## 連携方法の選び方
+
+| やりたいこと | 使う方法 | 詳しいページ |
+| --- | --- | --- |
+| HTTP（`curl` やスクリプト）で特定の自動化を呼び出す | 受信 Webhook（HTTP 受信 URL） | [受信 Webhook（HTTP 受信 URL）](incoming-webhook.md) |
+| 端末やシェルスクリプトから自動化を呼び出す・今すぐ実行する | CLI（`automation signal`・`automation run now`） | [CLI・MCP からの実行](cli-and-mcp.md) |
+| AI ツール（MCP クライアント）から呼び出す | MCP（`alpacawork_read`・`alpacawork_write`） | [CLI・MCP からの実行](cli-and-mcp.md#mcp-からの実行) |
+| Node.js プログラムから呼び出す・タスクや履歴を扱う | SDK（`AlpacaworkClient`・`sendHook`） | [SDK のはじめ方](../sdk/README.md) |
+| 別の PC や CI から接続できるようにする | Tailscale Serve と `--public-host` | [リモート接続の設定](remote-connection.md) |
+| 自動化から外部 HTTPS サービスへ送信する | 送信 Webhook（`destinations.send`） | [送信 Webhook（外部への送信）](outgoing-webhook.md) |
+| 自分のリポジトリで自動化を作成・登録する | CLI（`automation new`・`save`・`enable`） | [CLI での作成と更新](cli-workflow.md) |
+
+- 内部の HTTP API を直接呼ぶ方法は互換性を約束していません。Node.js からは [SDK](../sdk/README.md)、HTTP からは [受信 Webhook](incoming-webhook.md) を使ってください。
+- 外部からの実行、タスク操作、実行履歴の取得は、alpacawork と同じ PC か、[リモート接続の設定](remote-connection.md) を満たす別の PC から利用できます。
+- 自動化の作成・有効化や、確認待ちタスクの受け入れ・差し戻しは画面または CLI で行います。
+
+## CI からの実行手順
+
+外部から `signal` を送信して実行できるのは、トリガーが外部呼び出し（`signal`）の自動化です。受信 Webhook・CLI・MCP・SDK のいずれからも送信できます。
+
+1. トリガーが `signal` の自動化を作成し、有効にします（[チュートリアル](../tutorial.md) または [CLI での作成と更新](cli-workflow.md)）。
+2. HTTP（`curl`）または SDK の `sendHook` で呼ぶ場合は、[受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) の手順で受信 URL を作成して控えます。CLI や `AlpacaworkClient` で呼ぶ場合は受信 URL は不要です。
+3. alpacawork へ接続できるランナーを用意します（[リモート接続の設定](remote-connection.md)）。
+4. 受信 URL へ POST、SDK の `sendHook`、または `automation signal` で呼び出します。
+   - 受信 URL を知っていれば接続先から呼び出せるため、CI にはシークレットとして渡します。
+   - 重複防止キー（`Idempotency-Key`・`--key`・`key`）には、出来事ごとに一意で再送時に変わらない値を指定します。
+   - GitHub Actions でジョブの再実行を新しい呼び出しにしたい場合は `${{ github.run_id }}-${{ github.run_attempt }}` を使います（`github.run_id` だけだと再実行で同じ値になります）。
+5. 応答の受付結果を確認し、実行結果を追跡します（[受付結果と対応する回の追跡](#受付結果と対応する回の追跡)）。
+
+`limits`（1 日の上限や前の回からの間隔など）の設定により、外部呼び出しも待機またはスキップになります（[config.limits](../reference/program.md#configlimits)）。
+
+## 受付結果と対応する回の追跡
+
+受信 Webhook（HTTP `202` / `200`）、CLI の `automation signal`、SDK の `automations.signal` は、次の共通形式で受付結果を返します。SDK の `sendHook` の戻り値は [`sendHook(input, options?)`](../sdk/reference.md#sendhookinput-options) にあります。
+
+```json
+{
+  "automation": { "id": "A3", "project": "P1" },
+  "receipt": {
+    "id": "8c54436e-cb7e-4b8f-9548-4bfb054f632e",
+    "at": "2026-12-13T07:03:46.547Z",
+    "status": "accepted",
+    "reasonKind": null
+  },
+  "duplicate": false
+}
+```
+
+| `receipt.status` | 意味 | 呼び出し側の対応 |
+| --- | --- | --- |
+| `accepted` | 新しい呼び出しを受け付けた | [呼び出しに対応する回の探し方](#呼び出しに対応する回の探し方) に従って追跡する |
+| `coalesced` | すでに待機中の回に今回の呼び出しをまとめた | [呼び出しに対応する回の探し方](#呼び出しに対応する回の探し方) に従ってまとめ先を追跡する |
+| `skipped` | 受付の時点でスキップされた | `receipt.reasonKind` で理由を確認する |
+
+- `skipped` のときの `receipt.reasonKind` は、`daily_limit`（1 日の上限に当たった）または `automation_expired`（`limits.until` を過ぎた）です。`accepted`・`coalesced` では `null` です。
+- 受付後にスキップされた場合は実行履歴で理由を確認します。
+
+### 呼び出しに対応する回の探し方
+
+受付応答には実行番号（`number`）が含まれません。CLI の `automation run list` / `automation run get`（または SDK の `automations.runs.list` / `automations.runs.get`）で探します。
+
+- `receipt.status` が `accepted` の場合: 履歴一覧で `event.ref` が `receipt.id` と一致する行を探し、その `number` を使います。1 ページに収まらない場合は `nextCursor` で次のページをたどります。受付後にスキップされて同じ理由の既存履歴にまとまると、一致する行が残らないことがあります。
+- `coalesced` の場合: `receipt.id` はまとめ先の `event.ref` と一致しません。履歴一覧を新しい順にたどり、各回の詳細の `event.items[].key` から送信したキー（`--key`・`Idempotency-Key`・`key`）を探します。
+  - キーを省略した場合（`key` が `null`）や、同じ待機バッチに 20 件を超えてまとまり `items`（最新 20 件）から押し出された場合は、キーでは特定できません。
+
+呼び出しごとの結果を自動で受け取りたい場合は、呼び出し本文と `destinations.send` の送信本文の両方に同じ照合用 ID を入れて外部へ送り返す構成が使えます（[送信コードの例](outgoing-webhook.md#送信コードの例)。ただし 1 バッチに 20 件を超えてまとまった呼び出しは `event.items` から押し出されるため、送信先への配信失敗も含めて照合用 ID のタイムアウト処理を置きます）。
+
+### CLI での履歴の確認
+
+一覧から対応する行を見つけ、その `number` を `RUN_NUMBER` に入れて詳細を読みます。
+
+```sh
+AUTOMATION_ID=A3
+alpacawork automation run list --automation "$AUTOMATION_ID" --limit 20
+RUN_NUMBER=一覧で見つけた行のnumberを入れる
+alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"
+```
+
+- `runs[]` や `run` の `state` と `finishedAt` で進行状況を確認します。終了すると `finishedAt` に時刻が入ります。`state` の値と意味は [実行の状態（AutomationRunState）](../sdk/reference.md#実行の状態automationrunstate) にあります。
+- `run` の要約は `summary`、詳細な報告は `run get` の `run.report`、失敗の詳細は `error`・`reasonKind`・`reason` に入ります。
+- オプションと出力の詳細は [CLI コマンド](../reference/cli.md#テスト実行履歴)、Node.js からの取得は [SDK のはじめ方（例 2）](../sdk/README.md#例-2-自動化を呼び出して結果を読む) にあります。
+
+## 重複防止と受付記録の保持
+
+受信 Webhook・CLI（`automation signal`）・MCP・SDK（`automations.signal` / `sendHook`）で共通のルールです。受信 Webhook における各 HTTP ステータスコードの意味と対応は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード) にあります。
+
+- 受付記録の保持期間: 対応する実行回の終了から 7 日を過ぎた受付記録は自動で削除されます。サーバーをバックアップから復元したときも受付記録は引き継がれません。
+- 同じキーでの再送: 同じ自動化の受付記録に同じキーと同じ JSON があると、受信 Webhook・CLI・MCP・SDK をまたいでも前の受付結果が `duplicate: true` で返り、二重に実行されません。ただし受信 URL では、自動化が有効かどうかをキーの照合より先に確かめます（HTTP 応答は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード)、`sendHook` の戻り値は [`sendHook(input, options?)`](../sdk/reference.md#sendhookinput-options) にあります）。同じキーに異なる JSON を送ると競合エラーになります（HTTP 応答は [HTTP ステータスコード](incoming-webhook.md#http-ステータスコード)、CLI・MCP は `idempotency_conflict`、SDK は `conflict`）。
+- JSON の同一判定: 解析した JSON の値で照合します。文字列外の空白やオブジェクトのキー順は区別せず、配列の要素順や文字列内の空白は区別します。
+- 受付レート上限: すべての経路で共有され、自動化ごとに 1 分 12 件、サーバー全体で 1 分 60 件までです（再送も含みます）。
+- 受付記録の容量上限: 自動化ごとに 2,048 件、サーバー全体で 32,768 件までです。達すると新しい呼び出しは受け付けられません（CLI・MCP は `busy` / SDK は `temporary`）。

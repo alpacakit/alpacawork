@@ -33,8 +33,8 @@ async function until(read: () => Promise<any>, accept: (value: any) => boolean, 
 function prepareRuntime(built: string) {
  const platformEntry=fixturePlatformEntry(built);
  const discovery=backendBundleWith(built,'function monitorUpdates(');
- let code=readFileSync(discovery,'utf8');assert(code.includes('next = 6e4'));
- code=code.replace('next = 6e4','next = 100').replace('timer = setTimeout(tick, next)','timer = __fixtureTimer(tick, next)');
+ let code=readFileSync(discovery,'utf8');assert(code.includes('RETRY_CHECK = 6e4'));
+ code=code.replace('RETRY_CHECK = 6e4','RETRY_CHECK = 100').replace('checkTimer = setTimeout(', 'checkTimer = __fixtureTimer(');
  writeFileSync(discovery,code);
  prependBackendInstrumentation(discovery,`
 import {readFileSync as __fixtureRead,appendFileSync as __fixtureAppend} from 'node:fs';
@@ -133,8 +133,10 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
   mkdirSync(join(skills, 'alpacawork-betterquality')); writeFileSync(join(skills, 'alpacawork-betterquality/SKILL.md'), 'unselected addon');
   writeFileSync(basic, 'local edit to be overwritten'); writeFileSync(join(skills, 'alpacawork/obsolete.txt'), 'obsolete local member');
   const url = JSON.parse(readFileSync(join(workspace, '.alpacawork/connection.json'), 'utf8')).url;
-  const call = async (path: string, input?: object) => { const response = await fetch(new URL(path, url), { method: input ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(5000) }); const body = await response.json() as any; assert.equal(response.status, 200, JSON.stringify(body)); return body; };
+  const call = async (path: string, input?: object) => { const response = await fetch(new URL(path, url), { method: input ? 'POST' : 'GET', headers: { 'content-type': 'application/json', 'X-Alpacawork-Op-Id': randomUUID() }, body: input ? JSON.stringify(input) : undefined, signal: AbortSignal.timeout(5000) }); const body = await response.json() as any; assert.equal(response.status, 200, JSON.stringify(body)); return body; };
   const status = () => call('/api/update/status');
+  assert.equal((await status()).automatic, true, 'ordinary setup defaults to automatic updates');
+  assert.equal((await call('/api/update/automatic', { enabled: false })).automatic, false);
   const timerLog = join(home, 'discovery-timers.jsonl');
   const timers = () => existsSync(timerLog) ? readFileSync(timerLog, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
   // Keep the actual setup-time observation pending, then publish while the same release lock is held.
@@ -146,14 +148,14 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
     firstMetadataReply!();
     await until(async () => timers(), rows => rows.filter(row => row.kind === 'scheduled' && row.ms === 100).length > deferredBefore, 10_000);
     assert.equal(timers().some(row => row.kind === 'scheduled' && row.ms === 60 * 60 * 1000), false, 'publication contention never reserves the hourly period');
-    assert.notEqual((await status()).kind, 'available');
+    assert.notEqual((await status()).phase.kind, 'available');
   } finally { unlock(); }
-  const offered = await until(status, value => value.kind === 'available', 20_000);
+  const offered = await until(status, value => value.phase.kind === 'available', 20_000);
   await until(async () => timers(), rows => rows.some(row => row.kind === 'scheduled' && row.ms === 60 * 60 * 1000), 10_000);
   assert(timers().some(row => row.kind === 'scheduled' && row.ms === 100), 'the unfinished setup switch was retried');
   const regularRequests = requests; await delay(400); assert.equal(requests, regularRequests, 'a successful discovery keeps the hourly period');
 
-  const review = await call('/api/update/review?candidateId=' + offered.candidateId); assert.ok(review.skills.length > 0);
+  const review = await call('/api/update/review?candidateId=' + offered.phase.candidateId); assert.ok(review.skills.length > 0);
   const input = { opId: randomUUID(), candidateId: review.candidateId, reviewDigest: review.reviewDigest };
   const writerFile = join(skills, '.alpacawork/installed.json'), writerBytes = readFileSync(writerFile);
   const journalBefore = readFileSync(join(releases, 'switch.json')), pidBefore = readFileSync(join(home, 'fake-manager/pid.json'));
@@ -162,7 +164,7 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
   assert.notEqual(refused.status, 200); assert.deepEqual(readFileSync(join(releases, 'switch.json')), journalBefore); assert.deepEqual(readFileSync(join(home, 'fake-manager/pid.json')), pidBefore);
   assert.equal(existsSync(join(releases, '.updates', input.opId, 'approval.json')), false);
   assert.equal(JSON.parse(readFileSync(writerFile, 'utf8')).version, 999); writeFileSync(writerFile, writerBytes);
-  failMetadata = true; await call('/api/update/confirm', input); await until(status, value => value.kind === 'failed');
+  failMetadata = true; await call('/api/update/confirm', input); await until(status, value => value.phase.kind === 'failed');
   const saved = JSON.parse(readFileSync(join(releases, '.updates', 'state.json'),'utf8')).operation.skills;
   assert.deepEqual(saved, { root: skills, place: ['alpacawork'] });
   const resumed = await call('/api/update/review'); assert.deepEqual(resumed.resume, input); failMetadata = false;
@@ -173,7 +175,7 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
   assert.equal(controllers.length, 1, 'the failed acquisition has exactly one owned controller');
   assert.equal(typeof controllers[0].started, 'string', 'the wait uses the recorded process incarnation');
   await until(async () => controllers, rows => rows.every((row: { pid: number; started: string }) => !controllerAlive({ controller: row })), 10_000);
-  await call('/api/update/confirm', input); await until(status, value => value.kind === 'done');
+  await call('/api/update/confirm', input); await until(status, value => value.completion?.opId === input.opId);
   assert.equal(readFileSync(basic, 'utf8'), changes['skills/alpacawork/SKILL.md']); assert.equal(existsSync(join(skills, 'alpacawork/obsolete.txt')), false);
   assert.equal(readFileSync(join(skills, 'custom/SKILL.md'), 'utf8'), 'untouched custom'); assert.equal(readFileSync(join(skills, 'alpacawork-betterquality/SKILL.md'), 'utf8'), 'unselected addon');
   assert.equal(existsSync(join(home, '.agents/alpacawork-recovery')), false); assert.equal(JSON.parse(readFileSync(join(releases, 'switch.json'),'utf8')).skillsWriteStarted, true);

@@ -290,9 +290,10 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
 /**
  * Single owner for gliding surrounding flow around a height-changing element (`element`) without per-frame layout.
  * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
- * - Following siblings near the screen glide via additive `flipTranslateY`, omitted symmetrically on both open and
- *   close when `pinnedBelow` indicates the scrollport's reading-position owner holds a pinned row below `element`.
- *   Near the screen is where they are laid out, or, with `drawnInSight`, anywhere they are drawn during the glide.
+ * - Following siblings drawn near the screen at any point of the glide move via additive `flipTranslateY`, omitted
+ *   symmetrically on both open and close when `pinnedBelow` indicates the scrollport's reading-position owner holds a
+ *   pinned row below `element`. One laid out far off the screen is still drawn into it by the glide (what follows a
+ *   tall body comes up as it closes, and stands in its old place as it opens), so it glides too rather than jump.
  * - Ancestor surfaces explicitly marked with `data-fold-surface` move their bottom edge with the flow, opening and
  *   closing alike (`glideSurfaceEdge`).
  */
@@ -306,7 +307,6 @@ export function glideFlowAround(
     pinned?: HTMLElement | null;
     pinnedBelow?: boolean;
     scope?: HTMLElement | null;
-    drawnInSight?: boolean;
     siblingId?: string;
     surfaceId?: string;
     startTime?: CSSNumberish | null;
@@ -314,14 +314,14 @@ export function glideFlowAround(
 ): { animations: Animation[]; siblingGlides: FlowSiblingGlide[]; cleanup: () => void } {
   const { from: fromY, to: toY } = shift;
   if (Math.abs(toY - fromY) < 0.5) return { animations: [], siblingGlides: [], cleanup: () => {} };
-  const { pinned = null, pinnedBelow = false, scope = null, drawnInSight = false } = options;
+  const { pinned = null, pinnedBelow = false, scope = null } = options;
   const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -FLOW_VIEW_MARGIN;
   const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
   const scrollRoot = findScrollContainer(element, scope);
-  // How far above and below where it is laid out a sibling is judged to be near the screen.
-  const highest = drawnInSight ? Math.min(fromY, toY) : 0;
-  const lowest = drawnInSight ? Math.max(fromY, toY) : 0;
+  // How far above and below where it is laid out a sibling is drawn during the glide.
+  const highest = Math.min(fromY, toY);
+  const lowest = Math.max(fromY, toY);
 
   const siblings: HTMLElement[] = [];
   const surfaces: { element: HTMLElement }[] = [];
@@ -399,7 +399,7 @@ export function glideFlowAround(
  * clip down to the bottom corners, and a cap with the bottom corners that rides the edge. Content is not clipped; what
  * the surface holds below the edge is the folding body, which clips itself, and the rows gliding up with the edge.
  * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
- * a uniform border without shadow, inside the surface's border box (a surface that clips its overflow would cut a
+ * per-side borders without shadow, inside the surface's border box (a surface that clips its overflow would cut a
  * border drawn there): what every fold surface has.
  */
 function glideSurfaceEdge(
@@ -416,12 +416,17 @@ function glideSurfaceEdge(
   stopClipBox(surface);
   if (typeof surface.animate !== "function") return null;
   const computed = getComputedStyle(surface);
-  const border = Number.parseFloat(computed.borderTopWidth) || 0;
-  if (!hasVisibleSurface(computed) && border <= 0) return null;
+  const top = Number.parseFloat(computed.borderTopWidth) || 0;
+  const right = Number.parseFloat(computed.borderRightWidth) || 0;
+  const bottom = Number.parseFloat(computed.borderBottomWidth) || 0;
+  const left = Number.parseFloat(computed.borderLeftWidth) || 0;
+  const visible = hasVisibleSurface(computed);
+  // A transparent element with only a top rule has no moving bottom or side edge to glide.
+  if (!visible && right <= 0 && bottom <= 0 && left <= 0) return null;
   const width = surface.offsetWidth;
   const height = surface.offsetHeight;
   const [, , br, bl] = parseRadii(computed.borderRadius);
-  const cap = Math.max(br, bl, border);
+  const cap = Math.max(br, bl, bottom);
   if (width <= 0 || height + Math.min(fromY, toY) < cap) return null;
 
   // Read before the hand-over: the computed style is live and turns transparent with it.
@@ -431,9 +436,18 @@ function glideSurfaceEdge(
     width: `${width}px`,
     boxSizing: "border-box",
     background: computed.backgroundColor,
-    borderStyle: border > 0 ? computed.borderTopStyle : "none",
-    borderWidth: `${border}px`,
-    borderColor: computed.borderTopColor,
+    borderTopStyle: top > 0 ? computed.borderTopStyle : "none",
+    borderRightStyle: right > 0 ? computed.borderRightStyle : "none",
+    borderBottomStyle: bottom > 0 ? computed.borderBottomStyle : "none",
+    borderLeftStyle: left > 0 ? computed.borderLeftStyle : "none",
+    borderTopWidth: `${top}px`,
+    borderRightWidth: `${right}px`,
+    borderBottomWidth: `${bottom}px`,
+    borderLeftWidth: `${left}px`,
+    borderTopColor: computed.borderTopColor,
+    borderRightColor: computed.borderRightColor,
+    borderBottomColor: computed.borderBottomColor,
+    borderLeftColor: computed.borderLeftColor,
   };
   const radius = computed.borderRadius;
   const restorePaint = handPaintToFrame(surface, computed.position === "static");
@@ -443,7 +457,7 @@ function glideSurfaceEdge(
   frame.setAttribute("aria-hidden", "true");
   frame.dataset.surfaceEdge = "";
   Object.assign(frame.style, {
-    position: "absolute", left: `${-border}px`, top: `${-border}px`, width: `${width}px`, height: `${height}px`,
+    position: "absolute", left: `${-left}px`, top: `${-top}px`, width: `${width}px`, height: `${height}px`,
     zIndex: "-1", pointerEvents: "none", contain: "layout style",
   });
   const reveal = doc.createElement("div");
