@@ -207,7 +207,7 @@ const returns = [closed, asked, inFlight, returned('RETc', 7, { deliveries: [del
   returned('RETd', 8, { resolution: { at: at(9), reason: 'question_closed' } }), returned('RET3', 9, { toTaskId: 'T3' })];
 const configured = { profiles: new Set(['fake']), automaticLimit: 20 };
 const source = (parts: Partial<RunSnapshot> = {}, settings = configured, scope = tasks) => seatSourceOf(scope, { records: runs,
-  runError: null, agents: [], placements: [placement('P2', 'T2'), placement('P3', 'T3')], requests, returns, waitCycles: [],
+  runError: null, placements: [placement('P2', 'T2'), placement('P3', 'T3')], requests, returns, waitCycles: [],
   headRunIds: new Map([['P2', 'R2'], ['P3', 'R3']]), resultStates: new Map(), questionClosures: new Map(),
   uncertainInputs: new Map(), inputClosed: new Set(['R3']), ...parts }, settings);
 

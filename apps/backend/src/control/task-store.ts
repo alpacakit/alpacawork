@@ -129,7 +129,7 @@ export function taskFolder(id: string) { return `tasks/${id}`; }
  * and ancestry cross projects and projects are few. A project is the Task without a project, so both halves use the
  * index. The one parameter is the project Task's ID.
  */
-const PROJECT_READ = 't.project_task_id IS NULL OR t.project_task_id = (SELECT id FROM tasks WHERE external_id = ?)';
+export const PROJECT_READ = 't.project_task_id IS NULL OR t.project_task_id = (SELECT id FROM tasks WHERE external_id = ?)';
 const scoped = (project: string | undefined): { where: string; parameters: string[] } =>
   project === undefined ? { where: '', parameters: [] } : { where: `WHERE ${PROJECT_READ}`, parameters: [project] };
 const TASK_METADATA_COLUMNS = `t.id,t.kind,t.number,t.external_id,t.parent_id,t.project_task_id,t.title,
@@ -386,6 +386,16 @@ export class TaskRepository {
   relatedIds(taskIds: readonly string[]): string[] {
     return liveEndpoints(this.connection, this.root, taskIds, true);
   }
+  /** The seed Tasks and all of their ancestors (terminated by UNION, without cutting by depth). */
+  ancestorIds(seeds: readonly string[]): string[] {
+    if (!seeds.length) return [];
+    return this.connection.prepare(`WITH RECURSIVE up(id) AS (
+        SELECT id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+        UNION
+        SELECT t.parent_id FROM tasks t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL
+      ) SELECT t.external_id FROM up JOIN tasks t ON t.id = up.id`).all(JSON.stringify(seeds))
+      .map(row => String(row.external_id));
+  }
   /** The project a write about this Task reads (`snapshot`): the one it belongs to, itself for a project. */
   projectFor(id: string): string {
     const row = this.connection.prepare(`SELECT ifnull(p.external_id, t.external_id) AS project FROM tasks t
@@ -549,8 +559,8 @@ export class ControlTaskStore {
    * Same read point, scope and diagnostics as snapshot (a Run's read scope is its project); unread values are never
    * represented as no values.
    */
-  async viewSnapshot(values: TaskValuesSelection, project?: string, taskIds?: readonly string[],
-    history: 'all' | 'none' | readonly string[] = 'all'): Promise<ControlSnapshot<TaskValues | undefined>> {
+  viewSnapshot(values: TaskValuesSelection, project?: string, taskIds?: readonly string[],
+    history: 'all' | 'none' | readonly string[] = 'all'): ControlSnapshot<TaskValues | undefined> {
     return readControl(this.root, db => readTasks(db, this.root, project, values, taskIds, history));
   }
   /** List metadata and a separate read of the contents the caller may see. */

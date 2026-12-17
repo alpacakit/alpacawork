@@ -11,6 +11,7 @@ import { createFixtureRun } from './helpers/run-fixture.ts';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 import { reconcileLinks } from './return-handling.fixture.ts';
 /** The read commands return only what was asked for, with remote file URLs and whole lines. */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -29,7 +30,7 @@ import { readControlSource, readTaskView, readTaskListView, taskListView, taskVi
 import { RunStore } from '@alpacawork/runs';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
-import { fields } from './runs-fixtures.ts';
+import { fields, record as fixtureRunRecord } from './runs-fixtures.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { cliRun } from './helpers/http-cli.ts';
 import { cliCommand } from './helpers/cli-session.ts';
@@ -132,7 +133,8 @@ test('task get returns the Task with its kind, project, mark, questions and revi
     const h = await setup(t);
     const plain = (await cli(h.root, ['task', 'get', '--task', h.child.id]));
     assert.equal(plain.code, 0);
-    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'answersGiven', 'decisionsMade', 'dependencies', 'errors', 'incomingQuestions',
+    assert.deepEqual(Object.keys(plain.json).sort(), ['agents', 'answersGiven', 'checklist', 'checklistSubmissions',
+        'decisionsMade', 'deliverables', 'dependencies', 'errors', 'incomingQuestions',
         'questions', 'relevantAnswers', 'requestedByUser', 'result', 'reviewRun', 'shelf', 'task']);
     assert.deepEqual(plain.json.shelf, { listed: true, shelvedBy: [], restoreTarget: null });
     assert.deepEqual(plain.json.dependencies, { after: [], started: false, waiting: false });
@@ -215,6 +217,15 @@ test('task get lists open questions and --question gives one\'s full text as fix
     assert.deepEqual([answered.answerSource, answered.answerHasWords, answered.items.map((item: any) => [item.kind, item.answer])],
         ['user', true, [['choose', { n: 1, kind: 'choice', choice: 1, recommended: true, words: false }],
             ['choose', { n: 2, kind: 'other', words: true }]]]);
+    // Leaf with no descendants, incoming questions, or decisions (H empty): its own user question and --question still appear.
+    await h.commands.update({ id: h.grandchild.id, values: { decide: [{ decide_kind: 'choose', decide_question: 'Solo choice' }] },
+        expectedTaskHash: h.grandchild.hash });
+    const leafQuestionId = await ask(h, h.grandchild.id, 'Solo question', 'Confirm leaf choice');
+    const leafView = (await cli(h.root, ['task', 'get', '--task', h.grandchild.id])).json;
+    assert.deepEqual(leafView.questions.map((q: { id: string; destination: { kind: string } }) => [q.id, q.destination.kind]),
+        [[leafQuestionId, 'user']]);
+    const leafDetail = (await cli(h.root, ['task', 'get', '--task', h.grandchild.id, '--question', leafQuestionId])).json.question;
+    assert.deepEqual([leafDetail.id, leafDetail.state, leafDetail.destination], [leafQuestionId, 'open', { kind: 'user' }]);
 });
 test('an instruction without a prior result reports an ignored decision', async (t) => {
     const h = await setup(t);
@@ -422,23 +433,30 @@ test('formal CLI reads only needed Task text and keeps full search and snapshot 
     let allBytes = Buffer.byteLength('{}') + await valueBytes(h.project);
     for (const task of notes.keys()) allBytes += await valueBytes(task.id);
     const full = await readControlSource(h.root);
+    const extra = {
+        dependencies: { after: [], started: false, waiting: false },
+        deliverables: [],
+        checklist: { summary: { ok: 0, ng: 0, unchecked: 0, excluded: 0 }, items: [] },
+        checklistSubmissions: {},
+    };
     for (const options of [{}, { log: 2, runs: 1 }, { include: ['usage'] as const },
         { include: ['files'] as const }, { include: ['estimateExamples'] as const }, { include: ['openObligations'] as const }])
         assert.deepEqual(await readTaskView(h.root, h.child.id, options, null), {
-            ...taskView(full, h.child.id, options), dependencies: { after: [], started: false, waiting: false },
+            ...taskView(full, h.child.id, options), ...extra,
         });
     for (const options of [{}, { under: h.child.id, depth: 1 }, { text: 'search' }, { text: '' },
         { depth: 1 }, { all: true, state: ['all'] as const }, { kind: 'project' as const }])
         assert.deepEqual(await readTaskListView(h.root, options, null), taskListView(full, options));
-    // A person reads the whole workspace: the two projects and the four Tasks. The bytes are counted on the thread that reads.
-    for (const [options, view] of [[[], {}], [['--log', '0', '--runs', '0'], { log: 0, runs: 0 }],
-        [['--include', 'usage'], { include: ['usage'] as const }], [['--include', 'files'], { include: ['files'] as const }], [['--include', 'estimateExamples'], { include: ['estimateExamples'] as const }],
-        [['--include', 'openObligations'], { include: ['openObligations'] as const }]] as const) {
+    // Non-aggregate task get reads only target + ancestors (4 rows: P1, project, top, child); aggregate reads keep all 6.
+    for (const [options, view, expectedRows] of [[[], {}, 4], [['--log', '0', '--runs', '0'], { log: 0, runs: 0 }, 4],
+        [['--include', 'usage'], { include: ['usage'] as const }, 6], [['--include', 'files'], { include: ['files'] as const }, 4],
+        [['--include', 'estimateExamples'], { include: ['estimateExamples'] as const }, 4],
+        [['--include', 'openObligations'], { include: ['openObligations'] as const }, 6]] as const) {
         const result = await cli(h.root, ['task', 'get', '--task', h.child.id, ...options]);
         assert.equal(result.code, 0, result.stderr);
         assert.equal(result.json.task.values.notes, notes.get(h.child)!.trim());
         const { reads } = await taskBodyRead(() => readTaskView(h.root, h.child.id, view, null));
-        assert.equal(reads.rows, 6, 'identity/relationship scope is still the complete workspace');
+        assert.equal(reads.rows, expectedRows, `unexpected row count for ${options.join(' ') || 'default'}`);
         assert.equal(reads.bytes, childBytes);
     }
     for (const [options, view] of [[[], {}], [['--under', h.child.id, '--depth', '0'], { under: h.child.id, depth: 0 }], [['--state', 'all', '--all'], { state: ['all'] as const, all: true }]] as const) {
@@ -507,28 +525,39 @@ test('unread values are explicit', async t => {
     assert.throws(() => taskListView(partial, { text: 'Child' }), { code: 'read_failed' });
 });
 
-test('formal CLI retains SQLite conversion failures in unrelated non-body Task columns', async t => {
+test('non-aggregate task get ignores unrelated corrupt rows while affected reads, aggregates and list fail', async t => {
     const h = await setup(t);
+    responsibleOf(h.root, h.sibling.id);
+    const siblingChild = (await h.commands.create({ parentId: h.sibling.id, userRequested: false,
+        tasks: [{ title: 'Sibling child' }] })).tasks[0]!;
     await url(h.root); // Start against a valid DB before injecting a read fault.
     const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
-    const unsafeNumber = 9007199254740993n;
+    const originalRevision = Number(db.prepare('SELECT revision FROM tasks WHERE external_id=?').get(h.sibling.id)!.revision);
+    const unsafeRevision = 9007199254740993n;
     try {
-        // The existing STRICT schema permits this positive 64-bit integer.
-        // Selecting it must not fail when the requested Task is unrelated.
-        db.prepare('UPDATE tasks SET number=? WHERE external_id=?').run(unsafeNumber, h.sibling.id);
+        // The existing STRICT schema permits this positive 64-bit integer while keeping external_id intact.
+        db.prepare('UPDATE tasks SET revision=? WHERE external_id=?').run(unsafeRevision, h.sibling.id);
         assert.equal(db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok');
         assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
         await assert.rejects(() => readControlSource(h.root), { code: 'ERR_OUT_OF_RANGE' });
+        // Non-aggregate get outside R succeeds.
         for (const args of [['get', '--task', h.top.id], ['get', '--task', h.top.id, '--log', '0'],
+            ['get', '--task', h.child.id]]) {
+            const result = await cli(h.root, ['task', ...args]);
+            assert.equal(result.code, 0, result.stderr);
+        }
+        // Reads whose scope includes the corrupt row (itself, its child, aggregate get, and list) fail with code 3.
+        for (const args of [['get', '--task', h.sibling.id], ['get', '--task', siblingChild.id],
+            ['get', '--task', h.top.id, '--include', 'usage'], ['get', '--task', h.top.id, '--include', 'openObligations'],
             ['list'], ['list', '--text', 'Top']]) {
             const result = await cli(h.root, ['task', ...args]);
-            assert.equal(result.code, 3, result.stderr);
+            assert.equal(result.code, 3, `${args.join(' ')}: ${result.stderr}`);
             assert.equal(result.json, null);
             assert.equal(result.error.error.code, 'unavailable');
             assert.match(result.error.error.message, /9007199254740993/);
         }
     } finally {
-        db.prepare('UPDATE tasks SET number=? WHERE number=?').run(Number(h.sibling.id.slice(1)), unsafeNumber);
+        db.prepare('UPDATE tasks SET revision=? WHERE external_id=?').run(originalRevision, h.sibling.id);
         db.close();
     }
 });
@@ -965,4 +994,155 @@ test('a follow-up to a returned member result needs a decision and links it to t
         const reason = (await tasks.get(h.top.id)).meta.log.find(entry => entry.id === followUp)?.decisions?.[0];
         assert.deepEqual([reason?.taken, reason?.subjectRequest], [{ code: 'fix', cause: 'shortfall', aspects: ['behavior'] }, first]);
     });
+});
+
+test('readTaskView captures hash, placements and Runs from one read point when another connection commits mid-read', async t => {
+    const h = await setup(t);
+    const oldPlacement = responsibleOf(h.root, h.child.id);
+    const oldHash = (await new ControlTaskStore(h.root).get(h.child.id)).hash;
+
+    const commitConcurrentWrite = () => {
+        const writer = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
+        try {
+            writer.exec('BEGIN IMMEDIATE');
+            writer.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE external_id=?').run('After concurrent write', h.child.id);
+            writer.prepare('UPDATE placements SET ended_at=? WHERE id=?').run('2026-10-02T00:00:00.000Z', oldPlacement.id);
+            writer.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run('A-concurrent', '2026-10-02T00:00:00.000Z');
+            writer.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
+                VALUES (?,?,?,?,1,1,?)`).run('P-concurrent', h.child.id, 'A-concurrent', 'codex', '2026-10-02T00:00:00.000Z');
+            writer.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+                VALUES (?,?,?,1,?,'new','Concurrent','instruction','{"kind":"human"}',?,'queued')`)
+                .run('req-concurrent', h.child.id, 'P-concurrent', oldHash, '2026-10-02T00:00:00.000Z');
+            const runRecord = fixtureRunRecord('R1', {
+                task: h.child.id, placementId: 'P-concurrent', requestId: 'req-concurrent', cwd: h.root,
+                agent: 'codex', role: 'owner', state: 'succeeded',
+                started_at: '2026-10-02T00:00:00.000Z', ended_at: '2026-10-02T00:01:00.000Z',
+                exit: { code: 0, signal: null },
+            });
+            writer.prepare(`INSERT INTO runs(id,record,prompt,result,result_state) VALUES (1,?,'prompt','reply','present')`)
+                .run(JSON.stringify(runRecord));
+            writer.exec('COMMIT');
+        } catch (error) {
+            try { writer.exec('ROLLBACK'); } catch { /* ignore */ }
+            throw error;
+        } finally { writer.close(); }
+    };
+
+    const scope = new AsyncLocalStorage<boolean>();
+    const prepare = DatabaseSync.prototype.prepare;
+    let injected = false;
+    DatabaseSync.prototype.prepare = function(sql: string) {
+        const statement = prepare.call(this, sql);
+        if (!scope.getStore() || !/^\s*(SELECT|WITH)\b/i.test(sql)) return statement;
+        const db = this;
+        const wrap = <F extends (...args: never[]) => unknown>(fn: F): F => (function(this: unknown, ...args: Parameters<F>) {
+            const result = fn.apply(this, args);
+            // Commit on a separate connection AFTER the first SELECT inside readControl's transaction returns,
+            // so SQLite's read snapshot is already fixed.
+            if (!injected && scope.getStore() && db.isTransaction) {
+                injected = true;
+                commitConcurrentWrite();
+            }
+            return result;
+        }) as F;
+        statement.get = wrap(statement.get);
+        statement.all = wrap(statement.all);
+        return statement;
+    };
+    let view: Awaited<ReturnType<typeof readTaskView>>;
+    try {
+        view = await scope.run(true, () => readTaskView(h.root, h.child.id, { runs: 5 }, null));
+    } finally {
+        DatabaseSync.prototype.prepare = prepare;
+    }
+    assert.equal(injected, true);
+    assert.equal(view.task.hash, oldHash);
+    assert.equal(view.task.title, 'Child');
+    assert.deepEqual(view.agents.map(agent => [agent.id, agent.active]), [[oldPlacement.id, true]]);
+    assert.deepEqual(view.runs, []);
+    await assert.rejects(() => h.commands.update({ id: h.child.id, title: 'Stale write', expectedTaskHash: view.task.hash }),
+        { code: 'conflict' });
+    const latest = await readTaskView(h.root, h.child.id, { runs: 5 }, null);
+    assert.notEqual(latest.task.hash, oldHash);
+    assert.deepEqual(latest.agents.map(agent => [agent.id, agent.active]), [['P-concurrent', true]]);
+    assert.deepEqual(latest.runs?.map(run => run.id), ['R1']);
+});
+
+test('scoped task get matches full read on missing parent, cycle and 34-level project paths', async t => {
+    // 1. Missing parent and cycle.
+    const h = await setup(t);
+    await h.commands.update({ id: h.child.id, values: { decide: [{ decide_kind: 'choose', decide_question: 'Cycle?' }] },
+        expectedTaskHash: h.child.hash });
+    await ask(h, h.child.id, 'Cycle question', 'Ensure questionHistories terminates on cycles');
+    const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
+    t.after(() => db.close());
+    const childRow = db.prepare('SELECT id, parent_id FROM tasks WHERE external_id=?').get(h.child.id)!;
+    const topRow = db.prepare('SELECT id, parent_id FROM tasks WHERE external_id=?').get(h.top.id)!;
+    const grandRow = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(h.grandchild.id)!;
+
+    const triggers = db.prepare("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name IN ('tasks_shape_update', 'tasks_parent_cycle')").all()
+        .map(row => ({ name: String(row.name), sql: String(row.sql) }));
+    db.exec('PRAGMA foreign_keys = OFF');
+    for (const trigger of triggers) db.exec(`DROP TRIGGER ${trigger.name}`);
+    try {
+        // Missing parent -> parent_unavailable (same as full read).
+        db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run('missing-parent-uuid', String(childRow.id));
+        const fullMissing = await readControlSource(h.root);
+        assert.throws(() => taskView(fullMissing, h.child.id), { code: 'parent_unavailable' });
+        await assert.rejects(() => readTaskView(h.root, h.child.id, {}, null), { code: 'parent_unavailable' });
+        db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(String(childRow.parent_id), String(childRow.id));
+
+        // Cycle (top -> grandchild -> child -> top) -> terminates and throws conflict (same as full read).
+        db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(String(grandRow.id), String(topRow.id));
+        const fullCycle = await readControlSource(h.root);
+        assert.throws(() => taskView(fullCycle, h.child.id), { code: 'conflict' });
+        await assert.rejects(() => readTaskView(h.root, h.child.id, {}, null), { code: 'conflict' });
+    } finally {
+        db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(String(childRow.parent_id), String(childRow.id));
+        db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').run(String(topRow.parent_id), String(topRow.id));
+        for (const trigger of triggers) db.exec(trigger.sql);
+        db.exec('PRAGMA foreign_keys = ON');
+    }
+
+    // 2. 34-level paths: 32nd-level project + 2 tasks succeeds (shelf built, proving no depth cutoff in ancestorIds);
+    //    33rd-level project + task exceeds MAX_TASK_DEPTH (32) in ProjectShelf, matching full read.
+    const deep = await setup(t);
+    const deepDb = prepareControlConnection(new DatabaseSync(controlDatabasePath(deep.root)));
+    t.after(() => deepDb.close());
+    let nextNum = Number(deepDb.prepare('SELECT max(number) AS n FROM tasks').get()!.n) + 1;
+    const p2Row = deepDb.prepare('SELECT id FROM tasks WHERE external_id=?').get(deep.project)!;
+    let parentUuid = String(p2Row.id); // P1 (1) -> deep.project (2)
+    const now = '2026-10-01T00:00:00.000Z';
+    const insertRow = deepDb.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,user_requested,settings,revision,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,'active','todo',0,0,?,1,?,?)`);
+    let proj32Uuid = '';
+    for (let depth = 3; depth <= 32; depth++) {
+        const uuid = randomUUID();
+        insertRow.run(uuid, 'project', nextNum++, parentUuid, null, `Project depth ${depth}`, JSON.stringify({ color: '#39659b' }), now, now);
+        if (depth === 32) proj32Uuid = uuid;
+        parentUuid = uuid;
+    }
+    // 34-level path whose owning project is at depth 32 (P1..P32 -> T33 -> T34): full read & scoped read both build shelf.
+    const t33Uuid = randomUUID(), t33Num = nextNum++;
+    insertRow.run(t33Uuid, 'task', t33Num, proj32Uuid, proj32Uuid, 'Task depth 33 under P32', null, now, now);
+    const t34OkUuid = randomUUID(), t34OkNum = nextNum++, t34OkId = `T${t34OkNum}`;
+    insertRow.run(t34OkUuid, 'task', t34OkNum, t33Uuid, proj32Uuid, 'Task depth 34 under P32', null, now, now);
+    deepDb.prepare('UPDATE task_sequence SET next_number=?').run(nextNum);
+
+    const fullDeepOk = await readControlSource(deep.root);
+    const okFull = taskView(fullDeepOk, t34OkId);
+    const okScoped = await readTaskView(deep.root, t34OkId, {}, null);
+    assert.deepEqual(okScoped.shelf, okFull.shelf);
+    assert.equal(okScoped.shelf.listed, true);
+
+    // 34-level path whose owning project is at depth 33 (P1..P33 -> T34): ProjectShelf.of(P33) hits depth > 32 -> too_deep.
+    const proj33Uuid = randomUUID();
+    insertRow.run(proj33Uuid, 'project', nextNum++, proj32Uuid, null, 'Project depth 33', JSON.stringify({ color: '#39659b' }), now, now);
+    const t34DeepUuid = randomUUID(), t34DeepNum = nextNum++, t34DeepId = `T${t34DeepNum}`;
+    insertRow.run(t34DeepUuid, 'task', t34DeepNum, proj33Uuid, proj33Uuid, 'Task depth 34 under P33', null, now, now);
+    deepDb.prepare('UPDATE task_sequence SET next_number=?').run(nextNum);
+
+    const fullDeepTooDeep = await readControlSource(deep.root);
+    assert.throws(() => taskView(fullDeepTooDeep, t34DeepId), { code: 'too_deep' });
+    await assert.rejects(() => readTaskView(deep.root, t34DeepId, {}, null), { code: 'too_deep' });
 });

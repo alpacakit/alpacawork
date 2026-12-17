@@ -30,7 +30,7 @@ import { openQuestions, questionsOf, type AskedLog, type TaskKind, type TaskLog,
   type TaskState, type TaskValues } from '@alpacawork/raw';
 import { valuesText } from '@alpacawork/contract';
 import { schemaFor, type TaskFields } from './task-values-store.js';
-import { ControlTaskStore, TaskRepository, TaskTree, controlSnapshotView, readControl, type ControlSnapshot, type TaskListContents } from './task-store.js';
+import { ControlTaskStore, PROJECT_READ, TaskRepository, TaskTree, controlSnapshotView, readControl, type ControlSnapshot, type TaskListContents } from './task-store.js';
 import { projectSummary } from './project-settings.js';
 import { controlRuns, projectPlacements, readControlRecords } from './tree.js';
 import { taskFiles } from './task-files.js';
@@ -112,16 +112,19 @@ function sourceFromSnapshot(root: string, snapshot: ControlSnapshot<TaskValues |
   // Keep complete Run reads and runtime projection even for lists: their
   // faults (including malformed state history) have always failed the command.
   const runs = controlRuns(root, records);
-  const responsible = new Set(placed.filter(placement => placement.active && placement.responsible).map(placement => placement.taskId));
-  const facts = returnFacts(snapshot.tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))),
-    records, read.snapshot?.returns ?? []);
+  let facts: ReturnType<typeof returnFacts> | undefined;
+  const obligationsFacts = () => facts ??= (() => {
+    const responsible = new Set(placed.filter(placement => placement.active && placement.responsible).map(placement => placement.taskId));
+    return returnFacts(snapshot.tasks.map(task => taskFactsOf(task.meta, responsible.has(task.id))),
+      records, read.snapshot?.returns ?? []);
+  })();
   const questions = questionSnapshot(snapshot.tasks);
   return { root: view.root, tasks: view.tasks, tree, fields: snapshot.fields, questions,
     placements: projectPlacements(root, placed, view.tasks, error ? null : runs), runs, runRecords: records,
     heads: read.snapshot ? ownerHeadsOf(records, read.snapshot.requests) : new Map(),
     conversationHeads: read.snapshot?.headRunIds ?? new Map(), ...words,
     openObligations: taskId => read.snapshot && !error
-      ? openObligationsOf(taskId, read.snapshot.requests, read.snapshot.returns, facts, questions) : null,
+      ? openObligationsOf(taskId, read.snapshot.requests, read.snapshot.returns, obligationsFacts(), questions) : null,
     reasons: task => taskReasons(task.log, records.filter(run => run.task === task.id), read.snapshot?.returns),
     estimates: condition => readControl(root, db => databaseEstimateExamples(root, db, condition, estimatesScope ?? undefined)),
     errors: error ? [error] : [] };
@@ -133,55 +136,93 @@ type TaskViewOptions = { log?: number; runs?: number; include?: readonly TaskGet
 
 /** Request-specific reads still format through the same views as launch text, within the caller's `scope`. */
 export async function readTaskView(root: string, id: string, options: TaskViewOptions, scope: string | null) {
-  let taskIds: string[] | undefined;
   // Usage and open obligations add up other Tasks' Runs and Requests. Any other read of one Task shows its own Runs, and
   // of other Tasks' histories only the questions that concern it, so it reads no more than those.
   const includes = new Set(options.include);
   const usage = includes.has('usage');
   const own = !usage && !includes.has('openObligations');
-  let histories: string[] | undefined;
-  const project = readControl(root, db => {
+  return readControl(root, db => {
     const repository = new TaskRepository(root, db);
-    // A direct project usage read includes nested projects' work.
-    if (scope === null && usage && db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id)?.kind === 'project')
+    const project = repository.projectFor(id);
+    // authorize supplies a project for a Run; a direct connection derives the Task's own.
+    const read = scope ?? project;
+    let taskIds: string[] | undefined;
+    let histories: string[] | undefined;
+    if (own) {
+      const related = questionHistories(db, id, read);
+      histories = related.histories;
+      taskIds = repository.ancestorIds([...related.histories, ...related.destinations]);
+    } else if (scope === null && usage && db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id)?.kind === 'project') {
       taskIds = repository.relatedIds([id]);
-    if (own) histories = questionHistories(db, id);
-    return repository.projectFor(id);
+    }
+    const snapshot = new ControlTaskStore(root).viewSnapshot(
+      { task: id },
+      own || taskIds === undefined ? read : undefined,
+      taskIds,
+      histories ?? 'all',
+    );
+    const task = snapshot.tasks.find(item => item.id === id);
+    const words = readWords(root, markMessages(task ? [task.meta.log] : []), options.question);
+    const view = taskView(own
+      ? sourceFromSnapshot(root, snapshot, read, words, [id], scope)
+      : sourceFromSnapshot(root, snapshot, taskIds === undefined ? read : null, words, taskIds, scope), id, options);
+    const submissions = new Set([
+      ...view.questions.map(question => question.id),
+      ...(view.task.log ?? []).filter(entry => entry.kind === 'asked' ||
+        entry.stage?.action === 'report_done' || entry.stage?.action === 'submit_review').map(entry => entry.id),
+      ...(view.result ? [view.result] : []),
+      ...(options.question ? [options.question] : []),
+    ]);
+    return { ...view, dependencies: dependencyStatus(db, id), deliverables: activeDeliverableLines(db, id),
+      checklist: taskChecklistPreview(db, id),
+      checklistSubmissions: Object.fromEntries([...submissions].flatMap(log => {
+        const snapshot = checklistSubmission(db, log);
+        return snapshot ? [[log, snapshot]] : [];
+      })),
+    };
   });
-  const read = scope ?? project;
-  // authorize supplies a project for a Run; a direct connection derives the Task's own.
-  const snapshot = await new ControlTaskStore(root).viewSnapshot({ task: id }, taskIds === undefined ? read : undefined, taskIds, histories ?? 'all');
-  const task = snapshot.tasks.find(item => item.id === id);
-  const words = readWords(root, markMessages(task ? [task.meta.log] : []), options.question);
-  const view = taskView(own
-    ? sourceFromSnapshot(root, snapshot, read, words, [id], scope)
-    : sourceFromSnapshot(root, snapshot, taskIds === undefined ? read : null, words, taskIds, scope), id, options);
-  const submissions = new Set([
-    ...view.questions.map(question => question.id),
-    ...(view.task.log ?? []).filter(entry => entry.kind === 'asked' ||
-      entry.stage?.action === 'report_done' || entry.stage?.action === 'submit_review').map(entry => entry.id),
-    ...(view.result ? [view.result] : []),
-    ...(options.question ? [options.question] : []),
-  ]);
-  return readControl(root, db => ({ ...view, dependencies: dependencyStatus(db, id), deliverables: activeDeliverableLines(db, id),
-    checklist: taskChecklistPreview(db, id),
-    checklistSubmissions: Object.fromEntries([...submissions].flatMap(log => {
-      const snapshot = checklistSubmission(db, log);
-      return snapshot ? [[log, snapshot]] : [];
-    })),
-  }));
 }
 /**
- * The Tasks whose histories a read of `id` shows: its own, those with a question asked of it (incomingQuestions,
- * answersGiven), those below it that asked anything (relevantAnswers), and those whose results it decided (decisionsMade).
+ * The Tasks whose histories (`target ∪ H`) and question destinations (`D`) a non-aggregate read of `id` needs within
+ * `project`: `id` itself, those with a question asked of it (incomingQuestions, answersGiven), those below it that
+ * asked a strict ancestor of it (relevantAnswers), those whose results it decided (decisionsMade), and the `askedTo`
+ * destinations of questions on `target ∪ H` (validQuestionDestination).
  */
-function questionHistories(db: DatabaseSync, id: string): string[] {
-  const rows = db.prepare(`WITH RECURSIVE below(id) AS (SELECT id FROM tasks WHERE external_id = ?
-      UNION ALL SELECT t.id FROM tasks t JOIN below ON t.parent_id = below.id)
-    SELECT DISTINCT t.external_id AS task FROM task_log l CROSS JOIN tasks t ON t.id = l.task_id
-    WHERE json_extract(l.entry, '$.kind') = 'asked' AND (json_extract(l.entry, '$.askedTo') = ? OR l.task_id IN below)
-    UNION SELECT task_id FROM result_decisions WHERE actor_task_id=?`).all(id, id, id);
-  return [id, ...rows.map(row => String(row.task))];
+function questionHistories(db: DatabaseSync, id: string, project: string): { histories: string[]; destinations: string[] } {
+  const rows = db.prepare(`WITH RECURSIVE
+    below(id) AS (
+      SELECT id FROM tasks WHERE parent_id = (SELECT id FROM tasks WHERE external_id = ?)
+      UNION
+      SELECT t.id FROM tasks t JOIN below ON t.parent_id = below.id
+    ),
+    above(id) AS (
+      SELECT parent_id FROM tasks WHERE external_id = ? AND parent_id IS NOT NULL
+      UNION
+      SELECT t.parent_id FROM tasks t JOIN above ON t.id = above.id WHERE t.parent_id IS NOT NULL
+    ),
+    above_ids(external_id) AS (
+      SELECT t.external_id FROM above JOIN tasks t ON t.id = above.id WHERE t.external_id <> ?
+    )
+    SELECT t.external_id AS task FROM task_log l CROSS JOIN tasks t ON t.id = l.task_id
+      WHERE json_extract(l.entry, '$.kind') = 'asked' AND json_extract(l.entry, '$.askedTo') = ? AND (${PROJECT_READ})
+    UNION
+    SELECT t.external_id AS task FROM below JOIN task_log l ON l.task_id = below.id JOIN tasks t ON t.id = below.id
+      WHERE json_extract(l.entry, '$.kind') = 'asked' AND json_extract(l.entry, '$.askedTo') IN (SELECT external_id FROM above_ids)
+        AND (${PROJECT_READ})
+    UNION
+    SELECT t.external_id AS task FROM result_decisions d JOIN tasks t ON t.external_id = d.task_id
+      WHERE d.actor_task_id = ? AND (${PROJECT_READ})`).all(id, id, id, id, project, project, id, project);
+  const histories = [id, ...new Set(rows.map(row => String(row.task)).filter(task => task !== id))];
+  const destinations = db.prepare(`SELECT DISTINCT t.external_id AS destination
+    FROM tasks src
+    JOIN task_log l ON l.task_id = src.id
+    JOIN tasks t ON t.external_id = json_extract(l.entry, '$.askedTo')
+    WHERE src.external_id IN (SELECT value FROM json_each(?))
+      AND json_extract(l.entry, '$.kind') = 'asked'
+      AND json_extract(l.entry, '$.askedTo') IS NOT NULL
+      AND (${PROJECT_READ})`).all(JSON.stringify(histories), project)
+    .map(row => String(row.destination));
+  return { histories, destinations };
 }
 
 export async function readTaskListView(root: string, options: TaskListOptions, scope: string | null) {
