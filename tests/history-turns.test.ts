@@ -107,7 +107,7 @@ test('only words a record passed to the Task open or join a turn', () => {
       request('later', 'T2', 'owner', 5, said('next-words'), 'R2')],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 5), run('R2', 'T2', 'owner', 'later', 5, 9)] };
   class ScreenRecords extends FakeRecords {
-    messageTasks(id: string) { return current.dialogues.some(dialogue => dialogue.messageId === id) ? ['T2'] : []; }
+    messageTasks(id?: string) { return current.dialogues.some(dialogue => dialogue.messageId === id) ? ['T2'] : []; }
     screenMessage(id: string) { return current.dialogues.some(dialogue => dialogue.messageId === id) ? { at: at(1), text: id } : undefined; }
   }
   const point = frame(new ScreenRecords([bundle('P1'), current as never]));
