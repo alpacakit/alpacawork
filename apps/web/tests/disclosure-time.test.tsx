@@ -462,10 +462,13 @@ test("an open swapping disclosure records its settled height after a compositor 
   expect(verticalSpan(swapClip!)).toEqual({ startY: -100, endY: 0, distance: 100 });
 });
 
-test("growing disclosure inside a data-fold-surface animates the background via clipFramedBox without clipping the surface itself", async () => {
+test("a data-fold-surface's ground follows the fold's edge by transform alone, opening and closing", async () => {
   const { recorded } = installWaapiHarness();
   let height = 80;
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute("data-fold-surface") ? this.getBoundingClientRect().height : height;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => 300);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.hasAttribute("data-fold-surface")) {
       const h = 40 + (this.querySelector<HTMLElement>("[data-disclosure-body]")?.style.height === "0px" ? 0 : height);
@@ -474,31 +477,31 @@ test("growing disclosure inside a data-fold-surface animates the background via 
     const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
     return { left: 0, top: 0, right: 300, bottom: h, width: 300, height: h } as DOMRect;
   });
-
-  const view = render(
+  const card = (open: boolean) => (
     <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
       <p data-first-child="">header</p>
-      <DisclosureBody open={false}><p>details</p></DisclosureBody>
-    </div>,
+      <DisclosureBody open={open}><p>details</p></DisclosureBody>
+    </div>
   );
+  const view = render(card(false));
   const surface = view.container.querySelector<HTMLElement>("[data-fold-surface]")!;
 
-  view.rerender(
-    <div data-fold-surface="" style={{ backgroundColor: "rgb(240, 240, 240)", borderRadius: "6px" }}>
-      <p data-first-child="">header</p>
-      <DisclosureBody open={true}><p>details</p></DisclosureBody>
-    </div>,
-  );
+  for (const open of [true, false]) {
+    const from = recorded.length;
+    view.rerender(card(open));
+    const moves = recorded.slice(from);
+    const frame = surface.querySelector<HTMLElement>("[data-surface-edge]");
+    // A clip on the surface itself runs on the main thread and lags behind the rows gliding around it.
+    expect(moves.some(entry => entry.target === surface)).toBe(false);
+    expect(frame).not.toBeNull();
+    expect(surface.firstElementChild?.hasAttribute("data-first-child")).toBe(true);
+    const ground = moves.filter(entry => frame!.contains(entry.target));
+    expect(ground.length).toBeGreaterThan(0);
+    expect(ground.every(entry => entry.frames.every(keyframe => Object.keys(keyframe).every(key => ["transform", "offset", "easing", "composite"].includes(key))))).toBe(true);
 
-  // Surface itself must not carry a clipPath animation while growing (which would clip hit-testing to its 0% frame).
-  expect(recorded.some(entry => entry.target === surface)).toBe(false);
-  const frame = surface.querySelector<HTMLElement>("[data-clip-frame]");
-  expect(frame).not.toBeNull();
-  expect(surface.firstElementChild?.hasAttribute("data-first-child")).toBe(true);
-  expect(recorded.some(entry => entry.target.parentElement === frame && "clipPath" in (entry.frames[0] ?? {}))).toBe(true);
-
-  const openClip = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
-  await act(async () => { openClip.finish(); await Promise.resolve(); });
-  expect(surface.querySelector("[data-clip-frame]")).toBeNull();
-  expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
+    const clip = moves.filter(entry => entry.target.hasAttribute("data-disclosure-clip")).at(-1)!;
+    await act(async () => { clip.finish(); await Promise.resolve(); });
+    expect(surface.querySelector("[data-surface-edge]")).toBeNull();
+    expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
+  }
 });
