@@ -82,7 +82,7 @@ function createWindow(preload, options, closeWorkspace) {
   });
   windows.watch(window, closeWorkspace && (() => closeWorkspace(window)));
   window.webContents.on('context-menu', (_event, params) => {
-    const items = editMenuItems(params);
+    const items = editMenuItems(params, labels[locale]);
     if (items.length) Menu.buildFromTemplate(items).popup({ window });
   });
   if (!mac) window.setMenuBarVisibility(false);
@@ -445,7 +445,6 @@ function setMenu() {
     });
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
-  editMenuItems.setLabels(text);
 }
 
 async function start() {

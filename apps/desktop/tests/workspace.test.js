@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
 import { editMenuItems } from '../electron/edit-menu.js';
+import { labels } from '../electron/labels.js';
 import { mayLeave } from '../electron/leave.js';
 import { shouldWaitForServer } from '../electron/navigation.js';
 import { workspacePermission } from '../electron/permissions.js';
@@ -28,7 +29,7 @@ test('only failed top-level loads return to the waiting screen', () => {
 
 test('the menu offers only available editing actions and copying selected text', () => {
   const editFlags = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
-  const roles = params => editMenuItems({ editFlags, ...params }).map(item => item.role);
+  const roles = params => editMenuItems({ editFlags, ...params }, labels.en).map(item => item.role);
   assert.deepEqual(roles({ isEditable: true }), ['cut', 'copy', 'paste', 'selectAll']);
   assert.deepEqual(roles({ selectionText: 'selected' }), ['copy']);
   assert.deepEqual(roles({ isEditable: true, editFlags: { canPaste: true } }), ['paste']);
