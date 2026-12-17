@@ -50,7 +50,6 @@ type FoldSession = {
   closing: boolean;
   finished: boolean;
   cancel: () => void;
-  settle: () => void;
 };
 
 const activeFolds = new WeakMap<HTMLElement, FoldSession>();
@@ -189,8 +188,24 @@ export function cancelFold(body: HTMLElement): void {
 
 /** Finish a surface's disclosures at their committed heights when it leaves view. */
 export function settleFolds(scope: HTMLElement): void {
-  for (const session of runningFolds) {
-    if (scope.contains(session.body)) session.settle();
+  commitFolds([...runningFolds].filter(session => scope.contains(session.body)));
+}
+
+function commitFolds(sessions: FoldSession[]): void {
+  const hosts = new Set<FoldAnchorHost>();
+  // Folds can finish in the same frame. Clear their transforms and commit all of their heights before any host
+  // reads layout to restore the reading position, so each scrollport settles against the complete change.
+  for (const session of sessions) {
+    const { body, finalHeight } = session;
+    session.cancel();
+    body.style.height = finalHeight;
+    const anchor = findFoldAnchor(body);
+    if (anchor) hosts.add(anchor.host);
+  }
+  for (const host of hosts) host.onHeightCommit();
+  for (const session of sessions) {
+    session.onFinish?.();
+    for (const listener of [...settledListeners]) listener(session.body);
   }
 }
 
@@ -329,15 +344,6 @@ export function startFold({
 
   lastRecord.set(body, { from: laidOut + edge.from, to: laidOut + edge.to, at: performance.now(), time, curve });
 
-  const settle = () => {
-    if (session.finished) return;
-    // Commit the final height in the same turn as clearing the transforms.
-    session.cancel();
-    body.style.height = finalHeight;
-    findFoldAnchor(body)?.host.onHeightCommit();
-    onFinish?.();
-    for (const listener of [...settledListeners]) listener(body);
-  };
   const session: FoldSession = {
     body,
     clip,
@@ -352,7 +358,6 @@ export function startFold({
     onFinish,
     closing: !opening,
     finished: false,
-    settle,
     cancel() {
       if (session.finished) return;
       session.finished = true;
@@ -369,7 +374,10 @@ export function startFold({
   activeFolds.set(body, session);
   runningFolds.add(session);
 
-  void clipAnimation.finished.then(settle, () => {
+  void clipAnimation.finished.then(() => {
+    if (session.finished) return;
+    commitFolds([...runningFolds].filter(each => each.clipAnimation.playState === "finished"));
+  }, () => {
     if (session.finished) return;
     runningFolds.delete(session);
     if (activeFolds.get(body) === session) activeFolds.delete(body);

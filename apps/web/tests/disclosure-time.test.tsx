@@ -228,6 +228,33 @@ test("a disclosure unfolds to the height of what it holds, margins included", ()
   expect(verticalSpan(clipMove)).toEqual({ startY: -58.375, endY: 0, distance: 58.375 });
 });
 
+test("disclosures finishing together restore the scrollport after both heights commit", async () => {
+  const { recorded } = installWaapiHarness();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 300, this.classList.contains("flow-root") ? 58.375 : 0);
+  });
+  const shown = (open: boolean) => <section>
+    <DisclosureBody open={open}><p>First</p></DisclosureBody>
+    <DisclosureBody open={open}><p>Second</p></DisclosureBody>
+  </section>;
+  const view = render(shown(false));
+  const scope = view.container.querySelector("section")!;
+  const bodies = [...scope.querySelectorAll<HTMLElement>("[data-disclosure-body]")];
+  const onHeightCommit = vi.fn(() => bodies.map(body => body.style.height));
+  const unregister = registerFoldAnchor(scope, {
+    pinnedRow: () => null, keepRow: () => {}, onHeightCommit, foldsWhereSeen: false,
+  });
+  view.rerender(shown(true));
+  onHeightCommit.mockClear();
+
+  const clips = recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+  expect(clips).toHaveLength(2);
+  await act(async () => { for (const clip of clips) clip.finish(); });
+
+  expect(onHeightCommit.mock.results.map(result => result.value)).toEqual([["", ""]]);
+  unregister();
+});
+
 // Its body growing just after the press (rows laid out once in sight), the move goes on from where it was drawn, at the
 // speed it had: the clip is as tall as the body, so the rows that came would show at once ahead of the move, and
 // starting again from rest stalled it for a frame between two faster ones.
