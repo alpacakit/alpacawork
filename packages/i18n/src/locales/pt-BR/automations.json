@@ -23,11 +23,11 @@
     "disable": "Desligar"
   },
   "ai": {
-    "agent": "Agente: {{ai}}",
-    "coordinator": "Coordenador: {{ai}}",
+    "agent": "Execução de agente: {{ai}}",
+    "coordinator": "Execução do coordenador: {{ai}}",
     "ownerOrDefault": "IA atribuída; se não houver, {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
-    "taskRequest": "Responsável pela tarefa: {{ai}}"
+    "taskRequest": "Solicitação de tarefa: {{ai}}"
   },
   "attention": {
     "failedOff": "Desligada por falhas",
