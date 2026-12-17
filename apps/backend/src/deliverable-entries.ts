@@ -1,3 +1,4 @@
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import { ControlStore } from '@alpacawork/db';
@@ -12,6 +13,13 @@ const numberOf = (id: string) => Number(id.slice(1).split('@')[0]);
 const versionOf = (id: string) => Number(id.split('@')[1]);
 
 const publicEvent = (row: Record<string, unknown>) => ({ ...row, run_id: runIdOf(row.run_id) });
+
+async function resolveVersionTurns(context: Context, task: string, versions: readonly { runId: string | null; at: string }[]) {
+  if (!versions.length) return [];
+  if (!context.versionTurns) throw new Problem(PROBLEM_CODE.unavailable, 'History turns are not available', undefined,
+    { reason: { kind: 'index_not_running' } });
+  return context.versionTurns(task, versions);
+}
 
 function publicPart({ part_id, source_version_id, source_number, source_deliverable, ...part }: Record<string, unknown>) {
   return { ...part, source_version: source_number == null ? null : 'D' + source_deliverable + '@' + source_number };
@@ -57,7 +65,7 @@ export const deliverableCommands = {
         parts: parts?.map(part => part.kind === 'file' ? { ...part, bytes: context.uploads![index++]! } : part) }) };
     },
   },
-  'deliverable/get': { run: (root, input, context) => {
+  'deliverable/get': { run: async (root, input, context) => {
     const caller = requireCaller(context), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
     try {
       if (input.check) return readCheckItemHistory(store, caller, reportedTask(input, caller), input.check, input.at);
@@ -65,12 +73,18 @@ export const deliverableCommands = {
         .map(item => ({ ...item, id: 'D' + item.id }));
       const id = numberOf(input.id);
       if (input.checks) return readDeliverableChecks(store, caller, id, input.all);
-      if (input.versions) return listDeliverableVersions(store, caller, id, {
-        before: input.before, limit: input.limit, selected: input.selected,
-        only: input.only === 'marked' || input.only === 'verdict' ? input.only : undefined,
-      }).map(version => ({
-        ...version, run_id: runIdOf(version.run_id),
-      }));
+      if (input.versions) {
+        const versions = listDeliverableVersions(store, caller, id, {
+          before: input.before, limit: input.limit, selected: input.selected,
+          only: input.only === 'marked' || input.only === 'verdict' ? input.only : undefined,
+        });
+        if (!versions.length) return [];
+        const task = store.read(db => owner(db, id));
+        const turns = await resolveVersionTurns(context, task, versions.map(version => ({ runId: runIdOf(version.run_id), at: version.created_at })));
+        return versions.map((version, index) => ({
+          ...version, run_id: runIdOf(version.run_id), turn: turns[index] ?? null,
+        }));
+      }
       if (input.from && input.to) {
         const comparison = compareDeliverableVersions(store, caller, id, input.from, input.to,
           input.only === 'changed' ? { only: 'changed' } : {});
@@ -82,9 +96,14 @@ export const deliverableCommands = {
         })) };
       }
       const frame = readDeliverable(store, caller, id, input.id.includes('@') ? versionOf(input.id) : input.version);
+      let version: Record<string, unknown> | null = null;
+      if (frame.version) {
+        const runId = runIdOf(frame.version.run_id);
+        const [turn] = await resolveVersionTurns(context, String(frame.deliverable.task_id), [{ runId, at: String(frame.version.created_at) }]);
+        version = { ...frame.version, run_id: runId, turn: turn ?? null };
+      }
       return { ...frame, parts: frame.parts.map(publicPart), deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
-        version: frame.version && { ...frame.version, run_id: runIdOf(frame.version.run_id) },
-        verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };
+        version, verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };
     } finally { store.close(); }
   } },
   'deliverable/export': { run: (root, { id }, context) => {

@@ -1,5 +1,4 @@
-import type { EventTurn } from '@alpacawork/contract';
-import type { RunId } from '@alpacawork/contract';
+import type { DeliverableVersionTurn, EventTurn, RunId } from '@alpacawork/contract';
 import type { TurnLink } from '@alpacawork/contract/analysis';
 import type { TurnCauses } from './history-turn-causes.js';
 import type { HistoryEvent } from './task-reads.js';
@@ -18,7 +17,9 @@ type Assignment = { turn: Boundary; link: TurnLink };
 
 const notices = new Set<HistoryEvent['kind']>(['error', 'run_end', 'urgent', 'changed', 'expired', 'withdrawn']);
 const external = (event: HistoryEvent) => event.author?.kind === 'human' || event.author?.kind === 'main' || event.author?.kind === 'parent';
-const isAsk = (event: HistoryEvent) => !event.fromChild && (event.kind === 'dialogue' ||
+/** Words said to the Coordinator are an ask only when a record passed them on to a Task. */
+const isAsk = (event: HistoryEvent, passed: ReadonlySet<string>) => !event.fromChild && (
+  event.kind === 'dialogue' && passed.has(event.id) ||
   event.kind === 'answer' && external(event) ||
   event.kind === 'request' && event.recipient?.role !== 'member' && external(event));
 const isResult = (event: HistoryEvent) => !event.fromChild && event.author?.kind === 'owner' &&
@@ -37,6 +38,8 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
 }
 
 export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Causes) {
+  /** The words said here that a record passed on to a Task: only these open or join a turn. */
+  const passed = new Set(events.flatMap(event => event.message ? [event.message] : []));
   const boundaries: Boundary[] = [];
   const parts = new Map<HistoryEvent, EventTurn>();
   const messages = new Map<string, Boundary>();
@@ -117,6 +120,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       key = undefined;
     }
   };
+  const turnInfo = (turn: Boundary | undefined): DeliverableVersionTurn | undefined =>
+    turn && { number: turn.order + 1, result_at: turn.result?.at ?? null };
   const open = (event: HistoryEvent, beforeFirstAsk: boolean): Boundary => {
     const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null, order: boundaries.length };
     boundaries.push(boundary);
@@ -125,13 +130,12 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   /** What a turn ended with: the newest of it; an earlier answer of the Task's is no longer what it ended with. */
   const settle = (turn: Boundary, result: HistoryEvent) => {
     const earlier = turn.result;
-    if (earlier && earlier.kind !== 'dialogue') parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
+    if (earlier) parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
     turn.result = result;
   };
   /**
-   * A turn lasts as long as the Task's own work for it goes on. A turn opened since (on a reply of the Coordinator's,
-   * a hold or a resume, or another ask) was asked while this one went on: it joins this one, so no record of this turn
-   * stands after a newer turn's start.
+   * A turn lasts as long as the Task's own work for it goes on. A turn opened since (on a hold, a resume, or another
+   * ask) was asked while this one went on: it joins this one, so no record of this turn stands after a newer turn's start.
    */
   const absorb = (turn: Boundary) => {
     const later = boundaries.splice(turn.order + 1);
@@ -139,8 +143,7 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     const absorbed = new Set(later), keys = new Set(later.map(each => each.key));
     for (const each of later) {
       turn.asks.push(...each.asks);
-      // The Coordinator's reply is a turn's end only while the Task has not answered: here, its words are only asked.
-      if (each.result && each.result.kind !== 'dialogue') settle(turn, each.result);
+      if (each.result) settle(turn, each.result);
     }
     turn.asks.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     turn.beforeFirstAsk &&= !turn.asks.length;
@@ -167,12 +170,10 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   for (const event of chronological()) {
     let turn = boundaries.at(-1);
     let part: EventTurn['part'];
-    if (isAsk(event)) {
+    if (isAsk(event, passed)) {
       const linked = referenced(event);
       if (linked) turn = linked;
-      else if (!turn || turn.beforeFirstAsk || turn.result || replied || event.kind === 'answer' ||
-        turn.asks.every(ask => ask.kind === 'dialogue') &&
-        (event.kind === 'dialogue' || turn.asks.some(ask => ask.summary.trim()))) turn = open(event, false);
+      else if (!turn || turn.beforeFirstAsk || turn.result || replied || event.kind === 'answer') turn = open(event, false);
       part = linked && event.kind === 'request' ? 'covered' : 'ask';
       replied = false;
       turn.asks.push(event);
@@ -180,10 +181,6 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       if (event.message && !messages.has(event.message)) messages.set(event.message, turn);
       if (event.kind === 'dialogue') messages.set(event.id, turn);
       if (event.kind === 'answer' && event.answers) answered.set(`${event.taskId}:${event.answers}`, turn);
-      // The dialogue's response lives on the same projected event as the user's words.
-      if (event.kind === 'dialogue' && event.summary.trim()) turn.result = event;
-      // Once the words are passed on, the turn waits for what the Task says back, not for the Coordinator's reply.
-      if (linked && turn.result?.kind === 'dialogue' && event.kind !== 'dialogue') turn.result = null;
     } else if (event.fromChild && (event.kind === 'request' || event.kind === 'answer') && wordsOf(event)) {
       // What the Coordinator passed on to a child of words said here is covered by those words, as what it passed on here is.
       turn = wordsOf(event)!;
@@ -208,7 +205,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
         settle(turn, event);
         replied = true;
         part = 'result';
-      } else if (!event.fromChild && (external(event) && (event.kind === 'confirm' || event.kind === 'report') || (event.kind === 'comment' || event.kind === 'request') && event.author?.kind === 'human')) part = 'after';
+      } else if (!event.fromChild && (external(event) && (event.kind === 'confirm' || event.kind === 'report') ||
+        (event.kind === 'comment' || event.kind === 'request' || event.kind === 'dialogue') && event.author?.kind === 'human')) part = 'after';
       else part = 'work';
     }
     if (event.kind === 'question') questions.set(`${event.taskId}:${event.id}`, turn);
@@ -228,6 +226,9 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   return { boundaries, parts, turnOf,
     /** The turn of what a Run wrote (by a time) or did (in the end). */
     ofRun: (run: RunId, at?: string) => turnOf(undefined, run, at)?.turn.key,
-    atTime: (at: string) => atTime(at)?.key };
+    atTime: (at: string) => atTime(at)?.key,
+    /** The turn a record was written in: by the Run written at that time, else by its time. */
+    recordTurn: (run: RunId | undefined, at: string) => turnInfo(
+      (run ? turnOf(undefined, run, at)?.turn : undefined) ?? atTime(at)) };
 }
 export type HistoryTurnBoundaries = ReturnType<typeof historyTurnBoundaries>;

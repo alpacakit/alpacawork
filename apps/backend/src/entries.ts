@@ -7,6 +7,7 @@ import { bundleCommands, operateProblem } from './automations/bundle-commands.js
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
 import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
+import type { DeliverableVersionTurn } from '@alpacawork/contract';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
@@ -116,6 +117,8 @@ export interface Context {
   fileChanged?: (task: string) => Promise<void>;
   /** A person's CLI working directory (its real path, `X-Alpacawork-Cwd`; null when not sent), for the cwd rule (`projectAtCwd`). */
   cwd?: string | null;
+  /** Server-only: the History turn each deliverable version was added in, from the published History. */
+  versionTurns?: (task: string, versions: readonly { runId: string | null; at: string }[]) => Promise<readonly (DeliverableVersionTurn | null)[]>;
 }
 
 /**
