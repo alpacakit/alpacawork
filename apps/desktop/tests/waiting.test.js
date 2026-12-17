@@ -46,6 +46,7 @@ test('the waiting page changes its title and address when a recheck notification
       alpacaworkOnboarding: {
         checkConnection: () => new Promise(() => {}),
         openConnectionSettings: () => {},
+        onAppearanceChanged: () => {},
         onCheckRequested: fn => { listener = fn; },
       },
       addEventListener() {},

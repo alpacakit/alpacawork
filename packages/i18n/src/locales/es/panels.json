@@ -370,7 +370,10 @@
     "title": "Nuevo proyecto"
   },
   "push": {
-    "unsupportedDesktop": "No disponible en la app de escritorio.",
+    "unsupportedDesktop": "Las notificaciones no están disponibles en este PC.",
+    "desktopDevice": "App de escritorio",
+    "desktopHint": "Recibe notificaciones en este PC mientras la ventana de la app esté abierta.",
+    "desktopSubscribed": "Este PC recibe notificaciones mientras la ventana de la app está abierta. Haz clic en una notificación de tarea para abrirla.",
     "denied": "Las notificaciones están bloqueadas para este sitio. Permítelas en la configuración del navegador y vuelve a intentarlo.",
     "devices": "Dispositivos registrados",
     "hint": "Te avisa de los cambios elegidos en «{{events}}», incluso con la pantalla cerrada.",

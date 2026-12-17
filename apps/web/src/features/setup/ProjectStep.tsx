@@ -16,7 +16,7 @@ import { FailureLine, StepButtons } from "./parts";
  * Step 4: the project setup made, with the rows its settings have for its name, its code location and its policy (the
  * rest stays in Settings). Finish saves what changed, records setup as finished and opens the page on the project.
  */
-export function ProjectStep({ projectId, onBack, onFinish }: { projectId: string; onBack: () => void; onFinish: () => Promise<void> }) {
+export function ProjectStep({ projectId, onBack, onFinish }: { projectId: string; onBack?: () => void; onFinish: () => Promise<void> }) {
   const { t } = useTranslation("setup");
   const projects = useWorkspaceInfo(info => info.projects);
   const project = projects.find(each => each.id === projectId);
@@ -35,7 +35,7 @@ export function ProjectStep({ projectId, onBack, onFinish }: { projectId: string
   // Archived or removed since setup made it: there is nothing to set here, and setup can still be finished.
   if (!project) return <div data-setup-panel="project">
     <Message tone="info" size="line" title={t("project.gone")} />
-    <StepButtons back={{ onClick: onBack, disabled: busy }} failure={failed}>
+    <StepButtons back={onBack && { onClick: onBack, disabled: busy }} failure={failed}>
       <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={busy} onClick={() => void finish()}>{t("project.finish")}</Button>
     </StepButtons>
   </div>;
@@ -44,7 +44,7 @@ export function ProjectStep({ projectId, onBack, onFinish }: { projectId: string
 
 function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   project: Project; projects: WorkspaceInfo["projects"]; busy: boolean; failed: React.ReactNode;
-  onBack: () => void; onFinish: (save?: () => Promise<boolean>) => Promise<void>;
+  onBack?: () => void; onFinish: (save?: () => Promise<boolean>) => Promise<void>;
 }) {
   const { t } = useTranslation("setup");
   const { form, base, query, tasksSchema, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project);
@@ -68,7 +68,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
           unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>
       {hasDraft && <SettingsSaveError form={form} reread={reread} rereadLabel={t("project.reread")} unconfirmed={unconfirmed} unproven={unproven} />}
-      <StepButtons back={{ onClick: onBack, disabled: working }}
+      <StepButtons back={onBack && { onClick: onBack, disabled: working }}
         failure={failedReads.length > 0 ? <ReadFailure className="mb-3" what={t("project.title")} error={failedReads[0]!.error}
           disabled={failedReads.some(read => read.isFetching)} retry={() => failedReads.forEach(read => void read.refetch())} /> : failed}>
         <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={!hasDraft || working || !title.trim() || blocked || writeDisabled}

@@ -15,7 +15,7 @@ import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSche
 import { runFileKindSchema } from './control-contract.js';
 import { FIELD_TYPES, fieldIdSchema, valuesInputSchema } from './task-schema.js';
 import { historyCursorSchema } from './history-events.js';
-import { pushSubscriptionSchema } from './push-contract.js';
+import { notificationSubscriptionSchema } from './push-contract.js';
 import { noticeStateSchema, pauseChoices, personalSettings, readSettingValue, validSetting, validSettingWrite, validTimeZone } from './personal-settings.js';
 
 const nonempty = z.string().min(1);
@@ -324,7 +324,7 @@ export const taskFileInput = z.object({ task: taskIdSchema,
 export const PUBLIC_HOST_PATTERN = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[1-9][0-9]{0,4})?$/;
 export const serveInput = z.object({ port: z.string().transform(Number).pipe(z.number().int().min(0).max(65535)),
   'public-host': z.string().regex(PUBLIC_HOST_PATTERN).optional(), timing: z.boolean().optional(), mcp: z.boolean().optional() });
-export const pushSubscribeInput = z.object({ subscription: pushSubscriptionSchema,
+export const pushSubscribeInput = z.object({ subscription: notificationSubscriptionSchema,
   label: z.string().min(1).max(80) });
 export const pushUnsubscribeInput = z.object({ id: z.string().min(1).max(64) });
 export const taskViewInput = z.union([

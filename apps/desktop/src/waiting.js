@@ -1,14 +1,17 @@
-import { pageSettings, waitingScreenText } from './messages.js';
+import { applyAppearance, pageSettings, waitingScreenText } from './messages.js';
 const shell = window.alpacaworkOnboarding;
 
 const params = new URLSearchParams(location.search);
-const { text } = pageSettings(params);
+let { text } = pageSettings(params);
 const waitingTitle = document.getElementById('waiting-title');
 const waitingHint = document.getElementById('waiting-hint');
 const waitingAddress = document.getElementById('waiting-address');
 const message = document.getElementById('message');
 
+let target = '';
+
 function showTarget(server) {
+  target = server;
   const copy = waitingScreenText(text, server);
   waitingTitle.textContent = copy.title;
   waitingHint.textContent = copy.hint;
@@ -67,6 +70,10 @@ async function checkUntilConnected() {
   window.removeEventListener('online', retryNow);
 }
 
+shell.onAppearanceChanged(({ language, theme }) => {
+  ({ text } = applyAppearance(language, theme));
+  showTarget(target);
+});
 shell.onCheckRequested(onCheckRequested);
 void checkUntilConnected();
 document.getElementById('settings').addEventListener('click', () => void openSettings(noInstallation));

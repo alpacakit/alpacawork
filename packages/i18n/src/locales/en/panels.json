@@ -362,7 +362,10 @@
     "title": "New project"
   },
   "push": {
-    "unsupportedDesktop": "Not available in the desktop app.",
+    "unsupportedDesktop": "Notifications are unavailable on this PC.",
+    "desktopDevice": "Desktop app",
+    "desktopHint": "Get notifications on this PC while the app window is open.",
+    "desktopSubscribed": "This PC gets notifications while the app window is open. Click a task notification to open it.",
     "denied": "Notifications are blocked for this site. Allow them in the browser settings, then try again.",
     "devices": "Registered devices",
     "hint": "Notifies you of the changes chosen under “{{events}}”, even when the screen is closed.",

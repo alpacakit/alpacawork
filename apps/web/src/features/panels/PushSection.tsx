@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { PushDevice } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { FieldHint } from "@/components/ui/field";
@@ -13,43 +14,46 @@ import { recordFailure } from "@/lib/notify";
 
 type Permission = "default" | "granted" | "denied";
 /**
- * The notification tab in global settings: whether this browser receives Web Push, the button to
- * start or stop, and every registered device with its remove button (a lost
- * device is removed here, since delivery does not go through the tailnet).
+ * The current device's notification switch and the registered devices that can be removed here.
  */
 export function PushSection({ focusHeading = false }: { focusHeading?: boolean }) {
   const { t, i18n } = useTranslation("panels");
-  const supported = pushSupported();
-  const [permission, setPermission] = useState<Permission>(() => (supported ? Notification.permission : "default"));
+  const desktop = desktopShell();
+  const native = desktop?.notifications;
+  const web = pushSupported();
+  const supported = !!native || web;
+  const [permission, setPermission] = useState<Permission>(() => web ? Notification.permission : "default");
   // undefined: not read yet; null: this browser has no subscription.
-  const [own, setOwn] = useState<PushSubscription | null | undefined>(supported ? undefined : null);
+  const [own, setOwn] = useState<PushSubscription | null | undefined>(web ? undefined : null);
   // A read that fails counts as no subscription; its failure is recorded whether or not the answer is still wanted.
   const readOwn = (isCurrent: () => boolean = () => true) => currentSubscription().then((subscription) => { if (isCurrent()) setOwn(subscription); }, (error: unknown) => {
     recordFailure(error, "push subscription read");
     if (isCurrent()) setOwn(null);
   });
   useEffect(() => {
-    if (!supported) return;
+    if (!web) return;
     let cancelled = false;
     void readOwn(() => !cancelled);
     return () => { cancelled = true; };
-  }, [supported]);
+  }, [web]);
   const devices = usePushDevices(supported);
   const subscribe = useSubscribePush();
   const unsubscribe = useUnsubscribePush();
   const busy = subscribe.isPending || unsubscribe.isPending;
   const start = () => subscribe.mutate(undefined, {
-    onSuccess: (result) => { setPermission(result.permission as Permission); if (result.endpoint) void readOwn(); },
+    onSuccess: (result) => { setPermission(result.permission); if (result.endpoint) void readOwn(); },
   });
-  // Subscribed means both sides agree: the browser holds a subscription and serve lists it.
-  // A subscription serve no longer knows (removed from another device) is offered again.
-  const ownOf = (device: { endpoint: string }) => own && device.endpoint === own.endpoint ? own : null;
-  const ownDevice = devices.data?.devices.find(ownOf);
-  /** Removing this browser's own device ends its subscription too. */
-  const removeDevice = (device: { id: string; endpoint: string }) => {
-    const mine = ownOf(device);
-    unsubscribe.mutate({ id: device.id, own: mine }, { onSuccess: () => { if (mine) setOwn(null); } });
+  const browserSubscription = (device: PushDevice) => "endpoint" in device && own?.endpoint === device.endpoint ? own : null;
+  const isOwn = (device: PushDevice) => devices.data?.desktopDeviceId === device.id || !!browserSubscription(device);
+  const ownDevice = devices.data?.devices.find(isOwn);
+  const removeDevice = (device: PushDevice) => {
+    const subscription = browserSubscription(device);
+    unsubscribe.mutate({ id: device.id, own: subscription }, { onSuccess: () => { if (subscription) setOwn(null); } });
   };
+  const hint = !supported ? (desktop ? t("push.unsupportedDesktop") : t("push.unsupported"))
+    : permission === "denied" ? t("push.denied")
+    : ownDevice ? (native ? t("push.desktopSubscribed") : t("push.subscribed"))
+    : native ? t("push.desktopHint") : t("push.hint", { events: t("settings.personal.pushEvents") });
   return (
     <section aria-labelledby="push-title" className="text-base">
       {/* A row of the list it ends: its name and what it says on the left, its one button on the right. */}
@@ -59,7 +63,7 @@ export function PushSection({ focusHeading = false }: { focusHeading?: boolean }
           ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)} className="row-span-2 narrow:row-span-1">{t("push.unsubscribe")}</Button>
           : <Button disabled={busy} onClick={start} className="row-span-2 narrow:row-span-1">{t("push.subscribe")}</Button>)}
         <FieldHint className="col-start-1 narrow:col-span-2">
-          {!supported ? t(desktopShell() ? "push.unsupportedDesktop" : "push.unsupported") : permission === "denied" ? t("push.denied") : ownDevice ? t("push.subscribed") : t("push.hint", { events: t("settings.personal.pushEvents") })}
+          {hint}
         </FieldHint>
       </div>
       {supported && devices.data && (
@@ -71,7 +75,7 @@ export function PushSection({ focusHeading = false }: { focusHeading?: boolean }
                 <li key={device.id} className="flex min-h-control-md items-center justify-between gap-2 text-sm narrow:min-h-11">
                   <span className="min-w-0 text-muted">
                     <span className="text-ink">{device.label}</span>
-                    {ownOf(device) ? <span> · {t("push.thisDevice")}</span> : null}
+                    {isOwn(device) ? <span> · {t("push.thisDevice")}</span> : null}
                     <span> · {formatNoticeTime(device.created_at, i18n.language)}</span>
                   </span>
                   <Button variant="quiet" disabled={busy} onClick={() => removeDevice(device)}>

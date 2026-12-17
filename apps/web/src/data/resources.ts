@@ -1,7 +1,8 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
-import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
+import { AGENT_CHECK_READ_MS, DESKTOP_PUSH_HEADER, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
+import { desktopShell } from "@/lib/desktop-shell";
 import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
@@ -190,7 +191,11 @@ export const resources = {
     staleTime: 0, retry: false,
   }),
   pushDevices: () => queryOptions({ queryKey: ["push-devices"] as const,
-    queryFn: ({ signal }) => api.request("notify/devices", pushDevicesSchema, signal), staleTime: 0 }),
+    queryFn: ({ signal }) => {
+      const token = desktopShell()?.notifications?.token;
+      const headers = token ? new Headers({ [DESKTOP_PUSH_HEADER]: token }) : undefined;
+      return api.request("notify/devices", pushDevicesSchema, signal, undefined, undefined, undefined, false, undefined, headers);
+    }, staleTime: 0 }),
   /** The folders in one folder of this PC (null: where projects' code usually is), for a folder field. */
   folders: (root: string, path: string | null, prefix = "") => queryOptions({ queryKey: ["folders", root, path, prefix] as const,
     queryFn: ({ signal }) => api.request(`workspace/folders?${new URLSearchParams({ ...(path === null ? {} : { path }),
