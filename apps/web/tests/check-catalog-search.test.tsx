@@ -31,7 +31,7 @@ test("the list's search asks once the typing rests, keeps the last list until th
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
   // The top's list is not kept once the search has left it, so clearing the words reads it again.
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   await answer("", top);
   await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
   const field = container.querySelector<HTMLInputElement>('input[name="check-search"]')!;
@@ -63,7 +63,7 @@ test("asking again for a folder that could not be read keeps it open on its fail
   });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
   const retry = await once(() => folder.querySelector<HTMLButtonElement>("[data-read-failure] button"));
@@ -79,7 +79,7 @@ test("choosing a registration scope asks the list for it and keeps it when the s
   const asked: URL[] = [];
   vi.spyOn(api, "request").mockImplementation(url => { asked.push(new URL(String(url), "http://x")); return Promise.resolve(top) as never; });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
-  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer /></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
   expect(asked[0]!.searchParams.get("scope")).toBeNull();
   const global = container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!;
@@ -110,7 +110,7 @@ test("switching scope drops the previous scope's rows and folders before reading
     folders: [{ path: "Global", when: "Global work", project: null, count: 1 }] };
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   await answer(params => !params.get("under") && !params.get("scope"), allTop);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
@@ -136,7 +136,7 @@ test("switching scope keeps focus on the scope choice when the opened check appe
   });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens" } }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const row = await once(() => container.querySelector<HTMLElement>('[data-check="K7"] button'));
   expect(document.activeElement).toBe(row);
   const project = container.querySelector<HTMLInputElement>('input[type="radio"][value="project"]')!;
@@ -165,7 +165,7 @@ test("a hidden open child is not read for a new scope, and reopening its parent 
   });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const parent = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Parent"]'));
   fireEvent.click(parent.querySelector("button")!);
   const child = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Parent/Child"]'));
@@ -205,7 +205,7 @@ test("focusing the search field before the opened check arrives cancels focusing
   };
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens" } }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const field = await once(() => container.querySelector<HTMLInputElement>('input[name="check-search"]'));
   field.focus();
   await answer(params => !params.get("under"), { projects: [], splitSuggested: false, checks: [],
@@ -227,7 +227,7 @@ test("keeping an open folder while switching scope keeps it expanded and reads i
   });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
   await waitFor(() => expect(folder.querySelector("button")!.getAttribute("aria-expanded")).toBe("true"));
@@ -252,7 +252,7 @@ test("folds closed after opening at a check stay closed when switching scope", a
   });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens" } }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const row = await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));
   await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("true"));
   fireEvent.click(row);
@@ -286,7 +286,7 @@ test("focusing Back before the opened check arrives cancels focusing its row", a
   };
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens" } }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const back = container.querySelector<HTMLButtonElement>("[data-check-catalog] button")!;
   back.focus();
   await answer(params => !params.get("under"), { projects: [], splitSuggested: false, checks: [],
@@ -315,7 +315,7 @@ test("a closed folder does not read the detail of a check opened inside it when 
   });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer /></QueryClientProvider>);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
   const row = await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));

@@ -52,12 +52,9 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1", check: "K7", path: "Screens/Phone" });
 });
 
-test("the list stands over its own task only, opens at a check with the folders on its way, and Escape is the task again", async () => {
+test("the list opens at a check with the folders on its way, and Escape is the task again", async () => {
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens/Phone" } }));
-  const other = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer task="T8" /></QueryClientProvider>);
-  expect(other.container.querySelector("[data-check-catalog]")).toBeNull();
-  other.unmount();
-  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer /></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();

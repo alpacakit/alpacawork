@@ -77,7 +77,7 @@ export const InboxDesk = memo(function InboxDesk({
   const view = useViewStore((state) => state.view);
   const event = useViewStore((state) => state.event);
   const path = useViewStore((state) => state.filePath?.taskId === taskId ? state.filePath?.path : undefined);
-  const catalogOpen = useCheckCatalog((state) => !!taskId && state.place?.task === taskId);
+  const catalogOpen = useCheckCatalog((state) => !!taskId && !!state.place);
   const rightVisible = placement === "pinned";
   const back = useDeskNavigation(true, rightVisible, taskId, pane, view, event, path);
   const history = useSurface("data-desk-history");
@@ -130,7 +130,7 @@ export const InboxDesk = memo(function InboxDesk({
           : <section data-inbox-center-pane data-empty={!readerOpen || undefined} className={columnClass}
               ref={!readerOpen || !taskId ? history.place : undefined} />}
       </div>
-      {taskId && <CheckCatalogLayer task={taskId} />}
+      {taskId && <CheckCatalogLayer />}
     </div>}
     {readerOpen && <InboxRightPanel placement={placement} desk={{
       visible: right && !rightInMain,
@@ -146,7 +146,7 @@ export const InboxDesk = memo(function InboxDesk({
         <div className="contents" inert={catalogOpen}>
           <DeskColumn column="right" slots={rightSlots} ratio={layout.split.right} paint={paintSlot} pin={pin} />
         </div>
-        {!center && rightVisible && taskId && <CheckCatalogLayer task={taskId} />}
+        {!center && rightVisible && taskId && <CheckCatalogLayer />}
       </div>,
       strip: (open, expanded) => taskId && <DeskStrip task={taskId} entries={rightTabs} data={data} expanded={expanded} open={open} />,
     }} />}

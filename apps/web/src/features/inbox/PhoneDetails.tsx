@@ -15,8 +15,7 @@ import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { cardLabel, hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
 import { showInboxHistory, type InboxTab } from "./state";
-import { openCatalogAt, useCheckCatalog } from "@/state/check-catalog";
-import { tabAddress, tabOwner } from "./tab-kinds";
+import { tabAddress } from "./tab-kinds";
 import "./phone-details.css";
 
 const neverArrived = () => false;
@@ -28,8 +27,6 @@ export function usePhoneReaderInline(): ReaderInline {
   const summary = useViewStore(state => state.reader.summary);
   const foldFlow = useRef<HTMLDivElement>(null);
   const panel = usePhonePanel();
-  const panelTask = panel && selected ? tabOwner(selected, panel) : null;
-  const catalogOverPanel = useCheckCatalog(state => !!openCatalogAt(state.place, panelTask));
   useLayoutEffect(() => {
     if (open && selected && panel) usePhoneTabs.getState().show(selected, panel);
   }, [open, selected, panel]);
@@ -44,13 +41,12 @@ export function usePhoneReaderInline(): ReaderInline {
     pane: "task",
     handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
     itemOpen: !!panel,
-    catalogOverPanel,
     foldFlow: detailsOpen ? foldFlow : undefined,
     render: (task, _pane, reading) => (
       <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading}
         foldFlow={foldFlow} panel={task.id === selected ? panel : null} onChange={onChange} />
     ),
-  }), [place, detailsOpen, selected, panel, catalogOverPanel, onChange]);
+  }), [place, detailsOpen, selected, panel, onChange]);
 }
 
 export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }: {

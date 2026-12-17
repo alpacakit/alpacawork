@@ -1,5 +1,5 @@
 import { defineLazySurface } from "@/lib/lazy-surface";
-import { openCatalogAt, useCheckCatalog } from "@/state/check-catalog";
+import { useCheckCatalog } from "@/state/check-catalog";
 
 export const checkCatalogSurface = defineLazySurface(
   () => import("./CheckCatalogPanel"),
@@ -13,8 +13,8 @@ const LazyCheckCatalog = checkCatalogSurface.Surface;
  * when it is needed, its pass condition, how it is checked and the tasks it came from. Back (and Escape) is the task again,
  * where it was. Read only: an AI registers checks, and a person asks the coordinator to change one.
  */
-export function CheckCatalogLayer({ task }: { task: string }) {
-  const place = useCheckCatalog((state) => openCatalogAt(state.place, task));
+export function CheckCatalogLayer() {
+  const place = useCheckCatalog((state) => state.place);
   if (!place) return null;
   return <LazyCheckCatalog key={`${place.project}/${place.check ?? ""}`} place={place} />;
 }
