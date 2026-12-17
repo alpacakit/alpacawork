@@ -32,8 +32,10 @@
     "because": {
       "another_ai": "otra IA",
       "asked": "solicitado",
+      "directory_gone": "after previous work wrapped up",
       "handoff": "punto de corte",
-      "unresumable": "no se pudo retomar"
+      "settings_changed": "AI settings changed",
+      "unresumable": "previous conversation could not continue"
     },
     "change": {
       "compacted": "Compactación",

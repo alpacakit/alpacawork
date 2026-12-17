@@ -23,5 +23,13 @@ test('a task launch that cannot apply its choices needs a new conversation even 
   const result = conversationForRequest({ rotation: null, handoff: null, resolvesUnknown: false, agent: 'codex',
     head, direct: true, explicit: undefined, resume: 'choices_unavailable' });
   assert.equal(result.mode, 'new');
-  assert.deepEqual(result.newConversation, { because: 'unresumable' });
+  assert.deepEqual(result.newConversation, { because: 'settings_changed' });
+});
+
+test('each unavailable resume fact records its own reason for starting anew', () => {
+  const base = { rotation: null, handoff: null, resolvesUnknown: false, agent: 'codex', explicit: undefined, direct: true };
+  const head = { agent: 'codex', state: 'succeeded', session: { provider: 'codex', id: 'example' } } as any;
+  assert.deepEqual(conversationForRequest({ ...base, head, resume: 'cwd_unavailable' }).newConversation, { because: 'directory_gone' });
+  assert.deepEqual(conversationForRequest({ ...base, head, resume: 'profile_unavailable' }).newConversation, { because: 'settings_changed' });
+  assert.deepEqual(conversationForRequest({ ...base, head: { ...head, session: null }, resume: 'available' }).newConversation, { because: 'unresumable' });
 });

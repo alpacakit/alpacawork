@@ -490,7 +490,9 @@
       "another_ai": "（换由另一个 AI）",
       "asked": "（按请求）",
       "askedBy": "（由{{who}}指定）",
+      "directory_gone": " (previous work had wrapped up)",
       "handoff": "（工作的节点）",
+      "settings_changed": " (AI settings had changed)",
       "unresumable": "（上一个对话无法继续）"
     },
     "checklist": {

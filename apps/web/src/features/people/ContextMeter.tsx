@@ -135,7 +135,8 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
           <ConversationMark kind={change.change} />
           {change.change === "new"
             ? <span className="min-w-0 truncate">{t("context.change.new")}{change.because && <span className="text-muted"> · {{ handoff: t("context.because.handoff"), asked: t("context.because.asked"),
-              another_ai: t("context.because.another_ai"), unresumable: t("context.because.unresumable") }[change.because]}</span>}</span>
+              another_ai: t("context.because.another_ai"), directory_gone: t("context.because.directory_gone"),
+              settings_changed: t("context.because.settings_changed"), unresumable: t("context.because.unresumable") }[change.because]}</span>}</span>
             : <span className="inline-flex min-w-0 items-center gap-1">{t("context.change.compacted")}{change.beforeTokens !== null && change.afterTokens !== null &&
               <span className="inline-flex items-center gap-1 text-muted">{fill(change.beforeTokens, change.windowTokens)}<Icon name="arrowRight" className="size-3" />{fill(change.afterTokens, change.windowTokens)}</span>}</span>}
           <span className="text-right text-muted">{cut !== null ? `−${compact(cut)}` : ""}</span>

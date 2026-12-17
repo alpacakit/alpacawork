@@ -32,8 +32,10 @@
     "because": {
       "another_ai": "其他 AI",
       "asked": "请求指定",
+      "directory_gone": "after previous work wrapped up",
       "handoff": "工作的节点",
-      "unresumable": "无法继续"
+      "settings_changed": "AI settings changed",
+      "unresumable": "previous conversation could not continue"
     },
     "change": {
       "compacted": "压缩",

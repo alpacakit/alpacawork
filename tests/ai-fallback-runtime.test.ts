@@ -59,7 +59,7 @@ for (const failure of ['removed', 'not searchable'] as const) {
 
     const next = await ask();
     assert.equal(next.resumes, null);
-    assert.deepEqual(next.newConversation, { because: 'unresumable' });
+    assert.deepEqual(next.newConversation, { because: 'directory_gone' });
     assert.equal(next.agent, 'claude');
     assert.equal(next.cwd, projectCwd);
     const app = await startServer(h.root, 0);

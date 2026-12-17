@@ -140,15 +140,29 @@ export function handoffForRequest(tx: ControlTx, task: ControlTask, placementId:
 export function continuationSessionUnavailable(head: Pick<RunRecord, 'state' | 'session'>): boolean {
   return head.session === null && head.state !== 'queued' && head.state !== 'running';
 }
+export type ResumeAvailability = 'available' | 'profile_unavailable' | 'choices_unavailable' | 'cwd_unavailable';
+/** Why an unavailable directory or launch setting prevents continuing, as the record names that cause. */
+export function unavailableResumeReason(resume: Exclude<ResumeAvailability, 'available'>): NewConversation['because'] {
+  return resume === 'cwd_unavailable' ? 'directory_gone' : 'settings_changed';
+}
+/** Why a request that would otherwise continue needs a new conversation, from the same facts that decide it. */
+function unresumableReason(facts: { head: RunRecord | null; direct: boolean; resume: ResumeAvailability }):
+  NewConversation['because'] | undefined {
+  const { head, direct, resume } = facts;
+  if (!head) return undefined;
+  if (resume === 'cwd_unavailable' || resume === 'choices_unavailable') return unavailableResumeReason(resume);
+  // A Run already in progress can still deliver a session, but it cannot make an incompatible launch choice resumable.
+  if (direct && !isUnfinished(head) && resume === 'profile_unavailable') return unavailableResumeReason(resume);
+  if (direct && !hasContinuableSession(head)) return 'unresumable';
+  return undefined;
+}
 export function conversationForRequest(facts: { rotation: Rotation | null; handoff: Handoff | null; resolvesUnknown: boolean;
   agent: string; explicit: 'new' | 'continue' | undefined; head: RunRecord | null; direct: boolean;
-  resume: 'available' | 'profile_unavailable' | 'choices_unavailable' | 'cwd_unavailable' }):
+  resume: ResumeAvailability }):
   { mode: 'new' | 'continue'; rotationFrom: string | undefined; unsentNew: boolean; newConversation: NewConversation | undefined } {
   const { rotation, handoff, head } = facts;
   const unsentNew = rotation?.receipt === 'not_sent', rotates = !!handoff?.rotate && !rotation?.unknown;
-  // A Run already in progress can still deliver a session, but it cannot make an incompatible launch choice resumable.
-  const unresumable = !!head && (facts.resume === 'choices_unavailable' || facts.resume === 'cwd_unavailable' ||
-    facts.direct && (!hasContinuableSession(head) || !isUnfinished(head) && facts.resume === 'profile_unavailable'));
+  const unresumable = unresumableReason(facts);
   const anotherAi = !!head && !isConversationAgent(head, facts.agent);
   const explicit = anotherAi ? 'new' : facts.explicit;
   const mode = unsentNew ? 'new' : explicit ? explicit : rotates || !head || unresumable ? 'new' : 'continue';
@@ -161,6 +175,6 @@ export function conversationForRequest(facts: { rotation: Rotation | null; hando
   const carried = resent ? rotation?.run.newConversation ?? (rotationFrom ? { because: 'handoff' as const, report: rotationFrom } : undefined) : undefined;
   const newConversation: NewConversation | undefined = resent && carried ? carried : unsentNew ? undefined
     : anotherAi ? { because: 'another_ai' } : explicit === 'new' ? { because: 'asked' }
-    : rotates ? { because: 'handoff', report: handoff!.id } : !head ? undefined : { because: 'unresumable' };
+    : rotates ? { because: 'handoff', report: handoff!.id } : !head ? undefined : { because: unresumable ?? 'unresumable' };
   return { mode, rotationFrom, unsentNew, newConversation };
 }

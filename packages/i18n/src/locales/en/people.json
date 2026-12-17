@@ -32,8 +32,10 @@
     "because": {
       "another_ai": "another AI",
       "asked": "requested",
+      "directory_gone": "after previous work wrapped up",
       "handoff": "work breakpoint",
-      "unresumable": "could not resume"
+      "settings_changed": "AI settings changed",
+      "unresumable": "previous conversation could not continue"
     },
     "change": {
       "compacted": "Compacted",

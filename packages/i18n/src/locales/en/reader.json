@@ -507,7 +507,9 @@
       "another_ai": " (another AI took over)",
       "asked": " (on request)",
       "askedBy": " ({{who}} asked for it)",
+      "directory_gone": " (previous work had wrapped up)",
       "handoff": " (at a breakpoint)",
+      "settings_changed": " (AI settings had changed)",
       "unresumable": " (could not continue previous one)"
     },
     "checklist": {

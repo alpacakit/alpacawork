@@ -525,7 +525,9 @@
       "another_ai": " (outra IA assumiu)",
       "asked": " (a pedido)",
       "askedBy": " (pedido de {{who}})",
+      "directory_gone": " (previous work had wrapped up)",
       "handoff": " (mudança de etapa)",
+      "settings_changed": " (AI settings had changed)",
       "unresumable": " (a anterior não podia continuar)"
     },
     "checklist": {

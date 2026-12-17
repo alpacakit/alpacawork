@@ -171,7 +171,7 @@ test('a return wakes the owner on the configured model when the resume command c
   const resumed = h.store.get(h.runOf(wake.acceptedRequestIds[0]!))!;
   assert.equal(resumed.launch.values.model, 'opus');
   assert.equal(resumed.resumes, null);
-  assert.deepEqual(resumed.newConversation, { because: 'unresumable' });
+  assert.deepEqual(resumed.newConversation, { because: 'settings_changed' });
 });
 
 test('task get shows the last fill and its compaction boundary, with or without a known window', async t => {
