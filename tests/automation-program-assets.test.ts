@@ -12,6 +12,7 @@ import {
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { uiLocales } from '@alpacawork/core/ui-language';
 import { instructionLessons } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/source.js';
+import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 
@@ -52,7 +53,10 @@ test('the distributed examples and built-in program pass the save checks', t => 
       assert.equal(preparedBuiltin.config.uses?.ai, undefined);
       assert.deepEqual(preparedBuiltin.aiUses, {
         named: {},
-        default: ['run.agent.run'],
+        default: [
+          { use: 'run.agent.run', purpose: instructionLessonsWords[locale].agentPurpose },
+          { use: 'tasks.createAndRequest', purpose: instructionLessonsWords[locale].taskPurpose },
+        ],
       });
       const dir = join(root, locale);
       mkdirSync(dir);
@@ -130,7 +134,10 @@ test('the distributed examples and built-in program pass the save checks', t => 
 
   assert.deepEqual(
     prepareAutomationVersion(root, instructionLessons('en').files, new Date('2026-12-13T00:00:00Z'), false).aiUses,
-    { named: {}, default: ['run.agent.run'] },
+    { named: {}, default: [
+      { use: 'run.agent.run', purpose: instructionLessonsWords.en.agentPurpose },
+      { use: 'tasks.createAndRequest', purpose: instructionLessonsWords.en.taskPurpose },
+    ] },
   );
 });
 
@@ -194,8 +201,8 @@ test('both tasks.createAndRequest and agent.run AIs may omit model and effort an
   const saved = prepareAutomationVersion('/unused', taskOnly, new Date('2026-12-13T00:00:00Z'), false);
   assert.deepEqual(saved.aiUses, {
     named: {
-      worker: ['tasks.createAndRequest'],
-      backup: ['tasks.createAndRequest', 'tasks.request'],
+      worker: [{ use: 'tasks.createAndRequest', purpose: null }],
+      backup: [{ use: 'tasks.createAndRequest', purpose: null }, { use: 'tasks.request', purpose: null }],
     },
     default: [],
   });
@@ -217,5 +224,39 @@ test('both tasks.createAndRequest and agent.run AIs may omit model and effort an
     };
   ` }];
   const savedBoth = prepareAutomationVersion('/unused', alsoRuns, new Date('2026-12-13T00:00:00Z'), false);
-  assert.deepEqual(savedBoth.aiUses, { named: { worker: ['run.agent.run', 'tasks.createAndRequest'] }, default: [] });
+  assert.deepEqual(savedBoth.aiUses, {
+    named: { worker: [{ use: 'run.agent.run', purpose: null }, { use: 'tasks.createAndRequest', purpose: null }] },
+    default: [],
+  });
+});
+
+test('a call records its literal purpose and ignores a variable, and an omitted AI on a task call is the default', () => {
+  const files = [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };
+    /** Call AIs with literal and variable purposes. */
+    export const run = async (_event: unknown, context: {
+      agent: { run: (x: unknown) => Promise<{ reply: string; runId: string }> };
+      tasks: {
+        request: (x: unknown) => Promise<{ taskId: string; runId: string }>;
+        createAndRequest: (x: unknown) => Promise<{ taskId: string; runId: string }>;
+      };
+    }) => {
+      const purpose = 'From a variable';
+      await context.agent.run({ purpose: 'Read the notice', prompt: 'Check' });
+      await context.agent.run({ purpose, prompt: 'Check again' });
+      await context.tasks.request({ taskId: 'T1', instruction: 'Follow up', purpose: 'Follow up on the notice' });
+      await context.tasks.createAndRequest({ title: 'Follow up', instruction: 'Handle the notice' });
+      return { summary: 'done' };
+    };
+  ` }];
+  const saved = prepareAutomationVersion('/unused', files, new Date('2026-12-13T00:00:00Z'), false);
+  assert.deepEqual(saved.aiUses, {
+    named: {},
+    default: [
+      { use: 'run.agent.run', purpose: null },
+      { use: 'run.agent.run', purpose: 'Read the notice' },
+      { use: 'tasks.createAndRequest', purpose: null },
+      { use: 'tasks.request', purpose: 'Follow up on the notice' },
+    ],
+  });
 });

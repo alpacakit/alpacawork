@@ -19,7 +19,6 @@ type ValidateConfig = (
   value: unknown,
   file: string,
   line: ConfigLine,
-  aiUses: ReadonlyMap<string, ReadonlySet<AiUse>>,
 ) => readonly Issue[];
 type Script = ReturnType<typeof parse>;
 type Statement = Script['program']['body'][number];
@@ -28,7 +27,8 @@ type Anchor = Pick<Statement, 'leadingComments' | 'loc' | 'start'>;
 type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
   Extract<Expression, { type: 'FunctionExpression' | 'ArrowFunctionExpression' }>;
 type AiUse = 'condition.agent.run' | 'run.agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
-export type RecordedAiUses = { named: Record<string, AiUse[]>; default: AiUse[] };
+export type RecordedAiCall = { use: AiUse; purpose: string | null };
+export type RecordedAiUses = { named: Record<string, RecordedAiCall[]>; default: RecordedAiCall[] };
 type Module = BundleSource & { script: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
@@ -38,6 +38,7 @@ type Names = { bindings: Map<string, Binding>; exports: Export[]; starExports: E
 
 const { entry, files: maxFiles, fileBytes, totalBytes } = AUTOMATION_BUNDLE_LIMITS;
 const lineOf = (node: Pick<Anchor, 'loc'> | null | undefined) => node?.loc?.start.line ?? 1;
+const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const badPathCharacters = /[\\\x00-\x1f\x7f:%?#]/;
 const configField = (path: ConfigPath) => ['config', ...path].map(String).join('.');
 const pathKey = (path: ConfigPath) => JSON.stringify(path.map(String));
@@ -407,11 +408,11 @@ function callsGlobalFetch(program: Script['program']): boolean {
   return calls.some(isGlobal);
 }
 
-function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ name: string | null; use: AiUse }> {
+function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
   const param = fn.params[1];
   if (param?.type !== 'Identifier') return [];
   const contextParam = param.name;
-  const uses: Array<{ name: string | null; use: AiUse }> = [];
+  const uses: Array<{ name: string | null; use: AiUse; purpose: string | null }> = [];
   const otherParams = [fn.params[0], ...fn.params.slice(2)];
   let ambiguous = otherParams.some(other => bindsName(other as SourceNode, contextParam));
 
@@ -449,13 +450,14 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ n
           input.properties?.every(item => item.type === 'ObjectProperty' && !item.computed)) {
         const keys = [...input.properties].reverse();
         const ai = keys.find(item => propertyName(item) === 'ai')?.value as SourceNode | undefined;
+        const purposeNode = keys.find(item => propertyName(item) === 'purpose')?.value as SourceNode | undefined;
+        const purpose = purposeNode?.type === 'StringLiteral' && typeof purposeNode.value === 'string' ? purposeNode.value : null;
         const use: AiUse = operation === 'agent.run' ? `${phase}.agent.run` : operation;
         const names = aiNames(ai, operation !== 'agent.run');
         if (names.length) {
-          for (const name of names) uses.push({ name, use });
-        } else if ((operation === 'agent.run' || operation === 'coordinator.run') &&
-            (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined')) {
-          uses.push({ name: null, use });
+          for (const name of names) uses.push({ name, use, purpose });
+        } else if (ai === undefined || ai.type === 'Identifier' && ai.name === 'undefined') {
+          uses.push({ name: null, use, purpose });
         }
       }
     }
@@ -467,8 +469,8 @@ function recordedAiUses(fn: FunctionNode, phase: 'condition' | 'run'): Array<{ n
 
 /** Validate saved source without importing or executing user code. */
 export function analyzeAutomationBundle(files: readonly BundleSource[], validateConfig?: ValidateConfig) {
-  const namedAiUses = new Map<string, Set<AiUse>>();
-  const defaultAiUses = new Set<AiUse>();
+  const namedAiUses = new Map<string, RecordedAiCall[]>();
+  const defaultAiUses: RecordedAiCall[] = [];
   const issues: Issue[] = [], modules = new Map<string, Module>(), paths = new Set<string>(), parts = new Set<string>();
   const report = (path: string): Report => (field, line, message) => {
     issues.push({ path: field ? `${path}:${field}` : path, code: 'invalid_value', message, params: { line } });
@@ -546,14 +548,10 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
         continue;
       }
       const fn = binding.kind === 'function' ? binding.node : expression as FunctionNode;
-      for (const { name: ai, use } of recordedAiUses(fn, name)) {
-        if (ai === null) {
-          defaultAiUses.add(use);
-        } else {
-          const known = namedAiUses.get(ai) ?? new Set<AiUse>();
-          known.add(use);
-          namedAiUses.set(ai, known);
-        }
+      for (const { name: ai, use, purpose } of recordedAiUses(fn, name)) {
+        const target = ai === null ? defaultAiUses : (namedAiUses.get(ai) ?? []);
+        if (!target.some(call => call.use === use && call.purpose === purpose)) target.push({ use, purpose });
+        if (ai !== null) namedAiUses.set(ai, target);
       }
       const doc = readDoc(source.module, binding.anchor, name);
       if (name === 'run') run = doc;
@@ -567,14 +565,16 @@ export function analyzeAutomationBundle(files: readonly BundleSource[], validate
     }
     return configStart;
   };
-  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine, namedAiUses));
+  if (configRead && validateConfig) issues.push(...validateConfig(config, configPath, configLine));
   if (issues.length || !run)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Fix the issues in the automation bundle', undefined,
       { reason: { kind: 'validation_error' }, issues });
   const directFetch = [...modules.values()].some(module => callsGlobalFetch(module.script.program));
+  const sortedCalls = (calls: RecordedAiCall[]) => [...calls].sort((a, b) =>
+    a.use === b.use ? compareText(a.purpose ?? '', b.purpose ?? '') : compareText(a.use, b.use));
   const aiUses: RecordedAiUses = {
-    named: Object.fromEntries([...namedAiUses].map(([name, uses]) => [name, [...uses].sort()])),
-    default: [...defaultAiUses].sort(),
+    named: Object.fromEntries([...namedAiUses].map(([name, calls]) => [name, sortedCalls(calls)])),
+    default: sortedCalls(defaultAiUses),
   };
   return { config, configPath, configLine, docs: { run, condition }, parts: [...parts].sort(), directFetch, aiUses };
 }

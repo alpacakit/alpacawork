@@ -23,10 +23,10 @@
     "disable": "Desligar"
   },
   "ai": {
-    "default": "IA padrão: {{ai}}",
-    "judge": "IA de condição: {{ai}}",
-    "named": "{{name}}: {{ai}}",
-    "task": "Atribui tarefas a {{ai}}"
+    "ask": "Asks AI: {{ai}}",
+    "coordinator": "Asks the coordinator: {{ai}}",
+    "purpose": "{{purpose}}: {{ai}}",
+    "workOnTasks": "Works on tasks: {{ai}}"
   },
   "attention": {
     "failedOff": "Desligada por falhas",

@@ -19,10 +19,10 @@
     "disable": "無効にする"
   },
   "ai": {
-    "default": "既定の AI：{{ai}}",
-    "judge": "条件 AI：{{ai}}",
-    "named": "{{name}}：{{ai}}",
-    "task": "タスク依頼：{{ai}}"
+    "ask": "AI に聞く：{{ai}}",
+    "coordinator": "コーディネーターに頼む：{{ai}}",
+    "purpose": "{{purpose}}：{{ai}}",
+    "workOnTasks": "タスクを任せる AI：{{ai}}"
   },
   "attention": {
     "failedOff": "失敗により無効",

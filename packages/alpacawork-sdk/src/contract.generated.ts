@@ -1125,6 +1125,8 @@ export type TaskRequestInput = {
   data?: Json;
   /** AI or ordered fallback list of AIs when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner). */
   ai?: Ai | readonly Ai[];
+  /** Short description of what this AI call does, shown on the automation screen's AI pills (up to 40 characters). Write a string literal; a variable or other non-literal value is ignored. */
+  purpose?: string;
 };
 
 /** Input for tasks.createAndRequest. */
@@ -1141,6 +1143,8 @@ export type TaskCreateAndRequestInput = {
   data?: Json;
   /** AI or ordered fallback list of AIs when placing the owner (omit to use the workspace default AI stack). */
   ai?: Ai | readonly Ai[];
+  /** Short description of what this AI call does, shown on the automation screen's AI pills (up to 40 characters). Write a string literal; a variable or other non-literal value is ignored. */
+  purpose?: string;
 };
 
 /** Input for tasks.stop. */

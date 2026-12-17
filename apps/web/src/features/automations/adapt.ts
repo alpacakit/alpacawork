@@ -32,24 +32,25 @@ export function toPreview(preview: AutomationTrialPreview): Preview {
   return { ...preview, intents: preview.intents.map(({ request, ...intent }) => ({ ...toIntent(intent), request })) };
 }
 
-function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
+function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "coordinator" | "task"; stage?: "condition" | "run" | "both" } {
   if (!uses?.length) return {};
-  const hasAsk = uses.some(u => u === "agent.run" || u === "condition.agent.run" || u === "run.agent.run" || u === "coordinator.run");
+  const hasAsk = uses.some(u => u === "agent.run" || u === "condition.agent.run" || u === "run.agent.run");
+  const hasCoordinator = uses.includes("coordinator.run");
   const hasTask = uses.some(u => u === "tasks.request" || u === "tasks.createAndRequest");
   const hasCondition = uses.includes("condition.agent.run");
-  const hasRun = uses.includes("run.agent.run") || uses.includes("coordinator.run") || hasTask;
-  const use = hasAsk && !hasTask ? "ask" as const : hasTask && !hasAsk ? "task" as const : undefined;
+  const hasRun = uses.includes("run.agent.run") || hasCoordinator || hasTask;
+  const kinds = [hasAsk, hasCoordinator, hasTask].filter(Boolean).length;
+  const use = kinds !== 1 ? undefined : hasAsk ? "ask" as const : hasCoordinator ? "coordinator" as const : "task" as const;
   const stage = hasCondition && hasRun ? "both" as const : hasCondition ? "condition" as const : hasRun ? "run" as const : undefined;
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
 }
 
 /**
- * The facts of a version. An AI row is said as a short judgement or as whom a task is given to only when the server
- * read it used one way alone; used both ways, or not read, it is said by its name.
+ * The facts of a version. An AI row is said by the call it records (its purpose and use) and the AI it resolves to.
  */
 function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
   return { ...facts, when: { ...facts.when, where: record(facts.when.where) },
-    ai: facts.ai.map(row => ({ name: row.name, agent: row.agent, model: row.model, effort: row.effort, costHint: row.costHint,
+    ai: facts.ai.map(row => ({ name: row.name, agent: row.agent, model: row.model, effort: row.effort, purpose: row.purpose, costHint: row.costHint,
       ...toAiUsage(row.uses) })) };
 }
 

@@ -153,29 +153,30 @@ export function limitItems(t: T, facts: Facts): LimitItem[] {
 /** An AI row as the input names a model: its model and effort (`haiku(low)`). */
 export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agent, values: { ...row.model ? { model: row.model } : {}, ...row.effort ? { effort: row.effort } : {} } }).full;
 
+/** One label for each kind of AI use when the call has no purpose of its own. */
+const aiUsageLabel = {
+  ask: (t: T, ai: string) => t("ai.ask", { ai }),
+  coordinator: (t: T, ai: string) => t("ai.coordinator", { ai }),
+  task: (t: T, ai: string) => t("ai.workOnTasks", { ai }),
+} satisfies Record<NonNullable<Facts["ai"][number]["use"]>, (t: T, ai: string) => string>;
+
 /**
  * The AI rows split by stage: `condition.agent.run` models belong under Condition, `run`-stage AI calls
- * (`tasks.request`, `tasks.createAndRequest`, or `run.agent.run`) belong under Run, shared AIs appear in both, and AIs whose stage
- * could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
+ * (`tasks.request`, `tasks.createAndRequest`, `coordinator.run`, or `run.agent.run`) belong under Run, shared AIs appear in both,
+ * and AIs whose stage could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
+ * A pill says the call's purpose when written, else the kind of use; the author's alias is never shown.
  */
 export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[]; other: string[] } {
-  const condition: string[] = [];
-  const run: string[] = [];
-  const other: string[] = [];
+  const condition = new Set<string>(), run = new Set<string>(), other = new Set<string>();
   for (const row of facts.ai) {
-    const label = row.name === null ? t("ai.default", { ai: aiName(row) }) : t("ai.named", { name: row.name, ai: aiName(row) });
-    if (row.stage === "condition" || row.stage === "both") {
-      condition.push(t("ai.judge", { ai: aiName(row) }));
-    }
-    if (row.stage === "run" || row.stage === "both") {
-      if (row.use === "task") run.push(t("ai.task", { ai: aiName(row) }));
-      else run.push(label);
-    }
-    if (!row.stage) {
-      other.push(label);
-    }
+    const ai = aiName(row);
+    const label = row.purpose ? t("ai.purpose", { purpose: row.purpose, ai }) : row.use ? aiUsageLabel[row.use](t, ai) : null;
+    if (label === null) continue;
+    if (row.stage === "condition" || row.stage === "both") condition.add(label);
+    if (row.stage === "run" || row.stage === "both") run.add(label);
+    if (!row.stage) other.add(label);
   }
-  return { condition, run, other };
+  return { condition: [...condition], run: [...run], other: [...other] };
 }
 
 /** Description for a built-in automation, explaining what it does when known. */

@@ -21,10 +21,10 @@
     "disable": "Turn off"
   },
   "ai": {
-    "default": "Default AI: {{ai}}",
-    "judge": "Condition AI: {{ai}}",
-    "named": "{{name}}: {{ai}}",
-    "task": "Assigns tasks to {{ai}}"
+    "ask": "Asks AI: {{ai}}",
+    "coordinator": "Asks the coordinator: {{ai}}",
+    "purpose": "{{purpose}}: {{ai}}",
+    "workOnTasks": "Works on tasks: {{ai}}"
   },
   "attention": {
     "failedOff": "Off after failures",

@@ -48,8 +48,8 @@
 | メソッド | 引数 | 戻り値 | 待つ範囲 | 主な失敗 `code` |
 | --- | --- | --- | --- | --- |
 | `tasks.create` | `{ projectId: string, title: string, awaitReview?: boolean }` | `{ taskId: string, preview: boolean }` | 待たない | `invalid`・`not_found`・`forbidden` |
-| `tasks.request` | `{ taskId: string, instruction: string, data?: Json, ai?: Ai \| Ai[] }` | `{ taskId: string, runId: string, preview: boolean }` | 受付まで | `invalid`・`not_found`・`forbidden`・`conflict`・`temporary` |
-| `tasks.createAndRequest` | `{ projectId: string, title: string, awaitReview?: boolean, instruction: string, data?: Json, ai?: Ai \| Ai[] }` | `{ taskId: string, runId: string, preview: boolean }` | 受付まで | `invalid`・`not_found`・`forbidden`・`temporary` |
+| `tasks.request` | `{ taskId: string, instruction: string, data?: Json, ai?: Ai \| Ai[], purpose?: string }` | `{ taskId: string, runId: string, preview: boolean }` | 受付まで | `invalid`・`not_found`・`forbidden`・`conflict`・`temporary` |
+| `tasks.createAndRequest` | `{ projectId: string, title: string, awaitReview?: boolean, instruction: string, data?: Json, ai?: Ai \| Ai[], purpose?: string }` | `{ taskId: string, runId: string, preview: boolean }` | 受付まで | `invalid`・`not_found`・`forbidden`・`temporary` |
 | `tasks.wait` | `{ taskId: string }`（第 2 引数 `timeoutMs` 必須） | `{ task: TaskDetail }` | `waitingFor !== 'ai'` まで | `invalid`・`not_found`・`timeout`・`aborted` |
 | `tasks.answer` | `{ questionId: string, answer: string }` | `{ taskId: string }` | 受付まで | `invalid`・`not_found`・`forbidden`・`conflict` |
 | `tasks.comment` | `{ taskId: string, title: string, description: string }` | `{ taskId: string, at: string, preview: boolean }` | 待たない | `invalid`・`not_found`・`forbidden` |
@@ -64,9 +64,10 @@
 - `projectId`: `tasks.create`・`tasks.createAndRequest` では必須。`tasks.list` で省略すると全プロジェクトが対象です。存在しない `projectId` は `not_found` になります。
 - `ai`: 型は `Ai | Ai[]`（`type Ai = { agent: string; model?: string; effort?: string }`）。配列にすると AI の利用上限に当たったときに次へ移り、配列末尾で止まります（設定画面の「タスク実行用 AI」の並びへは移りません）。責任者がいないタスクで省略すると設定画面の「タスク実行用 AI」の並びが使われ、すでに責任者がいるタスクへの `tasks.request` で指定すると `invalid` になります。
 - `awaitReview`: 省略時は `false`（完了でそのまま `done`）。`true` で完了後に確認待ち（`waitingFor: 'review'`）になります。確認待ちのタスクへ外部から `tasks.request` を送ると確認待ちは閉じて作業が再開します。
+- `purpose`: 自動化のプログラムから呼ぶときの短い説明（40 文字まで、1 行）。画面の AI の札に出る。文字どおりの文字列で書き、変数などは拾われない。省略可能。
 - `tasks.answer`: あなたあての問いにあなたとして答えます。回答時点で Run はまだ作られていないため、回答後の Run は `task.lastRun` で読みます。
 - `tasks.list`: `title` は完全一致、`since` は指定時刻（ISO 8601、UTC）より後の作成、`state` は `TaskBaseState | TaskBaseState[]`（空配列不可）、`limit` は 1〜100（既定 20、新しい順）、`automationId` はその自動化が直接作ったタスクのみ（子タスクは含まない）。
-- サイズ上限: `title` 200 文字、`instruction`・`answer` 160 KiB（`data` 添付時の案内 1 行を含む）、`data` 64 KiB、`tasks.comment` の `description` 16 KiB。`data` を付けた依頼では、責任者が `alpacawork automation input --task "$TASK_ID" --request "$REQUEST_ID"` で読みます。
+- サイズ上限: `title` 200 文字、`instruction`・`answer` 160 KiB（`data` 添付時の案内 1 行を含む）、`data` 64 KiB、`tasks.comment` の `description` 16 KiB、`purpose` 40 文字。`data` を付けた依頼では、責任者が `alpacawork automation input --task "$TASK_ID" --request "$REQUEST_ID"` で読みます。
 
 ## 自動化の操作
 

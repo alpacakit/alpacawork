@@ -2,6 +2,8 @@
 
 自動化の中から AI を動かすには 3 つの方法があり、AI に答えさせるだけなら `agent.run`、タスクを作って作業を任せるなら `tasks.createAndRequest` / `tasks.request`、方針と文脈から判断ごと任せるなら `coordinator.run` を使います。各操作の入力・戻り値・エラーの完全な表は [context の操作](../reference/context.md) にあります。
 
+AI を呼ぶ各操作には、画面の「条件」「実行」の欄の AI の札に出る短い説明を `purpose` に書けます（省略すると「AI に聞く」「タスクを任せる AI」「コーディネーターに頼む」など使い方の名前で出ます）。
+
 ## 3 つの方法の使い分け
 
 | 点 | `agent.run` | `tasks.createAndRequest` / `tasks.request` | `coordinator.run` |
