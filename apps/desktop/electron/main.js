@@ -405,6 +405,8 @@ async function installLocal(window, language, signal) {
 
 function setMenu() {
   const text = labels[locale];
+  const item = (role, key = role) => ({ role, label: text[key] });
+  const separator = { type: 'separator' };
   const openSettings = { label: text.settings, accelerator: 'CmdOrCtrl+Shift+,', click: () => showSettings().catch(fault) };
   const reload = {
     label: text.reload, accelerator: 'CmdOrCtrl+R',
@@ -412,17 +414,38 @@ function setMenu() {
   };
   const appMenu = mac ? {
     role: 'appMenu', submenu: [
-      { role: 'about' }, { type: 'separator' }, openSettings, { type: 'separator' }, { role: 'services' },
-      { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
-      { type: 'separator' }, { role: 'quit' },
+      item('about'), separator, openSettings, separator, item('services'),
+      separator, item('hide'), item('hideOthers'), item('unhide'), separator, item('quit'),
     ],
-  } : { label: 'alpacawork', submenu: [openSettings, { role: 'quit' }] };
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    appMenu,
-    { role: 'editMenu' },
-    { label: text.view, submenu: [reload] },
-    ...(mac ? [{ role: 'windowMenu' }] : []),
-  ]));
+  } : { label: 'alpacawork', submenu: [openSettings, item('quit')] };
+  const editMenu = {
+    role: 'editMenu', label: text.edit, submenu: [
+      item('undo'), item('redo'), separator, item('cut'), item('copy'), item('paste'),
+      ...(mac ? [item('pasteAndMatchStyle')] : []),
+      item('delete'), ...(mac ? [] : [separator]), item('selectAll'),
+    ],
+  };
+  const viewMenu = {
+    label: text.view, submenu: [
+      reload,
+      ...(mac ? [separator, item('resetZoom'), item('zoomIn'), item('zoomOut'),
+        separator, item('togglefullscreen', 'fullScreen')] : []),
+    ],
+  };
+  const menu = [appMenu, editMenu, viewMenu];
+  if (mac) {
+    menu.push({
+      role: 'windowMenu', label: text.window,
+      submenu: [item('minimize'), item('zoom'), separator, item('front')],
+    });
+    app.setAboutPanelOptions({
+      applicationName: 'alpacawork',
+      applicationVersion: app.getVersion(),
+      copyright: 'Copyright © alpacakit',
+    });
+  }
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
+  editMenuItems.setLabels(text);
 }
 
 async function start() {

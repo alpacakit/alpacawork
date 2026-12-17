@@ -1,8 +1,15 @@
+import { labels } from './labels.js';
+
+let menuLabels = labels.en;
+
 export function editMenuItems({ isEditable, selectionText, editFlags }) {
   const items = [];
-  if (isEditable && editFlags.canCut) items.push({ role: 'cut' });
-  if ((isEditable || selectionText) && editFlags.canCopy) items.push({ role: 'copy' });
-  if (isEditable && editFlags.canPaste) items.push({ role: 'paste' });
-  if (isEditable && editFlags.canSelectAll) items.push({ role: 'selectAll' });
+  const add = role => items.push({ role, label: menuLabels[role] });
+  if (isEditable && editFlags.canCut) add('cut');
+  if ((isEditable || selectionText) && editFlags.canCopy) add('copy');
+  if (isEditable && editFlags.canPaste) add('paste');
+  if (isEditable && editFlags.canSelectAll) add('selectAll');
   return items;
 }
+
+editMenuItems.setLabels = text => { menuLabels = text; };
