@@ -4,13 +4,14 @@
  *
  * Scope rule: a list read takes the project Task (its ID) whose own rows it reads (`PROJECT_RUNS_SQL`,
  * `PROJECT_REQUESTS_SQL`); without one it reads the whole workspace, which only maintenance and the
- * screen's whole read do. A read by Run, Request, placement, return or Task ID takes no project. `forSettle` and
- * `read` are always the whole workspace: the parallel limit is shared by every project.
+ * screen's whole read do. A read by Run, Request, placement, return or Task ID takes no project. `forSettle`,
+ * `read` and `readStates` are always the whole workspace: the parallel limit is shared by every project.
  *
  * Task side and execution: the Task-side reads (`get`, `all`, `snapshot`, `runsOfTask`, `requests`, `getRequest`…)
  * return Task Runs (`RunRecord`) and Requests to Tasks only. Only the execution layer's reads (`read`,
- * `readUnfinished`, `forSettle`, `runtimeGet`, `getText`) return every Run (`RuntimeRunRecord`), the coordinator's too;
- * `run list` reads `readUnfinished` as well, narrowed to a project or Tasks for any caller but a person or coordinator.
+ * `readStates`, `readUnfinished`, `forSettle`, `runtimeGet`, `getText`) cover every Run (`RuntimeRunRecord`), the
+ * coordinator's too; `run list` reads `readUnfinished` as well, narrowed to a project or Tasks for any caller but a
+ * person or coordinator.
  */
 import { parseReturnHold } from './return-hold.js';
 import type { ProblemReason } from '@alpacawork/core';
@@ -635,6 +636,18 @@ function textRow(db: DatabaseSync, id: RunId, selection: 'both' | 'prompt' | 're
   });
 }
 
+export type RunStateSummary = Pick<RuntimeRunRecord, 'id' | 'state'>;
+
+/** Single owner of full-table Run scanning and validation, decoding one row at a time in Run-number order. */
+function scanEveryRun<T>(db: DatabaseSync, select: (record: RuntimeRunRecord) => T): T[] {
+  return storageOperation(() => {
+    const records: T[] = [];
+    for (const row of db.prepare('SELECT id, record FROM runs ORDER BY id').iterate())
+      records.push(select(parseRuntimeRow(row)));
+    return records;
+  });
+}
+
 /** The reads only the store offers, each at a read point of its own: nothing a write decides by. */
 export function storeReads(connection: () => DatabaseSync, root: string) {
   return {
@@ -700,9 +713,13 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
       return { records, runError, placements, requests, returns, waitCycles, headRunIds, resultStates,
         questionClosures, uncertainInputs: uncertain, inputClosed };
     },
-    /** Every Run, the coordinator's too (settle, host monitor, startup recovery). */
+    /** Every Run, the coordinator's too, decoded one row at a time in Run-number order. */
     everyRun(): RuntimeRunRecord[] {
-      return storageOperation(() => connection().prepare('SELECT id, record FROM runs ORDER BY id').all().map(parseRuntimeRow));
+      return scanEveryRun(connection(), record => record);
+    },
+    /** Every Run's validated ID and state in Run-number order, releasing full decoded records as the scan advances. */
+    everyRunState(): RunStateSummary[] {
+      return scanEveryRun(connection(), ({ id, state }) => ({ id, state }));
     },
     /**
      * The Runs not yet ended (queued, running, needs_review…), in Run-number order, without the ended history the
