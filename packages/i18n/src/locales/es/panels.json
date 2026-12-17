@@ -442,7 +442,7 @@
       "aiLanguage": "Idioma de las conversaciones con la IA",
       "builtinNoticeSeen": "Aviso de automatización integrada descartado",
       "awayAfter": "Tiempo de inactividad para ausente",
-      "awayAfterHelp": "Las notificaciones solo se envían cuando estás ausente. Este intervalo también determina cuándo puede instalarse una actualización automática.",
+      "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
       "guide": "Tutorial",
       "guideHelp": "Vuelve a mostrar el tutorial de primer uso desde el principio.",
       "guideShow": "Mostrar de nuevo",

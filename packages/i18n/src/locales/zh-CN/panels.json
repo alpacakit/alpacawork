@@ -426,7 +426,7 @@
       "aiLanguage": "与 AI 对话的语言",
       "builtinNoticeSeen": "已关闭内置自动化通知",
       "awayAfter": "判定离开的无操作时间",
-      "awayAfterHelp": "仅在你离开时发送通知。此时间也用于判断何时可以自动更新。",
+      "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "教程",
       "guideHelp": "从头再次显示首次使用时的教程。",
       "guideShow": "再次显示",

@@ -434,7 +434,7 @@
       "aiLanguage": "Language for AI conversations",
       "builtinNoticeSeen": "Built-in automation notice dismissed",
       "awayAfter": "Idle time before away",
-      "awayAfterHelp": "Notifications are sent only while you are away. This interval also determines when automatic updates can switch versions.",
+      "awayAfterHelp": "Notifications are sent only while you are away.",
       "guide": "Tutorial",
       "guideHelp": "Shows the first-use tutorial again, from the beginning.",
       "guideShow": "Show again",

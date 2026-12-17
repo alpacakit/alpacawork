@@ -426,7 +426,7 @@
       "aiLanguage": "AI とのやり取りの言語",
       "builtinNoticeSeen": "内蔵自動化の通知を非表示",
       "awayAfter": "離席判定までの無操作時間",
-      "awayAfterHelp": "離席中にだけ通知を送ります。この時間は自動アップデートの切り替え判定にも使います。",
+      "awayAfterHelp": "離席中にだけ通知を送ります",
       "guide": "チュートリアル",
       "guideHelp": "初めて使うときのチュートリアルを、最初からもう一度表示します。",
       "guideShow": "もう一度表示",
