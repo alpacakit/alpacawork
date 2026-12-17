@@ -125,16 +125,25 @@ test('Antigravity counts usage from a checkpoint during a prompt once', async t 
     [{ usedTokens: 34, compacted: false }]);
 });
 
-test('Antigravity places responses read together one after another, over the time each says it took', async t => {
-  // Counted at the second they are read, held-back responses would read as made in that one second.
+test('Antigravity places held-back responses one after another, in the order said, however the pipe splits them', async t => {
+  // Counted at the read that brought them, held-back responses would read as made in that one moment.
   const h = setup(t);
   h.send('one', 'held');
   h.child.stdin.end();
   assert.equal(await h.exited, 0, h.stderr());
-  const spans = h.events().filter(event => event.type === 'model.output')
-    .map(event => [event.tokens, Date.parse(event.span.startedAt), Date.parse(event.span.endedAt)]);
-  assert.deepEqual(spans.map(([tokens, from, to]) => [tokens, to - from]), [[30, 3000], [20, 2000]]);
-  assert.equal(spans[0][2], spans[1][1]);
+  const counts = h.events().filter(event => event.type === 'model.output')
+    .map(event => [event.tokens, ...event.span ? [Date.parse(event.span.startedAt), Date.parse(event.span.endedAt)] : []]);
+  assert.deepEqual(counts.map(([tokens, from, to]) => to === undefined ? [tokens] : [tokens, to - from]), [[30, 3000], [20, 2000], [5]]);
+  assert.equal(counts[0][2], counts[1][1]);
+});
+
+test('Antigravity keeps a held-back count read before its output broke', async t => {
+  const h = setup(t);
+  h.send('one', 'held-broken');
+  h.child.stdin.end();
+  await h.exited;
+  const said = h.events().map(event => event.type === 'model.output' ? event.tokens : event.type);
+  assert.ok(said.indexOf(90) !== -1 && said.indexOf(90) < said.indexOf('turn.failed'), JSON.stringify(said));
 });
 
 test('Antigravity checks for a checkpoint before reporting compaction success', async t => {

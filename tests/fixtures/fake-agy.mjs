@@ -67,14 +67,24 @@ if (text === 'auth') {
       emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', error: 'Synthetic backend failure.' } });
       process.exit(3);
     }
-    if (text === 'held') {
-      // A long tool held back the two responses after it: all of it comes in one write.
+    if (text === 'held' || text === 'held-broken') {
       const update = (step_index, step_type, extra) => JSON.stringify({ event: 'step_update', step_update:
         { conversation_id: session, step_index, step_type, state: 'DONE', ...extra } }) + '\n';
       const usage = output_tokens => ({ usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens } });
-      process.stdout.write(update(0, 'user_input') + update(1, 'agent_response', { duration_seconds: 3, ...usage(30) }) +
+      if (text === 'held-broken') {
+        process.stdout.write(update(0, 'user_input') + update(1, 'agent_response', { duration_seconds: 3, ...usage(90) }) +
+          '{broken\n');
+        process.exit(1);
+      }
+      // A long tool held back the two responses after it and a checkpoint that says no time. The CLI writes them at once,
+      // and the pipe hands them over in pieces, cut inside lines.
+      const held = update(0, 'user_input') + update(1, 'agent_response', { duration_seconds: 3, ...usage(30) }) +
         update(2, 'tool', { tool_info: { name: 'read_file', parameters: {} } }) +
-        update(3, 'agent_response', { duration_seconds: 2, ...usage(20) }));
+        update(3, 'agent_response', { duration_seconds: 2, ...usage(20) }) + update(4, 'checkpoint', usage(5));
+      for (let at = 0; at < held.length; at += 100) {
+        process.stdout.write(held.slice(at, at + 100));
+        await delay(5);
+      }
       done('SUCCESS', 'answer held');
       process.exit(0);
     }

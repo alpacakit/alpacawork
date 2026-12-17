@@ -3,6 +3,7 @@ import { readProvider, startProvider } from './provider-process.js';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { BridgeEvent } from '@alpacawork/contract/agent-bridge';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -20,9 +21,15 @@ type Active = Turn & {
   result: Record<string, unknown> | null;
   startedTools: Set<number>;
   completedSteps: Set<number>;
-  /** The counts of the current read that say how long their step took, placed when the read ends. */
-  timed: { tokens: number; seconds: number }[];
+  /** What the turn said since a count that says how long its step took; it goes out together once the arrival ends. */
+  arrival: { held: Held[]; timer: NodeJS.Timeout } | null;
 };
+type Held = { count: { tokens: number; seconds: number; readAt: number } } | { event: BridgeEvent };
+/**
+ * How long the lines that came with a timed count are still arriving. One write of the CLI reaches the pipe in pieces
+ * within milliseconds; the backend reads the Run's output twice a second, so the wait does not show.
+ */
+const ARRIVAL_MS = 200;
 /** How the CLI's rejection of a turn for a spent quota begins. */
 const QUOTA_SPENT = 'Individual quota reached.';
 const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT] [--instructions FILE]';
@@ -78,7 +85,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     const child = startProvider(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
     if (purpose.kind === 'compaction') child.stdin.end();
     return { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false, result: null,
-      startedTools: new Set(), completedSteps: new Set(), timed: [] };
+      startedTools: new Set(), completedSteps: new Set(), arrival: null };
   }
 
   protected override stdinLine(purpose: Purpose): string | null {
@@ -121,21 +128,45 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     }
   }
 
+  /** While an arrival is open, all the turn says waits behind it, so that it goes out in the order the CLI said it. */
+  protected override emit(active: Active, event: BridgeEvent): void {
+    if (active.arrival) active.arrival.held.push({ event });
+    else super.emit(active, event);
+  }
+
+  private hold(active: Active, tokens: number, seconds: number): void {
+    if (!active.arrival) {
+      const timer = setTimeout(() => this.release(active), ARRIVAL_MS);
+      timer.unref();
+      active.arrival = { held: [], timer };
+    }
+    active.arrival.held.push({ count: { tokens, seconds, readAt: Date.now() } });
+  }
+
   /**
    * The CLI says how long a step took, not when. Its updates come in step order, so a long tool holds back the steps
-   * that finished after it and they arrive in one read. Steps run one after another and the last one read had ended by
-   * the read, so each is placed to end where the next began. A count without a positive duration says nothing of when
-   * it was made and is reported as it comes.
+   * that finished after it, and they arrive together. Steps run one after another and none ended after it was read, so
+   * each timed count of an arrival is placed to end where the next began, the last where it was read.
    */
-  protected override receivedTogether(active: Active): void {
-    let end = Date.now();
-    const placed = active.timed.reduceRight<{ tokens: number; span: OutputSpan | null }[]>((later, { tokens, seconds }) => {
-      const start = end - seconds * 1000, span = outputSpan(start, end);
-      end = start;
-      return [{ tokens, span }, ...later];
-    }, []);
-    active.timed = [];
-    for (const { tokens, span } of placed) this.output.report(event => this.emit(active, event), tokens, null, span);
+  private release(active: Active): void {
+    const { arrival } = active;
+    if (!arrival) return;
+    clearTimeout(arrival.timer);
+    active.arrival = null;
+    // A closing runtime says nothing more.
+    if (!this.reads(active)) return;
+    const spans: (OutputSpan | null)[] = [];
+    for (let i = arrival.held.length - 1, end = Infinity; i >= 0; i--) {
+      const item = arrival.held[i]!;
+      if (!('count' in item)) continue;
+      const to = Math.min(end, item.count.readAt), from = to - item.count.seconds * 1000;
+      spans[i] = outputSpan(from, to);
+      end = from;
+    }
+    arrival.held.forEach((item, i) => {
+      if ('event' in item) this.emit(active, item.event);
+      else this.output.report(event => this.emit(active, event), item.count.tokens, null, spans[i] ?? null);
+    });
   }
 
   private sameConversation(id: unknown): void {
@@ -162,7 +193,7 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (type === 'checkpoint' && end === 'DONE' && active.purpose.kind === 'compaction') active.checkpoint = true;
     const usage = usageRecord(step.usage);
     const tokens = callTokens(usage.output_tokens), seconds = step.duration_seconds;
-    if (tokens !== null && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) active.timed.push({ tokens, seconds });
+    if (tokens !== null && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) this.hold(active, tokens, seconds);
     else this.output.report(event => this.emit(active, event), tokens);
     if (type === 'agent_response') {
       const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
@@ -197,6 +228,8 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
   }
 
   protected conclude(active: Active, code: number | null, signal: NodeJS.Signals | null): TurnEnd {
+    // What the turn said before it ended stands, also when its output broke off after it.
+    this.release(active);
     const result = active.result;
     const failure = diagnosticMessage(result?.error);
     if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return {
