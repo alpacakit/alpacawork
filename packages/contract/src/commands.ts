@@ -39,7 +39,7 @@ import {
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
-  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonRecord, jsonValue,
+  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
@@ -1011,7 +1011,7 @@ function parametersOf(command: Command): ParameterSet {
     const field = command.schema.shape[option.key];
     if (!field) throw new Error(`Missing field for ${command.id}: ${option.key}`);
     const codec = option.jsonFile || option.jsonScalar || option.nullable || option.kind === 'json'
-      ? codecs.json(jsonRecord)
+      ? codecs.json(jsonInput)
       : option.kind === 'boolean' ? codecs.boolean()
       : option.kind === 'number' && !option.queryCount
         ? option.allowZero ? codecs.json(z.number().int().nonnegative()) : codecs.positiveInteger()

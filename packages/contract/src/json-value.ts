@@ -3,6 +3,9 @@ import { z } from 'zod';
 /** Maximum nesting depth of a JSON value; the top-level container is depth 1. */
 export const JSON_VALUE_DEPTH = 64;
 
+/** Maximum nesting depth of a JSON value received inside an external input container. */
+export const JSON_INPUT_DEPTH = JSON_VALUE_DEPTH * 2;
+
 /** Any JSON value: string, finite number, boolean, null, array or plain object. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -97,5 +100,8 @@ function jsonSchema(maxDepth: number | undefined): z.ZodType<JsonValue> {
 /** A JSON value supplied by a user. Containers deeper than `JSON_VALUE_DEPTH` are rejected. */
 export const jsonValue = jsonSchema(JSON_VALUE_DEPTH);
 
-/** A JSON value inside an input wrapper, record, or output. Only JSON representability is checked. */
+/** A JSON value in an external input container. Containers deeper than `JSON_INPUT_DEPTH` are rejected. */
+export const jsonInput = jsonSchema(JSON_INPUT_DEPTH);
+
+/** A JSON value inside a saved record or output. Only JSON representability is checked. */
 export const jsonRecord = jsonSchema(undefined);

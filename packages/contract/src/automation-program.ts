@@ -7,7 +7,7 @@ import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
-import { JSON_VALUE_DEPTH, jsonRecord, jsonValue } from './json-value.js';
+import { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonInput, jsonRecord, jsonValue } from './json-value.js';
 
 export const AUTOMATION_MAX_BYTES = 65_536;
 export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: AUTOMATION_MAX_BYTES, totalBytes: 262_144, entry: 'main.ts' } as const;
@@ -48,8 +48,9 @@ const line = text(300).refine(value => !/[\r\n]/.test(value), 'Write one line');
 const bytes = (max: number) => z.string().refine(value => new TextEncoder().encode(value).length <= max,
   `Use at most ${max} UTF-8 bytes`);
 namedSchema('Json', jsonValue, 'output');
+namedSchema('Json', jsonInput);
 namedSchema('Json', jsonRecord);
-export { JSON_VALUE_DEPTH, jsonRecord, jsonValue };
+export { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonInput, jsonRecord, jsonValue };
 const jsonBytes = (schema: z.ZodType, max: number) => schema.superRefine((value, context) => {
   let text: string | undefined;
   try { text = JSON.stringify(value); } catch { return; }
@@ -852,7 +853,7 @@ export const automationOperations = {
       prompt: bytes(131_072).describe('Instruction for the AI (JSON of prompt and data combined up to 128 KiB).'),
       data: jsonBytes(jsonValue, 131_072).optional()
         .describe('Optional JSON reference material treated as data, not instructions (JSON of prompt and data combined up to 128 KiB; defaults to none).'),
-      schema: jsonRecord.optional()
+      schema: jsonInput.optional()
         .describe('Optional context.z Zod schema that must be convertible to JSON Schema for a validated JSON reply (defaults to a plain text string).'),
       ai: name.optional()
         .describe('Optional name of an AI declared in config.uses.ai (defaults to the workspace task AI stack).'),
@@ -1465,7 +1466,7 @@ export const automationProgramInputs = {
       'Use before only with one automation and without a cursor'),
   operate: z.strictObject({
     operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]),
-    input: jsonRecord,
+    input: jsonInput,
     timeoutMs: z.number().finite().positive().optional(),
   }),
   new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),

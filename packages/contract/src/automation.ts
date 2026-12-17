@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 import { taskIdSchema } from './fields.js';
-import { JSON_VALUE_DEPTH, jsonRecord, type JsonValue } from './json-value.js';
-export { JSON_VALUE_DEPTH };
+import { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, jsonRecord, type JsonValue } from './json-value.js';
+export { JSON_INPUT_DEPTH, JSON_VALUE_DEPTH };
 
 export { automationIdSchema };
 export const automationProjectSchema = taskIdSchema.regex(/^P/, 'Use a project ID');

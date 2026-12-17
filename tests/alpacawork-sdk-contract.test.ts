@@ -7,7 +7,7 @@ import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { automationInputResultSchema, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import {
-  JSON_VALUE_DEPTH, automationEventSchema, automationOperations, automationPreviewOperationSchema, automationProgramEventInput, automationProgramInputs, jsonRecord, jsonValue,
+  JSON_INPUT_DEPTH, JSON_VALUE_DEPTH, automationEventSchema, automationOperations, automationPreviewOperationSchema, automationProgramEventInput, automationProgramInputs, jsonInput, jsonRecord, jsonValue,
 } from '@alpacawork/contract/automation-program';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, AlpacaworkError, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
@@ -251,6 +251,9 @@ test('contract JSON values bound user values but not wrappers and records', () =
   assert.equal(jsonValue.safeParse(atLimit).success, true);
   assert.equal(jsonValue.safeParse(overLimit).success, false);
   assert.equal(jsonValue.safeParse(veryDeep).success, false);
+  assert.equal(JSON_INPUT_DEPTH, JSON_VALUE_DEPTH * 2);
+  assert.equal(jsonInput.safeParse(nested(JSON_INPUT_DEPTH)).success, true);
+  assert.equal(jsonInput.safeParse(nested(JSON_INPUT_DEPTH + 1)).success, false);
   assert.equal(jsonRecord.safeParse(veryDeep).success, true);
   const cycle: Record<string, unknown> = {};
   cycle.self = cycle;
@@ -283,6 +286,9 @@ test('contract JSON values bound user values but not wrappers and records', () =
   assert.equal(operate.safeParse({
     operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: overLimit },
   }).success, true);
+  assert.equal(operate.safeParse({
+    operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: veryDeep },
+  }).success, false);
   const operation = {
     name: 'coordinator.run', target: null, input: { prompt: 'Plan', data: overLimit }, replaced: false,
     result: { nested: overLimit }, code: null, usage: null, outcome: 'done',

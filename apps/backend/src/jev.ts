@@ -1,6 +1,6 @@
 /** Server-only System One boundary. Saving settings never calls this API. No retries or policy decisions. */
 import { z } from 'zod';
-import { jevSettingsSchema, jsonValue, type JevSettings } from '@alpacawork/contract';
+import { jevSettingsSchema, jsonRecord, jsonValue, type JevSettings } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 // import { readConfigValues } from './config.js'; // Initial release: Jev settings stay disconnected.
 
@@ -21,6 +21,7 @@ export function readJevSettings(_root: string): JevSettings | null {
 }
 
 const content = z.union([z.string(), z.record(z.string(), jsonValue), z.array(jsonValue)]);
+const outputContent = z.union([z.string(), z.record(z.string(), jsonRecord), z.array(jsonRecord)]);
 const instructions = content.nullable().optional();
 const question = z.discriminatedUnion('type', [
   z.object({ type: z.literal('noul'), instructions,
@@ -38,7 +39,7 @@ const answer = z.discriminatedUnion('type', [
   z.object({ type: z.literal('noul'), noul: probability }),
   z.object({ type: z.literal('choice'), choice: z.string(), confidence: probability, probabilities }),
   z.object({ type: z.literal('score'), score: z.number().finite(), confidence: probability,
-    legend: z.record(z.string(), content), probabilities }),
+    legend: z.record(z.string(), outputContent), probabilities }),
 ]);
 const responseSchema = z.object({ model: z.string().min(1), answers: z.record(z.string(), answer),
   usage: z.object({ input_tokens: z.number().int().nonnegative(), output_tokens: z.number().int().nonnegative() }) });
