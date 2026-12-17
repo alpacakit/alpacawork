@@ -1,8 +1,22 @@
-import { pageSettings } from './messages.js';
+import { pageSettings, waitingScreenText } from './messages.js';
 const shell = window.alpacaworkOnboarding;
 
-const { text } = pageSettings(new URLSearchParams(location.search));
+const params = new URLSearchParams(location.search);
+const { text } = pageSettings(params);
+const waitingTitle = document.getElementById('waiting-title');
+const waitingHint = document.getElementById('waiting-hint');
+const waitingAddress = document.getElementById('waiting-address');
 const message = document.getElementById('message');
+
+function showTarget(server) {
+  const copy = waitingScreenText(text, server);
+  waitingTitle.textContent = copy.title;
+  waitingHint.textContent = copy.hint;
+  waitingAddress.textContent = copy.address;
+  waitingAddress.hidden = !copy.address;
+}
+
+showTarget(params.get('server') ?? '');
 let noInstallation = false;
 let wake = new AbortController();
 
@@ -22,6 +36,11 @@ function waitForWake(signal) {
 
 function retryNow() {
   wake.abort();
+}
+
+function onCheckRequested(server) {
+  if (typeof server === 'string') showTarget(server);
+  retryNow();
 }
 
 async function checkUntilConnected() {
@@ -48,6 +67,6 @@ async function checkUntilConnected() {
   window.removeEventListener('online', retryNow);
 }
 
-shell.onCheckRequested(retryNow);
+shell.onCheckRequested(onCheckRequested);
 void checkUntilConnected();
 document.getElementById('settings').addEventListener('click', () => void openSettings(noInstallation));

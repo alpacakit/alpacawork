@@ -29,6 +29,8 @@ const en = {
   notAlpacawork: 'This address doesn’t lead to alpacawork. Check the address and try again.',
   starting: 'Starting alpacawork',
   startingHint: 'It will open automatically when it’s ready.',
+  connecting: 'Connecting to alpacawork',
+  connectingHint: 'It will open automatically once connected.',
   changeAddress: 'Change connection',
   settingsFailed: 'Couldn’t open connection settings. Try again.',
 };
@@ -64,7 +66,9 @@ const ja = {
   notAlpacawork: 'このアドレスは alpacawork につながりません。アドレスを確かめてください。',
   starting: 'alpacawork を起動しています',
   startingHint: '準備ができたら自動で開きます。',
-  changeAddress: 'つなぐ先を変える',
+  connecting: 'alpacawork に接続しています',
+  connectingHint: '接続できたら自動で開きます。',
+  changeAddress: '接続先を変更',
   settingsFailed: '接続先の設定を開けませんでした。もう一度押してください。',
 };
 
@@ -99,6 +103,8 @@ const es = {
   notAlpacawork: 'Esta dirección no conecta con alpacawork. Comprueba la dirección.',
   starting: 'Iniciando alpacawork',
   startingHint: 'Se abrirá automáticamente cuando esté listo.',
+  connecting: 'Conectando con alpacawork',
+  connectingHint: 'Se abrirá automáticamente al conectarse.',
   changeAddress: 'Cambiar conexión',
   settingsFailed: 'No se pudo abrir la configuración de conexión. Inténtalo de nuevo.',
 };
@@ -134,6 +140,8 @@ const pt = {
   notAlpacawork: 'Este endereço não conecta ao alpacawork. Verifique o endereço.',
   starting: 'Iniciando o alpacawork',
   startingHint: 'Abrirá automaticamente quando estiver pronto.',
+  connecting: 'Conectando ao alpacawork',
+  connectingHint: 'Abrirá automaticamente assim que conectar.',
   changeAddress: 'Alterar conexão',
   settingsFailed: 'Não foi possível abrir as configurações de conexão. Tente novamente.',
 };
@@ -169,11 +177,18 @@ const zh = {
   notAlpacawork: '此地址无法连接到 alpacawork。请检查地址。',
   starting: '正在启动 alpacawork',
   startingHint: '准备就绪后会自动打开。',
+  connecting: '正在连接 alpacawork',
+  connectingHint: '连接成功后会自动打开。',
   changeAddress: '更改连接',
   settingsFailed: '无法打开连接设置。请重试。',
 };
 
 const messages = { en, ja, es, 'pt-BR': pt, 'zh-CN': zh };
+
+export function waitingScreenText(text, server) {
+  if (!server) return { title: text.starting, hint: text.startingHint, address: '' };
+  return { title: text.connecting, hint: text.connectingHint, address: server };
+}
 
 /** Apply the language and any explicit color scheme chosen by the desktop app. */
 export function pageSettings(params) {
