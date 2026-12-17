@@ -526,6 +526,7 @@
       "another_ai": " (outra IA assumiu)",
       "asked": " (a pedido)",
       "askedBy": " (pedido de {{who}})",
+      "directory_gone": " (o trabalho anterior foi encerrado)",
       "handoff": " (mudança de etapa)",
       "unresumable": " (a anterior não podia continuar)"
     },

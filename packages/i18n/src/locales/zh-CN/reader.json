@@ -491,6 +491,7 @@
       "another_ai": "（换由另一个 AI）",
       "asked": "（按请求）",
       "askedBy": "（由{{who}}指定）",
+      "directory_gone": "（之前的工作已收尾）",
       "handoff": "（工作的节点）",
       "unresumable": "（上一个对话无法继续）"
     },

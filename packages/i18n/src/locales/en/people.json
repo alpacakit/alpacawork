@@ -32,6 +32,7 @@
     "because": {
       "another_ai": "another AI",
       "asked": "requested",
+      "directory_gone": "previous work wrapped up",
       "handoff": "work breakpoint",
       "unresumable": "could not resume"
     },

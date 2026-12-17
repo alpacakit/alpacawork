@@ -508,8 +508,9 @@
       "another_ai": " (another AI took over)",
       "asked": " (on request)",
       "askedBy": " ({{who}} asked for it)",
+      "directory_gone": " (previous work was wrapped up)",
       "handoff": " (at a breakpoint)",
-      "unresumable": " (could not continue previous one)"
+      "unresumable": " (could not continue the previous one)"
     },
     "checklist": {
       "afterThis": "After this request",
