@@ -70,7 +70,7 @@ const HISTORY = [
     change: "Latest adjustment",
     created_at: "2026-12-13T14:50:00Z",
     thumbnail: "screen",
-    verdicts: [],
+    verdict_counts: { ok: 0, ng: 0 },
   },
   {
     number: 54,
@@ -78,10 +78,7 @@ const HISTORY = [
     change: "Checked version",
     created_at: "2026-12-13T14:10:00Z",
     thumbnail: "screen",
-    verdicts: [
-      { seq: 1, kind: "ok", item: "C1", role: "subject", final: true, inEffect: false },
-      { seq: 2, kind: "ok", item: "C2", role: "subject", final: true, inEffect: false },
-    ],
+    verdict_counts: { ok: 2, ng: 0 },
   },
   {
     number: 52,
@@ -89,7 +86,7 @@ const HISTORY = [
     change: "Needs spacing fix",
     created_at: "2026-12-13T13:40:00Z",
     thumbnail: "screen",
-    verdicts: [{ seq: 1, kind: "ng", item: "C1", role: "subject", final: true, inEffect: false }],
+    verdict_counts: { ok: 0, ng: 1 },
   },
 ];
 
@@ -104,7 +101,7 @@ describe("DeliverableStage mobile version history filter", () => {
     setNarrowMatchMedia(true);
     mockRequest.mockImplementation(async (url: string) => {
       if (url.includes("versions=true")) {
-        return url.includes("only=verdict") ? HISTORY.filter(r => r.verdicts.length > 0) : HISTORY;
+        return url.includes("only=verdict") ? HISTORY.filter(r => r.verdict_counts.ok + r.verdict_counts.ng > 0) : HISTORY;
       }
       if (url.includes("checks=true")) return { deliverable: "D1", items: [] };
       const versionMatch = url.match(/[?&]version=(\d+)/);

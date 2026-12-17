@@ -106,7 +106,7 @@ function primaryPreview(db: DatabaseSync, versionId: number): DeliverablePartPre
 }
 
 /** Checklist verdicts that inspected versions of one deliverable, grouped by checklist item with evidence and addresses. */
-export function readDeliverableChecks(store: ControlStore, caller: Caller, id: number): DeliverableChecksView {
+export function readDeliverableChecks(store: ControlStore, caller: Caller, id: number, all = false): DeliverableChecksView {
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task: owner(db, id), quote: null });
     const rows = db.prepare(`SELECT e.seq, t.external_id AS task, e.task_id, e.item, e.kind, e.at, e.run_id, e.detail,
@@ -213,7 +213,11 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
       });
     }
 
-    return { id: 'D' + id, items: [...groups.values()] };
+    const items = [...groups.values()].flatMap(group => {
+      const verdicts = all ? group.verdicts : group.verdicts.filter(verdict => verdict.inEffect);
+      return verdicts.length ? [{ ...group, verdicts }] : [];
+    });
+    return { id: 'D' + id, items };
   });
 }
 

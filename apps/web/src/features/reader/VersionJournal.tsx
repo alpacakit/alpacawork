@@ -10,7 +10,6 @@ import { Seg } from "@/components/ui/tabs";
 import { calendarDays, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useDeliverableHistory, type HistoryFilter, type HistoryRow } from "./deliverable-data";
-import { finalVerdictKind } from "./deliverable-evidence";
 import { VerdictSquare } from "./VerdictSquare";
 
 export type { HistoryFilter };
@@ -43,11 +42,8 @@ function countVerdicts(rows: readonly HistoryRow[]) {
   let ok = 0;
   let ng = 0;
   for (const r of rows) {
-    for (const v of r.verdicts) {
-      const kind = finalVerdictKind(v);
-      if (kind === "ok") ok++;
-      else if (kind === "ng") ng++;
-    }
+    ok += r.verdict_counts.ok;
+    ng += r.verdict_counts.ng;
   }
   return { ok, ng };
 }

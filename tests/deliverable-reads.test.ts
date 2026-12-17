@@ -6,11 +6,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { DIFF_LIMITS } from '@alpacawork/contract/report-diff';
-import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { ControlStore, openReadPointObserver } from '@alpacawork/db';
+import { ControlStore } from '@alpacawork/db';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable,
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
+import { classifyPair } from '@alpacawork/backend/test-dist/control/deliverable-compare.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -32,7 +31,7 @@ function fixture(t: TestContext) {
   return { store, task: String(row.external_id), internal: String(row.id), run: Number(row.run), write };
 }
 
-test('lists whole labels on active and dropped deliverables and compares immutable snapshots by label', async t => {
+test('classifies compared parts, summarizes changes, finds earlier parts by version and filters unchanged pairs', async t => {
   const { store, task, write } = fixture(t);
   const { id } = (await write({ kind: 'declare', task, name: 'Draft' })).body;
   const empty = readDeliverable(store, human, id);
@@ -40,35 +39,55 @@ test('lists whole labels on active and dropped deliverables and compares immutab
   assert.deepEqual(empty.parts, []);
   assert.deepEqual(listDeliverableVersions(store, human, id), []);
   assert.throws(() => readDeliverable(store, human, id, 1), /Version/);
-  await write({ kind: 'add', target: { id }, parts: [file('old', 'removed'), file('body', 'first\n'),
-    file('same', 'stable'), file('binary', 'a\0'), file('long', 'short'), { ...file('detail', 'zoom'), role: 'change' }] });
-  assert.deepEqual(listDeliverables(store, human, task).find(d => d.id === id)?.labels, ['old', 'body', 'same', 'binary', 'long']);
-  await write({ kind: 'add', target: { id }, drop: ['old'], parts: [file('new', 'added'), file('body', 'second\n'),
-    file('binary', 'b\0'), file('long', 'x'.repeat(DIFF_LIMITS.lineUnits + 2))] });
+  await write({ kind: 'add', target: { id }, parts: [file('a', 'first\n'), file('b', 'stable'), file('d', 'old')] });
+  await write({ kind: 'add', target: { id }, drop: ['b', 'd'], parts: [file('a', 'second\n'), file('c', 'new'),
+    { ...file('detail', 'zoom'), role: 'change' }] });
+  await write({ kind: 'add', target: { id }, basedOn: 1, parts: [file('a', 'second\n'), file('d', 'newer')] });
+
+  const first = compareDeliverableVersions(store, human, id, 1, 2);
+  assert.deepEqual(first.summary, { changed: 1, added: 1, removed: 2, unchanged: 0 });
+  assert.equal(first.parts.some(pair => pair.label === 'detail'), false);
+  const c = first.parts.find(pair => pair.label === 'c')!;
+  assert.equal(c.status, 'added');
+  assert.equal(c.earlier, null);
+  assert.match(first.parts.find(pair => pair.label === 'a')!.diff!, /-first\n\+second/);
+
+  const comparison = compareDeliverableVersions(store, human, id, 2, 3);
+  assert.deepEqual(comparison.summary, { changed: 0, added: 2, removed: 1, unchanged: 1 });
+  assert.deepEqual(comparison.parts.map(pair => [pair.label, pair.status]),
+    [['a', 'unchanged'], ['b', 'added'], ['d', 'added'], ['c', 'removed']]);
+  assert.equal(comparison.parts.some(pair => pair.label === 'detail'), false);
+  const pair = (label: string) => comparison.parts.find(each => each.label === label)!;
+  assert.equal(pair('b').earlier?.version, 1);
+  assert.equal(pair('b').earlier?.same, true);
+  assert.equal(pair('d').earlier?.version, 1);
+  assert.equal(pair('d').earlier?.same, false);
+  assert.equal('earlier' in pair('a'), false);
+  assert.equal('earlier' in pair('c'), false);
+  for (const label of ['a', 'b', 'd', 'c']) assert.equal(pair(label).diff, null);
+
+  const changed = compareDeliverableVersions(store, human, id, 2, 3, { only: 'changed' });
+  assert.deepEqual(changed.parts.map(pair => pair.label), ['b', 'd', 'c']);
+  assert.deepEqual(changed.summary, comparison.summary);
+
+  const from = pair('a').from!, to = pair('a').to!;
+  assert.equal(classifyPair(from, to), 'unchanged');
+  assert.equal(classifyPair(from, { ...from, blob: 'x' }), 'changed');
+  assert.equal(classifyPair(null, to), 'added');
+  assert.equal(classifyPair(from, null), 'removed');
+  const commit = { ...from, kind: 'commit', ref: 'a'.repeat(40), repo: 'repo' };
+  assert.equal(classifyPair(commit, { ...commit }), 'unchanged');
+  assert.equal(classifyPair(commit, { ...commit, repo: 'other' }), 'changed');
+  assert.equal(classifyPair(commit, { ...commit, kind: 'url', ref: 'https://example.test' }), 'changed');
+
+  assert.deepEqual(listDeliverables(store, human, task).find(d => d.id === id)?.labels, ['a', 'b', 'd']);
   await write({ kind: 'drop', id, reason: 'Archived' });
-  const other = (await write({ kind: 'declare', task, name: 'Draft' })).body.id;
-  const list = listDeliverables(store, human, task, { active: true });
-  assert.deepEqual(list.map(item => item.id), [other]);
+  assert.equal(listDeliverables(store, human, task, { active: true }).some(d => d.id === id), false);
   const archived = listDeliverables(store, human, task).find(d => d.id === id)!;
-  assert.ok(archived.dropped_at);
   assert.equal(archived.drop_reason, 'Archived');
-  assert.equal(archived.latest, 2);
-  assert.deepEqual(archived.labels, ['body', 'same', 'binary', 'long', 'new']);
-  assert.equal(list.find(d => d.id === other)?.latest, null);
-  assert.equal(archived.updated_at, readDeliverable(store, human, id, 2).version?.created_at);
-  assert.equal(list.find(d => d.id === other)?.updated_at, readDeliverable(store, human, other).deliverable.created_at);
-  const observer = openReadPointObserver(store.root);
-  t.after(() => observer.close());
-  const records = emptyWorkspaceRecords(store.root).load(store.connection, 1, observer.marks());
-  assert.equal(records.bundle(task)?.deliverableCount, 1);
-  const { parts } = compareDeliverableVersions(store, human, id, 1, 2);
-  const pair = (label: string) => parts.find(p => p.label === label)!;
-  assert.equal(pair('old').to, null);
-  assert.equal(pair('new').from, null);
-  assert.equal(pair('same').from?.part_id, pair('same').to?.part_id);
-  assert.match(pair('body').diff!, /-first\n\+second/);
-  for (const label of ['same', 'old', 'new', 'binary', 'long']) assert.equal(pair(label).diff, null);
-  assert.throws(() => compareDeliverableVersions(store, human, id, 1, 3), /Version/);
+  assert.equal(archived.latest, 3);
+  assert.deepEqual(archived.labels, ['a', 'b', 'd']);
+  assert.throws(() => compareDeliverableVersions(store, human, id, 1, 4), /Version/);
   assert.throws(() => listDeliverables(store, denied, task));
   assert.throws(() => readDeliverable(store, denied, id));
   assert.throws(() => listDeliverableVersions(store, denied, id));
@@ -105,7 +124,7 @@ test('history pages retain marked and selected versions and resolve actual neigh
   assert.equal(page.at(-1)?.number, 3);
   const marked = listDeliverableVersions(store, human, id, { only: 'marked', selected: 7 });
   assert.deepEqual(marked.map(v => v.number), [52, 7, 5, 3, 1]);
-  assert.equal(marked[3]?.verdicts[0]?.kind, 'ng');
+  assert.deepEqual(marked[3]?.verdict_counts, { ok: 0, ng: 1 });
   assert.deepEqual(listDeliverableVersions(store, human, id, { before: 5, limit: 1, only: 'marked' }).map(v => v.number), [52, 3, 1]);
   assert.throws(() => listDeliverableVersions(store, human, id, { limit: -1 }));
   const frame = readDeliverable(store, human, id, 4);

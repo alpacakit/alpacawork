@@ -17,6 +17,7 @@ import { authorize, type Caller } from './authorize.js';
 import { checklistVersionResults, eventsOf, foldChecklist, type ChecklistVersionResult } from './checklist-events.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
+import { classifyPair, comparedRole, earlierOf } from './deliverable-compare.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf } from './deliverable-versions.js';
 
@@ -209,6 +210,16 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     if (!rows.length) return [];
     const ids = rows.map(row => Number(row.id));
     const events = verdicts(db, ids, foldOf);
+    const counts = new Map<number, { ok: number; ng: number }>();
+    for (const [versionId, list] of events) {
+      const count = { ok: 0, ng: 0 };
+      for (const event of list) {
+        if (event.role !== 'subject' || event.final !== true) continue;
+        if (event.kind === 'ok') count.ok++;
+        else if (event.kind === 'ng') count.ng++;
+      }
+      counts.set(versionId, count);
+    }
     const thumbnails = new Map<number, string>();
     const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
       JOIN deliverable_parts p ON p.id=vp.part_id
@@ -220,7 +231,8 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     }
     return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
       thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
-      change: row.change === null ? null : String(row.change), verdicts: events.get(Number(row.id)) ?? [] }));
+      change: row.change === null ? null : String(row.change),
+      verdict_counts: counts.get(Number(row.id)) ?? { ok: 0, ng: 0 } }));
   });
 }
 
@@ -249,28 +261,46 @@ function unifiedDiff(left: Buffer, right: Buffer) {
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }
 
-export function compareDeliverableVersions(store: ControlStore, caller: Caller, id: number, from: number, to: number) {
-  const pairs = store.read(db => {
+export function compareDeliverableVersions(store: ControlStore, caller: Caller, id: number, from: number, to: number,
+  options: { only?: 'changed' } = {}) {
+  if (options.only !== undefined && options.only !== 'changed') throw new Problem(PROBLEM_CODE.invalidInput, 'Unknown comparison filter');
+  const compared = store.read(db => {
     checkRead(db, caller, id);
     const parts = (n: number) => {
       const version = versionOf(db, id, positive(n))!;
       return new Map(partsOf(db, Number(version.id)).map(part => [String(part.label), part]));
     };
-    const left = parts(from), right = parts(to);
+    const leftAll = parts(from), rightAll = parts(to);
+    const role = comparedRole([...leftAll.values()], [...rightAll.values()]);
+    const left = new Map([...leftAll].filter(([, part]) => part.role === role));
+    const right = new Map([...rightAll].filter(([, part]) => part.role === role));
     const fits = (part: Part) => Number(part.bytes) <= DIFF_LIMITS.inputBytes;
-    return [...new Set([...left.keys(), ...right.keys()])].map(label => {
+    // Keep to-version ordinal order; removed parts follow in from-version order.
+    const labels = [...right.keys(), ...[...left.keys()].filter(label => !right.has(label))];
+    const summary = { changed: 0, added: 0, removed: 0, unchanged: 0 };
+    const pairs = labels.map(label => {
       const a = left.get(label) ?? null, b = right.get(label) ?? null;
-      const compare = a && b && a.blob !== b.blob && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);
-      return { label, from: a, to: b, compare };
+      const status = classifyPair(a, b);
+      summary[status]++;
+      const compare = status === 'changed' && !!a && !!b && textCandidate(a) && textCandidate(b) && fits(a) && fits(b);
+      return { label, status, from: a, to: b, compare };
     });
+    const added = pairs.filter(pair => pair.status === 'added').map(pair => pair.label);
+    const earlier = earlierOf(db, id, from, to, added, right);
+    return { summary, pairs: pairs.map(pair => ({
+      ...pair,
+      ...(pair.status === 'added' ? { earlier: earlier.get(pair.label) ?? null } : {}),
+    })) };
   });
   // Versions are immutable. Release the read transaction before verifying bytes and running diff.
   let remaining = REPORT_DIFF_COMMANDS;
-  const parts = pairs.map(({ compare, ...pair }) => {
-    const diff = compare && remaining-- > 0 ? unifiedDiff(
-      readDeliverableFile(store, caller, id, from, pair.label),
-      readDeliverableFile(store, caller, id, to, pair.label)) : null;
-    return { ...pair, diff };
-  });
-  return { id, from, to, parts };
+  const parts = compared.pairs
+    .filter(pair => options.only !== 'changed' || pair.status !== 'unchanged')
+    .map(({ compare, ...pair }) => {
+      const diff = compare && remaining-- > 0 ? unifiedDiff(
+        readDeliverableFile(store, caller, id, from, pair.label),
+        readDeliverableFile(store, caller, id, to, pair.label)) : null;
+      return { ...pair, diff };
+    });
+  return { id, from, to, summary: compared.summary, parts };
 }

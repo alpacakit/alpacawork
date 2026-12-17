@@ -4,6 +4,7 @@ import { deliverablePartPath } from "@alpacawork/contract";
 import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
+import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -29,12 +30,14 @@ import {
   supportsSourceToggle,
   toSliderImages,
   type DeliverableSlideKey,
+  type PartStripOption,
 } from "./deliverable-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
 import {
   DeliverableChangeStack,
   DeliverablePartCompare,
   DeliverablePartView,
+  PartMark,
   type TextHighlight,
 } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
@@ -227,6 +230,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
     annotationsFor,
     isComparing,
     options,
+    unchangedOptions,
+    noFileChanges,
+    wholeParts,
     selected,
     part,
     pair,
@@ -321,7 +327,10 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const wide = isComparing || showsLineRows || looksWide(partPath);
   const compareBaseOptions = resolveCompareBaseOptions(current);
   // Hide the part strip when change mode already displays every change part (gallery or vertical stack).
-  const showPartStrip = options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length);
+  const stripItems = options.length + (unchangedOptions.length > 0 ? 1 : 0);
+  const showPartStrip = !noFileChanges && (mode === "compare"
+    ? stripItems > 1
+    : options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length));
 
   const sourceToggle = canToggleSource ? (
     <SourceViewToggle
@@ -383,9 +392,16 @@ export function DeliverableStage(props: DeliverableStageProps) {
       isComparing={isComparing}
       comparison={comparison}
       options={options}
+      unchangedOptions={unchangedOptions}
+      noFileChanges={noFileChanges}
+      wholeParts={wholeParts}
       selected={selected}
       showPartStrip={showPartStrip}
       onPickPart={setLabel}
+      onOpenWholePart={label => {
+        setLabel(label);
+        setModeOverride("whole");
+      }}
       part={part}
       pair={pair}
       visibleChangeParts={visibleChangeParts}
@@ -712,9 +728,13 @@ function DeliverableStageContent({
   isComparing,
   comparison,
   options,
+  unchangedOptions,
+  noFileChanges,
+  wholeParts,
   selected,
   showPartStrip,
   onPickPart,
+  onOpenWholePart,
   part,
   pair,
   visibleChangeParts,
@@ -754,9 +774,13 @@ function DeliverableStageContent({
   isComparing: boolean;
   comparison: FrameState["comparison"];
   options: FrameState["options"];
+  unchangedOptions: FrameState["unchangedOptions"];
+  noFileChanges: FrameState["noFileChanges"];
+  wholeParts: FrameState["wholeParts"];
   selected: FrameState["selected"];
   showPartStrip: boolean;
   onPickPart: (label: string) => void;
+  onOpenWholePart: (label: string) => void;
   part: FrameState["part"];
   pair: FrameState["pair"];
   visibleChangeParts: FrameState["visibleChangeParts"];
@@ -790,7 +814,9 @@ function DeliverableStageContent({
   const { t } = useTranslation("reader");
   return (
     <>
-      {showPartStrip && <PartStrip options={options} selected={selected} onPick={onPickPart} />}
+      {showPartStrip && (
+        <PartStrip options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
+      )}
       <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
         {metadata && current && (
           <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
@@ -828,9 +854,11 @@ function DeliverableStageContent({
             title={data.deliverable.name}
             fromVersion={base}
             toVersion={current.number}
-            fromPart={pair.from}
-            toPart={pair.to}
-            diff={pair.diff}
+            pair={pair}
+            summary={comparison.data?.summary ?? null}
+            fileUnchanged={noFileChanges}
+            unchangedParts={wholeParts}
+            onOpenWholePart={onOpenWholePart}
             focusComparisons={focusComparisons}
             compareWhole={compareWhole}
             preferWholeCompare={preferWholeCompare}
@@ -894,28 +922,74 @@ function DeliverableStageContent({
  * The parts of the version in one row that scrolls sideways, so the part shown below stays on screen however many
  * parts there are. A part chosen out of view (opened from an embed) is brought into view; one pressed in view stays put.
  */
-function PartStrip({ options, selected, onPick }: { options: readonly string[]; selected?: string; onPick: (label: string) => void }) {
+function PartStrip({
+  options,
+  unchangedOptions,
+  selected,
+  onPick,
+}: {
+  options: readonly PartStripOption[];
+  unchangedOptions: readonly string[];
+  selected?: string;
+  onPick: (label: string) => void;
+}) {
+  const { t } = useTranslation("reader");
   const [strip, setStrip] = useState<HTMLDivElement | null>(null);
+  const [foldOpen, setFoldOpen] = useState(false);
   const more = useScrollMore(strip);
   useEffect(() => {
     const chosen = strip?.querySelector('[aria-pressed="true"]');
     if (strip && chosen) bringIntoRow(strip, chosen);
   }, [strip, selected]);
+  useEffect(() => {
+    if (selected && unchangedOptions.includes(selected)) setFoldOpen(true);
+  }, [selected]);
   return (
     <div ref={setStrip} data-stage-parts="" data-more={more} className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]">
       <div className="flex w-max gap-1.5">
         {options.map(option => (
           <Button
-            key={option}
+            key={option.label}
             variant="quiet"
             data-stage-toggle=""
-            aria-pressed={option === selected}
-            onClick={() => onPick(option)}
-            className="min-h-(--inbox-ctrl-h) shrink-0 px-2.5 whitespace-nowrap"
+            aria-pressed={option.label === selected}
+            onClick={() => onPick(option.label)}
+            className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
           >
-            {option}
+            {option.mark && <PartMark mark={option.mark} />}
+            {option.label}
           </Button>
         ))}
+        {unchangedOptions.length > 0 && (
+          <>
+            <Button
+              variant="quiet"
+              data-part-fold=""
+              aria-expanded={foldOpen}
+              aria-pressed={selected ? unchangedOptions.includes(selected) : false}
+              onClick={() => setFoldOpen(open => !open)}
+              className={cn(
+                "min-h-(--inbox-ctrl-h) shrink-0 gap-1 border border-line px-2.5 whitespace-nowrap text-soft",
+                selected && unchangedOptions.includes(selected) && "bg-(--inbox-selected) text-ink",
+              )}
+            >
+              <span className="tabular-nums">{t("deliverable.countUnchanged", { count: unchangedOptions.length })}</span>
+              <DisclosureChevron open={foldOpen} />
+            </Button>
+            {foldOpen && unchangedOptions.map(label => (
+              <Button
+                key={label}
+                variant="quiet"
+                data-stage-toggle=""
+                aria-pressed={label === selected}
+                onClick={() => onPick(label)}
+                className="min-h-(--inbox-ctrl-h) shrink-0 px-2.5 whitespace-nowrap text-soft"
+              >
+                {label}
+              </Button>
+            ))}
+          </>
+        )}
       </div>
     </div>
   );

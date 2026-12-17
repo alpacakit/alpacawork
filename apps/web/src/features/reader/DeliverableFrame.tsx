@@ -145,6 +145,8 @@ export function DeliverableFrame(props: Props) {
     isComparing,
     part,
     pair,
+    noFileChanges,
+    wholeParts,
     taskId,
   } = frame;
 
@@ -357,9 +359,11 @@ export function DeliverableFrame(props: Props) {
             title={lead ?? name}
             fromVersion={base}
             toVersion={current.number}
-            fromPart={pair.from}
-            toPart={pair.to}
-            diff={pair.diff}
+            pair={pair}
+            summary={comparison.data?.summary ?? null}
+            fileUnchanged={noFileChanges}
+            unchangedParts={wholeParts}
+            onOpenWholePart={label => openInboxDeliverable(taskId || undefined, id, { version: current.number, mode: "whole", part: label })}
             focusComparisons={focusComparisons}
             compareWhole={compareWhole ?? preferWholeCompare}
             preferWholeCompare={preferWholeCompare}

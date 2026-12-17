@@ -64,14 +64,22 @@ export const deliverableCommands = {
       if (!input.id) return listDeliverables(store, caller, reportedTask(input, caller), input)
         .map(item => ({ ...item, id: 'D' + item.id }));
       const id = numberOf(input.id);
-      if (input.checks) return readDeliverableChecks(store, caller, id);
-      if (input.versions) return listDeliverableVersions(store, caller, id, input).map(version => ({
-        ...version, run_id: runIdOf(version.run_id), verdicts: version.verdicts.map(publicEvent),
+      if (input.checks) return readDeliverableChecks(store, caller, id, input.all);
+      if (input.versions) return listDeliverableVersions(store, caller, id, {
+        before: input.before, limit: input.limit, selected: input.selected,
+        only: input.only === 'marked' || input.only === 'verdict' ? input.only : undefined,
+      }).map(version => ({
+        ...version, run_id: runIdOf(version.run_id),
       }));
       if (input.from && input.to) {
-        const comparison = compareDeliverableVersions(store, caller, id, input.from, input.to);
-        return { ...comparison, id: input.id, parts: comparison.parts.map(pair => ({ ...pair,
-          from: pair.from && publicPart(pair.from), to: pair.to && publicPart(pair.to) })) };
+        const comparison = compareDeliverableVersions(store, caller, id, input.from, input.to,
+          input.only === 'changed' ? { only: 'changed' } : {});
+        return { ...comparison, id: input.id, parts: comparison.parts.map(pair => ({
+          ...pair,
+          from: pair.from && publicPart(pair.from),
+          to: pair.to && publicPart(pair.to),
+          ...('earlier' in pair ? { earlier: pair.earlier && { ...pair.earlier, part: publicPart(pair.earlier.part) } } : {}),
+        })) };
       }
       const frame = readDeliverable(store, caller, id, input.id.includes('@') ? versionOf(input.id) : input.version);
       return { ...frame, parts: frame.parts.map(publicPart), deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },

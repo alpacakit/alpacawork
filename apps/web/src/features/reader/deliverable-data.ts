@@ -33,6 +33,7 @@ export type HistoryFilter = "all" | "verdict";
 
 const listSchema = z.array(deliverableSummary);
 const EMPTY_NEEDLES: readonly string[] = [];
+const deliverableChecksParams = (id: string) => ({ id, checks: "true", all: "true" });
 
 /** Single authoritative query key and fetch options for deliverable reads, shared by hooks and cache readers. */
 export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>) {
@@ -185,7 +186,7 @@ export function resolveCachedDeliverableSlides(
 
   const checks = derived.needsChecks
     ? queryClient.getQueryData<DeliverableChecksData>(
-      deliverableReadOptions(root, deliverableChecks, { id: ref.id, checks: "true" }).queryKey,
+      deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id)).queryKey,
     )
     : undefined;
   const review = versionEvidence(checks, ref.id, derived.current.number);
@@ -260,10 +261,7 @@ export function ensureDeliverableSlidesLoaded(
     if (compareQuery.pending) pending = true;
   }
   if (derived.needsChecks) {
-    const checksQuery = ensureQuery(deliverableReadOptions(root, deliverableChecks, {
-      id: ref.id,
-      checks: "true",
-    }));
+    const checksQuery = ensureQuery(deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id)));
     if (checksQuery.pending) pending = true;
   }
   return pending;
@@ -275,7 +273,7 @@ export function useDeliverableReviews(
   version: number | undefined,
   { base, enabled = true }: { base?: number | null; enabled?: boolean } = {},
 ) {
-  const checks = useDeliverableRead(deliverableChecks, { id, checks: "true" }, enabled);
+  const checks = useDeliverableRead(deliverableChecks, deliverableChecksParams(id), enabled);
   const review = useMemo(() => versionEvidence(checks.data, id, version), [checks.data, id, version]);
   const previous = useMemo(() => versionEvidence(checks.data, id, base ?? undefined, "final"), [checks.data, id, base]);
   return { review, previous };

@@ -123,7 +123,10 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
   const comparison = () => calls.find(c => c.url.includes("from="));
   await waitFor(() => expect(comparison()).toBeDefined());
   const diff = "--- before\n+++ after\n@@ -1 +1 @@\n-North entrance\n+West entrance\n";
-  await act(async () => comparison()!.answer({ id: "D1", from: 1, to: 2, parts: [{ label: part.label, from: part, to: part, diff }] }));
+  await act(async () => comparison()!.answer({
+    id: "D1", from: 1, to: 2, summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
+    parts: [{ label: part.label, status: "changed", from: part, to: part, diff }],
+  }));
   await view.findByText("North");
   expect(view.getByText("West")).toBeTruthy();
   expect(view.getByText(/entrance/)).toBeTruthy();
@@ -146,7 +149,10 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
   const params = new URL(request("from")!.url, "https://example.org").searchParams;
   expect([params.get("from"), params.get("to")]).toEqual(["2", "4"]);
   await act(async () => {
-    request("from")!.answer({ id: "D1", from: 2, to: 4, parts: [{ label: "guide", from: link(2), to: link(4), diff: null }] });
+    request("from")!.answer({
+      id: "D1", from: 2, to: 4, summary: { changed: 1, added: 0, removed: 0, unchanged: 0 },
+      parts: [{ label: "guide", status: "changed", from: link(2), to: link(4), diff: null }],
+    });
     request("checks")!.answer({
       id: "D1", items: [{
         task: "T1", item: "C1", text: "Map", verdicts: [2, 3, 4].map(version => ({
