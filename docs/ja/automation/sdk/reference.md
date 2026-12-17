@@ -292,7 +292,7 @@ if (run.state === 'waiting' || run.state === 'running') {
 
 - `TypeError` を投げる条件: `new AlpacaworkClient` の引数不正（`options` がオブジェクトでない、`server` 形式不正、`timeoutMs` が正の整数でない、`fetch` が `undefined` 以外かつ関数でない）と、`sendHook` の `input` がオブジェクトでない場合・`url` 形式不正。
 - `AlpacaworkError` を投げる条件: メソッド呼び出し時の引数・`options`・`opId`・`ai` 形式・`sendHook` の `key`/`data`/`options`/`fetch` 不正、送信前の JSON 値検査違反、リダイレクト（HTTP 3xx）、サーバー応答・通信エラーはすべて `AlpacaworkError` です（`error instanceof AlpacaworkError` で判別）。送信前の検査で断った `invalid` は通信していないため、どの経路でも `error.opId` は `null` になります。
-  - 送信前の JSON 値検査: 書く操作と `sendHook` は通信を行う前に値を検証し、`NaN`・`Infinity` などの非有限数、`BigInt`、関数、`Symbol`、循環参照、サーバーの上限より深い入れ子、プレーンオブジェクト以外のオブジェクト（`Date`・`Map` など）、配列内の `undefined`、`sendHook` の `data: undefined` を `AlpacaworkError`（`code: 'invalid'`、`opId: null`）で拒否します（オブジェクトの `undefined` プロパティは省略されます）。
+  - 送信前の JSON 値検査: 書く操作と `sendHook` は通信を行う前に値を検証し、`NaN`・`Infinity` などの非有限数、`BigInt`、関数、`Symbol`、循環参照、8 段より深い signal の `data`（`automations.signal`・`sendHook`。タスクの `data` は深さでは拒否しません）、プレーンオブジェクト以外のオブジェクト（`Date`・`Map` など）、配列内の `undefined`、`sendHook` の `data: undefined` を `AlpacaworkError`（`code: 'invalid'`、`opId: null`）で拒否します（オブジェクトの `undefined` プロパティは省略されます）。
 
 ```ts
 class AlpacaworkError extends Error {
