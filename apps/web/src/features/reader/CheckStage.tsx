@@ -17,7 +17,7 @@ import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
-import { openDeliverableFromCheck } from "../inbox/state";
+import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableRead } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
@@ -60,15 +60,13 @@ export function CheckStage({
   const verdicts = historyRead.data?.verdicts ?? [];
   const now = historyRead.data?.now ?? null;
   // A check opened at an event (a past row of a turn, a verdict mark) shows the item as it stood then, until a verdict
-  // or the present is chosen.
+  // is chosen in its history.
   const [selectedSeq, setSelectedSeq] = useState<number | undefined>();
-  const [atOpenedPoint, setAtOpenedPoint] = useState(target.seq !== undefined);
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
 
   useEffect(() => {
     setSelectedSeq(undefined);
-    setAtOpenedPoint(target.seq !== undefined);
     setHistoryOpen(!!target.seq);
     setSelectedSubjectIdx(0);
   }, [target.task, target.item, target.seq]);
@@ -93,13 +91,14 @@ export function CheckStage({
   // one of those or a chosen verdict, and says so whenever what it shows is not the item now.
   const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
   const latestEntry = entryOf(now?.verdict);
-  const pointStanding = atOpenedPoint ? historyRead.data?.asOf ?? null : null;
+  const pointStanding = historyRead.data?.asOf ?? null;
   const activeEntry = selectedSeq !== undefined ? entryOf(selectedSeq) : pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
   const shownStatus = selectedSeq !== undefined ? activeEntry?.verdict.kind : pointStanding?.status ?? now?.status;
   const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
+  // The present is opened as any check is, so the tab and the address name it and the same row reopens its point.
   const showLatest = () => {
     setSelectedSeq(undefined);
-    setAtOpenedPoint(false);
+    if (target.seq !== undefined) openInboxCheck(target.task, target.item);
   };
 
   useEffect(() => {

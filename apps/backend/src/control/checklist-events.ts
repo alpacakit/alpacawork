@@ -78,8 +78,8 @@ export type ChecklistVersionResult = { seq: number; kind: 'ok' | 'ng'; inEffect:
  * decides the item's current state. Versions seen only as evidence, and verdicts that did not count, leave no result.
  * Keys are `item:versionId` within one Task.
  */
-export function checklistVersionResults(events: readonly ChecklistEvent[], links: readonly ChecklistVersionLink[]) {
-  const folded = foldChecklist(events);
+export function checklistVersionResults(events: readonly ChecklistEvent[], links: readonly ChecklistVersionLink[],
+  folded = foldChecklist(events)) {
   const eventsBySeq = new Map(events.map(event => [event.seq, event]));
   const results = new Map<string, ChecklistVersionResult>();
   for (const link of links) {

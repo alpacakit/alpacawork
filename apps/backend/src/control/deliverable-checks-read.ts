@@ -276,11 +276,8 @@ function standingOf({ items, currentVerdictSeq }: ReturnType<typeof foldChecklis
  * The results that counted on one checklist item, oldest first, with inspected deliverable snapshots, evidence areas,
  * and addressing versions. Which results count is the checklist fold's (`foldChecklist`): one sent from a check started
  * before the item's latest NG, reopening or setting aside stays out, as it does in the checklist itself, so the n-th
- * verdict here is the item's n-th result everywhere; `current` is the one the item's state is decided by, if any.
- */
-/**
- * One checklist item's counted results and where it stands, now and, with `at`, just after that event: the checklist fold
- * decides all of them, so the opened check agrees with every list of checks.
+ * verdict here is the item's n-th result everywhere. `now` is where the item stands and, with `at`, `asOf` is where it
+ * stood just after that event; the same fold decides both, so the opened check agrees with every list of checks.
  */
 export function readCheckItemHistory(store: ControlStore, caller: Caller, task: string, item: string, at?: number): CheckItemHistoryView {
   return store.read(db => {
