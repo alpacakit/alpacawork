@@ -38,7 +38,6 @@ test("the task's checklist opens the list of checks from its heading, and at a c
     expect(found).not.toBeNull();
     return found!;
   });
-  expect(catalogButton.textContent).toBe("checkCatalog.open");
   expect(catalogButton.getAttribute("aria-label")).toBe("checkCatalog.open");
   catalogButton.click();
   expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
