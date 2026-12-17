@@ -60,7 +60,8 @@ export const checklistFace = (read: ReturnType<typeof useChecklistRead>, list?: 
 
 /** The checklist at History's revision, also used by the reports that show checks as of their result. */
 export function TaskChecklist({ taskId, projectId, last, emptyReady = false, showBar = true, turns, hasOlderTurns, onLoadOlder, loadingOlder, children }: {
-  taskId: string; projectId: string; last: string | undefined; emptyReady?: boolean; showBar?: boolean; children?: ReactNode;
+  taskId: string; projectId: string; last: string | undefined; emptyReady?: boolean; showBar?: boolean;
+  children?: ReactNode | ((drawerOpen: boolean) => ReactNode);
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const read = useChecklistRead(taskId, last);
@@ -68,21 +69,22 @@ export function TaskChecklist({ taskId, projectId, last, emptyReady = false, sho
     ? (emptyReady ? EMPTY_CHECKLIST : undefined)
     : read.data?.checklist ?? (read.isError ? undefined : null);
   const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || !!turns?.length)) || (emptyReady && !!turns?.length));
+  const address = checklistAddress(taskId);
+  const open = useViewStore(state => state.view === address);
+  const drawerOpen = barVisible && open;
   return <ChecklistOf.Provider value={list}>
-    {barVisible && <ChecklistBar taskId={taskId} list={list} read={read} last={last} projectId={projectId}
+    {barVisible && <ChecklistBar taskId={taskId} address={address} open={open} list={list} read={read} last={last} projectId={projectId}
       turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />}
-    {children}
+    {typeof children === "function" ? children(drawerOpen) : children}
   </ChecklistOf.Provider>;
 }
 
-function ChecklistBar({ taskId, projectId, list, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
-  taskId: string; projectId: string; list: TaskChecklistView | null | undefined;
+function ChecklistBar({ taskId, projectId, address, open, list, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
+  taskId: string; projectId: string; address: string; open: boolean; list: TaskChecklistView | null | undefined;
   read: ReturnType<typeof useChecklistRead>; last: string | undefined;
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const { t } = useTurnWords();
-  const address = checklistAddress(taskId);
-  const open = useViewStore(state => state.view === address);
   const entry = useViewerEntry();
   const [shownEntry, setShownEntry] = useState(entry);
   // Leave the contents attached to the same history entry until the closing animation is over.

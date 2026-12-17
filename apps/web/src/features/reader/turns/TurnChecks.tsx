@@ -414,6 +414,66 @@ function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, number> 
 }
 
 /**
+ * Shared disclosure shell for turn-check bands in History: owns the single rule that a 0-check turn renders
+ * statically with no toggle button, no preview, and no empty disclosure body.
+ */
+function TurnCheckDisclosure({
+  checks,
+  open,
+  onToggle,
+  title,
+  origin,
+  progressThin,
+  showCounts = true,
+  showProgress = true,
+  done = false,
+  headerClassName = "",
+  headerWrapperClassName,
+  dataToggle,
+  beforeBody,
+  children,
+}: {
+  checks: TurnChecks;
+  open: boolean;
+  onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  title: ReactNode;
+  origin?: string;
+  progressThin?: boolean;
+  showCounts?: boolean;
+  showProgress?: boolean;
+  done?: boolean;
+  headerClassName?: string;
+  headerWrapperClassName?: string;
+  dataToggle?: string;
+  beforeBody?: ReactNode;
+  children: ReactNode;
+}) {
+  const empty = checks.total === 0;
+  const header = (
+    <TurnHeader
+      open={!empty && open}
+      onToggle={empty ? undefined : onToggle}
+      title={title}
+      counts={countsOf(checks)}
+      origin={origin}
+      progressThin={progressThin}
+      showCounts={showCounts}
+      showProgress={showProgress}
+      done={done}
+      className={headerClassName}
+      dataToggle={dataToggle}
+    />
+  );
+  return (
+    <>
+      {headerWrapperClassName ? <div className={headerWrapperClassName}>{header}</div> : header}
+      {!empty && beforeBody}
+      {!empty && <DisclosureBody open={open}>{children}</DisclosureBody>}
+    </>
+  );
+}
+
+/**
  * The checks of the live working turn: expanded on a computer, folded on a phone with up to two NG checks shown
  * right below the band. Shown in the same slot with a static empty header when the turn has zero checks.
  */
@@ -434,37 +494,32 @@ export function WorkingTurnChecks({
   const open = openState.open;
   const { t } = useTurnWords();
   if (!checks) return null;
-  const empty = checks.total === 0;
-  const counts = countsOf(checks);
-  const ngPreview = !empty && !open ? checks.ng.slice(0, 2) : [];
+  const ngPreview = !open ? checks.ng.slice(0, 2) : [];
   const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
     setOpenState(state => ({ from: state.from, open: !state.open }));
   };
   return (
     <div data-working-turn-checks className="border-t border-rule px-4 py-2 narrow:px-3">
-      <TurnHeader
-        open={!empty && open}
-        onToggle={empty ? undefined : toggle}
+      <TurnCheckDisclosure
+        checks={checks}
+        open={open}
+        onToggle={toggle}
         title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
-        counts={counts}
         origin={originSummary(checks, t)}
         dataToggle="working"
-      />
-      {ngPreview.length > 0 && (
-        <ul data-turn-check-preview className="m-0 mt-1 flex list-none flex-col p-0">
-          {ngPreview.map(entry => (
-            <TurnEntryRow key={entry.item.id} entry={entry} freshSeq={fresh.get(entry.item.id)} onSelectItem={onSelectItem} />
-          ))}
-        </ul>
-      )}
-      {!empty && (
-        <DisclosureBody open={open}>
-          <div className="mt-1">
-            <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} fresh={fresh} />
-          </div>
-        </DisclosureBody>
-      )}
+        beforeBody={ngPreview.length > 0 ? (
+          <ul data-turn-check-preview className="m-0 mt-1 flex list-none flex-col p-0">
+            {ngPreview.map(entry => (
+              <TurnEntryRow key={entry.item.id} entry={entry} freshSeq={fresh.get(entry.item.id)} onSelectItem={onSelectItem} />
+            ))}
+          </ul>
+        ) : undefined}
+      >
+        <div className="mt-1">
+          <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} fresh={fresh} />
+        </div>
+      </TurnCheckDisclosure>
     </div>
   );
 }
@@ -478,7 +533,6 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChe
   const { t } = useTurnWords();
   const [open, setOpen] = useState(true);
   const empty = checks.total === 0;
-  const counts = countsOf(checks);
   const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
     setOpen(value => !value);
@@ -490,27 +544,24 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChe
         empty ? "border-line bg-well" : "border-verdict-ok-line bg-verdict-ok-wash"
       }`}
     >
-      <TurnHeader
-        open={!empty && open}
-        onToggle={empty ? undefined : toggle}
+      <TurnCheckDisclosure
+        checks={checks}
+        open={open}
+        onToggle={toggle}
         title={empty
           ? t("turns.checklist.turnView.thisTurn", { n: 0 })
-          : <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.okThisTurn", { n: counts.ok })}</>}
-        counts={counts}
+          : <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.okThisTurn", { n: checks.ok.length })}</>}
         origin={empty ? undefined : doneOriginSummary(checks, t)}
         showCounts={empty}
         showProgress={false}
         done={!empty}
-        className="px-0.5 py-0.5"
+        headerClassName="px-0.5 py-0.5"
         dataToggle="review"
-      />
-      {!empty && (
-        <DisclosureBody open={open}>
-          <div className="mt-1">
-            <TurnCheckList checks={checks} cap={narrow ? 3 : 6} onSelectItem={onSelectItem} compact={narrow} />
-          </div>
-        </DisclosureBody>
-      )}
+      >
+        <div className="mt-1">
+          <TurnCheckList checks={checks} cap={narrow ? 3 : 6} onSelectItem={onSelectItem} compact={narrow} />
+        </div>
+      </TurnCheckDisclosure>
     </div>
   );
 }
@@ -520,32 +571,26 @@ export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnCheck
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
-  const empty = checks.total === 0;
-  const counts = countsOf(checks);
   const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
     setOpen(value => !value);
   };
   return (
     <div data-question-turn-checks className="mt-2 overflow-hidden rounded-lg border border-line bg-well">
-      <div className="px-2.5 py-1.5 narrow:px-2">
-        <TurnHeader
-          open={!empty && open}
-          onToggle={empty ? undefined : toggle}
-          title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
-          counts={counts}
-          origin={originSummary(checks, t)}
-          progressThin
-          dataToggle="question"
-        />
-      </div>
-      {!empty && (
-        <DisclosureBody open={open}>
-          <div className="border-t border-rule px-2 pt-1 pb-1.5">
-            <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} />
-          </div>
-        </DisclosureBody>
-      )}
+      <TurnCheckDisclosure
+        checks={checks}
+        open={open}
+        onToggle={toggle}
+        title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
+        origin={originSummary(checks, t)}
+        progressThin
+        headerWrapperClassName="px-2.5 py-1.5 narrow:px-2"
+        dataToggle="question"
+      >
+        <div className="border-t border-rule px-2 pt-1 pb-1.5">
+          <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} />
+        </div>
+      </TurnCheckDisclosure>
     </div>
   );
 }
@@ -565,35 +610,29 @@ export function PastTurnCheckFooter({
 }) {
   const { t, clock } = useTurnWords();
   const [open, setOpen] = useState(false);
-  const empty = checks.total === 0;
-  const counts = countsOf(checks);
   const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
     setOpen(value => !value);
   };
   return (
     <div data-turn-check-footer className="border-t border-rule">
-      <div className="py-1.5">
-        <TurnHeader
-          open={!empty && open}
-          onToggle={empty ? undefined : toggle}
-          title={turnHeading({ number: turnNumber, from: checks.from }, checks.total, t, clock)}
-          counts={counts}
-          origin={originSummary(checks, t)}
-          progressThin
-          className="rounded-sm px-1 py-0.5 -mx-1"
-          dataToggle="past"
-        />
-      </div>
-      {!empty && (
-        <DisclosureBody open={open}>
-          <div className="pt-1 pb-2">
-            <div className="rounded-md bg-well px-1.5 py-1">
-              <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
-            </div>
+      <TurnCheckDisclosure
+        checks={checks}
+        open={open}
+        onToggle={toggle}
+        title={turnHeading({ number: turnNumber, from: checks.from }, checks.total, t, clock)}
+        origin={originSummary(checks, t)}
+        progressThin
+        headerWrapperClassName="py-1.5"
+        headerClassName="rounded-sm px-1 py-0.5 -mx-1"
+        dataToggle="past"
+      >
+        <div className="pt-1 pb-2">
+          <div className="rounded-md bg-well px-1.5 py-1">
+            <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
           </div>
-        </DisclosureBody>
-      )}
+        </div>
+      </TurnCheckDisclosure>
     </div>
   );
 }

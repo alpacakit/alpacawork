@@ -33,7 +33,7 @@ async function twoTurns({ live = false, reading = false, asks = false, checklist
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
     { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
-  const head = (from: string) => ({ from, to: null, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
+  const head = (from: string, to: string | null = null) => ({ from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const base = screenData(tree({ tasks: [dto()], questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [] }));
@@ -41,7 +41,7 @@ async function twoTurns({ live = false, reading = false, asks = false, checklist
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
     if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
@@ -421,9 +421,13 @@ test("the checklist drawer lists turns and opens a check's results inline from a
         detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
   await twoTurns({ checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
   const toggle = document.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
+  const feedList = document.querySelector<HTMLOListElement>("[data-report-feed] > ol")!;
+  expect(feedList.hidden).toBe(false);
   fireEvent.click(toggle);
   const index = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-turn-check-index="accordion"]'); expect(found).not.toBeNull(); return found!; });
   expect(index.closest("[data-checklist-drawer]")).not.toBeNull();
+  expect(feedList.hidden).toBe(true);
+  expect(feedList.className).toContain("hidden");
   const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
   expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
   const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
@@ -431,4 +435,36 @@ test("the checklist drawer lists turns and opens a check's results inline from a
   const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
   expect(inline.closest("[data-checklist-drawer]")).not.toBeNull();
   expect(inline.parentElement!.textContent).toContain("Empty searches");
+  fireEvent.click(toggle);
+  await waitFor(() => expect(feedList.hidden).toBe(false));
+  expect(feedList.className).toContain("flex");
+});
+
+test("checks added after a waiting question or report still appear in that turn's History strip", async () => {
+  const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+  const addedAfter = { id: "C1", text: "Late check", pass: "Added after E1", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+    status: "unchecked", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T05:12:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Late check", pass: "Added after E1", how: "self", path: null, source: { kind: "none" } } }] };
+  const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [addedAfter] }] };
+
+  const asked = await twoTurns({ asks: true, checklist });
+  const qBand = await waitFor(() => {
+    const found = asked.row("E1").querySelector<HTMLElement>("[data-question-turn-checks]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
+  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("This turn (1)");
+  expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
+  cleanup();
+
+  const reported = await twoTurns({ checklist });
+  const footer = await waitFor(() => {
+    const found = reported.row("E1").querySelector<HTMLElement>("[data-turn-check-footer]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(footer.querySelector("[data-turn-check-empty]")).toBeNull();
+  expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
 });

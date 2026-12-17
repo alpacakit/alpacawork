@@ -787,11 +787,12 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} projectId={task.projectId} last={heldPages?.[0]?.checklist} emptyReady={task.kind === "task" && (boundaries.length > 0 || !!liveTurn)} showBar={checklistBar} turns={boundaries} hasOlderTurns={!!history.hasNextPage} onLoadOlder={() => void history.fetchNextPage()} loadingOlder={history.isFetchingNextPage}>
+      {drawerOpen => <>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
-      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
+      <ol ref={feedList} hidden={drawerOpen} className={`m-0 ml-2 ${drawerOpen ? "hidden" : "flex"} list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]`}>
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
       {!placed && !askedNow && <WorkingRow task={task} liveTurn={liveTurn} liveWorkingTurn={liveWorkingTurn} named={unplacedNamed} rowTask={rowTask} onFollow={onFollow} />}
@@ -802,8 +803,10 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
         namedWork={namedWork} askedNow={askedNow} askedLive={askedLive} liveCard={liveCard} liveWorkingTurn={liveWorkingTurn}
         turnNumbers={turnNumbers} gallery={gallery} onFollow={onFollow} onToggle={toggle} onSlip={toggleSlip} />}
 </ol>
-      {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
-</FeedHoldKeys.Provider></FeedChosenContext.Provider></DeliverableOverrideStoreContext.Provider></FeedTask.Provider></FeedAgentNames></TaskChecklist></Today.Provider></FeedWords.Provider>
+      {historyEmpty && !drawerOpen && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
+</FeedHoldKeys.Provider></FeedChosenContext.Provider></DeliverableOverrideStoreContext.Provider></FeedTask.Provider></FeedAgentNames>
+      </>}
+      </TaskChecklist></Today.Provider></FeedWords.Provider>
     <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder}
       shape={history.isPending && !everyTurn.length ? "reports" : "reportLines"}
       waitFrom={history.isPending ? waitFrom : undefined} />
@@ -1258,13 +1261,12 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // comes (before the first paint) the row waits closed, so one asked open (standing, pressed before, named by an
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
   const asks = report.note?.description ? undefined : report.question;
-  // The checks of the turn this record ended: unlike the Overview turn index (which uses the server's TurnHead.to),
-  // a result or question row captures the snapshot at its submission instant (`report.at`, inclusive) so verdicts
-  // recorded after that report belong to the next turn's view.
+  // The checks of this turn share the exact same server `[from, to)` span (`turnHeadSpan`) as the Overview turn index,
+  // working strip, and resultless footer so History and Overview never disagree on checks added after a report or question.
   const awaitingDone = !!(report.currentWait && (report.kind === "review" || (report.kind === "report" && report.set === "done")));
   const pastResult = !!figures && !awaitingDone && !asks;
-  const checkFrom = figures?.from ?? (awaitingDone || asks ? turnHead?.from : undefined);
-  const { checks, checksHeld } = useTurnChecks(checkFrom ? { from: checkFrom, to: report.at, inclusive: true } : null);
+  const checkSpan = (awaitingDone || asks || pastResult) && turnHead ? turnHeadSpan(turnHead) : null;
+  const { checks, checksHeld } = useTurnChecks(checkSpan);
   // A question asked of you that closed keeps what it asked in its projection (the text and choices fixed when it was
   // asked), so opening it can read the record even after the wait is gone. A question's body is more than its closed
   // words show even where the record itself says nothing else, so such a row always opens.
