@@ -1,18 +1,14 @@
 import {
   checklistId,
   type ChecklistRunContext,
-  type ChecklistRunTally,
   type ChecklistTimelineActor,
   type ChecklistTimelineEntry,
   type ReadRunRecord,
   type TaskChecklistTimeline,
 } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import { conversationChanges, isRunEnded, runFolder } from '@alpacawork/contract/run';
+import { conversationChanges } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { supportsTally, tallyTracksSkills, type Tally } from '../agents/adapters/tally.js';
-import { readRunTally } from '../analysis/tally-file.js';
-import { tallyGroups } from '../analysis/usage-axes.js';
 import { runStepIndexOf, type ObservedSkillStep } from '../runs/run-steps.js';
 import type { TaskActor } from '@alpacawork/raw';
 import { finishRecordsAsync } from './record-work.js';
@@ -37,37 +33,6 @@ function runActor(run: Pick<ReadRunRecord, 'role' | 'agent' | 'launch'>): Checkl
 function compactPreview(text: string): string {
   const oneLine = text.replace(/\s+/g, ' ').trim();
   return oneLine.length > PREVIEW_LIMIT ? `${oneLine.slice(0, PREVIEW_LIMIT - 1)}…` : oneLine;
-}
-
-function tallySkills(tally: Tally | null): string[] {
-  if (!tally) return [];
-  return tallyGroups(tally, 'skill')
-    .sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name))
-    .map(group => group.name);
-}
-
-function classifyTally(
-  run: ReadRunRecord,
-  tally: Tally | null,
-  resumedFrom: string | null,
-  priorSkills: string[],
-  stepSkillsUntimed: string[],
-): ChecklistRunTally {
-  const adapter = run.launch.adapter;
-  if (!supportsTally(adapter) || tally?.state === 'unsupported') {
-    return { status: 'unsupported', skills: [], resumedFrom, priorSkills, stepSkillsUntimed };
-  }
-  if (!tallyTracksSkills(adapter)) {
-    return { status: 'out_of_scope', skills: [], resumedFrom, priorSkills, stepSkillsUntimed };
-  }
-  if (!tally) {
-    return { status: 'pending', skills: [], resumedFrom, priorSkills, stepSkillsUntimed };
-  }
-  const skills = tallySkills(tally);
-  if (tally.state === 'partial') {
-    return { status: 'partial', skills, resumedFrom, priorSkills, stepSkillsUntimed };
-  }
-  return { status: skills.length > 0 ? 'recorded' : 'empty', skills, resumedFrom, priorSkills, stepSkillsUntimed };
 }
 
 /**
@@ -120,19 +85,9 @@ export async function checklistTimeline(
   }
 
   const relatedRuns = [...related.values()];
-  const rawTallies = new Map<string, Tally | null>();
   const stepReadsByRun = new Map<string, ObservedSkillStep[]>();
 
   for (const run of relatedRuns) {
-    if (run.pids.agent !== null && isRunEnded(run.state) && run.state !== 'joined') {
-      try {
-        rawTallies.set(run.id, await readRunTally(runFolder(root, run.id), 'async'));
-      } catch {
-        rawTallies.set(run.id, null);
-      }
-    } else {
-      rawTallies.set(run.id, null);
-    }
     try {
       const index = await runStepIndexOf(root, run);
       stepReadsByRun.set(run.id, index ? index.skillReads() : []);
@@ -141,28 +96,6 @@ export async function checklistTimeline(
     }
   }
 
-  const ownSkillsOf = (run: ReadRunRecord): string[] => {
-    const found = new Set<string>();
-    for (const step of stepReadsByRun.get(run.id) ?? []) {
-      for (const skill of step.skills) found.add(skill);
-    }
-    return [...found];
-  };
-
-  const priorSkillsOf = (run: ReadRunRecord): string[] => {
-    const found = new Set<string>();
-    const seen = new Set<string>([run.id]);
-    let current: ReadRunRecord | undefined = run;
-    while (current && !current.newConversation && current.resumes && !seen.has(current.resumes)) {
-      seen.add(current.resumes);
-      const prev = predecessor(current);
-      if (!prev) break;
-      for (const skill of ownSkillsOf(prev)) found.add(skill);
-      current = prev;
-    }
-    return [...found].sort();
-  };
-
   const runs: Record<string, ChecklistRunContext> = {};
   const entries: ChecklistTimelineEntry[] = [];
 
@@ -170,26 +103,22 @@ export async function checklistTimeline(
     const actor = runActor(run);
     const { modelId, effort } = launchModelAndEffort(run.launch);
     const steps = stepReadsByRun.get(run.id) ?? [];
-    const untimed = new Set<string>();
     for (const step of steps) {
       const at = step.startedAt ?? step.endedAt;
-      if (at) {
-        const timeSource = (step.startedAt ? step.startSource : step.endSource) ?? 'observed';
-        entries.push({
-          kind: 'skill_read',
-          id: `skill:${run.id}:${step.n}`,
-          at,
-          run: run.id,
-          actor,
-          skills: step.skills,
-          timeSource,
-          state: step.state,
-        });
-      } else {
-        for (const skill of step.skills) untimed.add(skill);
-      }
+      if (!at) continue;
+      const timeSource = (step.startedAt ? step.startSource : step.endSource) ?? 'observed';
+      entries.push({
+        kind: 'skill_read',
+        id: `skill:${run.id}:${step.n}`,
+        at,
+        run: run.id,
+        actor,
+        skills: step.skills,
+        endedAt: step.endedAt,
+        timeSource,
+        state: step.state,
+      });
     }
-    const resumedFrom = predecessor(run)?.id ?? null;
     runs[run.id] = {
       id: run.id,
       role: run.role,
@@ -199,7 +128,6 @@ export async function checklistTimeline(
       startedAt: run.started_at,
       endedAt: run.ended_at,
       resumes: run.resumes ?? null,
-      tally: classifyTally(run, rawTallies.get(run.id) ?? null, resumedFrom, priorSkillsOf(run), [...untimed].sort()),
     };
     if (run.started_at) {
       entries.push({

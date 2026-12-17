@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
@@ -491,34 +491,66 @@ test("a single result with its Run keeps its place in the timeline while its rec
   expect(said(row)).toBe("");
 });
 
-test("the chosen result names its Run's skills as a work's details do, or says why it cannot, without a showing badge", async () => {
-  const check = item("runSkills", "ng", [added("2026-12-04T09:00:00Z"),
-    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);
-  const run = (tally: Record<string, unknown>) => ({ R1: { id: "R1", role: "worker" as const, agent: "claude", modelId: null, effort: null,
-    startedAt: null, endedAt: null, resumes: "R0", tally: { skills: [], resumedFrom: "R0", priorSkills: [], stepSkillsUntimed: [], ...tally } } });
-  const opened = async (tally: Record<string, unknown>) => {
+test("a chosen result shows the skills confirmed before its judgment inline with the check details, without later names", async () => {
+  const check = { ...item("runSkills", "ng", [added("2026-12-04T09:00:00Z"),
+    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]),
+    pass: "Pass for runSkills", reason: "Reason for runSkills", how: "self" as const };
+  const opened = async (entries: unknown[]) => {
     cleanup();
     read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
-    read.timeline.mockResolvedValueOnce({ runs: run(tally), entries: [] } as never);
+    read.timeline.mockResolvedValueOnce({ runs: {}, entries } as never);
     const { container } = renderChecklist();
     const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
     row.click();
-    return await waitFor(() => { const skills = row.parentElement!.querySelector("[data-check-row=result][data-check-selected] [data-check-tally]"); expect(skills).toBeTruthy(); return skills!.textContent!; });
+    const well = row.parentElement!;
+    await waitFor(() => expect(well.querySelector("[data-check-row=result][data-check-selected]")?.textContent).toContain("Run result note."));
+    return well;
   };
-  // None read in this Run, a skill read earlier in its conversation: said in words, with the skills' own word first.
-  const none = await opened({ status: "empty", priorSkills: ["alpacawork"] });
-  expect(none).toContain("turns.skills turns.checklist.timeline.skillsNone");
-  expect(none).toContain("turns.checklist.timeline.skillsEarlier");
-  expect(document.body.textContent).not.toContain("turns.checklist.timeline.showing");
-  // A Run whose whole record cannot tell still names what its steps read.
-  const steps = await opened({ status: "out_of_scope", stepSkillsUntimed: ["askmeclearly"] });
-  expect(steps).toContain("turns.skills askmeclearly");
-  expect(steps).not.toContain("skillsUntracked");
-  // Part of a record read without a skill in it does not say none were read.
-  const part = await opened({ status: "partial" });
-  expect(part).toContain("turns.skills turns.checklist.timeline.skillsNoneInPart");
-  expect(part).not.toContain("skillsNone ");
-  expect(part).not.toContain("skillsPartial");
+  const runStart = { kind: "run_start", id: "start", at: "2026-12-04T09:59:00Z", run: "R1", actor: { role: "owner" } };
+  const readSkill = (id: string, at: string, skills: string[], state: "done" | "failed", endedAt = at) =>
+    ({ kind: "skill_read", id, at, endedAt, run: "R1", actor: { role: "owner" }, skills, timeSource: "reported", state });
+  const timeline = [
+    readSkill("skill", "2026-12-04T10:00:00Z", ["timed-skill"], "done", "2026-12-04T10:01:00Z"),
+    readSkill("spanning", "2026-12-04T10:04:00Z", ["spanning-skill"], "done", "2026-12-04T10:06:00Z"),
+    readSkill("failed", "2026-12-04T10:01:00Z", ["failed-skill"], "failed"),
+    readSkill("later", "2026-12-04T10:10:00Z", ["later-skill"], "done"),
+  ];
+  const well = await opened([runStart, ...timeline]);
+  // Pass criteria, reason, and method are open without pressing anything, even while the skills row is there.
+  expect(well.textContent).toContain("Pass for runSkills");
+  expect(well.textContent).toContain("Reason for runSkills");
+  expect(well.textContent).toContain("turns.checklist.how.self");
+  const skills = await waitFor(() => { const found = well.querySelector<HTMLElement>("[data-check-skills]"); expect(found).toBeTruthy(); return found!; });
+  expect(skills.textContent).toContain("turns.checklist.skillsLabel");
+  expect(within(skills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["timed-skill"]);
+  // The old book button and popup are gone; the spanning, failed and later reads stay out.
+  expect(within(well).queryByRole("button", { name: "turns.skills" })).toBeNull();
+  expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull();
+  expect(skills.textContent).not.toContain("spanning-skill");
+  expect(skills.textContent).not.toContain("failed-skill");
+  expect(skills.textContent).not.toContain("later-skill");
+  // No confirmed skill leaves no skills row, while the rest of the details stay open.
+  const none = await opened([runStart]);
+  await waitFor(() => expect(none.querySelector("[data-check-row=gap]")).toBeTruthy());
+  expect(none.querySelector("[data-check-skills]")).toBeNull();
+  expect(within(none).queryByRole("button", { name: "turns.skills" })).toBeNull();
+  expect(none.textContent).toContain("Pass for runSkills");
+  expect(none.textContent).toContain("Reason for runSkills");
+  expect(none.textContent).not.toContain("skillsNone");
+});
+
+test("opening a check shows its full pass condition under its heading when it matches a long item text", async () => {
+  const longText = "Sample Cedar Supplies と Sample Maple Delivery の請求書番号と金額を元の伝票で確かめ、再発行された請求書かどうかと重複か別請求かの判断を、根拠となる伝票とともに最後まで書き残している";
+  const same = { ...item("sameText", "ok", [added("2026-12-04T09:00:00Z"), sent(1, "ok", "2026-12-04T10:05:00Z")]), text: longText, pass: longText };
+  read.checklist.mockResolvedValueOnce({ summary: summary([same]), senders: {}, groups: [group("Screen", [same])] });
+  const { container } = renderChecklist();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  const well = row.parentElement!;
+  const notes = await waitFor(() => { const found = well.querySelector<HTMLElement>("[data-check-notes]"); expect(found).toBeTruthy(); return found!; });
+  expect(notes.textContent).toContain("turns.checklist.pass");
+  expect(within(notes).getByText(longText)).toBeTruthy();
+  expect(within(notes).getByText(longText).className).toContain("whitespace-pre-wrap");
 });
 
 test("a single result with its Run keeps its place when its records fail and are retried", async () => {

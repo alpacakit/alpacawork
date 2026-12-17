@@ -3,7 +3,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -24,7 +23,11 @@ import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
 import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
+import { useChecklistTimeline } from "./turns/ChecklistTimeline";
 import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
+import { resultSkillNames } from "./turns/checklist-timeline-rows";
+import { ResultSkills } from "./turns/ResultSkills";
+import { TurnWordsScope } from "./turns/task-facts";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
@@ -85,6 +88,12 @@ export function CheckStage({
     [verdicts],
   );
 
+  const timelineRead = useChecklistTimeline(target.task, checklistItem, true);
+  const skillNamesBySeq = useMemo(
+    () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
+    [checklistItem, timelineRead.data],
+  );
+
   // The server's checklist fold says where the item stands now and where it stood at the opened point; the stage shows
   // the opened point (now when none), and says so whenever that is not the item now.
   const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
@@ -99,6 +108,8 @@ export function CheckStage({
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
+  // A verdict's confirmed skills belong to the point on screen, never to the last read left as a placeholder.
+  const activeSkills = !switching && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
 
   useEffect(() => {
     setSelectedSubjectIdx(0);
@@ -441,20 +452,12 @@ export function CheckStage({
               <Message tone="empty" size="line" title={t(`turns.checklist.status.${shownStatus ?? status}`)} />
             )}
 
-            {/* Compact collapsible pass criteria & method */}
+            {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
             {checklistItem && (
-              <details className="group border-t border-line pt-(--inbox-sp-2) text-sm text-muted">
-                <DisclosureSummary className="min-h-9 gap-1.5 font-medium hover:text-ink narrow:min-h-11">
-                  <Caret className="transition-transform duration-(--inbox-dur) ease-(--inbox-ease-out) group-open:rotate-90" />
-                  <span>{t("turns.checklist.pass")}</span>
-                </DisclosureSummary>
+              <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
                 <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5">
-                  {checklistItem.pass.trim() !== checklistItem.text.trim() && (
-                    <>
-                      <dt>{t("turns.checklist.pass")}</dt>
-                      <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
-                    </>
-                  )}
+                  <dt>{t("turns.checklist.pass")}</dt>
+                  <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
                   {checklistItem.reason && (
                     <>
                       <dt>{t("turns.checklist.reasonLabel")}</dt>
@@ -464,7 +467,8 @@ export function CheckStage({
                   <dt>{t("turns.checklist.howLabel")}</dt>
                   <dd className="text-ink">{t(`turns.checklist.how.${checklistItem.how}`)}</dd>
                 </SummaryGrid>
-              </details>
+                <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
+              </div>
             )}
           </div>
         </div>
