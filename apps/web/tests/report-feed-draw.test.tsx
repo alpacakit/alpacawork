@@ -467,3 +467,43 @@ test("a turn with both a waiting question and a live working card renders its ch
   expect(turn.querySelectorAll("[data-working-turn-checks]")).toHaveLength(0);
   expect(turn.querySelectorAll("[data-turn-check-empty]")).toHaveLength(1);
 });
+
+test("working card under a waiting question keeps its check band until the question turn receives its head", () => {
+  const question = questionFixture({ id: "Q1", askedAt: "2026-09-25T10:01:00.000Z", decide: [decideItem("Approve next step?")] });
+  const value = tree({
+    tasks: [taskFixture({
+      id: "T1",
+      ball: userBall("question", "Q1", "2026-09-25T10:01:00.000Z", { questionId: "Q1" }),
+    })],
+    questions: [question],
+    userQuestions: { T1: [{ ...question, destination: { kind: "user" as const }, taskTitle: "Task one" }] },
+    placements: [{
+      id: "P1", taskId: "T1", agentId: "AP1", profileKey: "codex", responsible: true,
+      active: true, revision: 1, startedAt: "2026-09-25T10:00:00.000Z", endedAt: null, headRunId: "R1",
+      runtime: { displayState: "running" as const, reason: null, sourceRunIds: [], runningCount: 1, queuedCount: 0, since: "2026-09-25T10:00:00.000Z" },
+    }],
+    runs: [run("R1", { state: "running", startedAt: "2026-09-25T10:00:00.000Z", endedAt: null })],
+  });
+  const data = screenData(value);
+  const liveProjection = {
+    key: "turn-live-not-in-history",
+    head: { from: "2026-09-25T10:00:00.000Z", to: null, seats: 1, tokens: null, version: "v-live", live: true, reasons: [] },
+    work: { version: "v-live", ms: 5000, toResult: false, tokens: null, seats: [], jobs: [], notes: [], working: [], verdicts: [] },
+  };
+  queryClient.setQueryData(indexKey, indexOf(value));
+  queryClient.setQueryData(resources.history(value.root, "T1").queryKey, {
+    pages: [{ events: [], nextBefore: "cursor-older", live: liveProjection }],
+    pageParams: [null],
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+
+  function LiveFeed() {
+    return <LiveReaderPeopleContext value={useLiveReaderPeople("T1")}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></LiveReaderPeopleContext>;
+  }
+  render(<TestWorkspace data={{ ...data, seed: () => {} }}><LiveFeed /></TestWorkspace>);
+  const workingTurn = document.querySelector<HTMLElement>('[data-working-row][data-turn="turn-live-not-in-history"]');
+  expect(workingTurn).not.toBeNull();
+  expect(workingTurn!.querySelector('[data-working-turn-checks] [data-turn-check-for="turn-live-not-in-history"]')).not.toBeNull();
+  expect(workingTurn!.querySelectorAll("[data-turn-check-empty]")).toHaveLength(1);
+  expect(document.querySelectorAll("[data-question-turn-checks]")).toHaveLength(0);
+});

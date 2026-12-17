@@ -1054,8 +1054,10 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnN
   const endRow = turnEnd(turn), end = !!endRow;
   const waitingRow = waitingCheckRecord(turn);
   // Single owner of which slot renders this turn's checks so a turn never duplicates or drops its check band.
+  // A waiting question/review row can only render checks once its turn has a head; until then, an attached live
+  // WorkingCard owns the band.
   const checkOwner: "waiting-row" | "working-card" | "live-head" | "past-row" | "resultless" | null =
-    waitingRow ? (turn.head ? "waiting-row" : null)
+    waitingRow && turn.head ? "waiting-row"
     : (carded && liveCard) || askedLive ? "working-card"
     : !turn.head ? null
     : turn.head.live ? "live-head"
