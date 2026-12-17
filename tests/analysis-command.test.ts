@@ -794,9 +794,9 @@ test('analysis commands share selection, contribution and tally rules over a sma
       // Writes while reads are under way: each answer is the whole answer of one moment, and the reads after them are
       // what reading everything again gives. Every point a read may give the loop back does (a slice of 0), and the
       // writes come after more and more of those points.
-      const reRun = (run: number, session: string, output: number) => {
+      const reRun = (run: number, session: string | null, output: number) => {
         const record = JSON.parse(String(store.connection.prepare('SELECT record FROM runs WHERE id=?').get(run)!.record));
-        record.session = { provider: 'fixture', id: session };
+        record.session = session && { provider: 'fixture', id: session };
         record.usage = { ...record.usage, run: { ...record.usage.run, output } };
         store.connection.prepare('UPDATE runs SET record=? WHERE id=?').run(JSON.stringify(record), run);
         touch(store.connection, { kind: 'run', id: 'R' + run });
@@ -814,6 +814,15 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const fresh = new AnalysisReader(root, Date.parse(tallySince));
         try { return await read(fresh); } finally { fresh.close(); }
       };
+      await t.test('when a conversation loses its first Run, the next Run starts it', async () => {
+        store.write(() => reRun(1, 'synthetic-session-4', 1));
+        const shared = (await counted(reader)).counts.value.newConversations;
+        store.write(() => reRun(1, null, 1));
+        const remaining = await counted(reader);
+        assert.equal(remaining.counts.value.newConversations, shared);
+        assert.deepEqual(remaining, await wholly(counted));
+        store.write(() => reRun(1, 'synthetic-session-1', 1));
+      });
       const turns = (count: number) => (async () => { for (let i = 0; i < count; i++) await new Promise(resolve => setImmediate(resolve)); })();
       const seen = { counted: new Set<number>(), listed: new Set<number>() };
       let during = 0;
