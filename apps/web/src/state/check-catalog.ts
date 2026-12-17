@@ -10,6 +10,11 @@ export type CheckCatalogPlace = { task: string; project: string; check?: string;
 
 export const useCheckCatalog = create<{ place: CheckCatalogPlace | null }>(() => ({ place: null }));
 
+/** The open catalog when it is drawn for `task`'s surface, else null. */
+export function openCatalogAt(place: CheckCatalogPlace | null, task: string | null | undefined): CheckCatalogPlace | null {
+  return place && task && place.task === task ? place : null;
+}
+
 /** Where the focus returns even when the disclosure that opened the catalog also closed. */
 let opener: readonly Element[] = [];
 

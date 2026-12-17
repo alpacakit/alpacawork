@@ -5,7 +5,7 @@ import type { Task } from "@/data/types";
 import { BackButton } from "@/components/ui/back-button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { useCheckCatalog } from "@/state/check-catalog";
+import { openCatalogAt, useCheckCatalog } from "@/state/check-catalog";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { shownInReader, useViewStore } from "@/state/view-store";
@@ -104,7 +104,7 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
 
   const rootTitle = t(overview ? "inbox.side" : "inbox.history");
   const panelTask = tab ? tabOwner(task, tab) : task;
-  const catalogOpen = useCheckCatalog(state => !!state.place && state.place.task === panelTask);
+  const catalogOpen = useCheckCatalog(state => !!tab && !!openCatalogAt(state.place, panelTask));
   return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}>
     {tab ? <>
       <header data-viewer-dock-grip inert={catalogOpen || undefined}>

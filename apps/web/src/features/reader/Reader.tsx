@@ -1,5 +1,5 @@
 import { UrlViewer } from "./viewer/Viewer";
-import { useCheckCatalog } from "@/state/check-catalog";
+import { openCatalogAt, useCheckCatalog } from "@/state/check-catalog";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
@@ -89,6 +89,8 @@ export type ReaderInline = {
   handlesUrlView: boolean;
   /** True while a docked item panel stands over the inline details, owning any overlay opened from it. */
   itemOpen?: boolean;
+  /** True while the check catalog is drawn over the docked item panel, covering the reader behind it. */
+  catalogOverPanel?: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /**
@@ -129,7 +131,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
   const open = readerOpen && !!task;
-  const coveredByCatalog = useCheckCatalog(state => !!task && state.place?.task === task.id);
+  const coveredByCatalog = useCheckCatalog(state => !!openCatalogAt(state.place, task?.id)) || !!inline?.catalogOverPanel;
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
   const stageBody = surfaceShown && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);

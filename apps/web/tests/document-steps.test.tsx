@@ -10,7 +10,7 @@ import { resources } from '../src/data/resources';
 import { turnResources } from '../src/data/turns';
 import { Workbench } from '../src/features/shell/Workbench';
 import { usePhoneTabs } from '../src/features/inbox/phone-tabs';
-import { TestWorkspace, dto, screenData, tree, at, narrowScreen } from './fixtures';
+import { TestWorkspace, dto, screenData, tree, at, narrowScreen, viewsOf } from './fixtures';
 function Bootstrap(){useUrlBootstrap();return null;}
 // The file text is asynchronous; the navigation check starts when its real link can be pressed.
 const documentLink=async(name:string)=>waitFor(()=>{const link=document.querySelector<HTMLElement>(`:is([data-viewer], [data-inbox-file-scroll]) a[title="${name}"]`);expect(link).toBeTruthy();return link!;});
@@ -92,13 +92,12 @@ test('control: cross-branch task link keeps the list scope over reload',async()=
 test("the phone check detail opens one catalog over its sheet, from the check's own task's project", async () => {
   const mobile = narrowScreen(true);
   try {
-    const data = screenData(tree({
-      tasks: [
-        dto({ id: "T1", title: "Reader task" }),
-        dto({ id: "T2", title: "Old check task", lifecycle: "archived" }),
-      ],
-    }));
+    const served = tree({ tasks: [dto({ id: "T1", title: "Reader task" })] });
+    const data = screenData(served);
     const root = data.info.root;
+    // A finished task outside the list, whose detail is read the first time its check opens.
+    const oldTask = viewsOf(tree({ tasks: [dto({ id: "T2", title: "Old check task", lifecycle: "archived" })] }))
+      .find(view => view.task.id === "T2")!;
     const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
     const checklist = (text: string): TaskChecklistView => ({ summary, senders: {}, groups: [{ path: null, summary, items: [{
       id: "C1", text, pass: "Pass", how: "self", path: null, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
@@ -110,6 +109,10 @@ test("the phone check detail opens one catalog over its sheet, from the check's 
     };
     vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
       const url = new URL(typeof input === "string" ? input : input instanceof Request ? input.url : String(input), location.origin);
+      if (url.pathname.endsWith("/task/view")) {
+        const task = url.searchParams.get("task")!;
+        return Response.json(task === "T2" ? oldTask : viewsOf(served).find(view => view.task.id === task));
+      }
       if (url.pathname.endsWith("checklist/list")) return Response.json({ projects: [], folders: [{ path: "Screens", when: "When", project: "P100", count: 1 }], checks: [], splitSuggested: false });
       if (url.pathname.endsWith("deliverable/get")) {
         const task = url.searchParams.get("task")!;
@@ -141,7 +144,7 @@ test("the phone check detail opens one catalog over its sheet, from the check's 
     fireEvent.click(catalog()!.querySelector("button")!);
     await waitFor(() => expect(catalog()).toBeNull());
 
-    // An unlisted task's check takes its project from that task's own read, not from the list.
+    // An unlisted task's check takes its project from that task's own read, reading its detail the first time.
     seedCheck("T2", "Old check");
     act(() => useViewStore.getState().setView("checklist:T2/C1", "task"));
     await waitFor(() => expect(document.querySelector("[data-phone-panel]")).not.toBeNull());
@@ -152,6 +155,10 @@ test("the phone check detail opens one catalog over its sheet, from the check's 
     await waitFor(() => expect(catalog()).not.toBeNull());
     expect(catalog()!.closest("[data-viewer-dock-sheet]")).not.toBeNull();
     expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
+    expect(document.querySelector("[data-phone-tab]")?.closest("[inert]")).not.toBeNull();
+    fireEvent.click(catalog()!.querySelector("button")!);
+    await waitFor(() => expect(catalog()).toBeNull());
+    expect(document.querySelector("[data-phone-tab]")?.closest("[inert]")).toBeNull();
 
     // A check the reader's own task owns draws one catalog in the sheet too, not a second one behind it.
     act(() => useViewStore.getState().setView("checklist:T1/C1", "task"));
