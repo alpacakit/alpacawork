@@ -1,7 +1,7 @@
 {
   "name": "@alpacakit/alpacawork-sdk",
   "version": "0.1.0-beta.1",
-  "description": "Call alpacawork automations from Node.js: signal them, read their runs and stop them.",
+  "description": "Node.js client for alpacawork: create and request tasks, wait for results, read AI runs and coordinator context, and call or inspect automations.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -29,7 +29,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.json",
+    "build": "rm -rf dist && tsc -p tsconfig.json && node scripts/rewrite-declaration-imports.ts",
     "generate": "node scripts/generate.ts"
   },
   "devDependencies": {

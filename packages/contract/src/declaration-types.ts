@@ -76,7 +76,8 @@ export function schemaTypes(name: string, contract: z.ZodType, typeNameOf: Decla
     const pad = '  '.repeat(level);
     const doc = docComment(property.description as string | undefined, pad);
     const valueType = level === 1 && Object.hasOwn(fieldTypes, key) ? fieldTypes[key]! : type(property, level);
-    return doc + pad + formatKey(key) + (required ? ':' : '?:') + (valueType.startsWith('\n') ? '' : ' ') + valueType + ';';
+    const renderedType = !required && io === 'input' ? valueType + ' | undefined' : valueType;
+    return doc + pad + formatKey(key) + (required ? ':' : '?:') + (renderedType.startsWith('\n') ? '' : ' ') + renderedType + ';';
   }
 
   function renderObject(properties: Record<string, SchemaObject>, requiredList: readonly string[],

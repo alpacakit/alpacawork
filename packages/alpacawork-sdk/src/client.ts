@@ -1,5 +1,5 @@
 import type {
-  Ai, AutomationGetInput, AutomationGetResult, AutomationListInput, AutomationListResult,
+  Ai, AutomationGetInput, AutomationGetResult, AutomationListInput, AutomationListResult, AutomationRun,
   AutomationRunGetInput, AutomationRunGetResult, AutomationRunListInput, AutomationRunListResult, AutomationRunStopInput,
   AutomationRunStopResult, AutomationSignalInput, AutomationSignalResult, CoordinatorContext,
   RunGetInput, RunGetResult, TaskAnswerInput, TaskAnswerResult, TaskCommentInput, TaskCommentResult,
@@ -15,7 +15,7 @@ import { project } from './project.ts';
 import {
   budgetForOperation, operateProgram, readJson, requireWaitBudget, resolveCallerAuth, resolveConfigTimeoutMs,
   resolveOpId, sleep, transportTiming, validateServer, writeCommand,
-  type TransportOptions,
+  type Budget, type TransportOptions,
 } from './transport.ts';
 
 /** Options for {@link AlpacaworkClient}. */
@@ -49,29 +49,22 @@ export interface WriteOptions extends RequestOptions {
 }
 
 /**
- * AI choice for placing a task owner: `{ agent, model?, effort? }` or an ordered fallback list
- * outside automations, or a declared `config.uses.ai` name or fallback list when called with
- * `ALPACAWORK_PROGRAM_TOKEN`.
+ * AI choice for placing a task owner: `{ agent, model?, effort? }` or an ordered fallback list.
+ * Inside an automation run with `ALPACAWORK_PROGRAM_TOKEN`, callers may also use a declared `config.uses.ai` name.
  */
-export type TaskAiChoice = Ai | Ai[] | string | string[];
+export type TaskAiChoice = Ai | readonly Ai[];
 
 /** Input for {@link Tasks.request}. */
-export type TaskRequestInput = Omit<GeneratedTaskRequestInput, 'ai'> & {
-  /** Name or ordered fallback list of AIs when placing a new owner; omit when the task already has an owner. */
-  ai?: TaskAiChoice;
-};
+export type TaskRequestInput = GeneratedTaskRequestInput;
 
 /** Input for {@link Tasks.createAndRequest}. */
-export type TaskCreateAndRequestInput = Omit<GeneratedTaskCreateAndRequestInput, 'ai'> & {
-  /** Name or ordered fallback list of AIs when placing the owner; omit to use the workspace default AI stack. */
-  ai?: TaskAiChoice;
-};
+export type TaskCreateAndRequestInput = GeneratedTaskCreateAndRequestInput;
 
-/** Options for {@link Tasks.wait}. `timeoutMs` is required. */
+/** Options for {@link Tasks.wait} and {@link AutomationRuns.wait}. `timeoutMs` is required. */
 export interface WaitOptions {
   /** Maximum time to wait in milliseconds (positive integer). */
   timeoutMs: number;
-  /** Cancels waiting without stopping the task's AI run. */
+  /** Cancels waiting without stopping the task or automation run. */
   abortSignal?: AbortSignal;
 }
 
@@ -80,6 +73,12 @@ export type TaskWaitInput = TaskGetInput;
 
 /** Result returned by {@link Tasks.wait}. */
 export type TaskWaitResult = TaskGetResult;
+
+/** Input for {@link AutomationRuns.wait}. */
+export type AutomationWaitInput = AutomationRunGetInput;
+
+/** Result returned by {@link AutomationRuns.wait}. */
+export type AutomationWaitResult = { run: AutomationRun };
 
 /** Task operations on one server. */
 export interface Tasks {
@@ -97,9 +96,10 @@ export interface Tasks {
    * Returns the task ID, created run ID, and `preview: false` in a live or trial run; in an automation preview,
    * returns the task ID, a simulated run ID, and `preview: true` without requesting work.
    * Fails with `invalid` for malformed input or AI choice, `not_found` for a missing or out-of-scope task,
-   * `forbidden` when the caller cannot request work or the AI is undeclared, `conflict` when the task is held,
-   * stopped, awaiting review, has an open user question, or failed with `awaitReview: true`, `limit` at a run or AI limit,
-   * `temporary` when no usable AI is available, and `timeout`/`aborted`/`unknown_result` from transport outcomes.
+   * `forbidden` when the caller cannot request work, `conflict` when the task is not active or its conversation
+   * requires review before another request, `limit` at a run or AI limit, `temporary` when no usable AI is available,
+   * and `timeout`/`aborted`/`unknown_result` from transport outcomes.
+   * A task awaiting review or with an open user question is reopened by the request instead of being refused.
    */
   request(input: TaskRequestInput, options?: WriteOptions): Promise<TaskRequestResult>;
   /**
@@ -179,7 +179,7 @@ export interface Automations {
    */
   list(input?: AutomationListInput, options?: RequestOptions): Promise<AutomationListResult>;
   /**
-   * Reads one automation with its latest and enabled versions, statistics, and latest run.
+   * Reads one automation with its latest and enabled versions and latest run.
    * Fails with `invalid` for malformed input and `not_found` when the automation does not exist or is outside the caller's scope.
    */
   get(input: AutomationGetInput, options?: RequestOptions): Promise<AutomationGetResult>;
@@ -204,7 +204,8 @@ export interface AutomationRuns {
   /**
    * Lists automation runs newest first with optional filters and cursor pagination.
    * Returns matching run summaries and `nextCursor` (or null when no further pages exist).
-   * Fails with `invalid` for malformed input or an invalid cursor and `forbidden` when the project is outside access.
+   * Fails with `invalid` for malformed input or an invalid cursor, `not_found` when the automation does not exist
+   * or is outside the caller's scope, and `forbidden` when the project is outside access.
    */
   list(input?: AutomationRunListInput, options?: RequestOptions): Promise<AutomationRunListResult>;
   /**
@@ -214,6 +215,14 @@ export interface AutomationRuns {
    * Fails with `invalid` for malformed input and `not_found` when the run or its automation does not exist or is outside scope.
    */
   get(input: AutomationRunGetInput, options?: RequestOptions): Promise<AutomationRunGetResult>;
+  /**
+   * Waits until the automation run is no longer `waiting` or `running` and returns `{ run }`; returns immediately when
+   * the run has already finished. `options.timeoutMs` is required and caps the wait.
+   * Fails with `invalid` for malformed input or options, `not_found` when the automation or run does not exist or is
+   * out of scope, `timeout` when the wait budget expires, or `aborted` when `options.abortSignal` is aborted.
+   * Transient read failures are retried until the timeout.
+   */
+  wait(input: AutomationWaitInput, options: WaitOptions): Promise<AutomationWaitResult>;
   /**
    * Stops a waiting or running automation run. `expectedRunVersion` is the `version` of the run you read; a run that
    * changed since is refused with `conflict`.
@@ -315,6 +324,54 @@ async function callSharedWrite<T>(
   return writeCommand<T>(base, automationRoutes[route].path, body, call, opId, shape, operation, auth);
 }
 
+async function waitUntil<T>(
+  operation: string,
+  call: Budget,
+  timeoutMessage: string,
+  read: (remainingMs: number) => Promise<T>,
+  settled: (value: T) => boolean,
+  retryAttemptTimeouts: boolean,
+): Promise<T> {
+  if (call.abortSignal?.aborted) {
+    throw new AlpacaworkError('aborted', operation, 'The call was cancelled.', null, null,
+      { cause: call.abortSignal.reason });
+  }
+  let poll = 0;
+  let lastTransient: AlpacaworkError | undefined;
+  for (;;) {
+    try {
+      const value = await read(Math.max(1, call.deadline - Date.now()));
+      if (settled(value)) return value;
+      lastTransient = undefined;
+    } catch (error) {
+      const retryable = error instanceof AlpacaworkError && (
+        error.code === 'temporary' ||
+        (retryAttemptTimeouts && error.code === 'timeout' && Date.now() < call.deadline)
+      );
+      if (!retryable) {
+        throw error;
+      }
+      lastTransient = error;
+    }
+    const remaining = call.deadline - Date.now();
+    if (remaining <= 0) {
+      throw new AlpacaworkError('timeout', operation, timeoutMessage, null, null,
+        lastTransient ? { cause: lastTransient } : undefined);
+    }
+    const step = transportTiming.waitPollMs[Math.min(poll, transportTiming.waitPollMs.length - 1)] ?? 1000;
+    poll++;
+    try { await sleep(Math.min(step, remaining), call.abortSignal); }
+    catch {
+      throw new AlpacaworkError('aborted', operation, 'The call was cancelled.', null, null,
+        { cause: call.abortSignal?.reason });
+    }
+    if (Date.now() >= call.deadline) {
+      throw new AlpacaworkError('timeout', operation, timeoutMessage, null, null,
+        lastTransient ? { cause: lastTransient } : undefined);
+    }
+  }
+}
+
 async function callSharedRead<T>(
   base: TransportOptions,
   operation: string,
@@ -384,50 +441,14 @@ class TasksClient implements Tasks {
     const payload = { ...requireInputObject(input, operation) };
     const call = requireWaitBudget(operation, options);
     const auth = resolveCallerAuth(operation);
-    if (call.abortSignal?.aborted) {
-      throw new AlpacaworkError('aborted', operation, 'The call was cancelled.', null, null,
-        { cause: call.abortSignal.reason });
-    }
-    let poll = 0;
-    let lastTransient: AlpacaworkError | undefined;
-    for (;;) {
-      try {
-        if (auth.mode === 'program') {
-          const remaining = Math.max(1, call.deadline - Date.now());
-          return await operateProgram<TaskWaitResult>(this.#base, operation, payload, call,
-            automationResponseShapes.taskGet, auth, { write: false, timeoutMs: remaining, capAttempt: false });
-        }
-        const result = await readJson<TaskWaitResult>(this.#base, automationRoutes.taskGet.path, payload, call,
-          automationResponseShapes.taskGet, operation, auth);
-        if (result.task.waitingFor !== 'ai') return result;
-        lastTransient = undefined;
-      } catch (error) {
-        const retryable = error instanceof AlpacaworkError && (
-          error.code === 'temporary' ||
-          (auth.mode !== 'program' && error.code === 'timeout' && Date.now() < call.deadline)
-        );
-        if (!retryable) {
-          throw error;
-        }
-        lastTransient = error;
+    return waitUntil<TaskWaitResult>(operation, call, 'Timed out waiting for the task.', remaining => {
+      if (auth.mode === 'program') {
+        return operateProgram<TaskWaitResult>(this.#base, operation, payload, call,
+          automationResponseShapes.taskGet, auth, { write: false, timeoutMs: remaining, capAttempt: false });
       }
-      const remaining = call.deadline - Date.now();
-      if (remaining <= 0) {
-        throw new AlpacaworkError('timeout', operation, 'Timed out waiting for the task.', null, null,
-          lastTransient ? { cause: lastTransient } : undefined);
-      }
-      const step = transportTiming.waitPollMs[Math.min(poll, transportTiming.waitPollMs.length - 1)] ?? 1000;
-      poll++;
-      try { await sleep(Math.min(step, remaining), call.abortSignal); }
-      catch {
-        throw new AlpacaworkError('aborted', operation, 'The call was cancelled.', null, null,
-          { cause: call.abortSignal?.reason });
-      }
-      if (Date.now() >= call.deadline) {
-        throw new AlpacaworkError('timeout', operation, 'Timed out waiting for the task.', null, null,
-          lastTransient ? { cause: lastTransient } : undefined);
-      }
-    }
+      return readJson<TaskWaitResult>(this.#base, automationRoutes.taskGet.path, payload, call,
+        automationResponseShapes.taskGet, operation, auth);
+    }, result => result.task.waitingFor !== 'ai', auth.mode !== 'program');
   }
 }
 
@@ -472,6 +493,19 @@ class AutomationRunsClient implements AutomationRuns {
     const query = mapWireInput(automationInputRenames.runGet, raw, operation);
     return readJson<AutomationRunGetResult>(this.#base, automationRoutes.runGet.path, query, call,
       automationResponseShapes.runGet, operation, auth);
+  }
+
+  async wait(input: AutomationWaitInput, options: WaitOptions): Promise<AutomationWaitResult> {
+    const operation = 'automations.runs.wait';
+    const raw = requireInputObject(input, operation);
+    const call = requireWaitBudget(operation, options);
+    const auth = resolveCallerAuth(operation);
+    const query = mapWireInput(automationInputRenames.runGet, raw, operation);
+    const result = await waitUntil<AutomationRunGetResult>(operation, call,
+      'Timed out waiting for the automation run.', () => readJson<AutomationRunGetResult>(this.#base,
+        automationRoutes.runGet.path, query, call, automationResponseShapes.runGet, operation, auth),
+      value => value.run.state !== 'waiting' && value.run.state !== 'running', auth.mode !== 'program');
+    return { run: result.run };
   }
 
   async stop(input: AutomationRunStopInput, options?: WriteOptions): Promise<AutomationRunStopResult> {
@@ -547,14 +581,17 @@ export class AlpacaworkClient {
   readonly #base: TransportOptions;
 
   /**
-   * Creates a client for one server. Validates the server origin and timeout without making a network request.
-   * Throws `TypeError` for an invalid server URL or non-positive timeout.
+   * Creates a client for one server. Validates the server origin, timeout, and fetch implementation without making a network request.
+   * Throws `TypeError` for an invalid server URL, non-positive timeout, or a `fetch` option that is not a function.
    */
   constructor(options: AlpacaworkClientOptions) {
     if (typeof options !== 'object' || options === null) {
       throw new TypeError('AlpacaworkClient options must be an object.');
     }
     this.server = validateServer(options.server);
+    if (options.fetch !== undefined && typeof options.fetch !== 'function') {
+      throw new TypeError('fetch must be a function.');
+    }
     this.#base = {
       server: this.server,
       fetch: options.fetch ?? globalThis.fetch,

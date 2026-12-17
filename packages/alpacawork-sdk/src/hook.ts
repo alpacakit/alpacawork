@@ -1,7 +1,7 @@
 import type { AutomationSignalResult, Json } from './contract.generated.ts';
 import { automationHookKeyMax, automationResponseShapes } from './contract.generated.ts';
 import { AlpacaworkError } from './errors.ts';
-import { budgetForOperation, validateHookUrl, writeHook, type TransportOptions } from './transport.ts';
+import { budgetForOperation, toJsonText, validateHookUrl, writeHook, type TransportOptions } from './transport.ts';
 import type { RequestOptions } from './client.ts';
 
 /** Input for {@link sendHook}. */
@@ -37,8 +37,9 @@ export type SendHookResult =
 const DEFAULT_HOOK_TIMEOUT_MS = 65_000;
 
 /**
- * Posts JSON data to an automation's hook URL. The URL can only signal that one automation,
- * so it is the way to call alpacawork from CI or another service without giving it full access.
+ * Posts JSON data to an automation's hook URL. The URL can only signal that one automation and needs no
+ * credential, so it is convenient for CI or another service. It does not restrict network access to the
+ * server: anyone who can reach the URL can signal that automation.
  */
 export async function sendHook(input: SendHookInput, options: SendHookOptions = {}): Promise<SendHookResult> {
   if (typeof input !== 'object' || input === null) {
@@ -50,19 +51,16 @@ export async function sendHook(input: SendHookInput, options: SendHookOptions = 
     throw new AlpacaworkError('invalid', 'sendHook',
       'key must be 1 to 512 printable ASCII characters with no surrounding spaces.');
   }
-  let body: string | undefined;
-  try { body = JSON.stringify(input.data); }
-  catch (error) {
-    throw new AlpacaworkError('invalid', 'sendHook', 'data must be JSON-serializable.', null, null, { cause: error });
-  }
-  if (body === undefined) {
-    throw new AlpacaworkError('invalid', 'sendHook', 'data must be a JSON value.');
-  }
+  const body = toJsonText(input.data, 'sendHook', 'data');
   const base: TransportOptions = {
     server: url.origin,
-    fetch: options.fetch ?? globalThis.fetch,
+    fetch: globalThis.fetch,
     timeoutMs: DEFAULT_HOOK_TIMEOUT_MS,
   };
   const call = budgetForOperation(base, 'sendHook', options);
+  if (options.fetch !== undefined && typeof options.fetch !== 'function') {
+    throw new AlpacaworkError('invalid', 'sendHook', 'fetch must be a function.');
+  }
+  base.fetch = options.fetch ?? globalThis.fetch;
   return writeHook(base, url, input.key, body, call, automationResponseShapes.signal);
 }

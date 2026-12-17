@@ -171,6 +171,69 @@ function validateAbortSignal(value: unknown, operation: string): AbortSignal | u
 
 const OP_ID_PATTERN = /^[!-~]+$/;
 
+function jsonText(value: unknown, operation: string, what: string, stack: Set<object>): string | undefined {
+  if (value === null) return 'null';
+  switch (typeof value) {
+    case 'string':
+    case 'boolean':
+      return JSON.stringify(value);
+    case 'number':
+      if (!Number.isFinite(value)) {
+        throw new AlpacaworkError('invalid', operation, `${what} must not contain a non-finite number.`);
+      }
+      return JSON.stringify(value);
+    case 'undefined':
+      return undefined;
+    case 'bigint':
+      throw new AlpacaworkError('invalid', operation, `${what} must not contain a BigInt.`);
+    case 'function':
+    case 'symbol':
+      throw new AlpacaworkError('invalid', operation, `${what} must not contain a ${typeof value}.`);
+    case 'object':
+      break;
+  }
+  const object = value as Record<string, unknown>;
+  if (stack.has(object)) {
+    throw new AlpacaworkError('invalid', operation, `${what} must not contain circular references.`);
+  }
+  stack.add(object);
+  try {
+    if (Array.isArray(object)) {
+      const parts: string[] = [];
+      for (const item of object) {
+        const text = jsonText(item, operation, what, stack);
+        if (text === undefined) {
+          throw new AlpacaworkError('invalid', operation, `${what} must not contain undefined values in arrays.`);
+        }
+        parts.push(text);
+      }
+      return '[' + parts.join(',') + ']';
+    }
+    const prototype = Object.getPrototypeOf(object) as object | null;
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new AlpacaworkError('invalid', operation, `${what} must contain only plain objects and JSON values.`);
+    }
+    const parts: string[] = [];
+    for (const [key, entry] of Object.entries(object)) {
+      const text = jsonText(entry, operation, what, stack);
+      if (text === undefined) continue;
+      parts.push(JSON.stringify(key) + ':' + text);
+    }
+    return '{' + parts.join(',') + '}';
+  } finally {
+    stack.delete(object);
+  }
+}
+
+/** Validates that a value is representable as JSON and serializes it without silently changing values. */
+export function toJsonText(value: unknown, operation: string, what = 'input'): string {
+  const text = jsonText(value, operation, what, new Set());
+  if (text === undefined) {
+    throw new AlpacaworkError('invalid', operation, `${what} must be a JSON value.`);
+  }
+  return text;
+}
+
 export function resolveOpId(options: WriteCallOptions | undefined, operation: string): string {
   if (options === undefined || options.opId === undefined) return globalThis.crypto.randomUUID();
   const value = options.opId;
@@ -682,6 +745,7 @@ export async function writeCommand<T>(
   operation: string,
   auth: CallerAuth,
 ): Promise<T> {
+  const body = toJsonText(input, operation, 'input');
   const restoreId = await resolveRestoreId(base, call, operation, opId, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
@@ -692,7 +756,7 @@ export async function writeCommand<T>(
     url: buildUrl(base.server, path, {}),
     method: 'POST',
     headers,
-    body: JSON.stringify(input),
+    body,
     operation,
     opId,
     shapeName,
@@ -712,16 +776,16 @@ export async function operateProgram<T>(
 ): Promise<T> {
   const wireOpId = options.write ? (options.opId ?? globalThis.crypto.randomUUID()) : globalThis.crypto.randomUUID();
   const visibleOpId = options.write ? wireOpId : null;
+  const payload: Record<string, unknown> = { operation, input };
+  if (options.timeoutMs !== undefined) payload.timeoutMs = options.timeoutMs;
+  const body = toJsonText(payload, operation, 'input');
   const restoreId = await resolveRestoreId(base, call, operation, visibleOpId, auth);
   const headers = new Headers();
   headers.set('Content-Type', 'application/json');
   headers.set('Authorization', auth.authorization);
   headers.set('X-Alpacawork-Op-Id', wireOpId);
   headers.set(restoreHeader, restoreId);
-  const payload: Record<string, unknown> = { operation, input };
-  if (options.timeoutMs !== undefined) payload.timeoutMs = options.timeoutMs;
   const url = buildUrl(base.server, automationRoutes.automationOperate.path, {});
-  const body = JSON.stringify(payload);
   if (options.write) {
     return writeLoop(base, {
       url, method: 'POST', headers, body, operation, opId: wireOpId, shapeName, settle: settleCommandWrite,

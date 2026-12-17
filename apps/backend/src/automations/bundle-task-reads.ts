@@ -482,6 +482,17 @@ export function listExternalSdkTasks(
   });
 }
 
+type SdkRunReply =
+  | { reply: string; replyStatus: 'present' }
+  | { reply: null; replyStatus: 'pending' | 'missing' | 'too_large' | 'unreadable' };
+
+function sdkRunReply(stored: ReturnType<RunStore['getFileText']>): SdkRunReply {
+  const info = stored ? boundedRunText(stored, 'result') : null;
+  if (info?.state === 'present' && info.text !== null) return { reply: info.text, replyStatus: 'present' };
+  const state = info?.state;
+  return { reply: null, replyStatus: state === undefined || state === 'present' ? 'missing' : state };
+}
+
 function readSdkRunCore(
   root: string,
   db: DatabaseSync,
@@ -508,13 +519,11 @@ function readSdkRunCore(
 
       const actual = carrierOf(requested, id => store.get(id) ?? undefined) ?? requested;
       const stored = store.getFileText(actual.id, 'result');
-      const replyInfo = stored ? boundedRunText(stored, 'result') : null;
-      return {
-        ...toSdkRun(requested.id, actual),
-        automation: null,
-        reply: replyInfo?.text ?? null,
-        replyStatus: replyInfo?.state ?? 'missing',
-      };
+      const base = { ...toSdkRun(requested.id, actual), automation: null };
+      const reply = sdkRunReply(stored);
+      return reply.replyStatus === 'present'
+        ? { ...base, reply: reply.reply, replyStatus: reply.replyStatus }
+        : { ...base, reply: null, replyStatus: reply.replyStatus };
     }
 
     if (isAutomationRun(requested)) {
@@ -533,17 +542,18 @@ function readSdkRunCore(
       }
 
       const stored = store.getFileText(requested.id, 'result');
-      const replyInfo = stored ? boundedRunText(stored, 'result') : null;
-      return {
+      const base = {
         ...toSdkRun(requested.id, requested),
         automation: {
           automationId: requested.automation.automationId,
           runNumber: requested.automation.runNumber,
           kind: requested.automation.kind,
         },
-        reply: replyInfo?.text ?? null,
-        replyStatus: replyInfo?.state ?? 'missing',
       };
+      const reply = sdkRunReply(stored);
+      return reply.replyStatus === 'present'
+        ? { ...base, reply: reply.reply, replyStatus: reply.replyStatus }
+        : { ...base, reply: null, replyStatus: reply.replyStatus };
     }
 
     throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');

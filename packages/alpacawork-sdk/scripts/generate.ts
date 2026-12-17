@@ -613,7 +613,12 @@ emit('AutomationRunSummary', runSummarySource, fieldsWithRef(runSummarySource, '
   { description: 'One row of `automation run list`: a run without its report, operations and output.' });
 emitResult('runList', 'AutomationRunListResult');
 emitResult('runGet', 'AutomationRunGetResult');
-emitResult('runStop', 'AutomationRunStopResult');
+emitResult('runStop', 'AutomationRunStopResult', {
+  object: {
+    automation: true,
+    run: { doc: 'The run after admission or stop request.', rule: { ref: 'AutomationRun' } },
+  },
+});
 
 // ---- trigger summary from the saved latest version of the list entry ----
 const triggerRule: FieldRule = {
@@ -702,7 +707,7 @@ emit('AutomationSignalInput', commandSource('signal', 'input'), inputRule({
 }), { io: 'input', shape: false, description: 'Input for automations.signal.' });
 emit('AutomationRunListInput', commandSource('runList', 'input'), inputRule({
   automationId: { from: 'automation', doc: 'Only runs of this automation.' },
-  taskId: { from: 'task', doc: 'Only runs that created this task.' },
+  taskId: { from: 'task', doc: 'Only live runs triggered by this task.' },
   projectId: { from: 'under', doc: 'Only runs in this project.' },
   limit: { doc: 'Maximum runs (1 to 200). Defaults to 50.', rule: true },
   cursor: { doc: '`nextCursor` of the previous page.', rule: true },

@@ -74,7 +74,7 @@ const summary = {
 } as const;
 
 const signal = {
-  automation: { id: 'A1', project }, receipt: { id: randomUUID(), at, status: 'accepted', reasonKind: null }, duplicate: false,
+  automation: { id: 'A1', project }, receipt: { id: randomUUID(), at, runNumber: 1, status: 'accepted', reasonKind: null }, duplicate: false,
 } as const;
 
 const sdkRun = {
@@ -219,6 +219,7 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('list', body => { body.automations[0].disabledReason = {}; });
   rejected('get', body => { body.automation.nextAt = 5; });
   rejected('signal', body => { body.duplicate = null; });
+  rejected('signal', body => { body.receipt.reasonKind = 'daily_limit'; });
   rejected('runList', body => { body.nextCursor = 5; });
   rejected('runGet', body => { body.event = {}; });
   rejected('runStop', body => { body.run.state = null; });
@@ -232,6 +233,7 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('taskGet', body => { body.task.values = []; });
   rejected('taskList', body => { body.nextCursor = 123; });
   rejected('runGetById', body => { body.run.replyStatus = 'unknown'; });
+  rejected('runGetById', body => { body.run.replyStatus = 'missing'; });
 });
 
 test('the direct requests parse against the registered contract routes', async () => {
@@ -319,6 +321,17 @@ test('the direct requests parse against the registered contract routes', async (
   for (const request of calls.filter(request => request.method === 'POST' && !['sig-op-1', 'create-op', 'car-op', 'ans-op'].includes(request.headers.get('x-alpacawork-op-id') ?? ''))) {
     writeHeaders(request);
   }
+});
+
+test('optional input fields with undefined are omitted from requests', async () => {
+  const { fetch, requests } = fakeFetch(() => Response.json(responses.runList));
+  const client = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch });
+  const cursor: string | undefined = undefined;
+  const projectId: string | undefined = undefined;
+  await client.automations.runs.list({ projectId, cursor });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.url.search, '');
+  checkRequest(requests[0]!, 'runList', {});
 });
 
 test('sendHook sends exactly the shared hook request and maps its answers', async () => {

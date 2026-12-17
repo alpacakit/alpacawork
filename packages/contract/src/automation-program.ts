@@ -92,11 +92,21 @@ const sdkRun = namedSchema('Run', z.strictObject({
   endedAt: date.nullable().describe('ISO 8601 UTC end time of the actual run, or null if unfinished.'),
   preview: z.boolean().describe('True if this is a simulated preview run; false for a real run.'),
 }).describe('Summary of an AI run returned in TaskDetail.lastRun and extended by RunDetail.'), 'output');
-const sdkRunDetail = namedSchema('RunDetail', sdkRun.extend({
+const runDetailFields = {
   automation: runAutomation.nullable().describe('Automation metadata for agent.run or coordinator.run runs, or null for task runs.'),
-  reply: z.string().nullable().describe('Final reply text of the actual run, or null when unavailable.'),
-  replyStatus: runReplyStatus.describe('Availability status of the final reply.'),
-}).describe('Detailed AI run information returned by runs.get.'), 'output');
+};
+const sdkRunDetail = namedSchema('RunDetail', z.discriminatedUnion('replyStatus', [
+  sdkRun.extend({
+    ...runDetailFields,
+    reply: z.string().describe('Final reply text of the actual run.'),
+    replyStatus: z.literal('present').describe('The final reply text is available.'),
+  }),
+  sdkRun.extend({
+    ...runDetailFields,
+    reply: z.null().describe('Always null unless replyStatus is present.'),
+    replyStatus: z.enum(['pending', 'missing', 'too_large', 'unreadable']).describe('Why the final reply text is unavailable.'),
+  }),
+]).describe('Detailed AI run information returned by runs.get.'), 'output');
 const taskOwner = namedSchema('TaskOwner', z.strictObject({
   agent: name.describe('Configured agent name of the task owner.'),
   model: name.nullable().describe('Model name selected for the owner, or null if default.'),
@@ -1256,7 +1266,7 @@ export const automationProgramRunSchema = z.strictObject({
     ordinal: positive.describe('1-based order of this operation within the run.'),
     at: date.describe('ISO 8601 UTC timestamp when the operation started.'),
     durationMs: count.nullable().describe('Duration of the operation in milliseconds, or null while it is still running.'),
-    taskState: taskStateSchema.nullable().describe('Base state of the task touched by the operation, or null when not applicable.'),
+    taskState: taskStateSchema.nullable().describe('Task state (including `held`) of the task touched by the operation, or null when not applicable.'),
     usage: z.strictObject({
       model: z.string().nullable().describe('Model name used for the AI call, or null if not recorded.'),
       costUsd: z.number().nonnegative().nullable().describe('Estimated cost of the call in USD, or null if not recorded.'),
@@ -1273,11 +1283,11 @@ export type AutomationProgramRun = z.infer<typeof automationProgramRunSchema>;
 const automationRunTaskSchema = z.strictObject({
   id: taskIdSchema.describe('Task ID (for example, T12).'),
   title: z.string().describe('Current task title.'),
-  state: taskStateSchema.nullable().describe('Current base state of the task, or null if unavailable.'),
+  state: taskStateSchema.nullable().describe('Current task state (including `held`), or null if unavailable.'),
 });
 const runListExtras = {
   tasks: z.array(automationRunTaskSchema).describe('Tasks created or requested by this run.'),
-  httpStatus: z.number().nullable().describe('HTTP status from the last destination operation in this run, or null if none.'),
+  httpStatus: z.number().nullable().describe('HTTP status from a destination operation recorded as failed in this run, or null if none.'),
 };
 export const automationRunSummarySchema = automationProgramRunSchema.omit({ report: true, output: true, operations: true })
   .extend(runListExtras).describe('One row of automation run list: a run without its report, operations and output.');
