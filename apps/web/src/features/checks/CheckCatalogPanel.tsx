@@ -68,7 +68,7 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
   useEscapeLayer(true, ESCAPE_LAYER.dialog, () => closeCheckCatalog());
   // Opened for the whole list the focus starts on its way back; opened at one check, that check's row takes it once.
   useEffect(() => { if (!place.check) back.current?.focus({ preventScroll: true }); }, [place.check]);
-  return <section aria-label={t("checkCatalog.title")} data-check-catalog
+  return <section aria-label={t("checkCatalog.title")} data-check-catalog onFocusCapture={clearFocus}
     className="absolute inset-0 z-20 flex animate-rise flex-col bg-lit">
     <div className="flex min-h-12 flex-none items-center gap-2 border-b border-rule pt-2 pe-3 pb-1.5 ps-4 narrow:ps-3">
       <button ref={back} type="button" onClick={() => closeCheckCatalog()}
@@ -76,8 +76,7 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
         <Icon name="left" className="size-3.5" />{t("checkCatalog.back")}</button>
       <h2 className="m-0 min-w-0 truncate text-base font-semibold">{t("checkCatalog.title")}</h2>
     </div>
-    <div data-check-catalog-scroll onFocusCapture={clearFocus}
-      className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
+    <div data-check-catalog-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
       <p className="m-0 text-sm text-soft">{t("checkCatalog.scope", { project: project?.title ?? place.project })}</p>
       <label className="mt-3 mb-2 flex h-9 items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-ink narrow:h-11">
         <Icon name="search" className="size-4 flex-none text-soft" />
@@ -162,7 +161,7 @@ function FolderContents({ read, failure, project, path, scope, state, when, top 
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;
   return <ul className={cn("m-0 list-none p-0", top ? "border-b border-rule py-1" : "pb-1 pl-3")}>
-    {checks.map(check => <CheckRow key={check.id} project={project} check={check} state={state} flat={flat} when={when} />)}
+    {checks.map(check => <CheckRow key={check.id} project={project} check={check} state={state} flat={flat} when={when} shown={shown} />)}
     {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} state={state}
       flat={flat} top={top} parentShown={shown} />)}
   </ul>;
@@ -194,18 +193,19 @@ function FolderRow({ project, folder, scope, state, flat, top, parentShown }: {
   </li>;
 }
 
-function CheckRow({ project, check, state, flat, when }: {
-  project: string; check: Summary; state: CatalogState; flat: boolean; when?: string;
+function CheckRow({ project, check, state, flat, when, shown }: {
+  project: string; check: Summary; state: CatalogState; flat: boolean; when?: string; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
   const projects = useProjects();
   const registration = checkRegistration(check.project, project, projects);
   const follows = followingGlobal(check.project, check.id, check.global);
   const open = checkOpen(state.checks, check);
-  const read = useCatalogCheck(project, check.id, open);
+  const visible = open && shown;
+  const read = useCatalogCheck(project, check.id, visible);
   const failure = useReadFailure(read);
   const face = checkFace(read, failure);
-  const line = useReadLine(open, face === "wait");
+  const line = useReadLine(visible, face === "wait");
   const focusHere = !!state.focusCheck && (state.focusCheck === check.id || state.focusCheck === check.global?.check);
   const row = useRef<HTMLButtonElement>(null);
   useEffect(() => {

@@ -273,3 +273,67 @@ test("folds closed after opening at a check stay closed when switching scope", a
   expect(container.querySelector('[data-check-folder="Screens"] button')!.getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector('[data-check="K7"]')).toBeNull();
 });
+
+test("focusing Back before the opened check arrives cancels focusing its row", async () => {
+  const pending: { params: URLSearchParams; answer: (listed: unknown) => void }[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
+    pending.push({ params: new URL(String(url), "http://x").searchParams, answer });
+  }) as never);
+  const answer = async (match: (params: URLSearchParams) => boolean, listed: unknown) => {
+    const read = await once(() => pending.find(entry => match(entry.params)));
+    pending.splice(pending.indexOf(read), 1);
+    await act(async () => read.answer(listed));
+  };
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens" } }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const back = container.querySelector<HTMLButtonElement>("[data-check-catalog] button")!;
+  back.focus();
+  await answer(params => !params.get("under"), { projects: [], splitSuggested: false, checks: [],
+    folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] });
+  await answer(params => params.get("under") === "Screens", { projects: [], splitSuggested: false, folders: [], checks: [
+    { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" }] });
+  await once(() => container.querySelector('[data-check="K7"]'));
+  expect(document.activeElement).toBe(back);
+});
+
+test("a closed folder does not read the detail of a check opened inside it when returning to its scope", async () => {
+  const asked: URL[] = [];
+  const detail = { check: { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes",
+    pass: "It holds", how: "self", sourceTasks: [], revision: 1, catalogRevision: 1 } };
+  vi.spyOn(api, "request").mockImplementation(url => {
+    const parsed = new URL(String(url), "http://x");
+    asked.push(parsed);
+    if (parsed.pathname.endsWith("/checklist/get")) return Promise.resolve(detail) as never;
+    const scope = parsed.searchParams.get("scope") ?? "all";
+    const under = parsed.searchParams.get("under");
+    if (!under) return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
+      folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] }) as never;
+    if (scope === "global") return Promise.resolve({ projects: [], splitSuggested: false, folders: [], checks: [] }) as never;
+    return Promise.resolve({ projects: [], splitSuggested: false, folders: [], checks: [
+      { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" }] }) as never;
+  });
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
+  fireEvent.click(folder.querySelector("button")!);
+  const row = await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));
+  // Cache the global folder's empty read before opening the check in the all scope.
+  const global = container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!;
+  fireEvent.click(global);
+  await waitFor(() => expect(asked.some(url => url.searchParams.get("scope") === "global" && url.searchParams.get("under") === "Screens")).toBe(true));
+  fireEvent.click(container.querySelector<HTMLInputElement>('input[type="radio"][value="all"]')!);
+  const allRow = await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));
+  fireEvent.click(allRow);
+  const detailReads = () => asked.filter(url => url.pathname.endsWith("/checklist/get")).length;
+  await waitFor(() => expect(detailReads()).toBe(1));
+  fireEvent.click(container.querySelector<HTMLElement>('[data-check-folder="Screens"] button')!);
+  await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"] button')!.getAttribute("aria-expanded")).toBe("false"));
+  fireEvent.click(global);
+  await waitFor(() => expect(asked.some(url => url.searchParams.get("scope") === "global" && !url.searchParams.get("under"))).toBe(true));
+  const allTopBefore = asked.filter(url => !url.searchParams.get("scope") && !url.searchParams.get("under")).length;
+  fireEvent.click(container.querySelector<HTMLInputElement>('input[type="radio"][value="all"]')!);
+  await waitFor(() => expect(asked.filter(url => !url.searchParams.get("scope") && !url.searchParams.get("under")).length).toBeGreaterThan(allTopBefore));
+  expect(detailReads()).toBe(1);
+});
