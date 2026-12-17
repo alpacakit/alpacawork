@@ -6,13 +6,13 @@ const candidate = { candidateId: "c1", version: "0.2.1", runs: 1, requiresNoRuns
 const managed = (phase: UpdatePhase, automatic = true, checkOverdue = false): UpdateStatus =>
   ({ kind: "managed", phase, automatic, checkOverdue, completion: null });
 
-test("attention outranks switching, switching outranks reload, and reload outranks availability", () => {
+test("attention and switching outrank reload, which outranks availability", () => {
   const available = managed({ ...candidate, kind: "available" }, false);
   const applying = managed({ kind: "applying", version: candidate.version });
   const failed = managed({ ...candidate, kind: "failed", category: "disk" });
   const busy = presentUpdates({ status: applying, reloadRequired: true }).mark;
   expect(busy?.kind).toBe("busy");
-  expect(presentUpdates({ status: failed, reloadRequired: true, desktop: { mark: busy } }).mark?.kind).toBe("attention");
+  expect(presentUpdates({ status: failed, reloadRequired: true }).mark?.kind).toBe("attention");
   expect(presentUpdates({ status: available, reloadRequired: true }).mark?.kind).toBe("reload");
   expect(presentUpdates({ status: available, reloadRequired: false }).mark?.kind).toBe("available");
   expect(presentUpdates({ status: { kind: "unmanaged" }, reloadRequired: false }).mark).toBeNull();

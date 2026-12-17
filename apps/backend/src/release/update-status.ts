@@ -2,10 +2,10 @@
 import type { UpdatePhase, UpdateStatus } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { managedScope } from './update-operation.js';
-import { completionFor, isNpmCandidate, observeUpdate, replaceableUpdate } from './update-record.js';
+import { completionFor, isNpmCandidate, isReplaceableAutomaticOperation, observeUpdate, replaceableUpdate } from './update-record.js';
 import { updateRuntime } from './update-runtime.js';
 import { automaticUpdatesEnabled, readUpdatePolicy } from './update-settings.js';
-import { checkOverdue, sameVersion, versionKey, waitingOver24h } from './update-policy.js';
+import { allowsAutomaticOperation, checkOverdue, sameVersion, versionKey, waitingOver24h } from './update-policy.js';
 import { newerNpmVersion } from './npm-registry.js';
 import { readUpdateRuns, updateRequiresNoRuns } from './update-execution.js';
 
@@ -38,26 +38,28 @@ export function updateStatus(workspace: string, now = Date.now()): UpdateStatus 
 
   if (op) {
     const version = op.candidate.exactVersion;
-    const superseded = offer && newerNpmVersion(offer.exactVersion, version) && replaceableUpdate(releases, op, journal);
-    if (superseded && (op.origin === 'auto' || ['failed', 'stopped', 'unsupported'].includes(progress ?? ''))) return offered();
+    const replaceableAutomatic = isReplaceableAutomaticOperation(releases, op, journal);
+    const allowed = allowsAutomaticOperation(op.origin, () => automatic);
+    if (offer && newerNpmVersion(offer.exactVersion, version) && (replaceableAutomatic ||
+        (progress === 'failed' || progress === 'unsupported') && replaceableUpdate(releases, op, journal))) return offered();
     switch (progress) {
       case 'fetching': case 'staged': case 'failed': {
         const candidate = op.candidate;
         if (progress === 'failed' && !(op.origin === 'auto' && op.failure?.category === 'network'))
           return status({ kind: 'failed', candidateId: candidate.candidateId, version, category: op.failure?.category ?? 'other',
             ...(op.origin === 'manual' && op.failure?.runConflict ? { runConflict: op.failure.runConflict } : {}) });
-        if (progress === 'staged' && automatic && isNpmCandidate(candidate))
+        if (progress === 'staged' && allowed && isNpmCandidate(candidate))
           return status({ kind: 'ready', ...available(candidate, op.requiresNoRuns),
             overdue: op.requiresNoRuns && waitingOver24h(op.stagedAt, now) });
-        if (!automatic && op.origin === 'auto' && isNpmCandidate(candidate))
+        if (!allowed && isNpmCandidate(candidate))
           return status({ kind: 'available', ...available(candidate, op.requiresNoRuns) });
         return status({ kind: 'preparing', version });
       }
       case 'applying': case 'recovering': return status({ kind: progress, version });
       case 'waiting_runs': return status({ kind: 'recovering', version });
       case 'stopped':
-        if (op.origin === 'auto' && op.phase === 'fetching' && replaceableUpdate(releases, op, journal) && isNpmCandidate(op.candidate))
-          return automatic ? status({ kind: 'preparing', version }) : status({ kind: 'available', ...available(op.candidate, op.requiresNoRuns) });
+        if (replaceableAutomatic && op.phase === 'fetching' && isNpmCandidate(op.candidate))
+          return allowed ? status({ kind: 'preparing', version }) : status({ kind: 'available', ...available(op.candidate, op.requiresNoRuns) });
         return attention(op.opId);
       case 'unsupported': case 'recovered': return attention(op.opId);
     }

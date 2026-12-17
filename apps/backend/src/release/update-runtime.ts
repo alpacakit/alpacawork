@@ -32,6 +32,7 @@ export function updateRuntime(workspace: string, env:NodeJS.ProcessEnv=process.e
  catch(cause){if(cause instanceof Problem)throw cause;const io=!!cause&&typeof cause==='object'&&'code'in cause,reason=io?'installation_service_unavailable':'installation_service_mismatch';
   throw new Problem(io?PROBLEM_CODE.unavailable:PROBLEM_CODE.conflict,'The installation record cannot be verified. Leave the records as they are and follow the guidance of setup.',{reason},{cause,reason:{kind:'update_refused',reason}});}
  const {installation,definition}=selected;
+ // Status and local eligibility checks do not need npm or the active manifest.
  let current: string | undefined;
  const activeRelease = () => {
   current ??= linkTarget(installation.releases, 'current') ?? undefined;

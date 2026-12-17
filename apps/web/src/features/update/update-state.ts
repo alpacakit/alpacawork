@@ -52,12 +52,10 @@ export const updateStatusQuery = queryOptions({
     const phase = status?.kind === "managed" ? status.phase : undefined;
     const kind = phase?.kind;
     // Not read (the serve restarting in a switch, say): asked again soon, not at the next regular check.
-    // A version that switches only while no agent works is read as often as one stopped for a person, whatever the count
-    // read last: its button comes the moment none works and goes the moment one starts.
     if (isSwitchingUpdate(kind) || Date.now() < followUntil || waiting > 0) return FOLLOW_MS;
-    return kind === "attention" || kind === "preparing" || kind === "ready"
+    return kind === "attention" || kind === "preparing" || (phase?.kind === "ready" && phase.requiresNoRuns && phase.runs > 0)
       || (phase?.kind === "available" && phase.requiresNoRuns) || query.state.status === "error" ? ATTENTION_MS : CHECK_MS; },
-  refetchIntervalInBackground: true,
+  refetchIntervalInBackground: false,
 });
 
 /** Presses and the held page can read the status immediately, between automatic checks. */

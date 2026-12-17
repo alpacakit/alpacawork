@@ -718,8 +718,8 @@
         "other": "请重试。你可以继续使用当前版本。"
       },
       "latest": "已是最新版本",
-      "overdue": "更新已等待至少 24 小时",
-      "overdueRuns_other": "仍有 {{count}} 个智能体正在运行。请复制暂停指示，以便进行更新。",
+      "overdue": "更新已等待超过 24 小时",
+      "overdueRuns_other": "仍有 {{count}} 个智能体正在运行。请复制暂停指示并发送给协调员，待其停止后即可更新。",
       "preparing": "正在准备新版本…",
       "recovering": "正在撤销切换…",
       "runsActive": "智能体工作期间无法切换",

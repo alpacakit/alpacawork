@@ -1,7 +1,7 @@
 /** Drive a detached controller and the real reservation endpoint against an isolated installation. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
@@ -77,8 +77,8 @@ Object.defineProperty(performance, 'now', {value: () => now() + Number(readFileS
     assert.equal(result.kind, 'managed');
     return result;
   };
-  const presence = (seq: number, hiddenAgo: number | null) =>
-    f.call('/api/presence', { screen: 'synthetic-page', seq, touchSeq: seq, touchedAgo: 0, hiddenAgo });
+  const presence = (seq: number, hiddenAgo: number | null, touchedAgo = 0) =>
+    f.call('/api/presence', { screen: 'synthetic-page', seq, touchSeq: seq, touchedAgo, hiddenAgo });
   const readState = () => JSON.parse(readFileSync(join(f.releases, '.updates/state.json'), 'utf8'));
   const waiting = await until(status, value => value.phase.kind === 'ready');
   assert.equal(waiting.automatic, true);
@@ -89,10 +89,18 @@ Object.defineProperty(performance, 'now', {value: () => now() + Number(readFileS
   assert.equal(readState().operation.controller, null);
   assert.equal(candidate.downloads(), 1);
 
-  const sequence = await until(() => Number(readFileSync(join(f.root, 'quiet-observed'), 'utf8')), n => n > 0);
-  // Give the current serve 60 seconds of observed stillness and report a hidden screen.
+  const quietSample = join(f.root, 'quiet-observed');
+  const sequence = await until(() => Number(readFileSync(quietSample, 'utf8')), n => n > 0);
+  // A visible screen has been idle for longer than the new threshold but less than the current one.
   writeFileSync(clock, '61000');
-  ok(await presence(1, 31_000));
+  unlinkSync(quietSample);
+  assert.equal(ok(await presence(1, null, 150_000)).state, 'present');
+  await until(() => existsSync(quietSample), Boolean);
+  assert.equal(existsSync(join(f.root, 'reservation-requested')), false);
+  const settings = ok(await f.call('/api/commands/settings/get'));
+  ok(await f.call('/api/commands/settings/set', {
+    key: 'push.awayAfter', value: '2', expectedRevision: settings.revision, timeZone: 'UTC',
+  }, { 'X-Alpacawork-Op-Id': randomUUID() }));
   await until(() => existsSync(join(f.root, 'reservation-requested')), Boolean);
   const before = readFileSync(join(f.releases, 'switch.json'));
   writeFileSync(join(f.root, 'allocate-before-reserving'), '');
@@ -128,7 +136,9 @@ test('automatic setting replays keep the latest selection and OFF invalidates a 
   const on = randomUUID(), off = randomUUID();
   const offered = await until(async () => (await f.call('/api/update/status')).body.phase, p => p?.kind === 'available');
   const checks = candidate.observations();
-  const check = () => fetch(`http://127.0.0.1:${f.port}/api/update/check`, { method: 'POST', signal: AbortSignal.timeout(30_000) });
+  const check = () => fetch(`http://127.0.0.1:${f.port}/api/update/check`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(30_000),
+  });
   const checked = await Promise.all([check(), check()]);
   for (const response of checked) {
     assert.equal(response.status, 200);

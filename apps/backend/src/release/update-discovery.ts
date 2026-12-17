@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { loadJournal, saveJournal, terminal, type SwitchJournal } from './journal.js';
 import { observeNpmCandidate } from './npm-candidate.js';
-import { readUpdateRecord, completedUpdate, replaceableUpdate, controllerAlive, saveUpdateRecord, updateTarget, type UpdateOperation } from './update-record.js';
+import { readUpdateRecord, completedUpdate, replaceableUpdate, isReplaceableAutomaticOperation, controllerAlive, recordUpdateFailure, saveUpdateRecord, updateTarget, type UpdateOperation } from './update-record.js';
 import { acceptAutomaticUpdateLocked, currentRelease, managedScope, offerUpdateLocked, updateDecision } from './update-operation.js';
 import { newerNpmVersion } from './npm-registry.js';
 import { CandidateRejection, stable } from './npm-records.js';
@@ -10,7 +10,7 @@ import { readManifest } from './package-closure.js';
 import { updateRuntime, type UpdateRuntime } from './update-runtime.js';
 import { launchUpdateController } from './update-controller.js';
 import { automaticUpdatesEnabled, readUpdatePolicy } from './update-settings.js';
-import { acquisitionCategory, canAutoApply, observeQuiet, QUIET_MS, type QuietPeriod } from './update-policy.js';
+import { acquisitionCategory, allowsAutomaticOperation, canAutoApply, controllerRecovery, observeQuiet, QUIET_MS, type QuietPeriod } from './update-policy.js';
 import { prepareSwitch, SwitchRunsActive, switchNeedsNoRuns } from './switch.js';
 import { readUpdateRuns } from './update-execution.js';
 import type { inspectExecution } from '../runs/execution-control.js';
@@ -58,12 +58,15 @@ type Reservation = { kind: 'deferred' | 'reserved' };
 /** This instance owns the monotonic quiet observation for one serve generation. */
 export function monitorUpdates(workspace: string, options: MonitorOptions) {
   const cancellation = new AbortController();
-  const HOUR = 3_600_000, RETRY_LOCAL = 5_000, RETRY_CHECK = 60_000;
+  const HOUR = 3_600_000, CONTROLLER_CHECK = 5_000, RETRY_LOCAL = 5_000, RETRY_CHECK = 60_000;
   let observation: Promise<void> | null = null, local: Promise<void> | null = null;
   let checkTimer: ReturnType<typeof setTimeout> | undefined, localTimer: ReturnType<typeof setTimeout> | undefined;
   let quiet: QuietPeriod = null, quietOperation: string | null = null, retryNetwork = false;
-  let watching = true, scheduled = false;
+  let watching = true, watchingRuns = false, scheduled = false;
   let localFault: unknown;
+  let nextControllerCheck = 0;
+  let lastLaunch: { opId: string; phase: UpdateOperation['phase']; failed: boolean } | undefined;
+  const recoverController = controllerRecovery();
 
   function eligibility(op: UpdateOperation, facts: ReturnType<typeof readUpdateRuns>, requiresNoRuns = op.requiresNoRuns) {
     const now = performance.now();
@@ -88,28 +91,56 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
   function evaluate() {
     if (cancellation.signal.aborted || !options.accepting()) return;
     if (local) { scheduled = true; return; }
+    const untilCheck = nextControllerCheck - performance.now();
+    if (untilCheck > 0) { schedule(untilCheck); return; }
     local = options.ordered(() => {
       const runtime = updateRuntime(workspace);
+      watchingRuns = false;
       if (!runtime) { watching = false; return; }
       const { releases } = runtime.place;
       const result = updateDecision(releases, () => {
         const scope = managedScope(workspace), { state, journal } = scope;
         if (journal && !terminal(journal)) return null;
-        const accepted = acceptAutomaticUpdateLocked(scope, retryNetwork);
+        const automatic = automaticUpdatesEnabled(readUpdatePolicy(releases));
+        const accepted = acceptAutomaticUpdateLocked(scope, automatic, retryNetwork);
+        if (accepted) lastLaunch = undefined;
         retryNetwork = false;
         const op = accepted ?? state.operation;
         if (!op || completedUpdate(releases, op, journal) || op.phase === 'failed') return null;
-        if (op.origin === 'auto' && !automaticUpdatesEnabled(readUpdatePolicy(releases))) return null;
-        if (controllerAlive(op)) return { delay: 1000 };
-        if (op.phase === 'fetching' || op.origin === 'manual') return { opId: op.opId };
-        const gate = eligibility(op, readUpdateRuns(workspace, op.requiresNoRuns));
-        return gate.apply ? { opId: op.opId } : { delay: gate.delay };
+        if (!allowsAutomaticOperation(op.origin, () => automatic)) return null;
+        if (op.origin === 'manual') return null;
+        if (controllerAlive(op)) {
+          nextControllerCheck = performance.now() + CONTROLLER_CHECK;
+          return { delay: CONTROLLER_CHECK };
+        }
+        const interrupted = op.controller !== null || lastLaunch?.opId === op.opId &&
+          (lastLaunch.failed || op.phase === 'fetching' && lastLaunch.phase === 'fetching');
+        if (op.phase === 'staged') {
+          watchingRuns = op.requiresNoRuns;
+          const gate = eligibility(op, readUpdateRuns(workspace, op.requiresNoRuns));
+          if (!gate.apply) return { delay: gate.delay };
+        }
+        const recovery = recoverController(op.opId, interrupted);
+        if (recovery === 'fail') {
+          recordUpdateFailure(releases, state, op, journal, { kind: 'controller_stopped', category: 'other' });
+          saveUpdateRecord(releases, state);
+          return null;
+        }
+        return { launch: { opId: op.opId, phase: op.phase, failed: false } };
       });
       watching = result !== null;
       localFault = undefined;
-      if (result && 'opId' in result && result.opId) {
-        void launchUpdateController(workspace, result.opId).catch(options.report);
-        schedule(1000);
+      if (result?.launch) {
+        const launch = result.launch;
+        void launchUpdateController(workspace, launch.opId).then(started => {
+          if (started) lastLaunch = launch;
+        }).catch(error => {
+          launch.failed = true;
+          lastLaunch = launch;
+          options.report(error);
+        });
+        nextControllerCheck = performance.now() + CONTROLLER_CHECK;
+        schedule(CONTROLLER_CHECK);
       } else if (result && 'delay' in result && result.delay !== undefined) schedule(result.delay);
     }).catch(error => {
       if (!(error instanceof CandidateRejection && error.kind === 'operation_busy') &&
@@ -164,9 +195,10 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
         const { state, journal, current } = managedScope(workspace);
         if (journal?.opId === opId && journal.phase === 'prepared') return { kind: 'reserved' };
         const op = state.operation;
-        if (!op || op.opId !== opId || op.origin !== 'auto' || op.phase !== 'staged' ||
-            !controllerAlive(op) || !replaceableUpdate(releases, op, journal)) return defer();
-        if (current !== op.candidate.expectedActive || !automaticUpdatesEnabled(readUpdatePolicy(releases))) return defer();
+        if (!op || op.opId !== opId || op.phase !== 'staged' ||
+            !isReplaceableAutomaticOperation(releases, op, journal) || !controllerAlive(op)) return defer();
+        if (current !== op.candidate.expectedActive ||
+            !allowsAutomaticOperation(op.origin, () => automaticUpdatesEnabled(readUpdatePolicy(releases)))) return defer();
         const receipt = new InstalledSkillsStore(runtime.writer.root).read()?.receipt;
         if (op.skills.root !== runtime.writer.root || receipt?.state !== 'complete' ||
             stable(bundledSkillSelection(receipt.skills.map(skill => skill.name))) !== stable(op.skills.place))
@@ -197,6 +229,7 @@ export function monitorUpdates(workspace: string, options: MonitorOptions) {
   schedule(0);
   return {
     check, reserve, reconcile, changed: () => { if (watching) reconcile(); },
+    runsChanged: () => { if (watchingRuns) reconcile(); },
     async close() {
       cancellation.abort();
       clearTimeout(checkTimer);

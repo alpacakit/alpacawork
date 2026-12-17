@@ -34,6 +34,10 @@ export function readUpdatePolicy(releases: string): AutomaticUpdatePolicy {
   }
 }
 
+export function assertUpdatePolicyReadable(releases: string): void {
+  readUpdatePolicy(releases);
+}
+
 export function changeUpdatePolicyLocked(releases: string, change: (policy: AutomaticUpdatePolicy) => AutomaticUpdatePolicy): void {
   const current = readUpdatePolicy(releases);
   const policy = change(current);

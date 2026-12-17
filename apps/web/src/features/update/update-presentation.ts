@@ -18,12 +18,9 @@ export const isSwitchingUpdate = (phase: UpdatePhase["kind"] | undefined) => pha
 export const holdsWorkspaceForUpdate = (status: UpdateStatus | undefined) =>
   status?.kind === "managed" && (isSwitchingUpdate(status.phase.kind) || status.phase.kind === "attention");
 
-const PRIORITY: Record<UpdateMarkKind, number> = { attention: 4, busy: 3, reload: 2, available: 1 };
-
-export function presentUpdates({ status, reloadRequired, desktop }: {
+export function presentUpdates({ status, reloadRequired }: {
   status: UpdateStatus | undefined;
   reloadRequired: boolean;
-  desktop?: { mark: Mark | null };
 }): { mark: Mark | null; card: CardState; automatic: boolean | null; checkOverdue: boolean } {
   const managed = status?.kind === "managed" ? status : null;
   const phase = managed?.phase;
@@ -51,6 +48,5 @@ export function presentUpdates({ status, reloadRequired, desktop }: {
     mark = { kind: "attention", label: phase.kind };
     card = phase;
   }
-  if (desktop?.mark && (!mark || PRIORITY[desktop.mark.kind] > PRIORITY[mark.kind])) mark = desktop.mark;
   return { mark, card, automatic, checkOverdue };
 }

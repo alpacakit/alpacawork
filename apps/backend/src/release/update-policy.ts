@@ -5,12 +5,23 @@ import type { NpmCandidate } from './npm-records.js';
 export const QUIET_MS = 60_000;
 const HOUR = 3_600_000;
 
-export function canAutoApply(input: { away: boolean; requiresNoRuns: boolean; runs: number; quietForMs: number }): boolean {
-  return input.away && (!input.requiresNoRuns || input.runs === 0 && input.quietForMs >= QUIET_MS);
+export function allowsAutomaticOperation(origin: 'auto' | 'manual', automatic: () => boolean): boolean {
+  return origin === 'manual' || automatic();
 }
 
-export function canManuallyApply(requiresNoRuns: boolean, runs: number): boolean {
-  return !requiresNoRuns || runs === 0;
+/** A receiver remembers its one restart even when the failure record cannot be written. */
+export function controllerRecovery() {
+  let retriedOpId: string | null = null;
+  return (opId: string, interrupted: boolean) => {
+    if (!interrupted) return 'start';
+    if (retriedOpId === opId) return 'fail';
+    retriedOpId = opId;
+    return 'retry';
+  };
+}
+
+export function canAutoApply(input: { away: boolean; requiresNoRuns: boolean; runs: number; quietForMs: number }): boolean {
+  return input.away && (!input.requiresNoRuns || input.runs === 0 && input.quietForMs >= QUIET_MS);
 }
 
 function elapsedSince(since: string | null, now: number, threshold: number): boolean {

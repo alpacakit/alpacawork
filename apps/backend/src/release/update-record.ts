@@ -11,7 +11,7 @@ import { namesSchema, pathSchema } from '../installation/skill-write-contract.js
 import { releasePath } from './edition.js';
 import { releaseOperationRunning } from './layout.js';
 import { updateCompletionSchema, updateRunConflictSchema } from '@alpacawork/contract';
-import { suppressedFailureSchema, updateFailureCategorySchema } from './update-policy.js';
+import { suppressedFailureSchema, updateFailureCategorySchema, versionKey } from './update-policy.js';
 export const UPDATE_RECORD_VERSION = 4 as const;
 const controllerSchema = z.object({ pid: z.number().int().positive(), started: z.string().min(1) }).strict();
 export type PreparedCandidate = Pick<NpmCandidate, 'candidateId' | 'exactVersion' | 'facts' | 'edition' | 'expectedActive'> & { kind: 'prepared'; origin: string };
@@ -38,6 +38,7 @@ const updateRecordPath = (releases: string) => join(releases, '.updates', 'state
 export const updateTarget = (releases: string, op: UpdateOperation) => releasePath(releases, {source:op.candidate.facts.source, edition:op.candidate.edition});
 /** A pending record names only the target this host runs; the package's full list stays with acquisition. */
 export function recordCandidate<T extends NpmCandidate | PreparedCandidate>(candidate: T): T {
+  // Already compacted records must keep their original target for replay.
   if (candidate.facts.targets.length === 1) return candidate;
   const target = hostTarget();
   if (!target || !candidate.facts.targets.includes(target)) return candidate;
@@ -96,6 +97,23 @@ export function completedUpdate(releases: string, op: UpdateOperation, journal?:
 export function replaceableUpdate(releases: string, op: UpdateOperation, journal: SwitchJournal | null): boolean {
   const application = journalForOperation(releases, op, journal);
   return (!application || application.phase === 'aborted') && !completedUpdate(releases, op, application);
+}
+
+export function isReplaceableAutomaticOperation(releases: string, op: UpdateOperation, journal: SwitchJournal | null): boolean {
+  return op.origin === 'auto' && replaceableUpdate(releases, op, journal);
+}
+
+export function recordUpdateFailure(releases: string, state: UpdateRecord, op: UpdateOperation, journal: SwitchJournal | null,
+  failure: NonNullable<UpdateOperation['failure']>): void {
+  op.controller = null;
+  if (replaceableUpdate(releases, op, journal)) op.phase = 'failed';
+  op.failure = failure;
+  if (op.origin === 'auto' && isNpmCandidate(op.candidate)) {
+    const at = new Date().toISOString();
+    if (failure.category === 'network') state.unreachableSince ??= at;
+    else if (completedUpdate(releases, op, journal) !== 'withdrawn')
+      state.suppressedFailure = { key: versionKey(op.candidate), category: failure.category, at };
+  }
 }
 function finishUpdate(state: UpdateRecord, op: UpdateOperation, result: NonNullable<UpdateRecord['lastResult']>['result']): void {
   state.lastResult = { opId: op.opId, candidateId: op.candidate.candidateId, reviewDigest: op.reviewDigest,
@@ -160,10 +178,11 @@ export function observeUpdate(releases: string, op: UpdateOperation, journal: Sw
   const result = completedUpdate(releases, op, application);
   if (result) return result;
   const stage = executionStage(application);
+  if (stage === 'fetching' && op.phase === 'staged' && op.origin === 'auto') return 'staged';
   const alive = controllerAlive(op) || stage !== 'fetching' && !options?.decisionLockHeld && releaseOperationRunning(releases);
-  if (stage === 'fetching' && op.phase === 'staged' && (!application || terminal(application))) return 'staged';
   if (alive) return stage;
   if (stage !== 'fetching') return 'stopped';
+  if (op.phase === 'staged') return 'stopped';
   if (op.failure?.kind === 'unsupported') return 'unsupported';
   return op.phase === 'failed' || application?.phase === 'aborted' ? 'failed' : 'stopped';
 }

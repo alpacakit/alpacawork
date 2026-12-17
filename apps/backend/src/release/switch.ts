@@ -1,6 +1,5 @@
 import { awaitUpdateDecision } from './update-operation.js';
 import { changeUpdatePolicyLocked, policyAfterInstallation } from './update-settings.js';
-import { canManuallyApply } from './update-policy.js';
 import { atomicJson } from './atomic-json.js';
 import { completeUpdateSkills } from './update-skills.js';
 import { backendEntry } from '../app-paths.js';
@@ -104,10 +103,11 @@ function switchRunConflict(state: Inspection, target: string, old: string | null
   if (!format) throw new Error('Target release has no execution FORMAT');
   const need = switchNeedsNoRuns(state, { format, schema: JSON.parse(schemaText(target)) }, old);
   const runs = Math.max(state.unfinishedRuns?.length ?? 0, state.contractUsers.length);
-  if (need === 'format' && !canManuallyApply(true, runs)) return 'format';
+  // A FORMAT change waits for all unfinished Runs, including those without a live contract user.
+  if (need === 'format' && runs > 0) return 'format';
   if (state.unpublishedStops) return 'stops';
   if (state.control === undefined) throw new Problem(PROBLEM_CODE.conflict, 'Database history is missing');
-  if (need === 'database' && !canManuallyApply(true, runs)) return 'database';
+  if (need === 'database' && runs > 0) return 'database';
   return null;
 }
 function compatible(state: Inspection, target: string, old: string | null = null): void {

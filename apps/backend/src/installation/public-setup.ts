@@ -1,4 +1,4 @@
-import { changeUpdatePolicyLocked, policyAfterInstallation, readUpdatePolicy } from '../release/update-settings.js';
+import { assertUpdatePolicyReadable, changeUpdatePolicyLocked, policyAfterInstallation } from '../release/update-settings.js';
 import { applyEnvironmentFile } from '../environment-file.js';
 import type { InspectionEnvironment } from '../agents/availability.js';
 import { readAgentsSettings } from '../agents-settings.js';
@@ -33,7 +33,7 @@ import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { inspectMcpTailnet } from './tailnet-mcp.js';
 import { setupAgentName } from './setup-output.js';
 import { switchTo, ServiceStartRequired, ServiceNotReady, assertWorkspaceStopped, assertPortChangeable, replaceService } from '../release/switch.js';
-import { readUpdateRecord, completedUpdate, replaceableUpdate } from '../release/update-record.js';
+import { readUpdateRecord, completedUpdate, isReplaceableAutomaticOperation } from '../release/update-record.js';
 
 export type InstallationResult = {installed:false;reason:string;plan?:unknown;confirm?:string} |
   {installed:true;operation?:'change'|'update';url?:string;port?:number;version:string;opId?:string;workspace?:string;release?:string;generation?:string};
@@ -121,7 +121,7 @@ function pendingOperation(plan: SetupPlan): { what: string; finish: string } | n
     ? { what: 'A database recovery', finish: 'resume the same recovery (alpacawork-backend release recover with its backup)' }
     : { what: 'A release switch', finish: 'run the alpacawork deploy or setup that started it again, or wait for the update shown on the screen' };
   if (update && update.phase !== 'failed' && !completedUpdate(plan.releases, update, journal) &&
-      !(update.origin === 'auto' && replaceableUpdate(plan.releases, update, journal)))
+      !isReplaceableAutomaticOperation(plan.releases, update, journal))
     return { what: 'An update', finish: 'wait for the update shown on the screen, or cancel it there' };
   return null;
 }
@@ -266,7 +266,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
     const settings = readAgentsSettings(plan.workspace);
     if (settings.ok) say(t('server:setup.agents.enabled', { names: Object.entries(settings.config.agents)
       .filter(([, setting]) => setting.enabled !== false).map(([name]) => name).join(', ') || t('server:setup.agents.none') }));
-    readUpdatePolicy(plan.releases);
+    assertUpdatePolicyReadable(plan.releases);
     if (!equal(readSetupSkills(plan.releases), prior)) throw new Error('Setup journal changed after confirmation. Run setup again.');
     if (prepared.release !== writeRequest.release) throw new Error('Prepared release differs from the approved skill request.');
     const saved = prior ?? newSetupSkills(plan.workspace, root, writeRequest);

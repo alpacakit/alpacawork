@@ -32,10 +32,6 @@ import { installTelemetryRoutes } from '../telemetry/routes.js';
 import { countCliWrites } from '../telemetry/server-writes.js';
 import { placementAgent } from '../telemetry/report.js';
 import { monitorUpdates } from '../release/update-discovery.js';
-import { managedScope, updateDecision } from '../release/update-operation.js';
-import { resolveUpdateRuntime } from '../release/update-runtime.js';
-import { changeUpdatePolicyLocked, policyAfterUserChoice } from '../release/update-settings.js';
-import { CandidateRejection } from '../release/npm-records.js';
 import { clientContract } from './client-contract.js';
 import { beforeRestoreOperationSchema,unknownAfterRestoreOperationSchema } from '@alpacawork/contract/recovery';
 import { priorRecoveryOperation,assertRestoredMutation } from '../release/recovery-operations.js';
@@ -69,11 +65,11 @@ import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
 import { historyReads, requireListedTask } from './task-read-entries.js';
-import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
+import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim, requireOperationId } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { entryActFor, requestLimitFor, SCREEN } from '../entries.js';
+import { entryActFor, entryExecutionFor, requestLimitFor, SCREEN } from '../entries.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
 import { RunStore } from '@alpacawork/runs';
 import { controlDatabasePath } from '@alpacawork/db';
@@ -515,13 +511,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
   });
   const releaseExecutionDemand = changes.log.subscribe(() => {
     const range = changes.log.read('projection');
-    if (range.kind === 'overflow') { updates?.changed(); executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
+    let updateRunsChanged = range.kind === 'overflow';
+    if (range.kind === 'overflow') { executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
     else for (const batch of range.batches) if (batch.seq > lastDemand) {
       for (const key of batch.keys) {
         if (key.kind === 'automation' || key.kind === 'automation_run') automationPushDirty = true;
         if (['request', 'run', 'attempt', 'start_grant', 'stop_epoch'].includes(key.kind)) {
           executionPrompt = true;
-          updates?.changed();
+          if (key.kind !== 'request') updateRunsChanged = true;
         }
         if (['conversation', 'dialogue', 'refusal', 'config'].includes(key.kind) || key.kind === 'person' && key.id === 'coordinator') coordinatorDirty = true;
         if (!coordinatorDirty && ['run', 'activity', 'request'].includes(key.kind)) {
@@ -533,10 +530,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
         }
       }
     }
+    if (updateRunsChanged) updates?.runsChanged();
     lastDemand = range.through;
   });
   startupCleanup.push(() => watcher.close(), () => releaseExecutionDemand());
   function readPersonalSettings() {
+    const previousAwayAfter = settingsReadable ? latestSettings['push.awayAfter'] : null;
     try {
       latestSettings = personSettings.values();
       settingsReadable = true;
@@ -546,6 +545,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!pushSettingsError) console.error('Task Push settings could not be read', error);
       pushSettingsError = true;
     }
+    const awayAfter = settingsReadable ? latestSettings['push.awayAfter'] : null;
+    if (awayAfter !== previousAwayAfter) updates?.changed();
   }
   let observingPush: Promise<void> | undefined;
   const pushPending = new Map<string, number>();
@@ -553,7 +554,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let coordinatorWork: ReturnType<typeof coordinator.work> = null;
   async function personalProjection() {
     readPersonalSettings();
-    updates?.changed();
     personRevisions.settings = settingsReadable ? personSettings.revision() ?? UNSAVED_SETTINGS : null; personRevisions.notices = noticeState.revision(); personRevisions.snippets = snippets.revision();
     if (coordinatorDirty) try {
       const snapshot = coordinator.snapshot(generation);
@@ -957,16 +957,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } finally { control.close(); }
   };
   const automationIngress = new AutomationIngress();
-  function requireOperationId(value: string | undefined) {
-    if (!value || value.length > 256 || /[\r\n]/.test(value))
-      throw new Problem(PROBLEM_CODE.unavailable, 'Reload the client before checking or sending this operation: X-Alpacawork-Op-Id is required', undefined,
-        { reason: { kind: 'reload_client_before_checking_or_sending_operation_x_alpacawork_op_id_required' } });
-    return value;
-  }
   function register<Values extends RawValueMap, Input>(route: HttpRegistration<Values, Input, Context, unknown>,
     spec?: ReturnType<typeof serverCommands.get>) {
     const implementation = spec?.implementation;
     const writes = spec?.kind === 'write', runs = spec?.kind === 'run', act = spec ? null : entryActFor(route.handler);
+    const lifecycleEntry = entryExecutionFor(route.handler) === 'lifecycle';
     if (act === undefined) throw new Error(`An HTTP entry that is no CLI command declares its act: ${route.method} /api${route.path}`);
     api.on(route.method, '/api' + route.path, async (c) => {
       const { claim, cwd } = scopeOf(c.req.raw);
@@ -979,10 +974,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const pinned = needsInputEvidence ? callerOf(c.req.raw) : undefined;
       const multipart = implementation?.uploads && /^multipart\/form-data;/i.test(c.req.header('content-type') ?? '')
         ? await commandUpload(c.req.raw, attachmentLimit(root)) : undefined;
-      const emptyCheck = route.path === '/update/check' && !c.req.header('transfer-encoding') &&
-        Number(c.req.header('content-length') ?? 0) === 0;
       const rawValues = multipart ? multipart.values : route.method === 'GET' ? undefined
-        : route.path === '/presence/away' || route.path === '/presence/resume' || emptyCheck ? {}
+        : route.path === '/presence/away' || route.path === '/presence/resume' ? {}
         : await body(c.req.raw, implementation?.limit ?? requestLimitFor(route.handler),
           implementation?.automationIngress ? assertRawSignalDataSize : undefined);
       // Bound trigger writes before they join the write queue, and guard the recursive JSON decoder.
@@ -1146,7 +1139,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           throw error;
         }
       };
-      if (runs || route.path === '/update/check' || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
+      if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
       return writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute();
     });
   }
@@ -1175,28 +1168,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     return c.json(result, 200, jsonHeaders);
   });
   context.checkForUpdates = async () => { await updates?.check(); };
-  context.setAutomaticUpdates = async (enabled, id) => {
-    const opId = requireOperationId(id);
-    resolveUpdateRuntime(root);
-    const scope = managedScope(root);
-    const control = new ControlStore(root);
-    try {
-      control.writeOperation({ opId, operation: 'update.automatic', fingerprint: String(enabled) }, () => {
-        try {
-          return updateDecision(scope.releases, () => {
-            managedScope(root);
-            changeUpdatePolicyLocked(scope.releases, () => policyAfterUserChoice(enabled));
-            return { status: 200, body: { enabled } };
-          });
-        } catch (error) {
-          if (error instanceof CandidateRejection && error.kind === 'operation_busy')
-            throw new Problem(PROBLEM_CODE.conflict, 'Another release operation is running', undefined, { cause: error });
-          throw error;
-        }
-      });
-    } finally { control.close(); }
-    updates?.reconcile();
-  };
+  context.reconcileUpdates = () => updates?.reconcile();
   api.get('/api/runtime/preflight', c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     return c.json(inspectExecution(runStore()), 200, jsonHeaders);

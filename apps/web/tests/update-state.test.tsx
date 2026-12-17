@@ -163,13 +163,17 @@ test("while a page that only waits for the update is shown, a stopped update is 
   } finally { vi.useRealTimers(); }
 });
 
-test("a version that switches only while no agent works is read every 30 s, also when none works now, so its button follows an agent that starts", () => {
+test("staged updates use the regular interval once no agent is blocking them", () => {
   const interval = (data: object) => (updateStatusQuery.refetchInterval as (query: unknown) => number)({ state: { data: { kind: "managed", phase: data } } });
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(Date.now() + 1_800_000);
-    expect([interval({ ...available, runs: 0, requiresNoRuns: true }), interval({ ...available, runs: 2, requiresNoRuns: true }),
-      interval({ ...available, runs: 0 })]).toEqual([30_000, 30_000, 10 * 60_000]);
+    const staged = { ...available, kind: "ready", requiresNoRuns: true, overdue: false };
+    expect(interval({ ...available, runs: 0, requiresNoRuns: true })).toBe(30_000);
+    expect(interval({ ...staged, runs: 2 })).toBe(30_000);
+    expect(interval({ ...staged, runs: 0 })).toBe(600_000);
+    expect(interval({ ...staged, requiresNoRuns: false })).toBe(600_000);
+    expect(updateStatusQuery.refetchIntervalInBackground).toBe(false);
   } finally { vi.useRealTimers(); }
 });
 

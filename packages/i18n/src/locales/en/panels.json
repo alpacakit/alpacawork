@@ -728,9 +728,9 @@
         "other": "Try again. You can keep using this version."
       },
       "latest": "Up to date",
-      "overdue": "Update waiting for 24 hours or more",
-      "overdueRuns_one": "One agent is still running. Copy the pause instruction to make the update possible.",
-      "overdueRuns_other": "{{count}} agents are still running. Copy the pause instruction to make the update possible.",
+      "overdue": "Update pending for more than 24 hours",
+      "overdueRuns_one": "One agent is still running. Copy the pause instruction and send it to the coordinator to update once it stops.",
+      "overdueRuns_other": "{{count}} agents are still running. Copy the pause instruction and send it to the coordinator to update once they stop.",
       "preparing": "Preparing the new version…",
       "recovering": "Undoing the switch…",
       "runsActive": "Cannot switch while agents are working",

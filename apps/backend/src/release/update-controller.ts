@@ -1,6 +1,6 @@
 /** Detached acquisition/application controller. Switch journal alone advances application and recovery. */
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
-import { acquisitionCategory, versionKey } from './update-policy.js';
+import { acquisitionCategory, allowsAutomaticOperation } from './update-policy.js';
 import { automaticUpdatesEnabled, readUpdatePolicy } from './update-settings.js';
 import { join } from 'node:path';
 import { recordUpdateTelemetry } from '../telemetry/update.js';
@@ -10,9 +10,9 @@ import { randomUUID } from 'node:crypto';
 import { currentRelease, updateDecision, awaitUpdateDecision } from './update-operation.js';
 import { CandidateRejection } from './npm-records.js';
 import { stageConfirmedNpmCandidate } from './npm-candidate.js';
-import { loadJournal, saveJournal, recovering, stoppedContinuationTarget } from './journal.js';
+import { loadJournal, saveJournal, recovering, stoppedContinuationTarget, terminal } from './journal.js';
 import { switchTo, continueStoppedSwitch, prune, SwitchRunsActive, AutoSwitchDeferred } from './switch.js';
-import { readUpdateRecord, saveUpdateRecord, updateJournal, updateTarget, completedUpdate, compactUpdateRecord, replaceableUpdate, controllerAlive, isNpmCandidate, type UpdateOperation } from './update-record.js';
+import { readUpdateRecord, saveUpdateRecord, updateJournal, updateTarget, completedUpdate, compactUpdateRecord, isReplaceableAutomaticOperation, recordUpdateFailure, controllerAlive, isNpmCandidate, type UpdateOperation } from './update-record.js';
 import { resolveUpdateRuntime, updateRuntime, type UpdateRuntime } from './update-runtime.js';
 import { thisRelease } from './location.js';
 import { backendEntry } from '../app-paths.js';
@@ -51,7 +51,7 @@ async function reserveAutomaticSwitch(runtime: UpdateRuntime, opId: string) {
 }
 
 /** Parent saves PID+started while holding L. The child claims under the same L. */
-export async function launchUpdateController(workspace:string,opId:string):Promise<void> {
+export async function launchUpdateController(workspace:string,opId:string):Promise<boolean> {
  const runtime=resolveUpdateRuntime(workspace),{releases}=runtime.place;
  let launched;
  try { launched=updateDecision(releases,()=>{
@@ -77,10 +77,12 @@ export async function launchUpdateController(workspace:string,opId:string):Promi
   }finally{closeSync(log);}
  }); } catch(error) {
   // Acceptance is already durable. A competing release decision must not fail its replay.
-  if(error instanceof CandidateRejection&&error.kind==='operation_busy')return;
+  if(error instanceof CandidateRejection&&error.kind==='operation_busy')return false;
   throw error;
  }
- if(launched){await launched.spawned;launched.child.unref();}
+ if(!launched)return false;
+ await launched.spawned;launched.child.unref();
+ return true;
 }
 export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode:'run'|'continue'='run'):Promise<import('./switch.js').Serving|null>{
  const {releases,workspace}=runtime.place;
@@ -114,19 +116,22 @@ export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode
    return ready;
   }
   if(currentRelease(releases)!==claim.candidate.expectedActive)throw new Error('Update active release changed');
-  if (claim.origin === 'auto' && !journal && !automaticUpdatesEnabled(readUpdatePolicy(releases))) return null;
-  if(isNpmCandidate(claim.candidate)&&claim.phase==='fetching'){
-   const c=claim.candidate,result=await stageConfirmedNpmCandidate({releases,confirmation:{opId,candidateId:c.candidateId,metadataDigest:c.metadataDigest,expectedActive:c.expectedActive},registry:runtime.registry});
+  if (isReplaceableAutomaticOperation(releases, claim, journal) &&
+      !allowsAutomaticOperation(claim.origin, () => automaticUpdatesEnabled(readUpdatePolicy(releases)))) return null;
+  const fetched = isNpmCandidate(claim.candidate) && claim.phase === 'fetching' ? claim.candidate : null;
+  if(fetched){
+   const c=fetched,result=await stageConfirmedNpmCandidate({releases,confirmation:{opId,candidateId:c.candidateId,metadataDigest:c.metadataDigest,expectedActive:c.expectedActive},registry:runtime.registry});
    if(result.ok===false)throw new AcquisitionFailure(result.error.kind,result.error.cause,result.error.httpStatus);
    await change(runtime,opId,(op,state)=>{
     op.phase='staged';op.stagedAt ??= new Date().toISOString();
     state.unreachableSince=null;
    });
-   if (operation(runtime, opId)?.origin !== 'manual') return null;
   }
+  const origin = operation(runtime, opId)?.origin;
+  if (!origin || fetched && origin === 'auto') return null;
   assertUpdateHandoff(target,runtime.place);
   return await switchTo(runtime.place,target,undefined,{opId,
-   ...(operation(runtime, opId)?.origin === 'auto' ? { reserveAutomatically: () => reserveAutomaticSwitch(runtime, opId) } : {}),
+   ...(origin === 'auto' ? { reserveAutomatically: () => reserveAutomaticSwitch(runtime, opId) } : {}),
    reservePrepared:async j=>updateDecision(releases,()=>{
    const saved = operation(runtime, opId);
    if (!saved || saved.origin !== 'manual') throw new AutoSwitchDeferred();
@@ -148,17 +153,10 @@ export async function runUpdateController(runtime:UpdateRuntime,opId:string,mode
   if (error instanceof AcquisitionFailure && error.kind === 'operation_terminal') return null;
   runtime.place.say('Update controller failed: '+String(error));console.error('Update controller failed',error);
   if(!handedOff){await recordUpdateTelemetry(workspace,false);await change(runtime,opId,(op,state)=>{
-   op.controller=null;
-   if(replaceableUpdate(releases,op,journal))op.phase='failed';
    const category = error instanceof AcquisitionFailure ? error.category : 'other';
-   op.failure={kind:error instanceof AcquisitionFailure?error.kind:error instanceof UpdateCompatibilityError?'unsupported':'application_failed',
+   recordUpdateFailure(releases,state,op,journal,{kind:error instanceof AcquisitionFailure?error.kind:error instanceof UpdateCompatibilityError?'unsupported':'application_failed',
     category,cause:error instanceof AcquisitionFailure?error.detail??error.message:error instanceof Error?error.message:'unknown',
-    ...(error instanceof SwitchRunsActive?{runConflict:error.runConflict}:{})};
-   if (op.origin === 'auto' && isNpmCandidate(op.candidate)) {
-    if (category === 'network') state.unreachableSince ??= new Date().toISOString();
-    else if (completedUpdate(releases, op, journal) !== 'withdrawn')
-      state.suppressedFailure = { key: versionKey(op.candidate), category, at: new Date().toISOString() };
-   }
+    ...(error instanceof SwitchRunsActive?{runConflict:error.runConflict}:{})});
   });}
   throw error;
  }finally{
@@ -172,7 +170,7 @@ class AcquisitionFailure extends Error {
   this.category = acquisitionCategory(detail ?? kind, status);
  }
 }
-/** Startup resumes only already accepted work; failures require the existing explicit retry. */
+/** Startup completes a reserved handoff; unreserved work can be handled by the running receiver. */
 export async function resumeKnownUpdates(workspace:string):Promise<void>{
  const runtime = updateRuntime(workspace);
  if (!runtime) return;
@@ -180,5 +178,5 @@ export async function resumeKnownUpdates(workspace:string):Promise<void>{
  const op = readUpdateRecord(releases).operation;
  if (!op || op.phase === 'failed') return;
  const journal = updateJournal(releases, op);
- if (op.origin === 'manual' || journal && !replaceableUpdate(releases, op, journal)) await launchUpdateController(workspace, op.opId);
+ if (journal && !terminal(journal) && journal.phase !== 'waiting_runs') await launchUpdateController(workspace, op.opId);
 }

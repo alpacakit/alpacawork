@@ -5,9 +5,10 @@ import { z } from 'zod';
 import { updateReviewSchema } from '@alpacawork/contract';
 import { parseInput } from '@alpacawork/core';
 import { requireRoot, withAct, type Context } from '../entries.js';
-import { reviewUpdate, confirmAndStartUpdate, cancelUpdate } from '../release/update-operation.js';
+import { reviewUpdate, confirmAndStartUpdate, cancelUpdate, setAutomaticUpdates } from '../release/update-operation.js';
 import { idSchema } from '../release/npm-records.js';
 import { updateStatus } from '../release/update-status.js';
+import { requireOperationId } from './request-scope.js';
 const inputs = {
   status: z.object({}).strict(),
   review: z.object({ candidateId: idSchema.optional() }).strict(),
@@ -21,12 +22,12 @@ const parameter = (name: string, optionalValue = false) => defineParameter({ nam
 /** Each entry's act is its own name, except the status read: the screen's side of reviewing an update (update.review). */
 function entry<Name extends keyof typeof inputs>(name: Name, parameters: ReturnType<typeof defineParameter>[],
   method: 'GET' | 'POST', work: (workspace: string, input: z.output<typeof inputs[Name]>, context: Context) => unknown,
-  act: `update.${'review' | 'confirm' | 'cancel' | 'automatic' | 'check'}` = `update.${name as Exclude<Name, 'status'>}`) {
+  act: `update.${'review' | 'confirm' | 'cancel' | 'automatic' | 'check'}` = `update.${name as Exclude<Name, 'status'>}`, execution?: 'lifecycle') {
   return defineEntryNode({ name, description: name, endpoints: [withAct(defineEntryEndpoint(defineEntry({ name, parameters,
     project: ({ values }) => values }), {
     handler: (raw: unknown, context: Context) => work(requireRoot(context), parseInput(inputs[name], raw) as z.output<typeof inputs[Name]>, context),
     channels: [bindHttpEntry({ method })],
-  }), { name: act })] });
+  }), { name: act }, execution)] });
 }
 export const updateNode = defineEntryNode({ name: 'update', description: 'Check, configure, and apply server updates', children: [
   entry('status', [], 'GET', workspace => updateStatus(workspace), 'update.review'),
@@ -34,12 +35,13 @@ export const updateNode = defineEntryNode({ name: 'update', description: 'Check,
   entry('confirm', [parameter('opId'), parameter('candidateId'), parameter('reviewDigest')], 'POST', confirmAndStartUpdate),
   entry('automatic', [defineParameter({ name: 'enabled', description: 'Enable automatic updates',
     codec: codecs.boolean(), requirement: required() })], 'POST', async (workspace, input, context) => {
-    await context.setAutomaticUpdates!(input.enabled, context.opId);
+    await setAutomaticUpdates(workspace, input.enabled, requireOperationId(context.opId));
+    context.reconcileUpdates?.();
     return updateStatus(workspace);
   }),
   entry('check', [], 'POST', async (workspace, _input, context) => {
     await context.checkForUpdates!();
     return updateStatus(workspace);
-  }),
+  }, 'update.check', 'lifecycle'),
   entry('cancel', [parameter('opId')], 'POST', (workspace, input) => cancelUpdate(workspace, input.opId)),
 ] });

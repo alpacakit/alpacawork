@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { holdReleases } from '../apps/backend/test-dist/release/layout.js';
 import { automaticUpdatesEnabled, changeUpdatePolicyLocked, policyAfterInstallation, policyAfterUserChoice,
   readUpdatePolicy } from '../apps/backend/test-dist/release/update-settings.js';
-import { canAutoApply, canManuallyApply, checkOverdue, clearsSuppressedFailure, observeQuiet, sameVersion, waitingOver24h,
+import { canAutoApply, checkOverdue, clearsSuppressedFailure, controllerRecovery, observeQuiet, sameVersion, waitingOver24h,
   type SuppressedFailure } from '../apps/backend/test-dist/release/update-policy.js';
 
 test('confirmed deploy supplies the default while setup and explicit choices preserve it', t => {
@@ -30,7 +30,7 @@ test('confirmed deploy supplies the default while setup and explicit choices pre
   } finally { unlock(); }
 });
 
-test('only stopping updates wait for uninterrupted quiet, while manual application can be immediate', () => {
+test('only automatic updates that require stopping wait for uninterrupted quiet', () => {
   const apply = (requiresNoRuns: boolean, runs: number, quietForMs: number, away = true) =>
     canAutoApply({ requiresNoRuns, runs, quietForMs, away });
   assert(apply(false, 4, 0));
@@ -39,8 +39,6 @@ test('only stopping updates wait for uninterrupted quiet, while manual applicati
   assert(apply(true, 0, 60_000));
   assert(!apply(true, 1, 60_000));
   assert(!apply(true, 0, 60_000, false));
-  assert(canManuallyApply(true, 0));
-  assert(!canManuallyApply(true, 1));
 
   const first = observeQuiet(null, 11, 0, 0);
   assert(first);
@@ -50,6 +48,16 @@ test('only stopping updates wait for uninterrupted quiet, while manual applicati
   assert(!apply(true, 0, 60_000 - shortRun.since));
   assert.equal(observeQuiet(shortRun, 12, 1, 60_000), null);
   assert.equal(observeQuiet(null, 12, 0, 120_000)?.since, 120_000, 'a new serve has no previous observation');
+});
+
+test('an interrupted automatic operation gets one restart even when its failure cannot be saved', () => {
+  const recover = controllerRecovery();
+  assert.equal(recover('update', false), 'start');
+  assert.equal(recover('update', true), 'retry');
+  for (let check = 0; check < 3; check++) {
+    assert.equal(recover('update', true), 'fail', 'the previous failure was never persisted');
+  }
+  assert.equal(recover('next-update', true), 'retry');
 });
 
 test('attention deadlines use exact elapsed time and a permanent failure follows the version', () => {

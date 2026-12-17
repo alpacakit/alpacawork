@@ -6,9 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { digestBytes, platform, Problem, PROBLEM_CODE, faultReason } from '@alpacawork/core';
 import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
+import { ControlStore } from '@alpacawork/db';
 import { updateRequiresNoRuns } from './update-execution.js';
-import { automaticUpdatesEnabled, readUpdatePolicy, type InstallationMethod } from './update-settings.js';
-import { clearsSuppressedFailure, sameVersion, versionKey } from './update-policy.js';
+import { assertUpdatePolicyReadable, automaticUpdatesEnabled, changeUpdatePolicyLocked, policyAfterUserChoice, readUpdatePolicy, type InstallationMethod } from './update-settings.js';
+import { allowsAutomaticOperation, clearsSuppressedFailure, sameVersion, versionKey } from './update-policy.js';
 import { resolveUpdateRuntime } from './update-runtime.js';
 import { assertJournalUpdateHandoff } from './update-capabilities.js';
 import { launchUpdateController } from './update-controller.js';
@@ -173,10 +174,10 @@ function acceptUpdateLocked(workspace: string, current: ReturnType<typeof manage
 }
 
 /** Caller holds the release lock. A periodic observation is the only automatic retry trigger for a network failure. */
-export function acceptAutomaticUpdateLocked(current: ReturnType<typeof managedScope>, retryNetwork: boolean): UpdateOperation | null {
+export function acceptAutomaticUpdateLocked(current: ReturnType<typeof managedScope>, automatic: boolean, retryNetwork: boolean): UpdateOperation | null {
   const { workspace } = current;
   const { releases, state, journal } = current;
-  if (isMigrationVerifying(workspace) || !automaticUpdatesEnabled(readUpdatePolicy(releases))) return null;
+  if (isMigrationVerifying(workspace) || !allowsAutomaticOperation('auto', () => automatic)) return null;
   const op = state.operation;
   const offer = state.offer;
   if (op && !completedUpdate(releases, op, journal)) {
@@ -249,6 +250,22 @@ export async function confirmAndStartUpdate(workspace: string, input: Parameters
   if (!result.terminal) await launchUpdateController(workspace, input.opId);
   return result;
 }
+export function setAutomaticUpdates(workspace: string, enabled: boolean, opId: string): Promise<void> {
+  const runtime = resolveUpdateRuntime(workspace);
+  const { releases } = managedScope(runtime.place.workspace);
+  const control = new ControlStore(runtime.place.workspace);
+  return humanDecision(() => {
+    try {
+      control.writeOperation({ opId, operation: 'update.automatic', fingerprint: String(enabled) }, () =>
+        updateDecision(releases, () => {
+          const scope = managedScope(runtime.place.workspace);
+          changeUpdatePolicyLocked(scope.releases, () => policyAfterUserChoice(enabled));
+          return { status: 200, body: { enabled } };
+        }));
+    } finally { control.close(); }
+  });
+}
+
 export async function cancelUpdate(workspace: string, opId: string) {
   resolveUpdateRuntime(workspace);
   const scope = managedScope(workspace);
@@ -281,7 +298,7 @@ export function assertAcquisitionLocked(releases: string, confirmation: Authoriz
   if (c.candidateId !== confirmation.candidateId || c.metadataDigest !== confirmation.metadataDigest || c.expectedActive !== confirmation.expectedActive)
     reject('confirmation_mismatch');
   if (currentRelease(releases) !== c.expectedActive) reject('expected_active_changed');
-  if (completedUpdate(releases, op) || op.origin === 'auto' && !automaticUpdatesEnabled(readUpdatePolicy(releases)))
+  if (completedUpdate(releases, op) || !allowsAutomaticOperation(op.origin, () => automaticUpdatesEnabled(readUpdatePolicy(releases))))
     reject('operation_terminal');
   return c;
 }
@@ -313,7 +330,7 @@ export function acceptPreparedUpdate(runtime: import('./update-runtime.js').Upda
       installation:new InstallationStore(installationPath(process.env)).read(),current:currentRelease(releases),
       journal:loadJournal({releases,workspace}),state,
     });
-    readUpdatePolicy(releases);
+    assertUpdatePolicyReadable(releases);
     if (admission.kind === 'resume') {
       if (method === 'deploy' && admission.op.installationMethod !== 'deploy') {
         admission.op.installationMethod = method;

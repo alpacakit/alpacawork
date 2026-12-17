@@ -23,6 +23,7 @@ const phase = () => state.status.kind === "managed" ? state.status.phase : undef
 const opId = "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11";
 beforeAll(async () => { startI18n(); await activateLocale("ja"); });
 beforeEach(() => { useUpdateLocal.setState({ confirm: null, sending: false }); state.reloadRequired = false; vi.clearAllMocks(); });
+const update = (key: string) => i18n.t(`panels:update.${key}`);
 const d = (c: string) => c.repeat(64);
 const start = (extra: object = {}): Confirmation => ({ at: { root: "/fixture", boundary: undefined }, version: "0.10.0", runs: 0,
   requiresNoRuns: false, skills: ["alpacawork"], request: { opId, candidateId: "c1", reviewDigest: d("a") }, ...extra });
@@ -36,7 +37,7 @@ test("nothing to start: no mark, the card says this is the latest with nothing t
   const { container } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")).toBeNull();
   expect(container.querySelector("[data-update-action]")).toBeNull();
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("最新バージョンです");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain(update("card.latest"));
   expect(container.querySelector("[data-version-line]")?.textContent).toBe(`alpacawork ${APP_VERSION}`);
 });
 
@@ -45,10 +46,10 @@ test("a version to start: the ↓ mark, a line naming it beside the running one 
   const { container } = render(<><Places /><Gear /></>);
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("available");
   expect(container.querySelector("[data-gear]")?.textContent).toBe(i18n.t("chrome:appBar.settingsUpdate.available", { version: "0.10.0" }));
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("新しいバージョンがあります");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain(update("card.available"));
   expect(container.querySelector("[data-update-state]")?.textContent).toContain(`alpacawork ${APP_VERSION}0.10.0`);
   expect(container.querySelector("[data-update-notes]")?.getAttribute("href")).toBe("https://github.com/alpacakit/alpacawork/releases/tag/v0.10.0");
-  fireEvent.click(screen.getByRole("button", { name: "アップデート" }));
+  fireEvent.click(screen.getByRole("button", { name: update("start") }));
   expect(pressUpdate).toHaveBeenCalledWith(phase());
 });
 
@@ -57,25 +58,25 @@ test("a version refused while agents work says so before any press, offers the c
   let copied = "";
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied = text; } } });
   const first = render(<Places />);
-  expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("停止指示");
+  expect(first.container.querySelector("[data-update-card]")?.getAttribute("data-update-card")).toBe("available");
   expect(first.container.querySelector("[data-update-action]")).toBeNull();
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "停止指示をコピー" })); });
-  expect(copied).toMatch(/0\.10\.0 に更新します.*保留にして.*切りの良いところで停止するよう/);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: update("copyPause") })); });
+  expect(copied).toBe(i18n.t("panels:update.pauseInstruction", { version: offered.version }));
   first.unmount();
   state.status = available({ runs: 0, requiresNoRuns: true });
   render(<Places />);
-  expect(screen.queryByRole("button", { name: "停止指示をコピー" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "アップデート" }));
+  expect(screen.queryByRole("button", { name: update("copyPause") })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: update("start") }));
   expect(pressUpdate).toHaveBeenCalledWith(phase());
   open(start({ requiresNoRuns: true }));
-  expect(document.querySelector("[data-update-body]")?.textContent).toContain("実行中のエージェントがいないときのみ実行できます");
+  expect(document.querySelector("[data-update-body]")?.textContent).toContain(update("confirm.bodyNoRuns"));
 });
 
 test("Cancel sends nothing and changes no setting", () => {
   state.status = available();
   render(<Places />);
   open(start());
-  fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+  fireEvent.click(screen.getByRole("button", { name: update("confirm.cancel") }));
   expect(document.querySelector("[data-update-confirm]")).toBeNull();
   expect(useUpdateLocal.getState().confirm).toBeNull();
   expect(approveStart).not.toHaveBeenCalled();
@@ -85,24 +86,24 @@ test("automatic waiting offers Update now or Stop instructions, with an explanat
   state.status = managed({ ...offered, kind: "ready", overdue: false }, true);
   const { container, rerender } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")).toBeNull();
-  expect(screen.getByText("操作していないときに更新")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "今すぐアップデート" }));
+  expect(screen.getByText(update("card.autoAway"))).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: update("startNow") }));
   expect(pressUpdate).toHaveBeenCalledWith(phase());
 
   state.status = managed({ ...offered, kind: "ready", requiresNoRuns: true, overdue: true, runs: 2 }, true);
   rerender(<Places />);
-  expect(screen.getByText("アップデートを 24 時間以上保留中")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "停止指示をコピー" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "今すぐアップデート" })).toBeNull();
+  expect(screen.getByText(update("card.overdue"))).toBeTruthy();
+  expect(screen.getByRole("button", { name: update("copyPause") })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: update("startNow") })).toBeNull();
 });
 
 test("the prolonged check failure appears within the card with Check now and leaves the gear clear", () => {
   state.status = managed({ kind: "current" }, true, true);
   const { container } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")).toBeNull();
-  expect(screen.getByText("アップデートを確認できていません")).toBeTruthy();
-  expect(screen.queryByText("最新バージョンです")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "今すぐ確認" }));
+  expect(screen.getByText(update("card.checkOverdue"))).toBeTruthy();
+  expect(screen.queryByText(update("card.latest"))).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: update("checkNow") }));
   expect(checkForUpdate).toHaveBeenCalledOnce();
 });
 
@@ -110,16 +111,16 @@ test("a page waiting to reload offers Reload with the reload mark", () => {
   state.status = managed({ kind: "current" }, true);
   state.reloadRequired = true;
   const { container } = render(<Places />);
-  expect(screen.getByRole("button", { name: "再読み込み" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: update("reload") })).toBeTruthy();
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("reload");
 });
 
 test("applying and recovering: the ring mark, one phrase and nothing to press", () => {
-  for (const [kind, words] of [["applying", "新しいバージョンへ切り替え中…"], ["recovering", "切り替えを元に戻しています…"]] as const) {
+  for (const kind of ["applying", "recovering"] as const) {
     state.status = managed({ kind, version: "0.10.0" });
     const { container, unmount } = render(<Places />);
     expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("busy");
-    expect(container.querySelector("[data-update-state]")?.textContent).toContain(words);
+    expect(container.querySelector("[data-update-state]")?.textContent).toContain(update(`card.${kind}`));
     expect(container.querySelector("[data-update-action]")).toBeNull();
     unmount();
   }
@@ -132,10 +133,11 @@ test("the one confirmation: from which version to which, the working agents, no 
   open(confirmation);
   const dialog = document.querySelector("[data-update-confirm]")!;
   expect(within(dialog as HTMLElement).getByRole("heading").textContent).toContain("0.10.0");
-  expect(dialog.querySelector("[data-update-from]")?.textContent).toBe(`${APP_VERSION} → 0.10.0 リリースノート`);
-  expect(dialog.querySelector("[data-update-body]")?.textContent).toContain(`${APP_VERSION} に戻せません`);
-  expect(dialog.querySelector("[data-update-body]")?.textContent).toContain("（2件）");
-  expect(dialog.querySelector("[data-update-overwrite]")?.textContent).toContain("alpacawork、alpacawork-betterquality");
+  expect(dialog.querySelector("[data-update-from]")?.textContent).toContain(i18n.t("panels:update.confirm.from", { current: APP_VERSION, version: confirmation.version }));
+  expect(dialog.querySelector("[data-update-body]")?.textContent).toContain(i18n.t("panels:update.confirm.noReturn", { current: APP_VERSION }));
+  expect(dialog.querySelector("[data-update-body]")?.textContent).toContain(i18n.t("panels:update.confirm.bodyRuns", { count: confirmation.runs }));
+  for (const skill of confirmation.skills)
+    expect(dialog.querySelector("[data-update-overwrite]")?.textContent).toContain(skill);
   fireEvent.click(document.querySelector("[data-update-submit]")!);
   expect(approveStart).toHaveBeenCalledWith(confirmation);
 });
@@ -144,31 +146,31 @@ test("failed: the ! mark, the next step for its kind of fault, that the current 
   state.status = managed({ kind: "failed", candidateId: "c1", version: "0.10.0", category: "other" });
   const { container, rerender } = render(<Places />);
   expect(container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("attention");
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("アップデートに失敗しました");
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("現在のバージョンのまま利用できます");
-  fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain(update("card.failed"));
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain(update("card.failedBody.other"));
+  fireEvent.click(screen.getByRole("button", { name: update("retry") }));
   expect(retryUpdate).toHaveBeenCalledWith(phase());
   state.status = managed({ ...(phase() as Extract<UpdatePhase, { kind: "failed" }>), category: "network" });
   rerender(<Places />);
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("インターネット接続を確認してから再試行してください");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain(update("card.failedBody.network"));
   state.status = managed({ ...(phase() as Extract<UpdatePhase, { kind: "failed" }>), category: "disk" });
   rerender(<Places />);
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("空きを作ってから再試行してください");
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain(update("card.failedBody.disk"));
 });
 
 test("a switch refused for unfinished Runs explains when to retry the same candidate and offers the pause instruction", async () => {
   state.status = managed({ kind: "failed", candidateId: "c1", version: "0.10.0", category: "other", runConflict: { reason: "database", runs: 3 } });
   const { container, rerender } = render(<Places />);
-  expect(container.querySelector("[data-update-state]")?.textContent).toContain("（3件）");
-  expect(screen.getByRole("button", { name: "停止指示をコピー" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+  expect(container.querySelector("[data-update-state]")?.textContent).toContain(i18n.t("panels:update.card.runsActiveBody", { count: 3 }));
+  expect(screen.getByRole("button", { name: update("copyPause") })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: update("retry") }));
   expect(retryUpdate).toHaveBeenCalledWith(phase());
   try {
     await act(async () => { await activateLocale("en"); });
-    expect(container.querySelector("[data-update-state]")?.textContent).toContain("3 agents are working");
+    expect(container.querySelector("[data-update-state]")?.textContent).toContain(i18n.t("panels:update.card.runsActiveBody", { count: 3 }));
     state.status = managed({ ...(phase() as Extract<UpdatePhase, { kind: "failed" }>), runConflict: { reason: "database", runs: 1 } });
     rerender(<Places />);
-    expect(container.querySelector("[data-update-state]")?.textContent).toContain("an agent is working");
+    expect(container.querySelector("[data-update-state]")?.textContent).toContain(i18n.t("panels:update.card.runsActiveBody", { count: 1 }));
   } finally { await act(async () => { await activateLocale("ja"); }); }
 });
 
@@ -177,19 +179,19 @@ test("needing attention: the ! mark, one phrase (the version, or the new version
   const first = render(<><Places /><Gear /></>);
   expect(first.container.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("attention");
   expect(first.container.querySelector("[data-gear]")?.textContent).toBe(i18n.t("chrome:appBar.settingsUpdate.attention"));
-  expect(first.container.querySelector("[data-update-state]")?.textContent).toContain("切り替えが途中で停止しています");
-  fireEvent.click(screen.getByRole("button", { name: "続行" }));
+  expect(first.container.querySelector("[data-update-state]")?.textContent).toContain(update("card.attention"));
+  fireEvent.click(screen.getByRole("button", { name: update("continue") }));
   expect(continueUpdate).toHaveBeenCalledWith(phase());
   first.unmount();
   state.status = managed({ kind: "attention", opId: null, version: null });
   const second = render(<Places />);
-  expect(second.container.querySelector("[data-update-state]")?.textContent).toContain("続行すると、停止した箇所から再開します");
+  expect(second.container.querySelector("[data-update-state]")?.textContent).toContain(update("card.attentionBody"));
 });
 
 test("while a press is answered its button keeps the keyboard's focus: it says it is busy and ignores presses", () => {
   state.status = managed({ kind: "attention", opId, version: "0.10.0" });
   render(<Places />);
-  const button = screen.getByRole("button", { name: "続行" });
+  const button = screen.getByRole("button", { name: update("continue") });
   button.focus();
   act(() => useUpdateLocal.setState({ sending: true }));
   expect(button.getAttribute("aria-disabled")).toBe("true");
