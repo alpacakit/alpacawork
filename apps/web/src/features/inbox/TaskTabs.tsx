@@ -283,7 +283,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
         {...inboxTip(tip)}
       >
-        {mark ?? <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />}
+        {mark ?? <Icon name={icon} data-inbox-tab-icon className={cn("size-(--inbox-list-icon)", tone)} />}
         <span data-inbox-tab-name className="min-w-0 truncate">{name}</span>
         {fresh && <span data-inbox-new-dot aria-label={t("inbox.tabs.historyUpdated")} />}
       </button>

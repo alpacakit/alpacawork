@@ -250,6 +250,9 @@
     [data-desk-tab]:not([data-desk-fixed]) {
       flex: 1 1 0;
     }
+    [data-desk-tab]:not([data-desk-fixed], [data-inbox-tab="checklist"]) [data-inbox-tab-icon] {
+      display: none;
+    }
     [data-desk-tab] [role="tab"] {
       padding-inline-end: 0;
     }
@@ -305,7 +308,8 @@
   border-radius: 0;
 }
 [data-desk-drop-edge] {
-  inset-block: 12%;
+  top: 12%;
+  bottom: 12%;
   width: 5.5rem;
   display: grid;
   place-items: center;
