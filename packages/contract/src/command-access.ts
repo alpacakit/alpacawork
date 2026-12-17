@@ -124,7 +124,7 @@ export type Action =
    * runtime: the running serve's own control and status (quiesce, preflight, readiness, diagnostics), the release's.
    * release: building releases and switching this PC's serve between them, decided on the Run's own Task.
    */
-  | { name: 'update.review' | 'update.confirm' | 'update.cancel' }
+  | { name: 'update.review' | 'update.confirm' | 'update.cancel' | 'update.automatic' | 'update.check' }
   /** settings get and settings set: the person's own settings, the screen's and the AI's reply language. */
   | { name: 'settings.read' | 'settings.set' }
   /** snippet list, get, set and delete: the texts the person calls in the input. */
@@ -252,6 +252,8 @@ export const ACTIONS = {
   'update.review': { grants: [['human']] },
   'update.confirm': { grants: [['human']] },
   'update.cancel': { grants: [['human']] },
+  'update.automatic': { grants: [['human']] },
+  'update.check': { grants: [['human']] },
   'screen': { grants: [['human']] },
   'coordinator.screen': { grants: [['human']] },
   'coordinator.memo': { grants: [['screen_coordinator']] },

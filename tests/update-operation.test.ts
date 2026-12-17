@@ -19,7 +19,7 @@ test('one confirmation: read-only review, rejected authority, failed fetch, same
  const {ManagedSkillsWriter}=await import(pathToFileURL(join(f.output,'installation/skills.js')).href);
  await new ManagedSkillsWriter({root:f.skills}).install({version:2,operationId:randomUUID(),release:f.release,intent:{place:['alpacawork','alpacawork-betterquality'],remove:[]}});
  await f.start();const status=async()=>ok(await f.call('/api/update/status'));
- const available=await until(status,s=>s.kind==='available');
+ const available=await until(status,s=>s.phase.kind==='available');
  const snapshot=()=>({current:readlinkSync(join(f.releases,'current')),
   previous:existsSync(join(f.releases,'previous'))?readlinkSync(join(f.releases,'previous')):null,
   switch:readFileSync(join(f.releases,'switch.json'),'utf8'),skills:f.image(f.skills),
@@ -27,11 +27,11 @@ test('one confirmation: read-only review, rejected authority, failed fetch, same
   candidates:existsSync(join(f.releases,'.npm-candidates'))?f.image(join(f.releases,'.npm-candidates')):null});
  const before=snapshot();
  assert.deepEqual(ok(await f.call('/api/update/review')),{kind:'unavailable'});
- const review=ok(await f.call('/api/update/review?candidateId='+available.candidateId));
- assert.deepEqual(Object.keys(review).sort(),['candidateId','kind','resume','reviewDigest','skills','version']);
- assert.equal(review.kind,'ready');assert.deepEqual(review.skills,['alpacawork','alpacawork-betterquality'],'the confirmation names the installed skills it overwrites');assert.equal(review.resume,null);
+ const review=ok(await f.call('/api/update/review?candidateId='+available.phase.candidateId));
+ assert.deepEqual(Object.keys(review).sort(),['automatic','candidateId','confirmationRequired','kind','resume','reviewDigest','skills','version']);
+ assert.equal(review.kind,'ready');assert.deepEqual(review.skills,['alpacawork','alpacawork-betterquality'],'the confirmation names the installed skills it overwrites');assert.equal(review.resume,null);assert.equal(review.confirmationRequired,true);
  assert.deepEqual(snapshot(),before);
- const input={opId:randomUUID(),candidateId:available.candidateId,reviewDigest:review.reviewDigest};
+ const input={opId:randomUUID(),candidateId:available.phase.candidateId,reviewDigest:review.reviewDigest};
  const denied=await f.call('/api/update/confirm',input,{authorization:'Alpacawork-Run R1:'+ '0'.repeat(64)});
  assert.notEqual(denied.status,200);assert.equal(existsSync(join(f.releases,'.updates',input.opId)),false);
  const oldJournal=readFileSync(join(f.releases,'switch.json'));
@@ -40,26 +40,26 @@ test('one confirmation: read-only review, rejected authority, failed fetch, same
  writeFileSync(join(f.releases,'switch.json'),oldJournal);
  writeFileSync(join(f.skills,'alpacawork/SKILL.md'),'hand edited after review');
  candidate.failMetadata(true);ok(await f.call('/api/update/confirm',input));
- assert.equal((await status()).kind,'fetching','the accepted controller owns acquisition before its result');
- const failed=await until(status,s=>s.kind==='failed');assert.equal('cause'in failed,false);
+ assert.equal((await status()).phase.kind,'preparing','the accepted controller owns acquisition before its result');
+ const failed=await until(status,s=>s.phase.kind==='failed');assert.equal('cause'in failed.phase,false);
  assert.equal(json(join(f.releases,'switch.json')).phase,'committed');
  await f.awaitUpdateControllers(input.opId);
- const resume=ok(await f.call('/api/update/review?candidateId='+input.candidateId));assert.deepEqual(resume.resume,input);
+ const resume=ok(await f.call('/api/update/review?candidateId='+input.candidateId));assert.deepEqual(resume.resume,input);assert.equal(resume.confirmationRequired,false);
  const record=join(f.releases,'.updates','state.json'),original=json(record).operation.skills;
- assert.equal(json(record).version,3);
+ assert.equal(json(record).version,4);
  assert.deepEqual(original,{root:f.skills,place:['alpacawork','alpacawork-betterquality']});
  assert.equal('approval' in json(record).operation,false);
  candidate.failMetadata(false);
  f.configureUpdate({faults:{enospc:[f.release],partialSkill:[join(f.releases,candidate.sha)],killInstall:[join(f.releases,candidate.sha)]}});
  ok(await f.call('/api/update/confirm',input));
- const started=await status();assert.equal(started.kind,'fetching','the live retry takes precedence over its saved failure');
- await until(status,s=>s.kind==='failed');await f.awaitUpdateControllers(input.opId);
+ const started=await status();assert.equal(started.phase.kind,'preparing','the live retry takes precedence over its saved failure');
+ await until(status,s=>s.phase.kind==='failed');await f.awaitUpdateControllers(input.opId);
  assert.match(readFileSync(join(f.releases,'.updates','controller.log'),'utf8'),/ENOSPC|capacity/i);
  ok(await f.call('/api/update/confirm',input));
  // Fail a real selected-directory rename after another managed skill was overwritten.
  await until(async()=>json(join(f.releases,'switch.json')),j=>j.phase==='target_ready'&&j.skillsWriteStarted);
  await f.awaitUpdateControllers(input.opId);
- const attention=await until(status,s=>s.kind==='attention');assert.deepEqual(Object.keys(attention).sort(),['kind','opId','version']);
+ const attention=await until(status,s=>s.phase.kind==='attention');assert.deepEqual(Object.keys(attention.phase).sort(),['kind','opId','version']);
  assert.equal(json(join(f.skills,'.alpacawork/installed.json')).state,'installing');
  assert.equal(json(join(f.releases,'switch.json')).target,join(f.releases,candidate.sha));
  const stoppedJournal=readFileSync(join(f.releases,'switch.json'));
@@ -82,13 +82,13 @@ test('one confirmation: read-only review, rejected authority, failed fetch, same
  const stoppedFiles=snapshot();
  const selected=ok(await f.call('/api/update/review'));assert.deepEqual(snapshot(),stoppedFiles);assert.deepEqual(selected.resume,input);
  ok(await f.call('/api/update/confirm',input));
- await f.awaitUpdateControllers(input.opId);await until(status,s=>s.kind==='attention');
+ await f.awaitUpdateControllers(input.opId);await until(status,s=>s.phase.kind==='attention');
  assert.equal(json(join(f.skills,'.alpacawork/installed.json')).state,'complete');
  // The successful Store publication survived another lost controller answer.
  const evidence=join(f.releases,'recovery-evidence','broken');mkdirSync(evidence,{recursive:true});writeFileSync(join(evidence,'recovery.json'),'{');
  const obsolete=join(f.releases,'backups','obsolete');mkdirSync(obsolete);
  ok(await f.call('/api/update/confirm',input));
- const done=await until(status,s=>s.kind==='done');assert.equal(done.version,'0.3.1');
+ const done=await until(status,s=>s.completion?.opId);assert.equal(done.completion.version,'0.3.1');
  await f.awaitUpdateControllers(input.opId);
  assert.match(readFileSync(join(f.releases,'.updates','controller.log'),'utf8'),/Post-update prune failed; update remains committed/);
  assert(existsSync(obsolete),'a retention read fault must precede deletion, without failing the committed update');
@@ -105,10 +105,10 @@ test('cancelling a later aborted update cannot recover the backup preceding a co
  const f=await managedUpdateFixture(t),candidate=await simpleUpdateCandidate(t,f);
  await f.start();
  const status=async()=>ok(await f.call('/api/update/status'));
- const available=await until(status,s=>s.kind==='available');
- const review=ok(await f.call('/api/update/review?candidateId='+available.candidateId));
- const first={opId:randomUUID(),candidateId:available.candidateId,reviewDigest:review.reviewDigest};
- await until(()=>f.call('/api/update/confirm',first),r=>r.status===200);await until(status,s=>s.kind==='done');await f.awaitUpdateControllers(first.opId);
+ const available=await until(status,s=>s.phase.kind==='available');
+ const review=ok(await f.call('/api/update/review?candidateId='+available.phase.candidateId));
+ const first={opId:randomUUID(),candidateId:available.phase.candidateId,reviewDigest:review.reviewDigest};
+ await until(()=>f.call('/api/update/confirm',first),r=>r.status===200);await until(status,s=>s.completion?.opId);await f.awaitUpdateControllers(first.opId);
  const committed=json(join(f.releases,'switch.json')),backup=committed.backup,target=join(f.releases,candidate.sha);
  assert(backup);assert.equal(committed.skillsWriteStarted,true);
  assert.equal(json(join(f.skills,'.alpacawork/installed.json')).request.release,target);

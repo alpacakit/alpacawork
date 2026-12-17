@@ -8,6 +8,13 @@ import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 
 const RUN_CREDENTIAL = new RegExp(`^Alpacawork-Run (${RUN_ID_PATTERN}):(${DIGEST_PATTERN})$`);
 const PROGRAM_CREDENTIAL = new RegExp(`^Alpacawork-Program (${DIGEST_PATTERN})$`);
+
+export function requireOperationId(value: string | undefined) {
+  if (!value || value.length > 256 || /[\r\n]/.test(value))
+    throw new Problem(PROBLEM_CODE.unavailable, 'Reload the client before checking or sending this operation: X-Alpacawork-Op-Id is required', undefined,
+      { reason: { kind: 'reload_client_before_checking_or_sending_operation_x_alpacawork_op_id_required' } });
+  return value;
+}
 /**
  * What a request's headers claim about its caller, for resolveCaller: a Run's credential (`Authorization`) or the agent
  * conversation it comes from (`X-Alpacawork-Provider` with `X-Alpacawork-Conversation`), never both. A CLI `task report`

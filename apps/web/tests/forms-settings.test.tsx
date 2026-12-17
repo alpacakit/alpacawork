@@ -61,7 +61,7 @@ function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unk
     }
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     // Settings read the update status; it is no save.
-    if (String(url).includes("/api/update/status")) return answer({ kind: "none" });
+    if (String(url).includes("/api/update/status")) return answer({ kind: "unmanaged" });
     if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", digest: null });
     if (String(url).includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
     if (!String(url).includes("/api/commands/config/set")) throw new Error(`Unexpected settings request: ${String(url)}`);

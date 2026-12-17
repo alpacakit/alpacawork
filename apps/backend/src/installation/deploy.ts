@@ -77,7 +77,7 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
       return acquired.value.release;
     }};
   }
-  return applyDeployArtifact(request,artifact,say,terminal);
+  return applyDeployArtifact({...request,method:'deploy'},artifact,say,terminal);
 }
 export async function applyDeployArtifact(request: SetupRequest & {source?:string;confirm?:string}, artifact:SetupArtifact, say:(line:string)=>void, terminal?:InstallationTerminal): Promise<InstallationResult> {
   const kind=artifact.facts.edition;
@@ -118,7 +118,7 @@ export async function applyDeployArtifact(request: SetupRequest & {source?:strin
   const release=await artifact.publish(plan.releases,say);
   const facts=readPackageVersion(release),runtime=resolveUpdateRuntime(plan.workspace,request.env);
   const opId=acceptPreparedUpdate(runtime,{kind:'prepared',origin:request.source ?? 'installed package',candidateId:randomUUID(),exactVersion:facts.version,
-    edition:facts.edition,facts,expectedActive:current},skills,current,plan.installation);
+    edition:facts.edition,facts,expectedActive:current},skills,current,plan.installation,request.method);
   // The controller compacts successful operations; keep the accepted identity to read its readiness proof afterward.
   const accepted = readUpdateRecord(plan.releases).operation;
   await launchUpdateController(plan.workspace,opId);
