@@ -596,7 +596,7 @@
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
         "turnLabel": "ターン {{n}} · {{k}} 件",
-        "turnOkLabel": "ターン {{n}} · OK {{k}} 件",
+        "turnOkLabel_other": "ターン {{n}} · OK {{count}} 件",
         "currentTurn": "作業中",
         "goToHistory": "履歴へ",
         "loadOlder": "さらに古いターンを読み込む",

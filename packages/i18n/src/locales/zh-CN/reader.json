@@ -596,7 +596,7 @@
         "tagNgNth": "第 {{n}} 次未通过",
         "tagRecheck": "重新确认",
         "turnLabel": "第 {{n}} 回合 · {{k}} 项",
-        "turnOkLabel": "第 {{n}} 回合 · 通过 {{k}} 项",
+        "turnOkLabel_other": "第 {{n}} 回合 · 通过 {{count}} 项",
         "currentTurn": "进行中",
         "goToHistory": "前往历史",
         "loadOlder": "加载更早的回合",

@@ -12,11 +12,12 @@ afterEach(cleanup);
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
 const pin = { version: 1, generation: 1 };
-const words = ((key: string, values?: { n?: number; k?: number; id?: string; at?: string }) => {
-  if (values?.n !== undefined && values?.k !== undefined) return `${key} ${values.n}/${values.k}`;
-  if (values?.at !== undefined && values?.k !== undefined) return `${key} ${values.at}/${values.k}`;
+const words = ((key: string, values?: { n?: number; k?: number; count?: number; id?: string; at?: string }) => {
+  const num = values?.k ?? values?.count;
+  if (values?.n !== undefined && num !== undefined) return `${key} ${values.n}/${num}`;
+  if (values?.at !== undefined && num !== undefined) return `${key} ${values.at}/${num}`;
   if (values?.n !== undefined) return `${key} ${values.n}`;
-  if (values?.k !== undefined) return `${key} ${values.k}`;
+  if (num !== undefined) return `${key} ${num}`;
   if (values?.id !== undefined) return `${key} ${values.id}`;
   return key;
 }) as never;
@@ -76,6 +77,12 @@ test("every overview turn uses its canonical turn number on line 1, with live st
   expect(rows[1]!.textContent).toContain("turns.checklist.turnView.turnLabel 7/1");
   expect(rows[1]!.textContent).not.toContain("turns.checklist.turnView.currentTurn");
   expect(rows[1]!.textContent).toContain("Clock.base");
+  const meta = rows[0]!.querySelector<HTMLElement>("[data-turn-summary-meta]")!;
+  expect(meta.className).toContain("flex-wrap");
+  expect(meta.className).not.toContain("truncate");
+  const countsWrap = rows[0]!.querySelector<HTMLElement>("[data-turn-check-counts]")!.parentElement!;
+  expect(countsWrap.className).toContain("max-w-full");
+  expect(countsWrap.className).not.toContain("flex-none");
 });
 
 test("the overview accordion opens the latest turn, folds past turns, and keeps earlier confirmed items folded", async () => {

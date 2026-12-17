@@ -32,20 +32,22 @@ const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
 };
 const countsOf = (checks: TurnChecks): Counts => ({ ok: checks.ok.length, ng: checks.ng.length, unchecked: checks.unchecked.length });
 
-function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) {
+function originSummaryParts(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]): string[] {
   const parts: string[] = [];
   if (checks.targetCount > 0) {
     const allOk = checks.target.every(entry => entry.status === "ok");
     parts.push(t(allOk ? "turns.checklist.turnView.resolved" : "turns.checklist.turnView.toResolve", { n: checks.targetCount }));
   }
   if (checks.addedCount > 0) parts.push(t("turns.checklist.turnView.newCount", { n: checks.addedCount }));
-  return parts.join(" · ");
+  return parts;
 }
+
+const originSummary = (checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) => originSummaryParts(checks, t).join(" · ");
 
 function TurnCounts({ counts }: { counts: Counts }) {
   const { t } = useTurnWords();
   return (
-    <span data-turn-check-counts className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
+    <span data-turn-check-counts className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
       {counts.ok > 0 && (
         <span className="inline-flex items-center gap-1 whitespace-nowrap text-done">
           <VerdictSquare kind="ok" size="sm" />
@@ -553,7 +555,7 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem }: { che
         checks={checks}
         {...fold}
         title={allOk
-          ? <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.turnOkLabel", { n: turnNumber, k: checks.ok.length })}</>
+          ? <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.turnOkLabel", { n: turnNumber, count: checks.ok.length })}</>
           : turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressThin
@@ -701,12 +703,12 @@ function TurnSummaryRow({
   const counts = countsOf(row.checks);
   const label = turnHeading(row.number, row.checks.total, t);
   const timeOrState = row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from);
-  const meta = [timeOrState, empty ? "" : originSummary(row.checks, t)].filter(Boolean).join(" · ");
+  const metaParts = [timeOrState, ...(empty ? [] : originSummaryParts(row.checks, t))].filter(Boolean);
   const content = (
     <>
       <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
         <strong className="flex-none font-semibold text-ink">{label}</strong>
-        <span className="ms-auto flex flex-none items-center gap-1.5">
+        <span className="ms-auto flex max-w-full min-w-0 items-center gap-1.5">
           {empty
             ? <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
             : <TurnCounts counts={counts} />}
@@ -714,9 +716,13 @@ function TurnSummaryRow({
         </span>
       </span>
       <TurnProgress counts={counts} thin />
-      {(meta || trailingMeta) && (
-        <span className="flex w-full items-center justify-between gap-2 text-xs text-soft tabular-nums">
-          <span className="min-w-0 truncate">{meta}</span>
+      {(metaParts.length > 0 || trailingMeta) && (
+        <span className="flex w-full items-baseline justify-between gap-x-2 gap-y-0.5 text-xs text-soft tabular-nums">
+          <span data-turn-summary-meta className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-snug">
+            {metaParts.map((part, index) => (
+              <span key={index} className="whitespace-nowrap">{part}</span>
+            ))}
+          </span>
           {trailingMeta}
         </span>
       )}
@@ -800,7 +806,7 @@ function IndexTurnRow({
       dataIndexRow={row.key}
       title={label}
       onClick={() => onJump(row.key)}
-      trailingMeta={<span className="flex-none text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
+      trailingMeta={<span className="flex-none whitespace-nowrap text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
     />
   );
 }
