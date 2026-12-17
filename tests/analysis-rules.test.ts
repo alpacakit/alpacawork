@@ -4,21 +4,50 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, firstConversations, laterInstructions, launchOf, prLinks, reviewRounds, shareOf, taskOutcome, userQuestions,
+import { clocks, firstConversations, lastEndedAt, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
+import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
 import { CluesSum } from '@alpacawork/backend/test-dist/analysis/clues.js';
 import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
+import { taskWaste, unitFacts, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
+
+test('wasted usage follows current task states up to the project and a stop takes priority', () => {
+  const nodes = new Map<string, Pick<TaskNode, 'kind' | 'state' | 'hold' | 'parent'>>([
+    ['P1', { kind: 'project', state: 'todo', hold: true, parent: null }],
+    ['T2', { kind: 'task', state: 'done', hold: false, parent: 'P1' }],
+    ['T3', { kind: 'task', state: 'doing', hold: false, parent: 'T2' }],
+    ['T4', { kind: 'task', state: 'done', hold: false, parent: 'T3' }],
+  ]);
+  const state = (id: string, stage: TaskNode['state'], hold = false) =>
+    nodes.set(id, { ...nodes.get(id)!, state: stage, hold });
+  assert.equal(taskWaste('T4', nodes), null);
+  state('T3', 'waiting');
+  assert.equal(taskWaste('T4', nodes), 'stalled');
+  state('T2', 'stopped', true);
+  assert.equal(taskWaste('T4', nodes), 'stopped');
+  state('T2', 'done');
+  state('T3', 'doing', true);
+  assert.equal(taskWaste('T4', nodes), 'stalled');
+  state('T3', 'doing');
+  state('T4', 'stopped');
+  assert.equal(taskWaste('T4', nodes), 'stopped');
+  assert.equal(taskWaste('T3', nodes), null);
+});
+
 function event(id: string, kind: TaskLog['kind'], offset: number, fields: Partial<TaskLog> = {}): TaskLog {
   return { id, kind, at: stamp(offset), actor: { kind: 'human' }, fromState: null, toState: null,
     title: null, description: null, ...fields };
 }
+
+const laterFrom = (log: readonly TaskLog[], logs: readonly (readonly TaskLog[])[]) =>
+  laterInstructionsFrom(summarizeTaskLog(log).later, logs.map(each => summarizeTaskLog(each).later));
 
 test('ordinary decisions stay on their original request and approvals still take precedence', () => {
   const initial = event('first', 'request_accepted', 1);
@@ -37,7 +66,7 @@ test('ordinary decisions stay on their original request and approvals still take
   const addition = judged(event('addition', 'request_accepted', 30), { code: 'adopted', cause: null, aspects: [], of: initial.id });
   const log = [initial, approval, addition];
   assert.equal(verdicts(log).of(original)?.taken.code, 'adopted');
-  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'adopted']);
+  assert.deepEqual(laterFrom(log, [log]).decisions.map(({ taken }) => taken.code), ['adopted', 'adopted']);
 });
 
 test('answers on the same Run count per question alongside an approval', () => {
@@ -50,7 +79,7 @@ test('answers on the same Run count per question alongside an approval', () => {
     asked('two', 15, 'T2'),
     judged(event('second-answer', 'answered', 20, { questionId: 'two', actor: { kind: 'placement', placementId: 'parent' } }), { ...adopt, aspects: [] }, { actorTask: 'T2' }),
     judged(event('approval', 'review_approved', 25, { runId: 'R1', toState: 'done' }), { code: 'adopted', cause: null, aspects: [], of: initial.id })];
-  assert.deepEqual(laterInstructions(log, [log]).decisions.map(({ by, taken }) => [by, taken.code]),
+  assert.deepEqual(laterFrom(log, [log]).decisions.map(({ by, taken }) => [by, taken.code]),
     [['user', 'fix'], ['ai', 'adopted'], ['user', 'adopted']]);
 });
 
@@ -108,6 +137,38 @@ test('stop uses the last real transition and the recorded cause at the local day
   assert.equal(taskOutcome([created, stop, restart], 'doing', created.at).finishedAt, null);
   assert.equal(taskOutcome([created, stop, restart, propagated, repeat], 'stopped', created.at).finishedAt, stamp(19));
   assert.equal(calendar('America/New_York')(Date.parse('2026-03-08T04:59:59.999Z')), '2026-03-07');
+});
+
+test('each user judgment is counted on its action date, independently of the task outcome', () => {
+  const placement = { kind: 'placement', placementId: 'synthetic' } as const;
+  const stage = { version: 1, policyVersion: 'fixture', ruleId: 'fixture', hold: false } as const;
+  const log = [
+    event('q1', 'asked', 1, { actor: placement, askedTo: null, decide: [{ title: 'Pick a color' }] }),
+    event('a1', 'answered', 2, { questionId: 'q1' }),
+    event('q2', 'asked', 3, { actor: placement, askedTo: null, decide: [{ title: 'Pick a shape' }] }),
+    event('instruction', 'request_accepted', 4),
+    event('withdrawn', 'question_withdrawn', 5, { actor: placement, questionId: 'q2', originCauseId: 'instruction' }),
+    event('q3', 'asked', 6, { actor: placement, askedTo: null, decide: [{ title: 'Pick a time' }] }),
+    event('a3', 'answered', 7, { actor: placement, questionId: 'q3' }),
+    event('back', 'review_sent_back', 8, { actor: { kind: 'main', provider: 'codex', conversationId: 'fixture' } }),
+    event('accept', 'review_approved', 9, { fromState: 'waiting', toState: 'done' }),
+    event('redo', 'linked', 10, { fromState: 'done', toState: 'doing' }),
+    event('ai-report', 'reported', 11, { actor: placement, fromState: 'doing', toState: 'done' }),
+    event('accept-again', 'reported', 12, { fromState: 'doing', toState: 'done',
+      stage: { ...stage, action: 'report_done', baseState: 'done' } }),
+    event('hold', 'reported', 13, { fromState: 'doing', toState: 'held',
+      stage: { ...stage, action: 'hold', baseState: 'doing', hold: true } }),
+    event('repeat-hold', 'reported', 14, { fromState: 'held', toState: 'held' }),
+    event('unhold', 'reported', 15, { fromState: 'held', toState: 'stopped',
+      stage: { ...stage, action: 'unhold', baseState: 'stopped' } }),
+    event('linked-stop', 'linked', 16, { fromState: 'doing', toState: 'stopped' }),
+    event('stop', 'reported', 17, { fromState: 'doing', toState: 'stopped' }),
+  ];
+  assert.deepEqual(userJudgments(log, userQuestions(log)).sort((a, b) => a.at - b.at), [
+    { kind: 'answers', at: epoch + 2 }, { kind: 'answers', at: epoch + 4 },
+    { kind: 'sendBacks', at: epoch + 8 }, { kind: 'accepts', at: epoch + 9 },
+    { kind: 'accepts', at: epoch + 12 }, { kind: 'stops', at: epoch + 13 }, { kind: 'stops', at: epoch + 17 },
+  ]);
 });
 
 const run = (extra: Partial<RunEvidence> = {}): RunEvidence => ({
@@ -195,6 +256,36 @@ test('periods use civil days, complete calendar buckets, and a minimum share den
   assert.equal(shareOf(9, 9), null);
   assert.equal(shareOf(9, 10), 0.9);
   assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'calls', by: 'model', key: 'some-model' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'used', period: 'all', value: 'answers' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'questions' }).success, false);
+  assert.equal(analysisListInput.safeParse({ set: 'judged', period: 'all', value: 'answer' }).success, false);
+});
+
+test('waiting snapshots share the clocks, keep a continuous wait across kinds and split elapsed days at 1, 3 and 7', () => {
+  const day = 86_400_000, at = (offset: number) => epoch + offset;
+  const log = [
+    event('start', 'linked', 0, { toState: 'doing' }),
+    event('submit', 'reported', day, { toState: 'waiting' }),
+    event('resume', 'linked', 2 * day, { toState: 'doing' }),
+    event('hold', 'reported', 9 * day, { toState: 'held' }),
+    event('unhold', 'reported', 10 * day, { toState: 'doing' }),
+    event('stop', 'reported', 11 * day, { toState: 'stopped' }),
+  ];
+  const ask = (id: string, from: number, accept: boolean, to: number | null = null) =>
+    ({ id, from: at(from), to, accept, answered: false, replacedBy: null, replacedAt: null, parts: null, recommends: [] });
+  const own = [ask('accept', 0, true, at(day))], children = [ask('question', day / 2, false)];
+  const waits = userWaits(log, own, children, epoch);
+  assert.equal(waitAt(waits, at(0))?.kind, 'review');
+  assert.equal(waitAt(waits, at(day))?.kind, 'review');
+  assert.deepEqual(waitAt(waits, at(2 * day)), { kind: 'answer', from: at(2 * day), to: at(9 * day), since: epoch });
+  assert.equal(waitAt(waits, at(9 * day)), undefined);
+  assert.equal(waitAt(waits, at(10 * day))?.since, at(10 * day));
+  assert.equal(waitAt(waits, at(11 * day)), undefined);
+  assert.deepEqual([day - 1, day, 3 * day - 1, 3 * day, 7 * day - 1, 7 * day].map(waitAge),
+    ['under1Day', 'from1To3Days', 'from1To3Days', 'from3To7Days', 'from3To7Days', 'atLeast7Days']);
+  const clock = clocks(log, own, children, [], epoch, at(12 * day), at(12 * day));
+  assert.deepEqual(clock.time, { review: 2 * day, answer: 8 * day, ai: 0, other: 2 * day });
+  assert.deepEqual(clock.waits, [{ from: epoch, to: at(9 * day) }, { from: at(10 * day), to: at(11 * day) }]);
 });
 
 test('PR links use a normalized full repository key', () => {
@@ -389,10 +480,10 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   const later = event('later', 'request_accepted', 30, { fromState: 'doing' });
   const decidedInitial: TaskLog = judged(initial, { code: 'adopted', cause: null, aspects: [], of: null });
   const decidedLater: TaskLog = judged(later, { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
-  assert.deepEqual(laterInstructions([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
-  assert.equal(laterInstructions([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);
+  assert.deepEqual(laterFrom([decidedInitial, later], [[decidedInitial, later]]), { count: 1, unclassifiedInstructions: 1, decisions: [] });
+  assert.equal(laterFrom([initial, decidedLater], [[initial, decidedLater]]).decisions.length, 1);
   const continued = judged(later, { code: 'continue', cause: null, aspects: [], of: null });
-  assert.deepEqual(laterInstructions([initial, continued], [[initial, continued]]), { count: 1, unclassifiedInstructions: 0, decisions: [] });
+  assert.deepEqual(laterFrom([initial, continued], [[initial, continued]]), { count: 1, unclassifiedInstructions: 0, decisions: [] });
   // Done by its owner without acceptance: dated when it was done.
   const done = event('done', 'reported', 40, { fromState: 'doing', toState: 'done', actor: asker });
   assert.deepEqual(Object.values((({ outcome, doneAt, finishedAt }) => ({ outcome, doneAt, finishedAt }))(taskOutcome([initial, start, done], 'done', initial.at))),
@@ -413,5 +504,53 @@ test('a replacing instruction after acceptance, a send-back label, an instructio
   assert.deepEqual(Object.values(taskOutcome(log, 'done', initial.at, [question!]).instructions), [0, 0, 1, 0]);
   const before = event('before', 'request_accepted', 0, { fromState: 'todo' });
   const sendBack = judged(event('back', 'review_sent_back', 50), { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
-  assert.deepEqual(laterInstructions([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.decisions?.[0]?.taken }] });
+  assert.deepEqual(laterFrom([initial], [[initial, sendBack], [before]]), { count: 1, unclassifiedInstructions: 0, decisions: [{ by: 'user', taken: sendBack.decisions?.[0]?.taken }] });
+});
+
+test('summarizeTaskLog matches full-log analysis rules and preserves unit worker counts', () => {
+  const owner = { kind: 'placement', placementId: 'PL-owner' } as const;
+  const created = event('created', 'created', 0, { toState: 'todo', title: 'Large title', description: 'Large description' });
+  const initial = event('req-1', 'request_accepted', 10, { fromState: 'todo', toState: 'doing', title: 'Initial request', description: 'Body' });
+  const noise = event('note-1', 'reported', 20, { actor: owner, title: 'Progress', description: 'x'.repeat(2048) });
+  const member = event('mem-1', 'placement_changed', 25, { actor: owner, placementEffect: 'member', placementId: 'PL-1' });
+  const asked = event('ask-1', 'asked', 30, { actor: owner, askedTo: null,
+    decide: [{ decide_kind: 'accept', decide_question: 'Ship?' }] });
+  const answered = event('ans-1', 'answered', 40, { answers: 'ask-1' });
+  const submit = event('sub-1', 'reported', 50, { actor: owner, fromState: 'doing', toState: 'waiting', title: 'Done', description: 'Summary' });
+  const back = judged(event('back-1', 'review_sent_back', 60, { fromState: 'waiting', toState: 'doing', title: 'Fix' }),
+    { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
+  const submit2 = event('sub-2', 'reported', 70, { actor: owner, fromState: 'doing', toState: 'waiting' });
+  const approved = event('ok-1', 'review_approved', 80, { fromState: 'waiting', toState: 'done' });
+  const log = [created, initial, noise, member, asked, answered, submit, back, submit2, approved];
+  const child = [event('c-req', 'request_accepted', 45, { fromState: 'todo', toState: 'doing' })];
+
+  const summary = summarizeTaskLog(log);
+  const childSummary = summarizeTaskLog(child);
+
+  const rawQuestions = userQuestions(log);
+  assert.deepEqual(summary.questions, rawQuestions);
+  assert.deepEqual(summary.judgments, userJudgments(log, rawQuestions));
+  assert.deepEqual(laterInstructionsFrom(summary.later, [summary.later, childSummary.later]), {
+    count: 2,
+    unclassifiedInstructions: 1,
+    decisions: [{ by: 'user', taken: back.decisions?.[0]?.taken }],
+  });
+  assert.deepEqual(taskOutcome(summary.timeline, 'done', created.at, summary.questions), taskOutcome(log, 'done', created.at, rawQuestions));
+  assert.deepEqual(clocks(summary.timeline, summary.questions, [], [], epoch + 10, epoch + 80, epoch + 80),
+    clocks(log, rawQuestions, [], [], epoch + 10, epoch + 80, epoch + 80));
+  assert.deepEqual(userWaits(summary.timeline, summary.questions, [], epoch + 10), userWaits(log, rawQuestions, [], epoch + 10));
+  assert.deepEqual(reviewRounds(summary.timeline, summary.questions, [], epoch + 10, epoch + 80),
+    reviewRounds(log, rawQuestions, [], epoch + 10, epoch + 80));
+  assert.deepEqual(unitMarks(summary.timeline, epoch + 10, epoch + 80), unitMarks(log, epoch + 10, epoch + 80));
+  assert.equal(lastEndedAt(summary.timeline, epoch + 100), lastEndedAt(log, epoch + 100));
+
+  const rootNode: TaskNode = {
+    internal: 'internal-1', id: 'T1', title: 'Unit', parent: 'P1', project: 'P1',
+    kind: 'task', lifecycle: 'active', requested: true, state: 'done', hold: false, created: created.at,
+  };
+  const histories = new Map([['T1', summary], ['T2', childSummary]]);
+  const unitWithAdditionalMember = unitFacts(rootNode, ['T1', 'T2'], histories, new Map(), null, [], new Map(), ['PL-2']);
+  assert.equal(unitWithAdditionalMember.workers, 2);
+  const unitWithSameMember = unitFacts(rootNode, ['T1', 'T2'], histories, new Map(), null, [], new Map(), ['PL-1']);
+  assert.equal(unitWithSameMember.workers, 1);
 });

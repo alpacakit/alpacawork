@@ -53,7 +53,8 @@ export function describe(directory: string): ThirdPartyPackage {
 /** One record per build output. `worker` collects from worker builds, whose module ids the main bundle does not see.
  * `compiledIn` names packages a plugin compiles into the output outside the module graph, resolved from `app`
  * (Tailwind resolves the CSS `@import "tailwindcss"` inside its own compiler). `assets` records copied third-party
- * assets that have no package metadata in the module graph.
+ * assets that have no package metadata in the module graph, and replaces the record of a bundled package of the same
+ * name and version (one that ships no license text to reproduce).
  * Code the bundler itself adds (Vite's preload helper, the Rolldown runtime) is not a package dependency and is not recorded. */
 export function thirdPartyRecord(compiledIn: { app: URL; packages: readonly string[]; assets?: readonly ThirdPartyPackage[] }
   = { app: new URL(import.meta.url), packages: [] }):
@@ -81,8 +82,9 @@ export function thirdPartyRecord(compiledIn: { app: URL; packages: readonly stri
       for (const record of records)
         for (const found of JSON.parse(readFileSync(record, 'utf8')) as ThirdPartyPackage[]) packages.set(found.name + '@' + found.version, found);
       for (const directory of directories) {
-        const found = describe(directory);
-        packages.set(found.name + '@' + found.version, found);
+        const found = describe(directory), key = found.name + '@' + found.version;
+        // A record given in `assets` stands for a bundled package that ships no license text of its own.
+        if (!packages.has(key)) packages.set(key, found);
       }
       const record = [...packages.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, found]) => found);
       this.emitFile({ type: 'asset', fileName: THIRD_PARTY_RECORD, source: JSON.stringify(record, null, 2) + '\n' });

@@ -2,10 +2,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parse, stringify } from 'yaml';
 import { fixtureAgentSetting, inertFixtureLaunch } from '../../tests/helpers/agent-stub.ts';
 /**
- * Development-only: one synthetic scene for reading the home list's time strips. Adds rows to a fresh copy of the small
- * fixture, every time relative to now, so they fall inside the list's first day: a row working with children, grandchild and
- * member running, and one row each for your review, your question, a stop, a finish and a hold, each with many ordinary
- * records behind it. Every text is fictional. The Runs that go are held by this process, which ends by itself.
+ * Development-only: one synthetic scene for the home list with active Runs. Adds rows to a fresh copy of the small
+ * fixture with recent activity: a row working with children, a grandchild and a member running, and one row each for
+ * your review, your question, a stop, a finish and a hold. Each has many ordinary records behind it. Every text is fictional. The Runs that go are held by this process, which ends by itself.
  *
  *   node scripts/dev-fixtures/list-scene.ts --dest /absolute/new/root --hold-seconds 1800   then serve that root while it holds.
  */

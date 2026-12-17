@@ -22,11 +22,11 @@ function keep(key: string, colours: DiffColours) {
  * when `now` (a page opened to be read is seen), loading what paints them (the runtime, its Worker and grammars) then.
  * Null until they come, and for a text it cannot paint.
  */
-export function useDiffColours(diff: StructuredDiffDocument | CodeFile, frame: HTMLElement | null, now = false): DiffColours | null {
-  const key = keyOf(diff);
+export function useDiffColours(diff: StructuredDiffDocument | CodeFile | null, frame: HTMLElement | null, now = false): DiffColours | null {
+  const key = diff ? keyOf(diff) : null;
   const [, painting] = useState(0);
   useEffect(() => {
-    if (painted.has(key)) return;
+    if (!diff || !key || painted.has(key)) return;
     const abort = new AbortController();
     const ask = () => void import("./diff-runtime").then(({ highlightDiff }) => highlightDiff(diff, abort.signal)).then(
       colours => { if (colours && !abort.signal.aborted) { keep(key, colours); painting(count => count + 1); } },
@@ -45,7 +45,7 @@ export function useDiffColours(diff: StructuredDiffDocument | CodeFile, frame: H
     return () => { seen.disconnect(); abort.abort(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is what `diff` paints
   }, [key, frame, now]);
-  return painted.get(key) ?? null;
+  return key ? painted.get(key) ?? null : null;
 }
 
 /** How long lines opened to be read wait unseen for their colours before they are shown plain. */

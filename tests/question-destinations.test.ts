@@ -6,7 +6,7 @@ import { taskFlow, type Seat } from './task-flow.fixture.ts';
 import { call, run, textFile } from './helpers/cli-session.ts';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
-import { laterInstructions } from '@alpacawork/backend/test-dist/analysis/rules.js';
+import { laterInstructionsFrom, summarizeTaskLog } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { returnsAt, TaskTransition, withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { returnIdOf } from '@alpacawork/backend/test-dist/control/return-rules.js';
 import { returnLines, returnLinesOf } from '@alpacawork/backend/test-dist/control/return-lines.js';
@@ -83,13 +83,9 @@ async function fixture(t: Parameters<typeof taskFlow>[0]) {
     assert.equal(response.status, 200);
     return taskTurnsSchema.parse(await response.json()).turns;
   };
-  let projection: Awaited<ReturnType<typeof readWorkspaceProjection>>;
-  const feed = { history: (id: string) => projection.history(id) };
-  const refresh = async () => {
-    projection = await readWorkspaceProjection(f.root);
-    return readControlTree(f.root, { project: f.project });
-  };
-  return { f, top, parent, child, owner, leaf, worker, server, env, current, ask, answer, requestArgs, receive, view, turns, feed, refresh };
+  const history = (id: string) => readWorkspaceProjection(f.root, projection => projection.history(id));
+  const refresh = () => readControlTree(f.root, { project: f.project });
+  return { f, top, parent, child, owner, leaf, worker, server, env, current, ask, answer, requestArgs, receive, view, turns, history, refresh };
 }
 
 test('CLI requires a chosen recipient; Q1 to parent and Q2 to user retain separate answer authority and W3', async t => {
@@ -334,15 +330,15 @@ test('a result reported in a continuation is judged in the turn its answer opene
 
   const reason = (await h.current(task.id, '--include', 'reasons')).reasons.find((entry: { log: string }) => entry.log === sent.outcome.opId);
   assert.deepEqual(reason?.taken.of, { request: reporterRequest, run: follow.runId, result: revised.meta.log.find(entry => entry.runId === follow.runId && entry.kind === 'reported')?.id });
-  const point = (await readWorkspaceProjection(h.f.root)).frame;
-  const previous = analysisTurnDetailSchema.parse(await new AnalysisTurnReader().read(point,
-    { task: task.id, turn: answer.outcome.opId }, null, 'UTC', new Map(), new Map()));
+  const previous = analysisTurnDetailSchema.parse(await readWorkspaceProjection(h.f.root, ({ frame }) =>
+    new AnalysisTurnReader().read(frame, { task: task.id, turn: answer.outcome.opId }, null, 'UTC', new Map(), new Map())));
   assert.ok(previous.records.some(record => record.type === 'decision' && record.taken.code === 'fix' && record.run === follow.runId));
   assert.equal(previous.resultAt, report.at);
   const findings = analysisFindingsViewSchema.parse(await call(h.server.url, ['analysis', 'findings', '--task', task.id, '--rules', 'rework']));
   const rework = findings.findings.find(finding => finding.id === `rework:${sent.outcome.opId}`);
   assert.deepEqual(rework?.evidence.at(-1), { run: follow.runId });
-  assert.deepEqual(laterInstructions(revised.meta.log, [revised.meta.log]).decisions, [{ by: 'user', taken: verdict?.taken }]);
+  const later = summarizeTaskLog(revised.meta.log).later;
+  assert.deepEqual(laterInstructionsFrom(later, [later]).decisions, [{ by: 'user', taken: verdict?.taken }]);
 });
 
 test('a second result one Run reports is judged apart from the first', async t => {
@@ -423,7 +419,7 @@ test('open human questions and reviews stay local; a direct parent sees the ques
   const tree=await h.refresh();
   assert.ok(deriveEvents(new Set(),tree.tasks,tree.balls,{...defaultSettings(),'push.question':true})
     .some(e=>e.payload.url===`/?task=${h.leaf.id}`));
-  const history=async(id:string)=>{await h.refresh();return h.feed.history(id).events;};
+  const history = async (id: string) => (await h.history(id)).events;
   assert.ok(!(await history(h.child.id)).some(e=>e.id===q));
   const answer=await h.answer(h.leaf.id,q);
   const parentHistory=await history(h.child.id);
@@ -447,12 +443,12 @@ test('open human questions and reviews stay local; a direct parent sees the ques
 });
 test('ancestor consultations remain in parent History while a newer human question withdraws the consultation', async t => {
   const h=await fixture(t), q=await h.ask(h.worker,h.child.id);
-  await h.refresh(); assert.ok(h.feed.history(h.child.id).events.some(e=>e.id===q));
+  assert.ok((await h.history(h.child.id)).events.some(e=>e.id===q));
   const current=await h.ask(h.worker,'user');
   assert.equal((await h.current(h.leaf.id)).questions.find(q=>q.id===current)?.state,'open');
   const accepted=await h.answer(h.leaf.id,q,h.owner);
   assert.deepEqual([accepted.outcome.kind,accepted.outcome.answers],['request_accepted',q]);
-  await h.refresh(); assert.ok(h.feed.history(h.child.id).events.some(e=>e.id===q));
+  assert.ok((await h.history(h.child.id)).events.some(e=>e.id===q));
 });
 
 test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies all open incoming questions independently of carried notices', async t => {
@@ -463,7 +459,7 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   assert.equal((await h.current(h.leaf.id)).task.hash, before, 'invalid destination has no log or state effect');
   const q1 = await h.ask(h.worker, h.top.id), q2 = await h.ask(h.owner, h.top.id);
   const top = await h.current(h.top.id);
-  assert.deepEqual(new Set(top.incomingQuestions.map((q: { id: string }) => q.id)), new Set([q1, q2]));
+  assert.deepEqual(top.incomingQuestions.map((q: { id: string }) => q.id), [q1, q2]);
   assert.equal((await h.current(h.child.id)).incomingQuestions.length, 0, 'intermediate parent is not the answering seat');
   await assert.rejects(h.answer(h.leaf.id, q1, h.owner), { code: 'forbidden' });
   const { readControlSource } = await import('@alpacawork/backend/test-dist/control/task-views.js');
@@ -478,11 +474,25 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   assert.equal((await h.current(h.top.id)).incomingQuestions.length, 1);
   const question = await call(h.server.url, ['task', 'get', '--task', h.leaf.id, '--question', q1]);
   assert.deepEqual(question.question.destination, { kind: 'task', taskId: h.top.id });
+  assert.equal(question.question.state, 'answered');
+  assert.equal(question.question.applicable, false);
   assert.equal(question.question.answer, 'Approved scope');
+  assert.ok(typeof question.question.text === 'string' && question.question.text.length > 0);
   assert.ok((await h.current(h.child.id)).relevantAnswers.some((item: {id:string}) => item.id === q1));
   await h.f.commands.move({ id: h.leaf.id, parentId: other.id, expectedTaskHash: (await h.current(h.leaf.id)).task.hash });
   assert.equal((await h.current(h.child.id)).relevantAnswers.length, 0);
   assert.equal((await h.current(other.id)).relevantAnswers.length, 0, 'an answer outside the current fixed-seat path is only historical context');
+  const afterMove = await call(h.server.url, ['task', 'get', '--task', h.leaf.id, '--question', q1]);
+  assert.deepEqual([afterMove.question.destination, afterMove.question.state, afterMove.question.applicable, afterMove.question.answer, afterMove.question.text],
+    [{ kind: 'task', taskId: h.top.id }, 'answered', false, 'Approved scope', question.question.text]);
+  const leafA = await h.f.task('Leaf A', { parentId: h.child.id });
+  const leafB = await h.f.task('Leaf B', { parentId: h.child.id });
+  const workerA = await h.f.work(leafA, h.owner), workerB = await h.f.work(leafB, h.owner);
+  const qA = await h.ask(workerA, h.top.id), qB = await h.ask(workerB, h.top.id);
+  // Answer higher-numbered leafB before lower-numbered leafA to verify answersGiven stays in task-number order.
+  await h.answer(leafB.id, qB, h.parent);
+  await h.answer(leafA.id, qA, h.parent);
+  assert.deepEqual((await h.current(h.top.id)).answersGiven.map((item: { id: string }) => item.id), [q1, qA, qB]);
 });
 
 test('answer identity ignores unrelated changes; moving an open ancestor question expires its fixed seat', async t => {

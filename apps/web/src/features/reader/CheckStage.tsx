@@ -1,0 +1,520 @@
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { checkItemHistory, deliverablePartPath, fileFormat, type TaskChecklistView } from "@alpacawork/contract";
+import { Button } from "@/components/ui/button";
+import { Caret, DisclosureSummary } from "@/components/ui/caret";
+import { Icon } from "@/components/ui/icon";
+import { ReadFailure } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { SummaryGrid } from "@/components/ui/summary-grid";
+import { Tag } from "@/components/ui/tag";
+import { useWorkspaceInfo } from "@/data/queries";
+import { turnResources } from "@/data/turns";
+import { isImage, isMedia } from "@/domain/task-files";
+import { formatClock, formatLogTime } from "@/domain/time";
+import type { ChecklistViewerTarget } from "@/domain/viewer-target";
+import { cn } from "@/lib/utils";
+import { useNarrow } from "@/state/view-store";
+import { openDeliverableFromCheck } from "../inbox/state";
+import { AnnotatedDocument, AnnotatedImage, AnnotatedText, type MediaAnnotation } from "./AnnotatedMedia";
+import { useDeliverableRead } from "./deliverable-data";
+import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
+import { deliverableTypeBadge, isProsePath } from "./DeliverablePartView";
+import { useImageViewer, type SliderImage } from "./ImageSlider";
+import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
+import { CHECK_MARK, CHECK_TONE } from "./turns/Checklist";
+import { VerdictSquare } from "./VerdictSquare";
+
+type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
+
+const isImagePath = (path: string | null | undefined) => !!path && isImage(path);
+const isTextPath = (path: string | null | undefined) => !!path && fileFormat(path) !== null && !isMedia(path);
+
+/**
+ * Center-tab check detail stage:
+ * - Uses the same collapsible vertical history rail/inline pattern as deliverable version history
+ *   (collapsed on initial open so desktop NG-vs-OK image comparisons use the full center width).
+ * - Shows latest OK side-by-side against its preceding NG; shows past verdicts solo and large.
+ * - Renders prose/Markdown checks as clean annotated documents without developer diff chrome.
+ * - Opens inspected deliverables directly in a center tab (zero modals).
+ */
+export function CheckStage({
+  target,
+  checklistItem: propChecklistItem,
+}: {
+  target: ChecklistViewerTarget & { item: string };
+  checklistItem?: ChecklistItem | null;
+}) {
+  const { t, i18n } = useTranslation("reader");
+  const root = useWorkspaceInfo(info => info.root);
+  const narrow = useNarrow();
+  const { open: openViewer, viewer } = useImageViewer();
+
+  const historyRead = useDeliverableRead(checkItemHistory, { task: target.task, check: target.item });
+  const checklistRead = useQuery({
+    ...turnResources.checklist(root, target.task, ""),
+    enabled: propChecklistItem === undefined && !!root && !!target.task,
+  });
+
+  const verdicts = historyRead.data?.verdicts ?? [];
+  const [selectedSeq, setSelectedSeq] = useState<number | undefined>(target.seq);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
+
+  useEffect(() => {
+    setSelectedSeq(target.seq);
+    setHistoryOpen(!!target.seq);
+  }, [target.task, target.item, target.seq]);
+
+  const checklistItem = useMemo(() => {
+    if (propChecklistItem !== undefined) return propChecklistItem;
+    const groups = checklistRead.data?.checklist?.groups ?? [];
+    for (const g of groups) {
+      const found = g.items.find(it => it.id === target.item);
+      if (found) return found;
+    }
+    return null;
+  }, [propChecklistItem, checklistRead.data, target.item]);
+
+  const reversedVerdicts = useMemo(
+    () => verdicts.map((v, idx) => ({ verdict: v, round: idx + 1 })).reverse(),
+    [verdicts],
+  );
+
+  const activeEntry =
+    reversedVerdicts.find(entry => entry.verdict.seq === selectedSeq) ?? reversedVerdicts[0] ?? null;
+  const latestEntry = reversedVerdicts[0] ?? null;
+  const isPastVerdict = !!activeEntry && !!latestEntry && activeEntry.verdict.seq !== latestEntry.verdict.seq;
+
+  const pairedComparison = useMemo(() => {
+    if (!activeEntry) return null;
+    const idx = verdicts.findIndex(v => v.seq === activeEntry.verdict.seq);
+    if (idx < 0) return null;
+    const current = verdicts[idx]!;
+    if (current.kind === "ng") {
+      const immediateOk = verdicts[idx + 1]?.kind === "ok" ? verdicts[idx + 1]! : null;
+      const addressedOk = verdicts
+        .slice(idx + 1)
+        .find(
+          v =>
+            v.kind === "ok" &&
+            current.addressedBy.some(a => v.subjects.some(s => s.deliverable === a.deliverable && s.version === a.version)),
+        ) ?? null;
+      const nextOk = addressedOk ?? immediateOk;
+      if (!nextOk) return null;
+      return { ng: current, ngRound: idx + 1, ok: nextOk, okRound: verdicts.indexOf(nextOk) + 1, addressed: !!addressedOk };
+    }
+    for (let i = idx - 1; i >= 0; i--) {
+      if (verdicts[i]!.kind === "ng") {
+        const prevNg = verdicts[i]!;
+        const addressed = prevNg.addressedBy.some(
+          a => current.subjects.some(s => s.deliverable === a.deliverable && s.version === a.version),
+        );
+        return { ng: prevNg, ngRound: i + 1, ok: current, okRound: idx + 1, addressed };
+      }
+      if (verdicts[i]!.kind === "ok") break;
+    }
+    return null;
+  }, [activeEntry, verdicts]);
+
+  const title = historyRead.data?.text || checklistItem?.text || target.item;
+  const status = checklistItem?.status ?? (latestEntry?.verdict.kind ?? "unchecked");
+  const showHistoryStrip = verdicts.length > 1 && historyOpen;
+
+  const activeTextEvidence = activeEntry ? findTextEvidence([activeEntry.verdict], activeEntry.verdict.kind) : null;
+  const multipleDeliverablesInHistory = useMemo(() => {
+    const ids = new Set<string>();
+    for (const v of verdicts) {
+      const s = v.subjects[0];
+      if (s) ids.add(s.deliverable);
+    }
+    return ids.size > 1;
+  }, [verdicts]);
+
+  if (historyRead.isPending && !historyRead.data) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
+        <RegionSkeleton shape="text" />
+      </div>
+    );
+  }
+
+  if (historyRead.error && !historyRead.data) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
+        <ReadFailure error={historyRead.error} retry={() => historyRead.refetch()} size="region" />
+      </div>
+    );
+  }
+
+  const primarySubject = activeEntry?.verdict.subjects[0] ?? null;
+  const ngSubject = pairedComparison?.ng.subjects[0] ?? null;
+  const okSubject = pairedComparison?.ok.subjects[0] ?? null;
+  const showSideBySideComparison =
+    !isPastVerdict &&
+    activeEntry?.verdict.kind === "ok" &&
+    !!pairedComparison &&
+    !!ngSubject &&
+    !!okSubject &&
+    ngSubject.deliverable === okSubject.deliverable &&
+    ngSubject.preview?.kind === "file" &&
+    okSubject.preview?.kind === "file" &&
+    isImagePath(ngSubject.preview.path) &&
+    isImagePath(okSubject.preview.path);
+
+  const ngAnnotations = showSideBySideComparison && pairedComparison && ngSubject
+    ? collectAreaAnnotations([pairedComparison.ng], ngSubject.deliverable, "ng")
+    : activeEntry && primarySubject && activeEntry.verdict.kind === "ng"
+      ? collectAreaAnnotations([activeEntry.verdict], primarySubject.deliverable, "ng")
+      : [];
+
+  const okMirrorAnnotations: MediaAnnotation[] = showSideBySideComparison && ngAnnotations.length > 0
+    ? ngAnnotations.map(a => ({ ...a, id: `ok-${a.id}`, tone: "ok", label: t("deliverable.verdictOk") }))
+    : [];
+
+  const useDesktopSplit = !narrow;
+  const wide = showSideBySideComparison;
+
+  return (
+    <div data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
+      {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally. */}
+      <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
+        <div className="flex min-h-9 items-center gap-(--inbox-sp-2)">
+          <span className="flex shrink-0 items-center">
+            {status === "ok" || status === "ng" ? (
+              <VerdictSquare kind={status} />
+            ) : (
+              <Icon name={CHECK_MARK[status]} className={cn("size-4", CHECK_TONE[status])} />
+            )}
+          </span>
+          <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
+            {title}
+          </h2>
+
+          {verdicts.length > 1 && (
+            <Button
+              variant="quiet"
+              data-stage-toggle=""
+              data-check-history-toggle=""
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen(prev => !prev)}
+              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
+            >
+              <Icon name="history" className="size-3.5" />
+              <span>{t("entries.history")}</span>
+              <span className="tabular-nums text-muted">{verdicts.length}</span>
+            </Button>
+          )}
+        </div>
+      </header>
+
+      {/* Content area: desktop split rail + detail, mobile inline history + detail (same grammar as VersionJournal) */}
+      <div
+        className={cn(
+          "min-h-0 flex-1",
+          useDesktopSplit
+            ? cn("grid overflow-hidden", showHistoryStrip ? STAGE_HISTORY_SPLIT : "grid-cols-1")
+            : "overflow-y-auto",
+        )}
+      >
+        {showHistoryStrip && (
+          <aside
+            aria-label={t("entries.history")}
+            data-check-history-rail=""
+            className={cn(
+              "flex min-w-0 flex-col bg-lit",
+              useDesktopSplit
+                ? "h-full overflow-y-auto border-r border-line"
+                : "border-b border-line pb-(--inbox-sp-1)",
+            )}
+          >
+            <ol className="m-0 list-none space-y-(--inbox-sp-0) p-(--inbox-sp-2)">
+              {reversedVerdicts.map(({ verdict, round }) => {
+                const isSelected = activeEntry?.verdict.seq === verdict.seq;
+                const subj = verdict.subjects[0];
+                const subjIsImg = subj?.preview?.kind === "file" && isImagePath(subj.preview.path);
+                return (
+                  <li key={verdict.seq}>
+                    <button
+                      type="button"
+                      data-stage-rail-row=""
+                      data-check-history-row={round}
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setSelectedSeq(verdict.seq);
+                        if (narrow) setHistoryOpen(false);
+                      }}
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
+                    >
+                      <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-micro font-semibold text-muted">
+                        {subj && subjIsImg ? (
+                          <img
+                            alt=""
+                            className="size-full object-cover"
+                            src={deliverablePartPath(subj.deliverable, subj.version, subj.preview!.label)}
+                          />
+                        ) : (
+                          <span>{deliverableTypeBadge(subj?.preview?.path)}</span>
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-xs">
+                          <VerdictSquare kind={verdict.kind} />
+                          <strong className={cn("font-semibold tabular-nums", CHECK_TONE[verdict.kind])}>
+                            {t("turns.checklist.timeline.nthResult", {
+                              n: round,
+                              what: t(verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                            })}
+                          </strong>
+                          {!subj && (
+                            <time className="ml-auto shrink-0 tabular-nums text-soft">{formatClock(verdict.at)}</time>
+                          )}
+                        </span>
+                        {subj && (
+                          <span className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-muted">
+                            <span className="min-w-0 truncate">
+                              {multipleDeliverablesInHistory ? `${subj.name} · ` : ""}
+                              {t("deliverable.version", { n: subj.version })}
+                            </span>
+                            <time className="ml-auto shrink-0 text-soft">{formatClock(verdict.at)}</time>
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </aside>
+        )}
+
+        <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+          <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
+          {isPastVerdict && activeEntry && latestEntry && (
+            <div
+              data-past-verdict-banner=""
+              className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
+            >
+              <span className="font-medium text-ink">
+                {t("deliverable.viewingPastVerdict", {
+                  n: activeEntry.round,
+                  what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                })}
+              </span>
+              <Button
+                variant="ref"
+                className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
+                onClick={() => setSelectedSeq(latestEntry.verdict.seq)}
+              >
+                {t("deliverable.latestVerdict", {
+                  n: latestEntry.round,
+                  what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                })}
+              </Button>
+            </div>
+          )}
+
+          {activeEntry ? (
+            <>
+              {/* Active verdict header + clean deliverable link without internal IDs */}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
+                  <VerdictSquare kind={activeEntry.verdict.kind} />
+                  <span className={CHECK_TONE[activeEntry.verdict.kind]}>
+                    {t("turns.checklist.timeline.nthResult", {
+                      n: activeEntry.round,
+                      what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                    })}
+                  </span>
+                </span>
+                <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
+                  {formatLogTime(activeEntry.verdict.at, i18n.language)}
+                </time>
+                {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
+                  <Tag
+                    className={cn(
+                      "whitespace-nowrap",
+                      pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
+                    )}
+                  >
+                    {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
+                  </Tag>
+                )}
+                {primarySubject && (
+                  <Button
+                    variant="quiet"
+                    data-open-inspected-deliverable=""
+                    onClick={() => openDeliverableFromCheck(target.task, primarySubject.deliverable, target.item ?? "", { version: primarySubject.version })}
+                    className="ml-auto min-h-(--inbox-ctrl-h) max-w-full gap-1 px-2 text-xs font-medium text-muted hover:text-ink @max-[30rem]/check-detail:ml-0 @max-[30rem]/check-detail:w-full @max-[30rem]/check-detail:justify-between @max-[30rem]/check-detail:border @max-[30rem]/check-detail:border-line @max-[30rem]/check-detail:px-2.5 narrow:ml-0 narrow:min-h-11 narrow:w-full narrow:justify-between narrow:border narrow:border-line narrow:px-2.5"
+                  >
+                    <span className="min-w-0 truncate">
+                      {primarySubject.name} · {t("deliverable.version", { n: primarySubject.version })}
+                    </span>
+                    <Icon name="right" className="size-3.5 shrink-0 text-muted" />
+                  </Button>
+                )}
+              </div>
+
+              {/* Reason callout */}
+              {activeEntry.verdict.note && (
+                <div
+                  data-verdict-note={activeEntry.verdict.kind}
+                  className={cn(
+                    "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
+                    activeEntry.verdict.kind === "ng"
+                      ? "border-(--sent-back) bg-verdict-ng-wash"
+                      : "border-done bg-verdict-ok-wash",
+                  )}
+                >
+                  <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
+                </div>
+              )}
+
+              {/* Visual / text inspection area */}
+              {showSideBySideComparison && pairedComparison && ngSubject && okSubject ? (() => {
+                const ngSrc = deliverablePartPath(ngSubject.deliverable, ngSubject.version, ngSubject.preview!.label);
+                const okSrc = deliverablePartPath(okSubject.deliverable, okSubject.version, okSubject.preview!.label);
+                const ngAlt = `${t("deliverable.verdictNg")} · ${ngSubject.name} · ${t("deliverable.version", { n: ngSubject.version })}`;
+                const okAlt = `${t("deliverable.verdictOk")} · ${okSubject.name} · ${t("deliverable.version", { n: okSubject.version })}`;
+                const compareSlides: SliderImage[] = [
+                  {
+                    id: `check:${target.item}:ng`,
+                    path: ngSubject.preview!.path ?? ngSubject.preview!.label,
+                    src: ngSrc,
+                    alt: ngAlt,
+                    ...(ngAnnotations.length > 0 ? { annotations: ngAnnotations } : {}),
+                  },
+                  {
+                    id: `check:${target.item}:ok`,
+                    path: okSubject.preview!.path ?? okSubject.preview!.label,
+                    src: okSrc,
+                    alt: okAlt,
+                    ...(okMirrorAnnotations.length > 0 ? { annotations: okMirrorAnnotations } : {}),
+                  },
+                ];
+                return (
+                <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)" data-ng-ok-compare="">
+                  <div className={cn("grid gap-(--inbox-sp-3)", narrow ? "grid-cols-1" : "grid-cols-2 @max-[30rem]/check-detail:grid-cols-1")}>
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-(--sent-back)">
+                          <VerdictSquare kind="ng" />
+                          <span>{t("deliverable.verdictNg")}</span>
+                        </span>
+                        <span className="whitespace-nowrap tabular-nums text-muted">
+                          {t("deliverable.version", { n: ngSubject.version })}
+                        </span>
+                      </div>
+                      <AnnotatedImage
+                        src={ngSrc}
+                        alt={`${ngSubject.name} · ${t("deliverable.version", { n: ngSubject.version })}`}
+                        annotations={ngAnnotations}
+                        compact={!narrow && !showHistoryStrip}
+                        onOpen={from => openViewer(from, compareSlides, 0)}
+                        maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
+                      />
+                      {pairedComparison.ng.note && (
+                        <p className="m-0 rounded-r-(--inbox-r-sm) border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2.5 py-1.5 text-xs text-ink">
+                          {pairedComparison.ng.note}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-(--inbox-sp-2) text-xs">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-done">
+                          <VerdictSquare kind="ok" />
+                          <span>{t("deliverable.verdictOk")}</span>
+                        </span>
+                        <span className="whitespace-nowrap tabular-nums text-muted">
+                          {t("deliverable.version", { n: okSubject.version })}
+                        </span>
+                      </div>
+                      <AnnotatedImage
+                        src={okSrc}
+                        alt={`${okSubject.name} · ${t("deliverable.version", { n: okSubject.version })}`}
+                        annotations={okMirrorAnnotations}
+                        compact={!narrow && !showHistoryStrip}
+                        onOpen={from => openViewer(from, compareSlides, 1)}
+                        maxHeightClass={narrow || showHistoryStrip ? "max-h-[24rem]" : "max-h-72"}
+                      />
+                    </div>
+                  </div>
+                </div>
+                );
+              })() : primarySubject?.preview?.kind === "file" && isImagePath(primarySubject.preview.path) ? (() => {
+                const subjectSrc = deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label);
+                const subjectAlt = `${primarySubject.name} · ${t("deliverable.version", { n: primarySubject.version })}`;
+                const subjectSlide: SliderImage = {
+                  id: `check:${target.item}:subject`,
+                  path: primarySubject.preview.path ?? primarySubject.preview.label,
+                  src: subjectSrc,
+                  alt: subjectAlt,
+                  ...(ngAnnotations.length > 0 ? { annotations: ngAnnotations } : {}),
+                };
+                return (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <AnnotatedImage
+                    src={subjectSrc}
+                    alt={subjectAlt}
+                    annotations={ngAnnotations}
+                    onOpen={from => openViewer(from, [subjectSlide], 0)}
+                  />
+                </div>
+                );
+              })() : primarySubject?.preview?.kind === "file" && isTextPath(primarySubject.preview.path) ? (
+                isProsePath(primarySubject.preview.path) ? (
+                  <AnnotatedDocument
+                    url={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
+                    excerptUrl={activeTextEvidence?.excerptUrl}
+                    label={activeTextEvidence?.label}
+                    tone={activeEntry.verdict.kind}
+                  />
+                ) : (
+                  <AnnotatedText
+                    url={deliverablePartPath(primarySubject.deliverable, primarySubject.version, primarySubject.preview.label)}
+                    fileName={primarySubject.preview.path ?? primarySubject.preview.label}
+                    excerptUrl={activeTextEvidence?.excerptUrl}
+                    label={activeTextEvidence?.label}
+                    tone={activeEntry.verdict.kind}
+                  />
+                )
+              ) : null}
+            </>
+          ) : (
+            <Message tone="empty" size="line" title={t("turns.checklist.status.unchecked")} />
+          )}
+
+          {/* Compact collapsible pass criteria & method */}
+          {checklistItem && (
+            <details className="group border-t border-line pt-(--inbox-sp-2) text-sm text-muted">
+              <DisclosureSummary className="min-h-9 gap-1.5 font-medium hover:text-ink narrow:min-h-11">
+                <Caret className="transition-transform duration-(--inbox-dur) ease-(--inbox-ease-out) group-open:rotate-90" />
+                <span>{t("turns.checklist.pass")}</span>
+              </DisclosureSummary>
+              <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5">
+                {checklistItem.pass.trim() !== checklistItem.text.trim() && (
+                  <>
+                    <dt>{t("turns.checklist.pass")}</dt>
+                    <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
+                  </>
+                )}
+                {checklistItem.reason && (
+                  <>
+                    <dt>{t("turns.checklist.reasonLabel")}</dt>
+                    <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.reason}</dd>
+                  </>
+                )}
+                <dt>{t("turns.checklist.howLabel")}</dt>
+                <dd className="text-ink">{t(`turns.checklist.how.${checklistItem.how}`)}</dd>
+              </SummaryGrid>
+            </details>
+          )}
+          </div>
+        </div>
+      </div>
+      {viewer}
+    </div>
+  );
+}

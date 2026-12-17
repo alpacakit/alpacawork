@@ -13,7 +13,7 @@ export type ReportEvent = {
   note?: HistoryEvent["note"];
   /** Record links projected by the backend, never guessed from wording or nearby times. */
   id: string; taskId: string; author?: HistoryEvent["author"]; recipient?: HistoryEvent["recipient"]; coordinator?: HistoryEvent["coordinator"];
-  answers?: string; message?: string; wordsKey?: string; askedTo?: HistoryEvent["askedTo"];
+  answers?: string; message?: string; askedTo?: HistoryEvent["askedTo"];
   answerText?: string; answerFiles?: HistoryEvent["answerFiles"]; picks?: HistoryEvent["picks"]; quote?: string; wroteIn?: string; consumedBy?: string[]; causes?: HistoryEvent["causes"];
   /** Membership in the server's userQuestions projection, including held questions. */
   userQuestion?: boolean;
@@ -41,18 +41,15 @@ export type ReportEvent = {
   question?: string;
   /** A wait (question or review) closed by something other than its answer or confirmation (released): drawn quiet, saying why. */
   released?: Released;
-  /** Who wrote it when not a placement, as the backend recorded it: you on the screen, or the Coordinator. */
-  by?: "human" | "main";
+  /** Authorship of a record written by a person, the coordinator or an automation. */
+  by?: NonNullable<HistoryEvent["by"]>;
   /** The state a person's or the Coordinator's act alone set (a hold, its return, a confirmation, a stop). */
   changed?: TaskState;
   /** The state the record set, as the server says (the History's `state`); absent when it kept the state. */
   set?: TaskState;
 };
 
-export { reportDisplay, reportChildren, reportContains, displayKind } from '@alpacawork/contract';
-export type { ReportTier } from '@alpacawork/contract';
-export type ReportNode = import('@alpacawork/contract').DisplayNode<ReportEvent>;
-export type ReportRow = import('@alpacawork/contract').DisplayRow<ReportEvent>;
+export { displayKind } from '@alpacawork/contract';
 
 export function firstReportMedia(text: string): string | null {
   for (const reference of reportMediaReferences(text)) {
@@ -64,8 +61,6 @@ export function firstReportMedia(text: string): string | null {
 
 /** The done check where a task finished (finishedBy), as the list's done state icon draws it. */
 export const FINISH_MARK = { kind: "approve", tone: "done" } as const satisfies NonNullable<ReportEvent["mark"]>;
-/** Where a task stopped, while it is still stopped, on the list's line. */
-export const STOP_MARK = { kind: "error", tone: "error" } as const satisfies NonNullable<ReportEvent["mark"]>;
 
 /**
  * A record's one colour in the column, said by what it did to the work: its rail
@@ -113,7 +108,7 @@ export function reportEvent(event: HistoryEvent, turn: (taskId: string) => strin
   const closed = released(event);
   return { key: eventKey(event), at: event.at, kind: event.kind, text: event.title.trim(), description: (event.kind === "answer" ? event.answerText ?? event.summary : event.summary) || null,
     id: event.id, taskId: event.taskId, author: event.author, recipient: event.recipient, coordinator: event.coordinator,
-    answers: event.answers, message: event.message, wordsKey: event.wordsKey, askedTo: event.askedTo, userQuestion: event.userQuestion,
+    answers: event.answers, message: event.message, askedTo: event.askedTo, userQuestion: event.userQuestion,
     answerText: event.answerText, quote: event.quote, wroteIn: event.runId, consumedBy: event.consumedBy, causes: event.causes,
     ...(event.note ? { note: event.note } : {}),
     ...(event.answerFiles ? { answerFiles: event.answerFiles } : {}),

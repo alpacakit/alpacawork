@@ -5,11 +5,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { RUN_FILES, runConditionsSchema, runFolder, type RunConditions, type RunConditionsView, type RunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { optionalRunFile, readRunFile, writeRunFile } from './files.js';
@@ -44,19 +43,20 @@ export function skillDigest(folder: string): string | null {
 
 function commitAt(cwd: string): string | null {
   try {
-    const out = execFileSync('git', ['-C', cwd, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const plan = platform.commands.plan('git', ['-C', cwd, 'rev-parse', 'HEAD']);
+    const out = execFileSync(plan.command, plan.args, { ...plan, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     return /^[0-9a-f]{40,64}$/.test(out) ? out : null;
   } catch { return null; }
 }
 
 /** What an agent of `adapter` working in `cwd` runs under now. */
 export function observeConditions(input: { adapter: string; cwd: string; version: string; release: string | null; home?: string }): RunConditions {
-  const home = input.home ?? homedir(), personal = personalSkillsFolder(input.adapter, home);
+  const home = input.home ?? platform.user.home(), personal = personalSkillsFolder(input.adapter, home);
   const folders = [[personal, 'personal'], [join(input.cwd, '.claude/skills'), 'project'], [join(input.cwd, '.agents/skills'), 'project']] as const;
-  const seen = new Set<string>();
+  const seen: string[] = [];
   const skills = folders.flatMap(([folder, scope]) => {
-    if (seen.has(folder)) return [];
-    seen.add(folder);
+    if (seen.some(item => platform.paths.same(item, folder))) return [];
+    seen.push(folder);
     let names: string[];
     try { names = readdirSync(folder).filter(name => !name.startsWith('.') && statSync(join(folder, name)).isDirectory()).sort(); }
     catch { return []; }

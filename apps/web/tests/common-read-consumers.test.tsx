@@ -1,28 +1,26 @@
+import { QueryObserver, InfiniteQueryObserver } from '@tanstack/react-query';
 import { rememberWriteIdentity } from "../src/data/write-identity";
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { QueryClientProvider, QueryObserver, InfiniteQueryObserver } from '@tanstack/react-query';
-import { startI18n, i18n } from '@alpacawork/i18n';
+import { afterEach,beforeAll,beforeEach,expect,test,vi } from 'vitest';
+import { act,cleanup,waitFor } from '@testing-library/react';
+import { startI18n,i18n } from '@alpacawork/i18n';
 import { queryClient } from '../src/data/query-client';
-import { resources, receiveFullIndex, captureResourceRead, admitResourceRead, requestLaterReadDemand, recoverReads, assessRead } from '../src/data/resources';
-import { readIndex, readQuery, getReadProof, recordReadProof, refuseRead, cutReadScope, readScope } from '../src/data/read-model';
+import { resources,receiveFullIndex,captureResourceRead,admitResourceRead,requestLaterReadDemand,recoverReads,assessRead } from '../src/data/resources';
+import { readIndex,readQuery,getReadProof,recordReadProof,refuseRead,cutReadScope,readScope } from '../src/data/read-model';
 import { usePersonalSettings } from '../src/data/personal-settings';
 import { useConversation } from '../src/features/coordinator/coordinator';
-import { readDemandPending, readDemandReady } from '../src/data/read-demand';
-import { conversationSnapshot, messageStatus, SERVED } from './conversation-fixture';
+import { readDemandPending,readDemandReady } from '../src/data/read-demand';
+import { conversationSnapshot,messageStatus,SERVED } from './conversation-fixture';
 import { createNoticeStore } from '../src/data/notice-store';
 import { NOTICE_VERSION } from '../src/data/notice-model';
 import { useConnection } from '../src/data/connection';
 import { useViewStore } from '../src/state/view-store';
-import { TimeTree } from '../src/features/tree/TimeTree';
-import { dto, tree, indexOf, viewsOf, screenData, served0, TestWorkspace, homeFixture } from './fixtures';
+import { tree,indexOf,viewsOf,served0 } from './fixtures';
 import type { QueryKey } from '@tanstack/react-query';
 
 const json = (data: unknown) => new Response(JSON.stringify(data));
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(yes => { resolve = yes; }); return { resolve, promise }; };
 const notice = { state: { version: NOTICE_VERSION, checkpoint: { at: '2026-10-24T00:00:00Z', tasks: {} }, reads: {} }, revision: 'n1' };
 const person = { values: { theme: 'dark' }, revision: 'p1' };
-const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
 beforeEach(() => {
   queryClient.clear(); usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);

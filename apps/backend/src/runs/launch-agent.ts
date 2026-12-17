@@ -1,9 +1,11 @@
 /** One agent process launch for a Run, inside its manager's unit. Run ownership stays with the caller. */
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, constants } from 'node:fs';
+import { closeSync, constants, mkdirSync, writeFileSync } from 'node:fs';
+import { externalGroupEntry } from '../app-paths.js';
+import type { ProcessGroup } from '@alpacawork/core';
 import type { ChildProcess } from 'node:child_process';
 import { ExecutableUnavailable, hasCode, platform, releaseForEntry, resolveExecutable, workingDirectoryIssue } from '@alpacawork/core';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import { RUN_FILES, type RunRecord } from '@alpacawork/contract/run';
 import { agentLaunchSchema, externalBridgeCommand, resolveAgentLaunchArgv, type AgentLaunch } from '@alpacawork/contract/agent-launch';
@@ -15,7 +17,7 @@ import { AgentInputChannel } from './input.js';
 import type { AgentExit } from './readers/result.js';
 
 /**
- * The unit name a Run's manager gets apart from serve (platform `spawnDetached`). A Run's own agent, a coordinator
+ * The unit name a Run's manager gets apart from serve (platform manager launch). A Run's own agent, a coordinator
  * turn's included, is launched without one and stays in its manager's unit.
  */
 const unitPrefix = (root: string, id: string) => `alpacawork-run-${createHash('sha256').update(root).digest('hex').slice(0, 8)}-${id}-`;
@@ -34,26 +36,32 @@ export type AgentInvocation = Pick<RunRecord, 'session'> & { launch: AgentLaunch
 export const invocationForRun = (run: Pick<RunRecord, 'launch' | 'session' | 'resumes'>): AgentInvocation =>
   ({ launch: agentLaunchSchema.parse(run.launch), session: run.session, mode: run.resumes === null ? 'start' : 'resume' });
 
+/**
+ * The argv of one launch. With `instructions` (the file `writeInstructions` wrote), Claude appends the file to its
+ * system prompt and a bridge passes it on as its agent takes system instructions (alpacawork-agent `--instructions`).
+ */
 export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session'>, folder: string,
-  autoCompaction?: LaunchSnapshot['autoCompaction']): string[] {
+  autoCompaction?: LaunchSnapshot['autoCompaction'], instructions?: string): string[] {
   const argv = resolveAgentLaunchArgv(invocation.launch, {
     session: invocation.session?.id, result: join(folder, RUN_FILES.resultTemp),
   });
+  const { adapter } = invocation.launch;
+  // A resume may end with `-- SESSION`. Put added options after configured options and before positional arguments.
+  const option = (...words: string[]) => {
+    const end = argv.indexOf('--');
+    argv.splice(end === -1 ? argv.length : end, 0, ...words);
+  };
+  if (instructions !== undefined) option(adapter === 'claude' ? '--append-system-prompt-file' : '--instructions', instructions);
   if (!autoCompaction) return argv;
   const { tokens, windowTokens } = autoCompaction;
-  if (invocation.launch.adapter === 'codex') {
-    // A resume may end with `-- SESSION`. Put the override after configured options and before positional arguments.
-    const end = argv.indexOf('--');
-    argv.splice(end === -1 ? argv.length : end, 0, '-c', `model_auto_compact_token_limit=${tokens}`);
-  } else if (invocation.launch.adapter === 'copilot' && windowTokens !== null) {
-    argv.push('--auto-compact-ratio', String(Math.min(1, tokens / windowTokens)));
-  }
+  if (adapter === 'codex') option('-c', `model_auto_compact_token_limit=${tokens}`);
+  else if (adapter === 'copilot' && windowTokens !== null) option('--auto-compact-ratio', String(Math.min(1, tokens / windowTokens)));
   return argv;
 }
 
 /** An agent this process started: its child, its exit, and its stdin when the agent takes input. */
 type LaunchedAgent<Id extends string = string> =
-  { child: ChildProcess; exited: Promise<AgentExit>; channel: AgentInputChannel<Id>; spawnedAt: number };
+  { child: ChildProcess; group: ProcessGroup; exited: Promise<AgentExit>; channel: AgentInputChannel<Id>; spawnedAt: number };
 
 export class AgentCommandUnavailable extends Error {}
 
@@ -89,12 +97,22 @@ function autoCompactionEnvironment(adapter: string, boundary: LaunchSnapshot['au
   }
 }
 
+/** Writes an attempt's system instructions into its Run folder and returns the file. */
+function writeInstructions(folder: string, text: string): string {
+  const file = join(folder, RUN_FILES.instructions);
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(file, text, { mode: 0o600 });
+  return file;
+}
+
 export async function launchAgent<Id extends string>(input: {
   invocation: AgentInvocation; folder: string; root: string; cwd: string;
   env?: Record<string, string>; release?: string | null; autoCompaction?: LaunchSnapshot['autoCompaction'];
+  instructions?: string;
 }): Promise<LaunchedAgent<Id>> {
   const { invocation, folder, root, cwd, autoCompaction } = input;
-  const argv = launchArgv(invocation, folder, autoCompaction);
+  const argv = launchArgv(invocation, folder, autoCompaction,
+    input.instructions === undefined ? undefined : writeInstructions(folder, input.instructions));
   const adapter = requireRuntimeAdapter(invocation.launch.adapter);
   const entry = fileURLToPath(import.meta.url);
   const release = input.release === undefined ? releaseForEntry(entry) : input.release;
@@ -102,7 +120,11 @@ export async function launchAgent<Id extends string>(input: {
     alpacawork: join(release, 'apps/cli/dist/cli.js'), 'alpacawork-agent': join(release, 'bin/agent.mjs'),
   } : {};
   const command = entries[argv[0]!] ?? argv[0]!;
-  const effectivePath = release ? join(release, 'bin') + ':' + invocation.launch.path : invocation.launch.path;
+  const ownEntry = argv[0] === 'alpacawork-agent' || argv[0] === 'alpacawork';
+  const nodeEntry = ownEntry && release ? argv[0] === 'alpacawork-agent'
+    ? join(release, 'apps/agent-cli/dist/cli.js') : entries.alpacawork : undefined;
+  const effectivePath = platform.commands.runPath(invocation.launch.path, process.execPath,
+    release ? join(release, 'bin') : undefined);
   // Check a bridge's provider command before sending anything to the bridge itself.
   const external = externalBridgeCommand(invocation.launch);
   const unavailable = invocation.launch.unavailableCommand;
@@ -121,20 +143,25 @@ export async function launchAgent<Id extends string>(input: {
   let stderr = -1;
   try {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
-    const child = platform.run.spawnDetached(command, argv.slice(1), {
+    const launched = () => platform.run.spawnGroup(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
       env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
-    });
-    const exited = new Promise<AgentExit>(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
+    }, nodeEntry ? { kind: 'owned', nodeEntry } : externalGroupEntry(import.meta.url));
+    let result: Awaited<ReturnType<typeof launched>>;
+    let exited: Promise<AgentExit>;
     try {
+      result = launched();
+      const { child } = result;
+      exited = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
       await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('spawn', resolve); });
     } catch (error) {
       if (agentCommandUnavailable(error, cwd)) throw new AgentCommandUnavailable(`Could not start ${command}`, { cause: error });
       throw error;
     }
-    if (child.pid === undefined) throw new Error('Agent did not receive a pid');
+    const { child, group } = result;
+    if (!group) throw new Error('Agent did not receive a process group');
     const channel = new AgentInputChannel<Id>(child.stdin!, adapter.input, adapter.skipOutputLine);
 
-    return { child, exited, channel, spawnedAt: performance.now() };
+    return { child, group, exited, channel, spawnedAt: performance.now() };
   } finally { closeSync(stdout); if (stderr >= 0) closeSync(stderr); }
 }

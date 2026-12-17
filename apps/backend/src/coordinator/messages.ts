@@ -4,13 +4,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { TaskRepository } from '../control/task-store.js';
 import { Problem, PROBLEM_CODE, errorBody, PROBLEM_RULE } from '@alpacawork/core';
-import { type TaskLog, type ControlTask } from '@alpacawork/raw';
+import { isRequestLog, speaksForUser, type TaskLog, type ControlTask } from '@alpacawork/raw';
 import { runNumber } from '@alpacawork/contract/run';
 import type { CoordinatorResult } from '@alpacawork/contract/coordinator';
 import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
 import { currentRequestRun, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
+import { automationMessageChanges } from '../automations/bundle-store.js';
 
 type Screen = { source: string; conversation: string; runId?: string };
 
@@ -70,10 +71,11 @@ export function refuse(db: DatabaseSync, request: string, taskId: string, proble
 }
 
 type Write = CoordinatorResult['writes'][number];
-/** Successes come solely from effect logs; refuses from complete immutable Problem snapshots. */
+/** Successes come solely from effect logs (automations' from their change records); refuses from complete immutable Problem snapshots. */
 export function resultsOf(db: DatabaseSync, requestIds: readonly string[]): Map<string, CoordinatorResult> {
-  const results = new Map(requestIds.map(id => [id, { writes: [], refused: [] } as CoordinatorResult]));
+  const results = new Map(requestIds.map(id => [id, { writes: [], refused: [], automations: [] } as CoordinatorResult]));
   if (!requestIds.length) return results;
+  for (const [request, changes] of automationMessageChanges(db, requestIds)) results.get(request)!.automations.push(...changes);
   const ids = JSON.stringify(requestIds);
   // The two disjoint Task record forms both use their author's message index. A cross-table coalesce scans all history.
   // What the Task was told comes with the record: a Request's body, an answer's words (log_texts); none for the rest.
@@ -114,7 +116,7 @@ export function saidAt(db: DatabaseSync, requestIds: readonly string[]): Map<str
 }
 function userMark(log: readonly TaskLog[]): { at: string; message: string | null } | null {
   const mark = [...log].reverse().find(entry => entry.userRequested !== undefined);
-  if (mark?.userRequested !== true) return null;
+  if (mark?.userRequested !== true || mark.actor.kind === 'automation') return null;
   return { at: mark.at, message: mark.actor.kind === 'main' ? mark.actor.message ?? null : null };
 }
 export const markMessages = (logs: readonly (readonly TaskLog[])[]) => logs.flatMap(log => userMark(log)?.message ?? []);
@@ -136,25 +138,53 @@ export type Dialogue = { taskId: string; messageId: string; at: string; words: s
 export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 'id' | 'meta'>[]): Dialogue[] {
   const ids = JSON.stringify(tasks.map(task => task.id));
   const screen = db.prepare(`SELECT k.external_id AS task_id,q.id AS message_id,q.submitted_at AS at,q.body AS words,
-      a.result AS answer,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
+      a.result AS answer,json_extract(a.record,'$.ended_at') AS answered_at,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
     FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id AND q.delivery_state <> 'aborted'
     LEFT JOIN runs a ON a.id=(${messageCarrier('q.id')})
       AND a.state='succeeded' AND a.result_state='present'
     LEFT JOIN coordinator_conversations c ON c.id=a.conversation_id
     LEFT JOIN requests kept ON kept.id=a.request_id
     WHERE k.external_id IN (SELECT value FROM json_each(?))`).all(ids);
-  // An independent Task record may quote an outside conversation. A Request's author is part of that Request,
-  // not an additional Task dialogue with the same identity; its words and provenance remain on the Request.
-  // These events have already been decoded in the same tree read. Request reference events carry the
-  // Request author, not an independent note; only stored events can supply an outside quotation.
-  const outside = tasks.flatMap(task => task.meta.log.flatMap(entry =>
-    entry.kind !== 'request_accepted' && entry.kind !== 'review_sent_back' && entry.actor.kind === 'main'
-      && entry.actor.message == null && typeof entry.actor.quote === 'string'
-      ? [{ taskId: task.id, messageId: entry.id, at: entry.at, words: entry.actor.quote, answer: null }] : []));
-  return [...screen.map(row => ({ taskId: String(row.task_id), messageId: String(row.message_id),
+  const onScreen: Dialogue[] = screen.map(row => ({ taskId: String(row.task_id), messageId: String(row.message_id),
     at: String(row.at), words: String(row.words), answer: typeof row.answer === 'string' ? row.answer : null,
-    ...typeof row.answer_files === 'string' ? { answerFiles: answerFilesSchema.parse({ requestId: row.kept_by, files: JSON.parse(row.answer_files) }) } : {} })), ...outside]
+    ...typeof row.answer_files === 'string' ? { answerFiles: answerFilesSchema.parse({ requestId: row.kept_by, files: JSON.parse(row.answer_files) }) } : {} }));
+  // What the Task heard on the screen: each message and its answer, when they came.
+  const heard = (task: string) => screen.flatMap(row => String(row.task_id) !== task ? [] :
+    [Date.parse(String(row.at)), ...typeof row.answer === 'string' && typeof row.answered_at === 'string' ? [Date.parse(row.answered_at)] : []]);
+  return [...onScreen, ...tasks.flatMap(task => outsideDialogues(task, heard(task.id)))]
     .sort((a, b) => a.at.localeCompare(b.at) || a.messageId.localeCompare(b.messageId));
+}
+/**
+ * The user's words an outside conversation quoted on a Task, one Dialogue per thing said. An outside conversation has
+ * no screen message to name what it relays, so it relays one thing said with several quoted writes (create, place,
+ * request) that each carry the same words. Those writes are one thing said, shown at the first of them, until the
+ * conversation quotes other words or the Task hears something between them: someone else speaks for the user (a
+ * person, another conversation, the screen's coordinator in a record, or a screen message or its answer at a time in
+ * `heard`), or a record says something (a report, a question, a note, the conversation's own unquoted comment). A
+ * Run's records that say nothing, such as its start, do not end it. Where the records cannot tell, the same instant
+ * included, the words show again rather than hide something said: only the same words with nothing heard between them
+ * are taken as one. A Request's author is part of that Request, not a Dialogue of its own: a Request alone shows no
+ * Dialogue, yet keeps the words it shares with the writes around it one thing said.
+ */
+export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, heard: readonly number[] = []): Dialogue[] {
+  const said: Dialogue[] = [];
+  /** The thing said that the latest records relay: the conversation relaying it, its words, whether it is shown, and when it was last relayed. */
+  let relayed = null as { conversation: string; words: string | null; shown: boolean; at: number } | null;
+  for (const entry of task.meta.log) {
+    const actor = entry.actor, at = Date.parse(entry.at);
+    const relays = actor.kind === 'main' && actor.message == null ? actor : null;
+    if (relays?.quote === undefined && (entry.title || entry.description || !relays && speaksForUser(actor)) ||
+      relayed && heard.some(time => time >= relayed!.at && time <= at)) relayed = null;
+    if (!relays) continue;
+    const conversation = `${relays.provider}:${relays.conversationId}`, words = relays.quote ?? null;
+    if (relayed?.conversation !== conversation || words !== null && relayed.words !== words)
+      relayed = { conversation, words, shown: false, at };
+    relayed.at = at;
+    if (words === null || relayed.shown || isRequestLog(entry.kind)) continue;
+    relayed.shown = true;
+    said.push({ taskId: task.id, messageId: entry.id, at: entry.at, words, answer: null });
+  }
+  return said;
 }
 /**
  * The Coordinator Run that took each of these screen messages (the Run it joined into, when it did), with what it ran

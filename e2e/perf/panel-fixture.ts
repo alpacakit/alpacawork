@@ -7,7 +7,7 @@ import { patchTask, taskFolder } from '../fixture/task-state.ts';
 import { SAMPLE_NOW } from '../fixture/sample.ts';
 import type { Page } from '@playwright/test';
 
-export const conversation: CoordinatorConversation = { id: 'render-motion', nextLaunch: { agent: 'claude', values: {} }, earlier: null, resets: [], context: null, autoReset: { tokens: 200000, percent: 50 }, busy: false, cancelled: [], admitted: {},
+export const conversation: CoordinatorConversation = { id: 'render-motion', nextLaunch: { agent: 'claude', values: {} }, earlier: null, resets: [], context: null, autoReset: { tokens: 200000, percent: 50, floorTokens: 200000, floorPercent: 80 }, busy: false, cancelled: [], admitted: {},
   turns: Array.from({ length: 12 }, (_, i) => ({ id: `turn-${i}`, at: `2026-01-01T00:${String(i).padStart(2, '0')}:00Z`,
     ask: `Measurement request ${i}`, attachments: [], status: 'succeeded', waiting: false, seen: true, error: null, result: null,
     inputDigest: coordinatorMessageDigest({ conversationId: 'render-motion', id: `turn-${i}`, text: `Measurement request ${i}`, attachments: [] }),

@@ -5,10 +5,10 @@
     "copy": "Copy",
     "enable": "How to sign in",
     "failed": {
-      "check": "Couldn't check the agents on this PC.",
-      "save": "Couldn't save the agent settings."
+      "check": "Could not check the agents on this PC.",
+      "save": "Could not save the agent settings."
     },
-    "first": "First AI to use",
+    "first": "Default AI",
     "firstHint": "This AI is used both when you talk in the input box and when tasks are worked on. You can change it later in the settings.",
     "found": "Installed. Works with a sign-in or an API key",
     "how": "Run this command in a terminal and follow the prompts to sign in.",
@@ -31,8 +31,8 @@
   "consent": {
     "body": "Usage data includes the version, OS, and feature usage counts. Conversations, task contents, file names, and the PC name are never sent. Nothing is sent until you go to the next step, and alpacawork works the same with this off. You can see what is sent and change this anytime in Settings.",
     "close": "Close",
-    "detail": "What is sent",
-    "failed": "Couldn't save your usage data choice. Try again.",
+    "detail": "Data sent",
+    "failed": "Could not save your usage data choice. Try again.",
     "label": "Send usage data to the developers",
     "rows": {
       "id": "A random ID for each PC (not derived from your PC or user information)",
@@ -48,7 +48,7 @@
     }
   },
   "display": {
-    "lead": "Choose the language and colors for the alpacawork screen.",
+    "lead": "Choose the display language and theme for alpacawork.",
     "title": "Language and theme"
   },
   "done": {
@@ -59,13 +59,13 @@
     "later": "You can also install it later in {{settings}} → {{apps}}.",
     "menuBody": "Install it with <ui>File</ui> → <ui>Add to Dock</ui> in the menu (macOS Sonoma or later), and you can open it again from its icon in the Dock.",
     "start": "Start",
-    "title": "Setup is done"
+    "title": "Setup complete"
   },
   "language": "Display language",
   "next": "Next",
   "project": {
     "cwdHint": "Choose a repository you already have and the AI works there. To just try it out, you can leave this empty ({{path}} is used).",
-    "failed": "Couldn't finish setup. Try again.",
+    "failed": "Could not finish setup. Try again.",
     "finish": "Finish setup",
     "gone": "The project created during setup no longer exists. Finish setup, then create a project from the project menu.",
     "lead": "A project groups your tasks. You can filter tasks by project and write instructions just for it in its project policy. You can change or delete it later.",
@@ -77,8 +77,8 @@
   "skills": {
     "done_one": "Installed {{count}} skill",
     "done_other": "Installed {{count}} skills",
-    "failed": "Couldn't install. {{reason}}",
-    "failedRequest": "Couldn't start the installation.",
+    "failed": "Could not install. {{reason}}",
+    "failedRequest": "Could not start the installation.",
     "from": {
       "repo": "From GitHub (<repo>{{repo}}</repo>)",
       "tool": "Also installs a tool on your PC for the AI to use"
@@ -121,7 +121,7 @@
       "npm": "The installer failed. Check that npm works and that GitHub is reachable, then try again.",
       "other": "Try again, or continue without it.",
       "timeout": "The installation timed out. Try again.",
-      "unreachable": "Couldn't reach the download source. Check your network connection, then try again."
+      "unreachable": "Could not reach the download source. Check your network connection, then try again."
     },
     "skip": "Continue without installing",
     "title": "Skills to install",

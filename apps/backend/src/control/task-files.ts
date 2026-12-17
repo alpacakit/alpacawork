@@ -1,7 +1,8 @@
 import { join } from 'node:path';
-import { closeSync, fstatSync, readFileSync, openSync, constants } from 'node:fs';
+import { closeSync, fstatSync, lstatSync, readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { Problem, PROBLEM_CODE, hasCode } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
+import { TASK_ID_PATTERN } from '@alpacawork/contract';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import { FileWriter, fileRevision, type OpenedFile } from '../raw/storage.js';
@@ -9,65 +10,14 @@ import { requirePublished, FileJournal, fileDigest, isReserved, reservedPaths, t
 import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 
 function parts(name: string): string[] {
-  const segments = name.split('/');
   if (!validTaskFileName(name))
     throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid task file path', undefined, { reason: { kind: 'invalid_task_file_path' } });
-  return segments;
+  return name.split('/');
 }
 
-type File = { name: string; size: number; revision: string; at: string; readable?: false };
-/**
- * A server's file lists, Task folder by Task folder, so that a change costs that folder's walk, whatever the number of
- * files in the workspace. A folder is walked again once marked (`invalidate`): by the notification that names it, or,
- * with no folder named, every folder.
- */
-export class TaskFileIndex {
-  private readonly listed = new Map<string, File[]>();
-  private readonly stale = new Set<string>();
-  private everything = false;
-  /** One Task's folder (`tasks/T42`), or without one every folder. */
-  invalidate(folder?: string) {
-    if (folder === undefined) this.everything = true;
-    else this.stale.add(folder);
-  }
-  private settleEverything() {
-    if (!this.everything) return;
-    this.everything = false;
-    for (const folder of this.listed.keys()) this.stale.add(folder);
-  }
-  /**
-   * Walk the folders already listed that are marked, one at a time with a turn between them, so a whole repair never
-   * holds the event loop for its total. Outside any read transaction: a yielding walk must not hold a read lock.
-   */
-  async refresh(open: () => FileWriter, turn: () => Promise<void>): Promise<void> {
-    this.settleEverything();
-    for (const folder of [...this.stale]) {
-      if (!this.listed.has(folder)) { this.stale.delete(folder); continue; }
-      // A folder that cannot be read stays marked: its project's read meets the fault and reports it, for that project alone.
-      try {
-        const writer = open();
-        try { this.walk(writer, [folder]); } finally { writer.close(); }
-      } catch { /* reported by the read */ }
-      await turn();
-    }
-  }
-  /** Whether a folder's list differs from what is listed: for changes no notification reports (`work/`). */
-  differs(writer: FileWriter, folder: string): boolean {
-    const listed = this.listed.get(folder);
-    if (!listed) return false;
-    return JSON.stringify(taskFiles(writer, [folder]).get(folder)) !== JSON.stringify(listed);
-  }
-  private walk(writer: FileWriter, folders: readonly string[]) {
-    // Unmarked only when the walk succeeded; marks made before it are covered by it, later ones by the next.
-    for (const [folder, files] of taskFiles(writer, folders)) { this.listed.set(folder, files); this.stale.delete(folder); }
-  }
-  read(writer: FileWriter, ids: readonly string[]) {
-    this.settleEverything();
-    const missing = ids.filter(id => this.stale.has(id) || !this.listed.has(id));
-    if (missing.length) this.walk(writer, missing);
-    return new Map(ids.map(id => [id, this.listed.get(id)!]));
-  }
-}
+export type TaskFile = { name: string; size: number; revision: string; at: string; readable?: false };
+export const compareTaskFiles = (a: TaskFile, b: TaskFile) => a.name.localeCompare(b.name);
+const taskDirectory = new RegExp(`^tasks/${TASK_ID_PATTERN}$`);
 
 /** Callers can prune a walk without replacing filesystem classification or failure handling. */
 type TaskFileSelection = {
@@ -80,15 +30,15 @@ type TaskFileSelection = {
 };
 /** Scan once, then give each Task every selected regular file below its folder. */
 export function taskFiles(writer: FileWriter, folders: readonly string[]) {
-  const files = new Map(folders.map(folder => [folder, [] as File[]]));
+  const files = new Map(folders.map(folder => [folder, [] as TaskFile[]]));
   visitTaskFiles(writer, folders, {}, (folder, file) => files.get(folder)!.push(file));
-  for (const list of files.values()) list.sort((a, b) => a.name.localeCompare(b.name));
+  for (const list of files.values()) list.sort(compareTaskFiles);
   return files;
 }
 
 /** Listing and content readers share Task file classification. */
 export function visitTaskFiles(writer: FileWriter, folders: readonly string[], selection: TaskFileSelection,
-  onFile: (folder: string, file: File, directory: string, basename: string) => void): void {
+  onFile: (folder: string, file: TaskFile, directory: string, basename: string) => void): void {
   const roots = new Set(folders);
   const directories = new Set<string>();
   for (const origin of selection.directories ?? []) {
@@ -113,7 +63,7 @@ export function visitTaskFiles(writer: FileWriter, folders: readonly string[], s
         if (entry.type === 4 || requiredDirectory) {
           visit(join(directory, entry.name), childPath, childOwners);
         } else {
-          fd = openSync(join(directory, entry.name), constants.O_RDONLY | constants.O_NONBLOCK);
+          fd = platform.files.openReadOnly(join(directory, entry.name));
           const stat = fstatSync(fd);
           if (stat.isDirectory()) {
             if (descend()) visit(join(directory, entry.name), childPath, childOwners);
@@ -144,7 +94,22 @@ export function visitTaskFiles(writer: FileWriter, folders: readonly string[], s
       } finally { if (fd >= 0) closeSync(fd); }
     }
   };
-  visit(writer.root, '', []);
+  // An unfiltered Task walk need not enumerate the siblings of its folder.
+  const [folder] = folders;
+  if (folder && folders.length === 1 && taskDirectory.test(folder) &&
+    !selection.directories && !selection.descend && !selection.onError) {
+    let directory = writer.root;
+    try {
+      for (const segment of folder.split('/')) {
+        directory = join(directory, segment);
+        if (!lstatSync(directory).isDirectory()) return;
+      }
+      visit(directory, folder, [folder]);
+    } catch (error) {
+      if (hasCode(error, 'ENOENT') || hasCode(error, 'ENOTDIR') || hasCode(error, 'ELOOP')) return;
+      throw error;
+    }
+  } else visit(writer.root, '', []);
 }
 
 async function withTaskFile<T>(root: string, id: string, name: string,
@@ -199,13 +164,18 @@ function fitName(stem: string, suffix: string): string {
 /** A display name becomes one safe component; its extension survives the 100-byte cap. */
 export function attachmentFileName(raw: string): string {
   let name = raw.split(/[\\/]/).at(-1)!.replace(/[\x00-\x1f\x7f/\\]/g, '_').replace(/^\./, '_') || 'file';
+  name = platform.paths.safeName(name) || 'file';
   if (Buffer.byteLength(name) > 100) {
     const dot = name.lastIndexOf('.');
     const extension = dot > 0 ? name.slice(dot) : '';
     const suffix = Buffer.byteLength(extension) < 100 ? extension : '';
     name = fitName(name.slice(0, suffix ? dot : undefined), suffix);
+    name = platform.paths.safeName(name) || 'file';
+    // Truncation can expose a reserved name. The correction adds an underscore that may exceed the byte cap.
+    if (Buffer.byteLength(name) > 100) name = fitName(name.slice(0, suffix ? -suffix.length : undefined), suffix);
   }
-  if (!validAttachmentName(name)) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment name', undefined, { reason: { kind: 'invalid_attachment_name' } });
+  if (!validAttachmentName(name) || !platform.paths.validName(name))
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid attachment name', undefined, { reason: { kind: 'invalid_attachment_name' } });
   return name;
 }
 
@@ -239,7 +209,7 @@ export function verifyRequestAttachments(writer: FileWriter, id: string,
     }
     for (const name of names) {
       if (!validAttachmentName(name)) throw new Problem(PROBLEM_CODE.conflict, 'Attached file is missing', undefined, { reason: { kind: 'attached_file_missing' } });
-      const fd = openSync(join(directory, name), constants.O_RDONLY | constants.O_NONBLOCK);
+      const fd = platform.files.openReadOnly(join(directory, name));
       try {
         const stat = fstatSync(fd);
         if (!stat.isFile()) throw new Problem(PROBLEM_CODE.conflict, 'Attached file is missing', undefined, { reason: { kind: 'attached_file_missing' } });
@@ -272,7 +242,7 @@ function attachmentFiles(root: string, id: string, requestId: string, like?: Buf
     try { directory = writer.directory(folder); }
     catch (error) { if (hasCode(error, 'ENOENT')) return []; throw error; }
     return writer.entries(directory).filter(entry => entry.type === 8).map(entry => {
-      const fd = openSync(join(directory, entry.name), constants.O_RDONLY | constants.O_NONBLOCK);
+      const fd = platform.files.openReadOnly(join(directory, entry.name));
       try {
         const stat = fstatSync(fd);
         writer.regular(fd, stat);
@@ -302,8 +272,8 @@ export async function saveTaskAttachment(root: string, id: string,
   const files = attachmentFiles(root, id, requestId, bytes);
   let chosen = files.find(file => file.same)?.name ?? name;
   let collision = 2;
-  while (files.some(file => file.name === chosen && !file.same)) chosen = collisionName(name, collision++);
-  const existing = files.find(file => file.name === chosen);
+  while (files.some(file => platform.paths.sameName(file.name, chosen) && !file.same)) chosen = collisionName(name, collision++);
+  const existing = files.find(file => platform.paths.sameName(file.name, chosen));
   const result = { path: `attachments/${requestId}/${chosen}`,
     absolutePath: taskFileRoute(id, `attachments/${requestId}/${chosen}`), size: bytes.length };
   const outcome = journal.putTaskFile({ task: id, name: result.path, opId, bytes,

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { assertCurrentMigrations, databaseMigrationHistory, packagedMigrations, parseMigrationHistory, migrationPrefix, type MigrationIdentity } from './migrate.js';
-/** Reader boundary for the raw c9 reader. SQL history, not this marker, advances the database. */
-export const CONTROL_VERSION = 16;
+/** Reader compatibility marker. The ordered SQL history tracks migrations. */
+export const CONTROL_VERSION = 17;
 export type ControlSchema = { version: number; history: MigrationIdentity[] };
 export const controlSchemaManifest = () => ({ version: CONTROL_VERSION, history: packagedMigrations('control') });
 export function validateControlMigrations(db: DatabaseSync): void {

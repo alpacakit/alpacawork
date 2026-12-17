@@ -6,13 +6,14 @@ import { request } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { deriveEvents, endpointAllowed, holdingKeys, PushStore, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
+import { deriveEvents, endpointAllowed, holdingKeys, pushReevaluationTasks, PushStore, type PushSender } from '@alpacawork/backend/test-dist/receiver/push.js';
 import { defaultSettings, type Ball, type PushPayload } from '@alpacawork/contract';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { ControlStore } from '@alpacawork/db';
 import type { Problem } from '@alpacawork/core';
+import { bundle, records, task as recordTask } from './helpers/fake-records.ts';
 
 const FCM = 'https://fcm.googleapis.com/fcm/send/device-one';
 const APNS = 'https://web.push.apple.com/QWxhZGRpbjpvcGVu';
@@ -35,10 +36,10 @@ const subscription = (endpoint = FCM) => ({ endpoint, expirationTime: null, keys
 const noticeCases = [
   { reason: 'review', ja: '要確認', en: 'Please review', shortJa: '確認待ち', shortEn: 'Review' },
   { reason: 'question', ja: '要回答', en: 'Please answer', shortJa: '回答待ち', shortEn: 'Question' },
-  { reason: 'limit', ja: '上限で止まりました。続けるか決めてください', en: 'Stopped at the limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
-  { reason: 'unconfirmed', ja: '届いたか分かりません。確かめてください', en: 'A request may not have arrived. Please check', shortJa: '届いたか不明', shortEn: 'Unconfirmed' },
+  { reason: 'limit', ja: '上限に達したため停止しました。続行するか選択してください', en: 'Stopped at the limit. Decide whether to continue', shortJa: '上限で停止', shortEn: 'At limit' },
+  { reason: 'unconfirmed', ja: '送信内容が届いたか確認できません。状態を確認してください', en: 'A request may not have arrived. Please check', shortJa: '送信未確認', shortEn: 'Unconfirmed' },
   { reason: 'blocked', ja: '起動できませんでした。理由を確認してください', en: 'Could not start the agent. Check why', shortJa: '起動失敗', shortEn: 'Launch failed' },
-  { reason: 'failed', ja: 'エラーで止まりました。続けるか止めるか決めてください', en: 'Stopped by an error. Decide whether to continue or stop', shortJa: 'エラー', shortEn: 'Error' },
+  { reason: 'failed', ja: 'エラーで停止しました。続行するか中止するかを選択してください', en: 'Stopped by an error. Decide whether to continue or stop', shortJa: 'エラー', shortEn: 'Error' },
   { reason: 'done', ja: '完了', en: 'Completed', shortJa: '完了', shortEn: 'Completed' },
   { reason: 'stopped', ja: '中止', en: 'Stopped', shortJa: '中止', shortEn: 'Stopped' },
 ] as const;
@@ -104,6 +105,18 @@ describe('Task notices', () => {
     // Finished again after more work: the entry that finished it this time.
     const again = task('T2', 'done', [record('L3', at, 'done'), record('L5', at, 'doing'), record('L6', at, 'done')]);
     assert.deepEqual([...holdingKeys([again], {}).keys()], ['T2:L6']);
+  });
+  test('a finished child can notify when its parent is archived', () => {
+    const parent = recordTask('T1'), child = recordTask('T2', { parentId: parent.id, state: 'done' });
+    const before = records([bundle(parent), bundle(child)]);
+    const after = records([bundle(recordTask(parent.id, { lifecycle: 'archived' })), bundle(child)]);
+    const finished = task(child.id, 'done', [record('L3', at, 'done')], { parentId: parent.id });
+    const notices = (candidate: typeof before) => [
+      ...holdingKeys(pushReevaluationTasks([parent.id], candidate, before).has(child.id) ? [finished] : [], {},
+        id => candidate.summary(id)).keys(),
+    ];
+    assert.deepEqual(notices(before), []);
+    assert.deepEqual(notices(after), ['T2:L3']);
   });
 });
 
@@ -194,7 +207,7 @@ describe('serve', () => {
           await store.tick(now, { state: 'away', until: null }, null, language);
           const short = language === 'ja' ? example.shortJa : example.shortEn;
           assert.equal(delivered.length, 1);
-          assert.equal(delivered[0]!.title, language === 'ja' ? '2件の知らせ' : '2 updates');
+          assert.equal(delivered[0]!.title, language === 'ja' ? '2件の通知' : '2 updates');
           assert.equal(delivered[0]!.body, `${short} T2 Task T2\n${short} T3 Task T3`);
           assert.equal(delivered[0]!.url, '/');
           assert.match(delivered[0]!.tag, /^pending:[a-f0-9]{16}$/);
@@ -423,7 +436,7 @@ describe('serve', () => {
     await store.tick(fresh + 30_000, { state: 'away', until: null }, null, 'ja');
     assert.equal(delivered.length, 1);
     assert.equal(delivered[0]!.ttl, 86_370);
-    assert.equal(delivered[0]!.title, '2件の知らせ');
+    assert.equal(delivered[0]!.title, '2件の通知');
     assert.equal(delivered[0]!.body, '確認待ち T2 Task T2\n確認待ち T3 Task T3');
     await store.close();
   });

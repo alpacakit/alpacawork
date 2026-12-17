@@ -3,14 +3,13 @@ import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
 import { useUrlBootstrap } from '../src/state/bootstrap';
-import { useEveryTaskIndex } from '../src/data/queries';
 import { useViewStore } from '../src/state/view-store';
 import { queryClient } from '../src/data/query-client';
 import { Workbench } from '../src/features/shell/Workbench';
 import { TestWorkspace, dto, screenData, tree, at, narrowScreen } from './fixtures';
-function Bootstrap(){useUrlBootstrap(useEveryTaskIndex());return null;}
+function Bootstrap(){useUrlBootstrap();return null;}
 // The file text is asynchronous; the navigation check starts when its real link can be pressed.
-const documentLink=async(name:string)=>waitFor(()=>{const link=document.querySelector<HTMLElement>(`[data-viewer] a[title="${name}"]`);expect(link).toBeTruthy();return link!;});
+const documentLink=async(name:string)=>waitFor(()=>{const link=document.querySelector<HTMLElement>(`:is([data-viewer], [data-inbox-file-scroll]) a[title="${name}"]`);expect(link).toBeTruthy();return link!;});
 const viewed=()=>new URL(location.href).searchParams.get('view');
 const flush=async()=>act(async()=>{await new Promise(r=>setTimeout(r,30));});
 const go=async(count:number)=>act(async()=>{const done=new Promise<void>(r=>addEventListener('popstate',()=>r(),{once:true}));history.go(count);await done;});

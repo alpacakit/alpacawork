@@ -1,13 +1,12 @@
-import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
-import { i18n, startI18n } from "@alpacawork/i18n";
+import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
+import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
+import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { useViewStore } from "../src/state/view-store";
-import { useTimeView } from "../src/state/time-view";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
-import { decideItem, dto, historyFixture, questionFixture, screenData, TestWorkspace, tree } from "./fixtures";
+import { decideItem,dto,historyFixture,questionFixture,screenData,TestWorkspace,tree } from "./fixtures";
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -25,7 +24,7 @@ async function inEnglish() {
  */
 async function twoTurns({ live = false, reading = false, asks = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
-  onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); useTimeView.getState().hover("T1", null); });
+  onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
     { id: "E1", kind: asks ? "question" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
@@ -34,7 +33,7 @@ async function twoTurns({ live = false, reading = false, asks = false, checklist
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
     { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
-  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const head = (from: string) => ({ from, to: null, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const base = screenData(tree({ tasks: [dto()], questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [] }));
@@ -42,7 +41,7 @@ async function twoTurns({ live = false, reading = false, asks = false, checklist
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
     if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
@@ -86,23 +85,25 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(row("R1")).toBeNull();
 });
 
-test("a record that ended a request keeps the room of its check count and tokens while they are read, and they come into it", async () => {
+test("a record that ended a request keeps the room of its check count while it is read, and says its tokens from the start", async () => {
   // The checklist and the turns' work are read after History, and are not answered until the test gives them.
   vi.stubGlobal("fetch", (url: string) => /task\/(checklist|turns)\?/.test(String(url)) ? new Promise(() => {}) : Promise.reject(new TypeError("no network")));
   const { row, read, work } = await twoTurns({ reading: true });
   const open = row("E1"), closed = row("E0");
   expect(open.querySelector("[data-report-card-open]")).not.toBeNull();
-  // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens keep their room
-  // beside the time. Closed, the count keeps its room beside the figures.
-  const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] [data-turn-check-held]");
+  // Opened, the count's line stands under the title as a placeholder, where the count will; the tokens come with the
+  // turn's head, so they are said already and nothing waits for them. Closed, the count keeps its room beside the
+  // figures. The head keeps a held count unseen open too,
+  // so its height is the same either way.
+  const heldFold = open.querySelector<HTMLElement>("[data-disclosure-body] div[data-turn-check-held]");
   expect(heldFold).not.toBeNull();
-  expect(open.querySelector("[data-turn-check-fold]")).toBeNull();
-  expect(open.querySelector("[data-row-foot] [data-turn-check-held]")).toBeNull();
-  const heldTokens = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-figures] [data-held-words]");
-  expect(heldTokens?.textContent).toMatch(/tokens$/);
-  expect(open.querySelector("[data-turn-tokens]")).toBeNull();
+  expect(open.querySelector("[data-turn-check-footer]")).toBeNull();
+  const heldHead = open.querySelector<HTMLElement>("[data-row-foot] [data-turn-check-held]");
+  expect(heldHead).not.toBeNull();
+  expect(heldHead!.parentElement?.className).toContain("invisible");
+  expect(heldHead!.parentElement?.getAttribute("aria-hidden")).toBe("true");
+  expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/);
   expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).not.toBeNull();
-  const foldParent = heldFold!.parentElement!, foldAt = [...foldParent.children].indexOf(heldFold!);
   // Once read, each takes the place kept for it, and nothing is kept any more.
   const added = (at: string) => ({ seq: 1, item: 1, at, run: null, because: null, uncounted: null, kind: "added",
     detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } });
@@ -115,14 +116,18 @@ test("a record that ended a request keeps the room of its check count and tokens
     queryClient.setQueryData(read.checklist, { of: "1:", checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } } as never);
     for (const key of ["D1", "D0"]) queryClient.setQueryData(read.work(key), { work } as never);
   });
-  const fold = await waitFor(() => { const found = open.querySelector<HTMLElement>("[data-turn-check-fold]"); expect(found).not.toBeNull(); return found!; });
-  expect(fold.parentElement).toBe(foldParent);
-  expect([...foldParent.children].indexOf(fold)).toBe(foldAt);
-  await waitFor(() => expect(open.querySelector("[data-row-foot] [data-turn-tokens]")?.textContent).toMatch(/1\.2M tokens$/));
+  const footer = await waitFor(() => { const found = open.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
+  expect(footer.closest("[data-disclosure-body]")).toBeNull();
+  expect(footer.previousElementSibling?.matches("[data-disclosure-body]")).toBe(true);
+  expect(open.querySelector("button[aria-expanded]")!.contains(footer)).toBe(false);
   expect(document.querySelector("[data-turn-check-held], [data-held-words]")).toBeNull();
-  expect(closed.querySelector("[data-row-foot] [data-turn-checks]")).not.toBeNull();
-  expect(open.querySelectorAll("[data-turn-checks]")).toHaveLength(1);
-  expect(fold.querySelector("[data-turn-checks]")).not.toBeNull();
+  const closedFooter = await waitFor(() => { const found = closed.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
+  expect(closedFooter.closest("[data-disclosure-body]")).toBeNull();
+  expect(closed.querySelector("[data-row-foot] [data-turn-check-held]")).toBeNull();
+  expect(footer.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(footer.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
+  await waitFor(() => expect(footer.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true"));
+  expect(footer.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
 });
 
 test("a record whose question waits shows its checks before the question, closed for an NG; without one they close the record, open", async () => {
@@ -135,25 +140,47 @@ test("a record whose question waits shows its checks before the question, closed
       { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ng",
         detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ng" } }] };
   const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] };
-  const fold = async (row: HTMLElement) => waitFor(() => { const found = row.querySelector<HTMLElement>("[data-turn-check-fold]"); expect(found).not.toBeNull(); return found!; });
-  const expanded = (found: HTMLElement) => found.querySelector(":scope > button")?.getAttribute("aria-expanded");
+  const footer = async (row: HTMLElement) => waitFor(() => { const found = row.querySelector<HTMLElement>("[data-turn-check-footer]"); expect(found).not.toBeNull(); return found!; });
+  const expanded = (found: HTMLElement) => found.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded");
 
-  // A report: its checks close what the record says, last in it, and open to the NG.
+  // A past report: its checks are a footer beside the record, not inside its press or its body.
   const reported = await twoTurns({ checklist });
-  const record = reported.row("E1"), last = await fold(record);
+  const record = reported.row("E1"), last = await footer(record);
   expect(record.querySelector("[data-waiting-report-actions]")).toBeNull();
-  expect(last.parentElement?.lastElementChild).toBe(last);
-  expect(expanded(last)).toBe("true");
+  expect(last.closest("[data-disclosure-body]")).toBeNull();
+  expect(expanded(last)).toBe("false");
+  fireEvent.click(last.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
+  await waitFor(() => expect(expanded(last)).toBe("true"));
+  expect(last.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
   cleanup();
 
-  // A question that waits: its checks stand between what the record says and the question, and stay closed for the NG,
-  // which would push the question down; the NG still counts on the line.
+  // A question that waits: its checks stand between what the record says and the question, folded for the NG so
+  // they do not push the choices down.
   const asked = await twoTurns({ asks: true, checklist });
-  const question = asked.row("E1"), before = await fold(question);
+  const question = asked.row("E1");
+  const before = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-question-turn-checks]"); expect(found).not.toBeNull(); return found!; });
   const card = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-waiting-report-actions]"); expect(found).not.toBeNull(); return found!; });
   expect(before.nextElementSibling).toBe(card);
   expect(expanded(before)).toBe("false");
-  expect(before.querySelector(":scope > button")?.textContent).toBe("Checks for this request Failed 1");
+  expect(before.querySelector("[data-turn-check-row]")).toBeNull();
+  expect(before.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Failed 1");
+  fireEvent.click(before.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!);
+  await waitFor(() => expect(expanded(before)).toBe("true"));
+  expect(before.querySelector("[data-turn-check-row]")?.textContent).toContain("Empty searches");
+  // Opening folds the foot under the head rather than dropping it: closed, the foot stands; open, it stays in the DOM
+  // and out of the reading while the head moves with the body instead of jumping.
+  const press = question.querySelector<HTMLElement>("button[aria-expanded]")!;
+  fireEvent.click(press);
+  await waitFor(() => expect(press.getAttribute("aria-expanded")).toBe("false"));
+  const foot = await waitFor(() => { const found = question.querySelector<HTMLElement>("[data-row-foot]"); expect(found).not.toBeNull(); return found!; });
+  const footBody = foot.closest<HTMLElement>("[data-disclosure-body]")!;
+  expect(footBody.dataset.open).toBe("true");
+  fireEvent.click(press);
+  await waitFor(() => expect(press.getAttribute("aria-expanded")).toBe("true"));
+  expect(question.querySelector("[data-row-foot]")).toBe(foot);
+  expect(footBody.dataset.open).toBe("false");
+  expect(footBody.getAttribute("aria-hidden")).toBe("true");
+  expect(footBody.hasAttribute("inert")).toBe(true);
 });
 
 test("while a turn is still at work, the record it ended with says no time or tokens yet, and its work row says it is at work", async () => {
@@ -183,7 +210,7 @@ test("every row's line runs the whole row in its party's colour, and only the ra
   expect(instruction.className).toContain("[--tint:var(--party-coordinator)]");
   for (const each of [instruction, row("D0")]) expect(each.className).not.toContain("[--line-tint:");
   // The mark stands on the line: no disc of the ground is cut out round it.
-  const mark = instruction.querySelector<SVGElement>("[data-rail-time] svg")!;
+  const mark = instruction.querySelector<HTMLElement>("[data-rail-time] [data-timeline-mark]")!;
   expect(mark.getAttribute("class")).toContain("bg-transparent ring-0");
   expect(mark.getAttribute("class")).not.toMatch(/bg-lit|ring-2/);
   // Every row keeps the same 4px after it, and a turn no room outside its rows, so the rail's line runs on from one turn
@@ -235,9 +262,7 @@ test("History has no legend: the turns start right at its top", async () => {
 test("a row pointed at says itself more strongly by its ground and words alone, and the work under it is a row apart", async () => {
   const { row } = await twoTurns();
   const report = row("E1");
-  act(() => useTimeView.getState().hover("T1", report.dataset.reportKey!));
-  const record = report.querySelector<HTMLElement>(":scope > article > [data-record]")!;
-  await waitFor(() => expect(record.dataset.lit).toBe("true"));
+  expect(report.querySelector(":scope > article > [data-record]")).toBeTruthy();
   // Nothing is laid over the rail: no line for the pointer, none for a state.
   expect(document.querySelector("[data-hover-line]")).toBeNull();
   expect(document.querySelector("[data-report-line]")).toBeNull();
@@ -283,11 +308,11 @@ test("one word for one act: your words and what the Coordinator passes on are a 
     { id: "Q1", kind: "question", at: "2026-09-24T05:09:00Z", title: "Which one?", summary: "The first or the second?", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") }] as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector('[data-report-key$=":D1"]')).not.toBeNull());
   const kinds = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-report-key]")].map(row =>
@@ -320,14 +345,14 @@ test("one word for one act: your words and what the Coordinator passes on are a 
   // What the Coordinator passed on is told on its reply's slips, one for each Task, in the conversation's words; to the
   // Task being read, they name its owner, as its rows do. An answer and the request that carried it are one slip. Each opens, under itself, what the Task was told. Rows of anything else have no slip.
   const slips = (id: string) => [...document.querySelectorAll(`li[data-reply-of$=":${id}"] [data-row-slips] [data-handoff="handed"] > div > button`)].map(slip => slip.textContent);
-  expect(slips("D2")).toEqual(["Answer passed to the owner"]);
+  expect(slips("D2")).toEqual(["Answer sent to owner"]);
   // Either record's address lands on that slip; the answer, with no words of its own, opens nothing more.
   const both = document.querySelector<HTMLElement>('li[data-reply-of$=":D2"] [data-slip-records]')!;
   expect(both.dataset.slipRecords!.split(" ").map(key => key.replace(/^.*:/, ""))).toEqual(["R2", "A2"]);
   fireEvent.click(both.querySelector("button[aria-expanded]")!);
   expect(both.querySelectorAll("[data-disclosure-body] [data-folded-report]")).toHaveLength(0);
   expect(both.querySelector("[data-disclosure-body]")?.textContent).toContain("The second one.");
-  expect(slips("D1")).toEqual(["Request passed to the owner"]);
+  expect(slips("D1")).toEqual(["Request sent to owner"]);
   expect(document.querySelector('[data-report-key] [data-row-slips], [data-row-slip]')).toBeNull();
   const told = document.querySelector<HTMLElement>('li[data-reply-of$=":D1"] [data-row-slips] [data-slip-records$=":R1"]')!;
   const press = told.querySelector<HTMLElement>("button[aria-expanded]")!;
@@ -356,11 +381,11 @@ async function answeredTurns(turns: readonly { key: string; day: string; questio
     { id: question, kind: "question", at: `${day}:09:00Z`, title: "Which one?", summary: "The first or the second?", ...part(key, "result") },
     { id: `R${key}`, kind: "request", at: `${day}:00:20Z`, by: "main", message: key, title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part(key, "covered") },
     { id: key, kind: "dialogue", at: `${day}:00:00Z`, title: "An empty search shows everything", summary: "I asked the Task.", ...part(key, "ask") }]) as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, version: "1", live: false, reasons: [] });
+  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, turns: Object.fromEntries(turns.map(({ key, day }) => [key, head(`${day}:00:00Z`)])) }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: Object.fromEntries(turns.map(({ key, day }) => [key, head(`${day}:00:00Z`)])) }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector(`[data-report-key$=":${turns.at(-1)!.key}"]`)).not.toBeNull());
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
@@ -384,4 +409,26 @@ test("a question is taken up by its answer only when the answer is the foot of t
     { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
   // With another answer right above, it says who answered it.
   expect(crossed.ended("Q1")).toMatch(/answered/);
+});
+
+test("the checklist drawer lists turns and opens a check's results inline from a turn row", async () => {
+  const summary = { unchecked: 0, ok: 1, ng: 0, excluded: 0 };
+  const item = { id: "C1", text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+    status: "ok", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T03:00:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } },
+      { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ok",
+        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
+  await twoTurns({ checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+  const toggle = document.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
+  fireEvent.click(toggle);
+  const index = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-turn-check-index="accordion"]'); expect(found).not.toBeNull(); return found!; });
+  expect(index.closest("[data-checklist-drawer]")).not.toBeNull();
+  const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
+  expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
+  const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
+  fireEvent.click(checkRow);
+  const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
+  expect(inline.closest("[data-checklist-drawer]")).not.toBeNull();
+  expect(inline.parentElement!.textContent).toContain("Empty searches");
 });

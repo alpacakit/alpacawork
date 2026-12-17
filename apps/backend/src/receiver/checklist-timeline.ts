@@ -15,11 +15,19 @@ import { readRunTally } from '../analysis/tally-file.js';
 import { tallyGroups } from '../analysis/usage-axes.js';
 import { runStepIndexOf, type ObservedSkillStep } from '../runs/run-steps.js';
 import type { TaskActor } from '@alpacawork/raw';
-import { listedTurnBundle } from './history-turn-causes.js';
-import type { PublishedFrame } from './projection-contract.js';
+import { finishRecordsAsync } from './record-work.js';
+import type { PublishedFrame, TaskRecordPart } from './projection-contract.js';
 import type { ProjectedHistory } from './task-reads.js';
 
 const PREVIEW_LIMIT = 240;
+const authorParts = new Set(['placements', 'runs'] as const);
+const citationParts = new Set(['taskLog', 'runs', 'requests', 'dialogues', 'answerTexts'] as const);
+const timelineParts = new Set([...citationParts, 'checklist'] as const);
+
+function listedRecords<K extends TaskRecordPart>(frame: PublishedFrame, id: string, parts: ReadonlySet<K>) {
+  const { records } = frame;
+  return records.summary(id) && records.shelf().of(records.projectOf(id)).listed ? records.recordParts(id, parts) : undefined;
+}
 
 function runActor(run: Pick<ReadRunRecord, 'role' | 'agent' | 'launch'>): ChecklistTimelineActor {
   const { modelId, effort } = launchModelAndEffort(run.launch);
@@ -74,7 +82,7 @@ export async function checklistTimeline(
   root: string,
   historyReads: ProjectedHistory,
 ): Promise<TaskChecklistTimeline> {
-  const bundle = frame.records.bundle(taskId);
+  const bundle = listedRecords(frame, taskId, timelineParts);
   if (!bundle) {
     throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
   }
@@ -234,75 +242,83 @@ export async function checklistTimeline(
     if (authority?.kind === 'instruction') cited.add(authority.id);
   }
   // A cause can refer to a request or answer recorded in another task.
-  const sources = new Set([bundle]);
-  for (const id of cited) {
-    const owner = frame.records.logOwner(id) ?? frame.records.requestOwner(id);
-    const source = owner ? listedTurnBundle(frame.records, owner) : undefined;
-    if (source) sources.add(source);
-  }
+  const sources = await finishRecordsAsync((function* () {
+    const sources = new Map([[taskId, bundle]]);
+    for (const id of cited) {
+      yield;
+      const owner = frame.records.logOwner(id) ?? frame.records.requestOwner(id);
+      if (!owner || sources.has(owner)) continue;
+      const source = listedRecords(frame, owner, citationParts);
+      if (source) sources.set(owner, source);
+    }
+    return sources;
+  })());
   const actorOf = (author: TaskActor, sender?: string): ChecklistTimelineActor | null => {
     if (author.kind !== 'placement') return { role: author.kind === 'human' ? 'user' : 'coordinator' };
     const owner = frame.records.placementOwner(author.placementId);
-    const source = owner ? listedTurnBundle(frame.records, owner) : undefined;
+    const source = owner ? listedRecords(frame, owner, authorParts) : undefined;
     const place = source?.placements.find(each => each.id === author.placementId);
-    if (!place || !source) return null;
+    if (!place || !source || !owner) return null;
     const fromRun = source.runs.find(each => each.id === sender && each.placementId === place.id);
-    const role = frame.records.ancestors(taskId).includes(source.task.id) ? 'parent'
-      : frame.records.ancestors(source.task.id).includes(taskId) ? 'child'
+    const role = frame.records.ancestors(taskId).includes(owner) ? 'parent'
+      : frame.records.ancestors(owner).includes(taskId) ? 'child'
       : fromRun ? runActor(fromRun).role : place.responsible ? 'owner' : 'member';
-    return { ...(fromRun ? runActor(fromRun) : { agent: place.profileKey }), role, task: source.task.id };
+    return { ...(fromRun ? runActor(fromRun) : { agent: place.profileKey }), role, task: owner };
   };
 
-  for (const source of sources) {
-    const id = source.task.id;
-    const index = historyReads.turnRecords(frame, id);
-    const questions = new Map(source.task.meta.log.filter(log => log.kind === 'asked').map(log => [log.id, log.runId]));
-    const logs = new Map(source.task.meta.log.map(log => [log.id, log]));
-    const messages = new Map(source.dialogues.map(message => [message.messageId, message]));
-    const linkedMessages = new Set<string>();
-    for (const request of source.requests) {
-      if (request.purpose === 'return_continuation' || request.deliveryState === 'aborted') continue;
-      const recipient = index.recipient(request);
-      const run = recipient ?? source.runs.find(each => each.requestId === request.id);
-      const question = request.answersQuestion ?? logs.get(request.id)?.answers;
-      if (!(run && related.has(run.id)) && !cited.has(request.id) && !(question && related.has(questions.get(question) ?? ''))) continue;
-      const from = actorOf(request.author, index.sender(request.id) ?? run?.caller?.run);
-      if (!from) continue;
-      const turn = index.jobOfRequest.get(request.id)?.turn;
-      const preview = compactPreview(request.body);
-      const more = request.body !== preview;
-      const message = request.author.kind === 'main' && request.author.message ? messages.get(request.author.message) : undefined;
-      if (message && !linkedMessages.has(message.messageId)) {
-        linkedMessages.add(message.messageId);
-        const words = compactPreview(message.words);
-        entries.push({ kind: 'instruction', id: `words:${id}:${message.messageId}`, at: message.at,
-          relation: 'run_request', run: run?.id ?? null, from: { role: 'user' }, to: { role: 'coordinator' },
-          preview: words, more: words !== message.words, body: message.words, turnRef: null });
+  for (const [id, source] of sources) {
+    const index = await historyReads.turnRecords(frame, id);
+    await finishRecordsAsync((function* () {
+      const questions = new Map(source.task.meta.log.filter(log => log.kind === 'asked').map(log => [log.id, log.runId]));
+      const logs = new Map(source.task.meta.log.map(log => [log.id, log]));
+      const messages = new Map(source.dialogues.map(message => [message.messageId, message]));
+      const linkedMessages = new Set<string>();
+      const bodies = frame.records.requestBodies(source.requests.map(request => request.id));
+      for (const request of source.requests) {
+        yield;
+        if (request.purpose === 'return_continuation' || request.deliveryState === 'aborted') continue;
+        const recipient = index.recipient(request);
+        const run = recipient ?? source.runs.find(each => each.requestId === request.id);
+        const question = request.answersQuestion ?? logs.get(request.id)?.answers;
+        if (!(run && related.has(run.id)) && !cited.has(request.id) && !(question && related.has(questions.get(question) ?? ''))) continue;
+        const from = actorOf(request.author, index.sender(request.id) ?? run?.caller?.run);
+        if (!from) continue;
+        const turn = index.jobOfRequest.get(request.id)?.turn;
+        const body = bodies.get(request.id)!, preview = compactPreview(body);
+        const more = body !== preview;
+        const message = request.author.kind === 'main' && request.author.message ? messages.get(request.author.message) : undefined;
+        if (message && !linkedMessages.has(message.messageId)) {
+          linkedMessages.add(message.messageId);
+          const words = compactPreview(message.words);
+          entries.push({ kind: 'instruction', id: `words:${id}:${message.messageId}`, at: message.at,
+            relation: 'run_request', run: run?.id ?? null, from: { role: 'user' }, to: { role: 'coordinator' },
+            preview: words, more: words !== message.words, body: message.words, turnRef: null });
+        }
+        entries.push({
+          kind: 'instruction', id: `req:${request.id}`, sourceId: request.id, at: request.submittedAt,
+          relation: question ? 'answer' : from.role === 'parent' ? 'parent_request'
+            : from.role === 'owner' || from.role === 'member' ? 'member_request' : 'run_request',
+          run: run?.id ?? null, from, to: run ? runActor(run) : null,
+          ...(!message && request.author.kind === 'main' && request.author.quote ? { userQuote: request.author.quote } : {}),
+          preview, more, body: more && turn ? null : body,
+          turnRef: turn ? { task: id, turn, job: request.id } : null,
+        });
       }
-      const words = request.author.kind === 'main' ? message?.words ?? request.author.quote : undefined;
-      entries.push({
-        kind: 'instruction', id: `req:${request.id}`, sourceId: request.id, at: request.submittedAt,
-        relation: question ? 'answer' : from.role === 'parent' ? 'parent_request'
-          : from.role === 'owner' || from.role === 'member' ? 'member_request' : 'run_request',
-        run: run?.id ?? null, from, to: run ? runActor(run) : null,
-        ...(words && words !== request.body ? { userQuote: words } : {}),
-        preview, more, body: more && turn ? null : request.body,
-        turnRef: turn ? { task: id, turn, job: request.id } : null,
-      });
-    }
-    for (const entry of source.task.meta.log) {
-      if (entry.kind !== 'answered' || !entry.questionId) continue;
-      const run = related.get(questions.get(entry.questionId) ?? '');
-      if (!run && !cited.has(entry.id)) continue;
-      const from = actorOf(entry.actor, entry.runId);
-      if (!from) continue;
-      const body = source.answerTexts[entry.id] ?? null;
-      const preview = compactPreview(body ?? '');
-      entries.push({
-        kind: 'instruction', id: `ans:${entry.id}`, sourceId: entry.id, at: entry.at, relation: 'answer', run: run?.id ?? null,
-        from, to: run ? runActor(run) : null, preview, more: body !== null && preview !== body, body, turnRef: null,
-      });
-    }
+      for (const entry of source.task.meta.log) {
+        yield;
+        if (entry.kind !== 'answered' || !entry.questionId) continue;
+        const run = related.get(questions.get(entry.questionId) ?? '');
+        if (!run && !cited.has(entry.id)) continue;
+        const from = actorOf(entry.actor, entry.runId);
+        if (!from) continue;
+        const body = source.answerTexts[entry.id] ?? null;
+        const preview = compactPreview(body ?? '');
+        entries.push({
+          kind: 'instruction', id: `ans:${entry.id}`, sourceId: entry.id, at: entry.at, relation: 'answer', run: run?.id ?? null,
+          from, to: run ? runActor(run) : null, preview, more: body !== null && preview !== body, body, turnRef: null,
+        });
+      }
+    })());
   }
   return { task: taskId, item: itemId, runs, entries };
 }

@@ -22,7 +22,7 @@ const entrySchema = z.object({
   status: z.enum(["waiting", "cancelled", "pending", "confirmed", "refused", "conflict", "unconfirmed"]),
   operationId: z.string(),
   due: z.number().optional(),
-  recovery: z.object({ path: z.string(), response: z.enum(["task", "placement", "stop", "settings", "personal"]), label: z.string(),
+  recovery: z.object({ path: z.string(), response: z.enum(["task", "placement", "stop", "settings", "personal", "automationTrial"]), label: z.string(),
     outcomes: z.literal('all').optional(), body: z.record(z.string(), z.unknown()).optional() }).strict().optional(),
   /** Every write is sent with its operation ID, which the server answers again for a resend. */
   transport: z.literal("receipt"),

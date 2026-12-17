@@ -55,7 +55,7 @@ describe('command in the saved agents', () => {
     expect(read.agents[0]!.command).toBe('/opt/codex');
     expect(write({ ...read, agents: [withCommand(read.agents[0]!, undefined)] })).not.toHaveProperty('command');
   });
-  it('refuses a path that is not absolute, on the command field', () => {
+  it('refuses a command with arguments, on the command field', () => {
     const issues = validateAgentsDraft({ ...draft(), agents: [withCommand(draft().agents[0]!, 'codex --x')] });
     expect(issues.map(issue => issue.field)).toEqual(['command']);
   });

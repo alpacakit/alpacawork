@@ -44,7 +44,7 @@ function openViewer(files: Record<string, string>, path: string, unreadable: str
     return new Response(name in files ? files[name] : "", { status: name in files ? 200 : 404 });
   });
   useViewStore.setState({ view: viewerAddress("T1", path) });
-  return render(<TestWorkspace data={data}><Seed /><UrlViewer task={data.tasks[0]!} renderProse={text => text} onFollow={() => {}} place="reader" /></TestWorkspace>);
+  return render(<TestWorkspace data={data}><Seed /><UrlViewer task={data.tasks[0]!} renderProse={text => text} onFollow={() => {}} /></TestWorkspace>);
 }
 const expanded = () =>
   [...document.querySelectorAll("[data-page-toggle]")].map(head => head.getAttribute("aria-expanded"));

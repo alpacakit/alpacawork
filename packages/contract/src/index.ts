@@ -1,4 +1,5 @@
 export * from './fields.js';
+export * from './paths.js';
 export * from './markdown-embeds.js';
 export * from './file-formats.js';
 export * from './report-media.js';
@@ -32,7 +33,6 @@ export * from './task-work-clock.js';
 export * from './default-server.js';
 export * from './coordinator-files.js';
 export * from './report-mark.js';
-export * from './time-axis.js';
 export * from './telemetry.js';
 
 export * from './jev-settings.js';
@@ -50,3 +50,4 @@ export * from './first-run.js';
 export * from './skill-offers.js';
 export * from './documents.js';
 export * from './checklists.js';
+export * from './deliverables.js';

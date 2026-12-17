@@ -4,11 +4,10 @@ import type { HomeSection } from "@alpacawork/contract";
 import type { TaskState } from "@/data/types";
 import type { TaskEstimate } from "./estimate";
 import { dayClock, roundEnd } from "./day-clock";
-import { calendarDayOffset, formatClock } from "./time";
 import { childrenOf, type TaskIndex } from "./tasks";
 
 /**
- * When a task reports, said one way ("Expected report" form) on the card, the list's time view, the
+ * When a task reports, said one way ("Expected report" form) on the card, the
  * reader's estimate and History. Words come from `people:finish.*`.
  */
 export type FinishFacts =
@@ -22,13 +21,7 @@ export type FinishFacts =
 export type OwnFinish = Exclude<FinishFacts, { kind: "subtree" }> | { kind: "unstarted" };
 /** Said quietly, as your turn (a report waits for your review), past its estimate, or stopped by an error. */
 type FinishTone = Extract<Tone, "quiet" | "turn" | "late" | "error">;
-/**
- * `at` is the time the words name; `ends` marks a projected report time, which the time view draws a way to. `brief` says
- * it in a time's width, for the time view's future band: the time alone, or how far past it is, or that it is a "not
- * before" time; never the state, which the row's icon already says. Its clock names no day ("00:55", not "tomorrow 00:55"):
- * `briefDays` is how many days from today that clock is, which the band marks small beside it ("+1").
- */
-export type FinishWords = { short: string; long: string; tone: FinishTone; at: number | null; ends: boolean; brief: string; briefDays: number };
+export type FinishWords = { short: string; long: string; tone: FinishTone; at: number | null };
 type T = (key: string, options?: Record<string, unknown>) => string;
 
 /**
@@ -132,11 +125,7 @@ export function finishOf(id: string, { index, factsOf, now }: {
 
 export function finishWords(facts: FinishFacts, now: number, t: T, locale: string): FinishWords {
   const clock = (at: number) => dayClock(at, now, t, locale);
-  const bare = (at: number) => formatClock(new Date(at).toISOString());
-  const said = (short: string, tone: FinishTone = "quiet", at: number | null = null, long = short, ends = false,
-    brief = at === null ? short : bare(at), briefDays = at === null ? 0 : calendarDayOffset(at, now)) =>
-    ({ short, long, tone, at, ends, brief, briefDays });
-  const bandOver = (at: number) => t("finish.bandOver", { length: overBy(at, now, t) });
+  const said = (short: string, tone: FinishTone = "quiet", at: number | null = null, long = short) => ({ short, long, tone, at });
   switch (facts.kind) {
     case "done": return said(t("finish.done", { time: clock(facts.at) }), "quiet", facts.at);
     case "stopped": return said(t("finish.stopped"), "error");
@@ -144,19 +133,18 @@ export function finishWords(facts: FinishFacts, now: number, t: T, locale: strin
     case "unknown": return said(t("finish.unknown"));
     case "pending": return said(t("finish.pending"));
     case "subtree": {
-      const time = clock(facts.at), after = t("finish.after", { time }), afterBrief = t("finish.after", { time: bare(facts.at) });
+      const time = clock(facts.at), after = t("finish.after", { time });
       return facts.at <= now
         ? said(t("finish.over", { time, length: overBy(facts.at, now, t) }), "late", facts.at,
-          t("finish.long.subtreeOver", { time, length: overBy(facts.at, now, t) }), false, bandOver(facts.at), 0)
-        // "Not before" is no expected report, so the time view draws no end for it.
-        : facts.open ? said(after, "quiet", facts.at, t("finish.long.after", { count: facts.open, time }), false, afterBrief)
-        : said(t("finish.end", { time }), "quiet", facts.at, t("finish.long.subtree", { count: facts.count, time }), true);
+          t("finish.long.subtreeOver", { time, length: overBy(facts.at, now, t) }))
+        : facts.open ? said(after, "quiet", facts.at, t("finish.long.after", { count: facts.open, time }))
+        : said(t("finish.end", { time }), "quiet", facts.at, t("finish.long.subtree", { count: facts.count, time }));
     }
     case "estimate": {
       const at = expectedReport(facts.estimate, now);
       const minutes = { total: facts.estimate.minutes, used: Math.floor(facts.estimate.usedMinutes), time: clock(at), length: overBy(at, now, t) };
-      return at <= now ? said(t("finish.over", minutes), "late", at, t("finish.long.over", minutes), false, bandOver(at), 0)
-        : said(t("finish.end", { time: clock(at) }), "quiet", at, t("finish.long.end", minutes), true);
+      return at <= now ? said(t("finish.over", minutes), "late", at, t("finish.long.over", minutes))
+        : said(t("finish.end", { time: clock(at) }), "quiet", at, t("finish.long.end", minutes));
     }
   }
 }

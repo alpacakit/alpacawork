@@ -1,3 +1,4 @@
+import { platform } from '@alpacawork/core';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 /**
  * The settings screen's part of config.yaml: this PC's limits and `agents:` block as written. A save checks the same
@@ -9,8 +10,8 @@ import { randomUUID } from 'node:crypto';
 import { ControlStore } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, type ServerSettings } from '@alpacawork/contract';
-import type { ConfigSetValues } from '@alpacawork/contract/inputs';
+import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, type ServerSettings } from '@alpacawork/contract';
+import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { parseAgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
@@ -36,6 +37,7 @@ function view(bytes: Buffer, root: string): ServerSettings {
   const block = agentsBlock(text);
   const agentsText = text.slice(block.start, block.end);
   return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents,
+    ...(!platform.run.supportsCommandTimeout && { commandTimeoutUnavailable: true }),
     ...(config.aiStack === undefined ? {} : { aiStack: config.aiStack }),
     ...(config.coordinatorAiStack === undefined ? {} : { coordinatorAiStack: config.coordinatorAiStack }), catalog: adapterCatalog(),
     reportedContext: readReportedContexts(root) };
@@ -122,11 +124,19 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
   } finally { writer?.close(); }
 }
 
+/** A configured or inspected command must be absolute in this host's syntax; the contract shape only rules out arguments,
+ * control characters and trailing whitespace, so the screen can check a draft without knowing the server's OS. */
+function absoluteCommand(command: string): string {
+  if (!platform.paths.isAbsolute(command))
+    throw new Problem(PROBLEM_CODE.invalidInput, ABSOLUTE_COMMAND_MESSAGE);
+  return command;
+}
+
 /** Fresh host observations for the explicit inspection command. */
 export async function inspectServerSettings(root: string, input: { adapter?: BuiltinAdapterId; command?: string } = {}, environment?: InspectionEnvironment): Promise<ServerSettings> {
   const settings = await readServerSettings(root);
   const observations = input.adapter ? {} : await inspectAgents(settings.agents, environment);
   const inspected = input.adapter && input.command !== undefined ? await inspectAgent(input.adapter,
-    agentSettingSchemaFor(input.adapter).parse({ command: input.command }), environment, true) : undefined;
+    agentSettingSchemaFor(input.adapter).parse({ command: absoluteCommand(input.command) }), environment, true) : undefined;
   return { ...settings, ...observations, ...(inspected ? { inspected } : {}) };
 }

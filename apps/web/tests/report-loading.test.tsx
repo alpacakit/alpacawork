@@ -1,13 +1,16 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
+import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
+import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { queryClient } from "../src/data/query-client";
 import { assessRead, indexKey, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
-import { useViewStore } from "../src/state/view-store";
+import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
+import { viewerTarget } from "../src/domain/viewer-target";
 import { READING_SHOWN_AFTER_MS } from "../src/features/chrome/ProgressLine";
 import { dto, historyFixture, indexOf, screenData, TestWorkspace, tree, viewsOf } from "./fixtures";
 
@@ -32,14 +35,14 @@ function transport() {
 }
 /** The server's History of T1: one report already readable. */
 const known = historyFixture([{ id: "known", kind: "report", title: "Already readable", summary: "Retained body" }]);
-const page = { generation: "a", sourcePv: 0, events: known, hasOlder: false, oldestKey: historyCursor(known[0]!) };
+const page = { generation: "a", sourcePv: 0, events: known, hasOlder: false, live: null, oldestKey: historyCursor(known[0]!) };
 
 test("the real Reader starts history while view is outstanding, reuses it and reopens without GET", async () => {
   const { value, data, index } = prepare();
   queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
   const calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   // Neither answer has arrived: a serial Reader would have made only the view call here.
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
@@ -52,6 +55,174 @@ test("the real Reader starts history while view is outstanding, reuses it and re
   expect(calls).toHaveLength(2);
 });
 
+test("returning to a report reuses the pinned deliverable already read", async () => {
+  const calls = transport();
+  const frame = <DeliverableFrame deliverable="D1" version={2} size="inline" />;
+  const view = render(<TestWorkspace>{frame}</TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 3, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [], preceding: 1, following: 3, verdicts: [], addresses: [], run: null,
+  }));
+  await view.findByText("Visitor guide");
+  view.rerender(<TestWorkspace>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace>{frame}</TestWorkspace>);
+  await view.findByText("Updated entrance");
+  expect(calls).toHaveLength(1);
+});
+
+test("an embed leads with the writer's caption while it is read and after, and its title opens the part it shows", async () => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} part="phone" caption="Phone layout" size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(view.getByText("Phone layout")).toBeTruthy();
+  const part = (label: string) => ({ label, role: "whole", kind: "url", path: null, ref: `https://example.org/${label}` });
+  await act(async () => calls[0]!.answer({
+    latest: 2, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [part("desktop"), part("phone")], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  await view.findByText("Visitor guide");
+  // The caption tells this frame from the others of the same deliverable; the version's note, the same in each, is left out.
+  expect(view.getByText("Phone layout")).toBeTruthy();
+  expect(view.queryByText("Updated entrance")).toBeNull();
+  fireEvent.click(document.querySelector("[data-frame-title]")!);
+  expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, part: "phone" });
+});
+
+test("a picture that cannot be read says which one and asks for it again", () => {
+  const view = render(<AnnotatedImage src="/pictures/phone.png" alt="Phone layout" />);
+  fireEvent.error(view.container.querySelector("img")!);
+  expect(view.container.querySelector("img")).toBeNull();
+  expect(view.getByText(/Phone layout/)).toBeTruthy();
+  fireEvent.click(view.getByRole("button"));
+  expect(view.container.querySelector("img")?.getAttribute("src")).toBe("/pictures/phone.png");
+});
+
+test("comparing a quoted document opens the phone sheet and shows deleted and added lines inline", async () => {
+  const original = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY }));
+  const calls = transport();
+  const part = { label: "guide", role: "whole", kind: "file", path: "guide.md", ref: null };
+  useViewStore.getState().openTask("T1", { reader: true, whole: false });
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 2, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [part], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="compare"]')).not.toBeNull());
+  const compare = document.querySelector('[data-deliverable-modes] [data-seg="compare"]') as HTMLButtonElement;
+  expect(compare.getAttribute("aria-current")).toBeNull();
+  expect(useViewStore.getState().reader.whole).toBe(false);
+  fireEvent.click(compare);
+  expect(useViewStore.getState().reader.whole).toBe(true);
+  const comparison = () => calls.find(c => c.url.includes("from="));
+  await waitFor(() => expect(comparison()).toBeDefined());
+  const diff = "--- before\n+++ after\n@@ -1 +1 @@\n-North entrance\n+West entrance\n";
+  await act(async () => comparison()!.answer({ id: "D1", from: 1, to: 2, parts: [{ label: part.label, from: part, to: part, diff }] }));
+  await view.findByText("North entrance");
+  expect(view.getByText("West entrance")).toBeTruthy();
+});
+
+test.each(["whole", "change"])("a quoted %s pair overrides the base and closes to the cited version and its findings", async role => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
+  const at = "2026-10-10T12:00:00Z";
+  const link = (n: number) => ({ label: "guide", role, kind: "url", path: null, ref: `https://example.org/${n}` });
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 5, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 4, based_on: 3, change: null, source: "person", created_at: at },
+    parts: [link(4)], preceding: 3, following: 5,
+    verdicts: [{ seq: 2, kind: "ng", role: "subject", final: true, inEffect: false }], addresses: [], run: null,
+  }));
+  const request = (key: string) => calls.find(c => new URL(c.url, "https://example.org").searchParams.has(key));
+  await waitFor(() => expect(request("from") && request("checks")).toBeDefined());
+  const params = new URL(request("from")!.url, "https://example.org").searchParams;
+  expect([params.get("from"), params.get("to")]).toEqual(["2", "4"]);
+  await act(async () => {
+    request("from")!.answer({ id: "D1", from: 2, to: 4, parts: [{ label: "guide", from: link(2), to: link(4), diff: null }] });
+    request("checks")!.answer({
+      id: "D1", items: [{
+        task: "T1", item: "C1", text: "Map", verdicts: [2, 3, 4].map(version => ({
+          kind: "ng", seq: version, version, note: `Missing gate ${version}`, at,
+          preview: null, run_id: null, evidence: [], addressedBy: [],
+          final: true, inEffect: version === 4,
+        })),
+      }],
+    });
+  });
+  await view.findByText("Missing gate 2");
+  expect(view.queryByText("Missing gate 3")).toBeNull();
+  expect(view.getAllByRole("link").map(a => a.getAttribute("href"))).toEqual([link(2).ref, link(4).ref]);
+  fireEvent.click(document.querySelector(`[data-deliverable-modes] [data-seg="${role}"]`)!);
+  expect(view.queryByText("Missing gate 2")).toBeNull();
+  expect(view.getByText("Missing gate 4")).toBeTruthy();
+  expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
+});
+
+test("an embed that cannot be read says so under its caption", async () => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} caption="Phone layout" size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({ error: { code: "internal", message: "boom", retry: "later" } }, 500));
+  await view.findByText("Could not load the deliverable");
+  expect(view.getByText("Phone layout")).toBeTruthy();
+  expect(view.getByRole("button")).toBeTruthy();
+});
+
+test("a comparison that cannot be read keeps the cited version in view", async () => {
+  const calls = transport();
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={4} against={2} size="inline" /></TestWorkspace>);
+  const link = (n: number) => ({ label: "guide", role: "whole", kind: "url", path: null, ref: `https://example.org/${n}` });
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 4, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+    version: { number: 4, based_on: 3, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [link(4)], preceding: 3, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  const request = (key: string) => calls.find(c => new URL(c.url, "https://example.org").searchParams.has(key));
+  await waitFor(() => expect(request("from") && request("checks")).toBeDefined());
+  await act(async () => {
+    request("from")!.answer({ error: { code: "internal", message: "boom", retry: "later" } }, 500);
+    request("checks")!.answer({ id: "D1", items: [] });
+  });
+  await view.findByText("Could not load the comparison with version 2");
+  expect(view.getByRole("link").getAttribute("href")).toEqual(link(4).ref);
+});
+
+test("an embedded deliverable with change parts opens on change mode and carries the chosen mode when opened in a tab", async () => {
+  const calls = transport();
+  const whole = { label: "desktop", role: "whole" as const, kind: "file" as const, path: "desktop.png", ref: null };
+  const change = {
+    label: "header",
+    role: "change" as const,
+    kind: "file" as const,
+    path: "header.png",
+    ref: null,
+    source_label: "desktop",
+    area_x: 10,
+    area_y: 20,
+    area_w: 120,
+    area_h: 60,
+  };
+  const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} size="inline" /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await act(async () => calls[0]!.answer({
+    latest: 2, deliverable: { id: "D1", name: "Settings", note: "", task_id: "T1" },
+    version: { number: 2, based_on: 1, change: "Tightened spacing", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [whole, change], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
+  }));
+  await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="change"]')?.getAttribute("aria-current")).toBe("true"));
+  fireEvent.click(document.querySelector('[data-deliverable-modes] [data-seg="whole"]')!);
+  expect(document.querySelector('[data-deliverable-modes] [data-seg="whole"]')?.getAttribute("aria-current")).toBe("true");
+  fireEvent.click(document.querySelector("[data-frame-title]")!);
+  expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, mode: "whole" });
+});
+
 test("a History still on its way shows only its placeholder, however long the view's read again takes", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   try {
@@ -60,7 +231,7 @@ test("a History still on its way shows only its placeholder, however long the vi
     const calls = transport();
     const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-    render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
     act(() => { vi.advanceTimersToNextFrame(); });
     await flush(0);
     await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer(viewsOf(value)[0]));
@@ -77,7 +248,7 @@ test("a Task opened with nothing held is drawn once, when its view and its Histo
   queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
   const calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
   // History came first: drawn now, what the view adds would move it.
@@ -92,17 +263,45 @@ test("a Task whose view cannot be read still shows its History", async () => {
   queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
   const calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(calls.filter(c => /task\/(view|history)\?/.test(c.url))).toHaveLength(2));
   await act(async () => calls.find(c => c.url.includes("task/history?"))!.answer(page));
   await act(async () => calls.find(c => c.url.includes("task/view?"))!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
   await waitFor(() => expect(document.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
 });
 
+test("Retry stays busy until the first Context read finishes", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const { value, data, index } = prepare();
+    queryClient.removeQueries({ queryKey: resources.taskView(index.root, "T1").queryKey, exact: true });
+    const calls = transport();
+    const viewCalls = () => calls.filter(call => call.url.includes("task/view?"));
+    const flush = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
+    const { getByRole, queryByRole } = within(render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>).container);
+    await flush(25);
+    expect(viewCalls()).toHaveLength(1);
+    await act(async () => viewCalls()[0]!.answer({ error: { code: "operation_failed", message: "Read failed" } }, 400));
+    await flush(25);
+    const retry = getByRole("button", { name: "Retry" });
+    fireEvent.click(retry);
+    await flush(1_200);
+    expect(viewCalls()).toHaveLength(2);
+    expect(getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).toBe("true");
+    expect(document.querySelector("[data-task-about]")).toBeNull();
+
+    await act(async () => viewCalls()[1]!.answer(viewsOf(value)[0]));
+    await flush(25);
+    expect(queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(document.querySelector("[data-task-about]")).not.toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
 test("Context does not load History or its checklist", async () => {
   const { data } = prepare(), calls = transport();
   act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "about" }));
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   expect(calls.filter(c => /task\/(history|checklist)\?/.test(c.url))).toHaveLength(0);
 });

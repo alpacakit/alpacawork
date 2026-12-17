@@ -45,25 +45,26 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     expect(before.files.map(file => file.name)).toEqual(
       ["files/old.txt", "images/chart.png", "images/screen-desktop-dark.png", "images/screen-desktop-light.png",
         "notes/plan.md", "report.md", "work/log.txt"]);
-    const reader = page.getByRole("complementary", { name: "Full text of the task" });
-    // Only what the user looks at is counted: the plain text and the log are work files, 5 of the 7 files remain.
-    await expect(reader.getByRole("button", { name: "Files 5" })).toBeVisible();
-    await reader.getByRole("button", { name: /Files/ }).click();
-    const panel = reader.locator("[data-reader-content]");
+    const reader = page.locator('aside[data-reader-mode="embedded"]');
+    // The right column counts deliverables, with work files in their own filter.
+    const panel = page.locator('[data-inbox-right-panel] [data-inbox-widget="artifacts"]');
+    await expect(panel.locator('[data-widget-caption-count]')).toHaveText("5");
+    await panel.locator('[data-widget-more]').click();
     await expect(panel).toContainText("notes/plan.md");
     await expect(panel).toContainText("report.md");
-    await expect(panel.getByRole("button", { name: "chart.png" })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "screen-desktop-dark.png" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /chart\.png/ })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /screen-desktop-dark\.png/ })).toBeVisible();
     await expect(panel).not.toContainText("index.md");
     await expect(panel).not.toContainText("log.txt");
     await expect(panel).not.toContainText("old.txt");
-    await panel.getByRole("button", { name: /Work files\s*2/ }).click();
+    const work = panel.getByRole("button", { name: /Work files\s*2/ });
+    await work.click();
     await expect(panel).toContainText("log.txt");
     await expect(panel).toContainText("files/old.txt");
-    expect(new URL(page.url()).searchParams.get("path")).toBe("work/");
+    await expect(work).toHaveAttribute("aria-pressed", "true");
     await panel.getByRole("button", { name: /^Deliverables/ }).click();
     await expect(panel).not.toContainText("log.txt");
-    const preview = panel.locator('img[src*="chart.png"]');
+    const preview = panel.getByRole('button', { name: /^images\/chart\.png / }).locator('img');
     await preview.scrollIntoViewIfNeeded();
     await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     await panel.evaluate(element => element.scrollTo(0, 0));
@@ -71,17 +72,17 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: join(shots, `${viewport.name}-files.png`), fullPage: true }); }
     // A document is read in the viewer, its pictures by its own folder.
     await panel.getByRole("button", { name: /notes\/plan.md/ }).click();
-    const viewer = page.locator("[data-viewer]");
+    const viewer = page.locator("[data-inbox-file-scroll]");
     await expect(viewer.getByRole("img", { name: "Screen" })).toBeVisible();
     expect(await viewer.getByRole("img", { name: "Screen" }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-    // What is open is the URL: Back closes the viewer over the list, Forward reopens the file.
+    // What is open is in the URL: Back returns to History, Forward reopens the file.
     expect(new URL(page.url()).searchParams.get("view")).toBe(`${id}/notes/plan.md`);
     await page.goBack();
     await expect(viewer).toHaveCount(0);
     await expect(panel.getByRole("button", { name: /notes\/plan.md/ })).toBeVisible();
     await page.goForward();
     await expect(viewer.getByRole("img", { name: "Screen" })).toBeVisible();
-    // Images use the shared slider while the sheet remains behind it.
+    // A link to the images folder opens its file sheet and the shared slider.
     await open(page, runtime, `?task=${encodeURIComponent(id)}&tab=files&path=${encodeURIComponent("images/")}`);
     await reader.getByRole("button", { name: "screen-desktop-dark.png" }).click();
     const slider = page.locator("[data-image-slider-modal]");
@@ -102,8 +103,9 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     await page.keyboard.press("Escape");
     await expect(slider).toHaveCount(0);
     await page.locator(`[data-read="${id}"]`).click();
-    await panel.getByText(/File review complete/).click();
-    await expect(panel).toContainText("Please review the task folder");
+    const feed = reader.locator("[data-report-feed]");
+    await feed.getByText(/File review complete/).click();
+    await expect(feed).toContainText("Please review the task folder");
     if (shots) await page.screenshot({ path: join(shots, `${viewport.name}-history.png`), fullPage: true });
   });
 }

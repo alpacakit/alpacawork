@@ -1,31 +1,35 @@
-import { planRead, completeReadDemand } from '../src/data/read-demand';
+import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
+import { planRead,completeReadDemand } from '../src/data/read-demand';
 import { setConversationState } from './conversation-fixture';
-import { liveRead, receiveFullIndex } from '../src/data/resources';
-import { captureReadProof, recordReadProof } from '../src/data/read-model';
+import { liveRead,receiveFullIndex } from '../src/data/resources';
+import { captureReadProof,recordReadProof } from '../src/data/read-model';
 import { useConnection } from '../src/data/connection';
-import { taskActionsOf, TASK_POLICY } from '@alpacawork/contract/task-policy';
+import { taskActionsOf,TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
-import { projectRowFacts } from '../../backend/src/receiver/row-facts';
-import { useLayoutEffect, useState, type ReactNode } from "react";
-import { act, fireEvent } from "@testing-library/react";
-import { useConversation } from "@/features/coordinator/coordinator";
+import { projectRowFacts, rowPresentation } from '../../backend/src/receiver/row-facts';
+import { useLayoutEffect,useState,type ReactNode } from "react";
+import { act,fireEvent } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { onTestFinished, vi } from "vitest";
-import { adapterCatalog, joinBusy, runSpan, timeMarkAt, standingRecord, DEFAULT_FIELDS, DEFAULT_LIMITS, DEFAULT_SCHEMA, isSystemField, eventOf, fieldCatalog, historyEventSchema, homeRowSchema, placeHome, questionSchema, userTurn,
-  renderContext, type Ball, type TaskValues } from "@alpacawork/contract";
-import { livePlacementOf, liveRunOf, projectedIndexSchema, controlRunSchema, controlTaskSchema, controlTreeSchema,
-  timelineNoteOf, taskLogSchema, taskRowFields, taskRowSchema, taskProjectedSearchSchema, taskProjectedViewSchema, viewReportLog,
-  type ProjectedIndexDTO, type ControlRunDTO, type ControlTaskDTO, type ControlTaskHeadDTO, type ControlTreeDTO, type TaskHistoryDTO, type TaskRowDTO,
-  type TaskProjectedFilesDTO, type TaskProjectedViewDTO, type TaskTimelineLaneDTO, type RequiredPvDTO } from "@alpacawork/contract/control";
-import { byTaskNumber, movedAt } from "@alpacawork/contract/moved";
+import { vi } from "vitest";
+import {
+adapterCatalog,DEFAULT_FIELDS,DEFAULT_LIMITS,DEFAULT_SCHEMA,isSystemField,eventOf,fieldCatalog,historyEventSchema,homeRowSchema,placeHome,questionSchema,userTurn,
+renderContext,type Ball,type TaskValues
+} from "@alpacawork/contract";
+import {
+livePlacementOf,liveRunOf,projectedIndexSchema,controlRunSchema,controlTaskSchema,controlTreeSchema,
+taskLogSchema,taskRowFields,taskRowSchema,taskProjectedSearchSchema,taskProjectedViewSchema,viewReportLog,
+type ProjectedIndexDTO,type ControlRunDTO,type ControlTaskDTO,type ControlTaskHeadDTO,type ControlTreeDTO,type TaskHistoryDTO,type TaskRowDTO,
+type TaskProjectedFilesDTO,type TaskProjectedViewDTO,type RequiredPvDTO
+} from "@alpacawork/contract/control";
+import { byTaskNumber,movedAt } from "@alpacawork/contract/moved";
 import { taskDetail } from "../src/data/queries";
-import { createWorkspaceStore, publishWorkspace, WorkspaceContext } from "../src/data/workspace-store";
+import { createWorkspaceStore,publishWorkspace,WorkspaceContext } from "../src/data/workspace-store";
 import type { Task } from "../src/data/types";
 import { queryClient } from "../src/data/query-client";
-import { mapWorkspace, type ReadBaselines } from "../src/data/map";
+import { mapWorkspace,type ReadBaselines } from "../src/data/map";
 import { resources } from "../src/data/resources";
 import { taskBaseline } from "../src/data/notice-model";
-import { indexPeople, type PeopleIndex } from "../src/domain/people";
+import { indexPeople,type PeopleIndex } from "../src/domain/people";
 
 /**
  * The screen's data as the server sends it: a whole control tree, as the server reads it (the control contract fixture), and
@@ -131,81 +135,12 @@ export function recordHistory(taskId: string, entries: readonly (Pick<TaskLog, "
       by: log.actor.kind === "placement" ? null : log.actor.kind, title: log.title ?? "", summary: log.description ?? "" })];
   });
 }
-/**
- * The server's answer to the time view's reads (GET /api/task/timeline), for the tree a test made, put in the cache as
- * each read is made (so the screen reads it at once): each row it asks for with its
- * notes, the History events the test stated (`history`). It answers until the test ends.
- */
 export const fixtureHistory = new WeakMap<PeopleIndex, Record<string, HistoryEvent[]>>();
 /** The projection every fixture answer names: the fixture index's generation, before any change. */
 export const served0 = { generation: "a", sourcePv: 0 } as { generation: string; sourcePv: ProjectedIndexDTO["sourcePv"] };
-type AxisFixture = Pick<ControlTreeDTO, "tasks" | "runs"> & { history?: Record<string, HistoryEvent[]>; balls?: ControlTreeDTO["balls"] };
-/** The listed rows above a Task, as the server counts a Run under them. */
-function lanesAbove(value: AxisFixture, listed: string[], id: string) {
-  const above: string[] = [];
-  for (let parent = value.tasks.find(task => task.id === id)?.parentId; parent; parent = value.tasks.find(task => task.id === parent)?.parentId)
-    if (listed.includes(parent)) above.push(parent);
-  return above;
-}
-/** One row's strip, the same for cached component fixtures and mock HTTP callers: its notes, the History events the
- * test stated (`history`), and the Runs below it. */
-export function timelineLaneAnswer(value: AxisFixture, lane: string) {
-  const task = value.tasks.find(task => task.id === lane)!;
-  const { movedAt: _movedAt, usageBelow: _usageBelow, runsBelow: _runsBelow, rowFacts: _rowFacts, ...row } = rowOf(task);
-  const events = (value.history?.[lane] ?? []).map(event => ({ kind: "note" as const, taskId: lane, event: timelineNoteOf(event) }));
-  const belowRuns: TaskTimelineLaneDTO["belowRuns"] = [];
-  for (const run of value.runs) {
-    const span = runSpan(run, null);
-    if (span && (span.to !== null || run.processStarted) && lanesAbove(value, [lane], run.taskId).length) belowRuns.push([run.id, span.from, span.to]);
-  }
-  return { lane, row, anchor: null, events, belowRuns, placements: [], token: `${lane}.0`, ...served0 };
-}
-/** The server's answer to GET /api/task/timeline for these rows, each whole. */
-export const timelineAnswer = (value: AxisFixture, lanes: string[]) => ({
-  lanes: lanes.filter(lane => value.tasks.some(task => task.id === lane)).map(lane => ({ ...timelineLaneAnswer(value, lane), base: null, drop: [] })),
-  gone: lanes.filter(lane => !value.tasks.some(task => task.id === lane)) });
-export function timelineAxisAnswer(value: AxisFixture, listed: string[]) {
-  const ids = value.tasks.map(task => task.id).filter(id => listed.includes(id));
-  const spans: [number, number | null][] = [];
-  const starts: number[] = [];
-  for (const task of value.tasks.filter(task => ids.includes(task.id))) {
-    const logs = new Map(task.log.map(log => [log.id, log]));
-    const standing = standingRecord({ state: task.state, stateLog: task.log, ball: value.balls?.[task.id] ?? null });
-    for (const log of task.log) starts.push(Date.parse(log.causeAt ?? log.at));
-    for (const event of value.history?.[task.id] ?? recordHistory(task.id, task.log)) {
-      const at = Date.parse(timeMarkAt(event, logs));
-      if (standing(event.id)) spans.push([at, at]);
-    }
-  }
-  for (const run of value.runs.filter(run => ids.includes(run.taskId) || lanesAbove(value, listed, run.taskId).length)) {
-    const span = runSpan(run, null);
-    if (span) spans.push([span.from, span.to]);
-  }
-  return { busy: joinBusy(spans), earliest: starts.length ? Math.min(...starts) : null, ...served0 };
-}
-
-const servedTimelines = new WeakSet<Served>();
-export function serveTimeline(value: Served) {
-  if (servedTimelines.has(value)) return;
-  servedTimelines.add(value);
-  const stop = queryClient.getQueryCache().subscribe((event) => {
-    const key = event.query.queryKey;
-    if (event.type !== "added" || key[0] !== "task-timeline" || key[1] !== value.root) return;
-    const split = (ids: unknown) => String(ids).split(",").filter(Boolean);
-    if (key[2] === "axis") {
-      queryClient.setQueryData(key, timelineAxisAnswer(value, split(key[3])));
-      return;
-    }
-    // A row of another tree served meanwhile is that tree's to answer.
-    if (!value.tasks.some(task => task.id === key[3])) return;
-    queryClient.setQueryData(key, timelineLaneAnswer(value, String(key[3])));
-    const index = queryClient.getQueryData<ProjectedIndexDTO>(['index']);
-    if (index) recordReadProof(event.query, captureReadProof(index, key));
-  });
-  onTestFinished(() => { stop(); servedTimelines.delete(value); });
-}
 /** What the server projects of a tree and sends with it, as a test states it: the fixture derives none of it. */
 export type Projection = {
+  deliverableCounts: Record<string, number>;
   /** The project a task's row names, where the test gave one (taskFixture); see owningProject. */
   projectIds: Record<string, string>;
   /** The home list (homeFixture). */
@@ -223,8 +158,8 @@ export type Projection = {
   usage: Record<string, Pick<TaskRowDTO, "usage" | "usageBelow"> & Partial<Pick<TaskRowDTO, "runsBelow">>>;
   /** The server's count of Runs running on a Task and below it; the row only says it. */
   runningRuns: Record<string, number>;
-  /** Each actively working Task's canonical live turn, as sent on the index. */
-  workingTurns?: ProjectedIndexDTO["workingTurns"];
+  /** Active turn start per working Task as projected onto the SSE index. */
+  liveTurnStarts: ProjectedIndexDTO["liveTurnStarts"];
 };
 export type FixtureTree = ControlTreeDTO & Projection;
 /** A tree the fixture answers from: one `tree` made, or a bare control tree, of which nothing is projected. */
@@ -232,7 +167,7 @@ type Served = ControlTreeDTO & Partial<Projection>;
 export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements"> & {
   tasks?: (ControlTaskDTO | TaskFixture)[]; placements?: TaskProjectedViewDTO["placements"];
 } = {}): FixtureTree => {
-  const { placements = [], projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, workingTurns = {}, tasks: given = [dto()], ...read } = overrides;
+  const { placements = [], deliverableCounts = {}, projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, liveTurnStarts = {}, tasks: given = [dto()], ...read } = overrides;
   const fixtures = given.map((item): TaskFixture => "task" in item ? item : { task: item });
   const listed = fixtures.map(({ task }) => ({ ...task, parentId: parentOf(task) }));
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
@@ -250,7 +185,7 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements
     runs: read.runs ?? [], requests: read.requests ?? [], replies: read.replies ?? {},
     balls: { ...read.balls, ...Object.fromEntries(fixtures.flatMap(({ task, ball }) => ball ? [[task.id, ball]] : [])) },
   }), projectIds: { ...projectIds, ...Object.fromEntries(fixtures.flatMap(({ task, projectId }) => projectId ? [[task.id, projectId]] : [])) },
-  home, questions, userQuestions, userReviews, history, children, usage, runningRuns, workingTurns };
+  deliverableCounts, home, questions, userQuestions, userReviews, history, children, usage, runningRuns, liveTurnStarts };
 };
 
 /**
@@ -296,8 +231,9 @@ export function rowOf(task: ControlTaskDTO, value: Served = tree()): TaskRowDTO 
       ? requests.some(request => request.id === entry.id && request.recipientRole === "owner") : true } : entry) });
   const ball = value.balls[task.id] ?? null;
   const question = questionsOf(task.id, value)[0]?.title ?? "";
-  const rowFacts = projectRowFacts({ ...fields, ball, question }, value.placements,
-    value.runs.filter(run => run.taskId === task.id), value.children?.[task.id]?.runningBelow ?? 0, value.children?.[task.id]?.runningBelow ?? 0, value.runningRuns?.[task.id] ?? 0);
+  const row = { ...fields, ball, question };
+  const rowFacts = projectRowFacts(row, rowPresentation(row, value.placements, value.runs.filter(run => run.taskId === task.id)),
+    value.children?.[task.id]?.runningBelow ?? 0, value.children?.[task.id]?.runningBelow ?? 0, value.runningRuns?.[task.id] ?? 0);
   const tasks = [...value.tasks.filter(each => each.id !== task.id), task];
   // Its position, by the server's own rule: work is a queued, running or needs-review Run (screen-derive's homeWorking).
   const homeWorking = new Set(value.runs.filter(run => run.state === "queued" || run.state === "running" || run.state === "needs_review").map(run => run.taskId));
@@ -347,7 +283,7 @@ export const viewsOf = (value: Served, sourcePv = 0): TaskProjectedViewDTO[] => 
     ancestors.unshift({ id: found.id, title: found.title, parentId: found.parentId, kind: found.kind, lifecycle: found.lifecycle });
     parent = found.parentId;
   }
-  return taskProjectedViewSchema.parse({ ...view, generation: "a", sourcePv, row, ancestors });
+  return taskProjectedViewSchema.parse({ ...view, deliverableCount: value.deliverableCounts?.[task.id] ?? 0, generation: "a", sourcePv, row, ancestors });
 });
 export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDTO> = {}): ProjectedIndexDTO {
   const rows = value.tasks.map((task) => rowOf(task, value));
@@ -366,13 +302,13 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
   const menu = (scope: string) => ({ turn: listing(scope, "review"),
     running: rows.filter(row => running.has(row.id) && within(scope, row.id)).length });
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
-    requiredPv: { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
+    requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
     placements: value.placements.map(livePlacementOf), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
-    workingTurns: value.workingTurns ?? {},
-    projectShelfVersion: "a".repeat(64),
+    liveTurnStarts: value.liveTurnStarts ?? {},
+    projectShelfVersion: "a".repeat(64), automationsVersion: "0",
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
-    errors: value.errors, writable: value.writable, staleIds: [],
+    errors: value.errors, writable: value.writable, migrationVerify: false, staleIds: [],
     person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     finishedMarksPv: rev,
     counts: { children: value.children ?? {},
@@ -409,7 +345,7 @@ export const filesOf = (task: ControlTaskDTO, sourcePv = 0): TaskProjectedFilesD
 /** Each task's first History page as the test gave it, supplied through the same Query key the reader requests. */
 export function seedHistory(value: Served) {
   for (const task of value.tasks) {
-    const page: TaskHistoryDTO = { events: value.history?.[task.id] ?? [], nextBefore: null };
+    const page: TaskHistoryDTO = { events: value.history?.[task.id] ?? [], nextBefore: null, live: null };
     const key = resources.history(value.root, task.id).queryKey;
     const data = { pages: [page], pageParams: [null] };
     if (JSON.stringify(queryClient.getQueryData(key)) !== JSON.stringify(data)) queryClient.setQueryData(key, data);
@@ -429,7 +365,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     // that marks the connection out of reach itself does so after a receipt, so `fresh` tells the two apart.
     const openingLive = connection.state === 'connecting' && !connection.fresh && navigator.onLine !== false;
     const heldIndex = queryClient.getQueryData<ProjectedIndexDTO>(['index']);
-    const nextIndex = { ...(heldIndex?.root === index.root ? heldIndex : index), tasks: index.tasks, placements: index.placements, runs: index.runs, workingTurns: index.workingTurns, projects: index.projects, projectShelfVersion: index.projectShelfVersion, writable: index.writable };
+    const nextIndex = { ...(heldIndex?.root === index.root ? heldIndex : index), tasks: index.tasks, placements: index.placements, runs: index.runs, liveTurnStarts: index.liveTurnStarts, projects: index.projects, projectShelfVersion: index.projectShelfVersion, writable: index.writable };
     if (JSON.stringify(heldIndex) !== JSON.stringify(nextIndex)) queryClient.setQueryData(['index'], nextIndex);
     const live = liveRead(queryClient);
     if (!live || live.root !== nextIndex.root || live.generation !== nextIndex.generation) receiveFullIndex(queryClient, nextIndex);
@@ -482,11 +418,18 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
   fixtureHistory.set(people, Object.fromEntries(value.tasks.map(task => [task.id, value.history?.[task.id] ?? recordHistory(task.id, task.log)])));
   return { ...mapped, tasks: mapped.tasks.map(opened),
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
-    people, workingTurns: index.workingTurns, seed, drawing: { root: value.root, restoredAt: null as number | null },
+    people, liveTurnStarts: index.liveTurnStarts, seed, drawing: { root: value.root, restoredAt: null as number | null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, writable: value.writable,
+    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, writable: value.writable, migrationVerify: index.migrationVerify,
       errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };
+}
+/**
+ * The queries' provider alone, as the screen's root gives every part (main.tsx): for a part drawn outside a workspace
+ * that still reads through it (an agent's mark reads the server settings for each agent's kind).
+ */
+export function WithQueries({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 export function TestWorkspace({ children, data: provided }: { children: ReactNode; data?: ReturnType<typeof screenData> }) {
   const [initial] = useState(() => provided ?? screenData());
@@ -495,7 +438,7 @@ export function TestWorkspace({ children, data: provided }: { children: ReactNod
   useLayoutEffect(() => publishWorkspace(store, data), [store, data]);
   // As Workspace does: the conversation is read in the workspace shown.
   useLayoutEffect(() => { setConversationState({ root: data.info.root }); }, [data]);
-  return <QueryClientProvider client={queryClient}><WorkspaceContext value={store}>{children}</WorkspaceContext></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><WorkspaceContext value={store}><TooltipProvider>{children}</TooltipProvider></WorkspaceContext></QueryClientProvider>;
 }
 
 export const run = (id = "R1", overrides: Partial<ControlRunDTO> = {}): ControlRunDTO => controlRunSchema.parse({

@@ -2,7 +2,7 @@ import { test, expect, open } from './fixtures.ts';
 import { commandPost } from './command-post.ts';
 
 test.use({ isolated: true, fixedTime: false });
-// The read mark has no width of its own (read-store.ts, TimeTree's one data-unread): each case runs once, the widths shared between them.
+// The read mark has no width of its own (read-store.ts, HomeTaskList's one data-unread): each case runs once, the widths shared between them.
 for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on the click frame through list updates and ${fail ? 'returns on refusal' : 'stays read after save'} · ${width}`, async ({ page, runtime }, info) => {
   await page.setViewportSize({ width, height: 950 });
   await open(page, runtime);
@@ -11,6 +11,7 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
   const response = await commandPost(page.request, runtime.origin + '/api/commands/task/new', { data: { title: 'Immediate read dot' } });
   expect(response.status()).toBe(200);
   const { task } = await response.json();
+  await page.locator('[data-inbox-open-other]').click();
   const row = page.locator(`[data-row="${task.id}"]`);
   await expect(row.locator('[data-unread]')).toBeVisible();
   await row.scrollIntoViewIfNeeded();
@@ -24,7 +25,7 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
   });
   try {
     // Check the first paint after a genuine click handler. No network answer can resolve yet.
-    await row.locator('[data-row-head]').evaluate((element, id) => {
+    await row.locator('[data-row-label]').evaluate((element, id) => {
       (window as any).readFrames = [];
       element.addEventListener('click', () => {
         const sample = () => {
@@ -35,7 +36,7 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
         requestAnimationFrame(sample);
       }, { once: true });
     }, task.id);
-    await row.locator('[data-row-head]').click();
+    await row.locator('[data-row-label]').click();
     await expect.poll(() => page.evaluate(() => (window as any).readFrames.length)).toBeGreaterThanOrEqual(30);
     expect(await page.evaluate(() => (window as any).readFrames)).toEqual(Array(30).fill({ present: true, unread: false }));
     const update = await commandPost(page.request, runtime.origin + '/api/commands/task/new', { data: { title: 'Unrelated list refresh while read is pending' } });

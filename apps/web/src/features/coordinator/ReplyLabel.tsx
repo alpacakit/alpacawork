@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CoordinatorTurn } from '@/data/coordinator';
 import { Icon } from '@/components/ui/icon';
@@ -27,6 +28,7 @@ export function ReplyLabel({ reply, origin, remove }: {
 }) {
   const { t } = useTranslation('ui');
   const source = useConversation(state => state.conversation?.turns.find(turn => turn.id === reply.id));
+  const files = useMemo(() => source && answerBodyFiles(source), [source]);
   const text = source?.answer ?? reply.head;
   const { name, time } = useReplyDisplay(reply.answeredAt);
   return <span data-label="reply" className={labelHoldClass}>
@@ -37,7 +39,7 @@ export function ReplyLabel({ reply, origin, remove }: {
         onClick={() => { close(); goToReply(reply.id, origin ?? { at: new Date().toISOString() }); }}>{t('coordinatorCard.goToReply')}</button>
         {remove && <button type="button" className="px-2 py-1 text-muted" onClick={() => { close(); remove(); }}>{t('input.remove')}</button>}</>}>
       <div data-reply-preview className="mt-1 max-h-[9.6em] overflow-hidden [mask-image:linear-gradient(black_70%,transparent)]">
-        {text ? <MarkdownBody text={text} task={null} variant="note" onFollow={followTask} files={source && answerBodyFiles(source)} /> : <span className="text-muted">{t('coordinatorCard.replyUnavailable')}</span>}
+        {text ? <MarkdownBody text={text} task={null} variant="note" onFollow={followTask} files={files} /> : <span className="text-muted">{t('coordinatorCard.replyUnavailable')}</span>}
       </div>
     </LabelPopover>
   </span>;

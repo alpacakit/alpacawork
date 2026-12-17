@@ -1,7 +1,8 @@
+import { deliverableId, evidenceInput, versionRef } from './deliverables.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
-import { agentNameSchema, runRoleSchema } from './run-contract.js';
+import { agentNameSchema, runRoleSchema, taskRunRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
 const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
@@ -72,7 +73,9 @@ export const checklistAddInput = z.strictObject({ task, checks: z.array(checkIdS
 export const checklistExcludeInput = z.strictObject({ ...item, reason: line.max(240), trigger: z.enum(TRIGGERS).optional(), because });
 export const checklistReopenInput = z.strictObject({ ...item, because });
 const pinned = { version, generation: revision };
-export const checklistOkInput = z.strictObject({ ...item, because, note: text, ...pinned });
+export const checklistLinkInput = z.strictObject({ ...item, deliverable: deliverableId, remove: z.boolean().optional() });
+export const checklistOkInput = z.strictObject({ ...item, saw: z.array(versionRef).optional(),
+  evidence: z.array(evidenceInput).optional(), because, note: text, ...pinned });
 export const checklistNgInput = checklistOkInput;
 export const testArgvSchema = z.tuple([z.string().min(1).max(8000)], z.string().max(8000));
 export const trialSchema = z.strictObject({
@@ -96,9 +99,12 @@ export const checkListResultSchema = z.strictObject({
 export const catalogCheckSchema = catalogSummary.extend({ ...storedDefinition,
   sourceTasks: z.array(taskIdSchema), revision: version, catalogRevision: version });
 const confirmation = z.strictObject({ text: line, when: line, pass: text });
-const catalogHistory = z.strictObject({ kind: z.enum(['promoted', 'followed', 'overridden', 'unfollowed']),
+/** A link to a global check, or a change with the wording it replaced. */
+const catalogHistory = z.union([z.strictObject({ kind: z.enum(['promoted', 'followed', 'overridden', 'unfollowed']),
   revision: version, at: z.iso.datetime({ offset: true }), global: checkIdSchema,
-  original: confirmation.optional(), promoted: confirmation.optional() });
+  original: confirmation.optional(), promoted: confirmation.optional() }),
+z.strictObject({ kind: z.literal('changed'), revision: version, at: z.iso.datetime({ offset: true }),
+  previous: z.strictObject({ path: z.string(), ...confirmation.shape, ...storedDefinition }) })]);
 export const checkGetResultSchema = z.strictObject({ check: catalogCheckSchema, history: z.array(catalogHistory).optional() });
 const catalogSuggestion = catalogSummary.extend({ revision: version, pass: text, how });
 const promotionCandidate = z.strictObject({ id: checkIdSchema, project: taskIdSchema, projectName: z.string(),
@@ -149,8 +155,17 @@ export const checklistSubmissionSchema = z.strictObject({
   tasks: z.array(z.strictObject({ task: taskIdSchema, through: revision })), summary: checklistSummarySchema,
 });
 
+export const checklistWarningSchema = z.strictObject({
+  kind: z.literal('newer_version_after_ng'),
+  deliverable: deliverableId,
+  version,
+  message: z.string().min(1),
+});
+export type ChecklistWarning = z.output<typeof checklistWarningSchema>;
 export const checklistDetailSchema = z.strictObject({ task: taskIdSchema, item: checklistItemSchema,
-  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable() });
+  deliverables: z.array(deliverableId), verdictVersions: z.array(z.strictObject({ seq: version, role: z.enum(['subject', 'evidence']), version: versionRef })),
+  events: z.array(checklistEventSchema), review: checklistPinSchema.nullable(),
+  warnings: z.array(checklistWarningSchema).optional() });
 const group = z.strictObject({ path: z.string().nullable(), summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 export const checklistListSchema = z.strictObject({ task: taskIdSchema, summary: checklistSummarySchema, groups: z.array(group),
   similar: z.array(z.strictObject({ task: taskIdSchema, item: checklistIdSchema, text: z.string() })).optional(),
@@ -164,12 +179,21 @@ export const checklistReadResultSchema = z.union([checklistDetailSchema, checkli
  * was set aside, or for an earlier round of it; it stays only as history), and how many counted NGs it has; and who
  * sent each, by its Run.
  */
+export const checklistVerdictVersionRefSchema = z.strictObject({
+  role: z.enum(['subject', 'evidence']),
+  deliverable: deliverableId,
+  number: version,
+  version: versionRef,
+  name: z.string(),
+});
+export type ChecklistVerdictVersionRef = z.output<typeof checklistVerdictVersionRefSchema>;
 export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
   path: z.string().nullable(), summary: checklistSummarySchema,
   items: z.array(checklistItemSchema.extend({ ngs: revision,
     events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable() })) })),
-})), senders: z.record(z.string(), z.strictObject({ role: runRoleSchema.exclude(['coordinator']), agent: agentNameSchema,
-  modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })) });
+})), senders: z.record(z.string(), z.strictObject({ role: taskRunRoleSchema, agent: agentNameSchema,
+  modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })),
+  verdictVersions: z.record(z.string(), z.array(checklistVerdictVersionRefSchema)).optional() });
 export type TaskChecklistView = z.output<typeof taskChecklistViewSchema>;
 export const checklistPreviewSchema = z.strictObject({ summary: checklistSummarySchema, items: z.array(checklistItemSchema) });
 
@@ -202,7 +226,7 @@ export type ChecklistRunTally = z.output<typeof checklistRunTallySchema>;
 
 export const checklistRunContextSchema = z.strictObject({
   id: z.string().min(1),
-  role: runRoleSchema.exclude(['coordinator']),
+  role: taskRunRoleSchema,
   agent: agentNameSchema,
   modelId: z.string().min(1).nullable(),
   effort: z.string().min(1).nullable(),

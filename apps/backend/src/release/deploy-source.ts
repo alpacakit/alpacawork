@@ -1,8 +1,9 @@
 /** Parse one acquisition request and pin repository input before building. */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { join, resolve } from 'node:path';
+import { Problem, PROBLEM_CODE, platform } from '@alpacawork/core';
+import { isHomeRelativePath } from '@alpacawork/contract/paths';
 import { packageName } from './package-closure.js';
 
 export type DeploySource = { kind: 'repository'; repo: string; ref: string } |
@@ -18,20 +19,24 @@ export function parseDeploySource(value: string, cwd: string, home: string): Dep
       return invalid('Use an exact npm version or omit the version for latest');
     return { kind: 'npm', packageName: name, selector };
   }
-  if (/^[a-z][a-z\d+.-]*:|^[^/]+@[^/]+:|\.t(?:ar\.)?gz(?:#|$)/i.test(value))
+  const pathLike = platform.paths.isAbsolute(value) || isHomeRelativePath(value) || value.startsWith('.');
+  if ((!pathLike && /^[a-z][a-z\d+.-]*:|^[^/\\]+@[^/\\]+:/i.test(value)) || /\.t(?:ar\.)?gz(?:#|$)/i.test(value))
     return invalid('Use a local repository with a registered remote, or npm:<name>[@version]. Git and tarball URLs are not accepted');
-  if (!/^(?:\.|\/|~)/.test(value) && value.includes('@')) return invalid('For npm packages, add npm: (deploy npm:<name>[@version])');
+  if (!pathLike && value.includes('@')) return invalid('For npm packages, add npm: (deploy npm:<name>[@version])');
   const [path, ref = 'HEAD', extra] = value.split('#');
   if (!path || !ref || extra !== undefined || ref.startsWith('-')) return invalid('Expected one repository path and optional #branch-or-commit');
-  return { kind: 'repository', repo: resolve(cwd, path.replace(/^~(?=\/|$)/, home)), ref };
+  return { kind: 'repository', repo: resolve(cwd, isHomeRelativePath(path) ? join(home, path.slice(2)) : path), ref };
 }
 function git(repo: string, args: string[]): string {
-  try { return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
+  try {
+    const plan = platform.commands.plan('git', ['-C', repo, ...args]);
+    return execFileSync(plan.command, plan.args, { ...plan, encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  }
   catch (cause) { throw new Problem(PROBLEM_CODE.invalidInput, `Could not resolve repository input (${args[0]}); check the path, ref and registered remote`, undefined, { cause }); }
 }
 export function pinDeployRepository(source: Extract<DeploySource, {kind: 'repository'}>): { repo: string; sha: string } {
   const { repo, ref } = source, remote = ref.split('/')[0]!;
-  const remotes = git(repo, ['remote']).split('\n');
+  const remotes = git(repo, ['remote']).split(/\r?\n/);
   let pinned = ref;
   if (ref.includes('/') && remotes.includes(remote)) {
     const branch = ref.slice(remote.length + 1), privateRef = 'refs/alpacawork/deploy/' + randomUUID();

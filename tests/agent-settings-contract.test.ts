@@ -33,7 +33,7 @@ for (const id of BUILTIN_ADAPTER_IDS) test(`adapter ${id}: valid detached initia
 });
 test('omitted settings follow the adapter, explicit lists replace defaults, and exclusions apply only to optional choices', () => {
   const codex = agentSettingSchemaFor('codex').parse({});
-  assert.deepEqual(codex.params, { model: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+  assert.deepEqual(codex.params, { model: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
     effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'] });
   assert.deepEqual(codex.env, ['OPENAI_API_KEY']);
   assert.deepEqual(agentSettingSchemaFor('codex').parse({ params: { model: ['custom-model'] } }).params,
@@ -123,8 +123,8 @@ test('selections distinguish omission/null, reject empty/-/reserved input, and o
 });
 test('explicit → previous → new-key default, including explicit and previous null on a - row', () => {
   const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
-  assert.deepEqual(resolveAgentSelection(compiled, { model: 'gpt-6.2-astra', fast: null }, { model: 'gpt-6.2-sol', effort: 'medium', fast: 'fast' }).values,
-    { model: 'gpt-6.2-astra', effort: 'medium', fast: null });
+  assert.deepEqual(resolveAgentSelection(compiled, { model: 'gpt-6.3-astra', fast: null }, { model: 'gpt-6.2-sol', effort: 'medium', fast: 'fast' }).values,
+    { model: 'gpt-6.3-astra', effort: 'medium', fast: null });
   assert.equal(resolveAgentSelection(compiled, {}, { fast: null }).values.fast, null);
   assert.throws(() => resolveAgentSelection(compiled, { effort: null }), InvalidAgentSelection);
   assert.equal(resolveAgentSelection(compiled, { effort: 'low' }, { effort: 'deleted' }).values.effort, 'low');

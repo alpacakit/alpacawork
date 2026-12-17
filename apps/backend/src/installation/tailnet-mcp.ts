@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { platform } from '@alpacawork/core';
 import { z } from 'zod';
 
 const map = <T extends z.ZodType>(entry: T) => z.record(z.string(), entry).nullish();
@@ -62,8 +63,8 @@ export function mcpFunnelExposure(raw: unknown, port: number): Exposure {
 
 export async function inspectMcpTailnet(port: number, env: Readonly<Record<string, string | undefined>>): Promise<Exposure> {
   try {
-    const { stdout } = await readStatus('tailscale', ['serve', 'status', '--json'],
-      { env, timeout: 3000, maxBuffer: 1024 * 1024 });
+    const plan = platform.commands.plan('tailscale', ['serve', 'status', '--json'], env);
+    const { stdout } = await readStatus(plan.command, plan.args, { ...plan, timeout: 3000, maxBuffer: 1024 * 1024 });
     return mcpFunnelExposure(JSON.parse(stdout), port);
   } catch { return 'unknown'; }
 }

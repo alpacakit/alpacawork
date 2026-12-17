@@ -7,7 +7,7 @@
     transition: transform var(--motion-base) var(--ease-out);
   }
 }
-.reader-heading[data-reader-header="hidden"] {
+.reader-reading[data-reading-header="hidden"] .reader-heading {
   @variant narrow {
     transform: translateY(-100%);
     transition-timing-function: var(--ease-in-out);
@@ -18,22 +18,17 @@
 
 /* A task timeline's day dividers (ReportFeed DayHead), a thin band across the column where a day has turned
  * (today's rows have none). Each heads its day's rows and is sticky inside them, so it stays at the top while they pass
- * under it and the next day's pushes it out. Stuck
- * (scroll-state), it steps back to the aside grey, covers the rail's marks passing under it and fades what it cuts
- * off: only colour and opacity change, so scrolling moves no layout. It takes no pointer, so what passes under it can
- * still be pressed, and what is brought into view keeps clear of it (--day-over). The reader's content is its
- * own stack, so a divider pushed out goes under the phone's reading header, not over it; a day's rows are their own
- * stack too (isolate), so what stands raised inside a row (a video's controls) passes under the divider, not over it. */
+ * under it and the next day's pushes it out. Stuck (`data-stuck`, sticky-heads.ts), it steps back to the aside grey,
+ * covers the rail's marks passing under it and fades what it cuts off: only colour and opacity change, so scrolling
+ * moves no layout. It takes no pointer, so what passes under it can still be pressed, and what is brought into view
+ * keeps clear of it (--day-over). The reader's content is its own stack, so a divider pushed out goes under the phone's
+ * reading header, not over it; a day's rows are their own stack too (isolate), so what stands raised inside a row
+ * (a video's controls) passes under the divider, not over it. */
 [data-report-feed] {
   --day-head: 1.5rem;
   --day-over: 0px;
   --day-clear: 0px;
   --history-sticky-edge: -0.5rem;
-}
-.reader-reading:has([data-reader-header="hidden"]) [data-report-feed] {
-  @variant narrow {
-    --history-sticky-edge: calc(-0.5rem - var(--reader-header-h, 0px));
-  }
 }
 /* Keep the divider nearer the rows it heads, and let its rail reach back through the gap to the previous day. */
 [data-day]:has(> .day-head) {
@@ -46,40 +41,68 @@
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
  * History again on each frame of that move held the frame up. Seen, a record is drawn as ever; its rail mark stands
- * over its left edge, so what it draws may reach a little past it. Never drawn yet, it holds a two-line record's room,
- * so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn: once
- * drawn, each keeps its own height out of sight. Where the clip margin is not supported (Safari), skipping would cut off
- * the rail mark standing just outside a row, so rows are drawn whole there. */
+ * over its left edge, so what it draws may reach a little past it. One in the column or within a screen of it is marked
+ * near (near-rows.ts) and drawn: skipped, its words take no pointer, so a link or button in it could not be pressed, and
+ * its first layout would come a frame late. Drawn, it keeps the containment an in-sight auto record has: without it,
+ * every record crossing the near edge changes the paint structure and is painted again with what stands around it. The
+ * clip margin above keeps the rail mark under that paint containment too. Never drawn yet, it holds a two-line record's
+ * room, so while a read position is put back by its pixel (data-placing, reading-restoration) every record is drawn:
+ * once drawn, each keeps its own height out of sight. Where the clip margin is not supported (Safari), skipping would
+ * cut off the rail mark standing just outside a row, so rows are drawn whole there, without containment. */
 @supports (overflow-clip-margin: 1rem) {
   [data-report-feed] li.history-row { content-visibility: auto; contain-intrinsic-size: auto 4rem; overflow-clip-margin: 1rem; }
+  [data-report-feed] li.history-row[data-near] { content-visibility: visible; contain: layout style paint; }
 }
-[data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; }
-/* Every timeline destination clears only the bands actually shown over its scrollport: the reader header,
+/* A record drawn for another reason (a read position being put back, an open work row) is drawn as it was before the
+ * near mark, with no containment: the near rule has the same specificity and stands above, so contain: none wins. */
+[data-placing] [data-report-feed] li.history-row, [data-report-feed] li.history-row[data-open-work] { content-visibility: visible; contain: none; }
+/* Every timeline destination clears only the bands actually shown over its scrollport: the reader header
+ * (via non-inherited scroll-padding-top on the scroller, so toggling the header never restyles the report feed),
  * its own day's divider (if any), and the fade under it (--day-clear). */
-.reader-reading:has([data-reader-header="shown"]) [data-reader-content] {
-  @variant narrow { --reader-head-over: var(--reader-header-h, 0px); }
+.reader-reading[data-reading-header="shown"] [data-reader-content] {
+  @variant narrow { scroll-padding-top: var(--reader-header-h, 0px); }
 }
-[data-reader-divider] { scroll-margin-top: var(--reader-head-over, 0px); }
+[data-reader-divider] { scroll-margin-top: 0px; }
+[data-reader-content] [data-delimited] { scroll-margin-top: 0.75rem; }
 [data-report-feed] :is([data-report-key], [data-folded-report], [data-working-run], button[aria-expanded]) {
-  scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px));
+  scroll-margin-top: var(--day-clear, 0px);
 }
-.checklist-destination { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-clear, 0px) + 0.5rem); }
+.checklist-destination { scroll-margin-top: calc(var(--day-clear, 0px) + 0.5rem); }
 /* A row of a turn's work clears the names over its lines as well (.lane-head). */
-[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--reader-head-over, 0px) + var(--day-over) + 4.5rem); }
-[data-reader-content] { isolation: isolate; }
+[data-report-feed] li.turn-row { scroll-margin-top: calc(var(--day-over) + 4.5rem); }
 /* The reader holds the pressed row in script. Keep the browser's anchoring out of that decision and leave
- * enough scroll range for the script to position the row even when the content shrinks. */
+ * enough scroll range for the script to position the row even when the content shrinks. The property is registered as
+ * not inherited so updating it never restyles the column; the hidden ::after takes it via inherit to reserve the
+ * scroll range without painting or registering layout shifts. Giving the scroller an opaque background lets the
+ * browser promote it to a composited scroller instead of layerizing every contained row inside it. */
+@property --reader-scroll-floor {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 [data-reader-content] {
-  --reader-scroll-floor: 0px;
+  isolation: isolate;
   position: relative;
   overflow-anchor: none;
+  background: var(--color-lit);
 }
 [data-reader-content]::after {
+  --reader-scroll-floor: inherit;
   content: "";
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: calc(100% + var(--reader-scroll-floor, 0px) - 1px);
   width: 1px;
+  height: 1px;
+  visibility: hidden;
+  pointer-events: none;
+}
+[data-day] { position: relative; }
+/* Placed 1px above the day heading's top edge so IntersectionObserver leaves the viewport at the exact pixel
+ * where sticky clamping begins (matching scroll-state(stuck: top) without a 1-step lag). */
+.sticky-sentinel {
+  position: absolute;
+  inset: -1px 0 auto;
   height: 1px;
   pointer-events: none;
 }
@@ -88,7 +111,6 @@
   top: var(--history-sticky-edge);
   z-index: 2;
   height: var(--day-head);
-  container-type: scroll-state;
   pointer-events: none;
 }
 /* The neutral rail joins the colored rows across the gap and stays visible over the divider's ground when stuck. */
@@ -101,18 +123,22 @@
 .day-words {
   position: relative;
   height: 100%;
-  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; ReportFeed's INSET). */
+  /* Its words start where the rows' do, 16px in from the column's edge (12px on a phone; HISTORY_INSET). */
   padding-left: calc(var(--gutter) + 1rem);
-  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); }
+  padding-right: 1rem;
+  @variant narrow { padding-left: calc(var(--gutter) + 0.75rem); padding-right: 0.75rem; }
   background: var(--color-lit);
   border-bottom: 1px solid var(--color-rule);
 }
 .day-words > * { transition: color var(--motion-base) var(--ease-out); }
+/* Keep both overhang pseudo-elements absent while unstuck so a sticky heading has no invisible ink overflow
+ * outside its box; allow-discrete + @starting-style preserves the fade-in and fade-out opacity transition. */
 .day-words::before, .day-words::after {
   content: "";
+  display: none;
   position: absolute;
   opacity: 0;
-  transition: opacity var(--motion-base) var(--ease-out);
+  transition: opacity var(--motion-base) var(--ease-out), display var(--motion-base) allow-discrete;
 }
 .day-words::before { inset: 0 100% -1px auto; z-index: -1; width: 0.75rem; background: var(--color-lit); }
 /* The rail straddles the column edge. Start the fade inside the border so the next row's stroke stays whole. */
@@ -121,37 +147,255 @@
  * two edges never meet exactly: a measured room is off by a fraction, a fractional pixel ratio splits the shared pixel
  * row, and while the header slides away each moves on its own. Whatever is between them is the divider's ground,
  * never the rows under it; above the scroller's top (the header gone, or a wide screen) the scroller cuts it off. */
-@container scroll-state(stuck: top) {
-  .day-words > * { color: var(--color-aside); }
-  .day-words::before, .day-words::after { opacity: 1; }
-  .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px -0.75rem; width: auto; }
+.day-head[data-stuck] .day-words > * { color: var(--color-aside); }
+.day-head[data-stuck] .day-words::before,
+.day-head[data-stuck] .day-words::after {
+  display: block;
+  opacity: 1;
 }
-/* Without scroll-state queries, cover the row marks beside every divider. */
-@supports not (container-type: scroll-state) { .day-words::before { opacity: 1; } }
-/* On a phone it stays under the reading header, and rises with it when the header goes, as the list's sticky heads
- * follow its bar (TimeTree): only then does its place change. */
-.reader-reading :is(.day-head, .lane-head) { @variant narrow { transition: top var(--motion-base) var(--ease-out); } }
-.reader-reading:has([data-reader-header="hidden"]) :is(.day-head, .lane-head) {
-  @variant narrow { transition-timing-function: var(--ease-in-out); }
+@starting-style {
+  .day-head[data-stuck] .day-words::before,
+  .day-head[data-stuck] .day-words::after {
+    opacity: 0;
+  }
 }
+.day-head[data-stuck] .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px -0.75rem; width: auto; }
+/* Automation history has no rail outside its column. */
+[data-automation-run-days] .day-words::before { content: none; }
+/* The face's scroller has half a rem of top padding before the tabs. A stuck history heading covers that edge. */
+[data-automation-runs-all] [data-automation-run-days] { --history-sticky-edge: -0.5rem; }
 /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
  * a phone with the reading header, as the divider does. */
 .lane-head { position: sticky; top: calc(var(--history-sticky-edge) + var(--day-over) - 1px); z-index: 1; }
-/* The work box and its sticky header share the same lane centers. */
-.turn-lines {
-  --lane-inset: 8px;
-  --lane-dot: 20px;
-  --lane-ground: color-mix(in oklab, var(--hover) 70%, var(--lit));
-  --turn-track: calc(var(--lane-pitch) * max(0, var(--lane-count)));
-  --turn-words: calc(var(--turn-track) + 4px);
+/* On a phone, switch sticky headings' top directly on the heading elements when the reading header hides —
+ * never via an inherited custom property on [data-report-feed] or :has(), and with no top transition.
+ * Continuity across the header toggle uses a one-shot composited transform FLIP (sticky-heads.ts). */
+.reader-reading[data-reading-header="hidden"] .day-head {
+  @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px)); }
 }
+.reader-reading[data-reading-header="hidden"] .lane-head {
+  @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px) + var(--day-over) - 1px); }
+}
+/* History shares one set of lane centers between the heading and the timeline. */
+.turn-lines, .flow-conversation-tip { --flow-working: var(--working); }
+.turn-lines {
+  --turn-words: calc(var(--turn-track) + 6px);
+  --flow-adopted: var(--done);
+  --flow-sentback: var(--sent-back);
+  --flow-dropped: var(--soft);
+  --flow-on-fill: var(--lit);
+  --flow-idle: color-mix(in oklab, var(--ink) 55%, var(--lit));
+  --flow-handover: var(--flow-idle);
+  --flow-result-tint: 12%;
+  background: var(--lit);
+}
+[data-theme="dark"] .turn-lines { --flow-result-tint: 18%; }
+.flow-head {
+  z-index: 3;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.5rem;
+  min-height: 2.5rem;
+  background: var(--lit);
+  @variant narrow { min-height: 2.75rem; }
+}
+.flow-head-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+  @variant narrow { height: 2.75rem; }
+}
+.flow-head-icon {
+  width: 2rem;
+  justify-content: center;
+  padding-inline: 0;
+  @variant narrow { width: 2.75rem; }
+}
+.flow-head-button:active,
+.flow-head-button[data-state="open"] {
+  background: var(--card-hover);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .flow-head-button:hover {
+    background: var(--card-hover);
+    color: var(--ink);
+  }
+}
+.flow-head-button:focus-visible {
+  @variant keys {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+}
+.flow-seats {
+  position: relative;
+  align-self: stretch;
+  width: var(--turn-track);
+  min-height: 2.5rem;
+  @variant narrow { min-height: 2.75rem; }
+}
+.flow-seat {
+  position: absolute;
+  inset-block: 0;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lane-pitch);
+  color: var(--soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Keep seat marks centered with the right controls; tuck the optional agent badge into the headroom above. */
+.flow-seat-agent {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.flow-seat > span:last-child { display: flex; align-items: center; justify-content: center; }
+.flow-seat [data-icon] { width: 0.75rem; height: 0.75rem; }
+.flow-seat[data-live] { color: var(--flow-working); }
+/* Over the heading's bottom border, so a live lane reads as one bar from its mark down to Now. */
+.flow-head-bar {
+  position: absolute;
+  inset-block-end: -1px;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 2px 2px 0 0;
+  width: var(--flow-bar);
+  height: 6px;
+  background: var(--flow-working);
+}
+.flow-filter-option {
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-align: start;
+  @variant narrow { min-height: 2.75rem; }
+}
+.flow-filter-participant {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.125rem;
+}
+@media (hover: hover) {
+  .flow-filter-option:hover { background: var(--row-hover); }
+}
+.flow-filter-option:active { background: var(--row-hover); }
+.flow-filter-option[aria-pressed="true"] {
+  background: var(--row-picked);
+  font-weight: 600;
+}
+.flow-filter-option:focus-visible, .flow-detail-link:focus-visible {
+  @variant keys {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+}
+.flow-result-adopted { --flow-result: var(--flow-adopted); }
+.flow-result-sentBack { --flow-result: var(--flow-sentback); }
+.flow-result-dropped { --flow-result: var(--flow-dropped); }
+.flow-result-failed { --flow-result: var(--error); }
+.flow-result, .flow-working-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.flow-result {
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  min-height: 20px;
+  background: color-mix(in oklab, var(--flow-result) var(--flow-result-tint), transparent);
+  color: color-mix(in oklab, var(--flow-result) 72%, var(--ink));
+  font-weight: 600;
+}
+.flow-result-held { color: var(--soft); background: none; font-weight: 400; padding: 0; }
+.flow-working-label { color: color-mix(in oklab, var(--working) 75%, var(--ink)); }
+.flow-working-bar { height: 10px; width: 3px; border-radius: 2px; background: var(--working); }
+.flow-gap, .flow-now {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: var(--turn-words);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.flow-gap { min-height: 28px; }
+.flow-now { color: var(--flow-working); }
+.flow-now::before, .flow-gap::before { content: ""; position: absolute; inset-inline: 0; border-top: 1px solid var(--line); }
+.flow-now::before { border-top-color: color-mix(in oklab, var(--flow-working) 28%, var(--lit)); }
+.flow-gap > span, .flow-now > span { position: relative; padding-inline: 4px; background: var(--lit); }
+.flow-dim { opacity: 0.28; }
+.turn-row[data-flow-emphasized] { background: var(--row-hover); }
+.flow-detail-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 0.625rem;
+}
+.flow-detail-fields dt { color: var(--soft); }
+.flow-detail-fields dd { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
+.flow-detail-link { text-align: start; text-decoration: underline; text-underline-offset: 3px; }
+.flow-conversation-hit {
+  position: absolute;
+  translate: -50% -50%;
+  z-index: 1;
+  width: min(24px, var(--lane-pitch));
+  border-radius: var(--radius-sm);
+}
+.flow-conversation-hit:hover { background: var(--row-hover); }
+.flow-conversation-hit[data-pressed] { background: var(--hover); }
+.flow-conversation-hit:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.flow-conversation-tip {
+  position: fixed;
+  z-index: var(--layer-popover);
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-md);
+}
+.flow-conversation-tip[data-narrow] { width: calc(100vw - 16px); max-width: none; }
+/* A turn's work row out of sight is not drawn either, as a History record is not (see the record's rule above); the
+ * rows in sight and a screen of it are marked near and drawn, nested in a record that carries the mark or not. Drawn,
+ * it keeps the containment an in-sight auto row has: without it, every row crossing the near edge changes the paint
+ * structure and is painted again with what stands around it. */
 .turn-row {
   contain-intrinsic-size: auto 3.75rem;
   content-visibility: auto;
 }
+.turn-lines .turn-row:not([data-turn-note]) { @variant narrow { min-height: 44px; } }
 .turn-row[data-turn-note] { contain-intrinsic-size: auto 1.5rem; }
 .turn-row:not([data-turn-note]) { min-height: 40px; }
-[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; }
+.turn-row[data-near] { content-visibility: visible; contain: layout style paint; }
+/* Open or being placed, it is drawn as it was before the near mark, with no containment: the near rule has the same
+ * specificity and stands above, so contain: none wins. */
+[data-placing] .turn-row, [data-placing-row] .turn-row, .turn-row[data-row-open] { content-visibility: visible; contain: none; }
 
 /* A right swipe that waits on a question (askChoice): its choices are ringed in the turn's ink for a moment, fading
  * out; under reduced motion the ring stands still until it goes. */

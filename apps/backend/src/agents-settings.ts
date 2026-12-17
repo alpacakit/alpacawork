@@ -2,11 +2,12 @@
 import { randomUUID } from 'node:crypto';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { z } from 'zod';
-import { Problem, PROBLEM_CODE, ExecutableUnavailable, redactSecrets, faultReason } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, ExecutableUnavailable, redactSecrets, faultReason, platform } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import type { AgentLaunch } from '@alpacawork/contract/agent-launch';
 import type { RunRecord } from '@alpacawork/contract/run';
-import { attachmentBytes, checkAgentsConfigText, DEFAULT_LIMITS, limitsShape,
+import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
+import { attachmentBytes, DEFAULT_LIMITS, limitsShape,
   compileAgentSetting, prepareAgentLaunch, prepareCoordinatorLaunch,
   aiStackSchema, agentChoices, SelectionRequired, InvalidAgentSelection, AgentUnavailable, ConversationAdapterMismatch,
   type AiRow, type AgentSetting, type ResolvedAgentSetting, type Selection, type LaunchAdmission } from '@alpacawork/contract';
@@ -45,20 +46,28 @@ export function agentProfile(key: string, agent: AgentSetting) {
 export type AgentsSettingsResult = { ok: true; config: AgentsSettings } | { ok: false; error: Problem };
 
 function invalid(error: unknown): Problem {
+  const issues = error instanceof Problem ? error.issues : undefined;
   return new Problem(PROBLEM_CODE.invalidSettings,
     `Invalid ${CONFIG_FILE}: ${error instanceof Error ? error.message : String(error)}`, undefined,
-    { cause: error, reason: faultReason(error) });
+    { cause: error, reason: faultReason(error), ...(issues ? { issues } : {}) });
 }
 export function parseAgentsSettings(text: string): AgentsSettings {
   try {
     const { values } = parseConfig(text);
-    const checked = checkAgentsConfigText(text);
-    if (checked.agents === null) throw new Problem(PROBLEM_CODE.invalidSettings, checked.issues.map(issue =>
-      `${issue.line === null ? '?' : issue.line}: ${issue.path}: ${issue.message}`).join('; '), undefined,
-      { reason: { kind: 'config_invalid', path: CONFIG_FILE, issues: checked.issues.map(issue => ({
-        code: issue.kind, path: issue.path, line: issue.line ?? undefined, diagnostic: redactSecrets(issue.message) })) } });
+    const checked = checkAgentsConfigText(text, platform.paths.isAbsolute);
+    const agents = checked.agents;
+    if (agents === null) {
+      // Command issues also go to the screen's field: its form binds `agents.<name>.command` to that card's control.
+      const commandIssues = checked.issues.filter(issue => issue.path.startsWith('agents.') && issue.path.endsWith('.command'))
+        .map(issue => ({ path: issue.path, code: issue.kind, message: redactSecrets(issue.message),
+          ...(issue.line === null ? {} : { params: { line: issue.line } }) }));
+      throw new Problem(PROBLEM_CODE.invalidSettings, checked.issues.map(issue =>
+        `${issue.line === null ? '?' : issue.line}: ${issue.path}: ${issue.message}`).join('; '), undefined,
+        { issues: commandIssues, reason: { kind: 'config_invalid', path: CONFIG_FILE, issues: checked.issues.map(issue => ({
+          code: issue.kind, path: issue.path, line: issue.line ?? undefined, diagnostic: redactSecrets(issue.message) })) } });
+    }
     const stack = (key: 'aiStack' | 'coordinatorAiStack') => aiStackSchema.optional().parse(values[key])?.map((row, index) => {
-      const setting = Object.hasOwn(checked.agents, row.agent) ? checked.agents[row.agent] : undefined;
+      const setting = Object.hasOwn(agents, row.agent) ? agents[row.agent] : undefined;
       if (!setting) throw new Error(`${key} names an undefined agent: ${row.agent}`);
       // Keep the choices of a switched-off profile until it can take work again.
       if (setting.enabled === false) return row;
@@ -74,7 +83,7 @@ export function parseAgentsSettings(text: string): AgentsSettings {
             issues: [{ code: error.code, path, diagnostic: redactSecrets(error.message) }] } });
       }
     });
-    return { ...settingsSchema.parse({ limits: values.limits }), agents: checked.agents,
+    return { ...settingsSchema.parse({ limits: values.limits }), agents,
       aiStack: stack('aiStack'), coordinatorAiStack: stack('coordinatorAiStack') };
   } catch (error) { throw invalid(error); }
 }
@@ -182,7 +191,7 @@ function bindCommand(launch: RunRecord['launch'], setting: AgentSetting): Execut
 export function validateAgentSelection(config: AgentsSettings, key: string, selected: Selection) {
   return admission(() => {
     const compiled = compileAgentSetting(key, config.agents[key]);
-    prepareAgentLaunch(compiled, { mode: 'start', path: process.env.PATH || '/bin', explicit: selected });
+    prepareAgentLaunch(compiled, { mode: 'start', path: platform.commands.path(process.env) || platform.commands.defaultPath(), explicit: selected });
     return compiled.adapter;
   });
 }

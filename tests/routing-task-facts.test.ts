@@ -11,7 +11,7 @@ import type { TaskLog } from '@alpacawork/raw';
 import type { RunId } from '@alpacawork/contract/fields';
 import { storedTaskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { readRoutingTasks, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
-import { closureOf, returnFacts, type RunFacts } from '@alpacawork/backend/test-dist/control/return-rules.js';
+import { closureOf, returnFacts, taskFactsOf, type RunFacts } from '@alpacawork/backend/test-dist/control/return-rules.js';
 import { questionApplicable, questionSnapshot } from '@alpacawork/backend/test-dist/control/question-rules.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { returnLines, returnLinesOf } from '@alpacawork/backend/test-dist/control/return-lines.js';
@@ -73,7 +73,7 @@ test('routing facts preserve the first closing result, historical question appli
         author: { kind: 'human' as const }, submittedAt: new Date(at).toISOString(), deliveryState: 'queued' as const };
       const run: RunFacts = { id: 'R999' as RunId, task: task.id, role: 'owner', requestId: request.id,
         caller: null, state: 'running', reason: null, into: null, stop_requested: false, ended_at: null };
-      const facts = (tasks: typeof partial) => returnFacts(tasks.map(item => ({ ...item.meta, responsible: true })), [run]);
+      const facts = (tasks: typeof partial) => returnFacts(tasks.map(item => taskFactsOf(item.meta, true)), [run]);
       const closed = closureOf(request, facts(partial));
       assert.deepEqual(closed, closureOf(request, facts(full)));
       assert.deepEqual(closed, { outcome: 'failed', runId: null, causeLogId: 'state' },

@@ -20,17 +20,17 @@ export class ReadResources {
   read(frame: PublishedFrame, changed?: ReadonlyMap<string, ReadonlySet<Facet>>, traces?: Map<string, ReadTrace>): Resource[] {
     const resources: Resource[] = [];
     const put = <T>(kind: Resource['kind'], id: string, read: (frame: PublishedFrame, readers: ReadResources) => T, proof = id): T => {
-      const resourceKind = kind === 'axis' ? 'timeline' : kind;
       let value: T;
       if (traces) {
         const recorded = trace(frame.records, frame.aggregate, (records, aggregate) => read({ ...frame, records, aggregate: aggregate!,
-          derived: id => { derivedReads.push({ from: 'derived', method: 'derived', args: [id] }); return frame.derived(id); } }, this));
+          derived: id => { derivedReads.push({ from: 'derived', method: 'derived', args: [id] }); return frame.derived(id); },
+          projectedSummary: id => { derivedReads.push({ from: 'derived', method: 'projectedSummary', args: [id] }); return frame.projectedSummary(id); } }, this));
         value = recorded.value;
-        traces.set(`${kind}:${id}`, { target: proof, facet: resourceKind, value, read: point => read(point, new ReadResources()), reads: [...recorded.reads, ...derivedReads],
-          ...(['page', 'search', 'timeline'].includes(resourceKind) ? { scope: { kind: resourceKind as 'page' | 'search' | 'timeline', id: proof } } : {}) });
+        traces.set(`${kind}:${id}`, { target: proof, facet: kind, value, read: point => read(point, new ReadResources()), reads: [...recorded.reads, ...derivedReads],
+          ...((kind === 'page' || kind === 'search') ? { scope: { kind, id: proof } } : {}) });
         derivedReads.length = 0;
       } else value = read(frame, this);
-      resources.push({ kind, id, value, requiredPv: frame.requiredPv[resourceKind][proof] ?? 0 });
+      resources.push({ kind, id, value, requiredPv: frame.requiredPv[kind][proof] ?? 0 });
       return value;
     };
     const derivedReads: ReturnType<typeof trace>['reads'] = [];
@@ -58,14 +58,6 @@ export class ReadResources {
         const result = put('search', `${name}:${text}`, (point, readers) => readers.pages.search(point, text, scope, undefined, 3), name);
         if (result.nextAfter) put('search', `${name}:${text}:next`, (point, readers) => readers.pages.search(point, text, scope, result.nextAfter!, 3), name);
       }
-    }
-    // Each listed row's strip and axis: what changes in one must raise that row's version.
-    const shelf = frame.records.shelf();
-    for (const id of frame.records.taskIds()) {
-      if (!shelf.listed.has(frame.records.projectOf(id))) continue;
-      put('timeline', id, (point, readers) => readers.pages.timeline(point, { lanes: id,
-        from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z' }).lanes[0] ?? null);
-      put('axis', id, (point, readers) => readers.pages.timelineAxis(point, { lanes: id }));
     }
     for (const id of frame.records.taskIds()) put('page', closedPageScope('finished', id, null), (point, readers) => readers.pages.finished(point, id, null, undefined, 3));
     return resources;

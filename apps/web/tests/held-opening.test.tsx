@@ -73,7 +73,7 @@ function serve() {
   setConversationState({ root: fixture.asked.root, conversation: conversation(), open: false, expanded: false, engaged: false, read: true, error: null });
   return sent;
 }
-const contents = <><Reader mode="docked" /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></>;
+const contents = <><Reader mode="embedded" /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></>;
 const hold = () => fireEvent.keyDown(document.body, { key: 'h' });
 
 // A manual opening uses the list then at hand and keeps its shelf for that card.
@@ -103,8 +103,8 @@ for (const publishedFirst of [true, false]) test(`held publication ${publishedFi
 
   // Restore from the state form, which offers it while held: no stamp, the card stays.
   act(() => openInput({ form: 'report', taskId: task, answerCard: card }));
-  expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Done', 'Take off hold (state: In progress)', 'Stopped']);
-  fireEvent.click(screen.getByRole('radio', { name: 'Take off hold (state: In progress)' }));
+  expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Done', 'Remove hold (state: In progress)', 'Stopped']);
+  fireEvent.click(screen.getByRole('radio', { name: 'Remove hold (state: In progress)' }));
   fireEvent.click(document.querySelector<HTMLElement>('[role=dialog] button[type=submit]')!);
   await waitFor(() => expect(sent).toHaveLength(2));
   await publish('restored');

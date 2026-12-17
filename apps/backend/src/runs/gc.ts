@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 /** Only serve removes committed exchange files. */
-import { closeSync, constants, fsyncSync, openSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, statSync, unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { hasCode, tryLock, faultReason, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
+import { hasCode, platform, tryLock, faultReason, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
 import { UNSETTLED_INPUTS_SQL, type RunStore } from '@alpacawork/runs';
 import { RUN_FILES, isRunEnded, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
@@ -28,6 +28,16 @@ function issue(id: RunId, path: string, cause: unknown, bytes?: Buffer): RunClea
 const review = (id: RunId, path: string, cause: unknown): RunCleanupResult =>
   ({ state: 'review', issues: [issue(id, path, cause)] });
 
+function checkDirectory(folder: string, allowMissing: boolean): boolean {
+  try {
+    if (!statSync(folder).isDirectory()) throw Object.assign(new Error(`Not a directory: ${folder}`), { code: 'ENOTDIR' });
+    return true;
+  } catch (error) {
+    if (allowMissing && hasCode(error, 'ENOENT')) return false;
+    throw error;
+  }
+}
+
 /** After a manager crash, remove only exchange files proven identical to committed Run text.
  * Uncommitted output stays with its needs_review Run. A conflicting terminal file is
  * isolated to this Run, and every exchange file remains available as evidence.
@@ -39,17 +49,13 @@ export function reconcileCompletedRunFiles(store: RunStore, run: Pick<RuntimeRun
   try {
     if (store.connection.prepare(`SELECT 1 FROM run_inputs i JOIN run_attempts a USING(attempt_id) WHERE a.run_no=? AND i.state IN (${UNSETTLED_INPUTS_SQL}) LIMIT 1`).get(runNumber(run.id))) return skipped();
     const folder = store.folder(run.id);
-    const dir = (() => {
-      try { return openSync(folder, constants.O_RDONLY | constants.O_DIRECTORY); }
-      catch (error) { if (hasCode(error, 'ENOENT')) return -1; throw error; }
-    })();
-    if (dir < 0) return normal();
+    if (!checkDirectory(folder, true)) return normal();
     let lock = -1;
     try {
       // Probe without following links. Any unsafe file is reported, never removed.
       const present = [RUN_FILES.promptTemp, RUN_FILES.resultTemp].some(name => {
         path = runPath(run.id, name);
-        try { const fd = openSync(join(folder, name), constants.O_RDONLY); closeSync(fd); return true; }
+        try { const fd = platform.files.openNoFollow(join(folder, name), constants.O_RDONLY); closeSync(fd); return true; }
         catch (error) { if (hasCode(error, 'ENOENT')) return false; throw error; }
       });
       if (!present) return normal();
@@ -57,7 +63,7 @@ export function reconcileCompletedRunFiles(store: RunStore, run: Pick<RuntimeRun
       lock = openRunFile(folder, RUN_FILES.managerLock, constants.O_RDWR | constants.O_CREAT);
       if (!tryLock(lock)) return skipped(); // A live manager still owns its completion cleanup.
       return removeCommittedRunFiles(store, run.id);
-    } finally { try { if (lock >= 0) closeSync(lock); } finally { closeSync(dir); } }
+    } finally { if (lock >= 0) closeSync(lock); }
   } catch (cause) { return review(run.id, path, cause); }
 }
 
@@ -67,30 +73,29 @@ function removeCommittedRunFiles(store: RunStore, id: RunId): RunCleanupResult {
   try {
     const stored = store.getText(id);
     if (!stored || !isRunEnded(stored.record.state)) return skipped();
-    const folder = store.folder(id), dir = openSync(folder, constants.O_RDONLY | constants.O_DIRECTORY);
-    try {
-      const removable: string[] = [], issues: RunCleanupIssue[] = [];
-      for (const name of [RUN_FILES.promptTemp, RUN_FILES.resultTemp]) {
-        path = runPath(id, name);
-        const text = name === RUN_FILES.promptTemp ? stored.prompt : stored.result;
-        const limit = name === RUN_FILES.promptTemp ? PROMPT_LIMIT : RESULT_LIMIT;
-        let bytes: Buffer | undefined;
-        try {
-          bytes = readRunFile(folder, name, limit);
-          // Do not silently treat replacement-character decoding as usable UTF-8 evidence.
-          new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-          if (text == null || !bytes.equals(Buffer.from(text)))
-            throw new Error('File differs from the control database');
-          removable.push(name);
-        } catch (error) {
-          if (hasCode(error, 'ENOENT')) continue;
-          issues.push(issue(id, path, error, bytes));
-        }
+    const folder = store.folder(id);
+    checkDirectory(folder, false);
+    const removable: string[] = [], issues: RunCleanupIssue[] = [];
+    for (const name of [RUN_FILES.promptTemp, RUN_FILES.resultTemp]) {
+      path = runPath(id, name);
+      const text = name === RUN_FILES.promptTemp ? stored.prompt : stored.result;
+      const limit = name === RUN_FILES.promptTemp ? PROMPT_LIMIT : RESULT_LIMIT;
+      let bytes: Buffer | undefined;
+      try {
+        bytes = readRunFile(folder, name, limit);
+        // Do not silently treat replacement-character decoding as usable UTF-8 evidence.
+        new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        if (text == null || !bytes.equals(Buffer.from(text)))
+          throw new Error('File differs from the control database');
+        removable.push(name);
+      } catch (error) {
+        if (hasCode(error, 'ENOENT')) continue;
+        issues.push(issue(id, path, error, bytes));
       }
-      if (issues.length) return { state: 'review', issues };
-      for (const name of removable) { path = runPath(id, name); unlinkSync(join(folder, name)); }
-      if (removable.length) fsyncSync(dir);
-      return normal();
-    } finally { closeSync(dir); }
+    }
+    if (issues.length) return { state: 'review', issues };
+    for (const name of removable) { path = runPath(id, name); unlinkSync(join(folder, name)); }
+    if (removable.length) platform.files.syncDirectory(folder);
+    return normal();
   } catch (cause) { return review(id, path, cause); }
 }

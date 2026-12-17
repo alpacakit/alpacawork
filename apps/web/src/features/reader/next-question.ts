@@ -8,8 +8,10 @@ import { flyAway, type Flight } from "./departure";
 import { createContext, useContext, useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { userTurn, type Ball, type HOME_SECTIONS } from "@alpacawork/contract";
-import { useEveryTaskIndex, useHomeList, useWorkspaceInfo, useServerTasks } from "@/data/queries";
+import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/data/queries";
+import { sameItems, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
+import { withinProjectFilter } from "@/domain/tasks";
 import { shownInReader, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cancelWorkAfterSend } from "./work-after-send";
@@ -41,19 +43,28 @@ export type ReaderAdmission = "rejected" | "retained" | "retired";
 
 /** The home list's sections whose questions the reader goes on through: Your turn, and Hold when it opened a held one. */
 export type Shelf = Extract<(typeof HOME_SECTIONS)[number], "review" | "held">;
+type ShelfTasks = { sitting: readonly Task[]; active: readonly Task[] };
+const sameShelfTasks = (a: ShelfTasks, b: ShelfTasks) =>
+  sameItems(a.sitting, b.sitting) && sameItems(a.active, b.active);
+
 /** The Tasks in view on one shelf, in the order the server lists them. */
-function useShelfTasks(sitting: Shelf, active: Shelf) {
+function useShelfTasks(sitting: Shelf, active: Shelf): ShelfTasks {
+  const project = useViewStore((state) => state.project);
   // Rows and Tasks from the one projection the list draws: a row never stands on a shelf its Task has already left (the two reads arrive apart).
-  const index = useEveryTaskIndex();
-  const { rows } = useHomeList();
-  const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
-  for (const row of rows) {
-    const shelf = row.section;
-    if (shelf !== sitting && shelf !== active) continue;
-    const task = index.byId.get(row.taskId);
-    if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
-  }
-  return { sitting: shelves[sitting], active: shelves[active] };
+  return useWorkspaceSelector((data) => {
+    const byId = taskIndex(data.tasks).byId;
+    const includes = project === null ? undefined
+      : withinProjectFilter(project, { byId, projects: data.info.projects });
+    const shelves: Record<Shelf, Task[]> = { review: [], held: [] };
+    for (const row of data.info.home) {
+      const shelf = row.section;
+      if (shelf !== sitting && shelf !== active) continue;
+      if (includes && !includes(row.taskId)) continue;
+      const task = byId.get(row.taskId);
+      if (task && (shelf === "held" ? task.state === "held" : !!userTurn(task.ball))) shelves[shelf].push(task);
+    }
+    return { sitting: shelves[sitting], active: shelves[active] };
+  }, sameShelfTasks);
 }
 
 export type Departure = { readonly release?: number; answer: Answer; id: string | null; turn: string; admitted: () => boolean; status: () => "pending" | "confirmed" | "unconfirmed" | "conflict" | "refused" };
@@ -159,7 +170,7 @@ export const setAutoSwipe = (on: boolean) => { if (on) cancelWorkAfterSend(); au
  */
 export function useReaderTurnUnadmitted(taskId: string | null | undefined) {
   const root = useWorkspaceInfo(info => info.root);
-  const current = useServerTasks()?.find(each => each.id === taskId);
+  const current = useServerTask(taskId);
   const message = useDraftStore(state => !!current && holdsReaderTurn(state.entries, root, readerTurn(current)));
   const direct = useWriteIntentStore(state => !!current && directSubmittedTurn(state.entries, root, readerTurn(current)));
   return message || direct;
@@ -168,7 +179,7 @@ export function useReaderTurnUnadmitted(taskId: string | null | undefined) {
 /** Card controls that write the Task (Done, a swipe, a press's intent) wait for a submission's result (awaitsReaderResult); the automatic deck separately reads the submitted fact. */
 export function useReaderTurnHeld(task: Pick<Task, 'id' | 'ball' | 'state' | 'stateLog'>) {
   const root = useWorkspaceInfo(info => info.root);
-  const current = useServerTasks()?.find(each => each.id === task.id);
+  const current = useServerTask(task.id);
   const conversation = useDraftStore(state => !!current && awaitsReaderResult(state.entries, root, readerTurn(current)));
   const direct = useWriteIntentStore(state => !!current && directSubmittedTurn(state.entries, root, readerTurn(current)));
   return conversation || direct;
@@ -248,8 +259,7 @@ export function takeCompletionAnimation(taskId: string) {
 
 /**
  * `useReaderShelf` leaves questions answered here out of `waiting`. Visit the remaining questions below `from`
- * in the supplied list order, then start at the top. The first is the next question, and `useReaderReads` reads the
- * first two ahead.
+ * in the supplied list order, then start at the top. The first is the next question.
  */
 export function upNext(order: readonly string[], waiting: readonly string[], from: string): string[] {
   const place = [...order, ...waiting.filter(id => !order.includes(id))];

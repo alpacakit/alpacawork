@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { get, type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createWebAssets } from '../apps/backend/test-dist/receiver/web-assets.js';
+import { precompressWebAssets } from '../apps/backend/test-dist/receiver/web-asset-policy.js';
 import { runInNewContext } from 'node:vm';
 import { startServer } from '../apps/backend/test-dist/receiver/server.js';
 
@@ -96,8 +97,17 @@ test('packaged text compression preserves decoded bytes and keeps a validator fo
     assert.equal(image.headers['content-encoding'], undefined, 'already encoded media is unchanged');
     const identityImage = await wire(base + '/icons/icon-192-2c.png', { 'accept-encoding': 'identity' });
     assert.deepEqual(image.body, identityImage.body);
+    assert.equal((await wire(base + script + '.br', {})).status, 404, 'pre-compressed sidecars are never served directly');
+    assert.equal((await wire(base + script + '.gz', {})).status, 404, 'pre-compressed sidecars are never served directly');
   });
 });
+
+const packaged = fileURLToPath(new URL('../apps/backend/public/', import.meta.url));
+/** Copies packaged files into a synthetic build folder, with the notification images every build has. */
+function copyPackaged(folder: string, names: string[]) {
+  mkdirSync(join(folder, 'icons'));
+  for (const name of [...names, 'icons/icon-192-2c.png', 'icons/badge-96-2c.png']) copyFileSync(join(packaged, name), join(folder, name));
+}
 
 type Listener = (event: Record<string, unknown>) => void;
 /** Runs the served sw.js against an in-memory Cache Storage and a fetch that can go offline. */
@@ -212,12 +222,12 @@ test('hashed build files are kept for good; the screen and other files are reval
 
 test('offline build identity changes with the shell, worker policy and startup graph', () => {
   const folder = mkdtempSync(join(tmpdir(), 'alpacawork-build-identity-'));
-  const packaged = fileURLToPath(new URL('../apps/backend/public/', import.meta.url));
   try {
-    for (const name of ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js', 'mermaid-frame.html']) copyFileSync(join(packaged, name), join(folder, name));
+    copyPackaged(folder, ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js', 'mermaid-frame.html']);
     mkdirSync(join(folder, 'assets'));
     writeFileSync(join(folder, 'assets', 'entry.js'), 'export {};');
     writeFileSync(join(folder, 'assets', 'optional.js'), 'export const optional = true;');
+    precompressWebAssets(folder);
     writeFileSync(join(folder, 'asset-manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/entry.js', isEntry: true } }));
     const identity = () => {
       let body = '', headers: Record<string, string> = {};
@@ -246,12 +256,12 @@ test('offline build identity changes with the shell, worker policy and startup g
 
 test('an incomplete Vite startup graph is rejected before a worker can replace the offline build', () => {
   const folder = mkdtempSync(join(tmpdir(), 'alpacawork-startup-integrity-'));
-  const packaged = fileURLToPath(new URL('../apps/backend/public/', import.meta.url));
   try {
-    for (const name of ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js']) copyFileSync(join(packaged, name), join(folder, name));
+    copyPackaged(folder, ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js']);
     mkdirSync(join(folder, 'assets'));
     const required = ['entry.js', 'imported.js', 'entry.css', 'image.svg'];
     for (const file of required) writeFileSync(join(folder, 'assets', file), 'synthetic startup asset');
+    precompressWebAssets(folder);
     const graph = { 'index.html': { file: 'assets/entry.js', isEntry: true, imports: ['_imported.js'], css: ['assets/entry.css'], assets: ['assets/image.svg'] },
       '_imported.js': { file: 'assets/imported.js' } };
     const metadata = join(folder, 'asset-manifest.json');
@@ -308,6 +318,12 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
     assert.ok(kept.has('/mermaid-frame.html'), 'the renderer is kept after first use');
     const frameScript = (await frame!.text()).match(/src="(\/assets\/[^" ]+\.js)"/)![1]!;
     assert.ok(!build.precache.includes(frameScript), 'the renderer entry graph stays lazy');
+    for (const heavy of ['elk', 'cytoscape', 'katex', 'shiki', 'diff.worker']) {
+      assert.ok(
+        !build.precache.some(path => path.toLowerCase().includes(heavy)),
+        `heavy optional renderer (${heavy}) is never precached`,
+      );
+    }
     const lazy = build.files.find(path => path.startsWith('/assets/') && !build.precache.includes(path));
     assert.ok(lazy, 'the build contains dynamically imported chunks');
     assert.ok(!kept.has(lazy));
@@ -375,13 +391,24 @@ test('the served worker still shows Push and routes notification taps to an exis
     assert.equal(sw.notifications[0]!.title, 'Task');
     assert.equal(sw.notifications[0]!.options.data.url, '/?task=T1');
     assert.equal(sw.notifications[0]!.options.renotify, true);
+    // A phone that cannot reach the server when the push arrives still shows the app's images.
+    for (const [name, file] of [['icon', 'icon-192-2c.png'], ['badge', 'badge-96-2c.png']] as const) {
+      assert.equal(sw.notifications[0]!.options[name], 'data:image/png;base64,' + readFileSync(join(packaged, 'icons', file)).toString('base64'), name);
+    }
     let closed = 0;
     await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: '/?task=T1&settings=push' } } });
     assert.equal(closed, 1); assert.equal(sw.focused(), 1);
-    assert.equal(JSON.stringify(sw.messages), JSON.stringify([{ type: 'open-task', task: 'T1', settings: 'push' }]));
+    assert.equal(JSON.stringify(sw.messages), JSON.stringify([{ type: 'open-task', task: 'T1', settings: 'push', search: '?task=T1&settings=push' }]));
+    const automationUrl = '/?face=settings&automation=A12';
+    await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: automationUrl } } });
+    assert.equal(JSON.stringify(sw.messages.at(-1)), JSON.stringify({
+      type: 'open-task', task: null, settings: null, search: automationUrl.slice(1),
+    }));
+    assert.equal(closed, 2); assert.equal(sw.focused(), 2);
     sw.noWindows();
     await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: '/?task=T2' } } });
-    assert.deepEqual(sw.opened, [base + '/?task=T2']); assert.equal(closed, 2);
+    await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: automationUrl } } });
+    assert.deepEqual(sw.opened, [base + '/?task=T2', base + automationUrl]); assert.equal(closed, 4);
   });
 });
 
@@ -404,19 +431,19 @@ test('the installed app is a share target for files of any kind; a share that re
 
 test('a build missing asset-manifest.json still serves sw.js and precaches every known build file', () => {
   const folder = mkdtempSync(join(tmpdir(), 'alpacawork-sw-no-manifest-'));
-  const packaged = fileURLToPath(new URL('../apps/backend/public/', import.meta.url));
   try {
-    for (const name of ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js', 'mermaid-frame.html']) copyFileSync(join(packaged, name), join(folder, name));
+    copyPackaged(folder, ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js', 'mermaid-frame.html']);
     mkdirSync(join(folder, 'assets'));
     writeFileSync(join(folder, 'assets', 'entry.js'), 'export {};');
     writeFileSync(join(folder, 'assets', 'optional.js'), 'export {};');
+    precompressWebAssets(folder);
     const sent: { status: number; body: Buffer } = { status: 0, body: Buffer.alloc(0) };
     const response = { writeHead(status: number) { sent.status = status; }, end(bytes: Buffer) { sent.body = bytes; } } as unknown as ServerResponse;
     const { serve } = createWebAssets(folder, folder);
     assert.equal(serve('/sw.js', {}, response), true);
     assert.equal(sent.status, 200);
     const build = JSON.parse(/const BUILD = (.*);/.exec(sent.body.toString())![1]!) as { files: string[]; precache: string[] };
-    assert.deepEqual(build.files, ['/', '/assets/entry.js', '/assets/optional.js', '/mermaid-frame.html']);
+    assert.deepEqual(build.files, ['/', '/assets/entry.js', '/assets/optional.js', '/icons/badge-96-2c.png', '/icons/icon-192-2c.png', '/mermaid-frame.html']);
     assert.deepEqual(build.precache, build.files);
     // Corrupt metadata is a fault, not the deliberately supported missing-metadata case.
     writeFileSync(join(folder, 'asset-manifest.json'), '{broken');
@@ -443,4 +470,26 @@ test('the optional Mermaid document alone has a resource-free rendering CSP, inc
     assert.equal(unchanged.headers.get('content-security-policy'), csp);
     assert.notEqual((await fetch(base)).headers.get('content-security-policy'), csp);
   });
+});
+
+test('missing pre-compressed sidecars fail at startup and files removed after startup return not found without throwing', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-web-assets-missing-'));
+  try {
+    copyPackaged(folder, ['index.html', 'manifest.webmanifest', 'pwa-colors.json', 'sw.js']);
+    mkdirSync(join(folder, 'assets'));
+    const entry = join(folder, 'assets', 'entry.js');
+    writeFileSync(entry, 'export const ready = true;');
+    writeFileSync(join(folder, 'asset-manifest.json'), JSON.stringify({ 'index.html': { file: 'assets/entry.js', isEntry: true } }));
+    assert.throws(() => createWebAssets(folder, folder), /Missing pre-compressed web asset/);
+
+    precompressWebAssets(folder);
+    const web = createWebAssets(folder, folder);
+    rmSync(entry);
+    rmSync(entry + '.br');
+    let wrote = false;
+    const response = { writeHead() { wrote = true; }, end() { wrote = true; } } as unknown as ServerResponse;
+    assert.equal(web.serve('/assets/entry.js', { 'accept-encoding': 'identity' }, response), false);
+    assert.equal(web.serve('/assets/entry.js', { 'accept-encoding': 'br' }, response), false);
+    assert.equal(wrote, false);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });

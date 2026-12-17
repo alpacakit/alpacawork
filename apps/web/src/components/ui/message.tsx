@@ -79,15 +79,16 @@ export function Message({ tone, size = "region", title, description, action, sec
   const block = size === "page" || size === "region";
   const mark = <Icon name={icon ?? look.icon} aria-hidden="true"
     className={cn("flex-none", look.color, tone === "waiting" && "animate-spin [animation-duration:1.4s]", size === "page" ? "size-7" : block ? "size-5" : "size-4")} />;
-  const buttons = (action || secondary) && <div className={cn("flex flex-wrap gap-2", block && "justify-center")}>
+  // Narrow band actions stack below the text, indented by icon (size-4) + gap-x-2.5 = 6.5 to align with the text column.
+  const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", size === "band" && "narrow:ps-6.5")}>
     {action && <ActionButton action={action} size={size} variant={block ? "default" : "outline"} />}
     {secondary && <ActionButton action={secondary} size={size} variant="outline" />}
   </div>;
   const common = { ...data, role, "aria-live": live ? "polite" as const : undefined, "data-message": tone, "data-message-size": size };
-  // The mark stands on the words' first line; the presses stand at the middle of the words, however tall a finger makes them.
+  // The mark stands on the words' first line. On wide viewports (and line messages), presses sit beside and centered on the words; on narrow bands they stack below the text.
   if (!block) return <div {...common} className={cn("flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 text-sm",
-      size === "band" && "border border-line bg-[color:color-mix(in_oklab,var(--ink)_4%,transparent)] px-3 py-2", className)}>
-    <div className="flex min-w-0 flex-1 basis-54 items-baseline gap-x-2.5">
+      size === "band" && "border border-line bg-[color:color-mix(in_oklab,var(--ink)_4%,transparent)] px-3 py-2 narrow:flex-col narrow:items-stretch", className)}>
+    <div className={cn("flex min-w-0 flex-1 basis-54 items-baseline gap-x-2.5", size === "band" && "narrow:basis-auto")}>
       <TextMark>{mark}</TextMark>
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <span className="text-ink">{title}</span>

@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs';
 import { publishImmutable, readImmutable, strictJson, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { z } from 'zod';
 import { launchSchema, localStopSchema, PROTOCOL_LIMITS } from './run-protocol.js';
+import { isAbsolutePath } from './paths.js';
 export const workspaceIdentitySchema = z.object({ protocol: z.literal(1), workspaceId: z.uuid() }).strict();
 export const localStopCaller = {
   allows: (env: Readonly<Record<string, string | undefined>>): boolean =>
@@ -12,7 +13,7 @@ export const localStopCaller = {
 };
 export function stopLocal(root: string, run: string, opId: string, env: NodeJS.ProcessEnv = process.env) {
   if (!localStopCaller.allows(env)) throw new Problem(PROBLEM_CODE.forbidden, 'stop-local requires a local human outside a Run');
-  if (!root.startsWith('/') || !/^R[1-9][0-9]*$/.test(run)) throw new Problem(PROBLEM_CODE.invalidInput, 'Absolute workspace and Run ID are required');
+  if (!isAbsolutePath(root) || !/^R[1-9][0-9]*$/.test(run)) throw new Problem(PROBLEM_CODE.invalidInput, 'Absolute workspace and Run ID are required');
   const meta = join(root, '.alpacawork'), workspace = workspaceIdentitySchema.parse(strictJson(readImmutable(meta, 'execution-identity.json', 1024)));
   const protocol = join(meta, 'runs', run, 'protocol');
   const attempts = readdirSync(protocol).filter(name => /^[a-f0-9-]{36}$/.test(name));

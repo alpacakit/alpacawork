@@ -1,3 +1,4 @@
+import { signalGroup } from '../packages/core/dist/platform/posix-process.js';
 /** Import health governs completion, never authority to stop a proven orphan group. */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ for(const blockage of ['diagnostic','pending'] as const)
 for(const cause of ['stop','timeout'] as const)
 for(const known of [true,false]) test(`orphan supervision ${blockage}/${cause}/${known?'proven':'unknown'} preserves completion arbitration`,async t=>{
  const h=await setup(t,{run_minutes:1});h.pauseProjection();let pids:any;
- t.after(async()=>{for(const pid of [pids?.agent,pids?.manager])if(pid){platform.run.signalGroup(pid,'SIGKILL');await until(()=>!platform.run.signalGroup(pid,0),'recorded group gone')}});
+ t.after(async()=>{for(const pid of [pids?.agent,pids?.manager])if(pid){signalGroup(pid,'SIGKILL');await until(()=>!signalGroup(pid,0),'recorded group gone')}});
  // Both the agent marker and the session event come from real processes. Delay just
  // the publication visible to Importer so started is durable with a pending session.
  const run=h.create('codex',{gate:join(h.root,'agent-release')});await h.tick();
@@ -44,7 +45,7 @@ for(const known of [true,false]) test(`orphan supervision ${blockage}/${cause}/$
  const before=JSON.stringify({row:row(),text:h.store.getText(run.id),usage:h.store.get(run.id)!.usage,ended:h.store.get(run.id)!.ended_at});
  await recoverExecution(h.store);await recoverExecution(h.store);
  // Signal authority and completion eligibility are deliberately separate assertions.
- assert.equal(platform.run.signalGroup(pids.agent,0),!known,'import blockage cannot prevent proven group termination; unknown group receives no signal');
+ assert.equal(signalGroup(pids.agent,0),!known,'import blockage cannot prevent proven group termination; unknown group receives no signal');
  assert.equal(h.store.get(run.id)!.state,'needs_review','pending facts retain the slot and prohibit missing-result finish');
  assert.equal(JSON.stringify({row:row(),text:h.store.getText(run.id),usage:h.store.get(run.id)!.usage,ended:h.store.get(run.id)!.ended_at}),before,'supervision changes no cursor/digest/result/usage/time or diagnosis');
  if(blockage==='diagnostic')writeFileSync(first,original);

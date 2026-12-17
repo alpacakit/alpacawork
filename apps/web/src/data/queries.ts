@@ -1,6 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
-import { listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, subscribeReads } from './read-model';
+import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, meetsRequiredVersion, subscribeReads } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
@@ -8,12 +8,13 @@ import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, serverSettingsSchema, type ServerSettings } from "@alpacawork/contract";
-import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
-import { descendants, indexTasks, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
+import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
+import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
+import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
 import { api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
-import { useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
+import { sameItems, useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
 import { indexPeople, sameCrewApartFromWork, samePeopleApartFromWork, sameRunsApartFromWork } from "@/domain/people";
 import { sameValue } from "@/domain/history-rows";
 import type { PeopleIndex } from "@/domain/people";
@@ -33,6 +34,11 @@ export async function rereadWorkspaceIndex(client: QueryClient): Promise<Project
   return fetched;
 }
 export const useTasks = () => useWorkspaceSelector((data) => data.tasks);
+const sameLiveTurnStart = (a: LiveTurnStartDTO | null, b: LiveTurnStartDTO | null) =>
+  a === b || (a !== null && b !== null && a.key === b.key && a.from === b.from);
+/** The server-derived active turn key and start time for one Task, updated atomically with live Run states. */
+export const useLiveTurnStart = (id: string): LiveTurnStartDTO | null =>
+  useWorkspaceSelector((data) => data.liveTurnStarts[id] ?? null, sameLiveTurnStart);
 /** limits.attachment_mib in bytes: the largest file the screen sends or opens. The server checks again. */
 export const useAttachmentBytes = () => useFrameSelector((data) => data?.info.attachmentBytes ?? attachmentBytes(DEFAULT_LIMITS));
 /**
@@ -45,14 +51,6 @@ export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);
 export const ReaderStatusPeopleContext = createContext<PeopleIndex | null>(null);
-/** Every Task's people, held while only their agents' work moves (samePeopleApartFromWork; useReaderPeople says why). */
-export function usePeople(): PeopleIndex {
-  const select = useMemo(() => {
-    let prior: PeopleIndex | undefined;
-    return (data: WorkspaceData) => prior = prior && samePeopleApartFromWork(prior, data.people) ? prior : data.people;
-  }, []);
-  return useWorkspaceSelector(select);
-}
 export const useShelved = () => useWorkspaceSelector((data) => data.shelved);
 /**
  * Whether the workspace takes writes, as its last index says: none before the first, nor while it is read-only. A
@@ -101,28 +99,33 @@ function tasksInView(tasks: Task[], project: string | null, projects: WorkspaceI
   return found;
 }
 type TaskName = { title: string; parentId: string | null };
+type TaskNameEntry = readonly [id: string, title: string, parentId: string | null];
+const NO_TASK_NAME_ENTRIES: readonly TaskNameEntry[] = [];
+const sameTaskNameEntries = (a: readonly TaskNameEntry[], b: readonly TaskNameEntry[]) =>
+  a.length === b.length && a.every((entry, i) => entry[0] === b[i]![0] && entry[1] === b[i]![1] && entry[2] === b[i]![2]);
 /**
  * The title and parent of each of `ids` the list holds (`inView`: among the tasks in view only), as one map that stays
  * the same object while what it says of those Tasks does: a change to any other row draws nothing for its reader.
  */
 export function useTaskNames(ids: readonly string[], inView: boolean): ReadonlyMap<string, TaskName> {
-  const project = useViewStore((state) => state.project);
+  const project = useViewStore((state) => (inView ? state.project : null));
   const key = ids.join(" ");
-  const select = useMemo(() => {
-    const wanted = key ? key.split(" ") : [];
-    let prior: Map<string, TaskName> | undefined;
-    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
-      const byId = taskIndex(inView ? tasksInView(data.tasks, project, data.info.projects) : data.tasks).byId;
-      const next = new Map<string, TaskName>();
-      for (const id of wanted) { const row = byId.get(id); if (row) next.set(id, { title: row.title, parentId: row.parent }); }
-      if (prior && prior.size === next.size && [...next].every(([id, name]) => {
-        const held = prior!.get(id); return !!held && held.title === name.title && held.parentId === name.parentId;
-      })) return prior;
-      prior = next;
-      return next;
-    };
-  }, [key, inView, project]);
-  return useWorkspaceSelector(select);
+  const wanted = useMemo(() => (key ? key.split(" ") : []), [key]);
+  const entries = useWorkspaceSelector((data) => {
+    if (!wanted.length) return NO_TASK_NAME_ENTRIES;
+    const byId = taskIndex(inView ? tasksInView(data.tasks, project, data.info.projects) : data.tasks).byId;
+    const next: TaskNameEntry[] = [];
+    for (const id of wanted) {
+      const row = byId.get(id);
+      if (row) next.push([id, row.title, row.parent]);
+    }
+    return next.length ? next : NO_TASK_NAME_ENTRIES;
+  }, sameTaskNameEntries);
+  return useMemo(() => {
+    const map = new Map<string, TaskName>();
+    for (const [id, title, parentId] of entries) map.set(id, { title, parentId });
+    return map;
+  }, [entries]);
 }
 /** The tasks in view, as the list, the detail's walk and its Remaining count them. */
 export function useTaskIndex(): TaskIndex {
@@ -140,16 +143,28 @@ export function readerTask(client: QueryClient, root: string, id: string): Task 
 }
 /**
  * Whether the reader has task `id` to show, by the rule it draws it by (useReaderTask): the current index's row, or else
- * its own read. The page lays the reader out by the same rule (Workbench), so a task the index lets go of while its read
- * stays (a finished one, as it is read again) keeps the reader's place and width.
+ * its own read. The phone workbench and next-question navigation use the same admission rule for tasks no longer in the index.
  */
 export const readerHasTask = (client: QueryClient, data: { info: { root: string }; tasks: readonly Task[] }, id: string) =>
   data.tasks.some((task) => task.id === id) || readerTask(client, data.info.root, id) !== undefined;
+/** One Task row by ID: unchanged rows keep their reference (map.ts), so updates to other tasks draw nothing. */
+export function useTask(id: string | null | undefined): Task | undefined {
+  return useWorkspaceSelector((data) => (id ? taskIndex(data.tasks).byId.get(id) : undefined));
+}
+/** Whether `id` is present in the workspace index (`inView`: narrowed to the project currently in view). */
+export function useTaskExists(id: string | null | undefined, inView = false): boolean {
+  const project = useViewStore((state) => (inView ? state.project : null));
+  return useWorkspaceSelector((data) => {
+    if (!id) return false;
+    const tasks = inView ? tasksInView(data.tasks, project, data.info.projects) : data.tasks;
+    return taskIndex(tasks).byId.has(id);
+  });
+}
 /** Explicit Reader admission, independent of list membership; all other indexes remain current-only. */
 export function useReaderTask(id: string | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const current = useEveryTaskIndex().byId.get(id ?? '');
+  const current = useTask(id);
   const snapshot = useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]),
     () => id ? readerTask(client, root, id) : undefined);
   // The opened Query owns the displayed document; a list projection can still be awaiting publication.
@@ -159,7 +174,7 @@ export function useReaderTask(id: string | null) {
 export function useReferenceRow(id: string) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const current = useEveryTaskIndex().byId.get(id);
+  const current = useTask(id);
   const { row, view, failure } = useCacheSnapshot(() => ({
     row: readerTask(client, root, id) ?? current,
     view: taskReadState(client, root, id, false).view,
@@ -183,17 +198,121 @@ export function useReferenceTask(id: string, enabled = true) {
   const retry = error instanceof ApiError && error.code === 'not_found' ? undefined : () => void query.refetch();
   return { ...read, retry };
 }
-/** Every project's tasks: where a task named from elsewhere (a link, a notice) is found, whatever is in view. */
+/** Every project's tasks: reserved for readers that genuinely traverse the workspace-wide index. */
 export function useEveryTaskIndex(): TaskIndex {
   return useWorkspaceSelector((data) => taskIndex(data.tasks, data.info.counts.children));
 }
+const EMPTY_TASK_INDEX: TaskIndex = indexTasks([]);
+type ChildCount = ProjectedIndexDTO["counts"]["children"][string];
+type ScopedTaskRows = { rows: readonly Task[]; counts: readonly (ChildCount | undefined)[] };
+const EMPTY_SCOPED_ROWS: ScopedTaskRows = { rows: [], counts: [] };
+const sameScopedTaskRows = (a: ScopedTaskRows, b: ScopedTaskRows) =>
+  sameItems(a.rows, b.rows) && sameItems(a.counts, b.counts);
+
+/** Subscribes to a narrow set of Task rows and their child counts (by reference), then builds their index in useMemo. */
+function useScopedTaskIndex(select: (data: WorkspaceData) => ScopedTaskRows): TaskIndex {
+  const slice = useWorkspaceSelector(select, sameScopedTaskRows);
+  return useMemo(() => {
+    if (!slice.rows.length) return EMPTY_TASK_INDEX;
+    const childCounts: ProjectedIndexDTO["counts"]["children"] = {};
+    for (let i = 0; i < slice.counts.length; i++) {
+      const count = slice.counts[i];
+      if (count) childCounts[slice.rows[i]!.id] = count;
+    }
+    return indexTasks([...slice.rows], childCounts);
+  }, [slice]);
+}
+
+function readerTaskScope(task: Task | undefined, data: WorkspaceData): ScopedTaskRows {
+  if (!task) return EMPTY_SCOPED_ROWS;
+  const base = taskIndex(data.tasks, data.info.counts.children);
+  const live = base.byId.get(task.id);
+  const root = live
+    ? pathTo(task.id, base)[0]
+    : task.parent && base.byId.has(task.parent) ? pathTo(task.parent, base)[0] : undefined;
+  const family: Task[] = [];
+  const seen = new Set<string>();
+  const add = (list: Task[], row: Task) => {
+    if (seen.has(row.id)) return;
+    seen.add(row.id);
+    list.push(row);
+  };
+  if (root) {
+    add(family, root);
+    for (const member of descendants(root.id, base)) add(family, member);
+  }
+  if (!live) {
+    add(family, task);
+    for (const member of descendants(task.id, base)) add(family, member);
+  }
+  const rows = [...family];
+  const order = live ? live.startOrder : task.startOrder;
+  for (const each of order?.after ?? []) {
+    const prereq = base.byId.get(each.task);
+    if (prereq) add(rows, prereq);
+  }
+  for (const waiter of waitersOf(task.id, base)) add(rows, waiter);
+  return { rows, counts: family.map((member) => data.info.counts.children[member.id]) };
+}
+
 /**
- * Every task as the reader relates `task` to the others (its tree, its start order): with `task` in it, as the reader
- * admits it (readerHasTask) while the index lets it go a moment (a finished task as it is read again).
+ * Every task as the reader relates `task` to the others (its family tree, its start order, its waiters): with `task`
+ * included while the live index lets it go a moment. Stays the same object while `task`'s own family, prerequisites,
+ * waiters and their child counts stay unchanged.
  */
-export function useReaderIndex(task: Task): TaskIndex {
-  const index = useEveryTaskIndex();
-  return useMemo(() => index.byId.has(task.id) ? index : indexTasks([...index.byId.values(), task], index.childCounts), [index, task]);
+export function useReaderIndex(task: Task | undefined): TaskIndex {
+  return useScopedTaskIndex((data) => readerTaskScope(task, data));
+}
+
+/** A tree row needs a new index only when its own subtree or its members' child counts change. */
+export function useTaskIndexFor(id: string): TaskIndex {
+  return useScopedTaskIndex((data) => {
+    const { members } = subtree(id, data.tasks, data.info.counts.children);
+    return members.length
+      ? { rows: members, counts: members.map((member) => data.info.counts.children[member.id]) }
+      : EMPTY_SCOPED_ROWS;
+  });
+}
+
+const NO_TASKS: readonly Task[] = [];
+type StartOrderSlice = { order: Task["startOrder"]; prereqs: readonly (Task | undefined)[] };
+const NO_START_ORDER_SLICE: StartOrderSlice = { order: null, prereqs: [] };
+const sameStartOrderSlice = (a: StartOrderSlice, b: StartOrderSlice) =>
+  a.order === b.order && sameItems(a.prereqs, b.prereqs);
+/** A task's start-order prerequisites: redraws only when the task's own start order or any prerequisite row changes. */
+export function useStartOrder(task: Pick<Task, "id" | "startOrder">): StartOrder | null {
+  const slice = useWorkspaceSelector((data) => {
+    const index = taskIndex(data.tasks);
+    const own = index.byId.get(task.id);
+    const order = own ? own.startOrder : task.startOrder;
+    if (!order || !order.after.length) return NO_START_ORDER_SLICE;
+    return { order, prereqs: order.after.map((each) => index.byId.get(each.task)) };
+  }, sameStartOrderSlice);
+  return useMemo(() => {
+    if (!slice.order || !slice.order.after.length) return null;
+    const rows = slice.prereqs.filter((row): row is Task => row !== undefined);
+    return startOrderOf({ id: task.id, startOrder: slice.order }, indexTasks(rows));
+  }, [task.id, slice]);
+}
+/** Tasks waiting for `id` to finish: redraws only when those waiter rows change. */
+export function useWaiters(id: string): readonly Task[] {
+  return useWorkspaceSelector((data) => {
+    const waiters = waitersOf(id, taskIndex(data.tasks));
+    return waiters.length ? waiters : NO_TASKS;
+  }, sameItems);
+}
+const sameProgress = (a: { done: number; total: number } | null, b: { done: number; total: number } | null) =>
+  a === b || (a !== null && b !== null && a.done === b.done && a.total === b.total);
+/** Child progress for a list row that carries no server home summary: redraws only when `id`'s own child progress changes. */
+export function useTaskChildProgress(id: string, enabled: boolean): { done: number; total: number } | null {
+  const project = useViewStore((state) => (enabled ? state.project : null));
+  return useWorkspaceSelector((data) => {
+    if (!enabled) return null;
+    const index = taskIndex(tasksInView(data.tasks, project, data.info.projects), data.info.counts.children);
+    const count = index.childCounts?.[id];
+    const hasChildren = childrenOf(id, index).length > 0 || ((count?.live ?? 0) + (count?.finished ?? 0) > 0);
+    return hasChildren ? childProgress(id, index) : null;
+  }, sameProgress);
 }
 const serverTasks = new WeakMap<ProjectedIndexDTO, Task[]>();
 /** A row the index still holds as it was stays the same Task, and a list of the same Tasks the same list. */
@@ -213,6 +332,14 @@ export function serverTasksFor(client: QueryClient): Task[] | undefined {
 export function useServerTasks() {
   const client = useQueryClient();
   return useSyncExternalStore(useCallback((changed: () => void) => subscribeReads(client, changed), [client]), () => serverTasksFor(client));
+}
+/** One row from the server's own projection: redraws only when that row changes (rowTasks WeakMap keeps unchanged rows). */
+export function useServerTask(id: string | null | undefined): Task | undefined {
+  const client = useQueryClient();
+  return useSyncExternalStore(
+    useCallback((changed: () => void) => subscribeReads(client, changed), [client]),
+    () => (id ? serverTasksFor(client)?.find((each) => each.id === id) : undefined),
+  );
 }
 /**
  * The active project Tasks as the index lists them, each with its parent, its depth and its tree's numbers (the
@@ -239,7 +366,7 @@ export function useClosedCounts() {
 /** What the list's place shows: nothing known yet, search results, a project still looked up, no project yet, how work starts, or the list. */
 export type ListPlace = "loading" | "search" | "lookup" | "no-projects" | "welcome" | "list";
 /**
- * The one rule for what the list's place shows, read by the page (Workbench) and the list (TimeTree). Until the first
+ * The one rule for what the list's place shows, read by the page (Workbench) and the list (HomeTaskList). Until the first
  * index arrives nothing is known: no index is not "no project" and not empty. How work starts shows while the project
  * in view (or every project) holds no Task at all, as the index counts them, and nothing else takes the place. The
  * getting-started guide shown again takes no place of the list's: the work in it stays in view.
@@ -287,27 +414,10 @@ export function useHomeList(): HomeList {
   });
 }
 
-const sameItems = (a: readonly unknown[], b: readonly unknown[]) =>
-  a.length === b.length && a.every((item, i) => item === b[i]);
-
 function subtree(id: string, tasks: Task[], counts?: TaskIndex["childCounts"]) {
   const index = taskIndex(tasks, counts);
   const own = index.byId.get(id);
   return { index, members: own ? [own, ...descendants(id, index)] : [] };
-}
-
-/** A tree row needs a new index only when its own subtree changes. */
-export function useTaskIndexFor(id: string): TaskIndex {
-  const select = useMemo(() => {
-    let prior: { members: Task[]; index: TaskIndex } | undefined;
-    return (data: { tasks: Task[]; info: WorkspaceInfo }) => {
-      const next = subtree(id, data.tasks, data.info.counts.children);
-      if (prior && sameItems(prior.members, next.members) && prior.index.childCounts === next.index.childCounts) return prior.index;
-      prior = next;
-      return next.index;
-    };
-  }, [id]);
-  return useWorkspaceSelector(select);
 }
 
 /** Placement changes elsewhere do not redraw a card or its descendant marks. */
@@ -316,7 +426,7 @@ export function usePeopleFor(id: string, includeDescendants = false): PeopleInde
   return useScopedPeople(id, includeDescendants, readerPeople, Object.is, Object.is);
 }
 
-/** Estimates and elapsed time depend on changes to the Tasks, placements and Run lifetimes. */
+/** Estimates and elapsed time depend on changes to Tasks, placements and Run lifetimes, not activity ticks. */
 export function usePeopleStatusFor(id: string) {
   const readerPeople = useContext(ReaderStatusPeopleContext);
   return useScopedPeople(id, true, readerPeople, sameCrewApartFromWork, sameRunsApartFromWork);
@@ -446,27 +556,65 @@ export function useTaskHistory(root: string, id: string) {
 export function useTaskDetail(task: Task | undefined, reports = false) {
   const root = useWorkspaceInfo((info) => info.root);
   const client = useQueryClient();
-  const query = useQuery({ ...resources.taskView(root, task?.id ?? ""), enabled: !!task });
-  const filesQuery = useQuery({ ...resources.taskFiles(root, task?.id ?? ""), enabled: !!task });
-  const files = useCacheSnapshot(() => task ? heldTaskFiles(client, root, task.id) : undefined, Object.is, [root, task?.id]);
+  const offline = useConnection((state) => state.offline);
+  const id = task?.id ?? "";
+  // Subscribe only to query errors here; the unified snapshot below owns qualified view/files state without split commits.
+  const query = useQuery({ ...resources.taskView(root, id), enabled: !!task, notifyOnChangeProps: ['error', 'isError'] });
+  const filesQuery = useQuery({ ...resources.taskFiles(root, id), enabled: !!task, notifyOnChangeProps: ['error', 'isError'] });
   // The parent that qualifies this group also owns both acquisitions. If the History proof expires,
   // ReportFeed can unmount; its child observer must not be the only thing keeping recovery active.
-  const history = useQuery({ ...resources.history(root, task?.id ?? ''), enabled: !!task && reports });
+  const history = useQuery({ ...resources.history(root, id), enabled: !!task && reports, notifyOnChangeProps: ['error'] });
   // The existing group assessment owns display; raw Query data cannot bypass its identity/refusal gates.
-  const { assessment, fetching, refreshing, viewSettled, view } = useTaskReadState(root, task?.id ?? '', reports);
+  const snapshot = useCacheSnapshot(() => {
+    const reads = taskReadState(client, root, id, reports);
+    const view = reads.view;
+    // Do not publish files before the view arrives; detail needs both, so early files arrival must not split Reader commits.
+    const files = task && view ? heldTaskFiles(client, root, id) : undefined;
+    const held = !!(task && view && view.task.id === task.id && files);
+    const fetching = (offline || held && !reads.assessment.display)
+      && [["task", root, id], ["task-history", root, id]].slice(0, reports ? 2 : 1)
+        .some(key => readQuery(client, key)?.state.fetchStatus === "fetching");
+    return { assessment: reads.assessment, view, files, viewSettled: reads.viewSettled, fetching };
+  }, (a, b) => a.assessment.state === b.assessment.state && a.assessment.display === b.assessment.display
+    && a.assessment.project === b.assessment.project && a.fetching === b.fetching
+    && a.view === b.view && a.files === b.files && a.viewSettled === b.viewSettled, [root, id, reports, offline, !!task]);
+  const { assessment, view, files, viewSettled, fetching } = snapshot;
   const detail = useMemo(() => task && view && view.task.id === task.id ? taskDetail(task, view, files) : undefined, [task, view, files]);
-  const presentation = readerPresentation(client, root, task?.id ?? '');
-  const retry = () => recoverReads(client, [resources.taskView(root, task?.id ?? '').queryKey, resources.taskFiles(root, task?.id ?? '').queryKey,
-    ...(reports ? [resources.history(root, task?.id ?? '').queryKey] : [])]);
+  const presentation = readerPresentation(client, root, id);
+  const retry = () => recoverReads(client, [resources.taskView(root, id).queryKey, resources.taskFiles(root, id).queryKey,
+    ...(reports ? [resources.history(root, id).queryKey] : [])]);
   // Loadable consumes the qualified group, not the Task GET's unrelated success status.
   const error = query.error ?? filesQuery.error ?? (reports ? history.error : null);
   // Whether the view is held and shown (detail) and whether its last read failed (failure) are separate: a held view
   // stays on screen while a failed read of it, or of its folder's files, is said and both can be read again (retry).
   const failure = query.isError ? query.error : filesQuery.isError ? filesQuery.error : null;
-  return { detail, failure, refreshing, query: { isPending: !detail && !error, isError: !detail && !!error,
+  return { detail, failure, query: { isPending: !detail && !error, isError: !detail && !!error,
     isFetching: fetching, error, refetch: async (options?: Parameters<typeof query.refetch>[0]) => {
       await ensureReadAnchor(client); return query.refetch(options);
     } }, assessment, fetching, viewSettled, presentation, retry };
+}
+
+/** Narrow History read view for Reader: tracks only display availability (when needed) and refusal error, never fetch churn. */
+export function useTaskHistoryDisplay(root: string, id: string, trackDisplay = true) {
+  const client = useQueryClient();
+  return useCacheSnapshot(() => {
+    if (!id) return { display: false, error: null as unknown };
+    const state = readState(client, ["task-history", root, id]);
+    return { display: trackDisplay && state.assessment.display, error: state.error };
+  }, (a, b) => a.display === b.display && a.error === b.error, [root, id, trackDisplay]);
+}
+
+/** Whether an opened Task's current reads (excluding older History pages) are actively fetching. */
+export function useTaskRefreshing(root: string, id: string, reports: boolean): boolean {
+  const client = useQueryClient();
+  return useCacheSnapshot(() => {
+    if (!id) return false;
+    return [["task", root, id], ["task-history", root, id]].slice(0, reports ? 2 : 1)
+      .some(key => {
+        const query = readQuery(client, key);
+        return query?.state.fetchStatus === "fetching" && readExecution(query)?.plan.kind !== 'older';
+      });
+  }, Object.is, [root, id, reports]);
 }
 
 /** A Task's own view without its folder's files, for what reads only its title, settings and values (a project's settings). */
@@ -507,6 +655,22 @@ export function useReadState(key: QueryKey): ReadView {
     const fetching = readQuery(client, key)?.state.fetchStatus === "fetching";
     return { assessment: state.assessment, error: state.error, fetching, retry: () => void readState(client, key).retry?.().catch(() => {}) };
   }, (a, b) => sameAssessment(a.assessment, b.assessment) && a.error === b.error && a.fetching === b.fetching, [hash]);
+}
+/** Only a full read replacing an older History window hands off working rows. */
+export function useHistoryReplacingWindow(root: string, id: string): boolean {
+  const client = useQueryClient(), key = resources.history(root, id).queryKey;
+  return useCacheSnapshot(() => {
+    const query = readQuery(client, key);
+    if (query?.state.fetchStatus !== "fetching" || readExecution(query)?.plan.kind !== "full") return false;
+    const index = readIndex(client), proof = getReadProof(query);
+    return !!index && !!proof && meetsRequiredVersion(index, key, proof.sourcePv) === false;
+  }, Object.is, [root, id]);
+}
+/** Only a read's current error: callers that act on failures or release holds do not redraw on fetch or proof churn. */
+export function useReadError(key: QueryKey): unknown {
+  const client = useQueryClient();
+  const hash = JSON.stringify(key);
+  return useCacheSnapshot(() => readQuery(client, key)?.state.error ?? null, Object.is, [hash]);
 }
 /**
  * What the History held for a Task says of its figures on its newest page: the versions they are read
@@ -594,7 +758,7 @@ export function taskDetail(task: Task, read: TaskRead, files: TaskDetail["files"
 export function taskViewDetail(task: Task, read: TaskRead): Omit<TaskDetail, "files"> | undefined {
   const view = isWrittenRead(read) ? read.earlier : read;
   if (!view) return;
-  return { ...task, responsibleRevision: view.placements.find(placement => placement.active && placement.responsible)?.revision ?? null, title: read.task.title, hash: read.task.hash, version: read.task.version, values: view.values, settings: read.task.settings,
+  return { ...task, deliverableCount: view.deliverableCount, responsibleRevision: view.placements.find(placement => placement.active && placement.responsible)?.revision ?? null, title: read.task.title, hash: read.task.hash, version: read.task.version, values: view.values, settings: read.task.settings,
     logs: view.task.log, requestHeads: view.requestHeads, reply: view.reply ?? undefined,
     questions: view.questions, userQuestions: view.userQuestions, userReviews: view.userReviews, requestedByUser: view.requestedByUser,
     conversations: view.conversations };

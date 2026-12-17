@@ -1,31 +1,29 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
-import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
+import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
 import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
-import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, taskProjectedTimelineAxisSchema, taskTimelineLanesSchema, applyTimelinePatch, type TaskTimelineLaneDTO, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type LiveWorkingTurnDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
+import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
+import { isWorking } from "@/domain/working";
 import { DIFF_LIMITS } from "@alpacawork/contract/report-diff";
 import { z } from "zod";
-import { taskCodeUrl, taskFileUrl } from "./task-file-url";
-import { LANE_READ_GAP, laneBatches } from "./lane-batch";
+import { taskCodeUrl,taskFileUrl } from "./task-file-url";
 
 const codeRootsSchema = z.object({ roots: z.array(z.string()) });
 
 import { applyConnection, useConnection } from './connection';
-import { clearStreamedTurns, recordStreamedTurns } from './streamed-turns';
 import { skillCatalogSchema } from './skill-catalog';
 
 type Query = QueryRecord<any, any, any, any>;
 export const api = createApi();
 const readLiveIndex = (signal?: AbortSignal) => api.request("workspace/live", projectedIndexSchema, signal);
-const readTimelineLane = laneBatches((path, signal) => api.request(path, taskTimelineLanesSchema, signal));
 
 /**
  * What the screen reads, each with its key, how it is fetched and how long it is kept.
@@ -114,30 +112,6 @@ export const resources = {
     getNextPageParam: (page) => page.nextAfter ?? undefined,
     staleTime: Infinity,
   }),
-  /** The rows' full-lifetime activity (the axis): read again when any of its rows' versions moves. */
-  timelineAxis: (root: string, lanes: string[]) => queryOptions({
-    queryKey: ["task-timeline", root, "axis", lanes.join(",")] as const,
-    // Let a compact axis read finish within the HTTP deadline when the list unmounts. Returning can join the same Query.
-    queryFn: ({ client, queryKey }) => readTimeline(client, queryKey, lanes, () => api.request(`task/timeline-axis?lanes=${encodeURIComponent(lanes.join(","))}`,
-      taskProjectedTimelineAxisSchema)),
-    staleTime: Infinity,
-  }),
-  /**
-   * One row's time strip over a range, whole. It is read again only when its row's version moves; the rows asked for
-   * together go out as one read (lane-batch), and each names the strip it holds so only what changed is sent.
-   */
-  timelineLane: (root: string, lane: string, from: string, to: string) => queryOptions({
-    queryKey: ["task-timeline", root, "lane", lane, from, to] as const,
-    queryFn: ({ client, queryKey, signal }) => readTimeline(client, queryKey, [lane], async () => {
-      // A strip read again waits out the gap from its last arrival (lane-batch).
-      const own = readQuery(client, queryKey)?.state;
-      const held = own?.data as TaskTimelineLaneDTO | undefined ?? heldLane(client, root, lane);
-      const patch = await readTimelineLane(lane, from, to, signal, own?.data === undefined ? 0 : own.dataUpdatedAt + LANE_READ_GAP, held?.token ?? null);
-      return applyTimelinePatch(patch.base === null ? null : held ?? null, patch);
-    }),
-    // The batch the row is read in retries as one read (lane-batch).
-    staleTime: Infinity, retry: false,
-  }),
   notices: (root: string) => queryOptions({
     queryKey: ["person-notices", root] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, () => api.request("person/notices", noticeStateResponseSchema, signal)),
@@ -166,7 +140,11 @@ export const resources = {
     return infiniteQueryOptions({
       queryKey: ['analysis-view', root, 'list', query.toString()] as const,
       queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, analysisUnitListSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+          analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
+          signal,
+        )),
       initialPageParam: null as string | null,
       getNextPageParam: page => page.cursor ?? undefined,
     });
@@ -178,7 +156,11 @@ export const resources = {
     return queryOptions({
       queryKey: ['analysis-view', root, 'changes', query.toString()] as const,
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/changes')}?${queryKey[3]}`, analysisChangesViewSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/changes')}?${queryKey[3]}`,
+          analysisCodecsModule.load().then(mod => mod.analysisChangesViewSchema),
+          signal,
+        )),
       placeholderData: keepPreviousData,
     });
   },
@@ -299,22 +281,22 @@ export const resources = {
  * A whole index replaces the held one after a fresh subscription or a recovery read. What it made old is read again by
  * the one rule every patch follows (applyReadEvidence): a resource whose required version moved.
  */
-export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>, fromStream = false): ProjectedIndexDTO {
-  applyReadEvidence(client, index, false, undefined, settledTurns, fromStream);
+export function receiveFullIndex(client: QueryClient, index: ProjectedIndexDTO): ProjectedIndexDTO {
+  applyReadEvidence(client, index);
   return readIndex(client)!;
 }
 
 /**
  * Applies a streamed full index only if its connection's scope epoch still matches the applied workspace scope
  * (or the event carries the already-applied root/generation). Returns null when a superseded SSE connection
- * delivers an older generation after HTTP switched generations, leaving index, cursor, and new-gen cache untouched.
+ * delivers an older generation after HTTP switched generations, leaving the new index and its cache untouched.
  */
-export function receiveStreamIndex(client: QueryClient, index: ProjectedIndexDTO, settledTurns: Record<string, LiveWorkingTurnDTO[]> | undefined, expectedEpoch: number): ProjectedIndexDTO | null {
+export function receiveStreamIndex(client: QueryClient, index: ProjectedIndexDTO, expectedEpoch: number): ProjectedIndexDTO | null {
   const current = readIndex(client);
   if (expectedEpoch !== readScopeEpoch(client) && current && (current.root !== index.root || current.generation !== index.generation)) {
     return null;
   }
-  applyReadEvidence(client, index, false, undefined, settledTurns, true);
+  applyReadEvidence(client, index);
   return readIndex(client)!;
 }
 
@@ -340,41 +322,36 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   const home = patch.home.upsert.length || patch.home.remove.length ? placeHomeRows(index.home, patch.home) : index.home;
   const runs = applyIndexRunPatch(index.runs, patch.runs);
   if (!home || !runs) return null;
-  const { counts, workingTurns, requiredPv } = patch;
+  const { counts, requiredPv } = patch;
   return { ...index, ...patch.meta, rev: patch.rev, sourcePv: patch.sourcePv,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs, home,
+    liveTurnStarts: patchRecord(index.liveTurnStarts, patch.liveTurnStarts),
     counts: { closed: patchRecord(index.counts.closed, counts.closed), home: patchRecord(index.counts.home, counts.home),
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },
-    workingTurns: patchRecord(index.workingTurns, workingTurns),
     requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), files: patchRecord(index.requiredPv.files, requiredPv.files),
       history: patchRecord(index.requiredPv.history, requiredPv.history),
-      page: patchRecord(index.requiredPv.page, requiredPv.page), timeline: patchRecord(index.requiredPv.timeline, requiredPv.timeline),
+      page: patchRecord(index.requiredPv.page, requiredPv.page),
       search: patchRecord(index.requiredPv.search, requiredPv.search) } };
 }
 
 /** Apply a patch to the cache; what it made old is read again where it is on screen. A patch that does not follow is a gap. */
 export function receivePatch(client: QueryClient, patch: IndexPatchDTO): ProjectedIndexDTO | null {
   const current = readIndex(client);
-  if (!current || patch.generation !== current.generation) return null;
-  if (patch.rev !== current.rev + 1) {
-    // Behind a newer HTTP index (e.g. SSE 10 -> HTTP 12 -> SSE finish patch 11): never roll back the index,
-    // yet ingest any newer working/settled turn snapshots immediately. Duplicate/older patches <= streamCursor
-    // do not need a Gap reconnect; patches ahead of streamCursor still trigger Gap from streamCursor.
-    if (patch.rev <= current.rev) {
-      const streamed = [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})];
-      if (streamed.length) recordStreamedTurns(client, current.root, patch.sourcePv, streamed, true);
-      const cursor = readStreamCursor(client);
-      if (cursor && cursor.root === current.root && cursor.generation === patch.generation && patch.rev <= cursor.rev) {
-        return current;
-      }
-    }
-    return null;
-  }
+  if (!current || patch.generation !== current.generation || patch.rev !== current.rev + 1) return null;
   const next = applyIndexPatch(current, patch);
   if (!next) return null;
-  applyReadEvidence(client, next, true, patch, undefined, true);
+  applyReadEvidence(client, next, patch);
   return readIndex(client)!;
+}
+
+function patchEndsWorkingRun(previous: ProjectedIndexDTO['runs'], changes: IndexPatchDTO['runs']): boolean {
+  if (!changes.remove.length && !changes.upsert.length) return false;
+  const ended = new Set(changes.remove);
+  for (const run of changes.upsert) {
+    if (!isWorking(run)) ended.add(run.id);
+  }
+  return ended.size > 0 && previous.some(run => ended.has(run.id) && isWorking(run));
 }
 
 /**
@@ -396,7 +373,7 @@ function applyWrittenTask(client: QueryClient, task: ControlTaskHeadDTO) {
   const acquiredAt = earlier ? getReadProof(query)?.acquiredAt : undefined;
   const written: TaskRead = { kind: 'written', task, ...(earlier ? { earlier } : {}) };
   publishReadReceipt(client, taskKey, written, () => ({ ...captureReadProof(index, taskKey), minimumVersion: task.version, receiptAwaitingIndex: true, ...(acquiredAt !== undefined ? { acquiredAt } : {}), uncertain: true }));
-  // The receipt asks for its own view. Its History, pages, searches and time lines are read again when the patch of
+  // The receipt asks for its own view. Its History, pages and searches are read again when the patch of
   // this write raises their required versions, as for any other write.
   requestRead(query);
   void client.refetchQueries({ queryKey: taskKey, exact: true, type: 'active' }, { cancelRefetch: false });
@@ -413,20 +390,6 @@ function bumpScopeEpoch(client: QueryClient): number {
   const next = (scopeEpochs.get(client) ?? 0) + 1;
   scopeEpochs.set(client, next);
   return next;
-}
-// Last applied SSE event cursor, independent from HTTP /api/workspace/live index versions.
-const streamCursors = new WeakMap<object, { root: string; generation: string; rev: number }>();
-export function readStreamCursor(client: QueryClient) {
-  const query = readQuery(client, indexKey);
-  return query ? streamCursors.get(query) : undefined;
-}
-function advanceStreamCursor(query: Query, root: string, generation: string, rev: number) {
-  const prior = streamCursors.get(query);
-  if (prior && prior.root === root && prior.generation === generation) {
-    if (rev > prior.rev) streamCursors.set(query, { root, generation, rev });
-  } else {
-    streamCursors.set(query, { root, generation, rev });
-  }
 }
 type ReadEvent = { kind: 'live'; scopeChanged: boolean } | { kind: 'clear' | 'remove' };
 const listeners = new WeakMap<QueryClient, Set<(event: ReadEvent) => void>>();
@@ -449,15 +412,6 @@ export function assessRead(client: QueryClient, query: Query) {
       return { ...base, state: 'unverified' as const, project: false, needsRead: true };
   }
   return base;
-}
-/**
- * The newest read under `prefix` that can be shown, among those `accept` takes: what stands in for the read of what is in
- * view while that one has not arrived (a restart out of reach, a range or a set of rows not read yet).
- */
-export function newestHeldRead(client: QueryClient, prefix: QueryKey, accept: (query: Query) => boolean = () => true) {
-  return client.getQueryCache().findAll({ queryKey: prefix })
-    .filter(query => query.state.data !== undefined && accept(query) && assessRead(client, query).display)
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0];
 }
 const writtenRows = new WeakMap<object, TaskRowDTO>();
 /** Reader-only row; never enters serverReadFacts, counts, people or the current index. */
@@ -500,7 +454,9 @@ export function readState<T = unknown>(client: QueryClient, key: QueryKey) {
 /** Transport reception uses the existing Query and read-session identities, never a new durable identity. */
 export function captureResourceRead(client: QueryClient, key: QueryKey) {
   const query = readQuery(client, key);
-  return { key, query, index: readIndex(client), boundary: captureReadBoundary(client), serial: query ? readSerial(query) : 0, operation: query ? readStartedProof(query) : undefined };
+  const data = query?.state.data;
+  const revision = data && typeof data === 'object' && 'revision' in data ? (data as { revision?: string | null }).revision : undefined;
+  return { key, query, index: readIndex(client), boundary: captureReadBoundary(client), serial: query ? readSerial(query) : 0, operation: query ? readStartedProof(query) : undefined, revision };
 }
 /** One scope/Query/refusal gate for GET commits and receipt display. Domain acceptance stays with its caller. */
 export function admitResourceRead(client: QueryClient, started: ReturnType<typeof captureResourceRead>): boolean {
@@ -514,25 +470,6 @@ export function admitResourceRead(client: QueryClient, started: ReturnType<typeo
     return false;
   }
   return true;
-}
-/**
- * The newest strip this list holds for a row, of any range, for a range not held yet: the server compares item by
- * item, so what another range adds, leaves out or shows otherwise comes as changes like any other.
- */
-function heldLane(client: QueryClient, root: string, lane: string): TaskTimelineLaneDTO | undefined {
-  return client.getQueryCache().findAll({ queryKey: ['task-timeline', root, 'lane', lane] })
-    .filter(query => query.queryKey.length === 6 && query.state.data !== undefined)
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]?.state.data as TaskTimelineLaneDTO | undefined;
-}
-/** A lane selection belongs to the server's current rows. An index can retire it before React replaces the
- * observer's key; refreshing that old selection would ask the server for IDs it has already removed. */
-function readTimeline<T>(client: QueryClient, key: QueryKey, lanes: readonly string[], fetch: () => Promise<T>) {
-  const facts = serverReadFacts(client);
-  if (facts && facts.root === key[1]) {
-    const rows = new Set(facts.tasks.map(row => row.id));
-    if (lanes.some(id => !rows.has(id))) return discardResourceRead(readQuery(client, key));
-  }
-  return readResource(client, key, fetch);
 }
 /**
  * What the AI the conversation's next message goes to can use now, read fresh: for the shared Query, and on its own for
@@ -554,6 +491,7 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   const expectedMarker = index ? readMarker(index, key) : undefined;
   const postAhead = heldRevision !== undefined && heldRevision !== expectedMarker && getReadProof(query!)?.precedingMarker !== undefined && getReadProof(query!)?.precedingMarker === expectedMarker;
   const ticket = query && readGetTicket(query);
+  const codecs = ensureReadCodecs([key]);
   let value: T;
   try { value = await fetch(); } catch (cause) {
     const shelving = shelvedReadDetail(cause);
@@ -562,6 +500,7 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
       ? new ApiError('Invalid shelving facts', 'invalid_response', 'later') : cause;
     recordReadError(ticket, error); throw error;
   }
+  await codecs;
   if (value && typeof value === 'object' && 'task' in value && key[0] === 'task' && (value.task as { id: string }).id !== key[2])
     throw new ApiError('Task read answered a different identity', 'invalid_response', 'later');
   // A server that restarted or was replaced answers from another generation. That answer cannot be read against the list
@@ -680,6 +619,28 @@ export function acceptCoordinatorSnapshot(client: QueryClient, value: Coordinato
   publishReadReceipt(client, ['coordinator', index.root], value, query => ({ ...started, acquiredAt: getReadProof(query)?.acquiredAt ?? started.acquiredAt, marker: value.revision,
     precedingMarker: started.precedingMarker, receiptAwaitingIndex: value.conversation.id !== index.person.coordinator?.id }));
 }
+// Active local personal writes per Query: live feed patches wait for the write's own receipt before requesting a GET.
+const personalWrites = new WeakMap<Query, number>();
+export function beginPersonalWrite(client: QueryClient, key: QueryKey): () => void {
+  const query = readQuery(client, key);
+  if (!query) return () => {};
+  personalWrites.set(query, (personalWrites.get(query) ?? 0) + 1);
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+    const remaining = (personalWrites.get(query) ?? 1) - 1;
+    if (remaining > 0) { personalWrites.set(query, remaining); return; }
+    personalWrites.delete(query);
+    if (readQuery(client, key) !== query || !query.isActive() || !admitsReadDemand(client, key, query)) return;
+    if (!assessRead(client, query).needsRead) return;
+    const index = readIndex(client);
+    if (!index) return;
+    const marker = readMarker(index, key);
+    if (query.state.fetchStatus === 'idle' || readStartedProof(query)?.startedMarker !== marker) requestRead(query, requiredVersion(index, key));
+    void client.refetchQueries({ queryKey: key, exact: true, type: 'active' }, { cancelRefetch: false });
+  };
+}
 /** Manual POST responses carry their own opaque revision. A late GET cannot roll them back. */
 export function acceptPersonalRead<T extends { revision: string | null }>(client: QueryClient, key: QueryKey, value: T,
   started: ReturnType<typeof captureResourceRead>): boolean {
@@ -687,7 +648,10 @@ export function acceptPersonalRead<T extends { revision: string | null }>(client
     || !started.index || !admitResourceRead(client, started)) return false;
   // Admission above has just held the index this read started under.
   const index = readIndex(client)!;
-  publishReadReceipt(client, key, value, query => ({ ...captureReadProof(index, key), marker: value.revision, precedingMarker: readMarker(index, key),
+  const currentMarker = readMarker(index, key);
+  const startedMarker = readMarker(started.index, key);
+  const precedingMarker = currentMarker === started.revision ? started.revision : startedMarker;
+  publishReadReceipt(client, key, value, query => ({ ...captureReadProof(index, key), marker: value.revision, precedingMarker,
     acquiredAt: getReadProof(query)?.acquiredAt ?? Date.now() }));
   return true;
 }
@@ -704,7 +668,7 @@ export function sameReadScope(client: QueryClient, source: Pick<ProjectedIndexDT
 }
 /** The sole application point for live source/scope evidence; adapters describe their event, not freshness. */
 export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexDTO | { kind: 'written'; task: ControlTaskHeadDTO; source?: ProjectedIndexDTO }
-  | { kind: 'refused'; query: Query }, fromDelta = false, patch?: IndexPatchDTO, settledTurns?: Record<string, LiveWorkingTurnDTO[]>, fromStream = fromDelta) {
+  | { kind: 'refused'; query: Query }, delta?: IndexPatchDTO) {
   if ('kind' in evidence) {
     if (evidence.kind !== 'refused' && evidence.source && !sameReadScope(client, evidence.source))
       throw new ApiError('Read scope changed while awaiting the write receipt', 'scope_changed', 'check');
@@ -718,42 +682,19 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   observeLaterReadDemand(client);
   observeHistoryClosing(client);
   const before = readIndex(client);
-  const continuing = fromDelta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
+  const continuing = !!delta && before?.projectShelfVersion === index.projectShelfVersion && readScope(client)?.anchored;
+  const endedWorkingRun = before && delta && patchEndsWorkingRun(before.runs, delta.runs);
   const live = liveRead(client);
-  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) {
-    if (fromStream) {
-      const streamed = patch
-        ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
-        : [...Object.entries(index.workingTurns), ...(settledTurns
-          ? Object.entries(settledTurns).flatMap(([task, turns]) => turns.map(turn => [task, turn] as const))
-          : [])];
-      if (streamed.length) recordStreamedTurns(client, index.root, index.sourcePv, streamed, true);
-      const query = readQuery(client, indexKey);
-      if (query) advanceStreamCursor(query, index.root, index.generation, index.rev);
-    }
-    return;
-  }
+  if (live && live.root === index.root && live.generation === index.generation && live.rev > index.rev) return;
   const scopeChanged = !!before && (before.root !== index.root || before.generation !== index.generation);
   if (!before || scopeChanged) bumpScopeEpoch(client);
   if (scopeChanged) {
-    const existing = readQuery(client, indexKey);
-    if (existing) streamCursors.delete(existing);
-    clearStreamedTurns(client);
     emitReadEvent(client, { kind: 'clear' });
     for (const query of client.getQueryCache().getAll()) if (query.queryKey[0] !== 'index') client.removeQueries({ queryKey: query.queryKey, exact: true });
   }
-  const streamed = patch
-    ? [...Object.entries(patch.workingTurns.upsert), ...Object.entries(patch.settledTurns ?? {})]
-    : [...Object.entries(index.workingTurns), ...(!scopeChanged && settledTurns
-      ? Object.entries(settledTurns).flatMap(([task, turns]) => turns.map(turn => [task, turn] as const))
-      : [])];
-  const flushStreamed = streamed.length
-    ? recordStreamedTurns(client, index.root, index.sourcePv, streamed, false)
-    : null;
   // Query may structurally share this publication. Scope evidence belongs to the stored
   // object, which receiveReadScope registers, rather than the transport's original object.
   index = client.setQueryData<ProjectedIndexDTO>(indexKey, index)!;
-  flushStreamed?.();
   const query = readQuery(client, indexKey)!;
   // Full publications were decoded by the transport. Patches combine that index with decoded data.
   recordIndexStructure(index);
@@ -761,22 +702,30 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const proof = captureReadProof(index, indexKey);
   recordIndexProof(client, index);
   liveIndexes.set(query, { root: index.root, generation: index.generation, rev: index.rev, receivedAt: proof.acquiredAt });
-  if (fromStream) advanceStreamCursor(query, index.root, index.generation, index.rev);
   const connection = useConnection.getState();
   if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
+    if (before && read.queryKey[0] === 'deliverables') {
+      const snapshot = read.state.data as { deliverable?: { task_id?: string } } | undefined;
+      const task = read.queryKey[3] ?? snapshot?.deliverable?.task_id;
+      if (typeof task === 'string' && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
+        void client.invalidateQueries({ queryKey: read.queryKey, exact: true });
+      }
+      continue;
+    }
     if (!readCodecManaged(read.queryKey)) continue;
     if (before && before.projectShelfVersion !== index.projectShelfVersion && readRefused(read)
       && shelvedReadDetail(read.state.error)) {
       void recoverReads(client, [read.queryKey]);
       continue;
     }
+    if (personalWrites.get(read)) continue;
     const previousMarker = before && readMarker(before, read.queryKey);
     const marker = readMarker(index, read.queryKey);
     if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) {
-      // History and timelines can keep showing a held window while several live updates arrive.
+      // When a Run ends, read each History whose server marker moved without the coalescing delay.
       const background = continuing && read.isActive() && read.state.status === 'success'
-        && (read.queryKey[0] === 'task-history' || read.queryKey[0] === 'task-timeline');
+        && read.queryKey[0] === 'task-history' && !endedWorkingRun;
       if (background) {
         if (!liveWindowReads.has(read)) liveWindowReads.set(read, null);
       } else clearLiveWindowRead(read);
@@ -789,9 +738,6 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
 }
 export function discardReadResources(client: QueryClient) {
   bumpScopeEpoch(client);
-  const existing = readQuery(client, indexKey);
-  if (existing) streamCursors.delete(existing);
-  clearStreamedTurns(client);
   applyConnection({ fresh: false, writable: false });
   emitReadEvent(client, { kind: 'clear' });
   client.clear();
@@ -952,7 +898,7 @@ function observeLaterReadDemand(client: QueryClient) {
     queueMicrotask(() => queueMicrotask(drain));
   });
 }
-function readCodecManaged(key: QueryKey) { return ['coordinator', 'task', 'task-files', 'task-history', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'project-shelf', 'task-search', 'task-timeline'].includes(String(key[0])); }
+function readCodecManaged(key: QueryKey) { return ['coordinator', 'task', 'task-files', 'task-history', 'person-settings', 'person-notices', 'task-finished', 'task-shelved', 'project-shelf', 'task-search'].includes(String(key[0])); }
 
 /** Root/generation session pins required person reads through real observers, before live recovery. */
 export function startRequiredReadSession(client: QueryClient): () => void {

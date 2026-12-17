@@ -1,8 +1,8 @@
 import { expect, test, vi } from 'vitest';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { TestWorkspace, screenData } from './fixtures';
 import { readConversationThroughOwner, served, setConversationState, snapshotJson, SERVED } from './conversation-fixture';
-import { useInputDraft } from '../src/features/coordinator/editor/draft';
+import { useInputDraftKey, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { commitDrafts, draftKey, readDrafts, updateDraft, useDraftStore } from '../src/features/forms/draft-store';
 import { begin, freeze, holds, outgoingKey, reconcileOutbox, refuse, settleInterrupted, takeBack, useOutbox } from '../src/features/coordinator/editor/outbox';
 import { draftDocument, serialize, textDocument } from '../src/features/coordinator/editor/document';
@@ -11,7 +11,7 @@ const entry = (text: string, requestId = crypto.randomUUID()) => ({ status: 'edi
 function seed() {
   screenData();
   const entries = { [key]: entry('Coordinator body') };
-  sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries }));
+  sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries }));
   useDraftStore.setState(readDrafts());
   return entries;
 }
@@ -125,34 +125,43 @@ for (const stage of ['checking', 'posted', 'accepted', 'refused'] as const) test
   expect(readDrafts().entries[elsewhere]).toEqual(sent);
 });
 
-test('v7 project-qualified storage is not read or rewritten by the v10 editor', () => {
+test('v7 project-qualified storage is not read or rewritten by the v11 editor', () => {
   const raw = JSON.stringify({ version: 6, entries: { [draftKey('/fixture', 'request', 'alp/T3')]: entry('old words') } });
   sessionStorage.setItem('alpacawork-input-drafts-v7', raw);
   expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
   expect(sessionStorage.getItem('alpacawork-input-drafts-v7')).toBe(raw);
 });
 
-test('v8 storage, which could hold a draft of the removed title input, is not read or rewritten by the v10 editor', () => {
+test('v8 storage, which could hold a draft of the removed title input, is not read or rewritten by the v11 editor', () => {
   const raw = JSON.stringify({ version: 6, entries: { [draftKey('/fixture', 'title', 'T3')]: { status: 'editing', values: { title: 'old words' }, expected: 'hash', original: 'old' },
     [key]: entry('Coordinator body') } });
   sessionStorage.setItem('alpacawork-input-drafts-v8', raw);
-  sessionStorage.removeItem('alpacawork-input-drafts-v10');
+  sessionStorage.removeItem('alpacawork-input-drafts-v11');
   expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
   expect(sessionStorage.getItem('alpacawork-input-drafts-v8')).toBe(raw);
 });
 
-test('v9 storage, which could hold a draft of the removed create input, is not read or rewritten by the v10 editor', () => {
+test('v9 storage, which could hold a draft of the removed create input, is not read or rewritten by the v11 editor', () => {
   const raw = JSON.stringify({ version: 6, entries: { [draftKey('/fixture', 'create', 'P100')]: { status: 'editing', values: { title: 'old words' }, expected: 'hash' },
     [key]: entry('Coordinator body') } });
   sessionStorage.setItem('alpacawork-input-drafts-v9', raw);
-  sessionStorage.removeItem('alpacawork-input-drafts-v10');
+  sessionStorage.removeItem('alpacawork-input-drafts-v11');
   expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
   expect(sessionStorage.getItem('alpacawork-input-drafts-v9')).toBe(raw);
 });
 
+test('v10 storage, which could hold a removed new-automation badge draft, is not read or rewritten by the v11 editor', () => {
+  const legacyDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'new' } }, { type: 'text', text: ' Build a schedule' }] }] };
+  const raw = JSON.stringify({ version: 6, entries: { [key]: { status: 'editing', values: { doc: JSON.stringify(legacyDoc), requestId: crypto.randomUUID() } } } });
+  sessionStorage.setItem('alpacawork-input-drafts-v10', raw);
+  sessionStorage.removeItem('alpacawork-input-drafts-v11');
+  expect(readDrafts()).toEqual({ entries: {}, unavailable: false });
+  expect(sessionStorage.getItem('alpacawork-input-drafts-v10')).toBe(raw);
+});
+
 /** A retained store holding `entry` under `key`, read as the input reads it at the start. */
 const stored = (key: string, entry: object) => {
-  sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries: { [key]: entry } }));
+  sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries: { [key]: entry } }));
   return readDrafts();
 };
 
@@ -165,7 +174,7 @@ test('a retained draft of an input that no longer exists is let go alone; the dr
     [draftKey('/fixture', 'title', 'T3')]: { status: 'editing', values: { title: 'old words' }, expected: 'hash' },
     [draftKey('/fixture', 'edit', 'T3')]: { status: 'editing', values: { values: '{}' }, expected: 'hash' } };
   const kept = entry('Coordinator body');
-  sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries: { ...removed, [key]: kept } }));
+  sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries: { ...removed, [key]: kept } }));
   expect(readDrafts()).toEqual({ entries: { [key]: kept }, unavailable: false });
   expect(stored(draftKey('/fixture', 'edit', 'T3'), removed[draftKey('/fixture', 'edit', 'T3')]!)).toEqual({ entries: {}, unavailable: false });
 });
@@ -196,11 +205,11 @@ test('the conversation arriving settles what a reload left, before the input mov
   commitDrafts({ ...useDraftStore.getState().entries, [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Typed while loading')), phase: 'composing', requestId: crypto.randomUUID() } } });
   useDraftStore.setState(readDrafts()); useOutbox.setState({ live: new Set() });
   setConversationState({ conversation: null });
-  const { result } = renderHook(() => useInputDraft(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
+  const { result } = renderHook(() => useOpenInputDraft(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
   // Nothing is settled before there is a conversation.
   expect(readDrafts().entries[outgoingKey('/fixture', sent)]?.values.stage).toBe('checking');
   act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
-  await waitFor(() => expect(result.current.key).toBe(key));
+  await waitFor(() => expect(result.current).toBe(key));
   expect(readDrafts().entries[outgoingKey('/fixture', sent)]).toBeUndefined();
   expect(readDrafts().entries[loading]).toBeUndefined();
   expect(draftText(readDrafts().entries[key])).toBe('Coordinator body\nTyped while loading');
@@ -266,4 +275,52 @@ test('refusal of a repeated structural portion keeps the whole input without a s
   expect(refuse('/fixture', id, 'Refused')).toBe('restored');
   expect(draftText(useDraftStore.getState().entries[key])).toBe('Repeat.Repeat.');
   expect(useDraftStore.getState().entries[outgoingKey('/fixture', id)]).toBeUndefined();
+});
+
+// Every surface drawing the input reads the one draft; none writes it while it is drawn, as the conversation arrives
+// or as another surface mounts beside one already shown (React refuses an update of one while drawing another).
+test('the surfaces of the input open and move the draft without writing it while they are drawn', async () => {
+  cleanup(); seed();
+  const loading = draftKey('/fixture', 'coordinator', 'loading');
+  commitDrafts({ ...useDraftStore.getState().entries, [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Typed while loading')), phase: 'composing', requestId: crypto.randomUUID() } } });
+  useDraftStore.setState(readDrafts());
+  setConversationState({ root: '/fixture', conversation: null });
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const Host = () => { useOpenInputDraft(); return null; };
+  const Reader = () => { useInputDraftKey(); return null; };
+  const wrapper = ({ children }: { children: React.ReactNode }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace>;
+  const view = render(<Host />, { wrapper });
+  view.rerender(<><Host /><Reader /></>);
+  act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
+  await waitFor(() => expect(readDrafts().entries[loading]).toBeUndefined());
+  // Mounting an additional read-only consumer must not reopen or rewrite the draft store.
+  const notifications = vi.fn();
+  const unsubscribe = useDraftStore.subscribe(notifications);
+  view.rerender(<><Host /><Reader /><Reader /></>);
+  unsubscribe();
+  const during = errors.mock.calls.filter(call => String(call[0]).includes('while rendering a different component'));
+  errors.mockRestore();
+  expect(notifications).not.toHaveBeenCalled();
+  expect(during).toEqual([]);
+  expect(draftText(readDrafts().entries[key])).toBe('Coordinator body\nTyped while loading');
+});
+
+test('a conversation arriving transfers only the loading draft of its own workspace root', () => {
+  cleanup(); seed();
+  const loading = draftKey('/fixture', 'coordinator', 'loading');
+  const otherLoading = draftKey('/other', 'coordinator', 'loading');
+  const otherTarget = draftKey('/other', 'coordinator', 'conversation');
+  commitDrafts({
+    ...useDraftStore.getState().entries,
+    [loading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Current root words')), phase: 'composing', requestId: crypto.randomUUID() } },
+    [otherLoading]: { status: 'editing', values: { doc: JSON.stringify(textDocument('Other root words')), phase: 'composing', requestId: crypto.randomUUID() } },
+  });
+  useDraftStore.setState(readDrafts());
+  setConversationState({ root: '/fixture', conversation: null });
+  act(() => setConversationState({ root: '/fixture', conversation: { id: 'conversation', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
+  const entries = readDrafts().entries;
+  expect(entries[loading]).toBeUndefined();
+  expect(draftText(entries[key])).toBe('Coordinator body\nCurrent root words');
+  expect(draftText(entries[otherLoading])).toBe('Other root words');
+  expect(entries[otherTarget]).toBeUndefined();
 });

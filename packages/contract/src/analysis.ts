@@ -3,26 +3,28 @@ import { runBasisSchema, runTestSchema } from './run-summary.js';
 import { compactionMetrics } from './agent-context.js';
 import { z } from 'zod';
 import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { deliverableId, versionRef } from './deliverables.js';
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
-import { turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
+import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
+import {
+  ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
+  analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
+  analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday,
+  type AnalysisJudgment, type AnalysisPeriod, type AnalysisSet, type AnalysisValue, type AnalysisWaitAge, type AnalysisWaitKind,
+} from './analysis-place.js';
+export {
+  ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
+  analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
+  analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday, analysisTurnTextSchema,
+  type AnalysisJudgment, type AnalysisPeriod, type AnalysisSet, type AnalysisValue, type AnalysisWaitAge, type AnalysisWaitKind,
+};
 
 export const isAnalysisCause = (key: string): key is (typeof CAUSES)[number] => CAUSES.some(cause => cause === key);
 
 export const analysisDaySchema = z.iso.date();
-export const analysisPeriodSchema = z.enum(['today', '7d', '28d', 'all']);
-/** Inclusive civil calendar days in the named periods. All starts at the first recorded day. */
-export const analysisPeriodDays = { today: 1, '7d': 7, '28d': 28, all: null } as const satisfies Record<AnalysisPeriod, number | null>;
-
-const DAY_MS = 86_400_000;
-/** Analysis day keys are civil dates, independent of the caller's time zone. */
-export const addAnalysisDays = (day: string, count: number): string =>
-  new Date(Date.parse(day) + count * DAY_MS).toISOString().slice(0, 10);
-export const countAnalysisDays = (from: string, to: string): number =>
-  (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
-/** Monday is 0, Sunday is 6. */
-export const analysisWeekday = (day: string): number => (new Date(day).getUTCDay() + 6) % 7;
+export const analysisPeriodSchema = z.enum(ANALYSIS_PERIODS);
 
 export const analysisBucketSchema = z.enum(['day', 'week', 'month']);
 export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
@@ -35,10 +37,8 @@ export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is Analys
   analysisTallyBySchema.options.some(option => option === by);
 export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
-export const analysisSetSchema = z.enum(['passed', 'reworked', 'stopped', 'doneUnaccepted', 'accepted', 'finished', 'unfinished', 'used']);
-export const analysisTaskValues = ['lead', 'submits', 'questions', 'prs', 'you', 'ai', 'other'] as const;
-export const analysisUsageValues = ['launches', 'runMs', 'newConversations', 'tokens', 'output', 'input', 'cache', 'calls'] as const;
-export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues]);
+export const analysisSetSchema = z.enum(ANALYSIS_SETS);
+export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues, ...analysisJudgmentValues, ...analysisWaitingValues]);
 
 const scope = {
   project: projectIdSchema.optional(),
@@ -92,7 +92,7 @@ export const analysisListInput = z.strictObject({
   if (input.set !== 'used' && input.by && !analysisTaskBySchema.safeParse(input.by).success)
     issue('by', 'This breakdown applies to AI usage');
   if (input.set !== 'used' && hasAnalysisUsageFilters(input)) issue('model', 'Model and effort filters apply to AI usage');
-  if (input.value && !(input.set === 'used' ? analysisUsageValues : analysisTaskValues).some(value => value === input.value))
+  if (input.value && !analysisValuesForSet(input.set).some(value => value === input.value))
     issue('value', 'Choose a value for this set');
   if (input.value === 'calls' && !isAnalysisTallyBy(input.by)) issue('value', 'Calls require a skill, tool or MCP breakdown');
 });
@@ -174,7 +174,6 @@ export const analysisTurnsListSchema = z.strictObject({
   })) }).nullable(),
   rows: z.array(analysisTurnRowSchema).nullable(), total: count, cursor: z.string().nullable(),
 });
-export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string().nullable() });
 const turnRun = z.strictObject({ id: runIdSchema, task: taskIdSchema.nullable(), request: z.string(),
   role: analysisTurnRoleSchema, ...turnModel.shape, state: z.string(), startedAt: turnInstant.nullable(), endedAt: turnInstant.nullable(),
   usage: analysisTurnUsageSchema, attribution: turnAttribution, link: analysisTurnLinkSchema, includesEarlier: z.boolean(),
@@ -202,12 +201,6 @@ export type AnalysisTurnDetail = z.infer<typeof analysisTurnDetailSchema>;
 export type AnalysisTurnUsage = z.infer<typeof analysisTurnUsageSchema>;
 export type AnalysisTurnRow = z.infer<typeof analysisTurnRowSchema>;
 export type AnalysisTurnCounts = z.infer<typeof analysisTurnCountsSchema>;
-/**
- * The day the record is counted from. A project with nothing recorded yet is counted as if its record began today: the
- * span chosen keeps its days and every count is zero, while `firstDay` stays null so the reader can tell nothing is
- * recorded yet.
- */
-export const analysisRecordStart = (head: { firstDay: string | null; today: string }) => head.firstDay ?? head.today;
 /** The first day a chart draws: the record's first, or the chosen span's when the record is shorter, so a chart always
  * shows every day of the span. */
 export const analysisChartStart = (head: { firstDay: string | null; today: string; period: { from: string } }) => {
@@ -270,7 +263,7 @@ const clues = {
 };
 const roundSum = z.strictObject({ ms: count, tokens: count });
 export const analysisAcceptedTotalsSchema = z.strictObject({
-  leadMedianMs: measurement.nullable(), submits: count, questions: count, prs: count, time: times, ...clues,
+  leadMedianMs: measurement.nullable(), submits: count, questions: count, deliverablePrs: count, time: times, ...clues,
   /**
    * Accepted tasks with no question to the user besides those asking to take a result (`noQuestions`), and of those,
    * the ones accepted without rework (`passedNoQuestions`).
@@ -282,7 +275,14 @@ export const analysisAcceptedTotalsSchema = z.strictObject({
    */
   rounds: z.strictObject({ first: roundSum, later: roundSum }),
 });
-const taskTotals = { counts: analysisTaskCountsSchema, accepted: analysisAcceptedTotalsSchema };
+export const analysisJudgmentCountsSchema = z.strictObject({ answers: count, accepts: count, sendBacks: count, stops: count });
+export type AnalysisJudgmentCounts = z.infer<typeof analysisJudgmentCountsSchema>;
+const waitingForUser = z.strictObject({ review: count, answer: count });
+const waitAges = z.strictObject({ under1Day: count, from1To3Days: count, from3To7Days: count, atLeast7Days: count });
+export type AnalysisWaitingCounts = z.infer<typeof waitingForUser>;
+export type AnalysisWaitAgeCounts = z.infer<typeof waitAges>;
+const waitingSnapshot = { waitingForUser, waitAges };
+const taskTotals = { counts: analysisTaskCountsSchema, accepted: analysisAcceptedTotalsSchema, judgments: analysisJudgmentCountsSchema, ...waitingSnapshot };
 const tasksBreakdown = z.strictObject({
   by: analysisTaskBySchema,
   rows: z.array(z.strictObject({ ...breakdownRow, noOwnerRun: z.literal(true).optional(), finished: count, accepted: count, passed: count, share,
@@ -296,6 +296,9 @@ export type AnalysisWork = z.infer<typeof analysisWorkSchema>;
 
 export const analysisTasksViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisTaskCountsSchema), accepted: pair(analysisAcceptedTotalsSchema),
+  judgments: pair(analysisJudgmentCountsSchema),
+  /** Counts at the end of each span or bucket (as of now for today), by wait kind and by elapsed wait. */
+  waitingForUser: pair(waitingForUser), waitAges: pair(waitAges),
   ever: z.strictObject(taskTotals).nullable(),
   series: series(point.extend(taskTotals)).optional(), grass: z.strictObject({ from: analysisDaySchema, finished: z.array(count) }).optional(),
   breakdown: tasksBreakdown.nullable(),
@@ -311,6 +314,7 @@ export const analysisTasksViewSchema = z.strictObject({
 export const analysisUsageCountsSchema = z.strictObject({
   launches: count, runMs: count, live: count, newConversations: count,
   tokens: z.strictObject({ output: count, input: count, cache: count }), tokensUnknown: count, tasks: count,
+  wasted: z.strictObject({ stopped: count, stalled: count }),
 });
 /** Present Run counters in the analysis categories, which combine cache reads and writes. */
 export function analysisTokenParts(counters: TokenCounters | null): AnalysisUsageCounts['tokens'] {
@@ -370,11 +374,10 @@ export const analysisUnitValuesSchema = z.strictObject({
    */
   rounds: z.array(z.strictObject({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }), ms: count, tokens: count })),
   models: z.array(z.strictObject({ ...group, model, launches: count, runMs: count, output: count })),
-  prs: z.array(z.string()), skills: z.array(z.string()), tools: z.array(tallyTool), tallied,
+  deliverablePrs: z.array(z.string()), skills: z.array(z.string()), tools: z.array(tallyTool), tallied,
 });
 
 export type AnalysisDay = z.infer<typeof analysisDaySchema>;
-export type AnalysisPeriod = z.infer<typeof analysisPeriodSchema>;
 export type AnalysisBucket = z.infer<typeof analysisBucketSchema>;
 export type AnalysisDays = z.infer<typeof days>;
 export type AnalysisHead = z.infer<typeof analysisHeadSchema>;
@@ -525,15 +528,20 @@ export const analysisMarkSchema = z.discriminatedUnion('kind', [
     trigger: z.enum(['agent', 'asked']).optional(), ...compactionMetrics }),
   z.strictObject({ ...markBase, kind: z.literal('test'), run: runId, ...runTestSchema.shape,
     atSource: z.enum(['step', 'run-start']) }),
-  z.strictObject({ ...markBase, kind: z.literal('produced'), run: runId, step: count, ref: z.string(),
-    what: z.enum(['commit', 'file', 'pr-created', 'pr-merged']), atSource: z.enum(['step', 'run-start']) }),
+  z.strictObject({ ...markBase, kind: z.literal('produced'), run: runId, step: count.nullable(), ref: z.string(),
+    what: z.enum(['commit', 'deliverable', 'pr-created', 'pr-merged']), atSource: z.enum(['step', 'run-start', 'recorded']) }),
   z.strictObject({ ...markBase, kind: z.literal('command-stopped'), run: runId, seconds: count, signal: z.string() }),
   z.strictObject({ ...markBase, kind: z.literal('change'), run: runId, previous: runId, changes: z.array(changeSchema).min(1) }),
 ]);
-export const analysisDeliverableSchema = z.strictObject({
-  task: taskIdSchema, field: z.enum(['artifact', 'pr']), entry: z.string(), ref: z.string(),
-  runs: z.array(runId), match: z.enum(['file', 'pr', 'commit', 'none']),
+export const analysisDeliverableVersionSchema = z.strictObject({
+  version: versionRef, number: z.number().int().positive(), at: instant,
+  source: z.enum(['run', 'person', 'import']), run: runId.nullable(),
 });
+export const analysisDeliverableSchema = z.strictObject({
+  id: deliverableId, task: taskIdSchema, name: z.string(), dropped: z.boolean(),
+  versions: z.array(analysisDeliverableVersionSchema),
+});
+export type AnalysisDeliverableVersion = z.infer<typeof analysisDeliverableVersionSchema>;
 export type AnalysisDeliverable = z.infer<typeof analysisDeliverableSchema>;
 export const analysisTraceViewSchema = z.strictObject({
   /** `settled`: the numbers no longer change with the time of the read (the task is done or stopped and no wait runs to now). */

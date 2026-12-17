@@ -40,7 +40,7 @@ test('the one line brings the input up, sending puts it down, and it says the wo
   const gate = join(runtime.root, 'answer-now');
   await page.keyboard.insertText(`wait:${gate}`); await page.locator('[data-ask-send]').click();
   // Taken, the input goes down: the line says the coordinator is at it, at the same height.
-  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working on it'); await expect(field(page)).toHaveCount(0);
+  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working…'); await expect(field(page)).toHaveCount(0);
   // Once the input has shrunk back into it (they take each other's place reshaped).
   await expect.poll(async () => Math.abs((await capsule(page).boundingBox())!.height - line.height)).toBeLessThan(1);
   writeFileSync(gate, '');

@@ -22,20 +22,18 @@ const onHandle = (target: EventTarget | null) => !!(target as Partial<Element> |
 
 /**
  * Pinch-zoomed, the page is the browser's: a finger or a trackpad pans it up, down and sideways as on any site, and
- * none of the app's own gestures (a swipe, a drag, a pinch or wheel zoom on the time strip, a long press) start, but for
+ * none of the app's own gestures (a swipe, a drag, a long press) start, but for
  * a sheet's handle (`data-sheet-handle`), which keeps its finger at any zoom. One
  * guard per window keeps that for every gesture, so none checks the zoom itself. While zoomed, the window's
  * `<body data-pinch-zoomed>` lets the browser pan and zoom on every element (styles.css), and the window's capture
  * phase, ahead of every element and React, stops the events in GESTURES. A press, a lift, a cancel and the click a
  * tap makes still arrive, so a tap, a button and a press outside to close work as at normal scale. A gesture that
  * decides on a held press alone (a timer from pointerdown, as `useLongPress`) is not held back: it reads the mark itself.
- * On a computer zoomed by a trackpad pinch, ctrl or ⌘ + wheel is then the browser's zoom, not the time strip's.
+ * On a computer zoomed by a trackpad pinch, ctrl or ⌘ + wheel is then the browser's zoom.
  */
 export function guardPinchZoom(view: Window) {
   const body = view.document.body;
   const viewport = view.visualViewport;
-  // A pinch changes the visual viewport's scale, and a resize says so.
-  const follow = () => body.toggleAttribute("data-pinch-zoomed", pinchZoomed(view));
   // A press begun on a handle is the handle's to its lift, wherever the sheet then captures it (a touch's own events
   // keep the target it began on; a pointer's go to the capture).
   const handles = new Set<number>();
@@ -44,18 +42,37 @@ export function guardPinchZoom(view: Window) {
   // A lift that never comes (the page hidden mid-press) leaves its id behind only until that id is pressed again.
   const handled = (event: Event) => "pointerId" in event ? handles.has((event as PointerEvent).pointerId) : onHandle(event.target);
   const stop = (event: Event) => { if (pinchZoomed(view) && heldBack(event) && !handled(event)) event.stopImmediatePropagation(); };
-  follow();
-  viewport?.addEventListener("resize", follow);
+  let guarding = false;
+  const attach = () => {
+    if (guarding) return;
+    guarding = true;
+    for (const type of GESTURES) view.addEventListener(type, stop, { capture: true, passive: true });
+  };
+  const detach = () => {
+    if (!guarding) return;
+    guarding = false;
+    for (const type of GESTURES) view.removeEventListener(type, stop, { capture: true });
+  };
+  // Track handle presses for the guard's lifetime so a drag started at 1x scale stays owned if the user zooms mid-drag.
   view.addEventListener("pointerdown", press, { capture: true, passive: true });
   view.addEventListener("pointerup", lift, { capture: true, passive: true });
   view.addEventListener("pointercancel", lift, { capture: true, passive: true });
-  for (const type of GESTURES) view.addEventListener(type, stop, { capture: true, passive: true });
+  // A pinch changes the visual viewport's scale, and a resize says so; keep gesture capture listeners off at normal scale.
+  const follow = () => {
+    const zoomed = pinchZoomed(view);
+    body.toggleAttribute("data-pinch-zoomed", zoomed);
+    if (zoomed) attach();
+    else detach();
+  };
+  follow();
+  viewport?.addEventListener("resize", follow);
   return () => {
     viewport?.removeEventListener("resize", follow);
     view.removeEventListener("pointerdown", press, { capture: true });
     view.removeEventListener("pointerup", lift, { capture: true });
     view.removeEventListener("pointercancel", lift, { capture: true });
-    for (const type of GESTURES) view.removeEventListener(type, stop, { capture: true });
+    detach();
+    handles.clear();
     body.removeAttribute("data-pinch-zoomed");
   };
 }

@@ -1,9 +1,8 @@
 /** Product path validation, independent of filesystem traversal. */
-import { isAbsolute, normalize, relative, sep } from 'node:path';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, platform } from '@alpacawork/core';
 
 export function absolutePath(value: string): string {
-  if (!value || value.includes('\0') || value.includes('\\') || !isAbsolute(value) || normalize(value) !== value || value === '/')
+  if (!platform.paths.isValidAbsolute(value))
     throw new Problem(PROBLEM_CODE.invalidInput, `Expected an absolute non-root path: ${value}`, undefined,
       { reason: { kind: 'installation_path_invalid', path: value } });
   return value;
@@ -11,7 +10,6 @@ export function absolutePath(value: string): string {
 
 /** A product directory may not take over HOME or an ancestor merely because its path was supplied. */
 export function assertProductDirectory(path: string, home: string): void {
-  const child = relative(absolutePath(path), absolutePath(home));
-  if (child === '' || child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child))
+  if (platform.paths.contains(absolutePath(path), absolutePath(home)))
     throw new Problem(PROBLEM_CODE.unsafePath, `Product directory must be separate from HOME and its parents: ${path}`);
 }

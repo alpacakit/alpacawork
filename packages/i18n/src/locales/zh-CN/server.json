@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
     "catalogAdded": "已登记到检查列表（{{entry}}）",
+    "catalogChanged": "已修改检查列表中的检查（{{entry}}）",
+    "changedField": "{{field}}：{{before}} → {{after}}",
+    "fields": {
+      "command": "命令",
+      "how": "检查方式",
+      "pass": "通过条件",
+      "path": "文件夹",
+      "text": "检查",
+      "when": "适用场景"
+    },
     "globalLinked": "已关联全局检查项（{{entry}}）",
+    "how": {
+      "review": "其他 AI 审查",
+      "self": "执行 AI 自检",
+      "test": "测试运行"
+    },
     "itemExcluded": "已排除清单项（{{item}}）"
   },
   "confirmation": {
@@ -18,6 +33,9 @@
     "preview": "目标位置：{{workspace}}\n{{current}} → {{target}}\n确认码：{{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "自动化预览",
+    "automationPreviewOf": "{{id}}（预览）",
+    "automationReviewOf": "{{id}}（AI 复查）",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "协调员",
     "cpu": "CPU 占用 {{percent}}% 已持续 {{minutes}} 分钟",
@@ -30,6 +48,11 @@
     "title": "主机负载过高"
   },
   "push": {
+    "automationConsecutiveFailures": "因连续失败 3 次，已关闭此自动化。",
+    "automationDefinitionChanged": "因 alpacawork 更新导致无法运行，已关闭此自动化。",
+    "automationFailed": "{{automation}} 运行失败",
+    "automationFailureAction": "请打开自动化查看原因。",
+    "automationOff": "{{automation}} 已关闭",
     "groupTitle": "{{updateCount}} 条更新",
     "reason": {
       "blocked": {
@@ -78,6 +101,7 @@
     "setup": "请运行 alpacawork setup 安装本地服务器。",
     "starting": "正在启动 alpacawork。",
     "stopped": "alpacawork 已停止。",
+    "restartLimit": "alpacawork 自动重启 {{restarts}} 次后已停止。最后的退出码为 {{exitCode}}。日志位于 {{log}}。",
     "unavailable": "用户服务管理器不可用。",
     "workspace": "此命令操作已安装的服务器，请去掉 --workspace。"
   },

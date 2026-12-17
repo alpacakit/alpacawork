@@ -1,5 +1,6 @@
 /** Rounded work labels and bounded previews of observed tool calls. */
 import { z } from 'zod';
+import { absolutePathSchema } from './paths.js';
 import { runIdSchema } from './fields.js';
 import { selectFields } from './project-fields.js';
 
@@ -70,7 +71,7 @@ export const rawDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 export const checkoutDirSource = z.enum(['tool', 'cwd', 'command', 'relative-command']);
 export const stepHeadSchema = z.strictObject({
   commit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/), dirty: z.boolean().nullable(),
-  diffDigest: rawDigestSchema.optional(), dir: z.string().startsWith('/'), dirSource: checkoutDirSource,
+  diffDigest: rawDigestSchema.optional(), dir: absolutePathSchema, dirSource: checkoutDirSource,
 });
 export type StepHead = z.infer<typeof stepHeadSchema>;
 /** `whole`: the digest covers all of it; false when the agent cut what came back, so it covers the start alone. */

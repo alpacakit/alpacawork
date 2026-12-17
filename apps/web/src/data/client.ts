@@ -62,6 +62,7 @@ function phrases(parts: string[]): string {
 export function problemReasonText(reason: ProblemReason, issues: readonly Issue[] = []): string {
   const technical = (diagnostic: string) => i18n.t('problem.technical', { diagnostic });
   switch (reason.kind) {
+    case 'task_publication_unavailable': return problemCodeText('unavailable');
     case 'update_refused': return [i18n.t('problem.reason.update_refused', { reason: reason.reason }),
       ...(reason.cause ? [problemReasonText(reason.cause)] : [])].join(': ');
     case 'installation_record_unavailable': return i18n.t('problem.reason.installation_record_unavailable',
@@ -155,7 +156,7 @@ export const READ_RETRIES = 3;
 export const readRetryDelay = (failures: number) => Math.min(30_000, 1000 * 2 ** failures);
 /**
  * A read the server stayed silent on until the deadline. It wrote nothing and nothing was said about it, and a server
- * that is busy answers soon after, so it is one to ask again (query-client, lane-batch). A connection that fails at once
+ * that is busy answers soon after, so it is one to ask again (query-client). A connection that fails at once
  * is the feed's to report, and a server's own "later" is an answer: both are said where they are read.
  */
 export function readDeadlinePassed(error: unknown): boolean {
@@ -214,9 +215,9 @@ export function createApi() {
     }
     return response;
   }
-  async function request<T>(
+  async function request<S extends z.ZodType>(
     path: string,
-    schema: z.ZodType<T>,
+    schema: S | PromiseLike<S>,
     signal?: AbortSignal,
     data?: unknown,
     opId?: string,
@@ -224,13 +225,18 @@ export function createApi() {
     keepalive = false,
     deadlineMs?: number,
     execution?: Headers,
-  ): Promise<T> {
+  ): Promise<z.output<S>> {
     return withRequestActivity(async () => {
       const deadline = deadlineMs === undefined ? deadlineOf(data) : AbortSignal.timeout(deadlineMs);
+      // Accept a deferred schema promise in flight alongside the HTTP request so fetch begins immediately
+      // without a chunk -> fetch waterfall, and keep a module-load failure distinct from invalid_response.
+      const schemaPromise = "then" in schema ? Promise.resolve(schema) : undefined;
+      schemaPromise?.catch(() => undefined);
       const response = await responseFor(`/api/${path}`, deadline, signal, data, opId, basis, keepalive, execution);
+      const resolvedSchema = schemaPromise ? await schemaPromise : (schema as S);
       try {
         const body: unknown = await response.json();
-        const value = schema.parse(body);
+        const value = resolvedSchema.parse(body);
         return value;
       } catch (cause) {
         throwIfPast(deadline, signal, cause, data);

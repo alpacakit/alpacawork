@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach,expect,test,vi } from 'vitest';
 
 afterEach(() => { window.dispatchEvent(new Event('pagehide')); document.body.innerHTML = ''; delete window.__REACT_DEVTOOLS_GLOBAL_HOOK__; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -83,22 +83,20 @@ test('context captures pre-handler intent and sample DOM, bounds events, drops s
   const { readSample, MAX_CONTEXT_EVENTS } = await import('../../backend/src/diagnostics/protocol');
   const dispose = startPerformance({ buildId: 'a'.repeat(40) + '-diagnostic', componentNames: false });
   const button = document.querySelector('button')!;
-  button.addEventListener('click', () => { document.body.innerHTML = `<aside data-reader-mode="sheet"><input data-search-input value="SECRET input https://secret.invalid/path"><li data-report-key="SECRET"><article><div><button aria-expanded="false"><span>SECRET body</span></button></div></article></li><button data-strips aria-pressed="false">SECRET</button></aside>`; });
+  button.addEventListener('click', () => { document.body.innerHTML = `<aside data-reader-mode="sheet"><input data-search-input value="SECRET input https://secret.invalid/path"><li data-report-key="SECRET"><article><div><button aria-expanded="false"><span>SECRET body</span></button></div></article></li></aside>`; });
   button.click();
   document.querySelector('input')!.dispatchEvent(new Event('input', { bubbles: true }));
   document.querySelector<HTMLButtonElement>('article button')!.click();
-  document.querySelector<HTMLButtonElement>('[data-strips]')!.click();
-  document.querySelector('[data-strips]')!.setAttribute('aria-pressed', 'true');
   for (let n = 0; n < 30; n++) document.dispatchEvent(new Event('scroll'));
   await vi.advanceTimersByTimeAsync(5000);
   const sample = JSON.parse(fetch.mock.calls[0]![1].body);
   expect(readSample(sample)).toBeDefined();
   expect(sample.context.atStart).toEqual(['list']);
-  expect(sample.context.atSample).toEqual(['detail', 'timeline']);
-  expect(sample.context.events.slice(0, 4).map((e: any) => e.kind)).toEqual(['intent-task-open', 'search-input', 'intent-body-open', 'intent-timeline-open']);
+  expect(sample.context.atSample).toEqual(['detail']);
+  expect(sample.context.events.slice(0, 3).map((e: any) => e.kind)).toEqual(['intent-task-open', 'search-input', 'intent-body-open']);
   expect(sample.context.events[0].screen).toEqual(['list']);
   expect(sample.context.events[1].screen).toEqual(['detail']);
-  expect(sample.context.events).toHaveLength(MAX_CONTEXT_EVENTS); expect(sample.context.dropped).toBe(10);
+  expect(sample.context.events).toHaveLength(MAX_CONTEXT_EVENTS); expect(sample.context.dropped).toBe(9);
   expect(JSON.stringify(sample)).not.toMatch(/SECRET|secret.invalid|TSECRET/);
   document.dispatchEvent(new Event('scroll'));
   state.mockReturnValue('hidden'); document.dispatchEvent(new Event('visibilitychange'));

@@ -1,8 +1,9 @@
+import { readProvider, startProvider } from './provider-process.js';
 /** OpenCode 2's headless command settles the prompt and the background work it starts before exiting. */
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import { execFile, spawn } from 'node:child_process';
+import { platform } from '@alpacawork/core';
 import { realpathSync } from 'node:fs';
-import { promisify } from 'node:util';
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
@@ -12,12 +13,12 @@ import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
 import { measuredUsage, ModelOutput, outputSpan, usageRecord as record } from './usage.js';
 
-const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]]';
+const USAGE = 'Usage: alpacawork-agent opencode [-o FILE] [--session ID] [--model PROVIDER/MODEL[#VARIANT]] [--instructions FILE]';
 const permissionRejected = 'This non-interactive run cannot ask the user for permission';
 const PERMISSION_HELP = 'Review the tool permission in OpenCode’s configuration.';
 const PROMPT_EVENTS = new Set(['step_start', 'step_finish', 'text', 'tool_use', 'retry', 'background_wait']);
 
-type Options = { output?: string; session?: string; model?: string };
+type Options = { output?: string; session?: string; model?: string; instructions?: string };
 type Active = Turn & { message: string | null; text: string; finished: Set<string>; stepStarts: Map<string, unknown>; error: string | null };
 
 function options(args: string[]): Options {
@@ -27,9 +28,23 @@ function options(args: string[]): Options {
       ['-o', value => { input.output = value; }],
       ['--session', value => { input.session = value; }],
       ['--model', value => { input.model = value; }],
+      ['--instructions', value => { input.instructions = value; }],
     ]));
     return input;
   });
+}
+
+/**
+ * OpenCode reads the instructions file through its inline configuration's `instructions`, after any it already lists.
+ * The inline configuration is JSONC, as OpenCode reads it.
+ */
+function withInstructions(env: NodeJS.ProcessEnv, file: string): NodeJS.ProcessEnv {
+  const errors: ParseError[] = [];
+  const config = env.OPENCODE_CONFIG_CONTENT ? parseJsonc(env.OPENCODE_CONFIG_CONTENT, errors, { allowTrailingComma: true }) : {};
+  if (errors.length || !config || typeof config !== 'object' || Array.isArray(config) ||
+      config.instructions !== undefined && !Array.isArray(config.instructions))
+    throw new Error('OPENCODE_CONFIG_CONTENT must be an object whose instructions, if any, are a list');
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, instructions: [...config.instructions ?? [], file] }) };
 }
 
 const helpForPermission = (message: string): string =>
@@ -46,8 +61,7 @@ const GO_WINDOWS = [['rolling', 'session'], ['weekly', 'weekly'], ['monthly', 'm
 export async function openCodeLimits(command: string): Promise<LimitsReport> {
   let go: Record<string, unknown>;
   try {
-    const { stdout } = await promisify(execFile)(command, ['api', '--standalone', 'experimental.usage.limits'],
-      { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    const stdout = await readProvider(command, ['api', '--standalone', 'experimental.usage.limits'], { timeout: LIMITS_CALL_MS });
     go = record(record(record(JSON.parse(stdout)).data).go);
   } catch { throw new Error('Cannot read OpenCode usage limits'); }
   const windows = GO_WINDOWS.map(([name, kind]) => {
@@ -80,15 +94,16 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
     // alpacawork serializes its own writers for the conversation.
     let stdout: string;
     try {
-      ({ stdout } = await promisify(execFile)(this.command, ['api', '--standalone', 'session.get', '--param', `sessionID=${this.session}`],
-        { signal: this.opening.signal, timeout: 15_000, maxBuffer: 256 * 1024 }));
+      stdout = await readProvider(this.command,
+        ['api', '--standalone', 'session.get', '--param', `sessionID=${this.session}`],
+        { signal: this.opening.signal, timeout: 15_000 });
     } catch (error) {
       const detail = diagnosticMessage(record(error).stderr);
       throw new Error(detail ? `Cannot resume OpenCode session: ${detail}` : 'Cannot read the OpenCode session. Check that OpenCode 2 is installed and the session exists.');
     }
     const session = record(record(JSON.parse(stdout)).data);
     const { directory } = record(session.location);
-    if (session.id !== this.session || typeof directory !== 'string' || realpathSync(directory) !== realpathSync(process.cwd()))
+    if (session.id !== this.session || typeof directory !== 'string' || !platform.paths.same(realpathSync(directory), realpathSync(process.cwd())))
       throw new Error('OpenCode session ID or working directory does not match');
   }
 
@@ -102,11 +117,11 @@ export class OpenCodeRuntime extends OneProcessRuntime<Active> {
   }
 
   protected spawnTurn(purpose: Purpose): Active {
-    const child = spawn(this.command, [
+    const child = startProvider(this.command, [
       'run', '--standalone', '--format', 'json',
       ...(this.options.model ? ['--model', this.options.model] : []),
       ...(this.session ? ['--session', this.session] : []),
-    ], { stdio: ['pipe', 'pipe', 'inherit'] });
+    ], { stdio: ['pipe', 'pipe', 'inherit'], env: this.options.instructions ? withInstructions(process.env, this.options.instructions) : process.env });
     return { ...newTurn(purpose, child), text: '', message: null, finished: new Set(), stepStarts: new Map(), error: null };
   }
 

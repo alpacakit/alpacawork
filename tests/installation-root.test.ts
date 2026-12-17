@@ -1,3 +1,4 @@
+import { linuxInstallationIssue } from '../packages/core/dist/platform/linux.js';
 /** Real filesystem and backend inputs for the shared installation/root boundary. No actual HOME/service writes. */
 import assert from 'node:assert/strict';
 import { after, before, test, type TestContext } from 'node:test';
@@ -360,9 +361,9 @@ test('an existing installation record cannot be silently changed by an explicit 
 
 test('malformed, unknown, relative and duplicate installation records never fall back', t => {
   const h = fixture(t), root = h.copy(); mkdirSync(dirname(h.store.path), { recursive: true, mode: 0o700 });
-  const base = {version:4,home:h.home,uid:process.getuid!(),nodeExecutable:realpathSync(process.execPath),releases:null,workspace:root,workspaceIdentity:'00000000-0000-4000-8000-000000000001',service:null};
+  const base = {version:5,home:h.home,owner:String(process.getuid!()),nodeExecutable:realpathSync(process.execPath),releases:null,workspace:root,workspaceIdentity:'00000000-0000-4000-8000-000000000001',service:null};
   for (const value of ['{', JSON.stringify({ ...base, version: base.version + 1 }), JSON.stringify({ ...base, home: 'relative' }),
-    JSON.stringify([base, base]), JSON.stringify({ ...base, kind: 'client' }), JSON.stringify({ ...base, uid: base.uid + 1 })]) {
+    JSON.stringify([base, base]), JSON.stringify({ ...base, kind: 'client' }), JSON.stringify({ ...base, owner: 'another-owner' })]) {
     writeFileSync(h.store.path, value, { mode: 0o600 });
     const before = bytes(h.area);
     assert.throws(() => h.store.read());
@@ -445,28 +446,26 @@ test('installation lock is process-owned and an interrupted holder releases it',
   const result = await initializeInstallation(h.request); assert.equal(result.root, join(h.home, 'alpacawork'));
 });
 
-test('OS/HOME/WSL filesystem adapters reject Windows storage and sudo; fixtures are not OS certification', t => {
+test('Setup refuses Linux root, sudo and unsupported WSL2 storage', t => {
   const h = fixture(t);
-  const linux = { platform: 'linux', wsl: false, filesystem: () => 0xef53 };
-  for (const platform of ['linux', 'darwin']) assert.doesNotThrow(() => validateNewWorkspace(h.home, h.env, { ...linux, platform }));
-  assert.doesNotThrow(() => validateNewWorkspace(h.home, h.env, { ...linux, wsl: true }));
+  const linux = (changed: Partial<{ root: boolean; wsl: boolean; filesystem: (path: string) => number }> = {}) =>
+    (path: string, env: NodeJS.ProcessEnv) => linuxInstallationIssue(path, env, { root: false, wsl: false, filesystem: () => 0xef53, ...changed });
+  assert.doesNotThrow(() => validateNewWorkspace(h.home, h.env, linux()));
+  assert.doesNotThrow(() => validateNewWorkspace(h.home, h.env, linux({ wsl: true })));
   // The server refuses to start as root on Linux, so setup says so before it writes anything.
-  assert.throws(() => validateNewWorkspace(h.home, h.env, { ...linux, root: true }), /does not run as root\. Log in as an ordinary user/);
-  assert.throws(() => validateNewWorkspace('/mnt/c/Users/test', h.env, { ...linux, wsl: true }), /Linux user HOME/);
+  assert.throws(() => validateNewWorkspace(h.home, h.env, linux({ root: true })), /does not run as root\. Log in as an ordinary user/);
+  assert.throws(() => validateNewWorkspace('/mnt/c/Users/test', h.env, linux({ wsl: true })), /Linux user HOME/);
   for (const type of [0x01021997, 0x5346544e, 0x4d44, 0xff534d42])
-    assert.throws(() => validateNewWorkspace(h.home, h.env, { ...linux, wsl: true, filesystem: () => type }), /filesystem target/);
-  assert.throws(() => validateNewWorkspace(h.home, h.env, { ...linux, platform: 'win32' }), /Linux, macOS, or WSL2/);
-  assert.throws(() => validateNewWorkspace(h.home, { ...h.env, SUDO_USER: 'someone' }, linux), /without sudo/);
+    assert.throws(() => validateNewWorkspace(h.home, h.env, linux({ wsl: true, filesystem: () => type })), /filesystem target/);
+  assert.throws(() => validateNewWorkspace(h.home, { ...h.env, SUDO_USER: 'someone' }, linux()), /without sudo/);
   assert.throws(() => installationPath({ HOME: 'relative' }), /absolute/);
   assert.throws(() => installationPath({ HOME: h.home, XDG_CONFIG_HOME: 'relative' }), /absolute/);
 });
 
-test('WSL Windows HOME and unsupported OS are rejected before creating the config directory', async t => {
+test('WSL Windows HOME is rejected before creating the config directory', async t => {
   const h = fixture(t), before = bytes(h.area);
   await assert.rejects(initializeInstallation({ ...h.request, env: { ...h.env, HOME: '/mnt/c/Users/synthetic' } }, h.store,
-    { platform: 'linux', wsl: true, filesystem: () => 0xef53 }), /Linux user HOME/);
-  await assert.rejects(initializeInstallation(h.request, h.store,
-    { platform: 'win32', wsl: false, filesystem: () => 0 }), /Linux, macOS, or WSL2/);
+    (path, env) => linuxInstallationIssue(path, env, { root: false, wsl: true, filesystem: () => 0xef53 })), /Linux user HOME/);
   assert.deepEqual(bytes(h.area), before);
 });
 

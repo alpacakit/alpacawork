@@ -1,38 +1,38 @@
 import { Workbench } from "../src/features/shell/Workbench";
 import * as directWrites from '../src/data/direct-write';
-import { snapshotJson, SERVED } from './conversation-fixture';
+import { snapshotJson,SERVED } from './conversation-fixture';
 /**
  * Regression for the receipt display contract's server-only callers. The whole Workspace is mounted, so the
  * actual feed adapter, Workspace mapping, read-store, Reader (useShowCard → observeReaderTurns) and connection gate run.
  * The fixture server answers HTTP and the SSE transport only with contract DTOs; no index, row or view is injected
  * into the QueryCache, and no read evaluator or receipt type is supplied by the test.
  */
-import { startRequiredReadSession, resources } from '../src/data/resources';
-import { beforeAll, beforeEach, afterEach, afterAll, test, expect, vi } from 'vitest';
-vi.hoisted(() => vi.resetModules());
-import { render, cleanup, waitFor, act, screen } from '@testing-library/react';
+import { startRequiredReadSession,resources } from '../src/data/resources';
+import { beforeAll,beforeEach,afterEach,afterAll,test,expect,vi } from 'vitest';
+import { render,cleanup,waitFor,act,screen } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { startI18n } from '@alpacawork/i18n';
 import { Workspace } from '../src/data/Workspace';
 import { queryClient } from '../src/data/query-client';
-import { canSendWrites, rowWriteBasis, useConnection } from '../src/data/connection';
+import { canSendWrites,rowWriteBasis,useConnection } from '../src/data/connection';
 import { coordinatorWriteBasis } from '../src/data/coordinator';
 import { rereadWorkspaceIndex } from '../src/data/queries';
-import { markRead, useReadStore } from '../src/state/read-store';
+import { markRead,useReadStore } from '../src/state/read-store';
 import { useViewStore } from '../src/state/view-store';
 import { usePersonalSettings } from '../src/data/personal-settings';
 import { useWriteIntentStore } from '../src/data/write-intent';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { holdsReaderTurn, outgoingKey } from '../src/features/coordinator/editor/outbox';
+import { holdsReaderTurn,outgoingKey } from '../src/features/coordinator/editor/outbox';
 import { emptyDocument } from '../src/features/coordinator/editor/document';
 import { readerTurn } from '../src/features/reader/submission';
 import { rowTask } from '../src/data/map';
-import { NOTICE_VERSION, taskBaseline } from '../src/data/notice-model';
-import { defaultSettings, DEFAULT_LIMITS } from '@alpacawork/contract';
+import { NOTICE_VERSION,taskBaseline } from '../src/data/notice-model';
+import { defaultSettings,DEFAULT_LIMITS } from '@alpacawork/contract';
 import type { ControlTreeDTO } from '@alpacawork/contract/control';
-import { at, homeFixture, indexOf, logEntry, taskFixture, timelineAxisAnswer, tree, userBall, viewsOf, PROJECT_TASK } from './fixtures';
+import { at,homeFixture,indexOf,logEntry,taskFixture,tree,userBall,viewsOf } from './fixtures';
 import { historyWindowAnswer } from './receipt-fixture';
 import { problemResponse } from './problem';
+vi.hoisted(() => vi.resetModules());
 
 const { fetchEventSource } = vi.hoisted(() => ({ fetchEventSource: vi.fn() }));
 vi.mock('@microsoft/fetch-event-source', () => ({ fetchEventSource }));
@@ -113,10 +113,6 @@ function serve() {
       const input = JSON.parse(String(init?.body));
       saves.push({ reads: [input.state.task] });
       return problemResponse('forbidden', 'This fixture observes admission without saving read marks');
-    }
-    if (path.startsWith('/api/task/timeline-axis?')) {
-      const params = new URL(path, 'http://fixture/').searchParams;
-      return new Response(snapshotJson(timelineAxisAnswer(current, params.get('lanes')!.split(','))));
     }
     return problemResponse('not_found', 'Not found');
   });

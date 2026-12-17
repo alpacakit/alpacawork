@@ -14,6 +14,12 @@ test('launch resolves frozen selections once and forwards only admitted environm
   assert.deepEqual(launchArgv({ launch: { ...launch, argv: ['agent', 'resume', '--', '{session}'] },
     session: { provider: 'codex', id: 'session-1' } }, '/run', { tokens: 237_500, windowTokens: 475_000 }),
   ['agent', 'resume', '-c', 'model_auto_compact_token_limit=237500', '--', 'session-1']);
+  // The system instructions file: to Claude as its own flag, to a bridge for its agent, before positional arguments.
+  assert.deepEqual(launchArgv({ launch: { ...launch, adapter: 'claude', argv: ['claude', '-p'] }, session: null }, '/run', undefined,
+    '/run/instructions/AGENTS.md'), ['claude', '-p', '--append-system-prompt-file', '/run/instructions/AGENTS.md']);
+  assert.deepEqual(launchArgv({ launch: { ...launch, argv: ['alpacawork-agent', 'codex', 'resume', '--', '{session}'] },
+    session: { provider: 'codex', id: 'session-1' } }, '/run', undefined, '/run/instructions/AGENTS.md'),
+  ['alpacawork-agent', 'codex', 'resume', '--instructions', '/run/instructions/AGENTS.md', '--', 'session-1']);
   const env = agentEnvironment({ HOME: '/home/synthetic', EXTRA_KEY: 'current', SECRET: 'hidden' }, launch.path, undefined, launch.env);
   assert.equal(env.EXTRA_KEY, 'current');
   assert.equal(env.SECRET, undefined);

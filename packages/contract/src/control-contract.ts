@@ -1,4 +1,5 @@
-import { checklistIdSchema, checklistSubmissionSchema } from './checklists.js';
+import { checklistIdSchema, checklistSubmissionSchema, checklistWarningSchema } from './checklists.js';
+import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextUsageSchema, contextViewSchema } from './agent-context.js';
 import { selectFields } from './project-fields.js';
@@ -10,6 +11,7 @@ import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/proje
 import { launchChoicesSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
+import { absolutePathSchema } from './paths.js';
 /** The idle screen stream cadence; clients allow two missed beats before reconnecting. */
 export const INDEX_HEARTBEAT_MS = 15_000;
 /** The packaged browser build, published in the page and on its live feed. */
@@ -20,7 +22,6 @@ export const WEB_BUILD_META = 'alpacawork-build';
 import { z } from 'zod';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { taskBaseStateSchema } from './fields.js';
-import { reportMark } from './report-mark.js';
 import { TASK_LIFECYCLES, TASK_STATE } from '@alpacawork/raw/task-enums';
 import { taskActorSchema as actorSchema, taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { agentNameSchema, runActivityKindSchema, runActivityViewSchema, runCallerSchema, runCompactionSchema, newConversationSchema, runReasonSchema, runResultStateSchema, runRoleSchema, runStateSchema, sessionProviderSchema, tokenCountersSchema } from './run-contract.js';
@@ -101,10 +102,10 @@ const projectSettingsRule = (task: { kind: string; settings?: unknown }, context
 /** A Task as a write leaves it: everything but its History, which only the Task's reads carry. */
 export const controlTaskHeadSchema = z.object(controlTaskHeadFields).strict().superRefine(projectSettingsRule);
 /** A read Task: its head and its History. */
-export const controlTaskSchema = z.object({ ...controlTaskHeadFields, log: z.array(taskLogSchema) }).strict().superRefine(projectSettingsRule);
+export const controlTaskSchema = z.object({ ...controlTaskHeadFields, log: z.array(taskLogSchema), origin: automationOriginSchema.optional() }).strict().superRefine(projectSettingsRule);
 /** An opened Task's document: its folder's files are their own read (`GET /api/task/files`), which moves on its own. */
 const { files: _files, ...viewedTaskFields } = controlTaskHeadFields;
-export const viewedTaskSchema = z.object({ ...viewedTaskFields, log: z.array(taskLogSchema) }).strict().superRefine(projectSettingsRule);
+export const viewedTaskSchema = z.object({ ...viewedTaskFields, log: z.array(taskLogSchema), origin: automationOriginSchema.optional() }).strict().superRefine(projectSettingsRule);
 
 /** A person's hold and its restoration pause one wait rather than begin another: the state changes with
  * each restored pause left out, so the wait reads as begun by the report that asked for it. */
@@ -151,19 +152,6 @@ export const turnRecord = (task: { ball: Ball | null } | undefined): string | nu
   const turn = userTurn(task?.ball ?? null);
   return turn?.reason === 'question' ? turn.questionId : turn?.reason === 'review' ? turn.key : null;
 };
-export type Standing = 'finished' | 'yours' | 'stopped';
-/**
- * What a list row's line marks: the records its Task stands on now, each only while it does. A person is to know these:
- * it finished, it waits on them, or it stopped. A stop's record is its Run's when the Run is what failed (recordEvents).
- * A turn waiting on them is what they act on, so a stop beside it has no mark of its own: the line's red says it.
- * Everything else that happened is read in the History, and a press on the line goes there.
- */
-export function standingRecord(task: { state: string; ball: Ball | null; stateLog: readonly (Parameters<typeof currentTransition>[0]['stateLog'][number] & { id: string; runId?: string })[] }): (id: string) => Standing | null {
-  const finished = finishedBy(task)?.id, yours = turnRecord(task);
-  const stopped = task.state === 'error' && !yours ? currentTransition(task) : null;
-  return id => id === finished ? 'finished' : id === yours ? 'yours'
-    : stopped && (id === stopped.id || id === stopped.runId) ? 'stopped' : null;
-}
 
 /** One lifetime for an unresolved Run failure in both current attention and historical red. */
 export function failureAttentionWindow(
@@ -269,7 +257,7 @@ export const controlRunSchema = z.object({
   launchValues: selectionSchema,
   requestId: z.string().min(1).nullable(), caller: runCallerSchema,
   /** The Run record's launch directory, when supplied by the backend. Never derive it from Task.path. */
-  cwd: z.string().startsWith('/'),
+  cwd: absolutePathSchema,
   resumes: runIdSchema.nullable(), continues: z.boolean(),
   session: z.object({ provider: agentNameSchema.nullable(), id: z.string().min(1) }).strict().nullable(),
   state: runStateSchema, reason: runReasonSchema.nullable(),
@@ -442,15 +430,14 @@ export const controlTreeSchema = z.object({
 });
 
 /**
- * The screen's index: one row per Task with what the tree, the cards, the time view and the
- * unread marks read. The body, latest report, files, request headings and replies are read per Task
- * when it is opened (`GET /api/task/view`).
+ * The screen's index: one row per Task with facts for the tree, cards and unread marks. An opened Task's details
+ * are read separately.
  */
 const isoSchema = z.iso.datetime({ offset: true });
 /** List facts for state, estimates and progress; full report text belongs to detail. */
 export const stateLogEntrySchema = z.object({
   id: z.string().min(1), kind: taskLogSchema.shape.kind, at: isoSchema,
-  actor: z.object({ kind: z.enum(['human', 'main', 'placement']) }).strict(),
+  actor: z.object({ kind: z.enum(['human', 'main', 'placement', 'automation']) }).strict(),
   causeAt: isoSchema.optional(),
   stage: taskLogSchema.shape.stage,
   startsEstimateRound: z.boolean().optional(),
@@ -499,7 +486,7 @@ export const taskRowSchema = z.object({
   movedAt: z.number().finite(),
   /**
    * Log entries that change the state, declare an estimate, report, decide a review, ask or close a question or
-   * instruct the responsible person, in log order: what waits, estimates and the time view read.
+   * instruct the responsible person, in log order, for waits and estimates.
    */
   stateLog: z.array(stateLogEntrySchema),
   /** Completed Run usage on this Task only; moving Runs are sent separately. */
@@ -518,8 +505,13 @@ export const taskRowSchema = z.object({
       title: z.string().nullable(), at: isoSchema }).strict().nullable() }).strict(),
   /** The title of the Task's oldest open question (its `asked` record's), so a list shows what it asks; "" when none. */
   question: z.string(),
+  /**
+   * The automation that created it, as it was named then, when one created it itself: the list marks its row. A Task
+   * an agent created below one carries its origin in its History, not here.
+   */
+  madeBy: automationOriginSchema.optional(),
 }).strict();
-/** A closed Task's list row. Chronology is fetched for the visible time range. */
+/** A closed Task's list row, with only its current state and latest report marks. */
 export const taskPageRowSchema = taskRowSchema.omit({ stateLog: true, ball: true, question: true, startOrder: true }).extend({
   startOrder: startOrderSchema.nullable().optional(),
   ball: ballSchema.nullable().optional(),
@@ -539,41 +531,6 @@ export const taskPageSchema = z.object({
 export const closedPageScope = (kind: 'finished' | 'shelved', parent: string | null, project: string | null) =>
   kind === 'shelved' ? project === null ? 'shelved' : `shelved@${project}`
     : parent !== null ? `finished:${parent}` : project === null ? 'finished:root' : `finished:root@${project}`;
-/** A time mark carries identity and its glyph, never report text. */
-export const timelineNoteSchema = z.object({
-  /** A compact, derived layout decision; no causal/authorship/answer links cross this boundary. */
-  displayed: z.boolean().optional(),
-  id: historyEventSchema.shape.id, kind: historyEventSchema.shape.kind, taskId: taskIdSchema, at: isoSchema,
-  state: taskStateSchema.nullable(),
-  mark: z.object({ kind: z.enum(['report', 'held']), tone: z.enum(['done', 'quiet', 'working']) }).strict().nullable(),
-}).strict();
-export const timelineLogSchema = stateLogEntrySchema.omit({ title: true, estimateMinutes: true }).strict();
-/** Run facts used to draw the work intervals and match their history keys. */
-export const timelineRunSchema = controlRunSchema.pick({ id: true, taskId: true, placementId: true, state: true,
-  createdAt: true, startedAt: true, endedAt: true }).strict();
-export const timelinePlacementSchema = z.object({ id: placementSchema.shape.id, taskId: taskIdSchema, responsible: z.boolean() }).strict();
-/** Project explicitly so detail-only fields never cross the timeline boundary. */
-export function timelineNoteOf(event: z.infer<typeof historyEventSchema>): z.infer<typeof timelineNoteSchema> {
-  return { id: event.id, taskId: event.taskId, kind: event.kind, at: event.at, state: event.state,
-    mark: event.state === 'held' ? { kind: 'held', tone: 'quiet' } : event.by ? null : reportMark(event) };
-}
-export function timelineLogOf(entry: StateLogEntryDTO): z.infer<typeof timelineLogSchema> {
-  const { title: _title, estimateMinutes: _estimate, ...timing } = entry;
-  return timing;
-}
-export function timelineRunOf({ id, taskId, placementId, state, createdAt, startedAt, endedAt }: ControlRunDTO): z.infer<typeof timelineRunSchema> {
-  return { id, taskId, placementId, state, createdAt, startedAt, endedAt };
-}
-export function timelinePlacementOf({ id, taskId, responsible }: PlacementDTO): z.infer<typeof timelinePlacementSchema> {
-  return { id, taskId, responsible };
-}
-/** The rows' full-lifetime axis activity: their own records' marks and the Runs of their subtrees. */
-export const taskTimelineAxisSchema = z.object({
-  busy: z.array(z.tuple([z.number().int(), z.number().int().nullable()])),
-  earliest: z.number().int().nullable(),
-}).strict();
-export type TaskTimelineAxisDTO = z.infer<typeof taskTimelineAxisSchema>;
-
 /**
  * The numbers the project menu shows for a scope: the Tasks whose turn is the user's and neither held nor failed (its Awaiting review rows of
  * the home list, counted as they are) and the Tasks a Run works on.
@@ -588,11 +545,15 @@ const indexFields = {
    * above it), with its subtree's menu numbers.
    */
   projectShelfVersion: digestSchema,
+  /** Moves whenever an automation or one of its runs is written: a screen rereads the automations it shows. */
+  automationsVersion: z.string(),
   projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), parentId: projectIdSchema.nullable(),
     color: projectColorSchema, cwd: z.string().nullable(), depth: z.number().int().nonnegative(), counts: menuCountsSchema }).strict()),
   profiles: controlTreeSchema.shape.profiles,
   attachmentBytes: controlTreeSchema.shape.attachmentBytes,
   errors: controlTreeSchema.shape.errors, writable: z.boolean(),
+  /** True while the server is in post-migration verification mode (reads only, until opened). */
+  migrationVerify: z.boolean(),
   /** Tasks the latest scan could not read, kept as they were last read. */
   staleIds: z.array(taskIdSchema),
   /** Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it moves. */
@@ -684,6 +645,21 @@ export const historyCrewSchema = z.object({
     effort: z.string().min(1).nullable(), at: z.iso.datetime({ offset: true }) }).strict()),
 }).strict();
 export type HistoryCrewDTO = z.infer<typeof historyCrewSchema>;
+/** A working Task's active turn, derived from History causality and read with the same History revision. */
+export const liveWorkingTurnSchema = z.object({
+  key: turnKeySchema,
+  head: turnHeadSchema,
+  work: turnWorkSchema,
+}).strict();
+export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
+
+/** The active turn's identity and start time for a working Task, published in the SSE index without turn work. */
+export const liveTurnStartSchema = z.object({
+  key: turnKeySchema,
+  from: isoSchema,
+}).strict();
+export type LiveTurnStartDTO = z.infer<typeof liveTurnStartSchema>;
+
 /**
  * One bounded page of a Task's chronology, newest first: one event per record, its children's among them only where a
  * parent sees them (PARENT_VISIBLE_EVENTS).
@@ -703,6 +679,7 @@ export const taskHistorySchema = z.object({
   figures: figuresVersionsSchema.optional(),
   /** The version of what `task/checklist` answers, absent while the Task has no checklist. */
   checklist: z.string().min(1).optional(),
+  live: liveWorkingTurnSchema.nullable(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -745,6 +722,8 @@ export function taskRowFields(task: ControlTaskDTO) {
   return {
     ...(Object.fromEntries(TASK_ROW_COPIED.map(key => [key, task[key]])) as Pick<ControlTaskDTO, typeof TASK_ROW_COPIED[number]>),
     createdAt: task.log[0]?.at ?? null, updatedAt: task.log.at(-1)?.at ?? null,
+    ...(() => { const created = task.log.find(entry => entry.kind === 'created');
+      return created?.actor.kind === 'automation' && created.origin ? { madeBy: created.origin } : {}; })(),
     stateLog: task.log.filter(entry => entry.toState !== null || entry.estimateMinutes !== undefined ||
       STATE_LOG_KINDS.has(entry.kind) || entry.startsEstimateRound === true).map(entry => ({
       id: entry.id, kind: entry.kind, at: entry.at, actor: { kind: entry.actor.kind }, fromState: entry.fromState, toState: entry.toState,
@@ -787,6 +766,7 @@ export const fieldUseResultSchema = taskWriteResultSchema;
 /** `task new --plan-file` returns the heads of the sibling Tasks it created. */
 export const taskPlanResultSchema = z.object({ tasks: z.array(controlTaskHeadSchema).min(1) }).strict();
 export const taskReportResultSchema = taskWriteResultSchema.extend({
+  unversionedDeliverables: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   checklist: checklistSubmissionSchema.optional(),
   ignoredTrigger: z.literal(true).optional(), ignoredDecision: z.literal(true).optional(),
   outcome: z.discriminatedUnion('kind', [
@@ -797,6 +777,7 @@ export const taskReportResultSchema = taskWriteResultSchema.extend({
 /** `task request` sends a Request (an instruction or a send-back) or records an answer to the Task's question. */
 export const taskRequestResultSchema = taskWriteResultSchema.extend({
   ignoredDecision: z.literal(true).optional(),
+  warnings: z.array(checklistWarningSchema).optional(),
   outcome: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('request_accepted'), opId: z.string().min(1), request: requestReceiptSchema, answers: logIdSchema.optional() }).strict(),
     z.object({ kind: z.literal('answered'), opId: z.string().min(1) }).strict(),
@@ -926,11 +907,10 @@ export const requiredPvSchema = z.object({
   files: z.record(taskIdSchema, projectionVersionSchema),
   history: z.record(taskIdSchema, projectionVersionSchema),
   page: z.record(z.string().min(1), projectionVersionSchema),
-  timeline: z.record(taskIdSchema, projectionVersionSchema),
   search: z.record(projectionScopeSchema, projectionVersionSchema),
 }).strict();
 export type RequiredPvDTO = z.infer<typeof requiredPvSchema>;
-/** The kinds of resource a `requiredPv` names; a time strip and the axis read their rows' versions. */
+/** The kinds of resource a `requiredPv` names. */
 export type ProjectionResourceKind = keyof RequiredPvDTO;
 
 /** An ancestor as an opened Task names it: enough to draw its path without its list row. */
@@ -950,6 +930,7 @@ export type TaskViewRunDTO = z.infer<typeof taskViewRunSchema>;
 export const taskProjectedViewSchema = taskViewSchema.extend({
   ...projectionSourceFields,
   task: viewedTaskSchema,
+  deliverableCount: z.number().int().nonnegative(),
   row: taskViewRowSchema,
   runs: z.array(taskViewRunSchema),
   /** From the top project down to the parent. */
@@ -990,16 +971,10 @@ export const taskHistoryWindowSchema = z.object({
   turns: taskHistorySchema.shape.turns,
   figures: taskHistorySchema.shape.figures,
   checklist: taskHistorySchema.shape.checklist,
+  /** The active turn in this History snapshot, or null when there is none. */
+  live: taskHistorySchema.shape.live,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
-
-/** A working Task's active turn, derived from History causality and published atomically with its Run states. */
-export const liveWorkingTurnSchema = z.object({
-  key: turnKeySchema,
-  head: turnHeadSchema,
-  work: turnWorkSchema,
-}).strict();
-export type LiveWorkingTurnDTO = z.infer<typeof liveWorkingTurnSchema>;
 
 /** Changed entries of a keyed record, and the keys that left it. */
 const keyedPatch = <K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V) =>
@@ -1031,13 +1006,11 @@ export const indexPatchSchema = z.object({
     children: keyedPatch(taskIdSchema, controlIndexSchema.shape.counts.shape.children.valueType),
     all: menuCountsSchema.optional(),
   }).strict(),
-  workingTurns: keyedPatch(taskIdSchema, liveWorkingTurnSchema),
-  /** Final snapshots of turns leaving workingTurns in this patch, for handoff to history rows without retaining finished turns in the index. */
-  settledTurns: z.record(taskIdSchema, liveWorkingTurnSchema).optional(),
+  liveTurnStarts: keyedPatch(taskIdSchema, liveTurnStartSchema),
   requiredPv: z.object({
     view: keyedPatch(taskIdSchema, projectionVersionSchema), files: keyedPatch(taskIdSchema, projectionVersionSchema),
     history: keyedPatch(taskIdSchema, projectionVersionSchema),
-    page: keyedPatch(z.string().min(1), projectionVersionSchema), timeline: keyedPatch(taskIdSchema, projectionVersionSchema),
+    page: keyedPatch(z.string().min(1), projectionVersionSchema),
     search: keyedPatch(projectionScopeSchema, projectionVersionSchema),
   }).strict(),
   meta: z.object({ ...indexFields, ...projectedIndexFields }).partial().strict(),
@@ -1064,113 +1037,12 @@ export const projectedIndexSchema = controlIndexSchema.omit({ counts: true }).ex
   ...projectedIndexFields,
   sourcePv: projectionVersionSchema,
   counts: controlIndexSchema.shape.counts,
-  workingTurns: z.record(taskIdSchema, liveWorkingTurnSchema),
+  liveTurnStarts: z.record(taskIdSchema, liveTurnStartSchema),
   requiredPv: requiredPvSchema,
 }).strict();
 export type ProjectedIndexDTO = z.infer<typeof projectedIndexSchema>;
-/** Wire-only SSE `index` payload: may attach settled turn snapshots for turns that finished after a reconnecting client's cursor. */
-export const streamedIndexSchema = projectedIndexSchema.extend({
-  settledTurns: z.record(taskIdSchema, z.array(liveWorkingTurnSchema)).optional(),
-}).strict();
-export type StreamedIndexDTO = z.infer<typeof streamedIndexSchema>;
-
 /** Read resources use the same projection proof as an opened Task; cursors stay opaque pagination positions. */
 export const taskProjectedPageSchema = taskPageSchema.omit({ scopeVersion: true }).extend(projectionSourceFields).strict();
 export type TaskProjectedPageDTO = z.infer<typeof taskProjectedPageSchema>;
 export const taskProjectedSearchSchema = taskSearchSchema.extend(projectionSourceFields).strict();
 export type TaskProjectedSearchDTO = z.infer<typeof taskProjectedSearchSchema>;
-/**
- * One row's time strip over the visible range, whole: its own row without what descendants decide (for a Task the list
- * does not hold), the facts its work line is drawn from (its log entries and Runs), its notes (its History events, one
- * record each; a note made from a log entry comes with that entry), the state it was in when the range starts
- * (`anchor`), and the Runs of the Tasks under it ([Run, from, to], with a null end while running). Its own `sourcePv` is checked against
- * `requiredPv.timeline[lane]`, which moves whenever any of these changes.
- */
-export const taskTimelineLaneSchema = z.object({
-  lane: taskIdSchema,
-  row: taskViewRowSchema,
-  anchor: timelineLogSchema.nullable(),
-  events: z.array(z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('log'), taskId: taskIdSchema, entry: timelineLogSchema }).strict(),
-    z.object({ kind: z.literal('run'), taskId: taskIdSchema, run: timelineRunSchema }).strict(),
-    z.object({ kind: z.literal('note'), taskId: taskIdSchema, event: timelineNoteSchema }).strict(),
-  ])),
-  belowRuns: z.array(z.tuple([runIdSchema, z.number().int(), z.number().int().nullable()])),
-  placements: z.array(timelinePlacementSchema),
-  /** The server's name for this strip, which a later read gives back as its `base` to receive only what changed. */
-  token: z.string().min(1).max(128),
-  ...projectionSourceFields,
-}).strict();
-export type TaskTimelineLaneDTO = z.infer<typeof taskTimelineLaneSchema>;
-/**
- * A strip as it is sent: whole when `base` is null; otherwise only what differs from the strip named `base` (the strip
- * the reader holds, for this range or another): its items added or changed, and the keys (timelineItemKey) of those gone.
- */
-export const taskTimelineLanePatchSchema = taskTimelineLaneSchema.extend({
-  base: z.string().min(1).max(128).nullable(), drop: z.array(z.string()),
-}).strict();
-export type TaskTimelineLanePatchDTO = z.infer<typeof taskTimelineLanePatchSchema>;
-/**
- * Rows, in the order asked, until the answer holds about `limit` events (always at least one row): the rows not
- * answered are asked again. `gone` names the rows asked for that the server does not hold.
- */
-export const taskTimelineLanesSchema = z.object({ lanes: z.array(taskTimelineLanePatchSchema), gone: z.array(taskIdSchema) }).strict();
-export type TaskTimelineLanesDTO = z.infer<typeof taskTimelineLanesSchema>;
-type TimelineEvent = TaskTimelineLaneDTO['events'][number];
-type TimelineItems = Pick<TaskTimelineLaneDTO, 'events' | 'belowRuns' | 'placements'>;
-/** Each item of a strip by one name, the same whichever range it was read for: what a patch adds, changes and drops. */
-export const timelineItemKey = {
-  event: (event: TimelineEvent) => event.kind === 'log' ? `log:${event.taskId}:${event.entry.id}`
-    : event.kind === 'run' ? `run:${event.run.id}` : `note:${event.taskId}:${event.event.kind}:${event.event.id}`,
-  below: ([run]: TaskTimelineLaneDTO['belowRuns'][number]) => `below:${run}`,
-  placement: (placement: TaskTimelineLaneDTO['placements'][number]) => `placement:${placement.id}`,
-};
-/** When an event of a strip happened: a log entry when its cause was, a note at its mark, a Run when it started. */
-const timelineEventAt = (event: TimelineEvent) => Date.parse(event.kind === 'log' ? event.entry.causeAt ?? event.entry.at
-  : event.kind === 'note' ? event.event.at : event.run.startedAt ?? event.run.createdAt);
-/** Keys compared as text in one language whatever the machine's, so the server and every screen agree. */
-const timelineKeyText = new Intl.Collator('en');
-/**
- * The one order of a strip's events, whoever puts them together (the server making it, the screen laying a patch on
- * it): the screen keeps that order among records of the same time.
- */
-export const timelineEventOrder = (a: TimelineEvent, b: TimelineEvent) => {
-  return timelineEventAt(a) - timelineEventAt(b) || timelineKeyText.compare(timelineItemKey.event(a), timelineItemKey.event(b));
-};
-type TimelineItem = TimelineEvent | TaskTimelineLaneDTO['belowRuns'][number] | TaskTimelineLaneDTO['placements'][number];
-const keyedItems = (lane: TimelineItems): (readonly [string, TimelineItem])[] => [
-  ...lane.events.map(item => [timelineItemKey.event(item), item] as const),
-  ...lane.belowRuns.map(item => [timelineItemKey.below(item), item] as const),
-  ...lane.placements.map(item => [timelineItemKey.placement(item), item] as const),
-];
-/**
- * What `next` changes in `base`: the items of `next` that are new or differ, and the keys of the items `next` no longer
- * has. `text` writes an item out to compare it (a reader may keep each item's text). Items are found by key; the order of
- * events is timelineEventOrder's.
- */
-export function diffTimelineItems(base: TimelineItems, next: TimelineItems, text: (item: object) => string = item => JSON.stringify(item)): TimelineItems & { drop: string[] } {
-  const before = new Map<string, TimelineItem>(keyedItems(base)), changed: TimelineItems = { events: [], belowRuns: [], placements: [] };
-  for (const [key, item] of keyedItems(next)) {
-    const held = before.get(key);
-    before.delete(key);
-    if (held !== undefined && (held === item || text(held) === text(item))) continue;
-    if (key.startsWith('below:')) changed.belowRuns.push(item as TaskTimelineLaneDTO['belowRuns'][number]);
-    else if (key.startsWith('placement:')) changed.placements.push(item as TaskTimelineLaneDTO['placements'][number]);
-    else changed.events.push(item as TimelineEvent);
-  }
-  return { ...changed, drop: [...before.keys()] };
-}
-/** A strip as sent made whole again on the strip it was made against (`held`, named by its `base`), in its one order. */
-export function applyTimelinePatch(held: TaskTimelineLaneDTO | null, patch: TaskTimelineLanePatchDTO): TaskTimelineLaneDTO {
-  const { base, drop, ...lane } = patch;
-  if (base === null) return lane;
-  if (!held || held.token !== base || held.lane !== patch.lane) throw new Error(`Timeline patch for ${patch.lane} is not against the strip held`);
-  const gone = new Set(drop), put = new Set(keyedItems(patch).map(([key]) => key));
-  const kept = <T,>(items: readonly T[], key: (item: T) => string, added: readonly T[]) =>
-    [...items.filter(item => !gone.has(key(item)) && !put.has(key(item))), ...added];
-  return { ...lane, events: kept(held.events, timelineItemKey.event, patch.events).sort(timelineEventOrder),
-    belowRuns: kept(held.belowRuns, timelineItemKey.below, patch.belowRuns),
-    placements: kept(held.placements, timelineItemKey.placement, patch.placements) };
-}
-export const taskProjectedTimelineAxisSchema = taskTimelineAxisSchema.extend(projectionSourceFields).strict();
-export type TaskProjectedTimelineAxisDTO = z.infer<typeof taskProjectedTimelineAxisSchema>;

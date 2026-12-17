@@ -12,7 +12,7 @@ import { optionsBase } from '@alpacawork/contract/agent-adapters';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { stringify } from 'yaml';
 import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
+import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber, prepareCoordinatorStart, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
 import { aiHolds } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
 
@@ -182,7 +182,7 @@ test('an unsaved coordinator stack starts with the task default and includes oth
   const claude = { command: process.execPath };
   const codex = { command: process.execPath };
   const agents = { skipped: { adapter: 'claude', enabled: false }, claude, codex };
-  const aiStack = [{ agent: 'codex', values: { model: 'gpt-6.2-astra', effort: 'medium', fast: 'fast' } }];
+  const aiStack = [{ agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'medium', fast: 'fast' } }];
   const codexStart = { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low', fast: null } };
   const claudeStart = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
   const claudeMedium = { agent: 'claude', values: { model: 'opus', effort: 'medium' } };
@@ -210,7 +210,8 @@ test('an unsaved coordinator stack starts with the task default and includes oth
 });
 
 test('the automatic reset uses a known fill', () => {
-  const policy = { tokens: 200_000, percent: 50 };
+  const policy = { tokens: 200_000, percent: 50, floorTokens: 0, floorPercent: 80 };
+  const floored = { tokens: 300_000, percent: 50, floorTokens: 200_000, floorPercent: 80 };
   const at = '2026-11-01T00:00:00Z';
   const context = (usedTokens: number | null, windowTokens: number | null) =>
     ({ observedAt: at, usedTokens, windowTokens, windowFrom: null, compacted: false });
@@ -219,6 +220,9 @@ test('the automatic reset uses a known fill', () => {
   assert.deepEqual(automaticCoordinatorReset(context(50, 100), policy), { kind: 'context', over: { percent: 50 } });
   assert.equal(automaticCoordinatorReset(context(199_999, null), policy), null);
   assert.deepEqual(automaticCoordinatorReset(context(200_000, null), policy), { kind: 'context', over: { tokens: 200_000 } });
+  assert.equal(automaticCoordinatorReset(context(129_200, 258_400), floored), null);
+  assert.deepEqual(automaticCoordinatorReset(context(200_000, 258_400), floored), { kind: 'context', over: { tokens: 200_000 } });
+  assert.deepEqual(automaticCoordinatorReset(context(160_000, 200_000), floored), { kind: 'context', over: { percent: 80 } });
 });
 
 test('the DB decision keeps a plan limit only until the reported reset or the default cooldown', t => {
@@ -262,4 +266,98 @@ test('a pending reset prevents resuming and its first turn defines the next segm
   });
   assert.equal(decide(turn).continued, null);
   assert.equal(decide(null).continued?.id, first.id);
+});
+
+test('readCoordinatorContext reads only the open conversation after the memo and handles empty state', t => {
+  const fixture = historyFixture(t);
+  // No open conversation yet (even after cleared ones exist).
+  assert.deepEqual(readCoordinatorContext(fixture.db), { memo: null, messages: [], truncated: false });
+  fixture.history([{ row: { agent: 'sample', values: {} }, state: 'succeeded', started_at: iso(1000), ended_at: iso(1500), session: null }]);
+  assert.deepEqual(readCoordinatorContext(fixture.db), { memo: null, messages: [], truncated: false });
+
+  const openId = randomUUID();
+  fixture.write(tx => {
+    fixture.db.prepare('INSERT INTO coordinator_conversations(id,started_at,memo_text,memo_updated_at,memo_through_turn_no) VALUES (?,?,?,?,?)')
+      .run(openId, iso(2000), 'Remember the release freeze', iso(3500), 2);
+    const add = (body: string, at: string, deliveryState: 'queued' | 'aborted' = 'queued') =>
+      tx.insertConversationRequest({ id: randomUUID(), conversationId: openId, headRunId: null, mode: 'new', body, deliveryState, submittedAt: at });
+    add('Turn 1 (covered by memo)', iso(2100));
+    add('Turn 2 (covered by memo)', iso(2200));
+    add('Turn 3 (after memo)', iso(4000));
+    add('Turn 4 (aborted)', iso(4100), 'aborted');
+    add('Turn 5 (latest)', iso(4200));
+  });
+
+  assert.deepEqual(readCoordinatorContext(fixture.db), {
+    memo: { text: 'Remember the release freeze', updatedAt: iso(3500) },
+    messages: [
+      { at: iso(4000), text: 'Turn 3 (after memo)' },
+      { at: iso(4200), text: 'Turn 5 (latest)' },
+    ],
+    truncated: false,
+  });
+});
+
+test('readCoordinatorContext skips oversized messages while keeping older ones that fit and marks truncated', t => {
+  const countFixture = historyFixture(t);
+  const countId = randomUUID();
+  countFixture.write(tx => {
+    countFixture.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(countId, iso(1000));
+    for (let i = 1; i <= 10; i++) {
+      tx.insertConversationRequest({ id: randomUUID(), conversationId: countId, headRunId: null, mode: 'new',
+        body: `Message ${i}`, deliveryState: 'queued', submittedAt: iso(1000 + i * 100) });
+    }
+  });
+  const byCount = readCoordinatorContext(countFixture.db);
+  assert.equal(byCount.truncated, true);
+  assert.deepEqual(byCount.messages.map(m => m.text), [
+    'Message 3', 'Message 4', 'Message 5', 'Message 6', 'Message 7', 'Message 8', 'Message 9', 'Message 10',
+  ]);
+
+  const byteFixture = historyFixture(t);
+  const byteId = randomUUID();
+  const large = 'x'.repeat(5000);
+  const newest = 'y'.repeat(4000);
+  byteFixture.write(tx => {
+    byteFixture.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(byteId, iso(1000));
+    tx.insertConversationRequest({ id: randomUUID(), conversationId: byteId, headRunId: null, mode: 'new',
+      body: 'tiny older message', deliveryState: 'queued', submittedAt: iso(1100) });
+    tx.insertConversationRequest({ id: randomUUID(), conversationId: byteId, headRunId: null, mode: 'new',
+      body: large, deliveryState: 'queued', submittedAt: iso(1200) });
+    tx.insertConversationRequest({ id: randomUUID(), conversationId: byteId, headRunId: null, mode: 'new',
+      body: newest, deliveryState: 'queued', submittedAt: iso(1300) });
+  });
+  const byBytes = readCoordinatorContext(byteFixture.db);
+  assert.equal(byBytes.truncated, true);
+  // Skips the message that exceeds the remaining 8 KiB budget while keeping older messages that still fit.
+  assert.deepEqual(byBytes.messages, [
+    { at: iso(1100), text: 'tiny older message' },
+    { at: iso(1300), text: newest },
+  ]);
+});
+
+test('prepareCoordinatorStart skips oversized earlier messages without dropping older history', t => {
+  const fixture = historyFixture(t);
+  const id = randomUUID();
+  const oversized = 'z'.repeat(9000);
+  fixture.write(tx => {
+    fixture.db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(id, iso(1000));
+    const add = (body: string, at: string) =>
+      tx.insertConversationRequest({ id: randomUUID(), conversationId: id, headRunId: null, mode: 'new',
+        body, deliveryState: 'queued', submittedAt: at });
+    add('old-1', iso(1100));
+    add('old-2', iso(1200));
+    add(oversized, iso(1300));
+    add('new-1', iso(1400));
+  });
+
+  // Oversized message in the middle: both older messages and the newer one stay in <earlier-user-messages>.
+  const withMiddleGap = prepareCoordinatorStart(fixture.db, id, 5, [{ language: '', text: 'Current turn' }]);
+  assert.ok(withMiddleGap);
+  assert.match(withMiddleGap, /<earlier-user-messages>\n"old-1"\n"old-2"\n"new-1"\n<\/earlier-user-messages>/);
+
+  // Oversized message as the latest prior turn (before turn 4): older messages before it still appear.
+  const withLatestOversized = prepareCoordinatorStart(fixture.db, id, 4, [{ language: '', text: 'Current turn' }]);
+  assert.ok(withLatestOversized);
+  assert.match(withLatestOversized, /<earlier-user-messages>\n"old-1"\n"old-2"\n<\/earlier-user-messages>/);
 });

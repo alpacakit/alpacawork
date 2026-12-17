@@ -1,17 +1,19 @@
 /** A Run receives a scoped token from its manager; CLI input cannot choose an actor. Who calls is resolveCaller's alone. */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { closeSync, constants, fstatSync, fsyncSync, openSync, readFileSync, writeSync, linkSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, writeSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { hasCode, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { isDigest, type TaskActor } from '@alpacawork/raw';
 import { runIdSchema } from '@alpacawork/contract/fields';
+import { isAutomationRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
 import type { Caller } from './authorize.js';
 import { RunEventImporter } from '../runs/event-importer.js';
+import { resolveAutomationRunCaller, resolveProgramCredential } from '../automations/program-credentials.js';
 
 const FILE = 'run-credential.key';
 function openKey(path: string, allowMissing: boolean): number | null {
-  try { return openSync(path, constants.O_RDONLY); }
+  try { return platform.files.openNoFollow(path, constants.O_RDONLY); }
   catch (error) {
     if (allowMissing && hasCode(error, 'ENOENT')) return null;
     throw new Problem(PROBLEM_CODE.forbidden, 'Run credential key is unavailable', undefined, { reason: { kind: 'run_credential_key_unavailable' } });
@@ -22,11 +24,10 @@ function key(root: string, create: boolean): Buffer {
   const folder = join(root, '.alpacawork'), path = join(folder, FILE);
   let fd = openKey(path, create);
   if (fd === null) {
-    const generated = randomBytes(32), temporary = `.${FILE}.${randomUUID()}`;
-    const directory = openSync(folder, constants.O_RDONLY | constants.O_DIRECTORY);
+    const generated = randomBytes(32), temporaryPath = join(folder, `.${FILE}.${randomUUID()}`);
     let created = -1, ownsTemporary = false;
     try {
-      created = openSync(join(folder, temporary), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+      created = openSync(temporaryPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
       ownsTemporary = true;
       let offset = 0;
       while (offset < generated.length) {
@@ -34,12 +35,15 @@ function key(root: string, create: boolean): Buffer {
         if (count === 0) throw new Error('Run credential key write made no progress');
         offset += count;
       }
-      fsyncSync(created);
+      platform.files.syncFile(created);
+      closeSync(created);
+      created = -1;
+      platform.user.restrictPrivate(temporaryPath);
       try {
-        linkSync(join(folder, temporary), path);
-        unlinkSync(join(folder, temporary));
+        platform.files.publish(temporaryPath, path);
+        unlinkSync(temporaryPath);
         ownsTemporary = false;
-        fsyncSync(directory);
+        platform.files.syncDirectory(folder);
       } catch (cause) {
         if (!hasCode(cause, 'EEXIST')) throw cause;
         // Another creator published first; always read and validate its key.
@@ -47,8 +51,9 @@ function key(root: string, create: boolean): Buffer {
     } finally {
       try { if (created >= 0) closeSync(created); }
       finally {
-        try { if (ownsTemporary) unlinkSync(join(folder, temporary)); }
-        finally { closeSync(directory); }
+        if (ownsTemporary) {
+          try { unlinkSync(temporaryPath); } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+        }
       }
     }
     fd = openKey(path, false)!;
@@ -81,18 +86,17 @@ type Provider = Exclude<Extract<TaskActor, { kind: 'main' }>['provider'], 'mcp'>
  */
 export type CallerClaim = {
   run?: { runId: string; token: string };
+  program?: string;
   direct?: { provider: Provider; conversationId: string };
   replayOpId?: string;
   mcp?: true;
 };
 
-/** What resolveCaller's refusal of a Task Run's own conversation carries as its detail. */
-const TASK_RUN_CONVERSATION = { conversation: 'task_run' } as const;
 /**
  * Who calls: the only place that says it. A Run is known by its credential, as a current placement of its
  * Task (an owner Run only while its placement is the Task's responsible); a report sent again under its operation ID is
- * still its Run's after the Run ended with it. A conversation of a Task's Run is never the coordinator: it is refused
- * by resolveCaller. The conversation a coordinator Run runs in is the screen's; any other is an outside
+ * still its Run's after the Run ended with it. A conversation of a Task's or automation's Run is never the coordinator:
+ * it is refused by resolveCaller. The conversation a coordinator Run runs in is the screen's; any other is an outside
  * Claude Code or Codex conversation. A Run's conversation can call before its session is imported, so one no Run owns
  * is looked up again after an import while a Run runs without its session. A screen coordinator carries its Run ID; an outside conversation needs no registration. Anyone else is a person. `store` reads the control database (null while there is none).
  *
@@ -102,6 +106,7 @@ const TASK_RUN_CONVERSATION = { conversation: 'task_run' } as const;
  * thread first (`resolvingMayImport`).
  */
 export function resolveCaller(root: string, claim: CallerClaim, store: RunStore | null, importing = true): Caller {
+  if (claim.program !== undefined) return resolveProgramCredential(root, store?.connection, claim.program);
   if (claim.run) return runCaller(root, claim.run, claim.replayOpId, store);
   if (claim.mcp) return { kind: 'coordinator', source: 'mcp', conversation: 'mcp' };
   if (!claim.direct) return { kind: 'human' };
@@ -109,8 +114,8 @@ export function resolveCaller(root: string, claim: CallerClaim, store: RunStore 
   if (!store) return { kind: 'coordinator', source: provider, conversation: conversationId };
   let owner = store.sessionOwner([conversationId]);
   if (owner === null && importing && importedSessions(root, store)) owner = store.sessionOwner([conversationId]);
-  if (owner === 'task_run')
-    throw new Problem(PROBLEM_CODE.forbidden, 'This conversation belongs to an alpacawork Run', TASK_RUN_CONVERSATION,
+  if (owner === 'task_run' || owner === 'automation_run')
+    throw new Problem(PROBLEM_CODE.forbidden, 'This conversation belongs to an alpacawork Run', { conversation: owner },
       { reason: { kind: 'conversation_belongs_alpacawork_run' } });
   if (owner === null) return { kind: 'coordinator', source: provider, conversation: conversationId };
   return { kind: 'coordinator', source: 'screen', provider, conversation: owner.coordinator, runId: owner.runId };
@@ -129,6 +134,12 @@ function runCaller(root: string, credential: { runId: string; token: string }, r
     throw new Problem(PROBLEM_CODE.forbidden, 'Run credential is missing or invalid', undefined, { reason: { kind: 'run_credential_missing_or_invalid' } });
   const found = store?.credentialOf(credential.runId);
   if (!store || !found) throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+  if (isAutomationRun(found.run)) {
+    const caller = resolveAutomationRunCaller(store.connection, found.run);
+    if (!caller)
+      throw new Problem(PROBLEM_CODE.forbidden, 'Run is not a current placement', undefined, { reason: { kind: 'run_not_current_placement' } });
+    return caller;
+  }
   const { run, placement } = found;
   const current = run.state === 'running' && placement !== null && placement.active && placement.taskId === run.task &&
     (run.role !== 'owner' || placement.responsible);

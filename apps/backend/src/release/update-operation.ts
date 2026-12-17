@@ -1,10 +1,10 @@
 import { releasePath } from './edition.js';
 /** The sole Owner of update acceptance, authorization, acquisition and offer consumption. */
-import { readlinkSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { digestBytes, hasCode, Problem, PROBLEM_CODE, faultReason } from '@alpacawork/core';
+import { digestBytes, platform, Problem, PROBLEM_CODE, faultReason } from '@alpacawork/core';
 import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
 import { resolveUpdateRuntime } from './update-runtime.js';
 import { assertJournalUpdateHandoff } from './update-capabilities.js';
@@ -12,11 +12,12 @@ import { launchUpdateController } from './update-controller.js';
 import { loadJournal, recovering, type SwitchJournal, JournalReadFault, JournalUnsupportedVersion } from './journal.js';
 import { holdReleases, readFormat, validateRelease } from './layout.js';
 import { InstallationStore, installationPath, type Installation } from '../installation/store.js';
+import { isMigrationVerifying } from '../migration/state.js';
 import { thisRelease } from './location.js';
 import { newerNpmVersion } from './npm-registry.js';
 import { CandidateRejection, reject, stable, type HumanConfirmedNpmCandidate, type NpmCandidate } from './npm-records.js';
 import { readUpdateRecord, readManagedSwitch, checkedManagedSwitch, type UpdateRecord, saveUpdateRecord, compactUpdateRecord, completedUpdate,
-  isNpmCandidate, admitUpdate, setAsideUpdate, replaceableUpdate, UpdateAdmissionRefusal,
+  isNpmCandidate, admitUpdate, setAsideUpdate, replaceableUpdate, UpdateAdmissionRefusal, recordCandidate,
   type PreparedCandidate, type UpdateOperation } from './update-record.js';
 function refused(reason: string, detail?: object, cause?: unknown, message = `Update refused: ${reason}`): never {
   throw new Problem(reason === 'not_found' ? PROBLEM_CODE.notFound : PROBLEM_CODE.conflict,
@@ -35,8 +36,8 @@ function refuseAdmission(releases: string, refusal: UpdateAdmissionRefusal): nev
   refused(refusal.reason, { pending }, undefined, `Update to ${pending.version} is pending (${stage}). ${next}`);
 }
 export function currentRelease(releases: string): string | null {
-  try { return resolve(releases, readlinkSync(join(releases, 'current'))); }
-  catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
+  const selected = platform.files.releasePointer.read(join(releases, 'current'));
+  return selected === null ? null : resolve(releases, selected);
 }
 export function managedScope(workspace: string) {
   const release = thisRelease();
@@ -119,6 +120,12 @@ export async function reviewUpdate(workspace: string, candidateId?: string) {
   } catch (error) { console.error('Update review unavailable', error); return {kind:'unavailable' as const}; }
 }
 function admitUpdateLocked(...input: Parameters<typeof admitUpdate>) {
+  const request = input[3];
+  const workspace = 'workspace' in request ? request.workspace : input[2]?.workspace ?? input[1].operation?.workspace;
+  if (workspace && isMigrationVerifying(workspace)) {
+    refused('migration_verifying', { workspace }, undefined,
+      'Updates are unavailable while the workspace is in migration verification mode. Run `alpacawork migrate open` to start using it or `alpacawork migrate back` to restore 0.1.x.');
+  }
   try { return admitUpdate(...input); }
   catch (error) {
     if (error instanceof UpdateAdmissionRefusal) refuseAdmission(input[0], error);
@@ -243,7 +250,9 @@ export function acceptPreparedUpdate(runtime: import('./update-runtime.js').Upda
       journal:loadJournal({releases,workspace}),state,
     });
     if(admission.kind === 'resume')return admission.op.opId;
-    const opId = randomUUID(), operation: UpdateOperation = {opId, workspace, candidate, skills, reviewDigest:digestBytes(stable({candidate,skills})), phase:'staged', controller:null, failure:null};
+    // The saved candidate and its digest come from the same record shape, so they cannot disagree.
+    const recorded = recordCandidate(candidate), opId = randomUUID(),
+      operation: UpdateOperation = {opId, workspace, candidate: recorded, skills, reviewDigest:digestBytes(stable({candidate:recorded,skills})), phase:'staged', controller:null, failure:null};
     saveAcceptedUpdate(releases, state, operation, admission);
     return opId;
   });

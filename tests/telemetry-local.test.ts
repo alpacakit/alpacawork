@@ -44,6 +44,16 @@ function workspace(t: TestContext, seed: string) {
 }
 const service = (root: string | undefined, paths: { consent: string; state: string }, now: () => number, fetch?: typeof globalThis.fetch, patch: Partial<GateFacts> = {}) =>
   new TelemetryService(root, {}, { paths, now, facts: (c, time, latestDay) => ({ ...facts, consent: c, now: time, latestDay, ...patch }), envelope: makeEnvelope, fetch });
+/** Insert a synthetic Run cloned from an existing Task Run so `runs_witness_update` keeps `created_at` immutable. */
+function insertSyntheticRun(db: ReturnType<typeof openControlDatabase>, patch: Record<string, unknown>): number {
+  const seed = db.prepare('SELECT record FROM runs WHERE task_id IS NOT NULL ORDER BY id LIMIT 1').get() as { record: string };
+  const base = JSON.parse(seed.record) as Record<string, unknown>;
+  const nextId = Number((db.prepare('SELECT coalesce(max(id), 0) + 1 AS n FROM runs').get() as { n: number }).n);
+  const nextAttempt = Number((db.prepare('SELECT coalesce(max(attempt), 0) + 1 AS a FROM runs WHERE request_id = ?').get(String(base.requestId)) as { a: number }).a);
+  const nextRecord = { ...base, ...patch, id: `R${nextId}`, attempt: nextAttempt };
+  db.prepare('INSERT INTO runs(id, record, prompt) VALUES (?, ?, ?)').run(nextId, JSON.stringify(nextRecord), '');
+  return nextId;
+}
 
 test('one eligibility table covers environment, consent, runtime, and backwards/future clocks', () => {
   for (const key of ['ALPACAWORK_TELEMETRY_DISABLED', 'DO_NOT_TRACK', 'CI']) {
@@ -308,13 +318,14 @@ test('a day\'s report counts its events with their attributes, the effort of its
   const db = openControlDatabase(copy, { busyTimeoutMs: 1000 }, false);
   try {
     const { start, end } = dayRange(day);
-    const runs = db.prepare('SELECT id FROM runs ORDER BY id LIMIT 7').all();
-    [at - 1, at, at, at, at, end - 1, end].forEach((time, i) => db.prepare("UPDATE runs SET record=json_set(record,'$.created_at',?,'$.agent','private-name','$.state','failed','$.reason','exit') WHERE id=?").run(new Date(time).toISOString(), runs[i]!.id));
     // Names people write must never reach a report: every title, body and Run setting carries this mark.
     const secret = 'PRIVATE-TITLE-7f3a';
+    const efforts = ['high', 'high', secret, null, null, null, null] as const;
+    [at - 1, at, at, at, at, end - 1, end].forEach((time, i) => insertSyntheticRun(db, {
+      created_at: new Date(time).toISOString(), agent: 'private-name', state: 'failed', reason: 'exit',
+      launch: { values: { model: secret, ...(efforts[i] ? { effort: efforts[i] } : {}) } },
+    }));
     db.prepare("UPDATE tasks SET title=?").run(secret);
-    ['high', 'high', secret, null, null, null, null].forEach((effort, i) => db.prepare("UPDATE runs SET record=json_set(record,'$.launch',json(?)) WHERE id=?")
-      .run(JSON.stringify({ values: { model: secret, ...effort && { effort } } }), runs[i]!.id));
     const screen = { device: 'phone.ios', via: 'screen', lang: 'ja', theme: 'dark' } as const;
     const marks = { ...emptyMarks(consent.decidedAt), active: true, events: {
       [telemetryEventKey('send.key', screen)]: 7, [telemetryEventKey('search', { ...screen, via: 'agent' })]: 2,
@@ -377,7 +388,7 @@ test('a day the server ran under DO_NOT_TRACK is never reported after it is remo
   await telemetry.tick();
   now = at + TELEMETRY_DAY_MS; env = { DO_NOT_TRACK: '1' };
   const db = openControlDatabase(copy, { busyTimeoutMs: 1000 }, false);
-  try { db.prepare("UPDATE runs SET record=json_set(record,'$.created_at',?) WHERE id=(SELECT min(id) FROM runs)").run(new Date(now).toISOString()); }
+  try { insertSyntheticRun(db, { created_at: new Date(now).toISOString() }); }
   finally { db.close(); }
   await telemetry.tick();
   // On day 3 it is removed and day 3 is used: day 1 is still sent, day 2 is not, and day 3 follows the next day.
@@ -430,9 +441,9 @@ test('a Run counts as its profile\'s built-in adapter in the current settings, n
   const { copy } = workspace(t, 'telemetry');
   const db = openControlDatabase(copy, { busyTimeoutMs: 1000 }, false);
   try {
-    const runs = db.prepare('SELECT id FROM runs ORDER BY id LIMIT 3').all();
-    ['private-alias', 'claude', 'lost-profile'].forEach((agent, i) => db.prepare("UPDATE runs SET record=json_set(record,'$.created_at',?,'$.agent',?) WHERE id=?")
-      .run(new Date(at).toISOString(), agent, runs[i]!.id));
+    ['private-alias', 'claude', 'lost-profile'].forEach(agent => insertSyntheticRun(db, {
+      created_at: new Date(at).toISOString(), agent,
+    }));
   } finally { db.close(); }
   const settings = (text: string) => writeFileSync(join(copy, 'config.yaml'), text);
   const agents = () => {
@@ -517,7 +528,7 @@ test('a delete while sending stops the send before it, and the deleted days are 
   telemetry.mark({ kind: 'event', op: 'search', attributes });
   // The first day also has a Run in the database, which alone would make its report again.
   const db = openControlDatabase(copy, { busyTimeoutMs: 1000 }, false);
-  try { db.prepare("UPDATE runs SET record=json_set(record,'$.created_at',?,'$.launch',json('{\"values\":{\"effort\":\"high\"}}')) WHERE id=(SELECT min(id) FROM runs)").run(new Date(at + 1).toISOString()); }
+  try { insertSyntheticRun(db, { created_at: new Date(at + 1).toISOString(), launch: { values: { effort: 'high' } } }); }
   finally { db.close(); }
   // Two days later the first day's report is due and goes out; meanwhile today is used too.
   now = at + 2 * TELEMETRY_DAY_MS;

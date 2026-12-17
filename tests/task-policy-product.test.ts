@@ -1,7 +1,7 @@
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { currentTransition, taskRowFields, type TaskRowDTO } from '@alpacawork/contract/control';
 import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.js';
-import { projectRowFacts } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
+import { projectRowFacts, rowPresentation } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
 import { handlingFixture } from './return-handling.fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,15 +61,19 @@ test('a child hold and its restoration keep an unchanged finished result and its
   assert.equal(f.store(store => store.readReturns().filter(row => row.outcome === 'work_changed' && row.toTaskId === parent.id)).length, 0);
 });
 
-test('child work keeps the top row doing through a hold; its closure leaves the top awaited', async t => {
+test('a held child keeps the parent working while queued, running, and leaving a failure for the parent', async t => {
   const f = await taskFlow(t), parent = await f.task('Parent', { userRequested: true }), own = await f.work(parent);
-  const child = await f.task('Running child', { parentId: parent.id }), active = await f.work(child, own);
+  const child = await f.task('Child', { parentId: parent.id }), work = await f.request(child, own);
   f.end(own);
-  const section = async () => {
-    return (await readWorkspaceProjection(f.root)).index.home.find(row => row.taskId === parent.id)?.section; };
+  const section = async () =>
+    (await readWorkspaceProjection(f.root)).index.home.find(row => row.taskId === parent.id)?.section;
+
+  await f.person(child.id, 'held');
+  assert.equal(await section(), 'doing', 'the admitted child Run can start while held');
+  f.start(work);
   assert.equal(await section(), 'doing');
-  await f.person(child.id, 'held'); assert.equal(await section(), 'doing');
-  f.end(active, 'failed'); assert.equal(await section(), 'awaited');
+  f.end(work, 'failed');
+  assert.equal(await section(), 'doing', 'the failure is ready to wake the parent');
 });
 
 test('AI cannot resume a stopped path, a user grant binds all stop epochs, and a later stop invalidates it', async t => {
@@ -152,12 +156,12 @@ test('a held failure retains the hold clock and releases to the original failure
   const held = await rowOf();
   assert.equal(currentTransition(await liveRow())?.id, hold.id);
   assert.equal(currentTransition(held)?.id, hold.id);
-  assert.deepEqual(projectRowFacts(held, [], [], 0, 0, 0).status, { kind: 'since', at: Date.parse(hold.at) });
+  assert.deepEqual(projectRowFacts(held, rowPresentation(held, [], []), 0, 0, 0).status, { kind: 'since', at: Date.parse(hold.at) });
   const failure = (await f.get(task.id)).meta.log.find(log => log.id === `LEND${run.runId}`)!;
   await f.person(task.id, 'error'); const released = await rowOf();
   assert.equal(currentTransition(released)?.id, failure.id);
   assert.equal(currentTransition(await liveRow())?.id, failure.id);
-  assert.deepEqual(projectRowFacts(released, [], [], 0, 0, 0).status, { kind: 'since', at: Date.parse(failure.causeAt ?? failure.at) });
+  assert.deepEqual(projectRowFacts(released, rowPresentation(released, [], []), 0, 0, 0).status, { kind: 'since', at: Date.parse(failure.causeAt ?? failure.at) });
 });
 
 

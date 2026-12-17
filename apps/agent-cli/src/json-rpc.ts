@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { startProvider, stopProvider } from './provider-process.js';
 import { LIMITS_CALL_MS } from '@alpacawork/contract/agent-limits';
 
 /** What a caller uses once the child has answered `initialize`. */
@@ -19,7 +19,7 @@ type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => vo
 export async function readJsonRpc<Value>(options: { command: string; args: readonly string[]; initialize: unknown;
   /** Grok's dialect marks every message with `"jsonrpc": "2.0"`; Codex's app-server does not. */
   jsonrpc?: boolean; exchange: (peer: RpcPeer, initialized: unknown) => Promise<Value> }): Promise<Value> {
-  const child = spawn(options.command, [...options.args], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = startProvider(options.command, [...options.args], { stdio: ['pipe', 'pipe', 'ignore'] });
   let timer: NodeJS.Timeout | undefined;
   try {
     return await new Promise<Value>((resolve, reject) => {
@@ -69,6 +69,6 @@ export async function readJsonRpc<Value>(options: { command: string; args: reado
   } finally {
     clearTimeout(timer);
     child.stdin.end();
-    child.kill('SIGTERM');
+    stopProvider(child);
   }
 }

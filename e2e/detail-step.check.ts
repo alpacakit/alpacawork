@@ -174,17 +174,33 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
   const row = (page: Page, id: string) => page.locator(`[data-read="${id}"]:visible`).first();
   const tab = (page: Page) => new URL(page.url()).searchParams.get('tab');
   const expectContext = async (page: Page, id: string) => {
-    await shown(page, id);
+    if (phone) await shown(page, id);
+    else {
+      await expect(page.locator('[data-inbox-context-strip] [data-reader-task-id]')).toHaveText(id);
+      await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe(id);
+    }
     await expect.poll(() => tab(page)).toBe('about');
-    await expect(reader(page).locator('[data-task-about]')).toBeVisible();
+    await expect(page.locator('[data-task-about]:visible')).toBeVisible();
   };
   const expectHistory = async (page: Page, id: string) => {
     await shown(page, id);
     await expect.poll(() => tab(page)).toBeNull();
-    await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
+    await expect(phone ? reader(page).locator('[data-reader-entry="task"][aria-current="page"]')
+      : page.locator('[data-inbox-tab="history"][aria-selected="true"]')).toBeVisible();
   };
   const close = (page: Page) => head(page).getByRole('button', { name: 'Close details' }).click();
-  const back = (page: Page) => head(page).locator('[data-reader-back]').click();
+  const back = async (page: Page) => {
+    await page.locator('[data-reader-back]:visible').click();
+    // History puts the parent's ID where Back was: a pointer resting there shows that task's card, which takes the next Escape.
+    await page.mouse.move(0, 0);
+  };
+  const closeFromContext = async (page: Page, id: string) => {
+    await page.keyboard.press('Escape');
+    await expectHistory(page, id);
+    if (phone) await page.keyboard.press('Escape');
+    else await close(page);
+    await expect(reader(page)).toHaveCount(0);
+  };
 
   test('Context follows task selections while detail stays open, and each task remains one history step', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1');
@@ -192,7 +208,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await shown(page, 'T112');
     await openAbout(reader(page));
     const order = await ids(page);
-    const target = phone ? order[order.indexOf('T112') + 1]! : 'T114';
+    const target = phone ? order[order.indexOf('T112') + 1]! : 'T113';
     if (phone) await next(page).click();
     else await row(page, target).click();
     await expectContext(page, target);
@@ -216,33 +232,81 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await open(page, runtime, '?agent=1');
     await row(page, 'T112').click();
     await openAbout(reader(page));
+    if (!phone) {
+      await back(page);
+      await expectHistory(page, 'T112');
+    }
     await close(page);
     await expect(reader(page)).toHaveCount(0);
-    const toggle = page.locator('[data-search-toggle]');
-    if (await toggle.isVisible()) await toggle.click();
+    if (phone) {
+      await page.locator('[data-bar-menu-trigger]').click();
+      await page.locator('[data-bar-menu-search]').click();
+    } else {
+      const toggle = page.locator('[data-search-toggle]');
+      if (await toggle.isVisible()) await toggle.click();
+    }
     await page.getByRole('searchbox').fill('Invoice reconciliation');
     await page.locator('[data-result="T111"]').click();
     await expectHistory(page, 'T111');
 
     await openAbout(reader(page));
-    await page.keyboard.press('Escape');
-    await expect(reader(page)).toHaveCount(0);
+    await closeFromContext(page, 'T111');
     await page.goForward();
     await expectHistory(page, 'T111');
     await page.goForward();
     await expectContext(page, 'T111');
 
-    // The reader's Back and browser Forward also restore the tabs in the two entries.
-    await back(page);
+    // Returning from Context to History (browser Back on phone where same-task header Back is hidden; reader Back on desktop) and browser Forward restore the tabs.
+    if (phone) await page.goBack();
+    else await back(page);
     await expectHistory(page, 'T111');
     await page.goForward();
     await expectContext(page, 'T111');
-    await page.keyboard.press('Escape');
-    await expect(reader(page)).toHaveCount(0);
+    await closeFromContext(page, 'T111');
     await page.getByRole('searchbox').fill('Expense classification');
     await page.locator('[data-result="T113"]').click();
     await expectHistory(page, 'T113');
     await keepShot(page, `task-tab-reset-${width}`);
+  });
+});
+
+// The phone sheet's summary is a tab of its own beside History, kept as the panes are when the next task opens.
+test.describe('summary tab on a phone', () => {
+  test.use({ viewport: { width: 390, height: 900 }, isMobile: true, hasTouch: true });
+
+  test('stays chosen when the next task opens and on Back', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await page.locator('[data-read="T112"]:visible').first().click();
+    await shown(page, 'T112');
+    const summary = reader(page).locator('[data-phone-switch]');
+    await summary.click();
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    const order = await ids(page);
+    await next(page).click();
+    await shown(page, order[order.indexOf('T112') + 1]!);
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
+    await page.goBack();
+    await shown(page, 'T112');
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('is what closing a tab opened from it comes back to, after the next task opens', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1');
+    await page.locator('[data-read="T112"]:visible').first().click();
+    await shown(page, 'T112');
+    const summary = reader(page).locator('[data-phone-switch]');
+    await summary.click();
+    await reader(page).locator('[data-inbox-widget="context"]').click();
+    const context = reader(page).locator('[data-task-about]');
+    await expect(context).toBeVisible();
+    const order = await ids(page);
+    await next(page).click();
+    await shown(page, order[order.indexOf('T112') + 1]!);
+    await expect(context).toBeVisible();
+    await reader(page).locator('[data-inbox-tab="page"] [data-inbox-tab-close]').click();
+    await expect(summary).toHaveAttribute('aria-current', 'page');
+    await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
   });
 });
 
@@ -256,7 +320,7 @@ test('viewing steps preserve the explicit task/answer draft and reply metadata w
       { type: 'answerLabel', attrs: { task: 'T111', question: 'Ldraft', n: '1', name: 'Keep this choice', answer: 'Option1' } },
       { type: 'text', text: ' Keep this unsent message.' },
     ] }] };
-    sessionStorage.setItem('alpacawork-input-drafts-v10', JSON.stringify({ version: 6, entries: {
+    sessionStorage.setItem('alpacawork-input-drafts-v11', JSON.stringify({ version: 6, entries: {
       [JSON.stringify([root, 'coordinator', conversationId])]: { status: 'editing', values: {
         doc: JSON.stringify(doc), requestId: 'retained-request', context: 'T112', replyTo: 'retained-reply',
       } },
@@ -269,7 +333,7 @@ test('viewing steps preserve the explicit task/answer draft and reply metadata w
   const field = page.locator('[data-one-input]');
   await expect(field).toContainText('Keep this unsent message.');
   const kept = async () => page.evaluate(() => {
-    const entries = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries;
+    const entries = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries;
     const values = (Object.values(entries) as { values: Record<string, string> }[]).find(entry => entry.values.requestId === 'retained-request')!.values;
     const doc = JSON.parse(values.doc!);
     // The automatic viewing badge may be replaced; explicit content must survive unchanged.

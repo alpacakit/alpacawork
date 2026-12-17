@@ -1,8 +1,13 @@
 import { test } from 'node:test';
 import { changeFixture } from './helpers/change-fixture.ts';
 import assert from 'node:assert/strict';
-import { ChangeLog, ControlStore, keepControlChanges, touch, type ChangeSeq } from '@alpacawork/db';
+import {
+  ChangeLog, ControlStore, controlWriteMark, currentControlConnection, keepControlChanges, openServerWriter, recordSequence, serverWriter, touch, type ChangeSeq,
+} from '@alpacawork/db';
+import { RunStore } from '@alpacawork/runs';
+import { DatabaseSync } from 'node:sqlite';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
+import { retryBusy } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 
 test('prepared reads keep caller configuration and active iterators private', t => {
   const { root, after } = changeFixture(t), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
@@ -165,4 +170,244 @@ test('journal waits for both readers and reports retention loss until that reade
   log.acknowledge('routing', three);
   assert.deepEqual(log.read('routing'), { kind: 'changes', through: three, batches: [] });
   projection(); routing();
+});
+
+test('openServerWriter routes ControlStore, RunStore, and PlacementStore writes through S, rejects overlapping async writes, and publishes undeclared ledger batches', async t => {
+  const { root, after } = changeFixture(t), journal = keepControlChanges(root), log = journal.log;
+  after(journal.close);
+  const closeWriter = openServerWriter(root);
+  after(closeWriter);
+  const writer = serverWriter(root);
+  assert.ok(writer, 'server writer must be registered for the workspace root');
+  const markStart = controlWriteMark(root);
+
+  const stop = log.register('projection', 0 as ChangeSeq); after(stop);
+  const store = new ControlStore(root); after(() => store.close());
+  const runs = new RunStore(root, { busyTimeoutMs: 1000 }); after(() => runs.close());
+  const placements = new PlacementStore(root); after(() => placements.close());
+
+  // 1. Writes through ControlStore (including nested savepoints), PlacementStore, and RunStore all use S without advancing S's data_version.
+  store.write(db => {
+    assert.equal(db, writer);
+    db.prepare("UPDATE tasks SET title='Via S' WHERE external_id='P1'").run();
+    touch(db, { kind: 'task', id: 'P1' });
+    const nested = new ControlStore(root);
+    try {
+      nested.write(inner => {
+        assert.equal(inner, writer);
+        inner.prepare("UPDATE tasks SET title='Nested via S' WHERE external_id='T2'").run();
+        touch(inner, { kind: 'task', id: 'T2' });
+      });
+    } finally { nested.close(); }
+  });
+  const { placement } = placements.createAndPlace({ taskId: 'T2', profileKey: 'codex', responsible: false });
+  assert.ok(placement.id);
+  runs.write(() => {
+    assert.equal(runs.connection, writer);
+  });
+  assert.deepEqual(controlWriteMark(root), markStart, 'writes through S must not advance S data_version');
+
+  const initial = log.read('projection');
+  assert.equal(initial.kind, 'changes');
+  if (initial.kind === 'changes') log.acknowledge('projection', initial.through);
+
+  // 2. Ledger write without touch() still emits an empty-key batch (P7), whereas non-ledger write without touch() emits nothing.
+  store.write(db => {
+    db.prepare("UPDATE tasks SET title='Forgot touch' WHERE external_id='P1'").run();
+  });
+  const p7 = log.read('projection');
+  assert.equal(p7.kind, 'changes');
+  if (p7.kind === 'changes') {
+    assert.equal(p7.batches.length, 1);
+    assert.deepEqual(p7.batches[0]!.keys, []);
+    log.acknowledge('projection', p7.through);
+  }
+  const seqBeforeNonLedger = log.latest;
+  store.write(db => {
+    db.prepare("INSERT INTO agents(id,created_at) VALUES ('non-ledger-agent','2026-11-16T00:00:00.000Z')").run();
+  });
+  assert.equal(log.latest, seqBeforeNonLedger);
+  assert.deepEqual(controlWriteMark(root), markStart);
+
+  // 3. Overlapping write while an async transaction holds S fails as `busy` (`database_busy`) across all stores,
+  //    and `retryBusy` succeeds once the async transaction releases S.
+  const other = new ControlStore(root); after(() => other.close());
+  let entered!: () => void;
+  let release!: () => void;
+  const enteredPromise = new Promise<void>(resolve => { entered = resolve; });
+  const releasePromise = new Promise<void>(resolve => { release = resolve; });
+  const pending = store.writeOperationAsync({ opId: 's-busy-test', operation: 'test', fingerprint: 'busy' }, async () => {
+    assert.equal(store.connection, writer);
+    entered();
+    await releasePromise;
+    return { status: 200, body: 'ok' };
+  });
+  await enteredPromise;
+  const isDatabaseBusy = (error: unknown) =>
+    (error as { code?: string; reason?: { kind?: string } })?.code === 'busy'
+    && (error as { reason?: { kind?: string } })?.reason?.kind === 'database_busy';
+  assert.throws(() => other.write(db => {
+    db.prepare("UPDATE tasks SET title='Overlap' WHERE external_id='P1'").run();
+  }), isDatabaseBusy);
+  assert.throws(() => runs.write(() => {}), isDatabaseBusy);
+  assert.throws(() => placements.createAgent(), isDatabaseBusy);
+  // A borrowed store whose connection is outside any transaction still acquires S and reports busy while S is held.
+  const borrowedOutsideTx = new RunStore(root, { busyTimeoutMs: 1_000 }, false, other.connection);
+  after(() => borrowedOutsideTx.close());
+  assert.throws(() => borrowedOutsideTx.write(() => {}), isDatabaseBusy);
+
+  // retryBusy retries after the initial `busy` error and succeeds as soon as S is released.
+  let attempts = 0;
+  const retried = retryBusy(() => {
+    attempts++;
+    if (attempts === 1) setTimeout(() => release(), 10);
+    return runs.write(() => {
+      assert.equal(runs.connection, writer);
+      return 'recovered';
+    });
+  });
+  assert.equal(await retried, 'recovered');
+  assert.ok(attempts >= 2, `expected retryBusy to retry after busy conflict, got ${attempts} attempt(s)`);
+  await pending;
+  // Once S is free, a borrowed store starting its own write transaction also routes through S without advancing S's mark.
+  borrowedOutsideTx.write(() => {
+    const active = currentControlConnection(root);
+    assert.equal(active, writer);
+    active!.prepare("UPDATE tasks SET title='Borrowed outside tx' WHERE external_id='P1'").run();
+  });
+  assert.deepEqual(controlWriteMark(root), markStart);
+});
+
+test('recordSequence returns 0 without throwing when sqlite_sequence is missing, non-numeric, negative, or unsafe', () => {
+  const mem = new DatabaseSync(':memory:');
+  try {
+    assert.equal(recordSequence(mem), 0, 'table without sqlite_sequence returns 0');
+    mem.exec('CREATE TABLE record_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT)');
+    assert.equal(recordSequence(mem), 0, 'empty sqlite_sequence returns 0');
+    mem.exec("INSERT INTO record_changes(tbl) VALUES ('tasks')");
+    assert.equal(recordSequence(mem), 1);
+    mem.exec("UPDATE sqlite_sequence SET seq = 'not-a-number' WHERE name = 'record_changes'");
+    assert.equal(recordSequence(mem), 0, 'text seq returns 0');
+    mem.exec("UPDATE sqlite_sequence SET seq = -5 WHERE name = 'record_changes'");
+    assert.equal(recordSequence(mem), 0, 'negative seq returns 0');
+    mem.exec("UPDATE sqlite_sequence SET seq = 9223372036854775807 WHERE name = 'record_changes'");
+    assert.equal(recordSequence(mem), 0, 'above MAX_SAFE_INTEGER returns 0');
+  } finally {
+    mem.close();
+  }
+});
+
+test('transaction keeps its selected connection for reads and writes across borrowed outside-tx and nested reader cases', t => {
+  const { root, after } = changeFixture(t);
+  after(openServerWriter(root));
+  const writer = serverWriter(root)!;
+  const store = new ControlStore(root); after(() => store.close());
+  const runs = new RunStore(root, { busyTimeoutMs: 1_000 }); after(() => runs.close());
+  const extra = new ControlStore(root); after(() => extra.close());
+  const reader = new ControlStore(root, { busyTimeoutMs: 1_000 }, true); after(() => reader.close());
+
+  const reqs = store.read(db =>
+    db.prepare("SELECT id, task_id FROM requests WHERE task_id IS NOT NULL ORDER BY id LIMIT 2").all() as { id: string; task_id: string }[],
+  );
+  assert.equal(reqs.length, 2, 'fixture must contain at least two task requests');
+  const [req1, req2] = reqs as [{ id: string; task_id: string }, { id: string; task_id: string }];
+  const originalTitle = String(store.read(db =>
+    db.prepare('SELECT title FROM tasks WHERE external_id=?').get(req1.task_id)!.title));
+  store.write(db => {
+    db.prepare("UPDATE requests SET delivery_state='queued' WHERE id IN (?, ?)").run(req1.id, req2.id);
+  });
+
+  // Case 1: Borrowed RunStore whose connection is outside any transaction updates a request, reads it back,
+  // writes through `store.connection`, rolls back on error, and then commits on retry.
+  const borrowed = new RunStore(root, { busyTimeoutMs: 1_000 }, false, extra.connection);
+  after(() => borrowed.close());
+  assert.throws(() => borrowed.write(tx => {
+    tx.updateRequest(req1.id, 'aborted');
+    assert.equal(tx.getRequest(req1.id)?.deliveryState, 'aborted',
+      'borrowed outside-tx RunStore must read its own uncommitted update on the selected writer');
+    assert.equal(borrowed.connection, writer);
+    borrowed.connection.prepare('UPDATE tasks SET title=? WHERE external_id=?').run('Rolled back title', req1.task_id);
+    throw new Error('force-rollback-1');
+  }), /force-rollback-1/);
+  assert.equal(runs.getRequest(req1.id)?.deliveryState, 'queued', 'rolled-back update must leave queued');
+  assert.equal(store.read(db => db.prepare('SELECT title FROM tasks WHERE external_id=?').get(req1.task_id)!.title), originalTitle);
+
+  borrowed.write(tx => {
+    tx.updateRequest(req1.id, 'aborted');
+    assert.equal(tx.getRequest(req1.id)?.deliveryState, 'aborted');
+    borrowed.connection.prepare('UPDATE tasks SET title=? WHERE external_id=?').run('Committed borrowed title', req1.task_id);
+  });
+  assert.equal(runs.getRequest(req1.id)?.deliveryState, 'aborted');
+  assert.equal(store.read(db => db.prepare('SELECT title FROM tasks WHERE external_id=?').get(req1.task_id)!.title), 'Committed borrowed title');
+
+  // Case 2: Ordinary RunStore updates a request, then reads it back while another store holds a read transaction,
+  // rolls back cleanly on error, and commits on retry.
+  assert.throws(() => runs.write(tx => {
+    tx.updateRequest(req2.id, 'aborted');
+    reader.read(() => {
+      assert.equal(tx.getRequest(req2.id)?.deliveryState, 'aborted',
+        'original RunStore transaction must stay bound to its writer during a nested read on another store');
+      assert.equal(runs.connection, writer);
+    });
+    throw new Error('force-rollback-2');
+  }), /force-rollback-2/);
+  assert.equal(runs.getRequest(req2.id)?.deliveryState, 'queued', 'rolled-back update must leave queued');
+
+  runs.write(tx => {
+    tx.updateRequest(req2.id, 'aborted');
+    reader.read(() => {
+      assert.equal(tx.getRequest(req2.id)?.deliveryState, 'aborted');
+      assert.equal(runs.connection, writer);
+    });
+  });
+  assert.equal(runs.getRequest(req2.id)?.deliveryState, 'aborted');
+});
+
+test('borrowed control connections stay inside open transactions and do not leak to ChangeLog subscribers or post-transaction timers', async t => {
+  const { root, after } = changeFixture(t);
+  const log = new ChangeLog();
+  const store = new ControlStore(root); after(() => store.close());
+  const scheduleRead = () => new Promise<{ seen: unknown; error: unknown }>(resolve => {
+    setTimeout(async () => {
+      const seen = currentControlConnection(root);
+      const reader = new ControlStore(root, { busyTimeoutMs: 1_000 }, true);
+      try {
+        await reader.readAsync(async () => { reader.connection.prepare('SELECT 1').get(); });
+        resolve({ seen, error: null });
+      } catch (error) {
+        resolve({ seen, error });
+      } finally {
+        reader.close();
+      }
+    }, 0);
+  });
+
+  let listenerSeen: unknown = 'not-called';
+  let listenerDeferred: ReturnType<typeof scheduleRead> | undefined;
+  const unsubscribe = log.subscribe(() => {
+    listenerSeen = currentControlConnection(root);
+    listenerDeferred = scheduleRead();
+  });
+  after(unsubscribe);
+
+  let postCommit!: ReturnType<typeof scheduleRead>;
+  await store.writeOperationAsync({ opId: 'conn-scope-commit', operation: 'test', fingerprint: 'commit' }, async () => {
+    assert.ok(currentControlConnection(root), 'the open write transaction borrows its connection');
+    log.append([{ kind: 'person', id: 'snippets' }]);
+    postCommit = scheduleRead();
+    return { status: 200, body: 'ok' };
+  });
+
+  let postRollback!: ReturnType<typeof scheduleRead>;
+  await assert.rejects(store.writeOperationAsync({ opId: 'conn-scope-rollback', operation: 'test', fingerprint: 'rollback' }, async () => {
+    assert.ok(currentControlConnection(root));
+    postRollback = scheduleRead();
+    throw new Error('force-rollback');
+  }), /force-rollback/);
+
+  const [fromListener, afterCommit, afterRollback] = await Promise.all([listenerDeferred, postCommit, postRollback]);
+  assert.equal(listenerSeen, undefined, 'a ChangeLog listener notified during an open write must not see the borrowed connection');
+  assert.deepEqual(fromListener, { seen: undefined, error: null });
+  assert.deepEqual(afterCommit, { seen: undefined, error: null });
+  assert.deepEqual(afterRollback, { seen: undefined, error: null });
 });

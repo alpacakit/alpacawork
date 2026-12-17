@@ -4,7 +4,7 @@ import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { CoordinatorCard } from "../src/features/coordinator/CoordinatorCard";
+import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useViewStore } from "../src/state/view-store";
 import { analysisHome } from "../src/features/analysis/place";
@@ -17,6 +17,7 @@ import { screenData, TestWorkspace, tree, dto, openReference } from "./fixtures"
 import { setAutoSwipe } from "../src/features/reader/next-question";
 import * as messageTimes from '../src/features/coordinator/message-time';
 import { useDialogStore } from '../src/state/dialog-store';
+import { activateEditor } from './editor-helper';
 
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
 const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?",
@@ -29,8 +30,8 @@ function stubFetch(fetcher: (...args: any[]) => any) {
     return fetcher(url, ...args);
   });
 }
-function writeEditor(text: string) {
-  const field = screen.getByRole("textbox", { name: "Message the coordinator" }) as HTMLElement & { editor: import('@tiptap/react').Editor };
+async function writeEditor(text: string) {
+  const field = await activateEditor();
   act(() => field.editor.commands.setContent({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }));
 }
 const reply = (body: unknown) => new Response(snapshotJson(body), { status: 200 });
@@ -54,7 +55,7 @@ test('selecting another Task leaves an unengaged conversation thread alone, whil
   stubFetch(get);
   const formatted = vi.spyOn(messageTimes, 'messageTime');
   try {
-    render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: 'T13' })] }))}><CoordinatorCard /></TestWorkspace>);
+    render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: 'T13' })] }))}><TestCoordinatorCard /></TestWorkspace>);
     // A folded card keeps the actual thread in its detached portal; it still must not format it on each selection.
     await waitFor(() => expect(formatted).toHaveBeenCalledWith(first.at, 'en'));
     formatted.mockClear();
@@ -112,7 +113,7 @@ test("a failed turn says its cause and then the Run's error words in full, and o
     [failed("plain"), "The agent exited before finishing", null],
   ] as const) {
     setConversationState({ conversation: { ...empty, turns: [shown] }, open: true, expanded: true, read: true });
-    const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+    const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
     const alert = await screen.findByRole("alert");
     expect(alert.firstChild?.textContent).toBe(`Did not receive a reply: ${reason}`);
     expect(alert.querySelector("[data-coordinator-failure-message]")?.textContent ?? null).toBe(words);
@@ -128,13 +129,13 @@ test("a folded exchange and the folded conversation say the cause, not the Run's
     answeredAt: new Date().toISOString(), errorCause: { cause: "weekly_limit" }, failure: { message: weekly } };
   stubFetch(vi.fn().mockResolvedValue(reply({ ...empty })));
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: false, read: true });
-  const pill = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  const pill = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   const words = (await screen.findByRole("button", { name: /Did not receive a reply/ })).textContent;
   expect(words).toContain("Did not receive a reply: Weekly usage limit reached");
   expect(words).not.toContain("resets");
   pill.unmount();
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: true, read: true });
-  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   await screen.findByRole("alert");
   fireEvent.click(container.querySelector('[data-coordinator-message="weekly"] [data-exchange-toggle]')!);
   const row = container.querySelector('[data-coordinator-message="weekly"][data-exchange="folded"]');
@@ -150,7 +151,7 @@ test("folded, an answer stands a step behind your words, a failure keeps its col
   const failed: FixtureTurn = { ...turn, id: "failed", status: "failed", waiting: false, error: "exit", answeredAt: answered, seen: true };
   stubFetch(vi.fn().mockResolvedValue(reply({ ...empty })));
   setConversationState({ conversation: { ...empty, turns: [said, files, failed] }, open: true, expanded: true, read: true });
-  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   await screen.findByRole("alert");
   fireEvent.click(container.querySelector<HTMLElement>('[data-earlier="folded"] button')!);
   await waitFor(() => expect(container.querySelector('[data-coordinator-message="said"]')).not.toBeNull());
@@ -175,7 +176,7 @@ test("a busy turn can be sent again from the card", async () => {
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: true, read: true });
   const fetcher = vi.fn().mockResolvedValue(reply({ ...empty, turns: [failed, { ...turn, id: "retry-1", status: "queued", waiting: true }] }));
   stubFetch(fetcher);
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   fireEvent.click(await screen.findByRole("button", { name: "Send again" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
   expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ conversationId: empty.id, retryOf: turn.id, text: turn.ask, attachments: [] });
@@ -189,7 +190,7 @@ test("a turn sent again goes with the reply reference as well as the questions i
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: true, read: true });
   const fetcher = vi.fn().mockResolvedValue(reply({ ...empty, turns: [failed, { ...turn, id: "retry-1", status: "queued", waiting: true, answers }] }));
   stubFetch(fetcher);
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   fireEvent.click(await screen.findByRole("button", { name: "Send again" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
   const posted = JSON.parse(fetcher.mock.calls[0]![1].body);
@@ -218,7 +219,7 @@ test("folded, a failed last turn says it failed, not the answer before it", asyn
   const earlier: FixtureTurn = { ...turn, id: "turn-0", status: "succeeded", waiting: false, answer: "Previous answer.Continued", answeredAt: "2026-10-16T08:00:00.000Z" };
   const failed: FixtureTurn = { ...turn, status: "failed", waiting: false, error: "conversation_busy", answeredAt: "2026-10-16T09:00:00.000Z" };
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...empty, turns: [earlier, failed] })));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   await act(() => useConversation.getState().refresh());
   const pill = await waitFor(() => { const found = document.querySelector<HTMLElement>("[data-coordinator-pill]"); expect(found).not.toBeNull(); return found!; });
   expect(pill.textContent).toContain("The conversation is in use");
@@ -242,7 +243,7 @@ test("an empty conversation greets with four examples, and nothing of it once it
   await i18n.changeLanguage("ja");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(empty)));
   setConversationState({ conversation: empty, open: true, expanded: true, read: true });
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   const start = () => document.querySelector<HTMLElement>("[data-coordinator-start]");
   expect(start()?.querySelector("h2")?.textContent).toBe(i18n.t("ui:coordinatorCard.start.greeting"));
   expect(start()?.querySelectorAll("[data-warm-example]")).toHaveLength(4);
@@ -256,7 +257,7 @@ test("an answer is drawn by the reports' Markdown and task references open the t
   setConversationState({ conversation: { ...empty, turns: [{ ...turn, status: "succeeded", waiting: false, answer, answeredAt: new Date().toISOString(), seen: true }] }, open: true, expanded: true, read: true });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(empty)));
   const openTask = vi.spyOn(useViewStore.getState(), "openTask");
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   const area = document.querySelector<HTMLElement>("[data-ask-answer]")!;
   expect(area.querySelector("h3")?.textContent).toBe("Summary");
   expect(area.querySelector(`strong [data-task-reference='T1']`)).not.toBeNull();
@@ -271,11 +272,11 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   await i18n.changeLanguage("en");
   const fetcher = vi.fn().mockImplementation(async () => reply({ ...empty, nextLaunch: { agent: "claude", values: { model: "opus", effort: "low" } } }));
   stubFetch(fetcher);
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
   const shown = await waitFor(() => { const chip = document.querySelector<HTMLElement>("[data-coordinator-status]"); expect(chip?.textContent).toBe("opus(low)"); return chip!; });
-  writeEditor("Continued");
+  await writeEditor("Continued");
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(true));
   const sent = JSON.parse(fetcher.mock.calls.find(([url]) => url === "/api/coordinator/messages")![1].body);
@@ -289,7 +290,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
 test("the input shows the values its next launch is given as they are, and the agent's name where no model is", async () => {
   await i18n.changeLanguage("en");
   stubFetch(vi.fn().mockImplementation(async () => reply({ ...empty, nextLaunch: { agent: "copilot", values: {} } })));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
   await waitFor(() => expect(document.querySelector("[data-coordinator-status]")?.textContent).toBe("copilot"));
@@ -299,11 +300,11 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   await i18n.changeLanguage("en");
   const fetcher = vi.fn().mockImplementation(async () => reply({ ...empty, nextLaunch: null }));
   stubFetch(fetcher);
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   useConversation.getState().setOpen(true);
   await act(() => useConversation.getState().refresh());
   const none = await waitFor(() => { const chip = document.querySelector<HTMLElement>('[data-coordinator-status="none"]'); expect(chip).not.toBeNull(); return chip!; });
-  writeEditor("Continue please");
+  await writeEditor("Continue please");
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Send" }).disabled).toBe(true);
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
   fireEvent.click(none);
@@ -358,7 +359,7 @@ test("mounting a closed unread coordinator does not read it until it is opened",
   setConversationState({ conversation: null, open: false, read: false, error: null });
   const fetcher = vi.fn().mockResolvedValue(reply({ ...empty, busy: true }));
   stubFetch(fetcher);
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   expect(document.querySelector('[data-coordinator-write]')).toBeTruthy();
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/coordinator')).toHaveLength(0);
   act(() => useConversation.getState().setOpen(true));
@@ -386,7 +387,7 @@ test("going from Use to the analysis folds the open conversation; a move within 
   setConversationState({ conversation: { ...empty, turns: [{ ...turn, status: "succeeded", answer: "Done", answeredAt: turn.at, seen: true }] }, open: true, expanded: true, read: true });
   stubFetch(() => Promise.resolve(reply({ conversation: null })));
   act(() => useViewStore.getState().showAnalysis(null));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   act(() => useViewStore.getState().showAnalysis(analysisHome()));
   expect(useConversation.getState().expanded).toBe(false);
   // Opened again on the analysis, a move within it leaves it open.

@@ -6,7 +6,7 @@ import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { instant, spanLabel } from "./format";
-import { listColumn, listHeading, showsDays, writeValue } from "./lists";
+import { listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
 import { ReadPart, rowName, Square, useChoices } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
@@ -34,24 +34,29 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   // The model and effort the launches were filtered to, so a list opened again from its address says what it holds.
   const filter = [list.filter?.model, list.filter?.effort && (list.filter.effort === EFFORT_NONE ? `${t("usage.launchEffort")} ${t("usage.effortNone")}` : `${t("usage.launchEffort")} ${list.filter.effort}`)]
     .filter(Boolean).join(t("sep"));
-  const span = first?.head.period ?? days;
-  const spanWords = !list.days && span ? spanLabel(span.from, span.to) : null;
   // Until its first page has come, the list stands as every part does (ReadPart): its shape, its failure, or offline.
   if (!first) return <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
   const left = first.total - rows.length;
   // A list of a chart's bin says its days and what it lists on one line; a number's list says its span under it.
+  // A waiting list describes its snapshot in the subtitle, whether opened from a number or a bin.
+  const waiting = list.set === "waitingForUser";
+  const headingDays = waiting ? null : list.days;
+  const span = first.head.period ?? days;
+  const spanWords = waiting ? waitingListTime(first.head.period.to, first.head.today)
+    : !headingDays && span ? spanLabel(span.from, span.to) : null;
   const title = listHeading(list, first.total);
   const dayOf = (row: ListRow) => row.finishedAt ? instant(row.finishedAt, zone).split(" ")[0]! : null;
   const noDays = !showsDays(list, list.days ?? span);
+  const measure = listMeasure(list);
   const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)]" : "grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)]";
   return <div className="animate-rise">
-    <h3 className="text-heading font-semibold">{list.days ? `${spanLabel(list.days.from, list.days.to)}${t("sep")}${title}` : title}</h3>
+    <h3 className="text-heading font-semibold">{headingDays ? `${spanLabel(headingDays.from, headingDays.to)}${t("sep")}${title}` : title}</h3>
     <p className="mt-0.5 text-xs text-soft">{[member, filter, spanWords].filter(Boolean).map((words, at) => <span key={at}>{at > 0 && t("sep")}{words}</span>)}</p>
     {rows.length ? <>
       {/* A heading that wraps (a narrow window, a long language) makes the line taller, never runs into the first row. */}
       <div className={cn("mt-4 grid min-h-7 items-end gap-x-3 border-b border-rule pb-1.5 text-xs text-soft", columns)}>
-        <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!list.value && " ▼"}</span>}
-        <span className="text-end whitespace-nowrap">{listColumn(list)}{list.value && " ▼"}</span>
+        <span>{t("list.task")}</span><span />{!noDays && <span className="text-end [word-break:auto-phrase]">{t("list.day")}{!measure && " ▼"}</span>}
+        <span className="text-end whitespace-nowrap">{measure?.column ?? t("list.outcome")}{measure && " ▼"}</span>
       </div>
       <ul>{rows.map(row => <li key={row.id} className="border-b border-rule">
         <button type="button" data-unit-row={row.id}
@@ -61,7 +66,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
           <span dir="auto" className="truncate">{row.title}</span>
           {!noDays && <span className="text-end text-soft">{dayOf(row) ?? ""}</span>}
           <span className="text-end font-semibold whitespace-nowrap">
-            {list.value && row.value !== null ? writeValue(list.value, row.value)
+            {measure && row.value !== null ? measure.write(row.value)
               : <span className="inline-flex items-center font-normal text-muted">{row.outcome && <Square className={OUTCOME[row.outcome]} />}{outcomeWord(row, t)}</span>}
           </span>
         </button>

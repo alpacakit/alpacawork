@@ -15,6 +15,7 @@ import { claimOf } from '@alpacawork/backend/test-dist/receiver/request-scope.js
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { mcpCredentialHeaders } from '@alpacawork/cli/test-dist/mcp.js';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
+import { commandCatalog } from '@alpacawork/contract/commands';
 import { mcpReadTool, mcpSourceHeader, mcpWriteTool } from '@alpacawork/contract/mcp';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { PROBLEM_CODE, tryLock, unlock } from '@alpacawork/core';
@@ -142,7 +143,16 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   const init = await call(initialize());
   assert.equal(init.result.protocolVersion, protocolVersion);
   assert.match(init.result.instructions, /user’s coordinator/);
-  assert.deepEqual((await call(rpc('tools/list'))).result.tools.map((tool: { name: string }) => tool.name), [mcpReadTool, mcpWriteTool]);
+  const listedTools = (await call(rpc('tools/list'))).result.tools as Array<{ name: string; description?: string }>;
+  assert.deepEqual(listedTools.map(tool => tool.name), [mcpReadTool, mcpWriteTool]);
+  for (const tool of listedTools) {
+    assert.doesNotMatch(tool.description ?? '', /\bsdk\s+(task|run)\b/);
+    assert.doesNotMatch(tool.description ?? '', /\bcoordinator\s+context\s+get\b/);
+  }
+  const sdkCommands = commandCatalog.commands.filter(command => command.id.startsWith('sdk/'));
+  assert.equal(sdkCommands.length, 9);
+  assert.deepEqual(commandCatalog.mcpCommands.filter(command => command.id.startsWith('sdk/')), []);
+  assert.equal(commandCatalog.mcpCommands.some(command => command.id === 'coordinator/context/get'), false);
 
   const get = (log?: number) => read('task get', { task: task!.id, log });
   const viewed = text(await call(rpc('tools/call', {
@@ -151,6 +161,16 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   })));
   assert.equal(viewed.task.title, 'MCP fixture');
   const identity: string = viewed.restoreId;
+  for (const deniedSdk of [
+    await call(read('sdk task get', { taskId: task!.id })),
+    await call(write('sdk task create', identity, { projectId: project, title: 'Denied via MCP' }, randomUUID())),
+    await call(read('help', { commands: ['sdk task get'] })),
+    await call(read('coordinator context get', {})),
+    await call(read('help', { commands: ['coordinator context get'] })),
+  ]) {
+    assert.equal(deniedSdk.result.isError, true, JSON.stringify(deniedSdk));
+    assert.equal(text(deniedSdk).error.code, PROBLEM_CODE.invalidInput);
+  }
   const denied = await call(read('project shelf'));
   assert.equal(denied.result.isError, true);
   assert.equal(text(denied).error.code, PROBLEM_CODE.forbidden);
@@ -185,6 +205,31 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   const stale = await call(write('task comment', randomUUID(), comment, randomUUID()));
   assert.equal(text(stale).error.code, PROBLEM_CODE.restoreChanged);
   assert.equal(text(await call(get(20))).task.log.filter((entry: { title: string }) => entry.title === comment.title).length, 1);
+
+  const newAutomation = (ownerProject: string) => ({
+    under: ownerProject, name: 'Synthetic automation',
+    files: [{ path: 'main.ts', source: `
+export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 1 } };
+/** Report the synthetic run. */
+export function run() { return { summary: 'Reviewed fixture data' }; }
+` }],
+  });
+  const draftOperation = randomUUID(), outsideOperation = randomUUID();
+  const draftWrite = write('automation new', identity, newAutomation(project), draftOperation);
+  const draft = text(await call(draftWrite)).automation;
+  assert.equal(draft.enabled, false);
+  assert.deepEqual(text(await call(draftWrite)).automation, draft);
+  const outsideAutomation = text(await call(write('automation new', identity, newAutomation('P1'), outsideOperation))).automation;
+  assert.deepEqual(text(await call(read('operation get', { opId: draftOperation }))).body.automation, draft);
+  assert.equal(text(await call(read('operation get', { opId: outsideOperation }), runHeaders)).error.code, PROBLEM_CODE.notFound);
+  const activate = { automation: draft.id, expectedHash: draft.hash };
+  assert.equal(text(await call(write('automation enable', identity, activate, randomUUID()))).error.code, PROBLEM_CODE.forbidden);
+  assert.equal(text(await call(read('automation get', { automation: draft.id }), runHeaders)).automation.id, draft.id);
+  assert.deepEqual(text(await call(read('automation run list', { automation: draft.id }), runHeaders)).runs, []);
+  assert.deepEqual(text(await call(read('automation list'), runHeaders)).automations.map((item: { id: string }) => item.id), [draft.id]);
+  assert.deepEqual(text(await call(read('automation list', { under: 'P1' }), runHeaders)).automations, []);
+  for (const command of ['automation get', 'automation run list'])
+    assert.equal(text(await call(read(command, { automation: outsideAutomation.id }), runHeaders)).error.code, PROBLEM_CODE.notFound);
 
   const destination = { task: task!.id, path: 'notes.txt' };
   const inline = '😀' + '\t'.repeat(27_000);

@@ -3,7 +3,7 @@
 import { AGENT_ADAPTERS, type BridgeAdapterId } from '@alpacawork/contract/agent-adapters';
 import { run, type Runtime, type RuntimeIO } from './run.js';
 import { CodexRuntime, codexLimits } from './codex.js';
-import { resolveExecutable } from '@alpacawork/core';
+import { platform, resolveExecutable } from '@alpacawork/core';
 import type { LimitsReport } from '@alpacawork/contract/agent-limits';
 import { CopilotRuntime, copilotLimits, inspectCopilotArgs } from './copilot.js';
 import { AgyRuntime, agyLimits } from './agy.js';
@@ -23,6 +23,8 @@ const agents: Record<BridgeAdapterId, AgentModule> = {
   opencode: { create: (args, io, command) => new OpenCodeRuntime(args, io, command), limits: openCodeLimits },
 };
 
+const stopping = new AbortController();
+platform.run.enterGroup(() => stopping.abort());
 const [agent, ...args] = process.argv.slice(2);
 const module = agent && Object.hasOwn(agents, agent) ? agents[agent as BridgeAdapterId] : undefined;
 if (!module) {
@@ -38,7 +40,7 @@ if (!module) {
         if (!explicit || !definition.command) throw new Error('--command requires an external executable path');
         args.splice(0, 2);
       }
-      const command = definition.command ? resolveExecutable(definition.command, explicit, process.env.PATH ?? '') : '';
+      const command = definition.command ? resolveExecutable(definition.command, explicit, platform.commands.path(process.env)) : '';
       if (args.length === 1 && args[0] === '--limits') {
         if (!definition.limits || !module.limits) throw new Error(`${agent} reports no limits`);
         // One JSON line (limitsReportSchema); a failure exits 2, as the other model-free checks do.
@@ -47,7 +49,7 @@ if (!module) {
           process.stderr.write(`alpacawork-agent: limits unavailable: ${error instanceof Error ? error.message : String(error)}\n`);
           process.exitCode = 2;
         }
-      } else run(io => module.create(args, io, command));
+      } else run(io => module.create(args, io, command), stopping.signal);
     }
   }
   catch (error) {

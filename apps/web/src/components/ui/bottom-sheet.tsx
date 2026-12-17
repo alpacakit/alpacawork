@@ -36,7 +36,7 @@ export type SheetControl = {
   toggleWhole: () => void;
 };
 
-const restingHeight = (share: number | null, whole: boolean, screen: number) =>
+export const restingHeight = (share: number | null, whole: boolean, screen: number) =>
   whole ? screen : share === null ? null : Math.round(share * screen);
 
 /** Moves the shared frame. Callers own how long to keep the resting height and what closing means. */
@@ -74,9 +74,9 @@ export function useBottomSheet(options: SheetOptions) {
     }
   }, [height, on]);
 
-  const toWhole = (speed?: number) => motion().settle(innerHeight, () => latest.current.onWhole(true), () => innerHeight, speed);
-  const toRest = (share: number | null, height: number, speed?: number) =>
-    motion().settle(height, () => latest.current.onWhole(false), () => restingHeight(share, false, innerHeight), speed);
+  const toWhole = useCallback((speed?: number) => motion().settle(innerHeight, () => latest.current.onWhole(true), () => innerHeight, speed), [motion]);
+  const toRest = useCallback((share: number | null, height: number, speed?: number) =>
+    motion().settle(height, () => latest.current.onWhole(false), () => restingHeight(share, false, innerHeight), speed), [motion]);
 
   useEffect(() => {
     const el = frame.current;
@@ -108,13 +108,14 @@ export function useBottomSheet(options: SheetOptions) {
       current.current?.stop();
       current.current = null;
     };
-  }, [on, motion, stand]);
+  }, [on, motion, stand, toWhole, toRest]);
 
-  const toggleWhole = () => {
-    if (!whole) return toWhole();
-    if (share !== null) return toRest(share, share * innerHeight);
+  const toggleWhole = useCallback(() => {
+    const { whole: isWhole, share: saved } = latest.current;
+    if (!isWhole) return toWhole();
+    if (saved !== null) return toRest(saved, saved * innerHeight);
     latest.current.onWhole(false);
-  };
+  }, [toWhole, toRest]);
   return { frame, grip: GRIP, height, motion, toggleWhole };
 }
 

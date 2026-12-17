@@ -4,6 +4,8 @@ import { useOfflineShown } from "@/data/reach";
 import { Message, type MessageSize } from "./message";
 import { describeProblem, issueText, problemText } from "@/features/forms/problem-text";
 import { ApiError } from "@/data/client";
+import { lazyModuleFailure, reloadPage } from "@/lib/lazy-module";
+import { LazyFailureView } from "@/lib/lazy-surface";
 import { PLACEHOLDER_WAIT_MS, RegionSkeleton, type SkeletonShape } from "./skeleton";
 
 /** One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. */
@@ -46,6 +48,17 @@ export function ReadFailure({ error, what, note, retry, disabled, className, siz
 }) {
   const { t } = useTranslation();
   const reselect = useContext(ReadRetryContext);
+  const lazy = lazyModuleFailure(error);
+  if (lazy) {
+    return <LazyFailureView
+      failure={lazy}
+      retry={retry ? () => { reselect?.(); return retry(); } : undefined}
+      reload={reloadPage}
+      disabled={disabled}
+      size={size}
+      className={className}
+    />;
+  }
   // Under a retry the failure's own "try again" is the button: only serve's reason (what is wrong) is said, and the place's note.
   // Without the place's own words the failure's words are the heading.
   const reason = error === undefined ? undefined : what && retry ? readFailureReason(error) : problemText(error);
@@ -69,16 +82,27 @@ export function ReadNote({ kind, className, children }: { kind: "absent"; classN
 }
 
 /** Initial wait, refresh, error and empty content use one timing and recovery policy. */
-export function Loadable<T>({ query, skeleton, empty, children, unwrapped = false }: {
+export function Loadable<T>({ query, skeleton, empty, children, readKey, unwrapped = false }: {
   query: Query<T>; skeleton: ReactNode; empty: ReactNode; children: (data: T) => ReactNode;
-  unwrapped?: boolean;
+  /** The current read when the same region is reused for another resource. */
+  readKey?: string; unwrapped?: boolean;
 }) {
-  const missing = query.data === undefined && query.isPending && !query.isError;
+  const [retry, setRetry] = useState<{ readKey: string | undefined; error: Error | null } | null>(null);
+  // A first refetch clears the query's error. Keep the pressed button there until its read settles.
+  const retained = retry?.readKey === readKey ? retry : null;
+  const failed = query.data === undefined && (query.isError || retained !== null);
+  const error = query.isError ? query.error : retained?.error ?? null;
+  const missing = query.data === undefined && query.isPending && !failed;
   // A wait under 150ms shows nothing; a longer one shows the skeleton, whose blocks come in slowly (`animate-placeholder`)
   // so a read that ends as they come is hardly seen. What arrives is drawn at once: the skeleton never holds it back.
   const waited = useWaited(missing);
   const dim = useWaited(!!query.isPlaceholderData && query.isFetching);
-  if (query.isError && query.data === undefined) return <ReadFailure size="region" error={query.error} retry={() => void query.refetch()} />;
+  if (failed) return <ReadFailure size="region" error={error} retry={async () => {
+    const attempt = { readKey, error };
+    setRetry(attempt);
+    try { await query.refetch(); }
+    finally { setRetry(current => current === attempt ? null : current); }
+  }} />;
   if (missing && waited) return <>{skeleton}</>;
   if (query.data === undefined) return null;
   const content = children(query.data);

@@ -207,7 +207,7 @@ for (const dbUnavailable of [false, true]) test(`M2 active view protects inactiv
     await restoreReadPersistence(queryClient);
   } else configureReadRetention(queryClient);
   const value = tree({ tasks: [dto({ id: 'T9' })] }), index = indexOf(value); receiveFullIndex(queryClient, index);
-  const history = { events: historyFixture([{ id: 'L9', taskId: 'T9', kind: 'comment', title: 'Kept History', summary: 'Keep this actual report with the active body.' }]), nextBefore: null };
+  const history = { events: historyFixture([{ id: 'L9', taskId: 'T9', kind: 'comment', title: 'Kept History', summary: 'Keep this actual report with the active body.' }]), nextBefore: null, live: null };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async url => response(String(url).includes('/history')
     ? historyWindowAnswer(history.events) : viewsOf(value).find(view => view.task.id === 'T9')!));
   await queryClient.fetchQuery(resources.taskView(index.root, 'T9'));
@@ -260,7 +260,7 @@ test('M5 the 100 unique optional Tasks do not include mandatory index rows or co
   seedRequired(indexOf(tree()));
   for (const view of viewsOf(value).filter(view => view.task.kind !== 'project')) {
     queryClient.setQueryData(resources.taskView(value.root, view.task.id).queryKey, view);
-    queryClient.setQueryData(resources.history(value.root, view.task.id).queryKey, { pages: [{ events: [], nextBefore: null }], pageParams: [null] });
+    queryClient.setQueryData(resources.history(value.root, view.task.id).queryKey, { pages: [{ events: [], nextBefore: null, live: null }], pageParams: [null] });
   }
   const reads = dehydrate(queryClient).queries.map((read, at) => ({ ...read, meta: { readUsedAt: Date.now() + at } }));
   const selection = selectRetainedReads(reads, Date.now(), readSize({ snapshot: { mutations: [], queries: [] } }));

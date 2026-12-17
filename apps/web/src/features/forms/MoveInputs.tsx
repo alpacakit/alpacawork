@@ -15,7 +15,7 @@ import type { Task } from "@/data/types";
 import { TASK_POLICY, evaluate } from "@alpacawork/contract/task-policy";
 import type { TaskIndex } from "@/domain/tasks";
 import { closeInput, useFocusBack, useOpenInput } from "@/state/open-input";
-import { InlineForm, INPUT_SECTION } from "./InlineForm";
+import { InlineForm, InputSection } from "./InlineForm";
 import { FormField, useServerForm } from "./server-form";
 import { useRereadActiveTask } from "./reread-active-task";
 
@@ -103,7 +103,7 @@ function MoveFields({ task }: { task: Task }) {
     ? t(intent.status === "unconfirmed" ? "writeFailure.unconfirmed" : stale ? "moveForm.refused" : "moveForm.changedElsewhere", { opened: titleOf(opening.parent), current: titleOf(parentOf(task.parent, task.projectId)) })
     : undefined;
   return (
-    <div data-move-section className={INPUT_SECTION}>
+    <InputSection data-move-section onDismiss={closeInput}>
       <InlineForm submitLabel={t("moveForm.submit")} error={[notice, (intent.failure && formProblemText(intent.failure)), form.formState.errors.root?.server?.message].filter(Boolean).join(" ") || undefined} pending={intent.status === "pending"}
         disabled={denied || form.blocked || intent.blocked || unchanged || stale} onSubmit={() => void form.save()} onCancel={closeInput} note={t("moveForm.note")}>
         <FormField form={form} name="parent" id="move-parent" label={t("moveForm.parent")} className="my-0">
@@ -115,6 +115,6 @@ function MoveFields({ task }: { task: Task }) {
           <Button type="button" variant="outline" data-move-adopt className="mt-2" onClick={() => void adopt().catch(error => notify.failure(error, { about: "move: read latest" }))}>{t("moveForm.adopt")}</Button>
         )}
       </InlineForm>
-    </div>
+    </InputSection>
   );
 }

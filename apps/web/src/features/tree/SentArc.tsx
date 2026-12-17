@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
  * A thin arc turning around the row's state icon while an instruction sent to this Task waits for its work to
  * start, or a state change sent to it waits to show (`useSentMark` decides when). Its parent is the icon's box, positioned. Out of reach it stands still in grey
  * (nothing unseen is shown as moving); with reduced motion `animate-spin` is none, so it stands still too.
- * `say: false` where the marks are hidden from readers; `SentWord` says it there instead.
+ * When the arc sits in decorative marks, SentWord supplies the accessible text in the row's button.
  */
 export function SentArc({ task, say = true }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts">; say?: boolean }) {
   const marked = useSentMark(task);
@@ -21,7 +21,6 @@ export function SentArc({ task, say = true }: { task: Pick<Task, "id" | "state" 
   </>;
 }
 
-/** The arc's words for a reader, where the arc itself sits in marks hidden from readers (the phone row). */
 export function SentWord({ task }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts"> }) {
   const marked = useSentMark(task);
   return marked ? <SentWords marked={marked} /> : null;

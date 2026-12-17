@@ -8,12 +8,14 @@ import { cn } from "@/lib/utils";
  * surrounding text, so a field reads the same in every form; at the narrow
  * width it grows to text-md.
  */
-export const fieldControl =
-  "w-full min-w-0 min-h-control-md rounded-sm border border-lit-line bg-lit px-2.5 py-2 text-base narrow:text-md placeholder:text-soft focus-visible:border-muted aria-invalid:border-warn read-only:text-muted";
+const FIELD_CONTROL_BASE =
+  "w-full min-w-0 min-h-control-md rounded-sm border border-lit-line bg-lit px-2.5 text-base narrow:text-md placeholder:text-soft focus-visible:border-muted aria-invalid:border-warn read-only:text-muted";
+
+export const fieldControl = `${FIELD_CONTROL_BASE} py-2`;
 
 // Single-line controls share padding: their line box must fit the 36px field minimum.
 // Textareas retain the larger text padding and their own content-driven height.
-export const singleLineControl = cn(fieldControl, "py-1.5");
+export const singleLineControl = `${FIELD_CONTROL_BASE} py-1.5`;
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (

@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { serverSettingsSchema, type AiStackPrefix } from '@alpacawork/contract';
+import { isCoordinatorRun, isTaskRun } from '@alpacawork/contract/run';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
@@ -115,6 +116,7 @@ for (const failure of ['native command removed after admission', 'native command
     const app = await startServer(h.root, 0);
     try {
       const stopped = await h.waitState(first, 'failed');
+      assert.ok(isTaskRun(stopped));
       assert.equal(stopped.reason, 'launch');
       assert.equal(stopped.pids.agent, null);
       assert.equal(stopped.availability?.cause, failure === 'working directory removed' ? undefined : 'agent_unavailable');
@@ -129,6 +131,7 @@ for (const failure of ['native command removed after admission', 'native command
       assert.equal(next.cwd, cwd);
       if (pending) {
         const explicit = await h.waitState(pending, 'failed');
+        assert.ok(isTaskRun(explicit));
         assert.equal(explicit.agent, primary);
         assert.equal(explicit.supersededBy, undefined);
       }
@@ -313,9 +316,9 @@ test('a coordinator replacement waiting to start moves off an AI another Run fou
     attachments: [] });
   await h.tick();
   const importer = new RunEventImporter(h.store);
-  const first = () => h.store.read().find(run => run.requestId === id && (run.attempt ?? 0) === 0);
+  const first = () => h.store.read().find(run => isCoordinatorRun(run) && run.requestId === id && (run.attempt ?? 0) === 0);
   await until(() => { importer.pass(); return first()?.state === 'failed'; }, 'the first turn hits its limit');
-  const replacement = h.store.read().find(run => run.requestId === id && run.attempt === 1)!;
+  const replacement = h.store.read().find(run => isCoordinatorRun(run) && run.requestId === id && run.attempt === 1)!;
   assert.equal(replacement?.agent, 'codex');
   assert.equal(replacement.state, 'queued');
   // Before it starts, another conversation's turn on Codex ends at its limit.

@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { updateCapabilities, assertUpdateHandoff, UpdateCompatibilityError } from '../apps/backend/test-dist/release/update-capabilities.js';
+import { updateCapabilities, assertUpdateCompatibility, assertUpdateHandoff, UpdateCompatibilityError } from '../apps/backend/test-dist/release/update-capabilities.js';
+test('an updater writing installation version 4 can hand off to this release', () => {
+  assert.doesNotThrow(() => assertUpdateCompatibility(updateCapabilities(), { installation: 4 }));
+});
 test('handoff checks each record, accepts declared migrations and preserves unknown target records', t => {
   const root = mkdtempSync(join(tmpdir(), 'update-capabilities-'));
   t.after(() => rmSync(root, {recursive:true, force:true}));

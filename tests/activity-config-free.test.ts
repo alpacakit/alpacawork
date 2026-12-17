@@ -4,7 +4,7 @@ import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { checkAgentsText } from '@alpacawork/contract';
+import { checkAgentsText } from '@alpacawork/contract/config-yaml';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { AGENTS_TEMPLATE, parseAgentsSettings, launchSnapshot } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';

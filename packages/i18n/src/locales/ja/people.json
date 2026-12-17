@@ -11,9 +11,9 @@
     "pastedImage": "貼り付けた画像",
     "pastedText": "貼り付けた文",
     "receiptMismatch": "添付の保存結果が選んだファイルと一致しません",
-    "remove": "{{name}} を外す",
+    "remove": "{{name}} を削除",
     "reselect": "見つかりません。ファイルを再選択してください",
-    "restored": "データの復旧をはさんだため、結果を確かめられません。送り直しません。添付カードの × で外してください",
+    "restored": "データの復旧をはさんだため、結果を確認できません。再送信しません。添付カードの × で削除してください",
     "storageUnavailable": "下書きを保存できません",
     "tooLarge": "{{size}} を超えています",
     "tooMany": "添付は1回に{{limit}}件までです",
@@ -50,7 +50,7 @@
     "label": "会話の使用量 {{figure}}（使用 {{used}}／上限 {{window}}）",
     "more_other": "ほか {{count}} 件は履歴にあります",
     "noWindow": "未設定",
-    "setWindow": "設定の「会話の上限」に入れると、割合が出ます。",
+    "setWindow": "設定の「会話の上限」を指定すると使用率が表示されます。",
     "source": "Laban ほか（2025）",
     "title": "会話の使用量",
     "tokens_other": "{{tokens}} トークン",
@@ -78,7 +78,6 @@
   },
   "finish": {
     "after": "{{time}}以降",
-    "bandOver": "{{length}}超過",
     "done": "完了 {{time}}",
     "end": "報告見込み {{time}}",
     "long": {
@@ -95,7 +94,7 @@
       "minutes_other": "約{{count}}分"
     },
     "pending": "見込みの更新待ち",
-    "reported": "$t(ui:state.waitingReview)・{{time}}に報告",
+    "reported": "$t(ui:state.waitingReview) · {{time}} 報告",
     "review": "$t(ui:state.waitingReview)",
     "stopped": "$t(people:dot.attention)",
     "unknown": "$t(ui:state.doing)"
@@ -116,12 +115,12 @@
     "output": "{{event}}（{{ago}}前）",
     "stale": "最後の出力が古い: {{event}}（{{ago}}前）",
     "step": {
-      "answered": "この返事までの作業",
-      "answeredCount_other": "この返事までの作業 {{count}} 件",
-      "count_other": "これまでの作業 {{count}} 件",
+      "answered": "この応答までの処理",
+      "answeredCount_other": "この応答までの処理 {{count}} 件",
+      "count_other": "これまでの処理 {{count}} 件",
       "detailsDropped": "内容が大きすぎるため、詳細は記録できませんでした",
       "moreLines_other": "+{{count}} 行",
-      "none": "記録された作業はありません",
+      "none": "処理の記録はありません",
       "older_other": "前の {{count}} 件を表示（残り {{rest}} 件）",
       "omitted_other": "ここから先の {{count}} 文字は長いため省略しました",
       "omittedFiles_other": "ほか {{count}} ファイル",
@@ -132,8 +131,8 @@
         "unknown": "結果不明"
       },
       "unknown": "この作業の終了記録を読み取れなかったため、成功したかどうかは分かりません",
-      "unreadable": "作業を読み込めませんでした",
-      "unreadableOne": "この作業の内容を読み込めませんでした"
+      "unreadable": "処理履歴を読み込めませんでした",
+      "unreadableOne": "この処理の詳細を読み込めませんでした"
     },
     "toolEvent": "{{tool}}: {{kind}}"
   },

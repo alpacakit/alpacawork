@@ -18,12 +18,24 @@ function setup(t: TestContext, mode = 'normal', fixture = 'fake-pi.mjs') {
  t.after(() => rmSync(area, { recursive: true, force: true }));
  copyFileSync(join(import.meta.dirname, 'fixtures', fixture), join(area, 'pi')); chmodSync(join(area, 'pi'), 0o755);
  const calls = (): any[] => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
- const start = (args: string[] = []) => spawnBridge(t, [entry, 'pi', '-o', join(area, RUN_FILES.resultTemp), ...args], {
+ const start = (args: string[] = []) => spawnBridge(t, [entry, 'pi', ...args, '-o', join(area, RUN_FILES.resultTemp)], {
   cwd: area, env: { ...process.env, PATH: area + delimiter + process.env.PATH, PI_STUB_MODE: mode, PI_STUB_LOG: log, PI_STUB_RELEASE: release,
    PI_CODING_AGENT_DIR: join(area, 'agent'), PI_CODING_AGENT_SESSION_DIR: area },
  });
  return { area, calls, start, release: () => writeFileSync(release, '') };
 }
+test('Pi appends alpacawork\'s system instructions file to its system prompt', async t => {
+ const h = setup(t), file = join(h.area, 'AGENTS.md');
+ writeFileSync(file, 'Synthetic system instructions.\n');
+ const bridge = h.start(['--instructions', file]);
+ bridge.send('one', 'synthetic input');
+ await bridge.until(rows => rows.some(row => row.type === 'turn.completed'));
+ bridge.child.stdin.end();
+ assert.equal(await bridge.exited, 0, bridge.stderr());
+ const { args } = h.calls().find(row => row.started);
+ assert.equal(args[args.indexOf('--append-system-prompt') + 1], file);
+});
+
 test('Pi live output counts each assistant call once before the turn totals', async t => {
  const h = setup(t, 'output-ledger'), bridge = h.start();
  bridge.send('one', 'synthetic input');

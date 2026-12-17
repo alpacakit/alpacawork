@@ -28,13 +28,14 @@ import { closeView } from "@/state/history-step";
 import { NARROW_QUERY, useNarrow, useViewStore } from "@/state/view-store";
 import { diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
-import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, type DrawnFile } from "./FilePages";
+import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
 import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
 import { groupFiles } from "../diff/diff-files";
+import { useWidthBucket } from "@/lib/element-width";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
-import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel, type ViewerPlace } from "./ViewerPanel";
+import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
 
 /**
@@ -71,15 +72,15 @@ export type ViewerDocument =
 export const openView = (owner: string, path: string) => useViewStore.getState().setView(viewerAddress(owner, path));
 
 /** The URL names the viewer's content, and its current browser entry keeps the place being read. */
-export function UrlViewer({ task, renderProse, onFollow, place }: Reading & { task: { id: string }; place: ViewerPlace }) {
+export function UrlViewer({ task, renderProse, onFollow }: Reading & { task: { id: string } }) {
   const address = useViewStore(state => state.view);
   const target = address ? viewerTarget(address) : null;
   if (!address || target?.kind !== "file") return null;
-  return <OpenViewer key={task.id} target={target} address={address} place={place} renderProse={renderProse} onFollow={onFollow} />;
+  return <OpenViewer key={task.id} target={target} address={address} renderProse={renderProse} onFollow={onFollow} />;
 }
 
-function OpenViewer({ target, address, place, renderProse, onFollow }: Reading & {
-  target: FileViewerTarget; address: string; place: ViewerPlace;
+function OpenViewer({ target, address, renderProse, onFollow }: Reading & {
+  target: FileViewerTarget; address: string;
 }) {
   const at = useSurfaceDocument();
   const { t } = useTranslation("reader");
@@ -93,9 +94,9 @@ function OpenViewer({ target, address, place, renderProse, onFollow }: Reading &
   if (sheet) return <ViewerEntryId key={key} value={entry}>
     <ViewerDialog target={target} reading={reading} address={address} />
   </ViewerEntryId>;
-  return <ViewerPanel kind={target.reads} label={t("viewer.label")} place={place}>
+  return <ViewerPanel kind={target.reads} label={t("viewer.label")}>
     <ViewerEntryId key={key} value={entry}>
-      <FileViewer target={target} reading={reading} desktop={place} address={address} />
+      <FileViewer target={target} reading={reading} desktop address={address} />
     </ViewerEntryId>
   </ViewerPanel>;
 }
@@ -107,14 +108,20 @@ type Reading = { renderProse: (text: string) => ReactNode; onFollow: (id: string
 function useViewerRead(target: FileViewerTarget, { renderProse, onFollow }: Reading) {
   // Where it is read from is the only difference before the pages: a Task's file, or a file of its code locations.
   const fromTask = useTaskFile(target, target.where === "task"), fromCode = useCodeFile(target, target.where === "code");
-  const { text, failure, range, file, letters, original } = target.where === "task" ? fromTask : fromCode;
+  const read = target.where === "task" ? fromTask : fromCode;
+  const { text, failure, range, file } = read;
   const doc = useMemo(() => target.reads === "diff" ? typeof text === "string" ? diffDocument(text, target.path, renderProse) : null
     : text !== undefined ? fileDocument(target.path, text, file && { ...file, onFollow }) : null, [text, target, renderProse, file, onFollow]);
   // What the head offers of the file itself, the same rule wherever it is read from: a file's letters to copy (a diff
   // has its own copies: its command and its pages' paths), and its original to save.
-  const takes: Takes = { text: target.reads === "file" ? letters : null,
+  return { doc, failure, range, takes: fileTakes(target, read) };
+}
+
+type TaskReadTarget = { owner: string; path: string; reads: FileViewerTarget["reads"] | "media" };
+
+export function fileTakes(target: TaskReadTarget, { letters, original }: Read): Takes {
+  return { text: target.reads === "file" ? letters : null,
     save: original ? { href: originalUrl(original), name: fileName(target.path) } : null };
-  return { doc, failure, range, takes };
 }
 
 /**
@@ -135,7 +142,7 @@ type Read = { text: string | null | undefined; failure: ReactNode | null; range:
   /** Its letters as read, however it is drawn (null: none read); and its address where it is there to save (null: it is not). */
   letters: string | null; original: string | null };
 
-function useTaskFile(target: FileViewerTarget, enabled: boolean): Read {
+export function useTaskFile(target: TaskReadTarget, enabled: boolean): Read {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const maxBytes = useAttachmentBytes();
@@ -144,9 +151,13 @@ function useTaskFile(target: FileViewerTarget, enabled: boolean): Read {
   const [listing] = useListedFiles(root, [{ owner: target.owner, path: target.path, enabled }]);
   const task = view.data?.task, files = listed.data?.files;
   const file = listing?.state === "found" ? listing.file : undefined;
-  const readable = enabled && !!file && file.readable !== false && showable(file, maxBytes) && file.size <= FILE_READ_BYTES;
+  const readable = enabled && !!file && file.readable !== false && showable(file, maxBytes) && (target.reads === "media" || file.size <= FILE_READ_BYTES);
   const range = useDiffNaming(target.owner, target.reads === "diff" ? file : undefined);
-  const fromText = target.reads === "diff" || drawnFromText(fileReading(target.path));
+  const reading = target.reads === "file" ? fileReading(target.path) : null;
+  const fromText = target.reads === "diff" || (reading !== null && drawnFromText(reading));
+  useEffect(() => {
+    if (enabled && reading) preloadFileSurface(reading);
+  }, [enabled, reading]);
   // A diff is read as its text; a file as it is, its bytes said to be no text where they are not (fileText): its one
   // read of bytes, a table's too. Its words are asked for as it opens, up to what its drawing reads (drawnBytes): past
   // that (a table too large to draw) this asks for none, so none are copied, until its lines are read (a computer's
@@ -188,23 +199,45 @@ function useCodeFile(target: FileViewerTarget, enabled: boolean): Read {
 }
 
 /**
+ * Full-screen phone sheet shared by the file/diff viewer and deliverable stage.
+ * A finger pulling down from its top carries it down as a sheet (`useSlideAway`),
+ * and closing by any means (Back, ×, Esc, swipe, browser Back) runs `closeView`.
+ */
+export function PhoneViewerSheet({
+  children,
+  escapeLayer = ESCAPE_LAYER.dialog,
+  className,
+  ...contentProps
+}: Omit<React.ComponentProps<typeof DialogContent>, "aria-describedby"> & {
+  escapeLayer?: number;
+}) {
+  useEscapeLayer(true, escapeLayer, () => closeView());
+  const inside = useSlideAway();
+  return <DialogPrimitive.Root open onOpenChange={next => { if (!next) closeView(); }}>
+    <DialogContent aria-describedby={undefined}
+      // It covers the whole screen at once: rising over a dimmed page would show the page's words through it for a moment.
+      // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
+      // edge's room is kept unseen at rest, so what it shows does not move as it is taken. What it uncovers is not
+      // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
+      className={cn(
+        "flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent",
+        className,
+      )}
+      {...contentProps}>
+      <div ref={inside} className="contents" />
+      {children}
+    </DialogContent>
+  </DialogPrimitive.Root>;
+}
+
+/**
  * A phone's viewer: the whole screen over the page. A finger takes it down as it takes a phone's sheet down
  * (useSlideAway), and closed by any way, it goes down as a sheet goes.
  */
 function ViewerDialog({ target, reading, address }: { target: FileViewerTarget; reading: Reading; address: string }) {
-  useEscapeLayer(true, ESCAPE_LAYER.image, () => closeView());
-  const inside = useSlideAway();
-  return <DialogPrimitive.Root open onOpenChange={next => { if (!next) closeView(); }}>
-    <DialogContent aria-describedby={undefined} data-viewer={target.reads} data-diff-viewer={target.reads === "diff" ? "" : undefined}
-      // It covers the whole screen at once: rising over a dimmed page would show the page's words through it for a moment.
-        // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
-        // edge's room is kept unseen at rest, so what it shows does not move as it is taken. What it uncovers is not
-        // dimmed (a sheet dims nothing): over a phone it hides the dialog's dimming, which only showed as it was taken.
-        className="flex animate-none! flex-col overflow-hidden narrow:inset-y-0 narrow:m-0 narrow:h-dvh narrow:pt-(--screen-top) narrow:max-h-none narrow:pb-(--screen-foot) narrow:w-screen narrow:max-w-none narrow:rounded-none narrow:border-x-0 narrow:border-b-0 narrow:border-t-hairline narrow:border-t-transparent narrow:data-sheet-held:border-t-lit-line narrow:data-sheet-held:shadow-float narrow:[[data-slot=dialog-overlay]:has(+&)]:bg-transparent">
-      <div ref={inside} className="contents" />
-      <FileViewer target={target} reading={reading} desktop={null} address={address} />
-    </DialogContent>
-  </DialogPrimitive.Root>;
+  return <PhoneViewerSheet escapeLayer={ESCAPE_LAYER.image} data-viewer={target.reads} data-diff-viewer={target.reads === "diff" ? "" : undefined}>
+    <FileViewer target={target} reading={reading} desktop={false} address={address} />
+  </PhoneViewerSheet>;
 }
 
 /**
@@ -225,7 +258,7 @@ function useSlideAway() {
     const whole = () => { surface.style.height = ""; };
     const hand = sheetHand(motion, { pull: true, stand: () => innerHeight, rests: () => null, rested: whole,
       land: (landing, speed) => { if (landing.to === "away") { sent.current = speed; closeView(); } else motion.settle(innerHeight, whole, () => innerHeight, speed); } });
-    const stop = listenSheetPress(surface, (event, target) => pullsFrom(event, target, surface) ? hand : null);
+    const stop = listenSheetPress(surface, (event, target) => !target.closest("[data-image-slider-modal]") && pullsFrom(event, target, surface) ? hand : null);
     return () => {
       // It goes down from where it is drawn now (a finger's hand still holding it there), before it is put back.
       if (!useViewStore.getState().view && matchMedia(NARROW_QUERY).matches) leaveSheet(surface, sent.current);
@@ -236,7 +269,7 @@ function useSlideAway() {
 }
 
 function FileViewer({ target, reading, desktop, address }: {
-  target: FileViewerTarget; reading: Reading; desktop: ViewerPlace | null; address: string;
+  target: FileViewerTarget; reading: Reading; desktop: boolean; address: string;
 }) {
   const { doc, failure, range, takes } = useViewerRead(target, reading);
   const attach = useViewerScroll(useViewerReading());
@@ -248,7 +281,7 @@ function FileViewer({ target, reading, desktop, address }: {
     <ViewerHead desktop={desktop} takes={takes} title={pendingDiff ? <span aria-hidden="true" className="invisible">0</span> : <FileTitle path={target.path} />}
       // A computer's head keeps the row its diff's reading and looks will stand on, so its rule does not move as they come.
       nav={pendingDiff && desktop ? <span aria-hidden="true" className="h-6" /> : undefined}
-      below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={!!desktop} />} />
+      below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={desktop} />} />
     <div ref={attach} data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto p-4 narrow:p-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
   </div>;
 }
@@ -274,10 +307,10 @@ const HEAD_ENTRY = "flex h-6 min-h-0 flex-none items-center gap-1 rounded-sm px-
  * are one line.
  */
 function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }: { title: ReactNode; actions?: ReactNode; below: ReactNode; nav?: ReactNode;
-  takes: Takes; desktop: ViewerPlace | null; named?: boolean; under?: ReactNode }) {
+  takes: Takes; desktop: boolean; named?: boolean; under?: ReactNode }) {
   const { t } = useTranslation();
   const Title = desktop ? "h2" : DialogTitle;
-  const taken = (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={!!desktop} />;
+  const taken = (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={desktop} />;
   if (desktop) {
     const tools = (nav || actions || taken) && <div data-viewer-tools="" className="-ms-2 flex min-h-9 items-center gap-1 py-1.5">
       {nav}<span className="flex min-w-0 flex-1 items-center justify-end gap-2">{taken}{actions}</span></div>;
@@ -332,6 +365,56 @@ function IconChoice({ label, options, chosen, onChoose, name }: { label: string;
   </div>;
 }
 
+/**
+ * Shared rendered/source view toggle used by CenterFileViewer and DeliverableStage so both surfaces
+ * keep one label group, icon pair, and pressed state contract.
+ */
+export function SourceViewToggle({
+  showSource,
+  onChange,
+  variant = "inbox",
+  dataTestAttr,
+}: {
+  showSource: boolean;
+  onChange: (source: boolean) => void;
+  variant?: "inbox" | "stage";
+  dataTestAttr?: string;
+}) {
+  const { t } = useTranslation("reader");
+  const isStage = variant === "stage";
+  return (
+    <div
+      role="group"
+      aria-label={t("viewer.sourceGroup")}
+      {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
+      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+    >
+      {([
+        { source: false, icon: "preview", label: t("viewer.rendered") },
+        { source: true, icon: "code", label: t("viewer.source") },
+      ] as const).map(({ source, icon, label }) => (
+        <button
+          key={icon}
+          type="button"
+          data-inbox-icon-button={!isStage ? "" : undefined}
+          data-stage-toggle={isStage ? "" : undefined}
+          aria-label={label}
+          aria-pressed={showSource === source}
+          title={label}
+          onClick={() => onChange(source)}
+          className={
+            isStage
+              ? "inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
+              : "flex cursor-pointer items-center justify-center"
+          }
+        >
+          <Icon name={icon} className={isStage ? "size-4" : "size-(--inbox-list-icon)"} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A file's name as a title: its name, folded where it is longer than the line. */
 function FileTitle({ path }: { path: string }) {
   return <span className="min-w-0 [overflow-wrap:anywhere]">{path.slice(path.lastIndexOf("/") + 1)}</span>;
@@ -362,7 +445,7 @@ function CommandCopy({ command }: { command: string }) {
 }
 
 /** A computer's head entry pressed in place: HEAD_ENTRY's face, shaded under a pointer, its press 4px past it above and below. */
-const HEAD_PRESS = cn(HEAD_ENTRY, "relative cursor-pointer no-underline hover:bg-hover hover:text-ink active:bg-press after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']");
+const HEAD_PRESS = `${HEAD_ENTRY} relative cursor-pointer no-underline hover:bg-hover hover:text-ink active:bg-press after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']`;
 /** A phone's head mark: 44px under a finger, as its × is. */
 const PHONE_MARK = "text-muted no-underline hover:text-ink active:bg-press";
 
@@ -370,7 +453,7 @@ const PHONE_MARK = "text-muted no-underline hover:text-ink active:bg-press";
  * The file itself, from the head (Takes): its text copied as read, and its original saved. A computer's say their
  * words on the row of how it is read; a phone's are marks beside the ×, named by their label.
  */
-function HeadTakes({ takes: { text, save }, words }: { takes: Takes; words: boolean }) {
+export function HeadTakes({ takes: { text, save }, words }: { takes: Takes; words: boolean }) {
   const { t } = useTranslation("reader");
   const { t: tu } = useTranslation("ui");
   const [copied, copy] = useCopy(() => textClip(text ?? ""));
@@ -403,7 +486,7 @@ function HeadTakes({ takes: { text, save }, words }: { takes: Takes; words: bool
  * the heading pressed stays where it stands, and what it opens or closes does so under it (keepHeading).
  */
 function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<ViewerDocument, { kind: "pages" }>; range: Read["range"]; takes: Takes;
-  desktop: ViewerPlace | null; address: string | null; copy: string | null }) {
+  desktop: boolean; address: string | null; copy: string | null }) {
   const { t } = useTranslation("reader");
   const { pages } = doc;
   const layout = viewerLayout(pages.length, doc.lines);
@@ -426,8 +509,15 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const scrollport = useCallback((node: HTMLDivElement | null) => { body.current = node; attach(node); }, [attach]);
   // How it is read on a computer: as chosen, else side by side once the frame is wide enough (readsSideBySide).
   const choice = useLookChoice();
-  const width = useWidth(body, !!desktop);
-  const look: Look = { split: !!desktop && doc.looks.split && readsSideBySide(choice.split, width, doc.looks.code), source: doc.looks.source && choice.source };
+  const autoSplit = useWidthBucket(
+    body,
+    (width) => readsSideBySide(null, width, doc.looks.code),
+    { active: desktop && doc.looks.split && choice.split === null, source: "offset" },
+  );
+  const look: Look = {
+    split: desktop && doc.looks.split && (choice.split ?? autoSplit),
+    source: doc.looks.source && choice.source,
+  };
   // Start its colour worker as the pages open; text is readable while its colours arrive.
   useEffect(() => { void import("../diff/diff-runtime").then(runtime => runtime.startPainting()); }, []);
   // Opened on a computer, the keys go to what is read: the arrows and space scroll it.
@@ -567,7 +657,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
       // A computer: how far the reading has come, on the row of the reader's tabs beside it, as quiet as their words.
       nav={viewedCount}
       actions={looks}
-      below={<><HeadLine path={only ? only.path : null} copy={copy} range={range} desktop={!!desktop} />{phoneLooks}</>} />
+      below={<><HeadLine path={only ? only.path : null} copy={copy} range={range} desktop={desktop} />{phoneLooks}</>} />
     {list}
   </div>;
 }
@@ -576,20 +666,6 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
 function PathCopy({ path, className }: { path: string; className?: string }) {
   const { t } = useTranslation("reader");
   return <CopyButton clip={() => textClip(path)} label={t("files.copyPath")} className={cn("shrink-0 narrow:size-11", className)} />;
-}
-
-/** The whole width of a frame, its scrollbar's too, kept as it changes (`on`: a computer's, which chooses a look by it). */
-function useWidth(frame: React.RefObject<HTMLElement | null>, on: boolean) {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const element = frame.current;
-    if (!on || !element) return;
-    setWidth(element.offsetWidth);
-    const observer = new ResizeObserver(() => setWidth(element.offsetWidth));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [frame, on]);
-  return width;
 }
 
 /** The pages marked read in one document, kept on the device: one stored value per document address. */

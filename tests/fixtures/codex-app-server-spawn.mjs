@@ -1,5 +1,5 @@
 /** This dependency never delegates a provider command. Real process creation remains under the common guard. */
-import { spawn as guardedSpawn, spawnSync } from 'node:child_process';
+import { spawn as guardedSpawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertGuardLoaded } from '../../e2e/guard.ts';
 export const fixtureServer = fileURLToPath(new URL('./fake-codex-app-server.mjs', import.meta.url));
@@ -10,4 +10,4 @@ export function spawn(command, args, options) {
   return guardedSpawn(process.execPath, [fixtureServer, ...args], options);
 }
 
-export { spawnSync };
+export { execFileSync };

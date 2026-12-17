@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { PhoneSheet } from "@/features/coordinator/PhoneSheet";
 import { keepFocusInside } from "@/features/reader/TaskSheet";
 import { useScreenHeight } from "@/components/ui/bottom-sheet";
-import { failedAddress } from "@/lib/failed-address";
+import { defineLazyModule, LazyFailureView, useLazyModule } from "@/lib/lazy-surface";
 import { giveFocusBack, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
-import { windowBox, WindowWidthHandle } from "@/features/shell/docked-window";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { closeAnalysisLayer } from "@/state/history-step";
-import { readerShows, useNarrow, useViewStore } from "@/state/view-store";
+import { readerShows, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
 import { listTitle } from "./lists";
@@ -24,29 +23,8 @@ const closeLayers = () => closeAnalysisLayer(0);
 
 /** The panel and its loading state are ready with the face. Fetch the panel bodies separately. */
 type LayersPart = typeof import("./Layers");
-let layersPart: LayersPart | undefined;
-export const loadAnalysisLayers = (again?: string) => (again ? import(/* @vite-ignore */ again) as Promise<LayersPart>
-  : import("./Layers")).then(part => layersPart = part);
-
-function useLayerContent() {
-  const [part, setPart] = useState(layersPart);
-  const [attempt, setAttempt] = useState<{ again?: string; failure?: unknown }>({});
-  useEffect(() => {
-    if (part || "failure" in attempt) return;
-    let live = true;
-    const loaded = layersPart ? Promise.resolve(layersPart) : loadAnalysisLayers(attempt.again);
-    loaded.then(next => { if (live) setPart(next); }, failure => { if (live) setAttempt({ ...attempt, failure }); });
-    return () => { live = false; };
-  }, [part, attempt]);
-
-  const retry = () => {
-    const address = failedAddress(attempt.failure);
-    // A dynamic import remembers a failure by URL. Ask at a fresh address or reload if the browser gave no address.
-    if (!address) { location.reload(); return; }
-    setAttempt({ again: `${address.split("?")[0]}?again=${Date.now()}` });
-  };
-  return { part, attempt, retry };
-}
+const layersModule = defineLazyModule<LayersPart>(() => import("./Layers"));
+export const loadAnalysisLayers = (again?: string) => layersModule.load(again);
 
 function CardLayer({ place, project, part, waitFrom }: {
   place: AnalysisPlace; project: string | null; part: LayersPart | undefined; waitFrom: number;
@@ -60,20 +38,19 @@ function CardLayer({ place, project, part, waitFrom }: {
 /**
  * What a number opens: the list of the tasks behind it; or the share card. A task opened from the list is the reader over
  * the face (the same window as on the list of tasks), and the list waits under it, out of sight, until the reader closes.
- * It is the reader's window, placed by the page as the reader is (Workbench, `mode`): docked, it stands as wide as the
- * reader would, its edge resizing it (and the reader with it) up to the whole screen, and the charts narrow beside it as
- * the list does, so another day or number opens in its place and the focus stays where it is (it moves into the window
- * when the window first opens). Where there is no room beside the charts, or the window was made full, it covers the
- * page as the reader does; on a phone it is a sheet from the bottom. × closes every layer; the list's way back and Back
- * close one.
+ * The face column hosts the window on desktop. On a phone the list and card open in sheets.
  */
-export function AnalysisLayers({ place, project, days, mode, canDock }: {
-  place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null; mode: ReaderMode; canDock: boolean;
+export function AnalysisLayers({ place, project, days, mode, windowHost, windowOverlay = false }: {
+  place: AnalysisPlace; project: string | null; days: { from: string; to: string } | null; mode: ReaderMode;
+  windowHost?: Element | null; windowOverlay?: boolean;
 }) {
   const { t } = useTranslation("analysis");
-  const narrow = useNarrow();
+  const narrow = mode === "sheet";
+  const embedded = mode === "embedded";
   const cardOpen = !!place.card;
   const phoneCard = narrow && cardOpen;
+  const dockedInStage = embedded && !windowOverlay;
+  const overlayInStage = embedded && windowOverlay;
   const room = Math.round(useScreenHeight() * 0.88);
   const surface = useRef<HTMLElement | null>(null);
   const [surfaceBox, setSurfaceBox] = useState<HTMLElement | null>(null);
@@ -87,7 +64,7 @@ export function AnalysisLayers({ place, project, days, mode, canDock }: {
     saved.node = node;
   }, []);
   const depth = analysisSurfaces(place).length;
-  const content = useLayerContent();
+  const content = useLazyModule(layersModule);
   const reading = useViewStore(state => readerShows(state) !== null);
   // Back to the layer under it, where there is one; × closes them all.
   const back = depth > 1;
@@ -99,12 +76,13 @@ export function AnalysisLayers({ place, project, days, mode, canDock }: {
   }, [depth, reading]);
   // A layer that opens takes the focus on its first control; back from a task to its list, the reader gives the focus
   // back to the row that opened it (its returnTo), as every window gives the focus back to what opened it.
+  const rendered = depth > 0 && (!embedded || !!windowHost);
   const shown = useRef(false);
   useEffect(() => {
     const first = !shown.current;
-    shown.current = depth > 0;
-    if (depth > 0 && (first || mode !== "docked")) surface.current?.querySelector<HTMLElement>("[data-layer-focus]")?.focus({ preventScroll: true });
-  }, [place.list, place.card, phoneCard]);
+    shown.current = rendered;
+    if (rendered && (first || !dockedInStage)) surface.current?.querySelector<HTMLElement>("[data-layer-focus]")?.focus({ preventScroll: true });
+  }, [place.list, place.card, phoneCard, rendered, dockedInStage]);
   // As every window does: what had the focus when the first layer opened gets it back when the last one closes (a
   // chart and its legend give it back to themselves, ChartGroup).
   const opener = useRef<Element[]>([]), open = depth > 0;
@@ -134,7 +112,7 @@ export function AnalysisLayers({ place, project, days, mode, canDock }: {
       </div>
   </>;
   // Under the reader the layers keep their place (and the list its scroll), out of sight and reach.
-  return <div className={reading ? "hidden" : "contents"}>
+  const layer = <div className={reading ? "hidden" : "contents"}>
     <PointerTip root={surfaceBox} />
     {phoneCard
       ? <PhoneSheet ref={setSurface} role="dialog" aria-label={label} label={t("card.resize")}
@@ -142,24 +120,24 @@ export function AnalysisLayers({ place, project, days, mode, canDock }: {
           className="z-(--layer-reader) animate-sheet rounded-t-pane border-t-hairline border-lit-line bg-lit shadow-float">
           {contents}
         </PhoneSheet>
-      : <aside ref={setSurface} role="dialog" data-analysis-panel={narrow ? undefined : mode} data-window={narrow ? undefined : ""} aria-label={label}
-          onKeyDown={mode === "overlay" ? keepFocusInside : undefined}
-          className={narrow ? "fixed inset-x-0 top-[18%] bottom-0 z-(--layer-reader) flex animate-sheet flex-col rounded-t-pane border-hairline border-lit-line bg-lit shadow-float before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line"
-            : cn(windowBox(mode === "overlay" ? "overlay" : "docked"), "animate-side")}>
-          {canDock && <WindowWidthHandle label={t("list.resize")} />}
+      : <aside ref={setSurface} role="dialog" data-analysis-panel={embedded ? mode : undefined} data-window={embedded ? "" : undefined} aria-label={label}
+          onKeyDown={overlayInStage ? keepFocusInside : undefined}
+          className={embedded ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-lit"
+            : "fixed inset-x-0 top-[18%] bottom-0 z-(--layer-reader) flex animate-sheet flex-col rounded-t-pane border-hairline border-lit-line bg-lit shadow-float before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line"}>
           {contents}
         </aside>}
   </div>;
+  return embedded ? (windowHost ? createPortal(layer, windowHost) : null) : layer;
 }
 
-function LayerBody({ place, project, days, content: { part, attempt, retry } }: {
+function LayerBody({ place, project, days, content: { mod: part, failure, retry, reload } }: {
   place: AnalysisPlace;
   project: string | null;
   days: { from: string; to: string } | null;
-  content: ReturnType<typeof useLayerContent>;
+  content: ReturnType<typeof useLazyModule<LayersPart>>;
 }) {
   const [waitFrom] = useState(() => performance.now());
-  if ("failure" in attempt) return <ReadFailure size="region" error={attempt.failure} retry={retry} />;
+  if (failure !== undefined) return <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />;
   if (place.card) return <CardLayer place={place} project={project} part={part} waitFrom={waitFrom} />;
   if (!part) return <RegionSkeleton shape="analysisList" waitFrom={waitFrom} />;
   return place.list && <part.ListPane key={JSON.stringify(place.list)} place={place} project={project} days={days} />;

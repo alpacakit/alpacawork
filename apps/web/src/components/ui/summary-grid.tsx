@@ -4,13 +4,19 @@ import { cn } from "@/lib/utils";
 /**
  * Label/value rows in two columns: the reader's
  * extracted summary and the diagnostics facts. Children are `<dt>`/`<dd>` pairs.
+ * Pass `stackOnNarrow` when long labels and values need room: on wide viewports the
+ * label column fits its content without mid-word wrapping, and on phones each label
+ * sits above its value in small medium type, separated from the next pair below.
  */
-export function SummaryGrid({ className, ...props }: React.ComponentProps<"dl">) {
+export function SummaryGrid({ stackOnNarrow = false, className, ...props }: React.ComponentProps<"dl"> & { stackOnNarrow?: boolean }) {
   return (
     <dl
       className={cn(
-        "my-4 grid grid-cols-[--spacing(16)_minmax(0,1fr)] gap-3 narrow:grid-cols-[--spacing(15)_minmax(0,1fr)]",
+        "my-4 grid gap-3",
         "[&>dd]:m-0 [&>dt]:text-sm [&>dt]:text-muted",
+        stackOnNarrow
+          ? "grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 narrow:grid-cols-1 narrow:gap-y-0.5 [&>dt]:narrow:text-xs [&>dt]:narrow:font-medium [&>dd:not(:last-child)]:narrow:mb-2"
+          : "grid-cols-[--spacing(16)_minmax(0,1fr)] narrow:grid-cols-[--spacing(15)_minmax(0,1fr)]",
         className,
       )}
       {...props}

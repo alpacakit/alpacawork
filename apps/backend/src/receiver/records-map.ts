@@ -1,4 +1,5 @@
 /** Path-copying AVL map: a publication shares every branch that its changes did not touch. */
+import { deepFreeze } from '@alpacawork/core';
 type Node<V> = { readonly key: string; readonly value: V; readonly left?: Node<V>; readonly right?: Node<V>; readonly height: number; readonly size: number };
 const height = <V>(node: Node<V> | undefined) => node?.height ?? 0;
 const size = <V>(node: Node<V> | undefined) => node?.size ?? 0;
@@ -26,8 +27,12 @@ function balance<V>(root: Node<V>): Node<V> {
 function put<V>(root: Node<V> | undefined, key: string, value: V): Node<V> {
   if (!root) return node(key, value);
   if (key === root.key) return value === root.value ? root : node(key, value, root.left, root.right);
-  return balance(key < root.key ? node(root.key, root.value, put(root.left, key, value), root.right)
-    : node(root.key, root.value, root.left, put(root.right, key, value)));
+  if (key < root.key) {
+    const left = put(root.left, key, value);
+    return left === root.left ? root : balance(node(root.key, root.value, left, root.right));
+  }
+  const right = put(root.right, key, value);
+  return right === root.right ? root : balance(node(root.key, root.value, root.left, right));
 }
 function remove<V>(root: Node<V> | undefined, key: string): Node<V> | undefined {
   if (!root) return undefined;
@@ -43,6 +48,18 @@ function* entries<V>(root: Node<V> | undefined): Generator<[string, V]> {
   if (!root) return;
   yield* entries(root.left); yield [root.key, root.value]; yield* entries(root.right);
 }
+function someNode<V>(root: Node<V> | undefined, test: (key: string, value: V) => boolean): boolean {
+  return root !== undefined && (someNode(root.left, test) || test(root.key, root.value) || someNode(root.right, test));
+}
+function compareFrom(text: string, offset: number, key: string): number {
+  const n = text.length - offset;
+  const limit = n < key.length ? n : key.length;
+  for (let i = 0; i < limit; i++) {
+    const diff = text.charCodeAt(offset + i) - key.charCodeAt(i);
+    if (diff !== 0) return diff;
+  }
+  return n - key.length;
+}
 export class RecordsMap<V> implements Iterable<[string, V]> {
   constructor(private readonly root?: Node<V>) {}
   get size() { return size(this.root); }
@@ -54,22 +71,59 @@ export class RecordsMap<V> implements Iterable<[string, V]> {
     }
     return undefined;
   }
+  /** Look up `text.slice(offset)` without allocating a substring. */
+  getFrom(text: string, offset: number): V | undefined {
+    let current = this.root;
+    while (current) {
+      const diff = compareFrom(text, offset, current.key);
+      if (diff === 0) return current.value;
+      current = diff < 0 ? current.left : current.right;
+    }
+    return undefined;
+  }
+  firstKey(): string | undefined {
+    let current = this.root;
+    if (!current) return undefined;
+    while (current.left) current = current.left;
+    return current.key;
+  }
+  some(test: (key: string, value: V) => boolean): boolean { return someNode(this.root, test); }
   has(key: string) { return this.get(key) !== undefined; }
-  set(key: string, value: V): RecordsMap<V> { return new RecordsMap(put(this.root, key, value)); }
+  /** Setting the value a key already holds returns this map, so an unchanged read shares the whole tree. */
+  set(key: string, value: V): RecordsMap<V> {
+    const root = put(this.root, key, value);
+    return root === this.root ? this : new RecordsMap(root);
+  }
   delete(key: string): RecordsMap<V> { return this.has(key) ? new RecordsMap(remove(this.root, key)) : this; }
   [Symbol.iterator]() { return entries(this.root); }
   *keys() { for (const [key] of this) yield key; }
   *values() { for (const [, value] of this) yield value; }
 }
-/** A relation keeps contributors distinct, so removing one reference cannot remove another's identical edge. */
+/**
+ * A relation keeps contributors distinct, so removing one reference cannot remove another's identical edge. Each edge's
+ * contributors are a small frozen list (almost always one), and a change that leaves them as they were returns this
+ * index itself, so an unchanged relation stays the same object across publications.
+ */
 export class RecordsIndex {
-  constructor(private readonly rows = new RecordsMap<RecordsMap<ReadonlySet<string>>>()) {}
+  constructor(private readonly rows = new RecordsMap<RecordsMap<readonly string[]>>()) {}
   values(key: string): readonly string[] { return [...(this.rows.get(key)?.keys() ?? [])]; }
+  first(key: string): string | undefined { return this.rows.get(key)?.firstKey(); }
+  hasKey(key: string): boolean { return (this.rows.get(key)?.size ?? 0) > 0; }
+  someValue(key: string, test: (value: string) => boolean): boolean {
+    const group = this.rows.get(key);
+    return group !== undefined && group.some(value => test(value));
+  }
+  sources(key: string, value: string): readonly string[] | undefined { return this.rows.get(key)?.get(value); }
+  hasSource(key: string, value: string, source: string): boolean {
+    const sources = this.rows.get(key)?.get(value);
+    return sources !== undefined && sources.includes(source);
+  }
   change(key: string, value: string, source: string, add: boolean): RecordsIndex {
-    const group = this.rows.get(key) ?? new RecordsMap<ReadonlySet<string>>();
-    const sources = new Set(group.get(value) ?? []);
-    if (add) sources.add(source); else sources.delete(source);
-    const next = sources.size ? group.set(value, sources) : group.delete(value);
-    return new RecordsIndex(next.size ? this.rows.set(key, next) : this.rows.delete(key));
+    const group = this.rows.get(key) ?? new RecordsMap<readonly string[]>();
+    const sources = group.get(value) ?? [];
+    if (sources.includes(source) === add) return this;
+    const next = add ? deepFreeze([...sources, source]) : deepFreeze(sources.filter(item => item !== source));
+    const changed = next.length ? group.set(value, next) : group.delete(value);
+    return new RecordsIndex(changed.size ? this.rows.set(key, changed) : this.rows.delete(key));
   }
 }

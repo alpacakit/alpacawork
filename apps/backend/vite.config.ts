@@ -14,6 +14,12 @@ export default defineConfig(({ mode }) => {
     banner: '#!/usr/bin/env node',
   };
   config.plugins!.push({
+    name: 'windows-service-launcher',
+    generateBundle() {
+      const launcher = new URL('../../packages/core/dist/platform/windows-service-launcher.mjs', import.meta.url);
+      this.emitFile({ type: 'asset', fileName: 'windows-service-launcher.mjs', source: readFileSync(launcher) });
+    },
+  }, {
     name: 'backend-database-assets',
     generateBundle() {
       const assets = new URL('../../packages/db/', import.meta.url);

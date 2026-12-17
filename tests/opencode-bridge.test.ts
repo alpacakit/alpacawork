@@ -15,7 +15,7 @@ const entry = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
 const peer = new URL('./fixtures/fake-opencode.mjs', import.meta.url).href;
 const sessionId = 'ses_alpacawork_fixture';
 
-function launch(t: TestContext, session?: string) {
+function launch(t: TestContext, session?: string, instructions?: string) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-'));
   const binary = join(root, 'opencode');
   const result = join(root, RUN_FILES.resultTemp);
@@ -28,10 +28,22 @@ function launch(t: TestContext, session?: string) {
     previous: { adapter: 'opencode', values: { model: 'local/model#review' } } }
     : { mode: 'start', path: process.env.PATH! });
   const [, kind, ...args] = resolveAgentLaunchArgv(planned.launch, { result, ...(session ? { session } : {}) });
-  const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args], { cwd: root });
+  const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args, ...instructions ? ['--instructions', instructions] : []], { cwd: root,
+    // OpenCode reads its inline configuration as JSONC.
+    ...instructions ? { env: { ...process.env, OPENCODE_CONFIG_CONTENT: '{ // the user\'s own\n "instructions": ["CONTRIBUTING.md"],\n}' } } : {} });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return { ...bridge, root, result, log };
 }
+
+test('OpenCode reads alpacawork\'s system instructions file after the instructions it already has', { timeout: 15_000 }, async t => {
+  const h = launch(t, undefined, '/run/instructions/AGENTS.md');
+  h.send('first', 'first');
+  await h.until(rows => rows.some(row => row.type === 'turn.completed'));
+  h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  const [call] = readFileSync(h.log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(call.instructions, ['CONTRIBUTING.md', '/run/instructions/AGENTS.md']);
+});
 
 test('OpenCode takes queued instructions in order and records the final answer and tool result', { timeout: 15_000 }, async t => {
   const h = launch(t);

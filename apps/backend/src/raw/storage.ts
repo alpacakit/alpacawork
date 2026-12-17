@@ -1,11 +1,11 @@
-import { syncFile } from '@alpacawork/db';
 /** The RAW write Owner: OS lock, request comparison and atomic file publication. */
-import { openSync, closeSync, fstatSync, readSync, writeSync, fsyncSync, constants, type Stats, type BigIntStats, mkdirSync, readdirSync, statSync, linkSync, unlinkSync, renameSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { homedir } from 'node:os';
+import { openSync, closeSync, fstatSync, readSync, writeSync, constants, type Stats, type BigIntStats, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PROBLEM_CODE, Problem, hasCode, tryLock, unlock } from '@alpacawork/core';
+import { PROBLEM_CODE, Problem, hasCode, platform, tryLock, unlock } from '@alpacawork/core';
+import { isHomeRelativePath } from '@alpacawork/contract/paths';
+import { assertSupportedWorkspaceLocation } from '../workspace.js';
 import {
   MAX_DOCUMENT,
   META_DIRECTORY,
@@ -19,10 +19,16 @@ function managedPath(path: string) {
     throw new Problem(PROBLEM_CODE.unsafePath, 'Only managed workspace files are accepted', undefined, { reason: { kind: 'only_managed_workspace_files_accepted' } });
 }
 function resolvedRoot(root: string): string {
-  const absolute = resolve(root === '~' ? homedir() : root.startsWith('~/') ? homedir() + root.slice(1) : root);
-  if (absolute === '/') throw new Problem(PROBLEM_CODE.unsafePath, 'Filesystem root cannot be a task root', undefined,
+  const home = platform.user.home();
+  const absolute = resolve(root === '~' ? home : isHomeRelativePath(root) ? join(home, root.slice(2)) : root);
+  if (dirname(absolute) === absolute) throw new Problem(PROBLEM_CODE.unsafePath, 'Filesystem root cannot be a task root', undefined,
     { reason: { kind: 'filesystem_root_cannot_task_root' } });
   return absolute;
+}
+function workspacePermissionsFailed(path: string, cause: unknown): Problem {
+  return new Problem(PROBLEM_CODE.unsafePath,
+    `Cannot set owner-only permissions on workspace folder ${path}. Make sure it is a folder you own and can change permissions on, or choose a new empty folder you own`,
+    undefined, { reason: { kind: 'workspace_root_permissions_failed', path }, cause });
 }
 /** The same file attributes name the version in a Task listing and in a byte response. */
 export function fileRevision(stat: Pick<Stats, 'size' | 'mtimeMs' | 'ctimeMs'>): string {
@@ -32,7 +38,7 @@ export function fileRevision(stat: Pick<Stats, 'size' | 'mtimeMs' | 'ctimeMs'>):
 export type OpenedFile = { fd: number; size: number; revision: string };
 
 function openFile(parent: string, name: string): number | null {
-  try { return openSync(join(parent, name), constants.O_RDONLY | constants.O_NONBLOCK); }
+  try { return platform.files.openReadOnly(join(parent, name)); }
   catch (error) { if (hasCode(error, 'ENOENT')) return null; throw error; }
 }
 
@@ -88,13 +94,21 @@ export class FileWriter {
   /** The exclusive metadata directory claim elects one initializer. Existing bytes are preserved. */
   static createFresh(root: string): FileWriter {
     const absolute = resolvedRoot(root);
-    mkdirSync(absolute, { recursive: true, mode: 0o700 });
-    if (readdirSync(absolute).length !== 0)
+    assertSupportedWorkspaceLocation(absolute);
+    try { platform.user.createPrivateDirectory(absolute); }
+    catch (error) { throw workspacePermissionsFailed(absolute, error); }
+    const target = platform.paths.normalize(absolute);
+    if (dirname(target) === target) throw new Problem(PROBLEM_CODE.unsafePath, 'Filesystem root cannot be a task root', undefined,
+      { reason: { kind: 'filesystem_root_cannot_task_root' } });
+    if (readdirSync(target).length !== 0)
       throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace initialization requires an empty directory; existing bytes are preserved', undefined,
         { reason: { kind: 'workspace_initialization_requires_empty_directory' } });
-    mkdirSync(join(absolute, META_DIRECTORY), { mode: 0o700 });
-    syncFile(absolute);
-    return new FileWriter(absolute);
+    try {
+      platform.user.restrictPrivate(target, { directory: true });
+    } catch (error) { throw workspacePermissionsFailed(absolute, error); }
+    mkdirSync(join(target, META_DIRECTORY), { mode: 0o700 });
+    platform.files.syncDirectory(target);
+    return new FileWriter(target);
   }
   close() { if (this.lockFd >= 0) { closeSync(this.lockFd); this.lockFd = -1; } }
   regular(fd: number, info: Stats | BigIntStats = fstatSync(fd)) {
@@ -166,7 +180,7 @@ export class FileWriter {
     return this.exclusive(async () => {
       for (const directory of [this.root, this.meta]) {
         for (const { name } of this.entries(directory))
-          if (/^pending-[0-9a-f]{32}$/.test(name) || directory === this.meta && /^placement-[0-9a-f]{32}-draft$/.test(name))
+          if (/^pending-[0-9a-f]{32}$/.test(name))
             unlinkSync(join(directory, name));
       }
       return await run();
@@ -183,15 +197,17 @@ export class FileWriter {
     }
   }
   private writeExclusive(parent: string, name: string, data: Buffer) {
-    const fd = openSync(join(parent, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    const file = join(parent, name);
+    const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     try {
+      platform.user.restrictPrivate(file);
       let position = 0;
       while (position < data.length) {
         const n = writeSync(fd, data, position, data.length - position, null);
         if (!n) throw new Error('Zero-byte write');
         position += n;
       }
-      fsyncSync(fd);
+      platform.files.syncFile(fd);
     } finally {
       closeSync(fd);
     }
@@ -206,11 +222,11 @@ export class FileWriter {
     try {
       this.writeExclusive(this.meta, temporary, data);
       this.checkpoint('before_replace');
-      linkSync(join(this.meta, temporary), join(parent, name));
+      platform.files.publish(join(this.meta, temporary), join(parent, name));
       published = true;
       unlinkSync(join(this.meta, temporary));
       this.checkpoint('after_replace');
-      syncFile(parent); syncFile(this.meta);
+      platform.files.syncDirectory(parent); platform.files.syncDirectory(this.meta);
       if (!this.readAt(parent, name, data.length)?.equals(data)) throw new Error('New workspace file verification failed');
     } catch (cause) {
       if (published) throw new Problem(PROBLEM_CODE.saveUnconfirmed, 'New workspace file may have been saved; inspect before retrying', undefined,
@@ -231,15 +247,12 @@ export class FileWriter {
   savePlacementIntent(id: string, data: Buffer): void {
     if (!/^[0-9a-f]{32}$/.test(id) || data.length > 16 * 1024)
       throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid placement intent', undefined, { reason: { kind: 'invalid_placement_intent' } });
-    const draft = `placement-${id}-draft`;
-    this.writeExclusive(this.meta, draft, data);
-    renameSync(join(this.meta, draft), join(this.meta, `placement-${id}-journal`));
-    syncFile(this.meta);
+    platform.files.writePrivate(join(this.meta, `placement-${id}-journal`), data);
   }
   removePlacementIntent(id: string): void {
     if (!/^[0-9a-f]{32}$/.test(id)) throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid placement intent ID', undefined, { reason: { kind: 'invalid_placement_intent_id' } });
     this.unlink(`placement-${id}-journal`);
-    syncFile(this.meta);
+    platform.files.syncDirectory(this.meta);
   }
   initialize() {
     this.createFile(this.meta, WORKSPACE_MARKER, Buffer.alloc(0));
@@ -261,16 +274,16 @@ export class FileWriter {
       this.checkpoint('before_replace');
       this.checkExpected(path, before);
       if (before === null) {
-        linkSync(join(this.root, temp), join(this.root, path));
+        platform.files.publish(join(this.root, temp), join(this.root, path));
         published = true;
         unlinkSync(join(this.root, temp));
       } else {
-        renameSync(join(this.root, temp), join(this.root, path));
+        platform.files.replace(join(this.root, temp), join(this.root, path));
         published = true;
       }
       this.checkpoint('after_replace');
-      syncFile(this.root);
-      syncFile(this.meta);
+      platform.files.syncDirectory(this.root);
+      platform.files.syncDirectory(this.meta);
       const current = this.read(path);
       if (current === null || digest(current) !== digest(after))
         throw new Problem(PROBLEM_CODE.saveUnconfirmed, 'Document changed during save verification; inspect current files before retrying', { path },

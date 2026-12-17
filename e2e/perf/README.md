@@ -5,17 +5,16 @@ They are not part of `pnpm test:all` (timing values fluctuate).
 
 ## Opening and closing the detail panel and switching from the list
 
-`reader-motion.ts` measures, on the same fixture, the Reader's docked / overlay / touch sheet, opening and closing reports, opening, closing and switching the family panel,
+`reader-motion.ts` measures, on the same fixture, the Reader's desktop column and phone sheet, opening and closing reports, opening, closing and switching the family panel,
 report arrival, and the phone's reader heading and date headings. The report heading is placed on screen and asserted to be inside the viewport.
-`--extra` switches through parent, child and body links. In the normal series, overlay-open/close switches between full screen ↔ side window.
-Showing/dismissing a closed overlay is measured separately with `--overlay --widths 1440` (likewise CPU 1×/4×, 3 times each).
+`--extra` switches through parent, child and body links.
 `reader-switch.ts` switches from the list's actual row buttons, once and 8 times at 200ms intervals. It separates the cold, warm and
 500ms-delayed view/history conditions, and records the time until the heading/body appear in the DOM, the maximum number of copies and those remaining after the end,
 and view/history completion/abort. Presses use the DOM click(). At CPU 4×, when processing backs up the actual press intervals lag too, so
 also read `observation.presses[].at`. A body not reached for a task left midway is null; if the final task's body is not reached, the run is invalid.
 
-After a normal build, run the baseline and the candidate in turn (put the same script in both, with the shared files it imports such as `bar-entries.ts`).
-A phone's Time switch and Settings are reached through `bar-entries.ts`, on the bar or in the ☰ menu of a folded bar, so one script runs against builds from before and after the fold; only the press of the entry itself is measured. Compare the medians of 3 runs per condition, at widths 1440×900 and 390×900,
+After a normal build, run the baseline and the candidate in turn.
+Compare the medians of 3 runs per condition, at widths 1440×900 and 390×900,
 CPU 1×/4×. 390 is desktop Chromium's touch and narrow-width emulation, not a physical device.
 
 ```sh
@@ -26,16 +25,12 @@ node --import ./e2e/guard-loader.mjs e2e/perf/reader-switch.ts /abs/switch-t1.js
 node --import ./e2e/guard-loader.mjs e2e/perf/reader-switch.ts /abs/switch-t4.json --rounds 3 --throttle 4
 ```
 
-Both scripts measure rAF / LoAF / CDP layout/style/script / React commit / Element.animate with the shared `motion-probe.ts`.
+Both scripts measure frames / LoAF / CDP layout/style/script / React commit / Element.animate with the shared `motion-probe.ts`.
 reader-motion also captures the keyframes/timing of CSS transitions/animations when they start. There are also `--reduced`, `--widths 390`,
 `--film` (composited frames of each window), `--slow 1500` and `--stall` (main thread stopped for 500ms, 40ms after the last operation).
 film, stall and slow are kept separate from timing. `--counts` adds per-component render counts in a profiling build.
 reader-switch's `--profile` gives per-function CPU samples. Render counts/CPU profiles are also kept separate from normal timing.
 The scripts have a 20-minute limit, and finally/keeper stops serve and the browser. Timing fluctuations are not used for test pass/fail.
-
-Opening and closing reports (`grid-template-rows` at the time, `height` now) and the date sticky's `top` trigger layout every frame.
-Their cost was measured under the same conditions before and after and compared with the cost of a structural change that keeps the nesting, rules, reading position and sticky boundaries,
-and the parent decided to keep these two places as explicit exceptions. They are not treated as having become composite-only.
 
 ## Phone operation measurement results
 
@@ -89,9 +84,31 @@ The task is in the working section of the list. Each round records how many upda
 `quiet` holds the same screen with no writes, as the floor. Width 1440×900, CPU 4× by default. For before/after, run the same script alternately, switching `--release`.
 `--counts` (with a `--mode profiling` build) adds per-component renders, the components each update woke (`origins`), which of their hooks changed (`hooks`)
 and what each waking cost with all it drew below (`cost`); `--profile` adds the hottest functions. Read times from a run without them.
+`--comment-on <task>` also writes your comment on that other task through serve every `--comment-every` ms (default 1400) in each `live` window, so its own row changes too:
+that shows what one task's update redraws elsewhere, which the Runs' writes alone never change.
 
 ```sh
-node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/watch.json [--rounds 3] [--throttle 4] [--counts] [--profile]
+node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/watch.json [--rounds 3] [--throttle 4] [--counts] [--profile] [--comment-on T12 [--comment-every 1400]]
+```
+
+## The three-column screen's everyday operations
+
+`ui-survey.ts` walks the three-column screen's everyday operations once per round on a fresh copy of the common synthetic dummy (perf): loading the list from the start address (`load`),
+opening the other tasks, folding and opening a section, scrolling the list, opening and switching tasks from rows (desktop) and with next and previous,
+scrolling History and opening an entry and the work under it, the right column's tree and context (desktop) or the phone's tabs, the state and project menus, search,
+the chat, typing 18 characters, a record arriving on another task, resizing across the layout's step (1440 to 1100 and back) and within it (`resize-sweep`: 80px down and back
+in 4px steps 50ms apart) and pinning the rail twice (desktop) or turning the phone to landscape and back (`rotate`), and coming back to a page frozen for `--hidden-ms`
+while records arrived (`hidden-return`, then `after-return-next`, which checks that a press still works). Opening the phone's detail sheet from a row is not in it.
+Every window is measured with `motion-probe.ts` and records the CSS transitions/animations that started and the element count; a step that fails is recorded in `errors` and the rest go on; so is every response of 500 or more, with its address.
+Before the first window it waits until serve has gone idle (`untilServeIdle` in `packaged-server.ts`): a fresh serve works at full CPU for tens of seconds and a reload waits on it.
+CDP counters reset on navigation, so read `load` from its frames and LoAF only. `--counts` adds per-component renders (names in a profiling build), MOTION_TRACE=1 keeps a trace per window,
+and `--only` keeps the windows whose names start with the given prefixes. For before/after, run the same script alternately, switching `--release`, and compare the medians of 3 rounds
+at 1440 CPU 1× and 390 CPU 4×; `ui-survey-summary.ts` prints them as one table per file.
+
+```sh
+node --import ./e2e/guard-loader.mjs e2e/perf/ui-survey.ts --release <built checkout> --out /abs/survey-pc-t1.json --widths 1440 --throttle 1 [--rounds 3] [--counts] [--hidden-ms 15000] [--only next-task,state-menu]
+node --import ./e2e/guard-loader.mjs e2e/perf/ui-survey.ts --release <built checkout> --out /abs/survey-phone-t4.json --widths 390 --throttle 4
+node e2e/perf/ui-survey-summary.ts /abs/survey-pc-t1.json /abs/survey-phone-t4.json
 ```
 
 ## Making a copy in the current format
@@ -163,7 +180,7 @@ other browsers. For guarantees about motion and focus, also use the correspondin
 
 `open-close-motion.ts`, for each width, starts an isolated serve with a fake coordinator and a time limit, creates a project of question cards,
 opens the reader on the first card, and measures in each round: input open/close, conversation open/close, send and fold, send while pinned (no folding), and swipe to the next card
-(1440×900, touch 390×900). In each operation's window it records rAF intervals (dropped frames), Long Animation Frames,
+(1440×900, touch 390×900). In each operation's window it records drawn frames (dropped frames), Long Animation Frames,
 CDP layout/style/script, React commit counts, and the property names animated by Element.animate.
 Rounds where the card did not fly off (the send was not accepted) are marked `valid: false` and excluded from aggregation.
 
@@ -178,8 +195,9 @@ to inspect their shape. There are also `--profile` (function names remain in a `
 Saving and measuring themselves use CPU, so run them separately from the runs that compare time. Put the same script in the version before the change too, and
 run before and after in sequence (not in parallel).
 
-The measurement itself (rAF intervals, Long Animation Frames, CDP, React commits, animated property names, --film/--profile) is
+The measurement itself (drawn frames, Long Animation Frames, CDP, React commits, animated property names, --film/--profile) is
 gathered in `motion-probe.ts`; with `MOTION_TRACE=1` it also keeps a Chrome trace for each window (`<出力>.<幅>-<操作>.trace.json`).
+`frames` comes from each window's trace, not a rAF loop (one would make Chrome restyle every running CSS animation each frame): a frame's length is the vsync ticks from when the compositor first wanted it to when it drew it, so `missed`, `late` and `max` count only frames that waited, a main-thread stall under a compositor-only animation is no longer counted, idle stretches with nothing to draw count for nothing, and `count` is the frames drawn; compare them only with runs of this version.
 Layout entries in the trace that carry a script stack are forced layouts, and the same function lined up many times within one task is a read/write round trip.
 Function names remain with `vite build --minify false` (keep these runs separate from timing runs). `diff-motion.ts` (open a report's diff, open a file inside it, close) and `surface-motion.ts` (open and fold the conversation queue, maximize and restore the conversation) use the same thing.
 The conversation in `surface-motion.ts` is a fixed 12 turns with 3 queued items (only the contents of a real snapshot are replaced).
@@ -212,53 +230,10 @@ The causes were: (1) the swipe's `touch-action` was removed and set again for ea
 `still-copy-pixels.ts <出力> <前の motion.ts> <後の motion.ts>` checks, on a real heavy reader (phone and PC, at the top and scrolled partway), that a copy that copies only the visible part
 produces a picture identical, pixel for pixel, to a copy of the whole.
 
-## Detail and timeline resizing
-
-`panel-timeline.ts` adds fixed-data detail open/close, continuous reversing width/sheet drags,
-six viewport widths, phone Time open/close and six time-axis zoom steps. Desktop Time is always
-shown; there is no separate timeline drawer or resize handle in this version. Its width changes
-with the detail and viewport. The normal fixture has 6 additional reports and 3 body sections;
-the heavy fixture opens the 35-section Context page with tables (Context replaces the reports on screen, so the 120 reports are no longer drawn beside it; compare figures across that change with care). Both use
-real task image/video files. The heavy fixture keeps a 12-turn conversation and an input draft open.
-Previous conversation/typing measurements in `render-motion.ts` are not repeated here.
-
-After a normal build, build profiling once, then run these in sequence for each fixed revision:
-
-```sh
-pnpm exec vite build --config apps/web/vite.config.ts --mode profiling
-node e2e/perf/panel-timeline.ts /tmp/before-normal-counts.json counts normal
-node e2e/perf/panel-timeline.ts /tmp/before-heavy-counts.json counts heavy
-node e2e/perf/panel-timeline.ts /tmp/before-normal-timing.json timing normal
-node e2e/perf/panel-timeline.ts /tmp/before-heavy-timing.json timing heavy
-```
-
-Use `after-...` output names on the candidate. Each run covers 1440×900 and 390×900, 3 repetitions.
-Counts and timing are separate runs. CDP task/style/layout, trace layout/paint, rAF/long tasks,
-ResizeObserver callback/entry and pointer counts are recorded along with WAAPI frames/options.
-Counts runs additionally record geometry at each drag waypoint. The phone uses actual CDP touch
-and checks that the visible grip is the hit target and that the sheet really moves. After reading
-media the phone returns to the top to use its auto-hiding header. Images are loaded and the video
-plays during resizing (the phone's media can be below its visible reading area).
-History bodies remain folded as the product normally draws them; this is not 120 simultaneously
-expanded reports. A narrow desktop Chromium viewport/touch emulation is not a physical phone.
-
-For matching review recordings, use the same fixture and build, separately from performance runs:
-
-```sh
-node e2e/perf/panel-timeline-video.ts /tmp/before-video /path/to/askmeclearly/scripts/video-marks.mjs
-```
-
-With a fixed browser clock, the helper should timestamp exposed pointer callbacks on the
-Node side with `performance.timeOrigin + performance.now()`: page time origins may also be
-shifted by clock emulation. The task's evidence includes that helper copy. Run askmeclearly's `annotate-video.mjs` separately on the generated marks JSON.
-Servers and browsers have a bounded lifetime and are closed by the harness. Do not build or run
-other browser measurements concurrently in the same checkout. Results are evidence, not timing
-assertions in `test:all`.
-
 ## List updates and motion
 
-`list-motion.ts` measures, on a small isolated list, title updates, row additions, moving to hold with a new timeline mark,
-zooming the time range, edge notes returning, the 390-width bar retreating/returning and pull-refresh, and tree open/close (observation only).
+`list-motion.ts` measures, on a small isolated list, title updates, row additions, moving to hold,
+pull-refresh at 390px, and tree open/close (observation only).
 The defaults are 1440×900 and touch-configured 390×900, 3 times each. 390 is desktop Chromium, not a physical device.
 
 Put the same `list-motion.ts` and `list-motion-probe.ts` in the pre-change version too, build each, then run before → after in series.
@@ -281,19 +256,11 @@ In this Chromium, moving/scaling the SVG itself involves layout on the main thre
 `compositor-block.ts <dir>` is an auxiliary experiment that captures a simple background color/transform/height during a 500ms main-thread block, to check whether compositing moves forward.
 Property names alone are not taken as proof that something can be composited. Moving an ancestor that contains a native select leaves a separate cause of layout.
 
-`list-native-select.ts <out.json> <1|4>` is an isolation check that compares with and without the select, 3 times each, on the same dedicated fixture.
-390 uses the real bar/pull path; 1440 has no auto-hide/pull, so its values are for reference, with the heading moved artificially through a CSS variable.
-The removed select is replaced with an empty element of the same dimensions, and this is not adopted in the product.
-
-`list-mark-motion.ts <out.json> <1|4>` is a supplementary measurement of the new-arrival mark alone. To avoid the case where the normal list's hold group folds the second and later items,
-it opens a new Task's scope each time before adding a report. A run is valid only if the scale was actually observed once.
-The move in the normal list measures the whole row move, and is distinct from a guarantee that the new-arrival mark appears in every repetition.
-
 ### Opening and closing the days before
 
-`day-fold-motion.ts` seeds 64 review rows through `seedTimelineScroll` (4 today, 12 yesterday, 48 over the 8 days before that; the browser reads them in UTC)
+`day-fold-motion.ts` seeds 64 review rows through `seedListScroll` (4 today, 12 yesterday, 48 over the 8 days before that; the browser reads them in UTC)
 and presses Your turn's Earlier fold: it opens and closes. Today and Yesterday do not fold.
-Each press is measured over 900ms with `list-motion-probe.ts`. The defaults are 1440×900 and touch-configured 390×900 with strips shown, 3 rounds each.
+Each press is measured over 900ms with `list-motion-probe.ts`. The defaults are 1440×900 and touch-configured 390×900, 3 rounds each.
 
 ```sh
 node --import ./e2e/guard-loader.mjs e2e/perf/day-fold-motion.ts /abs/before-t1.json --throttle 1
@@ -307,7 +274,7 @@ The run expires after 18 minutes, and its runtimes are under `.local/day-fold-ru
 
 ### The full span of pull to refresh
 
-`pull-loading.ts` uses the existing isolated synthetic `seedTimelineScroll` (64 rows) and measures, with touch at 390×900,
+`pull-loading.ts` uses the existing isolated synthetic `seedListScroll` (64 rows) and measures, with touch at 390×900,
 pull → threshold → release → spin → row name update by the real backend → done mark → return.
 At 1440, `narrow` is false and the same operation is disabled. 390 is a desktop Chromium simulation, not a physical device.
 

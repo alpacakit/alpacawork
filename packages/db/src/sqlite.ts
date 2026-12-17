@@ -7,7 +7,7 @@ import { FILE_MODE, PROBLEM_CODE, Problem, tryLock } from '@alpacawork/core';
 import { controlRootFromDatabasePath } from './control-files.js';
 import { connectControlDatabase, controlConnectionLease } from './control-writer.js';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
-import { assertCurrentMigrations, databaseMigrationHistory, hasMigrationHistory, migrateDatabase, type DatabaseKind, type DataMigration } from './migrate.js';
+import { assertCurrentMigrations, databaseMigrationHistory, hasMigrationHistory, migrateDatabase, type DatabaseKind } from './migrate.js';
 
 export type Database = NodeSQLiteDatabase & { $client: DatabaseSync };
 export type DatabaseOptions = { busyTimeoutMs: number };
@@ -34,16 +34,16 @@ export function openDatabase(filename: string, kind: DatabaseKind, options: Data
       { reason: { kind: 'database_could_not_opened_existing_files_preserved' }, cause: error });
   }
 }
-function initializeDatabase(filename: string, kind: DatabaseKind, options: DatabaseOptions, maintenance = false, dataMigration?: DataMigration): Database {
+function initializeDatabase(filename: string, kind: DatabaseKind, options: DatabaseOptions, maintenance = false): Database {
   statSync(dirname(filename));
   // Control borrows the workspace writer for the entire connection, including maintenance.
   // Only host initialization uses a separate startup lock.
   if (kind === 'control') {
     const release = controlConnectionLease(controlRootFromDatabasePath(filename));
-    try { return openLockedDatabase(filename, kind, options, maintenance, dataMigration); } finally { release(); }
+    try { return openLockedDatabase(filename, kind, options, maintenance); } finally { release(); }
   }
-  // Drizzle reads migration history before BEGIN. Serialize open + migration across
-  // processes opening the same database, including the first WAL setup. Never unlink a lock inode.
+  // Serialize initialization across processes opening the same database,
+  // including the first WAL setup. Never unlink a lock inode.
   const lock = openSync(filename + '.lock', constants.O_RDWR | constants.O_CREAT, FILE_MODE);
   try {
     const deadline = performance.now() + 3000;
@@ -55,7 +55,7 @@ function initializeDatabase(filename: string, kind: DatabaseKind, options: Datab
           { reason: { kind: 'database_initialization_busy_retry_after_current_opener' } });
       Atomics.wait(sleeper, 0, 0, 10);
     }
-    return openLockedDatabase(filename, kind, options, maintenance, dataMigration);
+    return openLockedDatabase(filename, kind, options, maintenance);
   } finally { closeSync(lock); }
 }
 export { DATABASE_SUFFIXES, checkDatabaseFiles } from './database-family.js';
@@ -81,7 +81,7 @@ export function openDatabaseReadOnly(filename: string, kind: DatabaseKind, optio
   }
 }
 
-function openLockedDatabase(filename: string, kind: DatabaseKind, options: DatabaseOptions, maintenance: boolean, dataMigration?: DataMigration): Database {
+function openLockedDatabase(filename: string, kind: DatabaseKind, options: DatabaseOptions, maintenance: boolean): Database {
   checkDatabaseFiles(filename);
   let db: DatabaseSync | undefined;
   try {
@@ -100,7 +100,7 @@ function openLockedDatabase(filename: string, kind: DatabaseKind, options: Datab
     if (db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok')
       throw new Error('SQLite integrity check failed');
     const orm = drizzle({ client: db });
-    if (creating || maintenance) migrateDatabase(orm, kind, dataMigration);
+    if (creating || maintenance) migrateDatabase(orm, kind);
     return orm;
   } catch (error) {
     db?.close();
@@ -109,9 +109,9 @@ function openLockedDatabase(filename: string, kind: DatabaseKind, options: Datab
 }
 
 /** Explicit maintenance only, under the same writer ownership as ordinary open. Existing empty files are never fresh. */
-export function migrateExistingDatabase(filename: string, kind: DatabaseKind, options: DatabaseOptions, dataMigration?: DataMigration): void {
+export function migrateExistingDatabase(filename: string, kind: DatabaseKind, options: DatabaseOptions): void {
   validateOptions(options); checkDatabaseFiles(filename, true);
-  const db = initializeDatabase(filename, kind, options, true, dataMigration);
+  const db = initializeDatabase(filename, kind, options, true);
   db.$client.close();
 }
 /** Stopped inspection accepts a valid prefix without advancing it. */

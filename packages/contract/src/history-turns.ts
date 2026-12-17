@@ -35,6 +35,8 @@ export const turnHeadSchema = z.object({
   to: instant.nullable(),
   /** The rows its work lists (its seats), so the screen keeps their room before the work is read. 0: nobody worked in it. */
   seats: count,
+  /** The tokens its Runs used in all, as its work says them (null: none recorded): its figures are said with the History. */
+  tokens: count.nullable(),
   /** Changes whenever what `task/turns` answers for it may have: a reader that holds this version reads nothing again. */
   version: z.string().min(1),
   /** A Run of it is still going. */
@@ -99,20 +101,23 @@ export const turnVerdictSchema = z.object({
 const placed = z.object({ code: z.enum(PLACED_AS), note: z.string().nullable() }).strict();
 const turnJobRequestSchema = z.strictObject({
   id: z.string().min(1), at: instant, asker: seatKey.nullable(),
+  askerPlacement: z.string().min(1).optional(),
+  /** The execution that sent the request, when recorded. */
+  askerRun: runIdSchema.optional(),
   words: z.string(), more: z.boolean(),
   /** The accepting Run's selection when another Run did the work. */
   initialAgent: z.strictObject({ agent: z.string().min(1), modelId: z.string().nullable(), effort: z.string().nullable() }).optional(),
   /** On a request that sends a result back: when that result was reported. */
-  again: z.strictObject({ at: instant.nullable() }).nullable(),
+  again: z.strictObject({ at: instant.nullable(), job: z.string().optional() }).nullable(),
   answers: z.strictObject({ id: z.string(), title: z.string() }).nullable(),
 });
 /** One piece of work: what was asked of a seat, and what came back. */
 export const turnJobSchema = z.object({
   id: z.string().min(1),
-  /** For a usage-only job, the Run's start time. The tally records counts, without times of individual calls. */
+  /** The Run's start time, on a job with no request, report or ending to say when it was. The tally records counts, without times of individual calls. */
   at: instant.optional(),
-  seat: seatKey, asker: seatKey.nullable(),
-  /** Whose work it is, of those on the seat; absent for a usage-only job. */
+  seat: seatKey, asker: seatKey.nullable(), askerPlacement: z.string().min(1).optional(),
+  /** Whose work it is, of those on the seat. */
   placement: z.string().min(1).optional(),
   /** The first request anchors the line drawn beside the job. All admitted instructions are listed in time order. */
   request: turnJobRequestSchema.nullable(),
@@ -137,7 +142,8 @@ export const turnNoteSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('trigger'), id: z.string(), at: instant, seat: seatKey, code: z.enum(TRIGGERS), fields: z.array(z.string()), note: z.string().nullable() }).strict(),
   z.object({ kind: z.literal('placed'), id: z.string(), at: instant, seat: seatKey, code: z.enum(PLACED_AS), note: z.string().nullable(),
     modelId: z.string().nullable(), effort: z.string().nullable() }).strict(),
-  z.object({ kind: z.literal('conversation'), id: z.string(), at: instant, seat: seatKey, change: conversationChangeSchema }).strict(),
+  z.object({ kind: z.literal('conversation'), id: z.string(), at: instant, seat: seatKey,
+    run: runIdSchema, placement: z.string().min(1).optional(), change: conversationChangeSchema }).strict(),
   z.strictObject({ kind: z.literal('responsible'), id: z.string(), at: instant, seat: seatKey,
     action: z.enum(['replaced', 'released']), placement: z.string(), placed: placed.nullable() }),
 ]);
@@ -147,8 +153,9 @@ export const turnWorkSchema = z.object({
   /** From the turn's start to its result, or to the last work while it has none or work went on after it. */
   ms: count, toResult: z.boolean(), tokens: count.nullable(),
   seats: z.array(turnSeatSchema), jobs: z.array(turnJobSchema), notes: z.array(turnNoteSchema),
-  /** When each seat's Runs of it ran, for that seat's line. `back`: that Run's result was sent back or set aside. */
-  working: z.array(z.object({ seat: seatKey, from: instant, to: instant.nullable(), back: z.boolean() }).strict()),
+  /** When each seat's Runs worked. `request` names the instruction the execution was working on. */
+  working: z.array(z.object({ seat: seatKey, placement: z.string().min(1).optional(), run: runIdSchema,
+    request: z.string().min(1).optional(), from: instant, to: instant.nullable() }).strict()),
   /** Judgments of the turn's result and answers to its questions, oldest first. */
   verdicts: z.array(turnVerdictSchema),
 }).strict();
@@ -157,6 +164,8 @@ export const taskTurnsInput = z.object({ task: taskIdSchema,
   turns: z.string().transform(value => value.split(',').filter(Boolean)).pipe(z.array(turnKeySchema).min(1).max(TURNS_READ_MAX)) }).strict();
 /** A turn asked for that is no longer there is absent. */
 export const taskTurnsSchema = z.object({ turns: z.record(turnKeySchema, turnWorkSchema) }).strict();
+/** Full request text of one turn job (`task/turns?job=...`, shared with `analysis/turns`). */
+export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string().nullable() });
 
 /** The Task's figures over all its ended Runs, its own alone or with every Task under it. */
 export const taskRunStatsInput = z.object({ task: taskIdSchema, scope: z.enum(['self', 'subtree']) }).strict();

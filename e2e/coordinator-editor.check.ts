@@ -18,21 +18,17 @@ test.use({ isolated: true });
 test.describe.configure({ timeout: 90_000 });
 // Its sends from the input are read leaving their cards: auto-swipe on.
 test.use({ autoSwipe: true });
-/** `write`: the input brought up from its line at once (the checks of what comes before need it down). */
+/** Set up the question, optionally focusing the input before answering. */
 async function begin(page: Page, runtime: Runtime, phone = false, write = true) {
   const question = await prepare(runtime);
   await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1440, height: 900 });
   await open(page, runtime, '?agent=1&task=T112');
-  // The reader keeps no writing of its own; its foot holds no band: the coordinator's input is at the
-  // screen's, folded to one line until it is pressed.
-  await expect(page.locator('[data-coordinator-folded] [data-coordinator-capsule]')).toBeVisible();
+  await expect(phone ? page.locator('[data-coordinator-capsule]') : field(page)).toBeVisible();
   await expect(page.locator('aside[data-reader-mode] [data-question="1"]')).toBeVisible();
   if (write) await writeCoordinator(page);
   await expect(page.locator('aside[data-reader-mode] textarea, [data-answer-bar], [data-composer], [data-composer-dock]')).toHaveCount(0);
   return question;
 }
-/** Folded, the coordinator is its input alone at the screen's foot. */
-const folded = (page: Page) => page.locator('[data-coordinator-folded]');
 async function launch(page: Page) { await openCoordinator(page); await expect(field(page)).toBeVisible(); }
 
 test('question choices enter ordered answer badges, toggle, remove context, survive reload and send exactly to the coordinator', async ({ page, runtime }) => {
@@ -48,7 +44,8 @@ test('question choices enter ordered answer badges, toggle, remove context, surv
   const label = labelLayer(field(page)).locator('[data-label=task] button').first(); await label.click();
   await expect(page.locator('[data-badge-card]')).toContainText('T112'); await shot(page, 'pc-badge-card');
   await page.keyboard.press('Escape'); await expect(page.locator('[data-coordinator-card]')).toBeVisible();
-  await page.keyboard.press('Escape'); await expect(folded(page)).toBeVisible();
+  await expect(page.locator('[data-badge-card]')).toHaveCount(0);
+  await expect(field(page)).toBeVisible();
   await launch(page); await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(2);
   await page.reload(); await launch(page); await expect(field(page)).toContainText('easier to read');
   // Its label taken off, the draft is the person's: the open panel does not put it back.
@@ -77,7 +74,6 @@ test('question choices enter ordered answer badges, toggle, remove context, surv
 });
 
 test('an open skill list refreshes after discovery; failed revalidation does not send a stale skill', async ({ page, runtime }) => {
-  await begin(page, runtime, false, false);
   let release!: () => void, unavailable = false;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/coordinator/skills?*', async route => {
@@ -85,10 +81,13 @@ test('an open skill list refreshes after discovery; failed revalidation does not
     await route.fulfill({ json: unavailable ? { status: 'unavailable', profile: 'fake', skills: [], reason: 'changed' } :
       { status: 'ready', profile: 'fake', skills: [{ name: 'alpacawork', description: 'Manage tasks', invocation: '/' }] } });
   });
-  await launch(page); await expect(labelLayer(field(page)).locator('[data-label=task]')).toHaveCount(1); await expect(labelLayer(field(page)).locator('[data-label=task]')).toContainText('T112');
-  await expect(field(page)).toHaveAttribute('contenteditable', 'true'); await field(page).press('End'); await page.keyboard.insertText('/');
-  await expect(page.getByRole('listbox')).toContainText('Available skills could not be verified');
-  release(); await expect(page.getByRole('listbox').getByRole('option')).toContainText('alpacawork');
+  try {
+    await begin(page, runtime, false, false);
+    await launch(page); await expect(labelLayer(field(page)).locator('[data-label=task]')).toHaveCount(1); await expect(labelLayer(field(page)).locator('[data-label=task]')).toContainText('T112');
+    await expect(field(page)).toHaveAttribute('contenteditable', 'true'); await field(page).press('End'); await page.keyboard.insertText('/');
+    await expect(page.getByRole('listbox')).toContainText('Available skills could not be verified');
+  } finally { release(); }
+  await expect(page.getByRole('listbox').getByRole('option')).toContainText('alpacawork');
   await page.keyboard.press('Enter'); unavailable = true;
   let sent = false; page.on('request', req => { if (req.url().endsWith('/api/coordinator/messages')) sent = true; });
   await card(page).locator('[data-ask-send]').click();
@@ -120,7 +119,9 @@ test('a withdrawn question\'s chips, a choice and an Other with its words, reach
   await expect(old).toHaveAttribute('data-released', 'withdrawn');
   await expect(old).toContainText('Withdrawn');
   await expect(chip.first()).toHaveAttribute('class', unchanged!);
-  const history = await (await page.request.get(runtime.origin + '/api/task/history?task=T112&children=1&limit=80')).json();
+  const historyResponse = await page.request.get(runtime.origin + '/api/task/history?task=T112&mode=latest');
+  expect(historyResponse.ok()).toBe(true);
+  const history = await historyResponse.json();
   expect(history.events.find((e: any) => e.id === question)).toMatchObject({ open: false, closure: 'withdrawn' });
   // The withdrawal is still recorded, and told only by the old card: no row of its own above the new question.
   const withdrawal = history.events.find((e: any) => e.kind === 'withdrawn');
@@ -220,12 +221,9 @@ const focusDocument = async (page: Page, phase: string) => test.info().attach(`f
   contentType: 'application/json', body: JSON.stringify(await field(page).evaluate((el: any) => ({
     doc: el.editor.getJSON(), selection: el.editor.state.selection.toJSON(), connected: el.isConnected,
     active: el.ownerDocument.activeElement === el, domSelection: String(el.ownerDocument.getSelection()) }))) });
-// A folded input keeps its editor detached. These checks cover
-// this connection boundary. Drive the initiating control and type without focusing the field.
-// Each way in opens its own tab (a tab keeps its own draft), so each starts folded with its editor detached.
-// The ways whose result turns on the width (draft.ts answerInDraft): a computer's choice opens the input on it with
-// focus, while on a phone only Other does (it asks for words); a phone's plain choice is the next check.
-test('folded input hands initial focus to the input: answer at 1440px, other at 390px', async ({ page: first, context, runtime }) => {
+// Answer directly from the report and type without focusing the editor. On a phone,
+// Other opens the input for words. On a computer the open input receives the focus.
+test('answering hands focus to the input: choice at 1440px, other at 390px', async ({ page: first, context, runtime }) => {
   await prepare(runtime); await configureVoice(runtime);
   const ways = [[1440, 'answer'], [390, 'other']] as const;
   let page = first;
@@ -233,8 +231,13 @@ test('folded input hands initial focus to the input: answer at 1440px, other at 
     if (at) { if (page !== first) await page.close(); page = await context.newPage(); await applyPageClock(page, true); }
     await page.setViewportSize({ width, height: 900 });
     await open(page, runtime, '?agent=1&task=T112');
-    await expect(page.locator('[data-coordinator-capsule]')).toBeVisible();
-    await expect(field(page)).toHaveCount(0);
+    if (action === 'answer') {
+      await expect(field(page)).toBeVisible();
+      await expect(field(page)).not.toBeFocused();
+    } else {
+      await expect(page.locator('[data-coordinator-capsule]')).toBeVisible();
+      await expect(field(page)).toHaveCount(0);
+    }
     if (action === 'answer') await page.locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
     else await page.locator('[data-question="1"]').getByRole('button', { name: 'Other', exact: true }).click();
     await expect(field(page)).toBeFocused();
@@ -307,29 +310,52 @@ for (const phone of [false, true]) test.describe(`undo focus (${phone ? 'phone' 
     await page.locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
     await launch(page);
     const press = async (button: Locator) => phone ? button.tap() : button.click();
+    const snapshot = async () => ({
+      labels: await labelLayer(field(page)).locator('[data-label]').evaluateAll(nodes =>
+        nodes.map(node => ({ kind: node.getAttribute('data-label'), text: (node.textContent ?? '').trim() }))),
+      text: await field(page).evaluate(el => (el.textContent ?? '').replace(/\u200B/g, '')),
+    });
+    const caretAtEnd = () => field(page).evaluate(el => {
+      const sel = el.ownerDocument.getSelection();
+      if (!sel || !sel.isCollapsed || !sel.anchorNode || !el.contains(sel.anchorNode)) return false;
+      const tail = el.ownerDocument.createRange();
+      tail.selectNodeContents(el);
+      tail.setStart(sel.anchorNode, sel.anchorOffset);
+      const after = tail.cloneContents();
+      return !after.querySelector('[data-label-slot]') && (after.textContent ?? '').replace(/\u200B/g, '') === '';
+    });
     const undo = async (name: string) => {
-      const before = await field(page).evaluate((el: any) => el.editor.getJSON());
+      const before = await snapshot();
       await press(page.locator('[data-one-input-area] [data-ask-send]'));
       await press(page.locator('[data-coordinator-cancel-unsent]').filter({ visible: true }).first());
       await expect(field(page)).toBeFocused();
-      await expect.poll(() => field(page).evaluate((el: any) => {
-        const { doc, selection } = el.editor.state;
-        return selection.empty && selection.$to.parentOffset === selection.$to.parent.content.size
-          && selection.to === doc.content.size - 1;
-      })).toBe(true);
-      expect(await field(page).evaluate((el: any) => el.editor.getJSON())).toEqual(before);
+      await expect.poll(snapshot).toEqual(before);
+      await expect.poll(caretAtEnd).toBe(true);
       await page.screenshot({ path: info.outputPath(`${name}-after-undo.png`) });
-      await info.attach(`${name}-focus`, { contentType: 'application/json', body: JSON.stringify(await field(page).evaluate((el: any) => {
-        const { view, state } = el.editor, native = el.ownerDocument.getSelection();
-        return { doc: state.doc.toJSON(), selection: state.selection.toJSON(), native: native?.anchorNode && {
-          anchor: view.posAtDOM(native.anchorNode, native.anchorOffset), head: view.posAtDOM(native.focusNode, native.focusOffset), text: native.anchorNode.textContent } };
+      await info.attach(`${name}-focus`, { contentType: 'application/json', body: JSON.stringify(await field(page).evaluate(el => {
+        const native = el.ownerDocument.getSelection();
+        return {
+          text: el.textContent,
+          native: native?.anchorNode && { offset: native.anchorOffset, text: native.anchorNode.textContent },
+        };
       })) });
     };
     await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(1);
     await undo('answer-only');
     // Type without clicking or focusing the field: the restored choice must precede the new words.
     await page.keyboard.insertText(' After answer');
-    expect((await field(page).evaluate((el: any) => el.editor.getJSON())).content.at(-1).content.at(-1).text).toBe(' After answer');
+    await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(1);
+    await expect(field(page)).toContainText(' After answer');
+    expect(await field(page).evaluate(el => {
+      const slot = el.querySelector('[data-label-slot="answerLabel"]');
+      if (!slot) return false;
+      const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let found: Node | null = null;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if ((node.textContent ?? '').includes(' After answer')) found = node;
+      }
+      return !!found && Boolean(slot.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING);
+    })).toBe(true);
     await undo('words');
     await page.keyboard.type(' appended');
     await expect(field(page)).toContainText(' After answer appended');

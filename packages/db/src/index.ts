@@ -6,14 +6,18 @@ export { checkDatabaseFiles, openDatabase, openDatabaseReadOnly, migrateExisting
 export type { Database, DatabaseOptions } from './sqlite.js';
 export * from './migrate.js';
 export * from './control.js';
+export * from './automation-stats.js';
 export * from './change-key.js';
 export * from './change-log.js';
 export * from './change-scope.js';
 export * from './control-image.js';
-export { holdControlWriter, assertControlWriterAvailable, controlConnectionLease, assertControlQuiescent } from './control-writer.js';
+export {
+  holdControlWriter, assertControlWriterAvailable, controlConnectionLease, assertControlQuiescent,
+  prepareControlConnection, recordSequence, serverWriter, controlWriteMark, sameWriteMark, openReadPointObserver,
+  type WriteMark, type ReadPointMarks, type ReadPointObserver,
+} from './control-writer.js';
 export * from './control-migrations.js';
 export * from './control-maintenance-schema.js';
-export { writeMigrationEvidence } from './control-migration-snapshot.js';
 export { databaseState, rawSchemaShape, rowsDigest } from './database-evidence.js';
 
 export * from './maintenance-files.js';

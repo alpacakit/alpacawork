@@ -1,4 +1,5 @@
 import { dirname, join, resolve } from 'node:path';
+import { platform } from '@alpacawork/core';
 import { Files, CatalogUnavailable } from './files.js';
 /** `root` is the workspace's: the catalog is the one a coordinator turn finds from its own folder there. */
 export type CatalogInput = { profile: string; root: string; argv: string[]; env: Record<string, string | undefined>; session: string | null };
@@ -16,7 +17,7 @@ export async function projectRoots(files: Files, cwd: string): Promise<{ chain: 
       const gitdir = resolve(folder, pointer[1]!.trim()), common = await files.text(join(gitdir, 'commondir'));
       if (!common) throw new CatalogUnavailable('settings');
       const commonDir = resolve(gitdir, common.trim()), main = dirname(commonDir);
-      if (await files.canonical(join(main, '.git')) !== await files.canonical(commonDir)) throw new CatalogUnavailable('settings');
+      if (!platform.paths.same(await files.canonical(join(main, '.git')), await files.canonical(commonDir))) throw new CatalogUnavailable('settings');
       return { chain, main };
     }
     if (dirname(folder) === folder) return { chain, main: null };

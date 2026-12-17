@@ -60,7 +60,7 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
             <CapCentred>{catalog
               ? <input type="checkbox" checked={finished || ticked.has(offer.name)} disabled={finished || installing || !selectable(offer.name)}
                 onChange={event => toggle(offer.name, event.target.checked)} className="size-4.5 cursor-pointer accent-ink disabled:cursor-default" />
-              : <span aria-hidden="true">{loading ? <Bar className="size-4.5" /> : null}</span>}
+              : <span aria-hidden="true">{loading ? <Bar className="size-4.5 animate-placeholder" /> : null}</span>}
             </CapCentred>
             <SkillOfferText offer={offer} marked
               state={finished ? <span className="ml-auto text-sm whitespace-nowrap text-done">{t("skills.installed")}</span>

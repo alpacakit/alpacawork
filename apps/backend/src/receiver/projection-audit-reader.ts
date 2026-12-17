@@ -1,9 +1,10 @@
 /** Discover a finite audit read set, then refresh it in batches at the caller's SQLite read point. */
 import type { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import type { ChangeKey } from '@alpacawork/db';
 import { currentRequestRun } from '@alpacawork/runs';
 import type { RunId } from '@alpacawork/contract';
-import type { RecordsReader, TaskBundle } from './projection-contract.js';
+import type { RecordsReader, TaskBundle, TaskSummary } from './projection-contract.js';
 import { DatabaseWorkspaceRecords, ownerLookup } from './workspace-records.js';
 import { finishRecords, type RecordWork } from './record-work.js';
 import { readPoint } from './workspace-records-sql.js';
@@ -26,6 +27,7 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
   const closed = new Set<string>(), targets = new Map<string, TaskBundle['runs'] | undefined>();
   const owners = new Map<string, string | undefined>();
   const requests = new Map<string, { id: RunId; into: RunId | undefined } | undefined>();
+  const summaries = new Map<string, TaskSummary | undefined>();
   const awaitingBundle = Symbol('audit bundle has not been refreshed');
   const childRows = db.prepare('SELECT external_id FROM tasks WHERE parent_id=(SELECT id FROM tasks WHERE external_id=?)');
   const inputRows = db.prepare('SELECT input_id FROM run_inputs WHERE instruction_run_no=?');
@@ -42,14 +44,25 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     requested.set(name, key);
     if (!applied.has(name)) pendingKeys.set(name, key);
   };
-  const bundle = (id: string) => {
+  const taskRecords = (id: string) => {
+    const value = current.residentTaskRecords(id);
     if (!loaded.has(id)) {
       pendingTasks.add(id);
       // Existing bundles let discovery continue across every selected Task in the same round. A newly referenced
       // Task has no safe stand-in: retry its derivation after the pending batch has discovered that bundle.
-      if (!current.bundle(id)) throw awaitingBundle;
+      if (!value) throw awaitingBundle;
     }
-    return current.bundle(id);
+    return value;
+  };
+  const bundle = (id: string) => taskRecords(id)?.bundle;
+  const summary = (id: string) => {
+    if (loaded.has(id)) return current.summary(id);
+    if (!summaries.has(id)) {
+      const observed = current.readTaskSummary(db, id), held = original.summary(id);
+      if (!isDeepStrictEqual(observed, held)) pendingTasks.add(id);
+      summaries.set(id, observed);
+    }
+    return summaries.get(id);
   };
   const run = (id: RunId) => {
     need({ kind: 'run', id });
@@ -83,7 +96,8 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
   };
   const reader: RecordsReader = new Proxy(original, {
     get(_target, property) {
-      if (property === 'bundle') return bundle;
+      if (property === 'bundle' || property === 'recordParts') return bundle;
+      if (property === 'summary') return summary;
       if (property === 'run') return run;
       if (property === 'children') return (id: string) => {
         if (!children.has(id)) {
@@ -149,12 +163,12 @@ export function auditCandidate(db: DatabaseSync, original: DatabaseWorkspaceReco
     pendingTasks.clear(); pendingKeys.clear();
     const change = tasks.length
       ? yield* current.reloadBundleSteps(db, tasks, original.pv, keys)
-      : yield* current.advanceSteps(db, keys, original.pv);
+      : yield* current.advanceSteps(db, keys, original.pv, []);
     current = change.next;
     change.keys.forEach(key => applied.add(identity(key)));
     for (const id of tasks) {
       loaded.add(id);
-      for (const item of [...(original.bundle(id)?.runs ?? []), ...(current.bundle(id)?.runs ?? [])]) runs.add(item.id);
+      for (const item of [...(original.residentTaskRecords(id)?.bundle.runs ?? []), ...(current.residentTaskRecords(id)?.bundle.runs ?? [])]) runs.add(item.id);
     }
   }
   function* readSteps<T>(read: (task: string) => RecordWork<T>): RecordWork<Map<string, T>> {

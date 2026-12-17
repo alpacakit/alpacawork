@@ -1,3 +1,0 @@
-export { LANE, PITCH, MOST_LANES_NARROW, headPath, type Flow, type Point, type Toward } from "./geometry";
-export { threadLanes, sameLanes, type LaneAct, type LaneBand, type LaneLine, type LaneOut, type RowLanes } from "./thread";
-export { LaneTrack, LANE_TINT, type LaneInk, type LaneTrackProps } from "./LaneTrack";

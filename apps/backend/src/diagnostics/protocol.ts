@@ -33,9 +33,9 @@ export type Details = { input: Numbers<typeof INPUT_KEYS> | null; render: Number
 export const zeroes = <K extends readonly string[]>(keys: K): Numbers<K> => Object.fromEntries(keys.map(key => [key, 0])) as Numbers<K>;
 export const emptyDetails = (): Details => ({ input: null, render: null, resources: null, dom: zeroes(DOM_KEYS) });
 export const MAX_CONTEXT_EVENTS = 24;
-export const SCREENS = ['unknown', 'list', 'detail', 'conversation', 'timeline'] as const;
+export const SCREENS = ['unknown', 'list', 'detail', 'conversation'] as const;
 export const ACTIONS = ['intent-task-open', 'intent-task-next', 'intent-task-previous', 'intent-reader-back',
-  'intent-body-open', 'intent-body-close', 'intent-timeline-open', 'intent-timeline-close', 'search-input', 'scroll'] as const;
+  'intent-body-open', 'intent-body-close', 'search-input', 'scroll'] as const;
 export type Screen = typeof SCREENS[number];
 export type Action = typeof ACTIONS[number];
 export type Context = { atStart: Screen[]; atSample: Screen[]; events: { atMs: number; kind: Action; screen: Screen[] }[]; dropped: number };

@@ -1,0 +1,529 @@
+/* Phone task details sheet geometry and touch-target adaptations.
+ * Shared role styling (tabs, rows, button-sections, headings, icon buttons, check status pills, focus rings)
+ * lives in system.css, right.css, and center.css.
+ */
+[data-phone-details] {
+  --inbox-row-h: var(--inbox-bar-h);
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Remove the outer title hairline so the unified tab bar owns one steady hairline across every view. */
+[data-head-title]:has([data-phone-details]) {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+[data-head-title]:has([data-phone-reading="inline"]) {
+  margin-bottom: 0;
+}
+
+/* Keep the unified tab strip reachable while reading details, files, checks, stats or context. */
+[data-phone-reading="inline"] [data-phone-nav],
+[data-head-title]:has([data-phone-reading="page"]) {
+  position: sticky;
+  top: -0.5rem;
+  z-index: 2;
+  background: var(--inbox-here);
+}
+
+.reader-reading[data-reading-header="hidden"] :is([data-phone-reading="inline"] [data-phone-nav], [data-head-title]:has([data-phone-reading="page"])) {
+  top: calc(-0.5rem - var(--reader-header-h, 0px));
+}
+
+[data-phone-nav] {
+  margin-inline: calc(-1 * var(--inbox-sp-3));
+  padding-inline: var(--inbox-sp-3);
+  border-bottom: var(--inbox-hair) solid var(--inbox-line);
+}
+
+/* Unified single-row tab strip: History and Task details stay anchored at 12px; only opened item tabs scroll. */
+[data-phone-details] [data-phone-tabbar] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--inbox-gap-seg);
+  min-height: var(--inbox-bar-h);
+}
+
+[data-phone-details] [data-phone-tabbar] [data-inbox-tab] {
+  height: var(--inbox-sp-8);
+  white-space: nowrap;
+}
+
+[data-phone-details] [data-phone-tab] {
+  position: relative;
+  flex: none;
+}
+
+/* A section's folder tabs: the header controls' 32px drawn, a finger's 44px to press; the room between two lines of
+   them is what keeps one line's target off the next. */
+[data-phone-details] [data-widget-tabs] {
+  --inbox-tabs-row-gap: calc(var(--inbox-bar-h) - var(--inbox-sp-8));
+  padding-block: calc((var(--inbox-bar-h) - var(--inbox-sp-8)) / 2);
+}
+[data-phone-details] [data-widget-tabs] [data-inbox-tab] {
+  position: relative;
+  height: var(--inbox-sp-8);
+}
+
+/* Keep a 44px touch target inside the 44px bar while drawing a 32px pill matching header controls. */
+[data-phone-details] [data-phone-tab]::after,
+[data-phone-details] [data-widget-tabs] [data-inbox-tab]::after,
+[data-phone-item-tabs] [data-inbox-tab] [role="tab"]::after,
+[data-phone-item-tabs] [data-inbox-tab-close]::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-sp-8) - var(--inbox-bar-h)) / 2);
+  inset-inline: 0;
+}
+
+[data-phone-tab-sep] {
+  flex: none;
+  width: var(--inbox-hair);
+  height: var(--inbox-sp-4);
+  margin-inline: var(--inbox-sp-1);
+  background: var(--inbox-line);
+}
+
+[data-phone-item-strip] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--inbox-bar-h);
+  margin-inline-end: calc(-1 * var(--inbox-sp-3));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+[data-phone-item-tabs] {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--inbox-gap-seg);
+  min-height: var(--inbox-bar-h);
+  padding-inline-end: var(--inbox-sp-3);
+}
+
+[data-phone-item-tabs][data-count="one"] {
+  width: 100%;
+  min-width: 0;
+}
+
+[data-phone-item-tabs][data-count="many"] {
+  width: max-content;
+  min-width: 100%;
+}
+
+[data-phone-details] [data-phone-item-tabs] [data-inbox-tab] {
+  padding-inline: 0;
+}
+
+[data-phone-item-tabs][data-count="one"] [data-inbox-tab] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-inline-size: 100%;
+}
+
+[data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
+  flex: none;
+  max-inline-size: 9.25rem;
+}
+
+[data-phone-item-tabs] [data-inbox-tab] [role="tab"] {
+  position: relative;
+  height: 100%;
+  padding-inline: var(--inbox-sp-2) var(--inbox-sp-1);
+  white-space: nowrap;
+}
+
+[data-phone-item-tabs] [data-inbox-tab] [role="tab"] > svg {
+  flex: none;
+}
+
+/* Keep the close button at a 32x32 visual box (32x44 touch target via ::after) inside the 32px tab pill. */
+[data-phone-details] [data-phone-item-tabs] [data-inbox-tab] [data-inbox-tab-close] {
+  position: relative;
+  z-index: 1;
+  width: var(--inbox-sp-8);
+  height: 100%;
+  border-radius: var(--inbox-r-row);
+}
+
+[data-phone-item-tabs] [data-inbox-tab-close] svg {
+  width: var(--inbox-sp-3);
+  height: var(--inbox-sp-3);
+}
+
+/* Tappable labelled summary at the right of the tab bar when viewing History with no open item tabs. */
+[data-phone-summary] {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--inbox-bar-h);
+  margin-inline-start: auto;
+  padding-inline: var(--inbox-sp-2);
+  margin-inline-end: calc(-1 * var(--inbox-sp-2));
+  border-radius: var(--inbox-r-sm);
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  font-weight: var(--inbox-fw-medium);
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  [data-phone-details] [data-phone-summary]:hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+
+[data-phone-details] [data-phone-summary]:active {
+  background: var(--inbox-press);
+}
+
+/* One line of whole figures: one that does not fit wraps, with its separator, to a second line that is cut off. */
+[data-phone-figures] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: var(--inbox-sp-1);
+  min-width: 0;
+  height: var(--inbox-lh-meta);
+  overflow: hidden;
+}
+
+/* A line always keeps its first item, so an empty one, as tall as the row, opens the first line: the first figure, too,
+   wraps out of view whole when it does not fit, instead of being cut. Its margin takes back the gap after it. */
+[data-phone-figures]::before {
+  content: "";
+  height: 100%;
+  margin-inline-end: calc(-1 * var(--inbox-sp-1));
+}
+
+[data-phone-figure-entry],
+[data-phone-figures] [data-figure] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--inbox-sp-1);
+  flex: none;
+  white-space: nowrap;
+}
+
+[data-phone-figure-sep] {
+  color: var(--inbox-ink-3);
+  flex: none;
+}
+
+[data-phone-figures] svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+  flex: none;
+}
+
+[data-phone-figures] strong {
+  color: var(--sent-back);
+  font-weight: var(--inbox-fw-strong);
+}
+
+[data-phone-figures] [data-tone="ng"] svg {
+  color: var(--sent-back);
+}
+
+/* Match desktop right strip and History tally: only the icon takes --done while the text stays neutral. */
+[data-phone-figures] [data-tone="done"] svg {
+  color: var(--done);
+}
+
+/* The glide can paint outside this box without extending the reader's scrollable overflow. */
+[data-phone-fold-view] {
+  contain: layout;
+}
+
+/* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. */
+[data-phone-details] [data-widget-right] > * + * {
+  border-top: var(--inbox-hair) solid var(--inbox-line);
+}
+
+[data-phone-details] [data-inbox-widget] {
+  padding-block: var(--inbox-sp-3);
+}
+
+/* Row-ending sections already carry 11px of touch-row breathing room below their last line; tighten bottom padding so dividers look 12px above and below. */
+[data-phone-details] section[data-inbox-widget] {
+  padding-block-end: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-inbox-widget="context"] {
+  min-height: var(--inbox-bar-h);
+  height: auto;
+  padding-block: var(--inbox-sp-3);
+}
+
+/* Button-sections carry no horizontal padding inside the 12px sheet column, so bleed ::before outward like rows. */
+[data-phone-details] :is(button[data-inbox-widget], [data-phone-link]) {
+  border-radius: 0;
+}
+
+[data-phone-details] :is(button[data-inbox-widget], [data-phone-link])::before {
+  inset-inline: calc(-1 * var(--inbox-row-inset));
+}
+
+[data-phone-details] [data-widget-caption] {
+  margin-bottom: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-inbox-widget="stats"] [data-widget-caption],
+[data-phone-details] [data-inbox-widget="checklist"] [data-widget-caption] {
+  margin-bottom: 0;
+}
+
+/* Role: folding section. Folded it is its heading over its gist, and the heading's press covers the whole section, so
+   pressing anywhere unfolds it in place. Unfolded, the press is the heading's own box: the room above its line (the
+   section's top padding) and under it are the heading's padding, so the rows under it keep the whole of their own. */
+[data-phone-details] section[data-widget-fold] {
+  position: relative;
+  padding-block-start: 0;
+}
+
+[data-phone-details] [data-widget-fold] > [data-widget-fold-head] {
+  height: auto;
+  margin-bottom: 0;
+  padding-block: var(--inbox-sp-3) var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-inbox-widget="checklist"] > [data-widget-fold-head] {
+  padding-bottom: 0;
+}
+
+/* The press: bled out by the row inset as the rows' presses are. */
+[data-phone-details] [data-widget-fold-head]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0 calc(-1 * var(--inbox-row-inset));
+}
+
+/* The press's wash, shaped as a button-section's: kept 4px off the dividers, and off the rows under an unfolded heading. */
+[data-phone-details] [data-widget-fold-head]::before {
+  content: "";
+  position: absolute;
+  inset: var(--inbox-sp-1) calc(-1 * var(--inbox-row-inset));
+  border-radius: var(--inbox-r-sm);
+  pointer-events: none;
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
+}
+
+[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head] {
+  position: relative;
+}
+
+[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head]::before {
+  inset-block-end: 0;
+}
+
+@media (hover: hover) {
+  [data-phone-details] [data-widget-fold-head]:hover::before {
+    background: var(--inbox-hover);
+  }
+}
+
+[data-phone-details] [data-widget-fold-head]:active::before {
+  background: var(--inbox-press);
+}
+
+/* The keyboard's focus rings what a press washes, not the heading's own box. */
+:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] > [data-widget-fold-head]:focus-visible {
+  outline: none;
+}
+:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] > [data-widget-fold-head]:focus-visible::before {
+  outline: var(--inbox-ring) solid var(--inbox-accent);
+  outline-offset: calc(-1 * var(--inbox-ring));
+}
+
+/* Unfolded, the rows say the heading's figure in full, so it leaves by fading: its room stays and nothing moves. */
+[data-phone-details] [data-widget-gist-figure] {
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+
+[data-phone-details] [data-widget-fold="open"] [data-widget-gist-figure] {
+  opacity: 0;
+}
+
+/* Role: gist. With the section's own 4px, 12px stand under its last line, as over the heading. */
+[data-phone-details] [data-widget-gist] {
+  padding-bottom: var(--inbox-sp-2);
+}
+
+[data-phone-details] [data-widget-gist]:empty {
+  padding-bottom: var(--inbox-sp-1);
+}
+
+/* The checklist's heading has no room under it (unfolded, its figure brings its own), so its gist brings it. */
+[data-phone-details] [data-inbox-widget="checklist"] [data-widget-gist] {
+  padding-top: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-widget-gist] [data-widget-share] {
+  margin-block: var(--inbox-sp-1);
+}
+
+[data-phone-details] [data-widget-gist] [data-widget-share]:last-child {
+  margin-bottom: 0;
+}
+
+[data-phone-details] [data-widget-gist-line] {
+  min-height: calc(var(--inbox-lh-body) + var(--inbox-sp-1));
+  color: var(--inbox-ink);
+}
+
+[data-phone-details] [data-widget-gist-line][data-quiet] {
+  color: var(--inbox-ink-2);
+}
+
+/* One mark for a time an automation ran: the new dot's size, quiet unless that run failed. */
+[data-phone-details] [data-widget-run-mark] {
+  width: var(--inbox-dot);
+  height: var(--inbox-dot);
+  border-radius: var(--inbox-r-full);
+  background: var(--inbox-line-strong);
+}
+
+[data-phone-details] [data-widget-run-mark][data-failed] {
+  background: var(--sent-back);
+}
+
+/* Inline task tree: no nested scroll container, full 44px touch rows; horizontal inset inherits right.css (-8px) to match other rows. */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-panel] > div:last-child {
+  max-height: none;
+  overflow: visible;
+}
+
+/* The tree has no scroll of its own here, so its root row moves with the sheet instead of sticking over its children. */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-head] {
+  position: relative;
+}
+
+[data-phone-details] [data-widget-right] [data-widget-tree] :is([data-family-go], [data-family-fold], [data-family-more]) {
+  height: var(--inbox-bar-h);
+}
+
+/* Rows still being read stand as tall as the rows that take their place: the tree keeps its height when they arrive. */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-skeleton="familyRows"] [data-skeleton-row] {
+  height: var(--inbox-bar-h);
+  margin-block: 0;
+}
+
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-go] {
+  gap: var(--inbox-sp-2);
+  padding-inline-end: var(--inbox-sp-3);
+}
+
+/* Phone touch feedback on tree rows (desktop right.css has no :active rule on tree rows). */
+[data-phone-details] [data-widget-right] [data-widget-tree] [data-family-row]:not([data-family-here]) > [data-family-go]:active::before {
+  background: var(--inbox-press);
+}
+
+[data-phone-details] [data-widget-empty] {
+  padding: var(--inbox-sp-4) 0;
+}
+
+[data-phone-skeleton] {
+  padding-block: var(--inbox-sp-3);
+}
+
+[data-phone-link] {
+  display: flex;
+  align-items: center;
+  gap: var(--inbox-sp-2);
+  width: 100%;
+  min-height: var(--inbox-bar-h);
+  padding-block: var(--inbox-sp-3);
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+
+[data-phone-link] > span:first-of-type {
+  flex: 1;
+  text-align: start;
+  font-weight: var(--inbox-fw-strong);
+}
+
+[data-phone-link] > svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+  color: var(--inbox-ink-3);
+}
+
+[data-phone-details] button {
+  cursor: pointer;
+}
+
+/* Opened item body (file preview or checklist detail) */
+[data-phone-item] {
+  --inbox-pad-read: var(--inbox-sp-3);
+  margin-inline: calc(-1 * var(--inbox-pad-read));
+}
+
+[data-phone-item] [data-inbox-subbar] {
+  --item-tool-size: var(--inbox-ctrl-h);
+  --item-tool-reach: calc(var(--item-tool-size) + var(--inbox-sp-3));
+  min-height: var(--item-tool-reach);
+  padding-inline: var(--inbox-pad-read);
+  border-block-end: var(--inbox-hair) solid var(--inbox-line);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+}
+
+/* Leave room between controls for the 44px tap targets. */
+[data-phone-item] [data-inbox-subbar] > div:last-child,
+[data-phone-item] [data-inbox-subbar] [role="group"] {
+  gap: var(--inbox-sp-2);
+}
+
+[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--item-tool-size);
+  height: var(--item-tool-size);
+  min-height: var(--item-tool-size);
+  padding: 0;
+}
+
+[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) svg {
+  width: var(--inbox-list-icon);
+  height: var(--inbox-list-icon);
+}
+
+[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--item-tool-size) - var(--item-tool-reach)) / 2);
+  inset-inline: calc(-1 * var(--inbox-sp-1));
+}
+
+/* The phone reader owns the inset; the page only adds room above the contents. */
+[data-inbox="sheet"] [data-widget-page] {
+  padding-top: var(--inbox-sp-1);
+}
+
+/* Compact phones (360px and below): keep both fixed tabs and active item tab readable without clipping. */
+@media (width < 375px) {
+  [data-phone-details] [data-phone-tab] {
+    padding-inline: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+  }
+  [data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
+    max-inline-size: 7.75rem;
+  }
+}

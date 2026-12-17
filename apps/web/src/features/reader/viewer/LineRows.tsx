@@ -20,9 +20,10 @@ const NUMBER = "select-none pe-2 text-end text-aside tabular-nums";
 
 /**
  * The one way the viewer lays out lines: a grid of numbers, the +/− when `signs`, and the letters, folding at the frame's
- * edge (a fold stays in the letters' column). Numbers and signs are only read, never copied with the letters.
+ * edge when `wrap` (default) or running horizontally when `wrap` is false. Numbers and signs are only read, never copied
+ * with the letters.
  */
-export function LineRows({ rows, signs, frame, className }: { rows: readonly (Line | Band)[]; signs: boolean; frame?: Ref<HTMLDivElement>; className?: string }) {
+export function LineRows({ rows, signs, wrap = true, frame, className }: { rows: readonly (Line | Band)[]; signs: boolean; wrap?: boolean; frame?: Ref<HTMLDivElement>; className?: string }) {
   const lines = rows.filter((row): row is Line => row.kind === "line");
   const columns = lines[0]?.numbers.length ?? 1;
   const widest = lines.reduce((most, line) => Math.max(most, ...line.numbers.map(number => number ?? 0)), 0);
@@ -32,7 +33,7 @@ export function LineRows({ rows, signs, frame, className }: { rows: readonly (Li
   // keep at the left (--pad), so a line's number lines up under the title; the others are a number and its room apart.
   return <div ref={frame} data-line-rows="" style={{ "--digits": `${String(widest).length}ch`,
     "--wide": `${numbers(columns)}${sign} 1fr`, "--narrow": `${numbers(1)}${sign} 1fr` } as CSSProperties}
-    className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:--spacing(4)] narrow:grid-cols-(--narrow) narrow:[--pad:--spacing(3)]", className)}>
+    className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:--spacing(4)] narrow:grid-cols-(--narrow) narrow:[--pad:--spacing(3)]", !wrap && "w-max min-w-full", className)}>
     {rows.map(row => row.kind === "band"
       ? <div key={row.id} data-line-band="" className={cn("col-span-full px-4 narrow:px-3", "min-w-0 bg-rule text-xs text-aside", row.content === null ? "h-1.5" : "py-0.5")}>{row.content}</div>
       : <div key={row.id} data-line={row.tone ?? "ctx"} data-line-id={row.id} className={cn("col-span-full grid grid-cols-subgrid", row.tone && GROUND[row.tone])}>
@@ -40,7 +41,7 @@ export function LineRows({ rows, signs, frame, className }: { rows: readonly (Li
         {/* A phone has one column of numbers: a diff's new file's, none for a removed line, so they read on without jumping back. */}
         {columns > 1 && <span className={cn(NUMBER, row.tone && EDGE[row.tone], "hidden narrow:block")}>{row.phone}</span>}
         {signs && <span aria-hidden="true" className={cn("select-none text-center", row.tone && EDGE[row.tone], row.tone === "add" ? "text-done" : row.tone === "del" ? "text-error" : "")}>{row.tone ? SIGN[row.tone] : " "}</span>}
-        <span className="min-w-0 pe-4 whitespace-pre-wrap [overflow-wrap:anywhere] narrow:pe-3">{row.text}</span>
+        <span className={cn("min-w-0 pe-4 narrow:pe-3", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>{row.text}</span>
       </div>)}
   </div>;
 }

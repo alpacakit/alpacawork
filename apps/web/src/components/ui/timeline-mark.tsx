@@ -2,13 +2,6 @@ import { cn } from "@/lib/utils";
 import { Icon, type IconName } from "./icon";
 import { TONE, type Tone } from "./tone";
 
-/**
- * The one set of event marks for every timeline (the list's time view and the reader's
- * History), drawn with the screen's own icons (components/ui/icon). The shape says what happened; the
- * colour is whose turn it is after it (components/ui/tone: working, turn, error, done, or quiet), the same
- * colour the list's line takes from there on. `said` is a History row's record, whatever it was: one plain dot, since the
- * row's own words say what it was and who it was between.
- */
 export type MarkKind = "request" | "report" | "approve" | "error" | "wait" | "estimate" | "start" | "held" | "said";
 /** Whose turn it is after an event: an agent's (working), yours (turn), nobody's because it stopped (error), finished (done), or unchanged (quiet). */
 export type MarkTone = Tone;
@@ -30,17 +23,12 @@ export const ON_DISC = "rounded-full bg-lit ring-2 ring-lit";
 /**
  * A mark in an HTML row (History's rail): a 14px icon on a disc of the row's own colour, so the rail stops at it.
  * A `live` mark stands for work going on now and pulses as the screen's other marks of work at work do (the
- * coordinator's dot, `animate-pulse`); only its glyph pulses, so the disc keeps the rail stopped at it.
+ * coordinator's dot, `animate-pulse`); the outer span holds the still disc and placement while the inner `<svg>`
+ * root pulses, so the opacity animation stays on the compositor instead of animating SVG child shapes on the main thread.
  */
 export function TimelineMark({ kind, tone, live, className }: { kind: MarkKind; tone: MarkTone; live?: boolean; className?: string }) {
-  return <Icon name={ICON[kind]} data-live-mark={live || undefined}
-    className={cn("size-3.5 rounded-full bg-lit ring-2 ring-lit", TONE[tone], live && "motion-safe:*:animate-pulse", className)} />;
-}
-
-/** The same mark inside an SVG (the list's line), centred on (x, y), with `surface` under it. */
-export function MarkShape({ kind, tone, x, y, surface }: { kind: MarkKind; tone: MarkTone; x: number; y: number; surface: string }) {
-  return <g className={TONE[tone]}>
-    <circle cx={x} cy={y} r={6.5} className={surface} fill="currentColor" />
-    <Icon name={ICON[kind]} x={x - 6} y={y - 6} width={12} height={12} className={cn("size-3", TONE[tone])} />
-  </g>;
+  return <span data-timeline-mark data-live-mark={live || undefined}
+    className={cn("inline-flex size-3.5 flex-none items-center justify-center rounded-full bg-lit ring-2 ring-lit", TONE[tone], className)}>
+    <Icon name={ICON[kind]} className={cn("size-full", live && "motion-safe:animate-pulse")} />
+  </span>;
 }

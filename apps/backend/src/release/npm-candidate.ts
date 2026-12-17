@@ -1,6 +1,7 @@
+import { environmentWithPath, platform } from '@alpacawork/core';
 import { backendEntry } from '../app-paths.js';
 /** Observe and acquire pinned npm releases; publication identity belongs to publishRelease. */
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fetchNpmMetadata, type NpmMetadataIdentity, type NpmMetadataRequest } from './npm-registry.js';
@@ -9,13 +10,14 @@ import { extractNpmArchive } from './npm-archive.js';
 import { npmArguments, runNpmProcess } from './npm-process.js';
 import { linkTarget, releaseName, releasePath, type ReleaseKind } from './layout.js';
 import { digest, syncTree, verifyDistributionInventory } from './package-files.js';
-import { parseTargets, readManifest } from './package-closure.js';
+import { MAX_NPM_TARBALL_BYTES, parseTargets, readManifest } from './package-closure.js';
 
 import type { PackageFacts } from './package-facts.js';
 import { updateCapabilitiesSchema, NPM_RECORD_VERSION, object, id, sha256, schemaFacts, stable, publishProvenance, CandidateRejection, reject,
   type CandidateEnvironment, type NpmCandidate, type HumanConfirmedNpmCandidate, type CandidateFailure, type CandidateResult } from './npm-records.js';
 export type { CandidateEnvironment, NpmCandidate, HumanConfirmedNpmCandidate, CandidateFailure, CandidateResult } from './npm-records.js';
 import { assertAcquisitionLocked, updateDecision } from './update-operation.js';
+import { recordCandidate } from './update-record.js';
 import { holdReleases } from './layout.js';
 import { publishRelease } from './build.js';
 function directory(path: string): void {
@@ -24,7 +26,7 @@ function directory(path: string): void {
 }
 function rootPath(releases: string): string {
   if (!isAbsolute(releases)) reject('invalid_input');
-  return realpathSync(releases);
+  return platform.paths.normalize(releases);
 }
 function active(root: string, expected: string | null): void {
   if (linkTarget(root, 'current') !== expected) reject('expected_active_changed');
@@ -95,7 +97,7 @@ export async function stageConfirmedNpmCandidate(input: { releases: string; conf
 export async function acquireNpmCandidate(input: { releases: string; candidate: NpmCandidate; registry: NpmMetadataRequest;
   guard?: () => void; signal?: AbortSignal; deadlineMs?: number; maxTarballBytes?: number; maxExpandedBytes?: number;
 }): Promise<CandidateResult<{ candidate: NpmCandidate; release: string; sha256: string | null; bytes: number | null }>> {
-  const deadline = input.deadlineMs ?? 300000, maxBytes = input.maxTarballBytes ?? 128 * 1024 * 1024;
+  const deadline = input.deadlineMs ?? 300000, maxBytes = input.maxTarballBytes ?? MAX_NPM_TARBALL_BYTES;
   const maxExpanded = input.maxExpandedBytes ?? 1024 * 1024 * 1024;
   if (![deadline, maxBytes, maxExpanded].every(n => Number.isSafeInteger(n) && n > 0) || deadline > 300000 ||
     maxBytes < 1024 || maxBytes > 512 * 1024 * 1024 || maxExpanded > 2 * 1024 * 1024 * 1024) return failure(new CandidateRejection('invalid_input'));
@@ -121,15 +123,6 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     const gate = <T>(work: (candidate: NpmCandidate) => T) => updateDecision(root, () => {
       input.guard?.(); active(root, input.candidate.expectedActive); return work(input.candidate);
     });
-    const publish = async (prepare: (stage: string, image: string) => Promise<void>) => {
-      const unlock = holdReleases(root);
-      try {
-        input.guard?.(); active(root, input.candidate.expectedActive); check();
-        return await publishRelease(root, { source: input.candidate.facts.source, edition: input.candidate.edition,
-          targets: input.candidate.facts.targets }, () => {}, prepare);
-      } catch (cause) { if (cause instanceof CandidateRejection) throw cause; reject('stage_conflict', cause); }
-      finally { unlock(); }
-    };
     const candidate = await gate(candidate => candidate);
     if (candidate.packageName !== input.registry.packageName)
       reject('confirmation_mismatch');
@@ -141,8 +134,18 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
       return { ok: false, error: { kind: 'metadata_failed', cause: metadata.error.npmCode??metadata.error.kind, httpStatus: metadata.error.httpStatus } };
     }
     const current = candidateFrom(metadata.metadata, metadata.identity, candidate.environment, candidate.candidateId, candidate.expectedActive);
-    if (!isDeepStrictEqual(current, candidate)) reject('metadata_changed');
-    const target = releasePath(root, {source:candidate.facts.source, edition:candidate.edition});
+    // The record names only this host's target; validation still reads the package's full target list.
+    if (!isDeepStrictEqual(recordCandidate(current), recordCandidate(candidate))) reject('metadata_changed');
+    const publish = async (prepare: (stage: string, image: string) => Promise<void>) => {
+      const unlock = holdReleases(root);
+      try {
+        input.guard?.(); active(root, input.candidate.expectedActive); check();
+        return await publishRelease(root, { source: current.facts.source, edition: current.edition,
+          targets: current.facts.targets }, () => {}, prepare);
+      } catch (cause) { if (cause instanceof CandidateRejection) throw cause; reject('stage_conflict', cause); }
+      finally { unlock(); }
+    };
+    const target = releasePath(root, {source:current.facts.source, edition:current.edition});
     // Publication identity belongs to publishRelease. npm provenance is evidence, never a second identity.
     if (existsSync(target)) {
       const release = await publish(async () => { throw new Error('Existing release disappeared; retry acquisition'); });
@@ -150,11 +153,12 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
       return { ok: true, value: { candidate, release, sha256: null, bytes: null } };
     }
     stage = mkdtempSync(join(root, '.npm-stage-'));
-    const downloaded = await downloadNpmTarball(input.registry, candidate, stage, controller.signal, maxBytes);
+    const downloaded = await downloadNpmTarball(input.registry, candidate, stage, controller.signal, maxBytes)
+      .catch(cause => reject('download_failed', cause));
     if (downloaded.ok === false) {
       if (downloaded.kind === 'cleanup_failed') reject('cleanup_failed');
       if (stop) reject(stop);
-      return { ok: false, error: { kind: downloaded.kind === 'integrity_mismatch' || 'npmCode' in downloaded && downloaded.npmCode === 'EINTEGRITY' ? 'integrity_mismatch' : 'download_failed',
+      return { ok: false, error: { kind: 'npmCode' in downloaded && downloaded.npmCode === 'EINTEGRITY' ? 'integrity_mismatch' : 'download_failed',
         cause: 'npmCode' in downloaded?downloaded.npmCode??downloaded.kind:downloaded.kind, ...('httpStatus' in downloaded && { httpStatus: downloaded.httpStatus }) } };
     }
     check();
@@ -165,25 +169,25 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     if (manifest.name !== candidate.packageName || manifest.version !== candidate.exactVersion ||
       !isDeepStrictEqual(manifest.engines, candidate.engines)) reject('validation_failed');
     const home = join(stage, 'home'); directory(home); directory(join(stage, 'tmp'));
-    const validationEnvironment = { HOME: home, TMPDIR: join(stage, 'tmp'),
-      PATH: dirname(input.registry.nodeExecutable) + ':/usr/bin:/bin', LANG: 'C' };
+    const temp = join(stage, 'tmp');
+    const validationEnvironment = environmentWithPath({ ...platform.user.homeEnvironment(home), TMPDIR: temp, TEMP: temp, TMP: temp, LANG: 'C' },
+      dirname(input.registry.nodeExecutable), platform.commands.defaultPath());
     // All members have now passed our path/link/special/size checks. npm may place only these verified bytes.
     // Separate empty config + offline forbid credentials, hooks and dependency repair from the network.
     const userConfig = join(stage, 'offline-user.npmrc'), globalConfig = join(stage, 'offline-global.npmrc');
     writeFileSync(userConfig, ''); writeFileSync(globalConfig, '');
-    const prefix = join(stage, 'prefix'), tarball = join(stage, 'verified.tgz');
-    copyFileSync(downloaded.file, tarball);
+    const prefix = join(stage, 'prefix');
     const installed = await runNpmProcess({ nodeExecutable: input.registry.nodeExecutable, npmCli: input.registry.npmCli,
-      cwd: stage, environment: validationEnvironment, signal: controller.signal, maxStdoutBytes: 1024 * 1024, maxFileBytes: maxExpanded,
+      cwd: stage, environment: validationEnvironment, signal: controller.signal, maxStdoutBytes: 1024 * 1024,
       args: [...npmArguments({ userConfig, globalConfig }, stage), '--offline=true', '--engine-strict=true', '--bin-links=false', '--package-lock=false',
-        '--json', 'install', '--global', `--prefix=${prefix}`, tarball] });
+        '--json', 'install', '--global', `--prefix=${prefix}`, downloaded.file] });
     if (installed.ok === false) { if (installed.kind === 'cleanup_failed') reject('cleanup_failed'); if (stop) reject(stop); reject('validation_failed',installed); }
-    unpacked = join(prefix, 'lib/node_modules', candidate.packageName);
-    const facts = join(stage, 'expected-facts.json'); writeFileSync(facts, JSON.stringify(candidate.facts));
+    unpacked = join(platform.commands.npmGlobalModules(prefix), candidate.packageName);
+    const facts = join(stage, 'expected-facts.json'); writeFileSync(facts, JSON.stringify(current.facts));
     const validated = await runNpmProcess({ nodeExecutable: input.registry.nodeExecutable,
       npmCli: backendEntry('release/npm-validate'), args: [unpacked, facts], cwd: stage,
       environment: validationEnvironment,
-      signal: controller.signal, maxStdoutBytes: 1024, maxFileBytes: maxExpanded });
+      signal: controller.signal, maxStdoutBytes: 1024 });
     if (validated.ok === false) { if (validated.kind === 'cleanup_failed') reject('cleanup_failed'); if (stop) reject(stop); reject('validation_failed'); }
     check();
     let tree: ReturnType<typeof verifyDistributionInventory>;
@@ -196,8 +200,8 @@ export async function acquireNpmCandidate(input: { releases: string; candidate: 
     syncTree(unpacked); check();
     await publish(async (_publicationStage, image) => {
       // The common publication Owner validates and renames this private image.
-      renameSync(unpacked, image);
-      publishProvenance(root, releaseName(candidate.facts.source, candidate.edition), provenance);
+      platform.files.replace(unpacked, image);
+      publishProvenance(root, releaseName(current.facts.source, current.edition), provenance);
     });
     return { ok: true, value: { candidate, release: target, sha256: downloaded.sha256, bytes: downloaded.bytes } };
     })();

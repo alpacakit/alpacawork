@@ -3,13 +3,11 @@ import { queryClient } from '../src/data/query-client';
 import { snapshotJson, messageJson, servedJson } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 /** Render the real editor and thread against controlled transport ordering. */
-import { useRef } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
 import { CoordinatorThread } from '../src/features/coordinator/CoordinatorThread';
-import { ThreadQueue } from '../src/features/coordinator/ThreadQueue';
 import { ShownConversationProvider } from '../src/features/coordinator/shown';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { textDocument } from '../src/features/coordinator/editor/document';
@@ -21,20 +19,20 @@ import { useViewStore } from '../src/state/view-store';
 import { Toaster } from '../src/components/ui/toaster';
 import { notify, useToasts } from '../src/lib/notify';
 import { TestWorkspace } from './fixtures';
+import { activateEditor } from './editor-helper';
 
 const root = '/fixture', cid = 'migration-delivery', key = draftKey(root, 'coordinator', cid);
 const snapshot = (turns: any[] = [], busy = false) => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy, admitted: {}, cancelled: [], turns });
 const turn = (input: any, extra = {}) => ({ ...input.skills?.length ? { skills: input.skills } : {}, id: input.id, at: '2026-10-16T00:00:00Z', ask: input.text, attachments: [],
-  status: 'succeeded', waiting: false, answer: 'Done', seen: true, answeredAt: '2026-10-16T00:00:01Z', error: null, result: { writes: [], refused: [] }, ...extra });
+  status: 'succeeded', waiting: false, answer: 'Done', seen: true, answeredAt: '2026-10-16T00:00:01Z', error: null, result: { writes: [], refused: [], automations: [] }, ...extra });
 const reply = (value: unknown, status = 200) => new Response(snapshotJson(value), { status });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 const NO_TURNS: never[] = [];
 function Surface() {
   const turns = useConversation(state => state.conversation?.turns ?? NO_TURNS);
-  const area = useRef<HTMLDivElement>(null);
-  return <TestWorkspace><ShownConversationProvider><div ref={area}>
-    <CoordinatorThread turns={turns} retry={() => {}} />
-  </div><ThreadQueue area={area} /><Toaster /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>;
+  return <TestWorkspace><ShownConversationProvider>
+    <CoordinatorThread turns={turns} retry={() => {}} empty={false} />
+    <Toaster /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>;
 }
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
 beforeEach(() => {
@@ -59,7 +57,9 @@ async function mount(deliver: (body: any) => Promise<Response>, get: () => Retur
     return reply({ status: 'ready', profile: 'claude', skills: [{ name: 'alpacawork', invocation: '/', description: 'Distributed skill' }] });
   });
   await readConversationThroughOwner(get(), root);
-  return render(<Surface />);
+  const view = render(<Surface />);
+  await activateEditor();
+  return view;
 }
 
 test('event before the POST answer draws the turn once; the late reply leaves the real input usable', async () => {
@@ -165,6 +165,7 @@ test('version mismatch keeps words and skill labels in the input; updating never
     return reply({ status: 'ready', profile: 'claude', skills: [{ name: 'alpacawork', invocation: '/', description: 'Distributed skill' }] });
   });
   await readConversationThroughOwner(server, root); render(<Surface />);
+  await activateEditor();
   const doc = { type: 'doc', content: [{ type: 'paragraph', content: [
     { type: 'skillLabel', attrs: { name: 'alpacawork', invocation: '/' } }, { type: 'text', text: ' Keep this instruction' },
   ] }] };

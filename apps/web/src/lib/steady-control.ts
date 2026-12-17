@@ -23,7 +23,7 @@ type Pressed = { currentTarget: EventTarget | null; preventDefault(): void };
  * what it would act on. What a control's own press makes unusable (sending, accepted) is the caller's to disable at
  * once, beside `disabled`: that is its answer to the press, and takes no second one.
  */
-export function useSteadyControl(blocked: boolean, seen?: unknown) {
+export function useSteadyControl(blocked: boolean, seen?: () => unknown) {
   const [dimmed, setDimmed] = useState(blocked);
   const kept = useRef<{ control: HTMLElement; seen: unknown }[]>([]);
   /** Until when it keeps looking disabled once usable again; mounted blocked, it owes no such stay. */
@@ -45,14 +45,15 @@ export function useSteadyControl(blocked: boolean, seen?: unknown) {
     }
     const presses = kept.current;
     kept.current = [];
-    for (const { control, seen } of presses) if (control.isConnected && Object.is(seen, latest.current.seen)) control.click();
+    const current = latest.current.seen?.();
+    for (const { control, seen } of presses) if (control.isConnected && Object.is(seen, current)) control.click();
   }, [blocked, dimmed]);
   /** The control's onClick: `run` when usable; blocked, the press is kept and its default (a form's submit) held back. */
   const press = <E extends Pressed>(run?: (event: E) => void) => (event: E) => {
     if (!latest.current.blocked) { run?.(event); return; }
     event.preventDefault();
     const control = event.currentTarget;
-    if (!dimmed && control instanceof HTMLElement) kept.current = [...kept.current.filter(each => each.control !== control), { control, seen: latest.current.seen }];
+    if (!dimmed && control instanceof HTMLElement) kept.current = [...kept.current.filter(each => each.control !== control), { control, seen: latest.current.seen?.() }];
   };
   return { disabled, press };
 }

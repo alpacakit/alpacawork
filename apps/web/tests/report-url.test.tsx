@@ -1,23 +1,19 @@
 import { historyCursor } from "@alpacawork/contract";
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
-import { recordNotes } from "./time-history-fixture";
-import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { act,cleanup,fireEvent,render } from "@testing-library/react";
+import { afterEach,beforeAll,beforeEach,expect,onTestFinished,test,vi } from "vitest";
 import { startI18n } from "@alpacawork/i18n";
-import { controlRequestSchema, type ControlRequestDTO, type TaskHistoryDTO } from "@alpacawork/contract/control";
+import { controlRequestSchema,type ControlRequestDTO,type TaskHistoryDTO } from "@alpacawork/contract/control";
 import { Reader } from "../src/features/reader/Reader";
-import { useTaskIndex } from "../src/data/queries";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { useUrlBootstrap } from "../src/state/bootstrap";
-import { useTimeView } from "../src/state/time-view";
+import { useHistoryEvent } from "../src/state/history-event";
 import { useViewStore } from "../src/state/view-store";
-import { projectTimeHistory, timeHistoryBase } from "../src/domain/time-history";
-import { compactMark, laneMarks } from "../src/features/tree/time-line";
 import { TONE } from "../src/components/ui/tone";
-import { TestWorkspace, dto, historyFixture, logEntry, run, screenData, tree, userBall } from "./fixtures";
+import { TestWorkspace,dto,historyFixture,logEntry,run,screenData,tree,userBall } from "./fixtures";
 
 /** The report row open in the reader is named by the URL's `event`, as a time mark names it. */
-function UrlSync() { useUrlBootstrap(useTaskIndex()); return null; }
+function UrlSync() { useUrlBootstrap(); return null; }
 
 /** Where each jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement) => {} }));
@@ -28,7 +24,7 @@ beforeAll(() => startI18n());
 let scrolled: string[] = [];
 beforeEach(() => {
   useViewStore.setState(useViewStore.getInitialState());
-  useTimeView.getState().pick("", null);
+  useHistoryEvent.getState().pick("", null);
   scrolled = [];
   jump.to = target => scrolled.push(target.closest<HTMLElement>("[data-folded-report]")?.dataset.foldedReport
     ?? target.closest<HTMLElement>("[data-report-key]")?.dataset.reportKey ?? "");
@@ -77,7 +73,7 @@ const event = () => new URL(location.href).searchParams.get("event");
 
 async function openAt(url: string, data = feed()) {
   history.replaceState(null, "", url);
-  const view = render(<TestWorkspace data={data}><UrlSync /><Reader mode="docked" /></TestWorkspace>);
+  const view = render(<TestWorkspace data={data}><UrlSync /><Reader mode="embedded" /></TestWorkspace>);
   await act(async () => { await Promise.resolve(); });
   act(() => vi.advanceTimersByTime(250));
   return view;
@@ -85,7 +81,7 @@ async function openAt(url: string, data = feed()) {
 
 /** The part of a History window below the held one, as the server answers it: nothing older beyond it. */
 const olderWindow = (events: { at: string; taskId: string; id: string; kind: string }[]) => ({ generation: "a", sourcePv: 0, events,
-  hasOlder: false, oldestKey: events.length ? historyCursor(events.at(-1) as Parameters<typeof historyCursor>[0]) : null });
+  hasOlder: false, live: null, oldestKey: events.length ? historyCursor(events.at(-1) as Parameters<typeof historyCursor>[0]) : null });
 
 test("a URL's event opens that row, scrolls to it and flashes it, once", async () => {
   await openAt("/?task=T1&event=request:Q1");
@@ -96,7 +92,7 @@ test("a URL's event opens that row, scrolls to it and flashes it, once", async (
   expect(row("request:Q1").querySelector<HTMLElement>("[data-record]")?.dataset.lit).toBe("true");
   expect(row("request:Q1").querySelector("[data-report-line]")).toBeNull();
   // The jump is used up: a later redraw of the column does not scroll back to it.
-  expect(useTimeView.getState().picked).toBeNull();
+  expect(useHistoryEvent.getState().picked).toBeNull();
   expect(event()).toBe("request:Q1");
 });
 
@@ -149,7 +145,7 @@ test("an event in an older History page reads pages until it is found", async ()
     logEntry({ id: "Q1", kind: "request_accepted", at: instruction.submittedAt })] })], placements: [placement], requests: [older, instruction] }));
   const key = resources.history(data.info.root, "T1").queryKey;
   const seed = data.seed;
-  const first = { events: [answered(instruction)], nextBefore: "cursor" };
+  const first = { events: [answered(instruction)], nextBefore: "cursor", live: null };
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     new Response(JSON.stringify(olderWindow([answered(older)])), { headers: { "content-type": "application/json" } }));
   onTestFinished(() => fetcher.mockRestore());
@@ -173,11 +169,11 @@ test("a failed older page stops the jump's reading and keeps the jump for the re
   onTestFinished(() => fetcher.mockRestore());
   let served = false;
   data.seed = () => { if (served) return; served = true; seed();
-    queryClient.setQueryData(key, { pages: [{ events: [answered(instruction)], nextBefore: "cursor" }], pageParams: [null] }); };
+    queryClient.setQueryData(key, { pages: [{ events: [answered(instruction)], nextBefore: "cursor", live: null }], pageParams: [null] }); };
   await openAt("/?task=T1&event=request:Q0", data);
   for (let i = 0; i < 5; i++) { await act(async () => { for (let j = 0; j < 5; j++) await Promise.resolve(); }); act(() => vi.advanceTimersByTime(250)); }
   expect(fetcher).toHaveBeenCalledTimes(1);
-  expect(useTimeView.getState().picked).toEqual({ taskId: "T1", key: "request:Q0" });
+  expect(useHistoryEvent.getState().picked).toEqual({ taskId: "T1", key: "request:Q0" });
 });
 
 test("a failed first History page keeps the jump, so the retry button's reading can still land it", async () => {
@@ -191,7 +187,7 @@ test("a failed first History page keeps the jump, so the retry button's reading 
   await openAt("/?task=T1&event=request:Q1", data);
   for (let i = 0; i < 3; i++) { await act(async () => { for (let j = 0; j < 5; j++) await Promise.resolve(); }); act(() => vi.advanceTimersByTime(250)); }
   expect(queryClient.getQueryState(key)?.status).toBe("error");
-  expect(useTimeView.getState().picked).toEqual({ taskId: "T1", key: "request:Q1" });
+  expect(useHistoryEvent.getState().picked).toEqual({ taskId: "T1", key: "request:Q1" });
 });
 
 /** A question waiting on you is drawn in your colour; once answered, whichever way, it is quiet. Jumped to, the column's
@@ -218,22 +214,16 @@ test.each([
     balls: waiting ? { T1: userBall("question", "L3", question.at, { questionId: "L3" }) } : {}, history: { T1: asking } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain(waiting ? `bg-current ${TONE.turn}` : "bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
-  const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
-  const mark = laneMarks(history).find(each => each.event.key === "log:T1:L3");
-  // On the list it is marked only while it waits on you; the column keeps it as a quiet row.
-  expect(mark && compactMark(mark.event)?.tone).toBe(waiting ? "turn" : undefined);
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain(waiting ? TONE.turn : "text-(--tint)");
 });
 
-test("a progress report's line stays in its party's colour as its mark does, and the list does not mark it", async () => {
+test("a progress report's line stays in its party's colour as its mark does", async () => {
   const progress = logEntry({ id: "L3", kind: "reported", at: "2026-10-10T13:00:00Z", actor: owner, fromState: "doing", toState: "doing", title: "Checking" });
   const data = screenData(tree({ tasks: [dto({ state: "doing", log: [progress] })], placements: [placement], requests: [],
     history: { T1: historyFixture([{ id: "L3", kind: "comment", at: progress.at, state: "doing", title: "Checking" }]) } }));
   await openAt("/?task=T1&event=log:T1:L3", data);
   expect(row("log:T1:L3").querySelector(":scope > [data-rail-line]")?.getAttribute("class")).toContain("bg-(--rail-ink)");
-  expect(row("log:T1:L3").querySelector("[data-rail-time] svg")?.getAttribute("class")).toContain("text-(--tint)");
-  const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T14:00:00Z"))!;
-  expect(laneMarks(history)).toEqual([]);
+  expect(row("log:T1:L3").querySelector("[data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("text-(--tint)");
 });
 
 test('an old projected user question waits for History to reach its position, then scrolls once from the existing pick', async () => {
@@ -245,21 +235,21 @@ test('an old projected user question waits for History to reach its position, th
   const seed = data.seed;
   let seeded = false;
   data.seed = () => { if (seeded) return; seeded = true; seed(); queryClient.setQueryData(queryKey, {
-    pages: [{ events: historyFixture([{ id: 'Llatest', kind: 'comment', at: '2026-10-10T10:00:00Z', title: 'New report' }]), nextBefore: 'older' }], pageParams: [null],
+    pages: [{ events: historyFixture([{ id: 'Llatest', kind: 'comment', at: '2026-10-10T10:00:00Z', title: 'New report' }]), nextBefore: 'older', live: null }], pageParams: [null],
   }); };
   let answer!: (response: Response) => void;
   vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { answer = resolve; }));
   await openAt('/?task=T1', data);
-  act(() => useTimeView.getState().pick('T1', 'log:T1:Lold-question'));
+  act(() => useHistoryEvent.getState().pick('T1', 'log:T1:Lold-question'));
   await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
   act(() => vi.advanceTimersByTime(500));
   expect(scrolled).toEqual([]);
-  expect(useTimeView.getState().picked?.key).toBe('log:T1:Lold-question');
+  expect(useHistoryEvent.getState().picked?.key).toBe('log:T1:Lold-question');
   await act(async () => answer(new Response(JSON.stringify(olderWindow(historyFixture([
     { id: question.id, kind: 'question', at: question.askedAt, title: question.title, open: true },
     { id: 'Lprior', kind: 'comment', at: '2026-10-01T09:00:00Z', title: 'Prior record' }]))))));
   act(() => vi.advanceTimersByTime(250));
   for (let i = 0; i < 3; i++) { await act(async () => { for (let j = 0; j < 5; j++) await Promise.resolve(); }); act(() => vi.advanceTimersByTime(250)); }
   expect(scrolled).toEqual(['log:T1:Lold-question']);
-  expect(useTimeView.getState().picked).toBeNull();
+  expect(useHistoryEvent.getState().picked).toBeNull();
 });

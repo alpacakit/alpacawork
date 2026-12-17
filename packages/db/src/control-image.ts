@@ -4,9 +4,10 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrateDatabase } from './migrate.js';
 import { validateControlMigrations } from './control-migrations.js';
+import { prepareControlConnection } from './control-writer.js';
 
 export function buildControlDatabaseImage<T>(seed: (db: DatabaseSync) => T): { image: Buffer; value: T } {
-  const db = new DatabaseSync(':memory:');
+  const db = prepareControlConnection(new DatabaseSync(':memory:'));
   try {
     // Node >=24.16 provides serialize; the repository's older Node declarations omit it.
     const serialize = (db as DatabaseSync & { serialize?: () => Uint8Array }).serialize;

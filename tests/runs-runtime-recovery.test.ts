@@ -5,7 +5,7 @@ import { closeSync, constants, existsSync, mkdirSync, readFileSync, rmSync, writ
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { tryLock } from '@alpacawork/core';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { closeLaunches, launch, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
@@ -66,7 +66,7 @@ test('(B3 k) invalid settings withholds ended member callers and detects lost ma
   const h = await setup(t), { ownerPlacementId, memberPlacementId } = h;
   const parent = h.create('claude', {}, { placementId: ownerPlacementId }); h.finish(parent);
   const child = h.create('plain', {}, { caller: { run: parent.id }, placementId: memberPlacementId, role: 'worker' }); h.finish(child);
-  const lost = h.create(); h.store.write(tx => tx.update({ ...lost, state: 'running' }));
+  const lost = h.create(); h.store.write(tx => tx.update({ ...lost, state: 'running', started_at: now() }));
   writeFileSync(join(h.root, 'config.yaml'), 'agents: [broken');
   const summary = await h.tick();
   assert.deepEqual(summary.launched, []); assert.deepEqual(summary.lost, [lost.id]);
@@ -78,7 +78,7 @@ test('(B3 l) stop after natural parent exit preserves succeeded; the child\'s en
   const h = await setup(t), parent = h.create('claude', { gate: h.gate('parent') });
   const child = h.create('plain', { gate: h.gate('child') }, { caller: { run: parent.id } });
   await h.tick(); await Promise.all([h.ready(parent), h.ready(child)]);
-  const db = new DatabaseSync(controlDatabasePath(h.root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
   try {
     db.exec('BEGIN IMMEDIATE'); h.release('parent');
     await until(() => completed(h.root,parent.id), 'natural completion is durable before DB import');

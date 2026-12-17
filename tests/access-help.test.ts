@@ -102,7 +102,7 @@ test('entry-specific conditions, roles and scopes remain visible in the correspo
   assert.ok(accessHelp('task.report').includes(urgentRecipient.help));
   assert.ok(accessHelp('task.comment').includes(urgentRecipient.help.replace('--urgent: ', '')));
   assert.ok(accessHelp('coordinator reply.get').includes(replyAccess.help));
-  assert.match(accessHelp('operation.get'), /No Task: only a person\./);
+  assert.match(accessHelp('operation.get'), /Other receipts: only a person\./);
   assert.match(accessHelp('server.set'), /outside server authorization/);
   assert.match(accessHelp('deploy'), /own Task held: unavailable/);
   assert.match(accessHelp('config.set'), /only a person or the coordinator\./);

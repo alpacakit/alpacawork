@@ -1,4 +1,5 @@
 /** npm boundary tests; the real fixed-commit/offline-prefix acceptance is scripts/check-npm-package.ts. */
+import { cleanCliEnv } from './helpers/http-cli.ts';
 import { assembleFixtureDistribution } from './helpers/distribution-fixture.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -44,7 +45,8 @@ test('literal package identity rejects shell, path, registry, option and scope i
   for (const name of ['../bad', '--help', '@scope/../bad', '$(touch x)', 'name;pwd', 'name@latest', '@scope/a/b', 'https://x/a', 'CAPS', '', '@s/'])
     assert.throws(() => packageName(name), /literal lowercase/);
   assert.deepEqual(parseTargets('linux-x64-glibc,darwin-arm64'), ['darwin-arm64', 'linux-x64-glibc']);
-  for (const targets of ['', 'win32-x64', 'linux-x64-glibc,linux-x64-glibc']) assert.throws(() => parseTargets(targets));
+  assert.deepEqual(parseTargets('win32-x64'), ['win32-x64']);
+  for (const targets of ['', 'win32-arm64', 'linux-x64-glibc,linux-x64-glibc']) assert.throws(() => parseTargets(targets));
 });
 test('runtime closure follows only actual dependency/peer edges, preserves nested versions and strips lifecycle/workspace edges', t => {
   const root = scratch(t), source = join(root, 'source'), target = join(root, 'package'); mkdirSync(target);
@@ -83,6 +85,7 @@ test('removing the real shared-inode guard makes the same major acceptance asser
   const production = readFileSync(resolve('apps/backend/test-dist/release/package-files.js'), 'utf8');
   const marker = '!stat.isFile() || stat.nlink !== 1'; assert.ok(production.includes(marker));
   const fixture = (file: string) => `import assert from 'node:assert/strict'; import { inventory } from ${JSON.stringify(pathToFileURL(file).href)}; assert.throws(()=>inventory(${JSON.stringify(tree)}), /regular and unshared/);`;
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
   const normal = join(root, 'normal.mjs'), mutated = join(root, 'mutated.mjs');
   writeFileSync(normal, production); writeFileSync(mutated, production.replace(marker, '!stat.isFile()'));
   assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', fixture(normal)]).status, 0);
@@ -102,7 +105,7 @@ test('common closure retains only requested platform payloads without npm host f
   pkg(join(source, 'node_modules/windows'), 'windows', { os: ['win32'], cpu: ['x64'] });
   const roots = ['@github/copilot-sdk', 'koffi'];
   for (const name of roots.filter(name => name !== 'koffi')) pkg(join(source, 'node_modules', name), name);
-  assert.deepEqual(runtimeClosure(source, target), [...roots, 'linux', 'mac']);
+  assert.deepEqual(runtimeClosure(source, target), [...roots, 'linux', 'mac', 'windows']);
   const mac = JSON.parse(readFileSync(join(target, 'node_modules/mac/package.json'), 'utf8'));
   assert.equal(mac.os, undefined); assert.equal(mac.cpu, undefined); assert.equal(mac.scripts, undefined);
   const subset = join(root, 'linux-only');
@@ -125,17 +128,18 @@ test('launcher version reads local facts without initializing even an unsupporte
     writeFileSync(file,JSON.stringify({...manifest,name:'@fixture/local',version:'2.3.4'}));
   });
   const launcher = join(root, 'bin/alpacawork.mjs');
+  const env = cleanCliEnv({ HOME: stage, XDG_CONFIG_HOME: join(stage, 'config'), XDG_STATE_HOME: join(stage, 'state') });
   const code = `Object.defineProperty(process,'platform',{value:'win32'});process.argv=[process.execPath,${JSON.stringify(launcher)},'version'];await import(${JSON.stringify(pathToFileURL(launcher).href)});`;
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env, cwd: stage });
   assert.equal(result.status, 0, result.stderr); assert.equal(JSON.parse(result.stdout).version, '2.3.4');
   for (const args of [['setup'], ['client', 'update']]) {
-    const pending = spawnSync(process.execPath, [launcher, ...args], { encoding: 'utf8' });
+    const pending = spawnSync(process.execPath, [launcher, ...args], { encoding: 'utf8', env, cwd: stage });
     assert.equal(pending.status, 2);
     assert.match(pending.stderr, args[0] === 'setup'
       ? /Run setup from a terminal, or add --yes to go ahead without asking\. No setup changes were made\./
       : /unknown command 'client'/);
   }
-  const direct = spawnSync(process.execPath, [launcher, 'task', 'list', '--help'], { encoding: 'utf8' });
+  const direct = spawnSync(process.execPath, [launcher, 'task', 'list', '--help'], { encoding: 'utf8', env, cwd: stage });
   assert.equal(direct.status, 0, direct.stderr); assert.match(direct.stdout, /Usage: alpacawork task list/);
 });
 

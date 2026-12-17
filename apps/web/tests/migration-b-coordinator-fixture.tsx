@@ -6,7 +6,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import type { Editor } from '@tiptap/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
 import { Reader } from '../src/features/reader/Reader';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { useViewStore } from '../src/state/view-store';
 import { useOutbox } from '../src/features/coordinator/editor/outbox';
@@ -18,7 +18,7 @@ export const conversation = { id: 'migration-conversation', nextLaunch: { agent:
 export const first = { id: 'T285', title: 'Retained first' }, second = { id: 'T253', title: 'Retained second' };
 export const value = () => tree({ tasks: [taskFixture({ ...first, state: 'done' }), taskFixture(second)] });
 export const field = () => screen.getByRole('textbox') as HTMLElement & { editor: Editor };
-export const labels = () => [...field().closest('[data-label-editor]')!.querySelectorAll('[data-label-layer] [data-label=task] .tabular-nums')].map(el => el.textContent);
+export const labels = () => [...field().closest('[data-label-editor]')!.querySelectorAll('[data-label=task] .tabular-nums')].map(el => el.textContent);
 export const key = JSON.stringify(['/fixture', 'coordinator', conversation.id]);
 export const json = (value: unknown) => new Response(snapshotJson(value));
 export function setupCoordinator() {
@@ -58,6 +58,6 @@ export function transport() {
 }
 export async function mountCoordinator(reader = false) {
   await readConversationThroughOwner(conversation);
-  return render(<TestWorkspace data={screenData(value())}><>{reader && <Reader mode="docked" />}<CoordinatorCard /></></TestWorkspace>);
+  return render(<TestWorkspace data={screenData(value())}><>{reader && <Reader mode="embedded" />}<TestCoordinatorCard /></></TestWorkspace>);
 }
 export const openTask = (id: string) => act(() => useViewStore.getState().openTask(id, { reader: true }));

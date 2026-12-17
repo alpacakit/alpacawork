@@ -61,7 +61,7 @@ export async function setup(t:TestContext,future:boolean|'ungated'|'protocol1'=f
  }
  point(releases,'current',images.a);
  const place={workspace,releases,service:'recovery-fixture.service',say:()=>{}};
- const journal:SwitchJournal={version:4,skillsWriteStarted:false,opId:randomUUID(),workspace,old:images.a,target:images.b,previous:null,phase:'old_stopped',schema:16};
+ const journal:SwitchJournal={version:4,skillsWriteStarted:false,opId:randomUUID(),workspace,old:images.a,target:images.b,previous:null,phase:'old_stopped',schema:17};
  saveJournal(place,journal);
  if(config!==undefined){await (await import('@alpacawork/backend/test-dist/release/recovery-data.js')).snapshotGroup(workspace,join(releases,'backups',journal.opId),['config.yaml']);}
  const backupStarted=performance.now(),backup=await backupStoppedWorkspace(place,journal.target,journal);

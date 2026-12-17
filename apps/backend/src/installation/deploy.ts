@@ -12,7 +12,7 @@ import { connectionPath, readConnection } from '@alpacawork/contract/connection'
 import { serverText } from '@alpacawork/i18n/server';
 import { userHome, workspaceArgument } from '../workspace.js';
 import { parseDeploySource, pinDeployRepository, commitPackage } from '../release/deploy-source.js';
-import { buildRelease } from '../release/build.js';
+import { assertRepositoryBuild, buildRelease } from '../release/build.js';
 import { holdReleases, linkTarget, type ReleaseKind } from '../release/layout.js';
 import { PACKAGE_TARGETS } from '../release/package-closure.js';
 import { acquireNpmCandidate, observeNpmCandidate } from '../release/npm-candidate.js';
@@ -27,6 +27,7 @@ import { confirmInstallation, type InstallationTerminal } from './confirmation.j
 import { readSetupSkills } from './setup-skills.js';
 import { inspectAgentSkillLinks } from './agent-skill-links.js';
 import { inspectSetup, installSetup, requestedInstallationService, serviceDescription, type SetupRequest, type SetupArtifact, type InstallationResult } from './public-setup.js';
+import { inspectControlDatabaseVersion, isVersionV02OrNewer } from '../migration/state.js';
 
 type DeployRequest = SetupRequest & { source: string; confirm?: string; server?: string; kind?: ReleaseKind };
 /** A confirmation binds the destination and both versions, never just a blanket yes. */
@@ -53,8 +54,9 @@ async function destination(request: DeployRequest): Promise<SetupRequest> {
   }
 }
 export async function runDeploy(input: DeployRequest, say: (line: string) => void, terminal?: InstallationTerminal) {
-  const request = {...input,...await destination(input)}, home = userHome(request.env);
-  const source = parseDeploySource(request.source, request.cwd, home), kind = request.kind ?? 'production';
+  const source = parseDeploySource(input.source, input.cwd, userHome(input.env)), kind = input.kind ?? 'production';
+  if (source.kind === 'repository') assertRepositoryBuild();
+  const request = {...input,...await destination(input)};
   let artifact: SetupArtifact;
   // Selection does not write the destination. The initial setup confirmation must precede acquisition there.
   if (source.kind === 'repository') {
@@ -70,7 +72,8 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
     const candidate = observed.value;
     artifact = {facts:{name:candidate.packageName,version:candidate.exactVersion,...candidate.facts}, publish:async releases => {
       const acquired = await acquireNpmCandidate({releases,candidate,registry});
-      if (!acquired.ok) throw new Problem(PROBLEM_CODE.unavailable, `npm acquisition failed: ${acquired.error.kind}`, undefined, {cause:acquired.error.fault});
+      if (!acquired.ok) throw new Problem(PROBLEM_CODE.unavailable, `npm acquisition failed: ${acquired.error.kind}`,
+        acquired.error.cause ? { cause: acquired.error.cause } : undefined, { cause: acquired.error.fault });
       return acquired.value.release;
     }};
   }
@@ -79,6 +82,16 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
 export async function applyDeployArtifact(request: SetupRequest & {source?:string;confirm?:string}, artifact:SetupArtifact, say:(line:string)=>void, terminal?:InstallationTerminal): Promise<InstallationResult> {
   const kind=artifact.facts.edition;
   const selection = {...request,artifact}, plan = inspectSetup(selection);
+  if (isVersionV02OrNewer(artifact.facts.version)) {
+    const dbInfo = inspectControlDatabaseVersion(plan.workspace);
+    if (dbInfo.kind === '0.1.15' || dbInfo.kind === '0.1.older') {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot deploy ${artifact.facts.version} directly onto a 0.1.x workspace (${plan.workspace}). Nothing was changed. Use \`alpacawork migrate plan\`, \`copy\`, \`verify\`, and \`switch\` to migrate from 0.1.15 to 0.2.0.`,
+        { workspace: plan.workspace, targetVersion: artifact.facts.version, dbKind: dbInfo.kind },
+      );
+    }
+  }
   if (!plan.installation?.service || readSetupSkills(plan.releases)) return installSetup(selection, say, terminal);
   const managed = requestedInstallationService(plan,request);
   const current = linkTarget(plan.releases,'current');

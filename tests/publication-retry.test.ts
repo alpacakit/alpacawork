@@ -8,7 +8,7 @@ import { Problem } from '@alpacawork/core';
 import { FileJournal, requirePublished, fileDigest } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { saveServerSettings, readServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { parseInput } from '@alpacawork/core';
-import { configSetInput } from '@alpacawork/contract/inputs';
+import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { callerWorkspace, call } from './coordinator-caller.fixture.ts';
 import { cliRun } from './helpers/http-cli.ts';
 

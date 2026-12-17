@@ -1,3 +1,4 @@
+import { nextWorkspaceNumber } from './workspace-number.js';
 import { returnCauseIds, returnCauses } from '@alpacawork/runs';
 import { liveEndpoints, liveRequestIds } from './live-endpoints.js';
 import { taskLogs, taskEvent, routingHistory, TASK_RECORD_COLUMNS, TASK_RECORD_JOINS } from './task-history.js';
@@ -5,7 +6,7 @@ import { controlTaskView } from './task-dto.js';
 /** Task snapshots are read from the control database; the task hash is derived from identity and revision. */
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { deepFreeze, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { deliveryStateSchema, requestPurposeSchema } from '@alpacawork/contract/control';
 import { storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
 import { ControlStore, taskHash, touch } from '@alpacawork/db';
@@ -43,7 +44,10 @@ export class TaskTree<T extends { id: string; meta: BranchTask & { kind: TaskKin
     this.byId = new Map(tasks.map(task => [task.id, task]));
     for (const task of tasks) {
       const parent = task.meta.parentId;
-      if (parent !== null) this.childrenByParent.set(parent, [...(this.childrenByParent.get(parent) ?? []), task]);
+      if (parent === null) continue;
+      const siblings = this.childrenByParent.get(parent);
+      if (siblings) siblings.push(task);
+      else this.childrenByParent.set(parent, [task]);
     }
   }
   children(id: string): T[] { return this.childrenByParent.get(id) ?? []; }
@@ -174,7 +178,7 @@ export function readTaskMetadataRows(db: DatabaseSync, ids: readonly string[],
   const load = (missing: readonly string[]) => new Map(db.prepare(`SELECT ${TASK_METADATA_COLUMNS},parent.external_id AS parent_external_id
     FROM tasks t LEFT JOIN tasks parent ON parent.id=t.parent_id
     WHERE t.external_id IN (SELECT value FROM json_each(?)) ORDER BY t.number`).all(JSON.stringify(missing))
-    .map(row => [String(row.external_id), Object.freeze(row)]));
+    .map(row => [String(row.external_id), deepFreeze(row)]));
   return context ? context.many('task_metadata', ids, load) : load(ids);
 }
 /** One project's Tasks with every project Task (`PROJECT_READ`), or without a project the whole workspace's. */
@@ -287,10 +291,11 @@ export function* readRoutingTaskSteps(db: DatabaseSync, ids: readonly string[], 
     yield;
   }
   const causes = returnCauses(db, seats);
-  const logs = taskLogs(db, root, rows.map(row => String(row.id)));
+  const logs = taskLogs(db, root, rows.filter(row => history.has(String(row.external_id)) || causes.has(String(row.id)))
+    .map(row => String(row.id)));
   for (const row of rows) {
-    const uuid = String(row.id), relevant = history.has(String(row.external_id));
-    logs.set(uuid, routingHistory(logs.get(uuid)!, relevant, causes.get(uuid) ?? new Set()));
+    const uuid = String(row.id), log = logs.get(uuid);
+    if (log) logs.set(uuid, routingHistory(log, history.has(String(row.external_id)), causes.get(uuid) ?? new Set()));
     yield;
   }
   const byId = new Map<string, RoutingTask>();
@@ -381,6 +386,58 @@ export class TaskRepository {
   relatedIds(taskIds: readonly string[]): string[] {
     return liveEndpoints(this.connection, this.root, taskIds, true);
   }
+  /** The seed Tasks and all of their ancestors (terminated by UNION, without cutting by depth). */
+  ancestorIds(seeds: readonly string[]): string[] {
+    if (!seeds.length) return [];
+    return this.connection.prepare(`WITH RECURSIVE up(id) AS (
+        SELECT id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+        UNION
+        SELECT t.parent_id FROM tasks t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL
+      ) SELECT t.external_id FROM up JOIN tasks t ON t.id = up.id`).all(JSON.stringify(seeds))
+      .map(row => String(row.external_id));
+  }
+  /**
+   * The Tasks whose histories (`target ∪ H`) and question destinations (`D`) a non-aggregate read of `id` needs within
+   * `project`: `id` itself, those with a question asked of it (incomingQuestions, answersGiven), those below it that
+   * asked a strict ancestor of it (relevantAnswers), those whose results it decided (decisionsMade), and the `askedTo`
+   * destinations of questions on `target ∪ H` (validQuestionDestination).
+   */
+  questionHistories(id: string, project: string): { histories: string[]; destinations: string[] } {
+    const rows = this.connection.prepare(`WITH RECURSIVE
+      below(id) AS (
+        SELECT id FROM tasks WHERE parent_id = (SELECT id FROM tasks WHERE external_id = ?)
+        UNION
+        SELECT t.id FROM tasks t JOIN below ON t.parent_id = below.id
+      ),
+      above(id) AS (
+        SELECT parent_id FROM tasks WHERE external_id = ? AND parent_id IS NOT NULL
+        UNION
+        SELECT t.parent_id FROM tasks t JOIN above ON t.id = above.id WHERE t.parent_id IS NOT NULL
+      ),
+      above_ids(external_id) AS (
+        SELECT t.external_id FROM above JOIN tasks t ON t.id = above.id WHERE t.external_id <> ?
+      )
+      SELECT t.external_id AS task FROM task_log l CROSS JOIN tasks t ON t.id = l.task_id
+        WHERE json_extract(l.entry, '$.kind') = 'asked' AND json_extract(l.entry, '$.askedTo') = ? AND (${PROJECT_READ})
+      UNION
+      SELECT t.external_id AS task FROM below JOIN task_log l ON l.task_id = below.id JOIN tasks t ON t.id = below.id
+        WHERE json_extract(l.entry, '$.kind') = 'asked' AND json_extract(l.entry, '$.askedTo') IN (SELECT external_id FROM above_ids)
+          AND (${PROJECT_READ})
+      UNION
+      SELECT t.external_id AS task FROM result_decisions d JOIN tasks t ON t.external_id = d.task_id
+        WHERE d.actor_task_id = ? AND (${PROJECT_READ})`).all(id, id, id, id, project, project, id, project);
+    const histories = [id, ...new Set(rows.map(row => String(row.task)).filter(task => task !== id))];
+    const destinations = this.connection.prepare(`SELECT DISTINCT t.external_id AS destination
+      FROM tasks src
+      JOIN task_log l ON l.task_id = src.id
+      JOIN tasks t ON t.external_id = json_extract(l.entry, '$.askedTo')
+      WHERE src.external_id IN (SELECT value FROM json_each(?))
+        AND json_extract(l.entry, '$.kind') = 'asked'
+        AND json_extract(l.entry, '$.askedTo') IS NOT NULL
+        AND (${PROJECT_READ})`).all(JSON.stringify(histories), project)
+      .map(row => String(row.destination));
+    return { histories, destinations };
+  }
   /** The project a write about this Task reads (`snapshot`): the one it belongs to, itself for a project. */
   projectFor(id: string): string {
     const row = this.connection.prepare(`SELECT ifnull(p.external_id, t.external_id) AS project FROM tasks t
@@ -411,14 +468,11 @@ export class TaskRepository {
       });
   }
   /**
-   * The only numbering: takes the workspace's next Task number in this transaction, so no Task ID is ever given twice,
-   * and inserts the Task `document` makes for it. A task belongs to its parent if that is a project, else to its
+   * Takes the next shared public number in this transaction and inserts the Task `document` makes for it. A task belongs to its parent if that is a project, else to its
    * parent's project; a project belongs to none.
    */
   create(kind: ControlMetadata['kind'], document: (id: string) => { meta: ControlMetadata; values: TaskValues; settings?: ProjectSettings }): string {
-    const number = Number(this.connection.prepare(`UPDATE task_sequence SET next_number = next_number + 1
-      WHERE singleton = 1 RETURNING next_number - 1 AS number`).get()!.number);
-    if (number > MAX_TASK_NUMBER) throw new Problem(PROBLEM_CODE.idExhausted, 'Task number limit reached', undefined, { reason: { kind: 'task_number_limit_reached' } });
+    const number = nextWorkspaceNumber(this.connection);
     const id = publicTaskId(kind, number), { meta, values, settings } = document(id);
     const checkedSettings = validateTaskSettings(meta.kind, settings ?? null);
     const checkedMeta = validateControlMetadata(meta);
@@ -547,8 +601,8 @@ export class ControlTaskStore {
    * Same read point, scope and diagnostics as snapshot (a Run's read scope is its project); unread values are never
    * represented as no values.
    */
-  async viewSnapshot(values: TaskValuesSelection, project?: string, taskIds?: readonly string[],
-    history: 'all' | 'none' | readonly string[] = 'all'): Promise<ControlSnapshot<TaskValues | undefined>> {
+  viewSnapshot(values: TaskValuesSelection, project?: string, taskIds?: readonly string[],
+    history: 'all' | 'none' | readonly string[] = 'all'): ControlSnapshot<TaskValues | undefined> {
     return readControl(this.root, db => readTasks(db, this.root, project, values, taskIds, history));
   }
   /** List metadata and a separate read of the contents the caller may see. */
@@ -558,6 +612,11 @@ export class ControlTaskStore {
 }
 
 /** Projection reads keep field definitions and schemas separate and share the canonical history reader. */
+export function readProjectionTaskHead(db: DatabaseSync, id: string): ControlTask | undefined {
+  const row = readTaskMetadataRows(db, [id]).get(id);
+  return row && { ...decodeTaskMetadata(row, []), values: {} };
+}
+
 export function readProjectionTask(db: DatabaseSync, id: string, previous?: ControlTask,
   parts: { log?: boolean; values?: boolean } = { log: true, values: true }, root?: string): ControlTask | undefined {
   const row = readTaskMetadataRows(db, [id]).get(id);

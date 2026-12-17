@@ -59,6 +59,7 @@ export const e2eAreas = {
   "reader-view": [
     "start-order",
     "awaited",
+    "automation-destination",
     "behavior",
     "detail-step",
     "focus-refresh",
@@ -68,7 +69,6 @@ export const e2eAreas = {
     "panel-live-update",
     "pinch-zoom",
     "reader-back",
-    "reader-crossfade",
     "reader-header",
     "reader-auto-swipe",
     "reader-prefetch",
@@ -77,6 +77,7 @@ export const e2eAreas = {
   "history": [
     "working-markdown",
     "working-row-toggle",
+    "waiting-above-work",
     "history",
     "history-party-link",
     "history-position",
@@ -85,9 +86,6 @@ export const e2eAreas = {
     "invalidation-history",
     "report-arrival",
     "review-times",
-    "time-sheet",
-    "timeline-hover",
-    "timeline-story",
   ],
   "files": [
     "delimited-files",
@@ -105,6 +103,7 @@ export const e2eAreas = {
     "appbar",
     "day-line",
     "family-panel",
+    "list-row-fade",
     "navigation-resume",
     "presence",
     "project-shelf-core",

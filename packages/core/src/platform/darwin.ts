@@ -1,3 +1,5 @@
+import { posixLibc } from './posix-locks.js';
+import { posixCommands, posixFiles, posixPaths, posixUser } from './posix-boundary.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,19 +7,29 @@ import { join } from 'node:path';
 import type { HostAdapter } from './types.js';
 import { posixRun } from './posix-process.js';
 import { launchdService } from './launchd-service.js';
+import { claudeManagedPaths } from './user-config.js';
 
+
+function isSandboxed(): boolean {
+  const result = posixLibc().func('int sandbox_check(int pid, const char *operation, int type)')(process.pid, null, 0);
+  if (result === 1) return true;
+  if (result === 0) return false;
+  throw new Error('Cannot determine whether the caller is sandboxed');
+}
 
 export const darwinAdapter: HostAdapter = {
-  posix: {
-    libc: '/usr/lib/libSystem.B.dylib',
+  target: 'darwin-arm64',
+  telemetry: { os: 'darwin', arch: 'arm64' },
+  paths: {
+    ...posixPaths,
+    managedAgentConfigPaths: kind => kind === 'claude'
+      ? claudeManagedPaths('/Library/Application Support/ClaudeCode')
+      : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
   },
-  isSandboxed(libc) {
-    const result = libc.func('int sandbox_check(int pid, const char *operation, int type)')(process.pid, null, 0);
-    if (result === 1) return true;
-    if (result === 0) return false;
-    throw new Error('Cannot determine whether the caller is sandboxed');
-  },
-  canDecodeImage(absolute) {
+  files: posixFiles,
+  commands: { ...posixCommands, browser: (url, env) => posixCommands.plan('/usr/bin/open', [url], env) },
+  user: { ...posixUser, isSandboxed },
+  decodeImage(absolute) {
     const scratch = mkdtempSync(join(tmpdir(), 'alpacawork-report-image-'));
     try {
       execFileSync('/usr/bin/sips', ['-s', 'format', 'png', '--out', join(scratch, 'decoded.png'), absolute],

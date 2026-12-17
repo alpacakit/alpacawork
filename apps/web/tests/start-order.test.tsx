@@ -5,7 +5,8 @@ import type { StartOrderDTO, TaskHistoryDTO } from '@alpacawork/contract';
 import type { InfiniteData } from '@tanstack/react-query';
 import { indexTasks } from '../src/domain/tasks';
 import { startOrderOf, waitersOf } from '../src/domain/start-order';
-import { OrderList, orderRecordWords } from '../src/features/reader/StartOrder';
+import { OrderList, orderRecordWords, useWaitedWord } from '../src/features/reader/StartOrder';
+import { useReaderPanel } from '../src/features/reader/reader-panel';
 import { ReportFeed } from '../src/features/reader/ReportFeed';
 import { StatusTime, WaitedNote } from '../src/features/tree/RowStatus';
 import { at, dto, historyFixture, screenData, TestWorkspace, tree, userBall } from './fixtures';
@@ -13,6 +14,7 @@ import { queryClient } from '../src/data/query-client';
 import { resources } from '../src/data/resources';
 import { useViewStore } from '../src/state/view-store';
 import type { Task } from '../src/data/types';
+import { flushScroll } from '../src/lib/scroll-hub';
 
 beforeAll(() => startI18n());
 afterEach(cleanup);
@@ -83,10 +85,13 @@ test('task ID lists use the catalog separator in the wait word, followers and Hi
   } finally { i18n.addResource('en', 'reader', 'order.separator', separator); }
 });
 
+// The note as a row's end shows it.
+const Waited = ({ task }: { task: Task }) => <WaitedNote waited={useWaitedWord(task)} />;
+
 test('the waited note opens waiter titles and states, and follows the chosen waiter', async () => {
   await i18n.changeLanguage('ja');
   const data = dataOf();
-  render(<TestWorkspace data={data}><WaitedNote task={data.tasks[1]!} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Waited task={data.tasks[1]!} /></TestWorkspace>);
   const note = document.querySelector('[data-row-waited]')!;
   expect(note.textContent).toBe('後続 T1'); fireEvent.click(note);
   const tip = document.querySelector('[data-order-tip]')!;
@@ -177,7 +182,7 @@ test('a stopped follower with no Runs says stopped without claiming a Run is end
     runs: [], startOrder: { T2: order([after('T1')]) } }));
   render(<TestWorkspace data={data}>
     <OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} />
-    <WaitedNote task={data.tasks[0]!} />
+    <Waited task={data.tasks[0]!} />
   </TestWorkspace>);
   const list = document.querySelector('[data-order-list]')!;
   expect(list.querySelector('[data-order-task="T2"]')!.textContent).toContain('中止');
@@ -192,4 +197,30 @@ test.each(['done', 'stopped'])('a %s prerequisite whose Run is unfinished still 
   const data = dataOf(order([after('T2', state, false)]));
   render(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
   expect(document.querySelector('[data-order-task="T2"]')!.textContent).toContain('実行の終わり待ち');
+});
+
+test('unrelated re-renders of OrderList do not read scrollTop, while an under slot change syncs scrolled state', () => {
+  const data = dataOf(order([after('T2')]));
+  const slotA = document.createElement('div');
+  const slotB = document.createElement('div');
+  useReaderPanel.setState({ kind: 'dependencies', entries: {}, slot: slotA });
+  const view = render(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
+  const list = document.querySelector<HTMLElement>('[data-order-scroll]')!;
+  let top = 40;
+  const reads = vi.fn(() => top);
+  Object.defineProperty(list, 'scrollTop', { configurable: true, get: reads, set: (v: number) => { top = v; } });
+
+  fireEvent.scroll(list);
+  flushScroll(list);
+  reads.mockClear();
+
+  // Re-rendering with unchanged form, task and slot must not force a synchronous scrollTop read.
+  view.rerender(<TestWorkspace data={data}><OrderList form="under" task={data.tasks[0]!} onFollow={() => {}} onClose={() => {}} /></TestWorkspace>);
+  expect(reads).not.toHaveBeenCalled();
+
+  // Moving the under slot resets scrollTop in the browser without a scroll event, so the effect syncs scrolled state.
+  top = 0;
+  act(() => useReaderPanel.setState({ slot: slotB }));
+  expect(reads).toHaveBeenCalledTimes(1);
+  useReaderPanel.setState({ kind: null, entries: {}, slot: null });
 });

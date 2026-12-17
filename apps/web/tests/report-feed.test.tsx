@@ -1,31 +1,33 @@
 import { snapshotJson, SERVED } from './conversation-fixture';
+import { serverPatch } from './receipt-fixture';
 import { setConversationState } from './conversation-fixture';
 import { beforeAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { recordNotes } from "./time-history-fixture";
-import { Profiler } from "react";
+import { Profiler, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { firstReportMedia, reportDisplay, reportEvent, reportTone } from "../src/domain/report-events";
+import { firstReportMedia, reportEvent, reportTone } from "../src/domain/report-events";
 import { reasonedTurn } from "../src/domain/lead";
-import { projectTimeHistory, timeHistoryBase } from "../src/domain/time-history";
-import { compactMark, laneMarks } from "../src/features/tree/time-line";
-import { ContextPage, ReportFeed } from "../src/features/reader/ReportFeed";
+import { ContextPage,ReportFeed } from "../src/features/reader/ReportFeed";
 import { TurnReason } from "../src/features/reader/TurnReason";
 import { WaitingReportActions } from "../src/features/reader/WaitingReportActions";
 import { useDraftStore } from "../src/features/forms/draft-store";
-import { answersIn, documentSchema } from "../src/features/coordinator/editor/document";
+import { answersIn,documentSchema } from "../src/features/coordinator/editor/document";
 import { useViewStore } from "../src/state/view-store";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useDialogStore } from "../src/state/dialog-store";
 import { Reader } from "../src/features/reader/Reader";
-import { useTimeView } from "../src/state/time-view";
+import { useHistoryEvent } from "../src/state/history-event";
 import { TaskAbout } from "../src/features/reader/TaskAbout";
-import { at, decideItem, dto, historyFixture, indexOf, logEntry, questionFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall , valuesView } from "./fixtures";
+import { at,decideItem,dto,historyFixture,indexOf,logEntry,questionFixture,run,screenData,taskFixture,TestWorkspace,tree,userBall,valuesView } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { receivePatch, resources } from "../src/data/resources";
-import { moveHistoryToLatest } from "../src/data/history-resource";
-import { turnResources, recordStreamedTurns, useStreamedTurn, useTaskStreamedTurns } from "../src/data/turns";
-import { historyCursor } from "@alpacawork/contract";
+import { LiveReaderPeopleContext, useLiveReaderPeople } from "../src/data/queries";
+import { readIndex, readQuery } from "../src/data/read-model";
+import { historyProtection } from "../src/data/history-window";
+import { markdownMediumId } from "../src/domain/markdown";
+import { turnResources } from "../src/data/turns";
+import { historyCursor, type TurnWork } from "@alpacawork/contract";
+import { automationInputNote } from "@alpacawork/contract/automation";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
 /** Steps as the server lists them once the lead's row is opened. */
@@ -57,7 +59,7 @@ test("live updates keep an older report mounted while History refreshes", async 
   const data = screenData(value);
   const index = indexOf(value);
   const key = resources.history(index.root, "T1").queryKey;
-  const page = { events: historyFixture([{ id: "Lolder", kind: "comment", title: "Older report" }]), nextBefore: null };
+  const page = { events: historyFixture([{ id: "Lolder", kind: "comment", title: "Older report" }]), nextBefore: null, live: null };
   let release: ((response: Response) => void) | undefined;
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(resolve => { release = resolve; }));
   const phases: string[] = [];
@@ -73,17 +75,124 @@ test("live updates keep an older report mounted while History refreshes", async 
   const keyed = { upsert: {}, remove: [] };
   act(() => receivePatch(queryClient, { rev: index.rev + 1, generation: index.generation, sourcePv: 1 as never,
     tasks: { upsert: [{ ...index.tasks[0]!, hash: "b".repeat(64) }], remove: [] }, placements: { upsert: [], remove: [] },
-    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-    requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {} }));
+    runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] }, liveTurnStarts: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
+    requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 1 as never }, remove: [] }, page: keyed, search: keyed }, meta: {} }));
   expect(row.isConnected).toBe(true);
   expect(document.querySelector('[data-report-key="log:T1:Lolder"]')).toBe(row);
   expect(phases.filter(phase => phase === "mount")).toHaveLength(1);
   await waitFor(() => expect(fetcher).toHaveBeenCalled());
-  release!(new Response(snapshotJson({ generation: "a", sourcePv: 1, events: page.events, hasOlder: false, oldestKey: historyCursor(page.events[0]!) })));
+  release!(new Response(snapshotJson({ generation: "a", sourcePv: 1, events: page.events, hasOlder: false, live: null, oldestKey: historyCursor(page.events[0]!) })));
   await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("idle"));
   expect(document.querySelector('[data-report-key="log:T1:Lolder"]')).toBe(row);
   fetcher.mockRestore();
 });
+function LiveReportFeed(props: ComponentProps<typeof ReportFeed>) {
+  return <LiveReaderPeopleContext value={useLiveReaderPeople(props.task.id)}><ReportFeed {...props} /></LiveReaderPeopleContext>;
+}
+
+test("the working card hands off to finished work details without a blank paint", async () => {
+  queryClient.clear();
+  const turnKey = "D1";
+  const events = historyFixture([
+    { id: "L1", kind: "comment", title: "Earlier report" },
+    { id: turnKey, kind: "dialogue", title: "Check the parser", turn: { key: turnKey, part: "ask" } },
+  ]);
+  const head = { from: at, to: null, seats: 1, tokens: null, version: "v1", live: true, reasons: [] };
+  const words = "The requested check passed";
+  const work: TurnWork = {
+    version: head.version, ms: 500, toResult: true, tokens: null, notes: [], working: [], verdicts: [],
+    seats: [{ key: "owner", role: "owner", task: "T1", title: null, agent: "codex", modelId: null, effort: null, agents: 1,
+      ms: 500, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
+    jobs: [{ id: "R1", seat: "owner", asker: null, request: null, requests: [],
+      report: { run: "R1" as never, at, words, more: false, failure: null }, ending: null,
+      verdicts: [], runs: ["R1" as never], skills: [], mcp: [], conversation: [], placed: null }],
+  };
+  const values = { placements: [workingPlacement("P1")], history: { T1: events } };
+  const active = tree({ ...values, runs: [run("R1", { state: "running", endedAt: null })] });
+  const base = screenData(active), index = indexOf(active);
+  const key = resources.history(index.root, "T1").queryKey;
+  const detailKey = turnResources.work(index.root, "T1", turnKey).queryKey;
+  const before = { ...base, seed: () => {
+    base.seed();
+    queryClient.setQueryData(key, { pages: [{ events, nextBefore: null, turns: { [turnKey]: head }, live: { key: turnKey, head, work } }], pageParams: [null] });
+  } };
+  let reply: ((answer: Response) => void) | undefined;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(input => String(input).includes("/api/task/history")
+    ? new Promise(resolve => { reply = resolve; }) : new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const afterCard: string[] = [];
+  let watching = false;
+  const workDetail = () => document.querySelector(`[data-work-row="${turnKey}"] [data-turn-work-head]`);
+  const view = (data: typeof base) => <TestWorkspace data={data}><Profiler id="history" onRender={() => {
+    if (watching && !document.querySelector("[data-working-row]")) afterCard.push(workDetail() ? "work" : "blank");
+  }}><LiveReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></Profiler></TestWorkspace>;
+  const { container } = render(view(before));
+  const card = container.querySelector("[data-working-row]");
+  const report = container.querySelector('[data-report-key="log:T1:L1"]');
+  expect(card).not.toBeNull();
+  expect(report).not.toBeNull();
+  await waitFor(() => expect(queryClient.getQueryState(detailKey)?.fetchStatus).toBe("fetching"));
+
+  const patch = serverPatch(index, [], { view: ["T1"], history: ["T1"] });
+  patch.runs.remove = ["R1"];
+  watching = true;
+  act(() => receivePatch(queryClient, patch));
+  await waitFor(() => expect(reply).toBeDefined());
+  expect(container.querySelector("[data-working-row]")).toBe(card);
+  expect(container.querySelector("[data-working-row] [data-working-person]")).not.toBeNull();
+
+  reply!(new Response(snapshotJson({ generation: index.generation, sourcePv: patch.sourcePv, events,
+    turns: { [turnKey]: { ...head, version: "v2", live: false } }, live: null, oldestKey: historyCursor(events.at(-1)!), hasOlder: false })));
+  await waitFor(() => expect(container.querySelector("[data-working-row]")).toBeNull());
+  expect(afterCard[0]).toBe("work");
+  expect(container.querySelector("[data-turn-work-wait]")).toBeNull();
+  expect(container.querySelector('[data-report-key="log:T1:L1"]')).toBe(report);
+  expect(queryClient.getQueryState(detailKey)).toMatchObject({ fetchStatus: "fetching", data: undefined });
+  fireEvent.click(workDetail()!);
+  expect(container.querySelector(`[data-work-row="${turnKey}"]`)?.textContent).toContain(words);
+});
+
+test("a Run still working shows its latest note while History catches up with a Run that finished", async () => {
+  queryClient.clear();
+  onTestFinished(() => queryClient.clear());
+  const events = historyFixture([{ id: "L1", kind: "comment", title: "Earlier report" }]);
+  const values = { placements: [workingPlacement("P1"), workingPlacement("P2")], history: { T1: events } };
+  const first = run("R1", { state: "running", endedAt: null });
+  const second = run("R2", { placementId: "P2", state: "running", endedAt: null, activity: note("Checking the output") });
+  const active = tree({ ...values, runs: [first, second] });
+  const before = screenData(active), index = indexOf(active);
+  const key = resources.history(index.root, "T1").queryKey;
+  let reply: ((answer: Response) => void) | undefined;
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(input => String(input).includes("/api/task/history")
+    ? new Promise(resolve => { reply = resolve; }) : new Promise(() => {}));
+  onTestFinished(() => fetch.mockRestore());
+  const view = (data: typeof before) => <TestWorkspace data={data}>
+    <LiveReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+  </TestWorkspace>;
+  const { container } = render(view(before));
+  const firstRow = container.querySelector('[data-working-run="R1"]');
+  const secondNote = () => container.querySelector('[data-working-run="R2"] [data-working-note]')?.textContent;
+  expect(firstRow).not.toBeNull();
+  expect(secondNote()).toBe("Checking the output");
+
+  const patch = serverPatch(index, [], { view: ["T1"], history: ["T1"] });
+  patch.runs.remove = ["R1"];
+  act(() => receivePatch(queryClient, patch));
+  await waitFor(() => expect(reply).toBeDefined());
+  const activity = index.runs.find(run => run.id === "R2")!.activity!;
+  const next = serverPatch(readIndex(queryClient)!, []);
+  next.runs.activity = { R2: { ...activity, note: { at, text: "Found the mismatch" } } };
+  act(() => receivePatch(queryClient, next));
+  await waitFor(() => expect(secondNote()).toBe("Found the mismatch"));
+  expect(container.querySelector('[data-working-run="R1"]')).toBe(firstRow);
+
+  reply!(new Response(snapshotJson({ generation: index.generation, sourcePv: patch.sourcePv,
+    events, live: null, oldestKey: historyCursor(events[0]!), hasOlder: false })));
+  await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("idle"));
+  await waitFor(() => expect(container.querySelector('[data-working-run="R1"]')).toBeNull());
+  expect(secondNote()).toBe("Found the mismatch");
+});
+
 /** For one test; the language goes back after it. */
 async function inEnglish() {
   const was = i18n.language;
@@ -173,8 +282,8 @@ test("what the Coordinator asked for your words is a row above them that reads i
   expect(reply.querySelector("[data-row-slips]")!.className).toContain("pb-3");
   expect(reply.querySelector("[data-row-slips]")!.className).not.toContain("mb-");
   // One to the Task being read names its owner, as its rows do; one to another Task names that Task.
-  expect(slip("R1").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to the owner");
-  expect(slip("R2").querySelector("button[aria-expanded]")?.textContent).toBe("Request passed to T2");
+  expect(slip("R1").querySelector("button[aria-expanded]")?.textContent).toBe("Request sent to owner");
+  expect(slip("R2").querySelector("button[aria-expanded]")?.textContent).toBe("Request sent to T2");
   // The slip stands with the reply closed, and opens under itself all that was asked; the reply stays as it was.
   const replyOpen = reply.querySelector(":scope > article > [data-record] button[aria-expanded]")?.getAttribute("aria-expanded");
   fireEvent.click(slip("R2").querySelector("button[aria-expanded]")!);
@@ -190,7 +299,7 @@ test("what the Coordinator asked for your words is a row above them that reads i
   expect(document.querySelector("[data-instruction-work]")).toBeNull();
 });
 
-test("what the Coordinator passed on with no reply to tell it keeps a row, whose slip names the owner of the Task being read", async () => {
+test("what the Coordinator passed on with no reply to tell it yet stands on the reply's slip, whose line names the owner of the Task being read", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const turn = (part: "ask" | "covered") => ({ key: "D4", part });
@@ -198,18 +307,23 @@ test("what the Coordinator passed on with no reply to tell it keeps a row, whose
     { id: "R4", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D4", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
     { id: "D4", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", turn: turn("ask") }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
-  const row = await waitFor(() => document.querySelector<HTMLElement>('[data-report-key$=":R4"]')!);
-  expect(row.querySelector("[data-row-slip] [data-task-slip]")?.textContent).toBe("Request passed to the owner");
+  // The reply's row stands before the reply is written: what was passed on is its slip, so nothing moves when it arrives.
+  const reply = await waitFor(() => document.querySelector<HTMLElement>('[data-reply-of$=":D4"]')!);
+  expect(document.querySelector('[data-report-key$=":R4"]')).toBeNull();
+  expect(reply.querySelector("[data-row-slips] [data-slip-records$=':R4'] button[aria-expanded]")?.textContent).toBe("Request sent to owner");
 });
 
 test("an address naming what the Coordinator passed on lands on its reply's slip, opened", async () => {
   await inEnglish();
   onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
   const turn = (part: "ask" | "covered") => ({ key: "D9", part });
-  const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([
+  const history = historyFixture([
     { id: "R9", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D9", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
-    { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]) } }));
+    { id: "D9", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]);
+  const value = tree({ tasks: [dto()], history: { T1: history } });
+  const data = screenData(value);
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  const historyQuery = readQuery(queryClient, resources.history(value.root, "T1").queryKey)!;
   const slip = await waitFor(() => document.querySelector<HTMLElement>('li[data-reply-of$=":D9"] [data-slip-records$=":R9"]')!);
   expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   const address = slip.getAttribute("data-slip-records");
@@ -217,13 +331,18 @@ test("an address naming what the Coordinator passed on lands on its reply's slip
   expect(slip.getAttribute("data-folded-report")).toBeNull();
   act(() => useViewStore.getState().setEvent(address));
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
-  expect([slip.getAttribute("data-history-keep"), slip.getAttribute("data-folded-report")]).toEqual([address, address]);
+  expect(slip.getAttribute("data-folded-report")).toBe(address);
+  // Even after the URL moves off the address, the opened slip still keeps its records in the History window.
+  act(() => useViewStore.getState().setEvent(null));
+  expect(historyProtection(historyQuery)).toEqual({ kind: "through", cursor: historyCursor(history[0]!) });
+  act(() => useViewStore.getState().setEvent(address));
   // What was told can be copied, as its row could be.
   expect(slip.querySelector("[data-disclosure-body] button[aria-label]")).not.toBeNull();
   // Closed by hand, the same address named again opens it again.
   fireEvent.click(slip.querySelector("button[aria-expanded]")!);
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(useViewStore.getState().event).toBeNull();
+  expect(historyProtection(historyQuery)).toBeUndefined();
   act(() => useViewStore.getState().setEvent(address));
   await waitFor(() => expect(slip.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
 });
@@ -265,7 +384,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
     { id: "W1", kind: "comment", at: "2026-09-24T15:05:00Z", title: "Reading the search code", turn: turn("work") },
     { id: "R1", kind: "request", at: "2026-09-24T15:00:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
     { id: "D1", kind: "dialogue", at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }]);
-  const head = { from: "2026-09-24T15:00:00Z", to: null, seats: 1, version: "1", live: false, reasons: [] };
+  const head = { from: "2026-09-24T15:00:00Z", to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] };
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 1000, toResult: true, tokens: null, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const show = (event: string | null) => {
@@ -273,7 +392,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
     act(() => useViewStore.getState().setEvent(event));
     const base = screenData(tree({ tasks: [dto()], placements: [idle()], runs: [run("R9", { modelId: "opus", effort: "high" })] }));
     const data = { ...base, seed: () => { base.seed();
-      queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] });
+      queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null, turns: { D1: head } }], pageParams: [null] });
       queryClient.setQueryData(turnResources.work(base.info.root, "T1", "D1").queryKey, { work } as never); } };
     render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
     return () => document.querySelector<HTMLElement>('[data-turn-work="D1"]');
@@ -331,7 +450,7 @@ test("a turn's work is the owner's row under its report, folded; it opens for an
   await waitFor(() => expect(box()?.getAttribute("data-turn-work-shown")).toBe("true"));
 });
 
-test("report disclosures share one height and arrow transition on the base motion step", () => {
+test("report disclosures use the shared composited fold wrapper and arrow transition on the base motion step", () => {
   // The Coordinator's answer to a question, quoting the user: the newest words written, so it stands open.
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "Lmotion", kind: "answer", by: "main",
     title: "Motion report", summary: "An expanding body" }]) } }));
@@ -340,7 +459,8 @@ test("report disclosures share one height and arrow transition on the base motio
   const body = row.querySelector<HTMLElement>("[data-disclosure-body]")!;
   const button = row.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
   const arrow = button.querySelector("[data-icon='down']")!;
-  expect(body.className).toContain("transition-[height]");
+  expect(body.className).not.toContain("transition-[height]");
+  expect(body.querySelector("[data-disclosure-clip]")).not.toBeNull();
   expect(arrow.getAttribute("class")).toContain("duration-(--motion-base)");
   // The newest thing you wrote stands open while no report has come; fold it to see it open again.
   fireEvent.click(button);
@@ -356,7 +476,7 @@ test("jumping to an older report scrolls after the open card has finished shrink
   const data = screenData(tree({ tasks: [dto()], placements: [idle()], history: { T1: historyFixture([
     { id: "Lnew", kind: "review", at: "2026-10-10T11:00:00Z", state: "waiting", title: "Newest report", summary: "A long body" },
     { id: "Lold", kind: "comment", at: "2026-10-10T10:00:00Z", title: "Older report", summary: "Older body" }]) } }));
-  useTimeView.getState().pick("", null);
+  useHistoryEvent.getState().pick("", null);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
   const scroll = vi.fn();
@@ -364,7 +484,7 @@ test("jumping to an older report scrolls after the open card has finished shrink
   try {
     render(<TestWorkspace data={data}><div data-reader-content><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></div></TestWorkspace>);
     expect(document.querySelector('[data-report-key="log:T1:Lnew"] button[aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
-    act(() => useTimeView.getState().pick("T1", "log:T1:Lold"));
+    act(() => useHistoryEvent.getState().pick("T1", "log:T1:Lold"));
     act(() => vi.advanceTimersByTime(199));
     expect(scroll).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));
@@ -373,7 +493,7 @@ test("jumping to an older report scrolls after the open card has finished shrink
     jump.to = () => {};
     frame.mockRestore();
     vi.useRealTimers();
-    useTimeView.getState().pick("", null);
+    useHistoryEvent.getState().pick("", null);
   }
 });
 
@@ -443,7 +563,7 @@ test("a child's report image resolves against the child's Task and opens the mod
   const image = await waitFor(() => screen.getByRole("img", { name: "Child image" }));
   expect(image.getAttribute("src")).toContain("T2");
   fireEvent.click(image.closest("button")!);
-  expect(screen.getByRole("dialog", { name: "Child image" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "Child image" })).toBeTruthy();
 });
 
 test("the report column gallery includes child images in visible order", async () => {
@@ -465,7 +585,7 @@ test("the report column gallery includes child images in visible order", async (
   if (disclosure.getAttribute("aria-expanded") === "false") fireEvent.click(disclosure);
   const childImage = await waitFor(() => within(childRow).getByRole("button", { name: "Child image" }));
   fireEvent.click(childImage);
-  expect(screen.getByText("1 of 2")).toBeTruthy();
+  expect(await screen.findByText("1 of 2")).toBeTruthy();
   expect(screen.getByRole("dialog", { name: "Child image" }).querySelector("[data-image-slider-large]")?.getAttribute("src")).toContain("T2");
   fireEvent.click(screen.getByRole("button", { name: /Next image/ }));
   expect(screen.getByText("2 of 2")).toBeTruthy();
@@ -753,7 +873,7 @@ test("the working row heads the report column with the responsible person's time
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
   useDialogStore.setState({ dialog: null });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector("[data-working-row]")).not.toBeNull());
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
   // The top of the column, above every report; the input's line no longer repeats it.
@@ -817,10 +937,10 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   const events = historyFixture([
     { id: "R1", kind: "request", at: "2026-09-24T08:50:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Find why snippets are not saved", summary: "Find why snippets are not saved." },
     { id: "D1", kind: "dialogue", at: "2026-09-24T08:50:00Z", title: "Snippets are not saved", summary: "I asked the Task.", turn: turn("ask") }]);
-  const head = { from: "2026-09-24T08:50:00Z", to: null, seats: 1, version: "1", live: true, reasons: [] };
+  const head = { from: "2026-09-24T08:50:00Z", to: null, seats: 1, tokens: null, version: "1", live: true, reasons: [] };
   const base = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "running", endedAt: null, activity: note("lead words") })] }));
   const data = { ...base, seed: () => { base.seed();
-    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, turns: { D1: head } }], pageParams: [null] }); } };
+    queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null, turns: { D1: head } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const card = await waitFor(() => document.querySelector<HTMLElement>("li[data-turn] li[data-working-row]")!);
   // Nothing of it stands over the turns: it is the top of its turn, and the reply under it, which passed your words on, was taken up by it.
@@ -832,7 +952,7 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   expect(card.className).toContain("[--tint:var(--working)]");
   // Its mark is the dot every row has on the rail, in that colour, with nothing cut out round it.
   const mark = card.querySelector<HTMLElement>("[data-live-mark]")!;
-  expect(mark.getAttribute("data-icon")).toBe("dot");
+  expect(mark.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("dot");
   expect(mark.getAttribute("class")).toContain("text-(--tint)");
   expect(mark.getAttribute("class")).toContain("bg-transparent");
   expect(card.querySelector(":scope > [data-rail-line]")?.className).toContain("inset-y-0");
@@ -974,7 +1094,7 @@ test("an opened report aligns its description under its complete title and keeps
   expect(button.className).toContain("focus-visible:outline-2");
   expect(button.closest("article")?.contains(screen.getByText("The body starts under the headline."))).toBe(true);
   fireEvent.click(button);
-  expect(button.closest("article")?.querySelector("[data-disclosure-body]")?.getAttribute("inert")).toBe("");
+  expect(button.closest("article")?.querySelector("[data-disclosure-body][data-open='false']")?.getAttribute("inert")).toBe("");
   expect(button.querySelector("img")?.getAttribute("src")).toContain("my%20image.png");
 });
 
@@ -989,18 +1109,6 @@ test("a title-only report is shown once and remains plain text", () => {
   expect(words.className).toContain("font-normal");
   expect(words.closest("button")?.getAttribute("aria-expanded")).toBe("false");
   expect(screen.getAllByText(report)).toHaveLength(1);
-});
-
-test("a Run keeps each decision and folds its earlier progress, without borrowing a nearby Run", () => {
-  const events = historyFixture([
-    { id: "A", kind: "comment", at: "2026-10-10T10:01:00Z", title: "Preparing", runId: "R1", author: { kind: "owner", profileKey: "codex" } },
-    { id: "B", kind: "question", at: "2026-10-10T10:02:00Z", title: "Choose", runId: "R1", author: { kind: "owner", profileKey: "codex" } },
-    { id: "C", kind: "comment", at: "2026-10-10T10:02:01Z", title: "Another Run", runId: "R2", author: { kind: "owner", profileKey: "codex" } },
-  ]);
-  const display = reportDisplay(events.map(event => reportEvent(event, () => null)));
-  expect(display.rows.map(row => row.key)).toEqual(["log:T1:C", "log:T1:B"]);
-  expect(display.targets.get("log:T1:A")).toBe("log:T1:B");
-  expect(display.targets.get("log:T1:C")).toBe("log:T1:C");
 });
 
 test("an open question stands pinned by History's open, whoever's turn it is; only the one the user's turn waits on takes its colour", () => {
@@ -1173,10 +1281,10 @@ test("an unavailable responsible seat asks to check both placement and launch se
 test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked; each opens as a step Back comes back from", async () => {
   await inEnglish();
   const title = "The task's own title";
-  const data = screenData(tree({ tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "b.md", size: 8, revision: "rev2", at }] })] }));
+  const data = screenData(tree({ deliverableCounts: { T1: 3 }, tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "work/b.md", size: 8, revision: "rev2", at }] })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   const header = document.querySelector<HTMLElement>(".reader-header")!;
   expect(within(header).queryByRole("button", { name: /Context|Files/ })).toBeNull();
   const content = document.querySelector<HTMLElement>("[data-reader-content]")!;
@@ -1184,7 +1292,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(content.querySelectorAll("[data-task-row], [data-files-row]")).toHaveLength(0);
   const entries = await waitFor(() => {
     const found = [...content.querySelectorAll<HTMLElement>("[data-head-title] [data-reader-entries] button")];
-    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 2", "Figures"]);
+    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 3", "Figures"]);
     return found;
   });
   expect(entries[0]!.getAttribute("aria-current")).toBe("page");
@@ -1197,6 +1305,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(useViewStore.getState().reader.pane).toBe("task");
   fireEvent.click(await waitFor(() => content.querySelector<HTMLElement>('[data-reader-entry="files"]')!));
   expect(useViewStore.getState().reader.pane).toBe("files");
+  await waitFor(() => expect(content.querySelector("[data-files-disclosure]")?.textContent).toMatch(/2$/));
   // The title and the tabs stay, the files marked; History goes back to the reports.
   expect(content.querySelector("[data-head-title] h2")!.textContent).toBe(title);
   expect(content.querySelector('[data-reader-entry="files"]')!.getAttribute("aria-current")).toBe("page");
@@ -1215,7 +1324,7 @@ test("the reading column owns the title; the working row shows progress without 
   const data = screenData(tree({ tasks: [task], placements: [placement], runs: [run("R1", { state: "running", endedAt: null })] }));
   useViewStore.setState(useViewStore.getInitialState());
   useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   const header = document.querySelector<HTMLElement>(".reader-header")!;
   const content = document.querySelector<HTMLElement>("[data-reader-content]")!;
   expect(within(content).getByText(task.title)).toBeTruthy();
@@ -1310,17 +1419,14 @@ function finishing(state: "done" | "doing" | "stopped", end: { record: LogInput;
     { id: "L2", kind: "review", at: "2026-10-10T11:00:00Z", state: "waiting", title: "Please review" }]);
   return screenData(tree({ tasks: [task], placements: [idle()], balls: {}, history: { T1: events } }));
 }
-/** The done check (the list's state icon) on the strip and on the feed's rail, by event key. */
+/** The done check (the list's state icon) on the feed's rail, by event key. */
 function doneChecks(data: ReturnType<typeof finishing>) {
-  const history = projectTimeHistory(timeHistoryBase(data.tasks[0]!, data.people, recordNotes(data.people, (data.tasks[0]!).id)), Date.parse("2026-10-10T13:00:00Z"));
-  const strip = laneMarks(history).filter(mark => compactMark(mark.event)?.kind === "approve" && compactMark(mark.event)?.tone === "done")
-    .map(mark => mark.event.key);
   const view = render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const rail = [...document.querySelectorAll("[data-report-key]")].filter(row => row.querySelector("[data-icon='done']"))
     .map(row => row.getAttribute("data-report-key"));
   const words = Object.fromEntries([...document.querySelectorAll("[data-report-key]")].map(row => [row.getAttribute("data-report-key"), row.textContent]));
   view.unmount();
-  return { strip, rail, words, last: laneMarks(history).at(-1)?.event.key };
+  return { rail, words };
 }
 /** The user's confirmation: History's confirm, setting done. */
 const approve = { record: { id: "L3", kind: "review_approved" as const, at: "2026-10-10T11:30:00Z", fromState: "waiting" as const, toState: "done" as const },
@@ -1329,8 +1435,6 @@ const approve = { record: { id: "L3", kind: "review_approved" as const, at: "202
 test("an approved task ends its line and its feed's Approved with the same done check", async () => {
   await inEnglish();
   const checks = doneChecks(finishing("done", [approve]));
-  expect(checks.strip).toEqual(["log:T1:L3"]);
-  expect(checks.last).toBe("log:T1:L3");
   expect(checks.rail).toEqual(["log:T1:L3"]);
   expect(checks.words["log:T1:L3"]).toContain("Set to Done");
 });
@@ -1339,7 +1443,6 @@ test("a task finished by hand without a review gets the same check, on a row tha
   await inEnglish();
   const checks = doneChecks(finishing("done", [{ record: { id: "L3", kind: "reported", at: "2026-10-10T11:30:00Z", fromState: "waiting", toState: "done" },
     event: { kind: "report", state: "done", by: "human" } }]));
-  expect(checks.strip).toEqual(["log:T1:L3"]);
   expect(checks.rail).toEqual(["log:T1:L3"]);
   expect(checks.words["log:T1:L3"]).toContain("Set to Done");
 });
@@ -1348,21 +1451,19 @@ test("a finished task sent back to work keeps its Approved row but not the check
   // The Request it accepted is History's row; a reopening without one adds none.
   const reopen = { record: { id: "L4", kind: "request_accepted" as const, at: "2026-10-10T12:00:00Z", fromState: "done" as const, toState: "doing" as const } };
   const reopened = doneChecks(finishing("doing", [approve, reopen]));
-  expect(reopened.strip).toEqual([]);
   expect(reopened.rail).toEqual([]);
   expect(reopened.words["log:T1:L3"]).toBeTruthy();
   const again = doneChecks(finishing("done", [approve, reopen,
     { record: { id: "L5", kind: "review_approved", at: "2026-10-10T12:30:00Z", fromState: "doing", toState: "done" },
       event: { kind: "confirm", state: "done", by: "human" } }]));
-  expect(again.strip).toEqual(["log:T1:L5"]);
   expect(again.rail).toEqual(["log:T1:L5"]);
 });
 
 test("a stopped or sent-back task draws no done check", () => {
   expect(doneChecks(finishing("stopped", [{ record: { id: "L3", kind: "reported", at: "2026-10-10T11:30:00Z", fromState: "waiting", toState: "stopped" },
-    event: { kind: "report", state: "stopped", by: "human" } }]))).toMatchObject({ strip: [], rail: [] });
+    event: { kind: "report", state: "stopped", by: "human" } }]))).toMatchObject({ rail: [] });
   expect(doneChecks(finishing("doing", [{ record: { id: "L3", kind: "review_sent_back", at: "2026-10-10T11:30:00Z", fromState: "waiting", toState: "doing" },
-    event: { kind: "request", state: null, by: "human" } }]))).toMatchObject({ strip: [], rail: [] });
+    event: { kind: "request", state: null, by: "human" } }]))).toMatchObject({ rail: [] });
 });
 
 
@@ -1414,7 +1515,7 @@ test("a timeline over several days heads each day but today with a divider, its 
   ]);
   const base = screenData(tree({ tasks: [dto()] }));
   const key = resources.history(base.info.root, "T1").queryKey;
-  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null }], pageParams: [null] }); } };
+  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const days = () => [...document.querySelectorAll("[data-day]")].map(day => ({
     head: day.querySelector("[data-day-head]")?.textContent ?? null,
@@ -1448,7 +1549,7 @@ test("a timeline of today only draws no day divider", async () => {
   ]);
   const base = screenData(tree({ tasks: [dto()] }));
   const key = resources.history(base.info.root, "T1").queryKey;
-  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null }], pageParams: [null] }); } };
+  const data = { ...base, seed: () => { base.seed(); queryClient.setQueryData(key, { pages: [{ events, nextBefore: null, live: null }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   expect(document.querySelectorAll("[data-report-key] [data-rail-time]")).toHaveLength(2);
   expect(document.querySelector("[data-day-head]")).toBeNull();
@@ -1522,13 +1623,18 @@ test("the context meter lists the task's conversation changes newest first, with
   expect(list.querySelector("[data-conversation-more]")!.textContent).toBe("21 more in History");
   const rows = [...list.querySelectorAll<HTMLElement>("[data-conversation-change]")];
   expect(rows.map(row => row.dataset.conversationChange)).toEqual(["compacted", "compacted", "new"]);
+  expect(rows.map(row => row.querySelector("[data-conversation-mark]")?.getAttribute("data-conversation-mark"))).toEqual(["compacted", "compacted", "new"]);
+  expect(list.querySelector(".text-conversation")).toBeNull();
   expect(rows[0]!.textContent).toContain("50%");
   expect(rows[0]!.textContent).toContain("10%");
   expect(rows[0]!.textContent).toContain("−400k");
   expect(rows[2]!.textContent).toContain("work breakpoint");
   // What a compaction and a new conversation are is a press on the ? away.
   fireEvent.click(list.querySelector<HTMLElement>('[aria-label="About compactions and fresh starts"]')!);
-  await waitFor(() => expect(document.querySelector("[data-conversation-help]")!.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)"));
+  const help = await waitFor(() => document.querySelector<HTMLElement>("[data-conversation-help]")!);
+  expect(help.textContent).toContain("the conversation restarts from the task's records (what the Context tab shows)");
+  expect([...help.querySelectorAll("[data-conversation-mark]")].map(el => el.getAttribute("data-conversation-mark"))).toEqual(["compacted", "new"]);
+  expect(help.querySelector(".text-conversation")).toBeNull();
 });
 
 test("a row's head says who sent it and on which model, in the same place closed and open; you have no model", async () => {
@@ -1558,7 +1664,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   // keeps its ground; the pointer on it alone does not light it.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
   // Its words stand in as the work's box's do (16px, 12px on a phone), its mark still on the rail.
-  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-flash:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-lit:outline-2", "px-4", "narrow:px-3", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
   for (const _ of [0, 1]) {
     expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
     fireEvent.click(head(report));
@@ -1566,14 +1672,18 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(record.className).not.toMatch(/isolate|z-1/);
   expect(report.querySelector("[data-row-ground]")).toBeNull();
   expect(head(report).className).not.toMatch(/hover:bg-(row-)?hover|peer\/head|-mx-/);
-  expect(report.querySelector("[data-record] [data-rail-time] svg")?.getAttribute("class")).toContain("z-1");
+  expect(report.querySelector("[data-record] [data-rail-time] [data-timeline-mark]")?.getAttribute("class")).toContain("z-1");
   // The head is one size of text at every width: who said it is never set smaller than its time and kind.
   for (const part of report.querySelectorAll("[data-row-name], [data-row-ends], [data-row-end]")) expect(part.className).not.toMatch(/text-micro/);
-  // Open, its copy stands left of its chevron, and the head keeps that room free of its words.
+  // Open, its copy stands left of its chevron, and the head keeps that room free of its words: the room is taken in the
+  // name's own column, so the third column's width never changes with the open state.
   const room = () => head(report).querySelector(":scope > .col-start-3")!.className;
+  const named = () => head(report).querySelector<HTMLElement>(":scope > [data-row-name]")!.className;
   expect(room()).not.toContain("pl-7");
+  expect(named()).not.toContain("pr-7");
   fireEvent.click(head(report));
-  await waitFor(() => expect(room()).toContain("pl-7 narrow:pl-6"));
+  await waitFor(() => expect(named()).toContain("pr-7 narrow:pr-6"));
+  expect(room()).not.toContain("pl-7");
   // An agent's name is never cut to less than its first letters; one end alone keeps its agent at any width.
   const agent = tag(report).querySelector<HTMLElement>("[data-row-agent]")!;
   expect(agent.className).toContain("minmax(3ch,1fr)");
@@ -1616,230 +1726,136 @@ test("while the next AI works, the report feed explains its takeover with the pr
       availability: { cause: "model_limit" } }),
   ] }));
   useViewStore.getState().openTask("T1", { reader: true });
-  render(<TestWorkspace data={data}><Reader mode="docked" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   expect(document.querySelector("[data-working-took-over]")?.textContent).toContain("the model's usage limit");
 });
 
-test("a settled report stays open when turn detail arrives before the first History page", async () => {
+test("top-of-feed window protection keeps visible rows, opened rows, open repeats, open reply slips and active images without measuring far-offscreen rows", async () => {
+  await inEnglish();
   queryClient.clear();
-  const value = tree({ tasks: [dto()] });
-  const data = screenData(value), index = indexOf(value);
-  const historyKey = resources.history(index.root, "T1").queryKey;
-  const turn = "D1", detailKey = turnResources.work(index.root, "T1", turn).queryKey;
-  const earlier = historyFixture([{ id: "L1", kind: "comment", title: "Existing history" }]);
-  const events = [...historyFixture([{ id: "D1", kind: "dialogue", title: "Check the catalog", turn: { key: turn, part: "ask" } }]), ...earlier];
-  const head = { from: events[0]!.at, to: null, seats: 1, version: "v11", live: false, reasons: [] };
-  const words = "The sample catalog is ready.";
-  const work = {
-    version: head.version, ms: 1000, toResult: true, tokens: null,
-    seats: [{ key: "o", role: "owner" as const, task: "T1", title: null, agent: "codex", modelId: null, effort: null, agents: 1, ms: 1000, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
-    jobs: [{ id: "j11", seat: "o", asker: null, request: null, requests: [], runs: [], verdicts: [], conversation: [], placed: null,
-      report: { run: "R11", at: head.from, receivedAt: head.from, words, more: false, failure: null },
-      ending: null, skills: [], mcp: [] }],
-    notes: [], working: [], verdicts: [],
-  };
-  let latest = false;
-  let deliverHistory: (response: Response) => void = () => { throw new Error("History was not requested"); };
-  const initialHistory = new Promise<Response>(resolve => { deliverHistory = resolve; });
-  let deliverDetail: (response: Response) => void = () => { throw new Error("Turn detail was not requested"); };
-  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
-    const url = String(input);
-    if (url.includes("/api/task/history")) return latest ? new Response(snapshotJson({
-      generation: index.generation, sourcePv: 11, events, turns: { [turn]: head },
-      hasOlder: false, oldestKey: historyCursor(earlier[0]!),
-    })) : initialHistory;
-    if (url.includes("/api/task/turns")) return new Promise(resolve => { deliverDetail = resolve; });
-    return new Promise(() => {});
+  onTestFinished(() => useViewStore.setState(useViewStore.getInitialState()));
+  const events = historyFixture(Array.from({ length: 30 }, (_, index) => {
+    const n = 30 - index;
+    const id = `L${String(n).padStart(2, "0")}`;
+    const at = new Date(Date.UTC(2026, 8, 24, 15, 0, n)).toISOString();
+    // Put a repeated pair at index 18-19 (L12/L11), a dialogue with a reply slip at index 21-22 (R22/D23), and an image at index 25 (L05).
+    if (index === 18 || index === 19) return { id, kind: "comment" as const, at, title: "Repeated note", summary: "Repeated body" };
+    if (index === 21) return { id: "R22", kind: "request" as const, at, by: "main" as const, message: "D23", turn: { key: "D23", part: "covered" as const }, title: "Slip task", summary: "Slip body" };
+    if (index === 22) return { id: "D23", kind: "dialogue" as const, at, turn: { key: "D23", part: "ask" as const }, title: "Asked slip", summary: "Reply with slip" };
+    if (index === 25) return { id, kind: "comment" as const, at, title: `Row ${id}`, summary: "See ![chart](chart.png)" };
+    return { id, kind: "comment" as const, at, title: `Row ${id}`, summary: `Body ${id}` };
+  }));
+  const value = tree({
+    tasks: [dto({ files: [{ name: "chart.png", size: 128, at, revision: "1" }] })],
+    history: { T1: events },
   });
-  function StreamedReport() {
-    const streamed = useStreamedTurn(index.root, "T1", turn, false);
-    return <output>{streamed ? "Holding report" : "Released report"}</output>;
-  }
-  const pendingHistory = { ...data, seed: () => { data.seed(); queryClient.removeQueries({ queryKey: historyKey }); } };
-  const { container } = render(<TestWorkspace data={pendingHistory}>
-    <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
-    <StreamedReport />
-  </TestWorkspace>);
-  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/history"), expect.anything()));
-  expect(queryClient.getQueryData(historyKey)).toBeUndefined();
+  const data = screenData(value);
+  render(
+    <TestWorkspace data={data}>
+      <div data-reader-content="" style={{ height: 300 }}>
+        <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+      </div>
+    </TestWorkspace>,
+  );
+  // Wait for staged mounting to finish all 29 rendered rows (L12 folds L11; D23's reply row folds R22 as a slip).
+  const rendered = await waitFor(() => {
+    const list = [...document.querySelectorAll<HTMLElement>("li[data-report-key], li[data-reply-of]")];
+    expect(list).toHaveLength(29);
+    return list;
+  });
+  const area = document.querySelector<HTMLElement>("[data-reader-content]")!;
+  Object.defineProperties(area, {
+    scrollTop: { value: 0, configurable: true },
+    clientHeight: { value: 300, configurable: true },
+    scrollHeight: { value: 4000, configurable: true },
+  });
+  area.getBoundingClientRect = () => new DOMRect(0, 0, 390, 300);
 
-  act(() => recordStreamedTurns(queryClient, index.root, 11, [["T1", { key: turn, head, work }]]));
-  const heading = container.querySelector<HTMLButtonElement>("[data-turn-work-head]");
-  expect(heading).not.toBeNull();
-  fireEvent.click(heading!);
-  expect(screen.getByText(words)).toBeTruthy();
-  await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/task/turns"), expect.anything()));
+  const measured = new Set<number>();
+  rendered.forEach((row, index) => {
+    row.getBoundingClientRect = () => {
+      measured.add(index);
+      return new DOMRect(0, index * 100, 390, 80);
+    };
+  });
 
-  await act(async () => { deliverDetail(new Response(snapshotJson({ turns: { [turn]: work } }))); });
-  await waitFor(() => expect(queryClient.getQueryState(detailKey)?.status).toBe("success"));
-  expect(screen.getByText(words)).toBeTruthy();
-  expect(screen.getByText("Holding report")).toBeTruthy();
+  const query = readQuery(queryClient, resources.history(value.root, "T1").queryKey)!;
 
-  deliverHistory(new Response(snapshotJson({
-    generation: index.generation, sourcePv: 10, events: earlier, turns: {},
-    hasOlder: false, oldestKey: historyCursor(earlier[0]!),
-  })));
-  await screen.findByText("Existing history");
-  expect(screen.getByText(words)).toBeTruthy();
-  expect(screen.getByText("Holding report")).toBeTruthy();
+  // 1. At top: keeps the 3 visible rows (indices 0, 1, 2 -> L30, L29, L28) and never measures far-offscreen rows.
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[2]!) });
+  expect([...measured].filter(index => index >= 5)).toEqual([]);
 
-  latest = true;
-  act(() => moveHistoryToLatest(queryClient, index.root, "T1"));
-  await screen.findByText("Released report");
-  expect(screen.getByText(words)).toBeTruthy();
-  expect(container.querySelector("[data-turn-work-head]")).toBe(heading);
-  expect(heading?.getAttribute("aria-expanded")).toBe("true");
-  expect(screen.getByText("Check the catalog")).toBeTruthy();
+  // 2. Opening an offscreen row (index 15 -> L15) extends protection through that row without measuring far-offscreen rows.
+  const row15 = rendered[15]!;
+  fireEvent.click(row15.querySelector<HTMLElement>("button[aria-expanded]")!);
+  await waitFor(() => expect(row15.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("true"));
+  // Clear URL event so protection relies on the opened row (`chosen`) rather than `viewStore.event`.
+  act(() => useViewStore.getState().setEvent(null));
+  measured.clear();
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[15]!) });
+  expect([...measured].filter(index => index >= 5)).toEqual([]);
+
+  // 3. Opening a nested repeat RowFold on index 18 (L12 holding older L11) keeps through L11.
+  const row18 = rendered[18]!;
+  fireEvent.click(row18.querySelector<HTMLElement>("button[aria-expanded]")!);
+  const olderButton = await waitFor(() => {
+    const buttons = [...row18.querySelectorAll<HTMLElement>("button[aria-expanded]")];
+    expect(buttons.length).toBeGreaterThan(1);
+    return buttons[1]!;
+  });
+  fireEvent.click(olderButton);
+  await waitFor(() => expect(olderButton.getAttribute("aria-expanded")).toBe("true"));
+  // Clear URL event so protection relies on the open RowFold holding L11.
+  act(() => useViewStore.getState().setEvent(null));
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[19]!) });
+
+  // 4. Opening an offscreen reply slip (R22 under D23's reply row) extends protection through R22 and releases it when closed.
+  const slipButton = document.querySelector<HTMLElement>('li[data-reply-of$=":D23"] [data-row-slips] button[aria-expanded]')!;
+  fireEvent.click(slipButton);
+  await waitFor(() => expect(slipButton.getAttribute("aria-expanded")).toBe("true"));
+  act(() => useViewStore.getState().setEvent(null));
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[21]!) });
+  fireEvent.click(slipButton);
+  await waitFor(() => expect(slipButton.getAttribute("aria-expanded")).toBe("false"));
+  expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(events[19]!) });
+
+  // 5. Opening an image on index 25 (L05) extends protection through L05.
+  const imageEvent = events[25]!;
+  const imageId = markdownMediumId(`log:T1:${imageEvent.id}`, { kind: "file", occurrence: 0, path: "chart.png", alt: "chart" });
+  act(() => useViewStore.getState().setImage(imageId));
+  await waitFor(() => expect(historyProtection(query)).toEqual({ kind: "through", cursor: historyCursor(imageEvent) }));
 });
 
-test("deep link to the oldest of 65 turns hands off initial protection to the linked turn before evicting, and later History refetches do not re-enable whole-task protection", async () => {
-  queryClient.clear();
-  const value = tree({ tasks: [dto()] });
-  const data = screenData(value);
-  const index = indexOf(value);
-  const key = resources.history(index.root, "T1").queryKey;
-  const makeWork = (v: string, words: string) => ({
-    version: v, ms: 1000, toResult: true, tokens: 10,
-    seats: [{ key: "o", role: "owner" as const, task: "T1", title: null, agent: "codex", modelId: "m", effort: null, agents: 1, ms: 1000, tokens: 10, skills: [], mcp: [], anew: 0, compacted: 0, aim: null }],
-    jobs: [{ id: `j-${v}`, seat: "o", asker: null, request: null, requests: [], runs: [], verdicts: [], conversation: [], placed: null,
-      report: { run: `R-${v}` as never, at: "2026-01-01T00:01:00.000Z", receivedAt: "2026-01-01T00:01:00.000Z", words, more: false, failure: null },
-      ending: null, skills: [], mcp: [] }],
-    notes: [], working: [], verdicts: [],
-  });
-  const makeHead = (v: string, i: number) => ({
-    from: `2026-01-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
-    to: null, seats: 1, version: v, live: false, reasons: [],
-  });
+test("a request carrying reference data folds its input command for both external and automation requests, but not when quoted", async () => {
+  await inEnglish();
+  const reqId = "11111111-1111-4111-8111-111111111111";
+  const otherId = "22222222-2222-4222-8222-222222222222";
+  const note = automationInputNote("T1", reqId);
+  const data = screenData(tree({
+    tasks: [dto({ state: "doing" })],
+    history: {
+      T1: historyFixture([
+        { id: otherId, kind: "request", at: "2026-09-24T09:20:00Z", by: "human", summary: `Quoted note:${note}` },
+        { id: reqId, kind: "request", at: "2026-09-24T09:10:00Z", by: "human", summary: `Inspect the payload${note}` },
+      ]),
+    },
+  }));
+  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
 
-  // Build 65 turns where t-1 is the oldest turn and has a told deep-link address.
-  const turns: Record<string, ReturnType<typeof makeHead>> = {};
-  const events: ReturnType<typeof historyFixture> = [];
-  for (let i = 1; i <= 65; i++) {
-    const tKey = `log:T1:L${i}`;
-    turns[tKey] = makeHead(`v-${i}`, i);
-    const ev = historyFixture([{
-      id: `L${i}`, kind: "comment", title: `Turn ${i}`,
-      at: `2026-01-01T00:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
-    }])[0]!;
-    events.push({ ...ev, turn: { key: tKey, part: i === 1 ? "work" : "ask" } } as typeof ev);
+  const ownRow = document.querySelector<HTMLElement>(`[data-report-key="request:${reqId}"]`)!;
+  const quotedRow = document.querySelector<HTMLElement>(`[data-report-key="request:${otherId}"]`)!;
+  expect(ownRow).not.toBeNull();
+  expect(quotedRow).not.toBeNull();
+
+  // Expand both rows to inspect their rendered bodies.
+  for (const row of [ownRow, quotedRow]) {
+    const toggle = row.querySelector<HTMLElement>("button[aria-expanded]");
+    if (toggle?.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
   }
-  // Oldest turn t-1 sits on page 2 (paginated History), matching the deep-link target.
-  const targetEvent = "log:T1:L1";
-  const newestFirst = [...events].reverse();
-  const page1Events = newestFirst.slice(0, 50);
-  const page2Events = newestFirst.slice(50);
-  const page1Turns = Object.fromEntries(page1Events.map(ev => [ev.turn!.key, turns[ev.turn!.key]!]));
-  const page2Turns = Object.fromEntries(page2Events.map(ev => [ev.turn!.key, turns[ev.turn!.key]!]));
-  const page1 = {
-    generation: index.generation, sourcePv: 65,
-    events: page1Events, turns: page1Turns, oldestKey: historyCursor(page1Events.at(-1)!), hasOlder: true, tasks: {},
-  };
-  const page2 = {
-    generation: index.generation, sourcePv: 65,
-    events: page2Events, turns: page2Turns, oldestKey: null, hasOlder: false, tasks: {},
-  };
+  await waitFor(() => expect(ownRow.querySelector("[data-handed-input]")).not.toBeNull());
+  expect(ownRow.textContent).toContain("Inspect the payload");
+  expect(ownRow.textContent).not.toContain("alpacawork automation input --task T1");
 
-  const prevView = useViewStore.getState();
-  let releasePage1: ((response: Response) => void) | undefined;
-  let releasePage2: ((response: Response) => void) | undefined;
-  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.includes("/api/task/history") && url.includes("mode=latest") && !releasePage1) {
-      return new Promise(resolve => { releasePage1 = resolve; });
-    }
-    if (url.includes("/api/task/history") && url.includes("mode=older") && !releasePage2) {
-      return new Promise(resolve => { releasePage2 = resolve; });
-    }
-    return new Promise(() => {});
-  });
-  // Use a controllable IntersectionObserver so closed rows are not automatically treated as visible in viewport.
-  const origIO = globalThis.IntersectionObserver;
-  class IdleIO implements IntersectionObserver {
-    readonly root = null; readonly rootMargin = "0px"; readonly thresholds = [0];
-    observe() {} unobserve() {} disconnect() {} takeRecords() { return []; }
-  }
-  globalThis.IntersectionObserver = IdleIO as unknown as typeof IntersectionObserver;
-
-  const pendingHistoryData = { ...data, seed: () => { data.seed(); queryClient.removeQueries({ queryKey: key }); } };
-
-  try {
-    useViewStore.setState({ selected: "T1", event: targetEvent, reader: { ...prevView.reader, open: true, pane: "task", address: null } });
-
-    function Probe() {
-      const oldest = useStreamedTurn(index.root, "T1", "log:T1:L1", false);
-      const allT1 = useTaskStreamedTurns(index.root, "T1");
-      return <span data-probe>{`${oldest?.work.version ?? "evicted"}:${allT1.size}`}</span>;
-    }
-
-    const view = render(<TestWorkspace data={pendingHistoryData}>
-      <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
-      <Probe />
-    </TestWorkspace>);
-
-    // Populate 65 streamed turns for T1 while History is still loading (t-1 is oldest -> first eviction victim if unprotected).
-    act(() => {
-      for (let i = 1; i <= 65; i++) {
-        recordStreamedTurns(queryClient, index.root, i, [[
-          "T1", { key: `log:T1:L${i}`, head: turns[`log:T1:L${i}`]!, work: makeWork(`v-${i}`, `streamed body ${i}`) },
-        ]]);
-      }
-    });
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:65");
-
-    // Deliver History page 1 (newest 50 turns; oldest linked turn L1 is still on page 2).
-    await waitFor(() => expect(releasePage1).toBeDefined());
-    await act(async () => {
-      releasePage1!(new Response(JSON.stringify(page1), {
-        status: 200, headers: { "Content-Type": "application/json" },
-      }));
-    });
-
-    // While ReportFeed fetches page 2 for the deep-linked turn, initial whole-task protection MUST stay on
-    // so the oldest linked turn L1 is NOT evicted before it can mount and claim its active pin.
-    await waitFor(() => expect(releasePage2).toBeDefined());
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:65");
-
-    // Deliver History page 2 containing the oldest linked turn L1.
-    await act(async () => {
-      releasePage2!(new Response(JSON.stringify(page2), {
-        status: 200, headers: { "Content-Type": "application/json" },
-      }));
-    });
-
-    // Wait for ReportFeed to finish initial render + open the addressed turn.
-    await waitFor(() => {
-      const workRow = document.querySelector('[data-turn-work="log:T1:L1"]');
-      expect(workRow?.getAttribute("data-turn-work-shown")).toBe("true");
-    });
-
-    // The linked oldest turn L1 MUST have survived the handoff from initial whole-task protection to its active TurnWork pin,
-    // while unpinned turns were evicted down to 64.
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:64");
-
-    // Trigger a later History refetch (history.isFetching becomes true while pending).
-    // Whole-task initial protection must NOT turn back on during this refetch!
-    const keyed = { upsert: {}, remove: [] };
-    act(() => receivePatch(queryClient, {
-      rev: index.rev + 1, generation: index.generation, sourcePv: 66 as never,
-      tasks: { upsert: [{ ...index.tasks[0]!, hash: "c".repeat(64) }], remove: [] },
-      placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
-      workingTurns: keyed, counts: { closed: keyed, home: keyed, tasks: keyed, children: keyed },
-      requiredPv: { view: keyed, files: keyed, history: { upsert: { T1: 66 as never }, remove: [] }, page: keyed, timeline: keyed, search: keyed }, meta: {},
-    }));
-    await waitFor(() => expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching"));
-
-    // Record another task's turn (pv 67) while T1's History refetch is in flight:
-    // T1's unpinned turns must still be evictable so total stays bounded at 64 (T1 drops to 63, T2 keeps its turn).
-    act(() => {
-      recordStreamedTurns(queryClient, index.root, 67, [[
-        "T2", { key: "log:T2:L1", head: makeHead("v-t2", 1), work: makeWork("v-t2", "other task report") },
-      ]]);
-    });
-    expect(document.querySelector("[data-probe]")!.textContent).toBe("v-1:63");
-    view.unmount();
-  } finally {
-    globalThis.IntersectionObserver = origIO;
-    fetcher.mockRestore();
-    useViewStore.setState({ selected: prevView.selected, event: prevView.event, reader: prevView.reader });
-  }
+  expect(quotedRow.querySelector("[data-handed-input]")).toBeNull();
+  expect(quotedRow.textContent).toContain("alpacawork automation input --task T1");
 });

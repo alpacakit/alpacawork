@@ -229,6 +229,20 @@ test('every command\'s -h says what it does, its options and its rules; removed 
   assert.equal(commandCatalog.commands.some(spec => spec.id === 'workspace/folders' as string), false);
 });
 
+test('CLI command tree matches cliCommands and contains no empty groups', () => {
+  const commandPaths: string[] = [];
+  const visit = (node: (typeof commandCatalog.cliRoot.children)[number], path: string[]) => {
+    assert.ok(node.endpoints.length > 0 || node.children.length > 0, `empty CLI node: ${path.join(' ') || node.name}`);
+    if (node.endpoints.length > 0) commandPaths.push(path.join(' '));
+    for (const child of node.children) visit(child, [...path, child.name]);
+  };
+  visit(commandCatalog.cliRoot, []);
+  assert.deepEqual(
+    commandPaths.sort(),
+    commandCatalog.cliCommands.map(spec => spec.words.join(' ')).sort(),
+  );
+});
+
 test('HTTP CLI writes through the selected server and leaves a local workspace hint untouched', async () => {
   await initialize();
   const decoy = join(area, 'decoy-workspace');

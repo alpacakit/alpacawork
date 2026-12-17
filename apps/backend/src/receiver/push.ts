@@ -1,3 +1,5 @@
+import type { RecordsReader } from './projection-contract.js';
+import { deliveryRetryDelay } from './delivery-retry.js';
 /**
  * Web Push from serve: the VAPID keys, the subscribed devices, and the events
  * sent to them. serve is the only writer of
@@ -11,11 +13,10 @@
  */
 import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { open, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { buildPushPayload } from '@block65/webcrypto-web-push';
-import { FILE_MODE, hasCode, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
+import { hasCode, platform, PROBLEM_CODE, Problem, faultReason } from '@alpacawork/core';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { endpointAllowed, pushPayloadSchema, pushSubscriptionSchema, userTurn, type Ball, type PushDevice, type PushPayload, type PushSubscriptionInput, type SettingValues } from '@alpacawork/contract';
 import { noticeStateSchema } from '@alpacawork/contract';
@@ -23,6 +24,7 @@ import { isFinished } from '@alpacawork/contract/branch';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
 import { defaultUiLocale, uiLocaleOrDefault } from '@alpacawork/core/ui-language';
 import type { PresenceStatus } from './presence.js';
+import { isAutomationPushKey } from '../automations/push.js';
 import type { ControlTaskDTO, ControlTreeDTO } from '@alpacawork/contract/control';
 
 const PUSH_FILE = 'push.json';
@@ -31,7 +33,6 @@ const EVENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** After this, an undelivered event is stale: the person has moved on or read the screen. */
 const DELIVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
-const RETRY_BASE_MS = 30_000;
 const SEND_TIMEOUT_MS = 10_000;
 export { endpointAllowed } from '@alpacawork/contract';
 
@@ -105,7 +106,7 @@ type Task = Pick<ControlTaskDTO, 'id' | 'kind' | 'parentId' | 'title' | 'state' 
 type Tasks = readonly Task[];
 export type Derived = { key: string; payload: PushPayload; urgency: 'normal' | 'high'; occurredAt: string; logCount?: number };
 const clip = (text: string, max: number) => text.length > max ? text.slice(0, max - 1) + '…' : text;
-const titleOf = (task: Task) => clip(`${task.id} ${task.title}`, 80);
+const titleOf = (task: Pick<Task, 'id' | 'title'>) => clip(`${task.id} ${task.title}`, 80);
 const taskUrl = (task: string) => `/?task=${encodeURIComponent(task)}`;
 const INITIALIZED = 'tasks:initialized';
 /** Host episode events are keyed by their start, so each episode is recorded once. */
@@ -114,7 +115,8 @@ export const hostPushKey = (start: number) => `${HOST_PUSH_PREFIX}${start}`;
 type Balls = ControlTreeDTO['balls'];
 type NoticeState = 'error' | 'review' | 'question' | 'followup' | 'done' | 'stopped';
 type NoticeReason = Extract<Ball, { holder: 'user' }>['reason'] | 'done' | 'stopped';
-export type HeldNotice = { task: Task; state: NoticeState; reason: NoticeReason; at: string };
+export type HeldNotice = { task: Pick<Task, 'id' | 'title' | 'state'>; state: NoticeState; reason: NoticeReason; at: string;
+  logCount: number; reportTitle?: string };
 /** The one table from why the user holds the ball to the notice it is. */
 const TURN_NOTICES: Record<Extract<Ball, { holder: 'user' }>['reason'], NoticeState> = {
   review: 'review', question: 'question', limit: 'followup', unconfirmed: 'followup', blocked: 'followup', failed: 'error',
@@ -129,6 +131,21 @@ function transition(task: Task): Task['log'][number] | null {
   }
   return began;
 }
+type PushRecords = Pick<RecordsReader, 'summary' | 'children'>;
+
+/** A change to the parent's notice inputs can change the notices its children qualify for. */
+export function pushReevaluationTasks(ids: Iterable<string>, records: PushRecords, previous?: PushRecords): Set<string> {
+  const tasks = new Set<string>();
+  for (const id of ids) {
+    tasks.add(id);
+    if (!previous) continue;
+    const before = previous.summary(id), after = records.summary(id);
+    if (before?.kind !== after?.kind || before?.lifecycle !== after?.lifecycle)
+      for (const child of [...previous.children(id), ...records.children(id)]) tasks.add(child);
+  }
+  return tasks;
+}
+
 /**
  * The notices each Task holds now, by key: the user's turn, under its ball's key (a hold keeps the ball's key and time,
  * so holding and returning never notify again), and the end (done or stopped) of a Task the home list shows, under the
@@ -140,11 +157,16 @@ export function holdingKeys(tasks: Tasks, balls: Balls, parentLookup?: (id: stri
   const keys = new Map<string, HeldNotice>();
   for (const task of tasks) {
     if (task.lifecycle !== 'active' || task.kind !== 'task') continue;
+    const hold = (key: string, state: NoticeState, reason: NoticeReason, at: string) =>
+      keys.set(`${task.id}:${key}`, { task: { id: task.id, title: task.title, state: task.state }, state, reason, at,
+        logCount: task.log.length, reportTitle: task.log.find(entry => entry.id === key)?.title ?? undefined });
     const turn = userTurn(balls[task.id] ?? null);
-    if (turn) keys.set(`${task.id}:${turn.key}`, { task, state: TURN_NOTICES[turn.reason], reason: turn.reason, at: turn.at });
-    else if (isFinished(task.state) && (!task.parentId || parent(task.parentId)?.kind !== 'task' || parent(task.parentId)?.lifecycle !== 'active')) {
+    if (turn) hold(turn.key, TURN_NOTICES[turn.reason], turn.reason, turn.at);
+    else if (isFinished(task.state)) {
+      const parentTask = task.parentId ? parent(task.parentId) : undefined;
+      if (parentTask?.kind === 'task' && parentTask.lifecycle === 'active') continue;
       const ended = transition(task);
-      if (ended) keys.set(`${task.id}:${ended.id}`, { task, state: task.state, reason: task.state, at: ended.at });
+      if (ended) hold(ended.id, task.state, task.state, ended.at);
     }
   }
   return keys;
@@ -167,11 +189,10 @@ export function deriveEvents(seen: ReadonlySet<string>, current: Tasks, balls: B
 function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly [string, HeldNotice]>, settings: SettingValues): Derived[] {
   const events: Derived[] = [];
   const t = serverText(uiLocaleOrDefault(settings.language));
-  for (const [key, { task, state, reason, at: occurredAt }] of holding) {
+  for (const [key, { task, state, reason, at: occurredAt, reportTitle, logCount }] of holding) {
     if (seen.has(key) || settings[state === 'error' ? 'push.followup' : `push.${state}`] !== true) continue;
-    const reportTitle = task.log.find(entry => entry.id === key.slice(task.id.length + 1))?.title;
     const label = noticeWords(t)[reason].body;
-    events.push({ key, urgency: state === 'done' ? 'normal' : 'high', occurredAt, logCount: task.log.length,
+    events.push({ key, urgency: state === 'done' ? 'normal' : 'high', occurredAt, logCount,
       payload: { title: titleOf(task), body: reportTitle ? t('server:push.withReport', { label, reportTitle }) : label,
         url: taskUrl(task.id), tag: key } });
   }
@@ -181,12 +202,7 @@ function deriveHeldEvents(seen: ReadonlySet<string>, holding: Iterable<readonly 
 /** Replace one complete push snapshot atomically; the store serializes calls. */
 export type PushFileWriter = (file: string, contents: string) => Promise<void>;
 const replacePushFile: PushFileWriter = async (file, contents) => {
-  const temporary = `${file}.${process.pid}.tmp`;
-  try {
-    const fd = await open(temporary, 'wx', FILE_MODE);
-    try { await fd.writeFile(contents); await fd.sync(); } finally { await fd.close(); }
-    await rename(temporary, file);
-  } finally { await rm(temporary, { force: true }); }
+  platform.files.writePrivate(file, contents);
 };
 
 export class PushStore {
@@ -195,6 +211,7 @@ export class PushStore {
   private sending: Promise<void> | undefined;
   private holding: ReturnType<typeof holdingKeys> = new Map();
   private hostHolding: string | null = null;
+  private automationHolding = new Set<string>();
   private readonly seen = new Set<string>();
   private readonly taskKeys = new Map<string, ReadonlySet<string>>();
   private writes: Promise<void> = Promise.resolve();
@@ -207,14 +224,14 @@ export class PushStore {
     this.file = join(root, META_DIRECTORY, PUSH_FILE);
   }
   /** Reads or creates `push.json`; a file that cannot be read or parsed is a start-up failure. */
-  static async open(root: string, options: { subject: string; sender?: PushSender; log?: (line: string) => void; writer?: PushFileWriter }): Promise<PushStore> {
+  static async open(root: string, options: { subject: string; sender?: PushSender; log?: (line: string) => void; writer?: PushFileWriter; readOnly?: boolean }): Promise<PushStore> {
     const store = new PushStore(root, options.subject, options.sender ?? defaultSender, options.log ?? (line => console.error(line)), options.writer ?? replacePushFile);
     let raw: unknown;
     try { raw = JSON.parse(readFileSync(store.file, 'utf8')); }
     catch (error) {
       if (!hasCode(error, 'ENOENT')) throw pushUnavailable(error);
       store.data = { version: PUSH_VERSION, vapid: await generateVapid(), subscriptions: [], events: [], seen: [] };
-      await store.persist(store.data);
+      if (!options.readOnly) await store.persist(store.data);
       return store;
     }
     try { store.data = fileSchema.parse(raw); }
@@ -372,6 +389,18 @@ export class PushStore {
     }
     return fresh;
   }
+  /** Replace the automation notices that may still be delivered and durably record newly held events. */
+  observeAutomations(events: readonly Derived[], now: number): Promise<void> {
+    this.ensureOpen();
+    return this.enqueue(async () => {
+      this.automationHolding = new Set(events.map(event => event.key));
+      const unseen = events.filter(event => Date.parse(event.occurredAt) >= now - DELIVERY_WINDOW_MS &&
+        !this.data.events.some(record => record.key === event.key));
+      if (unseen.length) await this.commit(draft => {
+        for (const event of unseen) this.append(draft, event, now);
+      });
+    });
+  }
   /** The tight host episode whose event may still be sent (`hostPushKey`); null once the machine is calm again. */
   holdHost(key: string | null): void { this.hostHolding = key; }
   /** Every pending delivery whose turn has come. One pass at a time. */
@@ -397,13 +426,13 @@ export class PushStore {
       }
       for (const [id, delivery] of Object.entries(event.deliveries)) {
         if (!('attempts' in delivery) || delivery.attempts >= MAX_ATTEMPTS) continue;
-        // A host event holds while its episode is tight; a Task event while its transition holds and is unread.
-        const host = event.key.startsWith(HOST_PUSH_PREFIX);
-        const current = host ? undefined : this.holding.get(event.key);
+        const current = this.holding.get(event.key);
         const baseline = current && (notices?.reads[current.task.id] ?? notices?.checkpoint.tasks[current.task.id]);
         const opened = !!current && !!baseline && baseline.state === current.task.state &&
           baseline.log >= event.log_count && (!baseline.turnKey || event.key.endsWith(`:${baseline.turnKey}`));
-        if (host ? event.key !== this.hostHolding : !current || opened) {
+        const held = event.key.startsWith(HOST_PUSH_PREFIX) ? event.key === this.hostHolding
+          : isAutomationPushKey(event.key) ? this.automationHolding.has(event.key) : !!current && !opened;
+        if (!held) {
           await this.event(event.key, current => { current.deliveries[id] = { closed_at: new Date(now).toISOString() }; });
           continue;
         }
@@ -433,7 +462,7 @@ export class PushStore {
         title: t('server:push.groupTitle', { updateCount: group.length }),
         body: clip(group.map(({ event }) => {
           const current = this.holding.get(event.key);
-          // Host events (or a missing Task context) use their existing title alone.
+          // Non-task events use their existing title.
           return clip(current ? `${words[current.reason].short} ${event.payload.title}` : event.payload.title, 40);
         }).join('\n'), 180),
         url: '/', tag: `pending:${createHash('sha256').update(group.map(({ event }) => event.key).join(',')).digest('hex').slice(0, 16)}`,
@@ -455,7 +484,7 @@ export class PushStore {
         else {
           const attempts = status >= 400 && status < 500 && status !== 429 ? MAX_ATTEMPTS : delivery.attempts + 1;
           const message = error || `HTTP ${status}`;
-          const wait = Math.max(RETRY_BASE_MS * 2 ** delivery.attempts, (retryAfter ?? 0) * 1000);
+          const wait = deliveryRetryDelay(delivery.attempts, retryAfter);
           await this.event(event.key, current => {
             if (current.deliveries[id]) current.deliveries[id] = { attempts, next_at: new Date(Date.now() + wait).toISOString(), error: message };
           });

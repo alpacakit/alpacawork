@@ -7,8 +7,7 @@ import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import * as departureMotion from '../src/features/reader/departure';
 import { textDocument } from '../src/features/coordinator/editor/document';
 import { openInput } from '../src/state/open-input';
-import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { readScheduler, startReadScheduler } from "../src/data/read-scheduler";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
@@ -19,8 +18,8 @@ import { Reader } from "../src/features/reader/Reader";
 import { EmptyDeck } from "../src/features/reader/NextQuestion";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
 import { CoordinatorInput } from "../src/features/coordinator/CoordinatorInput";
-import { CoordinatorCard } from "../src/features/coordinator/CoordinatorCard";
-import { useInputDraft } from "../src/features/coordinator/editor/draft";
+import { TestCoordinatorCard } from "./coordinator-card-fixture";
+import { changeInputDraft, currentInputDraftDocument, useInputDraftKey } from "../src/features/coordinator/editor/draft";
 import { inlines } from "../src/features/coordinator/editor/document";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useTitleKeys } from "../src/features/forms/title-keys";
@@ -119,7 +118,7 @@ function serve() {
   });
   setConversationState({ conversation: { id: 'c1', turns: [], admitted: {}, cancelled: [], nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false }, open: false, expanded: false, error: null });
 }
-const contents = <><Recovery /><TaskActionSlot /><Reader mode="docked" /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /><Toaster /></>;
+const contents = <><Recovery /><TaskActionSlot /><Reader mode="embedded" /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /><Toaster /></>;
 let shownData: ReturnType<typeof screenOf>;
 function show(tasks: TaskFixture[], open: string) {
   serve();
@@ -187,7 +186,7 @@ test('reader shelf ignores editable drafts but follows submitted answer entries'
   expect(waiting).toEqual([]);
   act(() => { reconcileOutbox(served({ id:'c1',nextLaunch: { agent: 'claude', values: {} },...SERVED,busy:false,cancelled:[],admitted:{},turns:[{
     id:requestId,at:new Date().toISOString(),ask:'answer',attachments:[],status:'succeeded',waiting:false,
-    answer:null,seen:false,answeredAt:null,error:null,result:{writes:[],refused:[]}
+    answer:null,seen:false,answeredAt:null,error:null,result:{writes:[],refused:[],automations:[]}
   }] }),root, null,true); });
   expect(useDraftStore.getState().entries[outgoingKey(root,requestId)]?.values.stage).toBe('settled');
   expect(waiting).toEqual([]);
@@ -214,17 +213,6 @@ test("the questions up next are those below the answered one, then those from th
   // A task not in the order at all: from the top.
   expect(upNext(["T1", "T2"], ["T1", "T2"], "T7")).toEqual(["T1", "T2"]);
   expect(upNext(["T1"], ["T1"], "T1")).toEqual([]);
-});
-
-test("a question in the middle reads ahead the two it goes on to, not the first two", async () => {
-  const stop = startReadScheduler(queryClient);
-  onTestFinished(stop);
-  const ahead = vi.spyOn(readScheduler(queryClient)!, "next");
-  show([1, 2, 3, 4, 5].map(at => waits(`T${at}`, at)), "T3");
-  await waitFor(() => expect(ahead).toHaveBeenCalled());
-  expect(ahead).toHaveBeenLastCalledWith(["T4", "T5"]);
-  // Nothing of them is drawn behind the reader.
-  expect(document.querySelector("[data-deck-card]")).toBeNull();
 });
 
 test('answering follows the updated home order while the reader stays open, then wraps and finishes', async () => {
@@ -276,18 +264,18 @@ test.each([
   ["the next waiting Task", [waits("T1", 1), waits("T2", 2)], "T2"],
   ["the card saying every turn is answered", [waits("T1", 1)], "T1"],
 ] as const)("Done moving the reader on to %s takes the finished Task's label off a draft holding only it", async (_, tasks, after) => {
-  let input: ReturnType<typeof useInputDraft> | undefined;
-  function Draft() { input = useInputDraft(); return null; }
+  let key = "";
+  function Draft() { key = useInputDraftKey(); return null; }
   serve();
   shownData = screenOf([...tasks]);
   useViewStore.setState({ navigationReady: true });
   act(() => useViewStore.getState().openTask("T1", { reader: true }));
-  render(<TestWorkspace data={shownData}><Recovery /><TaskActionSlot /><Reader mode="docked" /><CoordinatorCard /><Draft /><Toaster /></TestWorkspace>);
-  const labels = () => inlines(input!.doc).flatMap(node => node.type === "taskLabel" ? [node.attrs.id] : []);
+  render(<TestWorkspace data={shownData}><Recovery /><TaskActionSlot /><Reader mode="embedded" /><TestCoordinatorCard /><Draft /><Toaster /></TestWorkspace>);
+  const labels = () => inlines(currentInputDraftDocument(key)).flatMap(node => node.type === "taskLabel" ? [node.attrs.id] : []);
   await waitFor(() => expect(labels()).toEqual(["T1"]));
   // Words typed and taken away again: the draft is the person's, holding the label alone.
-  act(() => input!.change(doc => ({ ...doc, content: [...doc.content, { type: "paragraph", content: [{ type: "text", text: "x" }] }] })));
-  act(() => input!.change(doc => ({ ...doc, content: doc.content.slice(0, -1) })));
+  act(() => { changeInputDraft(key, doc => ({ ...doc, content: [...doc.content, { type: "paragraph", content: [{ type: "text", text: "x" }] }] })); });
+  act(() => { changeInputDraft(key, doc => ({ ...doc, content: doc.content.slice(0, -1) })); });
   approve();
   await waitFor(() => expect(shown()).toBe(after));
   await waitFor(() => expect(labels()).not.toContain("T1"));

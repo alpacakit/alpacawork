@@ -85,11 +85,11 @@ async function prepare(page: Page, runtime: Runtime, { count = 1, acting = false
   await open(page, runtime, `?agent=1&task=${task.id}`);
   await expect(shown(page)).toHaveText(task.id);
   // The header comes from the tree before the separate frozen question and conversation reads. CDP gestures do
-  // not wait for actionability: wait for the question a person reads and the folded input's conversation first.
+  // not wait for actionability: wait for the question and the ready input first.
   await expect(reader(page).locator('[data-question="1"] [role="group"]')).toBeVisible();
   const response = await conversationRead;
   expect(response.ok()).toBe(true); await response.finished();
-  await expect(page.locator('[data-coordinator-write]')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('[data-coordinator-write][aria-busy="false"]:visible, [data-one-input]:visible')).toBeVisible();
   await expect(reader(page).locator('[data-report-feed]')).toHaveAttribute('data-history-ready', 'true');
   if (choicesInView) {
     // Visibility does not establish an in-view case: the folded conversation can cover Other.
@@ -252,7 +252,6 @@ test('free text and a choice both submit their cards, with no invented write ref
   const { turns } = (await (await results).json()).conversation;
   expect(turns.map((turn: { result: { writes: { task: string; kind: string }[] } }) => turn.result.writes.map(write => [write.task, write.kind])))
     .toEqual([[[task.id, 'answered']], [[next.id, 'answered']]]);
-  // Background timeline attention is independent of these submitted Reader cards.
   await settleMotion(page, reader(page));
   await expect(page.locator('[data-toast]').getByRole('button', { name: 'Open' })).toHaveCount(0);
 });

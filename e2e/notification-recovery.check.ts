@@ -50,7 +50,7 @@ test('connection-only read failure is quiet and settings and notices recover aut
     return failing ? route.abort('connectionfailed') : route.continue();
   });
   await open(page, runtime, '?agent=1');
-  await expect(page.locator('[data-time-tree]')).toBeVisible();
+  await expect(page.locator('[data-inbox-task-list]')).toBeVisible();
   await expect.poll(() => counts.settings > 0 && counts.notices > 0).toBe(true);
   const priorSettings = await (await page.request.get(runtime.origin + '/api/commands/settings/get')).json();
   const priorNotices = await (await page.request.get(runtime.origin + '/api/person/notices')).json();
@@ -94,5 +94,5 @@ test('connection-only read failure is quiet and settings and notices recover aut
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   await expect(page.locator('[data-offline-mark]')).toHaveCount(0);
   await expect(page.locator('[data-toast][data-kind=error]')).toHaveCount(0);
-  await expect(page.locator('[data-time-tree]')).toBeVisible();
+  await expect(page.locator('[data-inbox-task-list]')).toBeVisible();
 });

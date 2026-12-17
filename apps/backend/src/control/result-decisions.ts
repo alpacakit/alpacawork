@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { currentReview, isReviewMark } from '@alpacawork/contract';
 import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
-import { compareRunIds } from '@alpacawork/contract/run';
+import { compareRunIds, runIdOf, runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { DECISION_CODES, REQUEST_DECISIONS, resultDecisionSchema, settlesResult, speaksForUser, TAKEN, takenReasonSchema, type ControlTask, type ResultDecision,
   type TakenReason, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import { asksToAccept, canJudgeAnswer, hasOpenUserQuestion, type AskedLog } from '@alpacawork/raw/questions';
-import { awaitsClosure, closureOf, returnFacts, returnIdOf } from './return-rules.js';
+import { awaitsClosure, closureOf, returnFacts, returnIdOf, taskFactsOf } from './return-rules.js';
 import type { ControlTx } from './task-transition.js';
 
 export type DecisionOptions = { decision?: typeof REQUEST_DECISIONS[number]; cause?: NonNullable<TakenReason['cause']>;
@@ -22,11 +22,12 @@ type DecisionInput =
   | { origin: 'review' | 'own_done'; report: TaskLog };
 
 const clean = (value: unknown) => value == null ? null : String(value);
+const storedRun = (id: string | null) => id === null ? null : runNumber(id);
 const rowDecision = (row: Record<string, unknown>) => resultDecisionSchema.parse({
   id: row.id, task: row.task_id, source: row.source_id, at: row.at, origin: row.origin, actor: row.actor_kind,
-  actorTask: clean(row.actor_task_id), actorPlacement: clean(row.actor_placement_id), actorRun: clean(row.actor_run_id),
+  actorTask: clean(row.actor_task_id), actorPlacement: clean(row.actor_placement_id), actorRun: runIdOf(row.actor_run_id),
   actorContext: row.actor_context == null ? null : JSON.parse(String(row.actor_context)),
-  subjectRequest: clean(row.subject_request_id), subjectRun: clean(row.subject_run_id), subjectLog: clean(row.subject_log_id),
+  subjectRequest: clean(row.subject_request_id), subjectRun: runIdOf(row.subject_run_id), subjectLog: clean(row.subject_log_id),
   question: clean(row.question_id),
   taken: { code: row.code, cause: clean(row.cause), aspects: JSON.parse(String(row.aspects)),
     ...(row.note == null ? {} : { note: row.note }) },
@@ -81,7 +82,7 @@ export function subjectOf(tx: ControlTx, report: TaskLog, question: string | nul
 /** Members return Runs rather than report a Task. Keep their outcome and requesting-seat rules. */
 function workerResult(tx: ControlTx, { task, actor }: DecisionContext, placement: string, seat: string | null) {
   const history = tx.runs.conversationRuns(placement).sort((a, b) => compareRunIds(b, a));
-  const facts = returnFacts([{ ...task.meta, responsible: true }], history);
+  const facts = returnFacts([taskFactsOf(task.meta, true)], history);
   for (const run of history) {
     const request = tx.runs.getRequest(run.requestId);
     if (!request || !awaitsClosure(request)) continue;
@@ -122,7 +123,7 @@ function alreadyDecided(db: DatabaseSync, task: string, subject: Subject, actor?
   return db.prepare(`SELECT 1 FROM result_decisions WHERE task_id=? AND code IN (${settlingCodes.map(() => '?').join(',')})
     AND (subject_log_id=? OR (subject_log_id IS NULL AND (? IS NOT NULL AND subject_run_id=? OR subject_run_id IS NULL AND subject_request_id=?)))
     AND (? IS NULL OR origin <> 'answer' AND (CASE WHEN actor_kind='agent' THEN actor_task_id IS ? ELSE ? IS NULL END)) LIMIT 1`)
-    .get(task, ...settlingCodes, subject.subjectLog, subject.subjectRun, subject.subjectRun, subject.subjectRequest, actor ?? null, seat ?? null, seat ?? null) !== undefined;
+    .get(task, ...settlingCodes, subject.subjectLog, storedRun(subject.subjectRun), storedRun(subject.subjectRun), subject.subjectRequest, actor ?? null, seat ?? null, seat ?? null) !== undefined;
 }
 
 function answerSubject(tx: ControlTx, actor: TaskActor, asked: AskedLog, code: AnswerDecisionOptions['decision']) {
@@ -209,7 +210,7 @@ function assertDecisionTarget(db: DatabaseSync, named: string, subject?: Subject
     json_extract(entry,'$.stage.action')='report_done')`).get(named)?.n === 1)) return;
   const returned = db.prepare('SELECT request_id,cause_log_id,boundary_run_id FROM returns WHERE id=?').get(named);
   if (subject && returned && (subject.subjectLog !== null && returned.cause_log_id === subject.subjectLog ||
-    subject.subjectLog === null && subject.subjectRun !== null && returned.boundary_run_id === subject.subjectRun)) return;
+    subject.subjectLog === null && subject.subjectRun !== null && returned.boundary_run_id === runNumber(subject.subjectRun))) return;
   throw unavailableResult(named, adviseCompletion);
 }
 
@@ -217,7 +218,7 @@ export function insertDecision(db: DatabaseSync, { id, task, source, at, origin,
   subjectRequest, subjectRun, subjectLog, question, taken }: ResultDecision) {
   db.prepare(`INSERT INTO result_decisions(id,task_id,source_id,at,origin,actor_kind,actor_task_id,actor_placement_id,actor_run_id,actor_context,
     subject_request_id,subject_run_id,subject_log_id,question_id,code,cause,aspects,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(id, task, source, at, origin, actor, actorTask, actorPlacement, actorRun, actorContext ? JSON.stringify(actorContext) : null, subjectRequest, subjectRun, subjectLog,
+    .run(id, task, source, at, origin, actor, actorTask, actorPlacement, storedRun(actorRun), actorContext ? JSON.stringify(actorContext) : null, subjectRequest, storedRun(subjectRun), subjectLog,
       question, taken.code, taken.cause, JSON.stringify(taken.aspects), taken.note ?? null);
 }
 

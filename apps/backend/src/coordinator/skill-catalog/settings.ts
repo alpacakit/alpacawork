@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { isAbsolutePath } from '@alpacawork/contract/paths';
 import { Files, CatalogUnavailable } from './files.js';
 import { parseToml } from './toml.js';
 export async function jsonSettings(files: Files, path: string): Promise<Record<string, any>> {
@@ -21,7 +22,7 @@ export async function codexSettings(files: Files, path: string): Promise<Set<str
   for (const config of settings.skills?.config ?? []) {
     if (!config || typeof config.path !== 'string' || typeof config.enabled !== 'boolean' || Object.keys(config).some(key => !['path', 'enabled'].includes(key))) throw new CatalogUnavailable('settings');
     // Codex expects absolute paths; relative enablement depends on configuration-layer provenance.
-    if (!config.path.startsWith('/')) throw new CatalogUnavailable('settings');
+    if (!isAbsolutePath(config.path)) throw new CatalogUnavailable('settings');
     if (!config.enabled) disabled.add(await files.kind(config.path) ? await files.canonical(config.path) : resolve(config.path));
   }
   return disabled;

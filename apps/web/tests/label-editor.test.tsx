@@ -1,4 +1,4 @@
-import { freeze, outgoingKey, cancelUnsent, canTakeBack, takeBack, reconcileOutbox } from '../src/features/coordinator/editor/outbox';
+import { freeze, outgoingKey, cancelUnsent, canTakeBack, takeBack, reconcileOutbox, refuse } from '../src/features/coordinator/editor/outbox';
 import { consumeInput } from '../src/features/coordinator/editor/input-ownership';
 import { serialize, draftDocument, filterDocument, parseDocument } from '../src/features/coordinator/editor/document';
 import { served, snapshotJson, SERVED } from './conversation-fixture';
@@ -11,24 +11,43 @@ import { PROJECT_TASK, TestWorkspace, screenData, tree, taskFixture, dto, viewsO
 import { Reader } from '../src/features/reader/Reader';
 import { beginPlaceholders } from '../src/features/coordinator/editor/snippet-placeholders';
 import { LabelEditor } from '../src/features/coordinator/editor/LabelEditor';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useViewStore } from '../src/state/view-store';
-import { replyInDraft, useInputDraft } from '../src/features/coordinator/editor/draft';
+import { automationInDraft, automationLeftDraft, changeInputDraft, closeInputDraft, currentInputDraftDocument, currentInputDraftValues, intendInDraft, observeInputDraft, replyInDraft, useOpenInputDraft } from '../src/features/coordinator/editor/draft';
 import { useConversation } from '../src/features/coordinator/coordinator';
-import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, type Document } from '../src/features/coordinator/editor/document';
+import { taskLabel, textDocument, replyTo, replyIn, inlines, emptyDocument, hasContent, automationIn, aboutAutomation, type Document } from '../src/features/coordinator/editor/document';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { useRef } from 'react';
+import { Profiler, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { inputPlaceholder } from '../src/features/coordinator/editor/placeholder';
+import { useInputPlaceholder } from '../src/features/coordinator/editor/placeholder';
 import * as wire from '../src/features/coordinator/editor/wire';
 const onSend = vi.fn();
 let active: Editor | null;
-let input: ReturnType<typeof useInputDraft>;
+type TestDraftHandle = {
+  readonly key: string;
+  readonly doc: Document;
+  readonly entry: { values: Record<string, string> };
+  change: (transform: (current: Document) => Document) => void;
+  observe: (screen: Parameters<typeof observeInputDraft>[1]) => void;
+  close: (task: string) => void;
+  intend: (task: Parameters<typeof intendInDraft>[1], intent: Parameters<typeof intendInDraft>[2], words: string) => boolean;
+};
+let input: TestDraftHandle;
 const catalog = { status: 'ready' as const, profile: 'claude', skills: [] };
 function Harness({ disabled = false }: { disabled?: boolean }) {
-  const { t } = useTranslation('ui');
-  input = useInputDraft(); const editorRef = useRef<Editor | null>(null);
-  return <LabelEditor draft={input} catalog={catalog} onSend={onSend} disabled={disabled} attaching tall={false} placeholder={inputPlaceholder(input.doc, t, () => 'task')} onLong={() => {}} editorRef={editorRef} />;
+  const key = useOpenInputDraft();
+  const placeholder = useInputPlaceholder(key);
+  input = {
+    get key() { return key; },
+    get doc() { return currentInputDraftDocument(key); },
+    get entry() { return { values: currentInputDraftValues(key) }; },
+    change: transform => { changeInputDraft(key, transform); },
+    observe: screen => observeInputDraft(key, screen),
+    close: task => closeInputDraft(key, task),
+    intend: (task, intent, words) => intendInDraft(key, task, intent, words),
+  };
+  const editorRef = useRef<Editor | null>(null);
+  return <LabelEditor draftKey={key} catalog={catalog} onSend={onSend} disabled={disabled} attaching tall={false} placeholder={placeholder} onLong={() => {}} editorRef={editorRef} />;
 }
 const current = () => (screen.getByRole('textbox') as HTMLElement & { editor: Editor }).editor;
 const hintText = () => document.querySelector('[data-draft-hint]')?.getAttribute('data-draft-hint')
@@ -87,8 +106,8 @@ test('close, remount and a draft-store reload preserve document JSON and request
   act(() => current().commands.setContent(textDocument('Retain after reload')));
   const key = input.key, saved = input.entry.values;
   view.unmount();
-  expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries[key].values.doc).toBe(saved.doc);
-  useDraftStore.setState({ entries: JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!).entries });
+  expect(JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries[key].values.doc).toBe(saved.doc);
+  useDraftStore.setState({ entries: JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!).entries });
   mount();
   expect(current().getText()).toBe('Retain after reload');
   expect(input.entry.values.requestId).toBe(saved.requestId);
@@ -255,7 +274,7 @@ test('the project Task the screen is narrowed to seeds a task badge, removable l
   onTestFinished(() => { vi.unstubAllGlobals(); useViewStore.setState(useViewStore.getInitialState()); });
   useViewStore.setState({ project: PROJECT_TASK, selected: null, navigationReady: true });
   setConversationState({ open: true, read: true, error: null });
-  render(<TestWorkspace><CoordinatorCard /></TestWorkspace>);
+  render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>);
   const badge = await waitFor(() => {
     const found = document.querySelector<HTMLElement>('[data-label=task]');
     expect(found).not.toBeNull();
@@ -331,18 +350,19 @@ test('the recipient hint follows the first distinct draft label and its language
 });
 
 
-test('loading draft merge keeps one reply reference and the retained reply wins', async () => {
+test('loading draft merge keeps one reply reference and one automation badge, and the retained ones win', async () => {
   const retained = { id: 'retained-reply', answeredAt: '2026-10-22T11:00:00Z' };
   const incoming = { id: 'incoming-reply', answeredAt: '2026-10-22T11:01:00Z' };
   mount();
-  act(() => input.change(() => replyTo(textDocument('Retained words'), retained)));
+  act(() => input.change(() => aboutAutomation(replyTo(textDocument('Retained words'), retained), { id: 'A1', name: 'Retained' })));
   act(() => setConversationState({ conversation: null }));
   // QueryCache delivers removals through its scheduled subscription; edit only once the loading draft is actually shown.
   await waitFor(() => expect(JSON.parse(input.key)[2]).toBe('loading'));
-  act(() => input.change(() => replyTo(textDocument('Loading words'), incoming)));
+  act(() => input.change(() => aboutAutomation(replyTo(textDocument('Loading words'), incoming), { id: 'A2', name: 'Loading' })));
   act(() => setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
   expect(replyIn(input.doc)).toEqual(retained);
   expect(inlines(input.doc).filter(node => node.type === 'replyLabel')).toHaveLength(1);
+  expect(inlines(input.doc).filter(node => node.type === 'automationLabel').map(node => node.type === 'automationLabel' && node.attrs.id)).toEqual(['A1']);
   expect(current().getText()).toContain('Retained words'); expect(current().getText()).toContain('Loading words');
 });
 
@@ -404,7 +424,7 @@ test('# list marks the viewed task first, filters it, follows another panel and 
         description: null, fromState: null, toState: null, actor: { kind: 'human' }, userRequested: false }] })),
   ];
   useViewStore.getState().openTask('T11', { reader: true });
-  render(<TestWorkspace data={screenData(tree({ tasks }))}><Reader mode="docked" /><Harness /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks }))}><Reader mode="embedded" /><Harness /></TestWorkspace>);
   const enter = (text: string) => act(() => { current().commands.setContent(textDocument(text)); current().commands.focus('end'); });
   const options = () => screen.getAllByRole('option');
   const ids = () => options().map(row => row.children[1]!.textContent);
@@ -467,6 +487,82 @@ test('pending words leave the editor immediately; editing identical next words p
   expect(serialize(draftDocument(entries[key]!.values))).toBe('same');
 });
 
+
+test.each([
+  ['A2106', null, 'A2106'],
+  // A badge put in for the next message while the last is still on its way stays when that one is admitted.
+  ['A2106', 'A7', 'A7'],
+] as const)('sending with the %s badge, the next badge %s, leaves %s in the input', (sent, next, left) => {
+  mount();
+  act(() => { automationInDraft({ id: sent, name: 'Morning digest' }); });
+  act(() => { current().commands.focus('end'); current().commands.insertContent('make it 8:30'); });
+  expect(automationIn(input.doc)?.id).toBe(sent);
+  const key = input.key, requestId = input.entry.values.requestId!;
+  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: sent, attachments: [] }, input.entry.values, { from: key }); });
+  if (next) act(() => { automationInDraft({ id: next, name: 'Other digest' }, { pressed: true }); });
+  const entries = { ...useDraftStore.getState().entries };
+  expect(consumeInput(entries, entries[outgoingKey('/fixture', requestId)]!)).toBe(true);
+  expect(automationIn(draftDocument(entries[key]!.values))?.id).toBe(left);
+  expect(serialize(draftDocument(entries[key]!.values))).not.toContain('make it 8:30');
+});
+
+test('a message sent with a badge comes back into its words under the badge put in since, one badge only', () => {
+  mount();
+  act(() => { automationInDraft({ id: 'A2106', name: 'Morning digest' }); });
+  act(() => { current().commands.focus('end'); current().commands.insertContent('every morning at 9'); });
+  const id = input.entry.values.requestId!, key = input.key;
+  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: 'A2106', attachments: [] }, input.entry.values, { from: key }); });
+  act(() => { automationInDraft({ id: 'A7', name: 'Other digest' }, { pressed: true }); });
+  // Withdrawn before it went, its words come back into the input, which holds only the next badge.
+  act(() => { expect(cancelUnsent('/fixture', id)).toBe('cancelled'); });
+  if (canTakeBack(useDraftStore.getState().entries, '/fixture', id, key)) act(() => { expect(takeBack('/fixture', id, key)).toBe(true); });
+  expect(serialize(input.doc)).toContain('every morning at 9');
+  expect(inlines(input.doc).filter(node => node.type === 'automationLabel')).toHaveLength(1);
+});
+
+test('a refused message sent with one automation badge comes back under the badge put in since', () => {
+  mount();
+  act(() => { automationInDraft({ id: 'A2106', name: 'Morning digest' }); });
+  act(() => { current().commands.focus('end'); current().commands.insertContent('words'); });
+  const id = input.entry.values.requestId!, key = input.key;
+  act(() => { freeze('/fixture', { conversationId: 'editor-tests', text: serialize(input.doc), automation: 'A2106', attachments: [] }, input.entry.values, { from: key }); });
+  act(() => { automationInDraft({ id: 'A7', name: 'Other digest' }, { pressed: true }); });
+  act(() => { refuse('/fixture', id, 'refused'); });
+  if (canTakeBack(useDraftStore.getState().entries, '/fixture', id, key)) act(() => { expect(takeBack('/fixture', id, key)).toBe(true); });
+  expect(serialize(input.doc)).toContain('words');
+  expect(automationIn(input.doc)?.id).toBe('A7');
+});
+
+test('the automation shown in the panel is the badge of an input with nothing written, and leaves with it', () => {
+  mount();
+  act(() => input.observe({ panel: { kind: 'automation', id: 'A2106', title: 'Morning digest' }, project: null }));
+  expect(automationIn(input.doc)?.id).toBe('A2106');
+  act(() => input.observe({ panel: { kind: 'automation', id: 'A7', title: 'Other' }, project: null }));
+  expect(automationIn(input.doc)?.id).toBe('A7');
+  act(() => input.close('A7'));
+  expect(automationIn(input.doc)).toBeUndefined();
+});
+
+test('away from the automations, a badge left from before (a reload) comes off an input with nothing written, and stays beside words', () => {
+  mount();
+  // Put in by a page before this one: nothing here pointed the input at it.
+  act(() => { automationInDraft({ id: 'A15', name: 'Every minute' }); });
+  act(() => automationLeftDraft(null));
+  expect(automationIn(input.doc)).toBeUndefined();
+  act(() => { automationInDraft({ id: 'A15', name: 'Every minute' }); });
+  act(() => { current().commands.focus('end'); current().commands.insertContent('make it 8:30'); });
+  act(() => automationLeftDraft(null));
+  expect(automationIn(input.doc)?.id).toBe('A15');
+});
+
+test('a badge chosen while the conversation loads, before any words, stays when it arrives', async () => {
+  mount();
+  act(() => setConversationState({ conversation: null }));
+  await waitFor(() => expect(JSON.parse(input.key)[2]).toBe('loading'));
+  act(() => { automationInDraft({ id: 'A2106', name: 'Morning digest' }); });
+  act(() => setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } }));
+  expect(automationIn(input.doc)?.id).toBe('A2106');
+});
 
 test.each(['reply', 'change', 'intend'] as const)('programmatic %s edits only the visible input while the earlier reply/body stay retained', kind => {
   mount();
@@ -584,4 +680,69 @@ test('the end of a snippet filled in is no stop once its words are gone, or the 
   put(); act(() => { current().commands.insertContentAt(current().state.doc.content.size - 1, ' and more'); current().commands.setTextSelection(current().state.doc.content.size - 1); });
   act(() => { current().commands.setTextSelection(2); });
   expect(tab()).toBe(true);
+});
+
+test('typing subsequent characters into the open input does not redraw outer coordinator surfaces', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (String(url).includes('snippet')) return new Response(JSON.stringify({ revision: 'r1', snippets: [] }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ status: 'ready', profile: 'claude', skills: [] }), { headers: { 'content-type': 'application/json' } });
+  }));
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  let commits = 0;
+  setConversationState({ open: true, expanded: true });
+  render(
+    <TestWorkspace>
+      <Profiler id="coordinator" onRender={() => { commits += 1; }}>
+        <TestCoordinatorCard />
+      </Profiler>
+    </TestWorkspace>,
+  );
+  // Touching the open input activates the deferred rich editor before steady-state typing.
+  const field = document.querySelector<HTMLElement>('[data-one-input]')!;
+  expect((field as HTMLElement & { editor?: Editor }).editor).toBeUndefined();
+  fireEvent.focus(field);
+  await waitFor(() => expect(current()).toBeTruthy());
+  const editor = current();
+  // First character transitions the draft from empty/prepared to composing (send button becomes enabled),
+  // and settles any initial async query fetches before measuring steady-state typing.
+  act(() => { editor.commands.insertContent('a'); });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  commits = 0;
+  for (const ch of ['b', 'c', 'd', 'e', 'f']) {
+    act(() => { editor.commands.insertContent(ch); });
+  }
+  expect(commits).toBe(0);
+  expect(editor.getText()).toBe('abcdef');
+  const key = Object.keys(useDraftStore.getState().entries).find(each => each.includes('"coordinator"'))!;
+  expect(serialize(currentInputDraftDocument(key))).toBe('abcdef');
+});
+
+test('retains an unsent draft when conversation loads and becomes editable while a task is open', () => {
+  const savedDoc = { type: 'doc', content: [{ type: 'paragraph', content: [taskLabel({ id: 'T1', title: 'Task one' }), { type: 'text', text: ' Keep this unsent message.' }] }] };
+  const convKey = JSON.stringify(['/fixture', 'coordinator', 'editor-tests']);
+  useDraftStore.setState({
+    entries: { [convKey]: { status: 'editing', values: { doc: JSON.stringify(savedDoc), requestId: 'retained-req' } } },
+    unavailable: false,
+  });
+  setConversationState({ conversation: null, open: false });
+  function LoadingHarness() {
+    const conversation = useConversation(state => state.conversation);
+    const key = useOpenInputDraft();
+    const editorRef = useRef<Editor | null>(null);
+    return <LabelEditor draftKey={key} catalog={catalog} onSend={onSend} disabled={!conversation} attaching tall={false} placeholder="" onLong={() => {}} editorRef={editorRef} />;
+  }
+  const detached = document.createElement('div');
+  const view = render(<TestWorkspace><LoadingHarness /></TestWorkspace>, { container: detached });
+  act(() => {
+    setConversationState({ conversation: { id: 'editor-tests', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] } });
+  });
+  act(() => {
+    observeInputDraft(convKey, { panel: { id: 'T2', title: 'Opened task' }, project: null });
+  });
+  expect(serialize(currentInputDraftDocument(convKey))).toContain('Keep this unsent message.');
+  document.body.appendChild(detached);
+  view.rerender(<TestWorkspace><LoadingHarness /></TestWorkspace>);
+  expect(detached.querySelector('[data-one-input]')?.textContent).toContain('Keep this unsent message.');
+  view.unmount();
+  detached.remove();
 });

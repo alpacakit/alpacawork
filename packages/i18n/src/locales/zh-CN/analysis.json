@@ -27,26 +27,26 @@
     "dark": "深色",
     "days_other": "{{count}} 天",
     "drawFailed": "无法生成图片",
-    "grass": "日历",
-    "hero": "主数字",
-    "kicker": "交给 AI 的工作",
+    "grass": "活动网格",
+    "hero": "主要指标",
+    "kicker": "AI 任务统计",
     "light": "浅色",
     "make": "分享",
     "model": "最常用的模型",
     "more": "其他​应用",
-    "numbers": "显示的数字（最多 {{limit}} 个）",
+    "numbers": "显示的指标（最多 {{limit}} 项）",
     "passed": "无需返工即完成",
+    "postCancel": "取消",
+    "postClose": "知道了",
     "postCopied": "已将图片复制到剪贴板。请在 {{name}} 的发帖页面粘贴",
     "postFinished_other": "最近 {{days}} 天，我交给 AI 的工作完成了 {{value}} 件",
     "postFinishedAll_other": "到目前为止，我交给 AI 的工作完成了 {{value}} 件",
     "postHintCopy": "会将图片复制到剪贴板。请在发帖页面粘贴。",
     "postHintSave": "会保存图片。请在发帖页面添加。",
-    "postPreparing": "正在准备图片…",
-    "postOpensIn": "{{count}} 秒后打开 {{name}}",
-    "postOpenNow": "立即打开",
     "postOpen": "打开 {{name}}",
-    "postCancel": "取消",
-    "postClose": "知道了",
+    "postOpenNow": "立即打开",
+    "postOpensIn": "{{count}} 秒后打开 {{name}}",
+    "postPreparing": "正在准备图片…",
     "postSave": "已保存图片。请在 {{name}} 的发帖页面添加",
     "postShare": "最近 {{days}} 天，我交给 AI 的工作有 {{value}} 无需返工即完成",
     "postShareAll": "到目前为止，我交给 AI 的工作有 {{value}} 无需返工即完成",
@@ -59,7 +59,7 @@
     "save": "保存",
     "saved": "已保存图片",
     "shareFailed": "无法分享",
-    "theme": "颜色"
+    "theme": "主题"
   },
   "cause": {
     "external": "外部因素",
@@ -78,12 +78,12 @@
     "laterRoundTip": "各任务首次验收之后使用的令牌（返工部分）",
     "laterTime": "{{total}} 中，首次验收后的修改轮次占 {{time}}（{{share}}）",
     "laterTip": "各任务首次验收之后返工和等待的部分",
-    "meant": "是否符合预期",
+    "meant": "修改原因",
     "noFixes": "此期间没有已分类的修改。",
-    "noQuestions": "无提问即直接采用",
     "none": "此期间没有可显示的内容。",
-    "ofFixes_one": "你要求的 {{count}} 项修改中（按类别）",
-    "ofFixes_other": "你要求的 {{count}} 项修改中（按类别）",
+    "noQuestions": "无提问即直接采用",
+    "ofFixes_one": "{{count}} 项修改请求的分类统计",
+    "ofFixes_other": "{{count}} 项修改请求的分类统计",
     "ofItems_one": "已回答的 {{count}} 项中",
     "ofItems_other": "已回答的 {{count}} 项中",
     "ofQuestions_one": "给你的 {{count}} 个提问中",
@@ -102,9 +102,12 @@
   },
   "change": {
     "added": "新增{{what}} {{name}}",
+    "days_other": "{{count}} 天",
+    "failed": "无法读取",
     "fromTo": "{{what}} {{from}} → {{to}}",
     "instruction-file": "指示文件",
-    "legend": "变更标记",
+    "legend": "AI 环境变更日",
+    "none": "无",
     "removed": "移除{{what}} {{name}}",
     "skill": "技能",
     "updated": "更新{{what}} {{name}}",
@@ -127,8 +130,10 @@
   "day": "{{day}}（{{weekday}}）",
   "def": {
     "acceptedText": "你验收的任务。无需返工的比例、耗时、提交确认次数、向你提出的问题和相关 PR 只统计已验收的任务",
+    "acceptsText": "你将任务设为完成的次数，也包括不在待验收状态的任务",
     "after": "工作中追加的指示不计入。比例在验收 10 个以上时才显示。",
     "aiText": "工作中且 AI 在运行的时间",
+    "answersText": "也包括未回答而以指示撤回的问题",
     "cacheText": "从缓存读取和写入的部分。对话继续时，重新读取之前上下文的部分计入这里",
     "callsText": "工具和 MCP 每调用一次计 1 次。技能在一次启动中无论使用几次都计 1 次",
     "conversationName": "其中新会话",
@@ -140,6 +145,8 @@
     "finishedTasksText": "已验收和已中止的任务。已验收的任务计入首次验收的那一天",
     "inputName": "输入",
     "inputText": "AI 读取的部分。不含缓存读写的部分（计入缓存）",
+    "judgmentReviewText": "对待验收结果的处理计入“验收”或“退回”",
+    "judgmentsText": "你回答问题、验收、退回、中止或搁置任务的次数，按操作当天统计。同一任务每操作一次计一次",
     "launchName": "启动",
     "launchText": "启动 AI 的次数。不含传给运行中 AI 的追加指示",
     "lead": "验收的任务中，满足以下三项的任务",
@@ -155,15 +162,17 @@
     "perFinishedText": "该区间的用量 ÷ 该区间结束的任务数。包含进行中的任务，所以按日会有波动",
     "perTaskName": "每个",
     "perTaskText": "该区间的合计 ÷ 该区间验收的任务数。不足 10 个的区间画成空心点",
-    "prName": "相关 PR",
-    "prText": "验收任务中出现的 PR，同一个 PR 只计 1 次",
+    "prName": "交付物 PR",
+    "prText": "关联到验收任务交付物的 PR，同一个 PR 只计 1 次",
     "questionsText": "从委托到结束 AI 向你提出的问题数，包括撤回的问题",
     "runName": "运行时间",
     "runText": "AI 运行时长的合计。同时运行的部分各自相加",
+    "sendBacksText": "你将待验收的结果退回返工的次数",
     "sinceName": "开始统计",
     "sinceText": "技能、工具和 MCP 只统计 {{date}} 之后开始的启动",
     "skillName": "技能",
     "skillText": "调用了技能或读取了技能文档的启动。一次启动中同一技能计为 1 次",
+    "stopsText": "中止或搁置任务的次数。取消搁置不计入",
     "submitsText": "验收之前提交给你确认的次数",
     "three": "验收后没有收到指示（收到则不计入）",
     "tokensName": "令牌",
@@ -173,13 +182,17 @@
     "toolText": "执行命令、读写文件等。不含子智能体内的调用",
     "two": "确认中没有退回也没有追加指示",
     "usedTasksText": "该 AI 运行过的任务。一个任务由多个模型运行时各计一次，所以合计可能多于已结束的任务",
+    "waitAgesText": "当时正在等待的任务按已等待天数所占的比例。从等待确认直接转为等待回答（或反过来）时，从最初开始等待时算起",
+    "waitingForUserText": "各区间及整个期间结束时（今天为当前）等待你确认或回答的任务数。不包括搁置中的任务",
+    "wastedShareText": "全部令牌中浪费部分所占的百分比",
+    "wastedTokensText": "已中止的任务，以及当前待验收或搁置的任务（含子任务）所用的令牌。按当前状态统计，因此验收或中止任务后，过去各天的数字也会变化",
     "youText": "等待确认（等你确认的时间）和等待回答（等你回答问题的时间）"
   },
   "face": {
-    "empty": "还没有记录。委托任务后，从当天起，完成的任务和 AI 使用量会显示在这里。",
     "analysis": "分析",
+    "empty": "还没有记录。委托任务后，从当天起，完成的任务和 AI 使用量会显示在这里。",
     "label": "界面",
-    "use": "使用"
+    "use": "任务"
   },
   "history": {
     "accepted": "已验收",
@@ -190,15 +203,26 @@
     "label": "{{marks}}。打开分析",
     "marks_other": "今天完成 {{count}} 个（无需返工 {{passed}} 个）"
   },
+  "judgments": {
+    "accepts": "验收",
+    "answers": "回答问题",
+    "count": "次数",
+    "sendBacks": "退回",
+    "stops": "中止或搁置",
+    "title": "你的判断"
+  },
   "lead": {
     "ever": "全部期间 {{value}}"
   },
   "line": {
     "median": "每个的中位数",
     "perFinished": "每个结束的任务",
-    "perTask": "每个"
+    "perTask": "每个",
+    "wastedShare": "浪费比例"
   },
   "list": {
+    "asOfDay": "截至 {{day}} 结束时",
+    "asOfNow": "截至当前",
     "back": "列表",
     "close": "关闭",
     "count_other": "{{n}} 个",
@@ -207,8 +231,7 @@
     "more_other": "显示其余 {{count}} 个",
     "outcome": "结果",
     "task": "任务",
-    "usedTitle": "{{name}} 的任务",
-    "resize": "宽度（左右方向键）"
+    "usedTitle": "{{name}} 的任务"
   },
   "look": {
     "label": "显示",
@@ -224,7 +247,7 @@
   "part": {
     "child-working": "仅子任务工作中",
     "held": "搁置",
-    "idle": "无任何进展",
+    "idle": "空闲",
     "member-working": "仅成员工作中",
     "owner-working": "负责人工作中",
     "queued": "排队等待",
@@ -253,18 +276,18 @@
   "rule": {
     "failed-run": "失败的运行",
     "fan-out": "本可一次完成却逐个执行",
-    "idle": "无任何进展",
+    "idle": "空闲",
+    "large-output": "较大的工具输出",
     "limit-hit": "达到时间上限被中止",
     "long-step": "耗时的步骤",
     "long-wait": "长时间等待回答",
+    "outputChars": "{{count, number}} 个字符",
     "queue-wait": "排队等待",
     "repeated-failure": "重复同一失败",
     "repeated-question": "重复同一提问",
     "rework": "返工",
-    "large-output": "较大的工具输出",
-    "same-test-same-commit": "在同一工作树上重复测试",
-    "outputChars": "{{count, number}} 个字符",
-    "same-result": "重复执行结果相同的操作"
+    "same-result": "重复执行结果相同的操作",
+    "same-test-same-commit": "在同一工作树上重复测试"
   },
   "same": "±0",
   "sep": " · ",
@@ -300,23 +323,24 @@
     "grassFew": "少",
     "grassMany": "多",
     "grassTip_other": "{{day}}　结束的任务 {{count}} 个",
-    "howCounted": "统计方式",
+    "howCounted": "统计规则",
     "noAgent": "未交给 AI",
     "passed": "无需返工",
     "reworked": "有返工",
     "stopped": "中止"
   },
   "time": {
-    "ai": "AI 运行",
+    "ai": "AI 运行中",
     "answer": "等待回答",
-    "other": "AI 停止",
+    "other": "AI 空闲",
     "review": "等待确认",
     "total": "耗时合计",
-    "you": "轮到你"
+    "you": "等待你的处理"
   },
   "unit": {
     "conversations_other": "个",
     "countWords": "yes",
+    "days_other": "天",
     "hours": "小时",
     "join": "{{value}} {{unit}}",
     "joinTight": "{{value}}{{unit}}",
@@ -330,9 +354,9 @@
     "tokenWords": "no"
   },
   "until": {
+    "deliverablePrs": "交付物 PR",
+    "deliverablePrsList": "有交付物 PR",
     "lead": "耗时（中位数）",
-    "prs": "相关 PR",
-    "prsList": "有相关 PR",
     "questions": "向你提出的问题",
     "questionsList": "有提问",
     "submits": "提交确认次数"
@@ -378,7 +402,21 @@
     "tasks": "涉及的任务",
     "tokens": "令牌",
     "toolCalls": "工具调用",
-    "usedLaunches": "使用的启动"
+    "usedLaunches": "使用的启动",
+    "wasted": "浪费的令牌",
+    "wastedStalled": "待验收或搁置",
+    "wastedStalledWithin": "其中待验收或搁置",
+    "wastedStoppedWithin": "其中已中止"
+  },
+  "waitAges": {
+    "atLeast7Days": "7 天及以上",
+    "from1To3Days": "1–3 天",
+    "from3To7Days": "3–7 天",
+    "title": "等待天数",
+    "under1Day": "不到 1 天"
+  },
+  "waitingForUser": {
+    "title": "待处理任务"
   },
   "waits": {
     "away": "不在",
@@ -387,7 +425,7 @@
     "otherTasksTip": "你在回答或指示其他任务期间的等待",
     "thisTask": "在场（无其他操作）",
     "thisTaskTip": "你在场且没有做其他操作期间的等待",
-    "title": "轮到你的时间（按你当时所在）"
+    "title": "等待时间明细"
   },
   "window": {
     "accepted_other": "已验收 {{count}} 个",

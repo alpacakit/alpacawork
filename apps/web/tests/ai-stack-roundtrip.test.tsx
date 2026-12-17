@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { configSetInput } from '@alpacawork/contract/inputs';
+import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { initializeControlFixture } from '../../../tests/helpers/control-fixture.ts';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -143,7 +143,7 @@ test('both settings lists follow enabled agents and keep their automatic rows ou
   initializeControlFixture(root);
   writeFileSync(join(root, 'config.yaml'), stringify({
     agents: { claude: {}, codex: {}, agy: { enabled: false }, grok: {} },
-    aiStack: [{ agent: 'codex', values: { model: 'gpt-6.2-astra', effort: 'high' } }],
+    aiStack: [{ agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'high' } }],
     coordinatorAiStack: [],
   }));
   const read = await readServerSettings(root);
@@ -151,7 +151,7 @@ test('both settings lists follow enabled agents and keep their automatic rows ou
   if (!draft.agents.ok) throw new Error('unreadable agents');
   expect(draft.aiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'grok']);
   expect(draft.coordinatorAiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'grok']);
-  expect(draft.aiStack[0]?.values.model).toBe('gpt-6.2-astra');
+  expect(draft.aiStack[0]?.values.model).toBe('gpt-6.3-astra');
   expect(draft.coordinatorAiStack[0]?.values.effort).toBe('low');
 
   const agents = draft.agents.value.agents.map(agent => agent.name === 'agy' ? { ...agent, enabled: true } : agent);

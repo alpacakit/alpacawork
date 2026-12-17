@@ -34,13 +34,6 @@ export function readsSideBySide(chosen: boolean | null, frame: number, code: boo
 }
 
 /**
- * The least width a diff or a file takes in the list's place beside the docked reader on a computer: about 80 letters of
- * code one above the other with its line numbers. Narrower, the reader takes the whole screen and it is read over the
- * reports, so the reader is never squeezed to make room for it.
- */
-export const VIEW_BESIDE_WIDTH = 640;
-
-/**
  * - `open`: every page starts open; else every page starts closed. A single page always starts open: it has no heading
  *   to open it by.
  * - `heads`: each page under its own heading. A single page has none: the viewer's title names it.

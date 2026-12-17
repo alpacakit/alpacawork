@@ -6,13 +6,14 @@ import { z } from 'zod';
 import { Problem, PROBLEM_CODE, redactSecrets, faultReason } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
 import { projectIdSchema } from '@alpacawork/contract/fields';
+import { isAbsolutePath } from '@alpacawork/contract/paths';
 
 /**
  * `projects.<P>.cwd`: where this PC keeps a project-type Task's code; its Runs start there by default. '' is set on
  * purpose and turns the inherited location off; a project without a key inherits its parent project's.
  */
 export const projectLocationsSchema = z.record(projectIdSchema,
-  z.object({ cwd: z.string().refine(value => value === '' || value.startsWith('/'), 'cwd must be empty or an absolute path') }).strict());
+  z.object({ cwd: z.string().refine(value => value === '' || isAbsolutePath(value), 'cwd must be empty or an absolute path') }).strict());
 const sections = z.object({
   agents: z.unknown().optional(),
   aiStack: z.unknown().optional(),

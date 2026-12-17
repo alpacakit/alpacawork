@@ -218,8 +218,26 @@ type MarkdownBlock = Block<InlineContent> & { medium?: FenceMedium };
 export const markdownMediumId = (key: string, medium: MarkdownMedium) => JSON.stringify(
   medium.kind === "file" ? [key, medium.occurrence] : [key, medium.kind, medium.occurrence]);
 
-/** The URL accepts embedded file, media link, and fenced gallery media identities. */
+/** Slide identity for media inside an embedded deliverable frame (`![caption](deliverable:...)`). */
+export const deliverableMediumId = (key: string, occurrence: number, slideIndex = 0) =>
+  JSON.stringify([key, "deliverable", occurrence, slideIndex]);
+
+/** Parses a deliverable slide identity produced by `deliverableMediumId`, or null for any other value. */
+export function parseDeliverableMediumId(value: string): { key: string; occurrence: number; slideIndex: number } | null {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed) || parsed.length !== 4) return null;
+    const [key, kind, occurrence, slideIndex] = parsed;
+    if (typeof key !== "string" || !key || kind !== "deliverable") return null;
+    if (typeof occurrence !== "number" || !Number.isSafeInteger(occurrence) || occurrence < 0) return null;
+    if (typeof slideIndex !== "number" || !Number.isSafeInteger(slideIndex) || slideIndex < 0) return null;
+    return { key, occurrence, slideIndex };
+  } catch { return null; }
+}
+
+/** The URL accepts embedded file, media link, fenced gallery, and deliverable slide media identities. */
 export function isMarkdownMediumId(value: string): boolean {
+  if (parseDeliverableMediumId(value)) return true;
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed) || typeof parsed[0] !== "string" || !parsed[0]) return false;

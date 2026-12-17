@@ -1,7 +1,22 @@
 {
   "checklistHistory": {
     "catalogAdded": "Verificação adicionada à lista de verificações ({{entry}})",
+    "catalogChanged": "Verificação alterada na lista de verificações ({{entry}})",
+    "changedField": "{{field}}: {{before}} → {{after}}",
+    "fields": {
+      "command": "Comando",
+      "how": "Método de verificação",
+      "pass": "Critério de aprovação",
+      "path": "Pasta",
+      "text": "Verificação",
+      "when": "Quando se aplica"
+    },
     "globalLinked": "Verificação global vinculada ({{entry}})",
+    "how": {
+      "review": "Revisão por outra IA",
+      "self": "Autoverificação da IA responsável",
+      "test": "Execução de teste"
+    },
     "itemExcluded": "Item excluído da lista de verificação ({{item}})"
   },
   "confirmation": {
@@ -18,6 +33,9 @@
     "preview": "Destino: {{workspace}}\n{{current}} → {{target}}\nConfirmação: {{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "Prévia da automação",
+    "automationPreviewOf": "{{id}} (prévia)",
+    "automationReviewOf": "{{id}} (revisão de IA)",
     "body": "{{parts}}. {{heaviest}}",
     "coordinator": "Coordenador",
     "cpu": "CPU em {{percent}}% por {{minutes}} min",
@@ -32,6 +50,11 @@
     "title": "Este PC está com carga alta"
   },
   "push": {
+    "automationConsecutiveFailures": "Foi desligada após falhar 3 vezes seguidas.",
+    "automationDefinitionChanged": "Foi desligada porque uma atualização do alpacawork a tornou incompatível.",
+    "automationFailed": "{{automation}} falhou",
+    "automationFailureAction": "Abra a automação para ver o motivo.",
+    "automationOff": "{{automation}} foi desligada",
     "groupTitle": "{{updateCount}} atualizações",
     "reason": {
       "blocked": {
@@ -80,6 +103,7 @@
     "setup": "Execute alpacawork setup para instalar o servidor local.",
     "starting": "Iniciando o alpacawork.",
     "stopped": "alpacawork está parado.",
+    "restartLimit": "O alpacawork parou após {{restarts}} reinicializações automáticas. Último código de saída: {{exitCode}}. Log: {{log}}",
     "unavailable": "O gerenciador de serviços do usuário está indisponível.",
     "workspace": "Este comando usa o servidor instalado. Remova --workspace."
   },
@@ -148,7 +172,7 @@
     "skills": {
       "baseMissing": "A skill alpacawork não foi encontrada. Execute alpacawork setup com o mesmo HOME deste servidor e tente novamente."
     },
-    "skillWriteFailed": "Não foi possível sobrescrever a skill. Corrija a causa mostrada no log e execute alpacawork setup de novo.",
+    "skillWriteFailed": "Não foi possível sobrescrever a skill. Corrija a causa mostrada no log e execute alpacawork setup novamente.",
     "startFailure": {
       "keep": "Mantenha o registro de instalação e os dados.",
       "reason": "Motivo: {{reason}}"
@@ -156,7 +180,7 @@
     "startup": {
       "check": "O serviço não conseguiu iniciar. Verifique o status e os logs com:",
       "launchdLogs": "Esta definição do launchd não configura arquivos de log de stdout/stderr. O comando de log mostra os eventos do launchd.",
-      "rerun": "Depois de corrigir o problema, execute o mesmo alpacawork setup de novo. Ele retoma com a porta e a definição salvas.",
+      "rerun": "Depois de corrigir o problema, execute o mesmo alpacawork setup novamente. Ele retoma com a porta e a definição salvas.",
       "startSaved": "Depois de resolver qualquer outro processo que esteja usando a porta, inicie o serviço salvo com:\n{{command}}\nEm seguida, execute o mesmo alpacawork setup para verificar."
     },
     "title": {
@@ -185,7 +209,7 @@
   },
   "uninstall": {
     "alreadyGone": "um comando que informa que o serviço ou o arquivo já não existe não tem mais nada a fazer",
-    "busy": "Uma atualização ou outra operação de versão está em andamento. Execute alpacawork uninstall de novo depois que ela terminar.",
+    "busy": "Uma atualização ou outra operação de versão está em andamento. Execute alpacawork uninstall novamente depois que ela terminar.",
     "done": "O alpacawork foi removido deste PC. Suas tarefas, seu histórico e seus arquivos foram mantidos.",
     "note": "O que é removido não pode ser restaurado. Nenhum backup é mantido.",
     "nothingLeft": "Não sobrou nada para remover.",
@@ -205,7 +229,7 @@
       "link": "Remover  Link de skill             {{subject}}",
       "notOurs": "Manter   Pasta de versões          {{subject}} (não removida: contém itens que o alpacawork não colocou ali)",
       "receipt": "Remover  Registro de skills        {{subject}}",
-      "record": "Manter   Registro                  {{subject}} (não removido: ele indica a pasta de dados, então uma execução futura a protege do mesmo jeito)",
+      "record": "Manter   Registro                  {{subject}} (não removido: ele indica a pasta de dados, então uma execução futura a protege da mesma forma)",
       "releases": "Remover  Versões                   {{subject}} (o que o alpacawork colocou ali; a pasta em si, só quando não há mais nada nela)",
       "service": "Remover  Início automático         {{subject}} (parar e depois cancelar o registro)",
       "setting": "Remover  Configurações             {{subject}}",
@@ -214,18 +238,18 @@
       "stage": "Remover  Preparação de skills      {{subject}}",
       "state": "Remover  Estado                    {{subject}}"
     },
-    "running_one": "Agentes ou uma atualização ainda estão trabalhando ({{count}} processo iniciado a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem nada para supervisioná-los. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou espere terminarem e execute alpacawork uninstall de novo.",
-    "running_many": "Agentes ou uma atualização ainda estão trabalhando ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem nada para supervisioná-los. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou espere terminarem e execute alpacawork uninstall de novo.",
-    "running_other": "Agentes ou uma atualização ainda estão trabalhando ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem nada para supervisioná-los. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou espere terminarem e execute alpacawork uninstall de novo.",
+    "running_one": "Agentes ou uma atualização ainda estão em execução ({{count}} processo iniciado a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou aguarde terminarem e execute alpacawork uninstall novamente.",
+    "running_many": "Agentes ou uma atualização ainda estão em execução ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou aguarde terminarem e execute alpacawork uninstall novamente.",
+    "running_other": "Agentes ou uma atualização ainda estão em execução ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou aguarde terminarem e execute alpacawork uninstall novamente.",
     "service": {
-      "blocked": "{{why}} Nada foi alterado.\nPara remover o registro manualmente, execute estes comandos ({{alreadyGone}}):\n{{commands}}\nDepois, execute alpacawork uninstall de novo.",
-      "conflict": "O registro de início automático {{name}} é diferente do que o alpacawork registrou, por isso a desinstalação não vai mexer nele.",
-      "left": "O registro de início automático {{name}} não foi removido por completo{{fault}}. O servidor pode estar parado agora, mas continua registrado para iniciar no login.\nNada mais foi removido. Para voltar a ter um alpacawork funcionando, execute alpacawork setup. Para terminar de removê-lo, execute alpacawork uninstall de novo.\nSe a desinstalação parar aqui outra vez, remova o registro manualmente com estes comandos ({{alreadyGone}}):\n{{commands}}",
+      "blocked": "{{why}} Nada foi alterado.\nPara remover o registro manualmente, execute estes comandos ({{alreadyGone}}):\n{{commands}}\nDepois, execute alpacawork uninstall novamente.",
+      "conflict": "O registro de início automático {{name}} é diferente do que o alpacawork registrou, por isso a desinstalação não o alterará.",
+      "left": "O registro de início automático {{name}} não foi removido por completo{{fault}}. O servidor pode estar parado agora, mas continua registrado para iniciar no login.\nNada mais foi removido. Para restaurar uma instalação funcional do alpacawork, execute alpacawork setup. Para terminar de removê-lo, execute alpacawork uninstall novamente.\nSe a desinstalação parar aqui novamente, remova o registro manualmente com estes comandos ({{alreadyGone}}):\n{{commands}}",
       "unavailable": "Não é possível acessar o gerenciador de serviços do usuário, por isso a desinstalação não consegue saber se o registro de início automático {{name}} ainda existe nem removê-lo. Nada foi alterado.\nExecute alpacawork uninstall em uma sessão de login normal (no WSL2, com o systemd ativado).",
       "uninspectable": "Não é possível inspecionar o registro de início automático {{name}}: {{failure}}.",
       "unrecorded": "Existe um registro de início automático chamado {{name}}, mas nenhum registro de instalação o descreve."
     },
-    "stoppedAt": "A desinstalação parou em {{subject}}: {{failure}}\nO que já foi removido continua removido. Corrija a causa e execute alpacawork uninstall de novo; ele remove o que sobrou.",
+    "stoppedAt": "A desinstalação parou em {{subject}}: {{failure}}\nO que já foi removido continua removido. Corrija a causa e execute alpacawork uninstall novamente para remover o restante.",
     "title": "Remover o alpacawork deste PC",
     "unreadableRecord": "O registro de instalação {{path}} existe, mas esta versão do alpacawork não consegue lê-lo: ele foi gravado por outra versão, está danificado ou pertence a outro usuário. Só este registro indica a pasta de dados, a pasta de versões e o registro de início automático, por isso a desinstalação não vai tentar adivinhá-los. Nada foi alterado.\nExecute alpacawork uninstall com a versão do alpacawork que o gravou (npm install -g alpacawork@<essa versão>), com o usuário a quem ele pertence.\nPara remover o alpacawork manualmente, remova primeiro o registro de início automático (o registro de instalação indica o nome; para o nome padrão, os comandos são estes, e {{alreadyGone}}):\n{{commands}}\nDepois, após conferir no registro que a sua pasta de dados não está dentro de nenhum deles, exclua: a pasta de versões {{releases}} (ou a que o registro indica), {{state}}, as skills listadas em {{receipt}} e, por último, {{config}}."
   }

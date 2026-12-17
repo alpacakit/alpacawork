@@ -1,6 +1,6 @@
 {
   "name": "alpacawork",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Run Claude Code, Codex and other supported agents from one chat. Assign tasks, follow their progress and review results from your computer or phone.",
   "keywords": [
     "ai-agents", "ai", "claude-code", "codex", "coding-agents", "ai-coding", "agentic-coding",
@@ -24,7 +24,7 @@
   },
   "scripts": {
     "dev:web": "vite --config apps/web/vite.config.ts",
-    "build:packages": "pnpm --filter @alpacawork/core --filter @alpacawork/raw --filter @alpacawork/contract --filter @alpacawork/db --filter @alpacawork/runs --filter @alpacawork/cli-kit --filter @alpacawork/i18n build",
+    "build:packages": "pnpm --filter @alpacawork/core --filter @alpacawork/raw --filter @alpacawork/contract --filter @alpacawork/db --filter @alpacawork/runs --filter @alpacawork/cli-kit --filter @alpacawork/i18n --filter @alpacakit/alpacawork-sdk build",
     "build:apps": "pnpm --filter @alpacawork/backend --filter @alpacawork/cli --filter @alpacawork/agent-cli build",
     "build:web": "NODE_ENV=production vite build --mode production --config apps/web/vite.config.ts",
     "build": "node scripts/testing/queue.ts build -- node scripts/testing/run.ts build",

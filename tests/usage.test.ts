@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runSpan, runUsage, sumRunUsage, sumUsage, type ControlRunDTO } from '@alpacawork/contract';
+import { runUsage, sumRunUsage, sumUsage, type ControlRunDTO } from '@alpacawork/contract';
 
 const iso = (minute: number) => new Date(Date.UTC(2026, 9, 5, 12, minute)).toISOString();
 const run = (id: string, changes: Partial<ControlRunDTO> = {}): ControlRunDTO => ({
@@ -10,12 +10,7 @@ const run = (id: string, changes: Partial<ControlRunDTO> = {}): ControlRunDTO =>
   activity: null, processStarted: true, createdAt: iso(0), startedAt: iso(1), endedAt: iso(3), usage: null, ...changes,
 });
 
-test('one Run interval rule excludes queued and stranded Runs and drives additive elapsed time', () => {
-  assert.deepEqual(runSpan(run('R1'), Date.parse(iso(5))),
-    { from: Date.parse(iso(1)), to: Date.parse(iso(3)) });
-  assert.equal(runSpan(run('R2', { state: 'needs_review', endedAt: null }), Date.parse(iso(5))), null);
-  assert.equal(runSpan(run('R3', { startedAt: null }), Date.parse(iso(5))), null);
-  assert.equal(runSpan(run('R4', { endedAt: iso(1) }), Date.parse(iso(5))), null);
+test('Run usage excludes unstarted reservations and adds live elapsed time', () => {
   const known = run('R5', { usage: { run: { input: 10, cacheRead: 3, cacheWrite: 2, output: 5 }, includesEarlier: true } });
   const live = run('R6', { state: 'running', startedAt: iso(2), endedAt: null });
   const reserved = run('R7', { processStarted: false });

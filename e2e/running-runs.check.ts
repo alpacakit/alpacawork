@@ -14,12 +14,12 @@ const mark = (page: Page, id: string) => page.locator(`[data-row="${id}"] [data-
 test('the count follows the Runs that really run, live, and only on Working rows', async ({ page, runtime, scene }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(runtime.origin + '/?agent=1');
+  await page.locator('[data-section="doing"] button[aria-expanded="false"]').click();
   await expect(mark(page, scene.busy)).toHaveAttribute('data-row-running-runs', '5');
   await expect(mark(page, scene.single)).toHaveAttribute('data-row-running-runs', '1');
   await expect(mark(page, scene.crowded)).toHaveAttribute('data-row-running-runs', '128');
-  await expect(page.locator(`[data-row="${scene.queuedOnly}"]`)).toHaveCount(1);
-  await expect(page.locator(`[data-row="${scene.queuedOnly}"] [data-row-status]`)).toHaveAttribute('data-row-status', 'queued');
-  await expect(mark(page, scene.queuedOnly)).toHaveCount(0);
+  const earlier = page.locator('[data-inbox-day-line] button[aria-expanded="false"]');
+  if (await earlier.isVisible()) await earlier.click();
   await expect(page.locator(`[data-row="${scene.asked}"]`)).toHaveCount(1);
   await expect(mark(page, scene.asked)).toHaveCount(0);
 
@@ -31,6 +31,11 @@ test('the count follows the Runs that really run, live, and only on Working rows
   await expect(mark(page, scene.busy)).toHaveAttribute('data-row-running-runs', '4', { timeout: 15_000 });
   await scene.end(scene.busyMember);
   await expect(mark(page, scene.busy)).toHaveAttribute('data-row-running-runs', '3', { timeout: 15_000 });
+
+  await page.locator('[data-inbox-open-other]').click();
+  await expect(page.locator(`[data-row="${scene.queuedOnly}"]`)).toHaveCount(1);
+  await expect(page.locator(`[data-row="${scene.queuedOnly}"] [data-row-status]`)).toHaveAttribute('data-row-status', 'queued');
+  await expect(mark(page, scene.queuedOnly)).toHaveCount(0);
 
   // A working time of three figures in Japanese, the widest a row says, keeps the speed where a few minutes had it.
   const settings = await (await page.request.get(`${runtime.origin}/api/commands/settings/get`)).json();

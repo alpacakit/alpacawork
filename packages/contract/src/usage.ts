@@ -1,18 +1,8 @@
-/** Run intervals and additive usage shared by CLI and browser views. */
+/** Additive Run usage shared by CLI and browser views. */
 import type { ControlRunDTO } from './control-contract.js';
 import { TOKEN_COUNTER_KEYS, type ReadRunRecord, type TokenCounters } from './run-contract.js';
 
 type TimedRun = Pick<ControlRunDTO, 'startedAt' | 'endedAt' | 'state'>;
-
-/** An open interval is projected to the clock only while the Run is running. */
-export function runSpan(run: TimedRun, now: number | null): { from: number; to: number | null } | null {
-  if (run.startedAt === null) return null;
-  const from = Date.parse(run.startedAt);
-  if (!Number.isFinite(from)) return null;
-  const to = run.endedAt === null ? run.state === 'running' ? now : NaN : Date.parse(run.endedAt);
-  if (to !== null && (!Number.isFinite(to) || to <= from)) return null;
-  return { from, to };
-}
 
 type UsageRecord = TimedRun & Pick<ControlRunDTO, 'processStarted' | 'usage'>;
 type UsageSource = Omit<UsageRecord, 'usage'> & {
@@ -41,6 +31,9 @@ export function runUsage(run: UsageSource): RunContribution | null {
 export function runUsageMs(run: RunContribution, now: number | null): number {
   return Math.max(0, (run.ended ?? (run.live ? now : null) ?? run.started) - run.started);
 }
+
+/** Token totals count recorded usage once a launch has ended. */
+export const runUsageTokens = (run: RunContribution): TokenCounters | null => run.live ? null : run.tokens;
 
 /** Add observed counters into an accumulator, allocating one when the first counts are known. */
 export function addTokenCounters(total: TokenCounters | null, counts: TokenCounters): TokenCounters {
@@ -72,9 +65,10 @@ export function sumRunUsage(runs: Iterable<RunContribution | null>, now: number 
     if (!usage) continue;
     count++;
     runMs += runUsageMs(usage, now);
-    if (usage.live) { live++; continue; }
-    if (!usage.tokens) { tokensUnknown++; continue; }
-    tokens = addTokenCounters(tokens, usage.tokens);
+    const recorded = runUsageTokens(usage);
+    if (recorded) tokens = addTokenCounters(tokens, recorded);
+    else if (usage.live) live++;
+    else tokensUnknown++;
   }
   return { runs: count, runMs, tokens, tokensUnknown, live };
 }

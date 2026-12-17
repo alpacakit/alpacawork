@@ -15,7 +15,7 @@ import { RunStore, usesSlot, conversationInUse, type CreateCoordinatorRunFields,
   type RunTransaction } from '@alpacawork/runs';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
-import { openDatabase } from '@alpacawork/db';
+import { openDatabase, prepareControlConnection } from '@alpacawork/db';
 import { fields as runFields, coordinatorFields, time } from './runs-fixtures.ts';
 // P1 is the workspace's root project and `project` the fixture's project below it; the Runs work on its two tasks.
 let area: string, project: string, firstTask: string, secondTask: string;
@@ -63,7 +63,7 @@ test('Request body reads preserve SQLite text ordering and the current transacti
   } finally { store.close(); }
 });
 function inspect(fn: (db: DatabaseSync) => void) {
-  const db = new DatabaseSync(join(area, '.alpacawork/alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(area, '.alpacawork/alpacawork.sqlite')));
   try { fn(db); } finally { db.close(); }
 }
 function child(mode: string, timeout = 1000) {
@@ -281,8 +281,9 @@ test('filtered decision reads preserve full-snapshot decisions and required rela
     const fixture = store.write(tx => {
       const put = (extra: Partial<CreateRunFields> = {}, state = 'succeeded', reason: string | null = null) => {
         const run = createFixtureRun(store, tx, fields(extra), 'decision fixture');
-        tx.update({ ...run, state: 'running' });
-        const result = { ...run, state, reason, ended_at: ['succeeded', 'failed', 'cancelled'].includes(state) ? time : null } as typeof run;
+        const started = { ...run, state: 'running' as const, started_at: time };
+        tx.update(started);
+        const result = { ...started, state, reason, ended_at: ['succeeded', 'failed', 'cancelled'].includes(state) ? time : null } as typeof run;
         if (state === 'succeeded') tx.finish(result, { state: 'present', text: 'fixture reply' });
         else tx.update(result); return result;
       };

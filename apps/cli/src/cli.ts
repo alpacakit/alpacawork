@@ -1,6 +1,8 @@
+import { prepareParts, encodeParts, exportFiles } from './deliverables.js';
 import { z } from 'zod';
 import { checklistIdSchema, checklistTestInput, testArgvSchema } from '@alpacawork/contract';
 import { runChecklistTest } from './checklist-test.js';
+import { readAutomationBundle, writeAutomationBundle, writeAutomationTypes } from './automation-bundle-files.js';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { pinRestore } from './restore-pin.js';
 import { accessHelp, accessHelpPointer } from '@alpacawork/contract/access-help';
@@ -13,16 +15,18 @@ import { realpathSync } from 'node:fs';
 import { appRoot } from '../../../scripts/app-root.mjs';
 import { Command, CommanderError } from 'commander';
 import {
-  byteRequest, commandFlag, commandRuleHelp, commandTree, cliWriteHelp, type Command as RemoteCommand, type CommandOption,
+  byteRequest, commandCliOptions, commandFlag, commandRuleHelp, commandTree, cliWriteHelp, type Command as RemoteCommand, type CommandOption,
 } from '@alpacawork/contract/commands';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { RESTORE_HEADER, recoveryIdentitySchema } from '@alpacawork/contract/recovery';
 import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import { CLI_EXIT_CODE, defaultPolicy, failureExitCode, openBrowser } from '@alpacawork/cli-kit';
 import { DEFAULT_SERVER_ORIGIN } from '@alpacawork/contract/default-server';
-import { errorBody, parseInput, PROBLEM_CODE, Problem } from '@alpacawork/core';
+import { errorBody, platform, parseInput, PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { operationId, writeAttempt } from './write-attempt.js';
 import { actorHeaders, LostAnswer, RemoteProblem, prepareRequest, request, requestBytes } from './transport.js';
+import { automationProgramCommands } from '@alpacawork/contract/command-access';
+import { automationPullResultSchema } from '@alpacawork/contract/automation-program';
 import { saveServer, selectServer, unsetServer, verifyServer } from './endpoint.js';
 import { boundedFile, tooLarge, prepareByteUpload } from './byte-upload.js';
 import { relayMcp } from './mcp.js';
@@ -32,11 +36,11 @@ import { controlRunFilesSchema } from '@alpacawork/contract/control';
 import { taskIdSchema } from '@alpacawork/contract/fields';
 import { prepareReportDiffs, diffUploadId, type DiffSummary } from './report-diffs.js';
 
-/** A file option's text: the UTF-8 file at its absolute path, or stdin for `-`, at most the option's `max` bytes. */
+/** A file option's bounded UTF-8 text, read from a file or stdin. */
 async function document(path: string, option: CommandOption): Promise<unknown> {
   const name = commandFlag(option), max = option.max;
   if (max === undefined) throw new Error(`${name} has no size limit`);
-  if (path !== '-' && !isAbsolute(path))
+  if (path !== '-' && !option.relativePath && !isAbsolute(path))
     throw new Problem(PROBLEM_CODE.invalidInput, `${name} needs an absolute path`);
   let bytes: Uint8Array;
   try { bytes = path === '-' ? await readStdin(max, name) : await boundedFile(path, max, name); }
@@ -71,11 +75,18 @@ async function readStdin(max: number, name: string): Promise<Uint8Array> {
   return Buffer.concat(chunks);
 }
 
-const optionKey = (option: CommandOption) => option.kind === 'file' ? option.key + 'File' : option.key;
-async function inputFor(spec: RemoteCommand, values: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const given = spec.options.filter(option => !option.local && values[optionKey(option)] !== undefined);
+const optionKey = (option: CommandOption) => option.kind === 'file' ? (option.cliKey ?? option.key) + 'File' : (option.cliKey ?? option.key);
+async function inputFor(options: readonly CommandOption[], values: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const given = options.filter(option => !option.local && values[optionKey(option)] !== undefined);
   if (given.filter(option => option.kind === 'file' && values[optionKey(option)] === '-').length > 1)
     throw new Problem(PROBLEM_CODE.invalidInput, 'Only one option can read stdin');
+  const sources = new Map<string, CommandOption>();
+  for (const option of given) {
+    const previous = sources.get(option.key);
+    if (previous)
+      throw new Problem(PROBLEM_CODE.invalidInput, `${commandFlag(previous)} and ${commandFlag(option)} cannot be used together`);
+    sources.set(option.key, option);
+  }
   const input: Record<string, unknown> = {};
   for (const option of given) {
     const value = values[optionKey(option)];
@@ -95,7 +106,9 @@ function sendWorkingDirectory(headers: Headers): void {
   headers.set('X-Alpacawork-Cwd', encodeURIComponent(here));
 }
 
-const checkPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
+const commandPositionals: Readonly<Record<string, { key: string; variadic?: true }>> = {
+  'deliverable/add': { key: 'id' }, 'deliverable/get': { key: 'id' }, 'deliverable/export': { key: 'id' },
+  'deliverable/update': { key: 'id' }, 'deliverable/drop': { key: 'id' }, 'task/checklist/link': { key: 'deliverable' },
   'checklist/get': { key: 'check' }, 'checklist/set': { key: 'check' }, 'checklist/delete': { key: 'check' },
   'checklist/folder/set': { key: 'path' }, 'checklist/promote': { key: 'checks', variadic: true },
   'checklist/follow': { key: 'check' }, 'checklist/unfollow': { key: 'check' },
@@ -129,10 +142,16 @@ async function prepareCheckWrite(spec: RemoteCommand, input: Record<string, unkn
   return { ...testInput, ...pin, ...execution };
 }
 
-type CommandContext = { origin: string; options: Record<string, unknown>; opId?: string };
+type CommandContext = { uploads?: Uint8Array[]; origin: string; options: Record<string, unknown>; opId?: string };
 
-async function execute(spec: RemoteCommand, input: Record<string, unknown>, { origin, options, opId }: CommandContext): Promise<unknown> {
+async function execute(spec: RemoteCommand, input: Record<string, unknown>, { origin, options, opId, uploads }: CommandContext): Promise<unknown> {
   const headers = actorHeaders(process.env);
+  if (process.env.ALPACAWORK_PROGRAM_TOKEN !== undefined) {
+    const expected = process.env.ALPACAWORK_SERVER;
+    if (!expected || new URL(origin).origin !== new URL(expected).origin || !/^https?:\/\/127\.0\.0\.1:\d+$/.test(new URL(origin).origin) ||
+        !automationProgramCommands.some(command => command === spec.id))
+      throw new Problem(PROBLEM_CODE.forbidden, 'Automation programs use only their own server and allowed commands');
+  }
   headers.set('X-Alpacawork-Client', 'cli');
   headers.set(CONTRACT_HEADER, String(CLI_CONTRACT));
   sendWorkingDirectory(headers);
@@ -140,6 +159,11 @@ async function execute(spec: RemoteCommand, input: Record<string, unknown>, { or
   const send = (path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input: Record<string, unknown> | Uint8Array | undefined) =>
     opId ? writeAttempt(prepareRequest(origin, path, method, input, headers), opId, origin, undefined, undefined, pinRestore)
       : request(origin, path, method, input, headers);
+  if (uploads?.length) return send(spec.path, spec.method, encodeParts(input, uploads, headers));
+  if (spec.id === 'deliverable/export') {
+    if (typeof options.to !== 'string' || !options.to) throw new Problem(PROBLEM_CODE.invalidInput, 'Provide --to');
+    return exportFiles(await send(spec.path, spec.method, input), options.to, origin, headers);
+  }
   if (spec.file) {
     const { method, body, response } = spec.file;
     if (body === 'bytes') {
@@ -208,7 +232,20 @@ async function execute(spec: RemoteCommand, input: Record<string, unknown>, { or
   return diffs ? { ...(result as Record<string, unknown>), diffs } : result;
 }
 
+function warningMessages(result: unknown): string[] {
+  if (!result || typeof result !== 'object' || !('warnings' in result)) return [];
+  const warnings = (result as { warnings?: unknown }).warnings;
+  if (!Array.isArray(warnings)) return [];
+  return warnings.flatMap(warning => {
+    if (typeof warning === 'string') return [warning];
+    if (warning && typeof warning === 'object' && 'message' in warning && typeof warning.message === 'string')
+      return [warning.message];
+    return [];
+  });
+}
+
 export async function main(args = process.argv.slice(2), local: { server?: string } = {}): Promise<number> {
+  platform.run.enterGroup(() => { process.exitCode = 143; });
   const own = appRoot(import.meta.url);
   try {
     if (args.length === 1 && (args[0] === 'version' || args[0] === '--version')) {
@@ -242,20 +279,29 @@ const serverOrderHelp = 'Selection order: --server, ALPACAWORK_SERVER, client.js
 async function runMain(args: string[], installedServer?: string): Promise<number> {
   const program = new Command().name('alpacawork').description('Task tree and agent runs over HTTP')
     .exitOverride().allowExcessArguments(false).enablePositionalOptions()
-    .addHelpText('after', '\n' + accessHelpPointer + '\n\n' + cwdRuleHelp + '\n\n' + exitCodeHelp + '\n\n' + cliWriteHelp + '\n\nLocal commands:\n  alpacawork deploy <from>  Install or update from path[#ref] or npm:name[@version]\n  alpacawork setup          Install or repair this server; run again to change its port, public host or Node.js path\n  alpacawork skills update  Update only the distributed skills\n  alpacawork uninstall      Remove alpacawork from this PC; the data folder stays\n  alpacawork telemetry      This PC\'s usage reporting: status, show or off\n  alpacawork start          Start this server\n  alpacawork stop           Stop this server\n  alpacawork restart        Restart this server\n  alpacawork status         Show whether this server is running and its URL\n  alpacawork --version      Show the version');
+    .addHelpText('after', '\n' + accessHelpPointer + '\n\n' + cwdRuleHelp + '\n\n' + exitCodeHelp + '\n\n' + cliWriteHelp + '\n\nLocal commands:\n  alpacawork deploy <from>  Install or update from path[#ref] or npm:name[@version]\n  alpacawork migrate <verb> Migrate a 0.1.15 workspace to 0.2.0 (plan, copy, verify, switch, open, back, remove-old)\n  alpacawork setup          Install or repair this server; run again to change its port, public host or Node.js path\n  alpacawork skills update  Update only the distributed skills\n  alpacawork uninstall      Remove alpacawork from this PC; the data folder stays\n  alpacawork telemetry      This PC\'s usage reporting: status, show or off\n  alpacawork start          Start this server\n  alpacawork stop           Stop this server\n  alpacawork restart        Restart this server\n  alpacawork status         Show whether this server is running and its URL\n  alpacawork --version      Show the version');
   program.option('--server <url>', 'Use this server for one command (overrides environment and saved server)');
+  program.hook('preAction', (_command, active) => {
+    if (process.env.ALPACAWORK_PROGRAM_TOKEN === undefined) return;
+    const path: string[] = [];
+    for (let item = active; item.parent; item = item.parent) path.unshift(item.name());
+    if (!automationProgramCommands.some(command => command === path.join('/')))
+      throw new Problem(PROBLEM_CODE.forbidden, 'This command is outside the automation program grant');
+  });
   const bound = commandTree<CommandContext>(spec => (input, context) => execute(spec, input, context));
   const selectedServer = () => selectServer(program.opts().server as string | undefined, process.env, installedServer);
   program.command('mcp').description('Relay a stdio MCP client to the selected server')
     .exitOverride().allowExcessArguments(false)
     .option('--run', 'Use this Run’s credential from the environment')
     .action(async ({ run }: { run?: boolean }) => relayMcp((await selectedServer()).server, run === true));
-  // Local removal delegates to the backend, which owns installation records and deletion policy.
-  program.command('uninstall', { hidden: true }).helpOption(false).allowUnknownOption().allowExcessArguments()
-    .action(async () => {
-      const backend = await import(pathToFileURL(join(appRoot(import.meta.url), 'apps/backend/dist/backend.js')).href);
-      await backend.main(args);
-    });
+  // Local removal and migration delegate to the backend, which owns installation records, migration state and deletion policy.
+  for (const localCommand of ['uninstall', 'migrate']) {
+    program.command(localCommand, { hidden: true }).helpOption(false).allowUnknownOption().allowExcessArguments()
+      .action(async () => {
+        const backend = await import(pathToFileURL(join(appRoot(import.meta.url), 'apps/backend/dist/backend.js')).href);
+        await backend.main(args);
+      });
+  }
   const server = program.command('server').description('Show or change this client\'s HTTP server')
     .addHelpText('after', '\n' + serverOrderHelp);
   server.command('show').description('Show the selected server and where it came from')
@@ -307,7 +353,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
     const group = groups.get(words.slice(0, -1).join('/'))!;
     const command = group.command(words.at(-1)!).description(spec.description).allowExcessArguments(false);
     const writes = spec.kind === 'write';
-    const positional = checkPositionals[spec.id];
+    const positional = commandPositionals[spec.id];
     if (positional) {
       const name = positional.key + (positional.variadic ? '...' : '');
       command.argument(`[${name}]`);
@@ -316,8 +362,8 @@ async function runMain(args: string[], installedServer?: string): Promise<number
     if (spec.rules?.length) command.addHelpText('after', '\n' + commandRuleHelp(spec, true).join('\n'));
     if (spec.help) command.addHelpText('after', spec.help);
     if (spec.cliHelp) command.addHelpText('after', spec.cliHelp);
-    for (const option of spec.options) {
-      if (option.apiOnly) continue;
+    const cliOptions = commandCliOptions(spec);
+    for (const option of cliOptions) {
       const syntax = commandFlag(option);
       const ending = /[.!?]$/.test(option.description) ? ' ' : '. ';
       const description = option.cliDetail ? option.description + ending + option.cliDetail : option.description;
@@ -351,12 +397,28 @@ async function runMain(args: string[], installedServer?: string): Promise<number
         options[positional.key] = value;
       }
       const opId = writes ? operationId(options.opId) : undefined;
-      const fields = await inputFor(spec, options);
+      const dirRequired = spec.id === 'automation/types' || spec.id === 'automation/pull'
+        || spec.id === 'automation/new' || spec.id === 'automation/save';
+      if (dirRequired && typeof options.dir !== 'string')
+        throw new Problem(PROBLEM_CODE.invalidInput, 'Provide --dir');
+      if (spec.id === 'automation/types' && typeof options.dir === 'string') {
+        process.stdout.write(JSON.stringify(await writeAutomationTypes(options.dir)) + '\n');
+        return;
+      }
+      const values = await inputFor(cliOptions, options);
+      if (typeof options.dir === 'string' && (spec.id === 'automation/new' || spec.id === 'automation/save' || spec.id === 'automation/preview'))
+        values.files = await readAutomationBundle(options.dir);
+      const uploads = await prepareParts(spec.id, options, values);
       const pinsCheck = spec.id === 'task/checklist/test' || spec.id === 'task/checklist/ok' || spec.id === 'task/checklist/ng';
-      const parsed = pinsCheck ? null : spec.parse(fields);
+      const parsed = pinsCheck ? null : spec.parse(values);
       const { server: origin } = await selectedServer();
-      const input = parsed ?? spec.parse(await prepareCheckWrite(spec, fields, testArgv, origin));
-      const result = await spec.handler(input, { origin, options, opId });
+      const input = parsed ?? spec.parse(await prepareCheckWrite(spec, values, testArgv, origin));
+      let result = await spec.handler(input, { origin, options, opId, uploads });
+      if (spec.id === 'automation/pull' && typeof options.dir === 'string') {
+        const pulled = parseInput(automationPullResultSchema, result);
+        result = { digest: pulled.digest, ...await writeAutomationBundle(options.dir, pulled.files, pulled.declarations) };
+      }
+      for (const message of warningMessages(result)) process.stderr.write(`warning: ${message}\n`);
       if (result !== undefined) process.stdout.write(JSON.stringify(result) + '\n');
       process.exitCode = spec.id === 'task/checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);
     });

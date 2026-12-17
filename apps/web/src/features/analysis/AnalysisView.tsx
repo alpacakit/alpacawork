@@ -2,15 +2,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, shareIcon } from "@/components/ui/icon";
-import { BarRoom } from "@/features/chrome/Bar";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { useViewStore } from "@/state/view-store";
+import { later as scheduleLater } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from "./data";
 import { daysBetween, spanLabel } from "./format";
-import { PointerTip, ReadPart, Seg, useChoices, useReadSet } from "./parts";
+import { Seg } from "@/components/ui/tabs";
+import { PointerTip, ReadPart, useChoices, useReadSet } from "./parts";
 import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
-import { AnalysisLayers } from "./AnalysisLayers";
+import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { TasksLook } from "./TasksLook";
 import { FaceSkeleton } from "./FaceSkeleton";
@@ -31,9 +32,13 @@ function zoneName(zone: string) {
  * the look (tasks, or the AI's use) and the span of days at the top, then the look. Every number opens the tasks
  * behind it in a window beside the page, or over it where there is no room (`AnalysisLayers`).
  */
-export function AnalysisView({ place, mode, canDock }: { place: AnalysisPlace; mode: ReaderMode; canDock: boolean }) {
+export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
+  place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean;
+}) {
   const { t } = useTranslation("analysis");
   useAnalysisFreshness();
+  // Warm the detail layers once the analysis face itself opens, instead of during app startup.
+  useEffect(() => { scheduleLater(() => void loadAnalysisLayers().catch(() => {}), { priority: "background" }); }, []);
   const project = useViewStore(state => state.project);
   const { bucket } = useChoices();
   // What is seen first is read first: the look shown (the AI's use draws the tasks' finished too); its breakdown reads
@@ -70,8 +75,8 @@ export function AnalysisView({ place, mode, canDock }: { place: AnalysisPlace; m
   // The page scrolls as the list does (ListScroll), its scrollbar beside the charts, not over them. It scrolls down
   // only: everything on it fits its width (the calendar scrolls sideways on its own), and what reaches a little past its
   // edges unseen (the tabs' wider press area at its right) must not let it slide sideways.
-  return <><ListScroll ref={setRoot} room className="overflow-x-hidden overflow-y-auto">
-    <div className="pb-12"><BarRoom />
+  return <><ListScroll ref={setRoot} overlaid className="overflow-x-hidden overflow-y-auto">
+    <div className="pb-12">
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 pb-8">
       <Seg label={t("look.label")} value={place.look} onChange={look => { useChoices.getState().choose({ all: false }); show({ look }); }}
         items={[["tasks", t("look.tasks")], ["usage", t("look.usage")]]} />
@@ -100,12 +105,12 @@ export function AnalysisView({ place, mode, canDock }: { place: AnalysisPlace; m
       {([first, finished]) => !days || !head ? null : <>
         {/* Nothing recorded yet: the look keeps its shape at zero, and says what fills it. */}
         {head.firstDay === null && <p className="mb-8 text-soft narrow:mb-6">{t("face.empty")}</p>}
-        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
+        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} current={set.current} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
           : <UsageLook view={first as UsageView} span={place.span} root={root} tasks={finished as TasksView} days={days} open={open} zone={zoneName(head.timeZone)}
             series={series} />}</>}
     </ReadPart>
     </div></ListScroll>
-    <AnalysisLayers place={place} project={project} days={days} mode={mode} canDock={canDock} />
+    <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />
     <PointerTip root={root} />
   </>;
 }

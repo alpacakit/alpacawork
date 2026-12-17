@@ -70,7 +70,7 @@ test('a shelved next page refused because the list changed is read again from it
     await route.continue();
   });
   await page.goto(runtime.origin + '/?agent=1');
-  await page.locator('[data-section="done"] button').click();
+  await page.locator('[data-inbox-open-other]').click();
   await page.locator('[data-shelved] summary').click();
   const rows = page.locator('[data-shelved] li').filter({ has: page.getByRole('button', { name: 'Restore', exact: true }) });
   await expect(rows).toHaveCount(20);

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { fileOpening } from "../src/domain/task-files";
-import { viewerCopy, viewerTarget } from "../src/domain/viewer-target";
+import { deliverableAddress, viewerCopy, viewerTarget } from "../src/domain/viewer-target";
 import { decodeText } from "../src/domain/text-bytes";
 import { fileReading } from "../src/features/reader/viewer/FilePages";
 import { isStep } from "../src/state/history-step";
@@ -27,7 +27,7 @@ test("bytes are text in UTF-8 or Shift_JIS; a NUL byte or bytes neither reads ar
 });
 
 test("the viewer moving to another document is a step of its own, as opening and closing it are not alike", () => {
-  const at = (view: string | null): Navigation => ({ project: null, task: "T1", taskAddress: null, full: false, pane: "files", path: "", query: "", image: null, view, event: null, analysis: null });
+  const at = (view: string | null): Navigation => ({ project: null, task: "T1", taskAddress: null, pane: "files", path: "", query: "", image: null, view, event: null, automations: null, automation: null, analysis: null });
   const url = (view: string | null) => new URL(`http://x/?task=T1&tab=files${view ? `&view=${encodeURIComponent(view)}` : ""}`);
   const step = (from: string | null, to: string | null) => isStep(at(from), at(to), url(from), url(to));
   expect([step(null, "T1/a.md"), step("T1/a.md", "T1/b.yml"), step("T1/a.md", null), step("T1/a.md", "T1/a.md")]).toEqual([true, true, false, false]);
@@ -41,8 +41,15 @@ test("a Task's file read in the viewer copies with its Task; a code file by its 
     .toEqual(["T151/samples/a.yml", "/repo/src/a.ts", null]);
 });
 
+test("a deliverable's address keeps the part it opens, whatever characters its label has", () => {
+  const view = { version: 3, part: "最初の画面（下まで） 100%" };
+  expect(viewerTarget(deliverableAddress("D12", view))).toEqual({ kind: "deliverable", id: "D12", ...view });
+  expect(viewerTarget(deliverableAddress("D12", { history: true, mode: "compare" }))).toEqual({ kind: "deliverable", id: "D12", history: true, mode: "compare" });
+});
+
 test("a checklist address and a file with checklist words resolve separately", () => {
   expect(viewerTarget("checklist:T1")).toEqual({ kind: "checklist", task: "T1" });
+  expect(viewerTarget("checklist:T1/C2")).toEqual({ kind: "checklist", task: "T1", item: "C2" });
   expect(viewerTarget("T1/checklist:T1")).toMatchObject({ kind: "file", owner: "T1", path: "checklist:T1" });
   expect(viewerTarget("checklist:T1/notes.md")).toBeNull();
 });

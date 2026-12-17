@@ -7,10 +7,10 @@
     "aiStack": {
       "add": "+ 添加备选 AI",
       "addFirst": "+ 添加首选 AI",
-      "collapse": "收起",
       "agentFor": "“{{role}}”的智能体",
       "agentsNote": "已启用的智能体会自动出现在上面的两个列表中。",
       "agentsTitle": "各智能体的设置",
+      "collapse": "收起",
       "down": "将“{{role}}”下移",
       "fallback": "备选 {{n}}",
       "first": "首选",
@@ -22,10 +22,10 @@
       "lead": "如果 AI 的可执行文件无法启动，或模型因达到用量上限、繁忙而停止，备选 AI 会按顺序接手。如果全部停止，工作也会停止并通知你。",
       "remove": "删除“{{role}}”",
       "repeated": "与“{{role}}”相同，因此这一行不会被使用。",
-      "saveRefused": "未保存：“{{list}}”中有需要修正的地方。请修正标红的地方后再次保存。",
+      "saveRefused": "未保存：“{{list}}”中存在输入错误。请修正标红项后重新保存。",
       "showMore_other": "显示另外 {{count}} 项",
       "showRow": "前往该行",
-      "title": "推进任务的 AI",
+      "title": "任务执行 AI",
       "up": "将“{{role}}”上移",
       "valueFor": "“{{role}}”的{{row}}"
     },
@@ -53,8 +53,8 @@
       "windowOf": "{{model}} 的上限（令牌）"
     },
     "coordinatorStack": {
-      "lead": "接收你从输入框发送的请求，整理成任务，交给推进任务的 AI。",
-      "title": "在输入框对话的 AI（协调员）"
+      "lead": "将来自输入框的请求整理为任务，并分配给任务执行 AI。",
+      "title": "协调员 AI"
     },
     "defaultsChanged": "此适配器的默认启动选项已更新",
     "disabled": "已停用",
@@ -78,7 +78,7 @@
       "emptyValue": "存在空值（逗号连续，或开头、末尾有逗号）。",
       "fixedEnv": "alpacawork 始终会传入 {{name}}，因此不能写在这里。",
       "invalidBase": "无法确认启动选项的版本。请先恢复默认，再重新编辑。",
-      "invalidCommand": "可执行文件请填写绝对路径（以 / 开头），不要带参数。",
+      "invalidCommand": "可执行文件请填写不带参数的绝对路径（例如 /usr/local/bin/codex 或 C:\\Tools\\codex.exe）。",
       "invalidEnv": "{{name}} 不能用作环境变量名。请以字母或下划线开头，只使用字母、数字和下划线。",
       "invalidKey": "{{name}} 不能用作键。请避开保留名称，以小写字母开头，只使用小写字母、数字和下划线。",
       "invalidName": "名称请以小写字母开头，只使用字母、数字、连字符和下划线。要使用适配器的名称，请选择该适配器。",
@@ -114,7 +114,7 @@
     "removeRow": "删除 {{key}} 行",
     "reset": "恢复默认",
     "resetDescription": "移除编辑过的启动选项，改用此适配器的默认值。可选值的各行和额外的环境变量名会保留。",
-    "resetTitle": "要恢复 {{name}} 的默认启动选项吗？",
+    "resetTitle": "恢复 {{name}} 的默认启动选项？",
     "restoreDefault": "恢复默认值",
     "restoreDefaultFor": "恢复 {{name}} 的默认值",
     "resume": "继续对话",
@@ -137,7 +137,7 @@
       "restore": "恢复方法",
       "restoreValue": "设置 → 项目",
       "submit": "归档",
-      "title": "要归档“{{title}}”吗？"
+      "title": "归档“{{title}}”？"
     },
     "empty": {
       "open": "打开项目列表",
@@ -274,6 +274,9 @@
     "system": "每个项目都需要此字段，因此无法移除"
   },
   "host": {
+    "automationPreview": "自动化预览",
+    "automationPreviewOf": "{{id}}（预览）",
+    "automationReviewOf": "{{id}}（AI 复查）",
     "calm": "余量充足",
     "cpu": "CPU",
     "disk": "磁盘可用空间",
@@ -287,7 +290,7 @@
     "from": "自 {{time}} 起",
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
-    "heavy": "当前占用最高",
+    "heavy": "负载明细",
     "lineCpu": "CPU · 90% 线",
     "lineMemory": "可用内存 · 10% 线",
     "loadError": "无法读取主机状态。",
@@ -417,15 +420,18 @@
     "leave": {
       "description": "如果现在离开，未保存的更改将丢失。",
       "keepEditing": "继续编辑",
-      "title": "要放弃未保存的更改吗？"
+      "title": "放弃未保存的更改？"
     },
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
-      "awayAfter": "无操作时视为离开",
+      "builtinNoticeSeen": "已关闭内置自动化通知",
+      "awayAfter": "判定离开的无操作时间",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "教程",
       "guideHelp": "从头再次显示首次使用时的教程。",
       "guideShow": "再次显示",
+      "howItWorks": "角色说明按钮",
+      "howItWorksHelp": "在屏幕顶部显示“角色说明”按钮。仅对此浏览器生效。",
       "issue": {
         "conflict": "已在别处更改。请查看最新的值。",
         "error": "无法保存。请重试。",
@@ -450,9 +456,9 @@
         "zh-CN": "简体中文"
       },
       "previousShown": "当前显示的是之前的设置。",
-      "pushDevices": "接收设备",
+      "pushDevices": "通知接收设备",
       "pushDone": "任务完成时",
-      "pushEvents": "通知时机",
+      "pushEvents": "通知条件",
       "pushFollowup": "收到需要你处理的回复时",
       "pushHost": "主机高负载时",
       "pushQuestion": "任务向你提问时",
@@ -461,20 +467,18 @@
       "pushStopped": "任务被停止时",
       "pushTiming": "免打扰",
       "quiet": "每日免打扰时段",
-      "quietFrom": "暂停时间",
+      "quietFrom": "开始时间",
       "quietHelp": "时段结束后，仍在等待的通知会合并为一条发送。",
       "quietResumedUntil": "免打扰时段内恢复通知至",
       "quietSeparator": "–",
-      "quietTo": "恢复时间",
+      "quietTo": "结束时间",
       "reloadFailed": "无法重新加载设置。",
       "retry": "重新加载",
       "saving": "正在保存…",
       "theme": "主题",
       "themeHelp": "“跟随系统”会采用此设备的外观设置",
       "timeZone": "时区",
-      "updateConfirm": "更新前确认",
-      "howItWorks": "工作方式按钮",
-      "howItWorksHelp": "在屏幕上方显示一个说明谁做什么的按钮。仅对此浏览器生效。"
+      "updateConfirm": "更新前确认"
     },
     "scope": {
       "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
@@ -484,6 +488,8 @@
       "advancedNote": "服务器高级设置。更改将在保存后生效。",
       "aiNote": "保存后，AI 设置的更改将应用于此服务器的所有用户。",
       "attachmentHint": "{{min}}–{{max}} · 默认 {{value}} · 从下一个附件起生效",
+      "checkSave": "确认保存结果",
+      "commandSecondsUnavailable": "此服务器不支持单条命令的时间限制",
       "commandSecondsHint": "停止运行超过此时间的命令。不影响负责人和成员的运行 · 默认 {{value}}",
       "defaultHint": "默认 {{value}}",
       "diagnostics": "加载与连接状态…",
@@ -508,11 +514,13 @@
         "attachment_mib": "单个附件大小上限（MiB）",
         "automatic_per_placement": "同一任务中对同一智能体的最大自动委托数",
         "children_per_run": "每次运行的最大委托数",
-        "coordinator_command_seconds": "在输入框对话的 AI 的命令时限（秒）",
-        "context_compaction_tokens": "对话压缩阈值（令牌数）",
+        "context_compaction_floor_percent": "压缩下限可用的上下文上限比例（%）",
+        "context_compaction_floor_tokens": "对话压缩阈值下限（令牌数）",
         "context_compaction_percent": "对话压缩阈值（%）",
+        "context_compaction_tokens": "对话压缩阈值（令牌数）",
         "coordinator_attachment_days": "协调员附件保留期限（天）",
-        "coordinator_run_minutes": "在输入框对话的 AI 的运行时限（分钟）",
+        "coordinator_command_seconds": "协调员 AI 命令时限（秒）",
+        "coordinator_run_minutes": "协调员 AI 运行时限（分钟）",
         "depth": "最大委托层级",
         "parallel": "最大并发运行数",
         "run_minutes": "每次运行时限（分钟）"
@@ -523,34 +531,13 @@
         "range": "请填写 {{min}} 到 {{max}} 之间的整数"
       },
       "readError": "无法读取 config.yaml。请手动修正。",
-      "checkSave": "确认保存结果",
-      "saveUnconfirmed": "无法确认保存结果。确认时，若更改尚未应用，将保存相同的更改。",
-      "saveUnproven": "无法核实保存结果。关闭设置前，请复制仍需要的内容。",
       "reload": "加载最新内容",
       "runMinutesHint": "0 表示不限 · 默认 {{value}}",
       "save": "保存",
-      "yamlExample": "将要保存的内容（YAML）"
+      "saveUnconfirmed": "无法确认保存结果。确认时，若更改尚未应用，将保存相同的更改。",
+      "saveUnproven": "无法核实保存结果。关闭设置前，请复制仍需要的内容。",
+      "yamlExample": "保存内容（YAML）"
     },
-    "status": {
-      "dirty": "有未保存的更改",
-      "dirtyIn": "有未保存的更改（{{places}}）",
-      "placeSeparator": "、",
-      "saved": "已保存"
-    },
-    "tabs": {
-      "ai": "AI",
-      "apps": "应用和手机",
-      "fields": "字段",
-      "general": "通用",
-      "host": "资源",
-      "notifications": "通知",
-      "projects": "项目",
-      "skills": "推荐技能",
-      "snippets": "快捷短语",
-      "update": "更新"
-    },
-    "title": "设置",
-    "up": "上移",
     "skills": {
       "install": "安装",
       "installing": "正在安装",
@@ -589,7 +576,27 @@
       "textNeeded": "请输入文本",
       "uncategorized": "无分类",
       "undo": "撤销"
-    }
+    },
+    "status": {
+      "dirty": "有未保存的更改",
+      "dirtyIn": "有未保存的更改（{{places}}）",
+      "placeSeparator": "、",
+      "saved": "已保存"
+    },
+    "tabs": {
+      "ai": "AI",
+      "apps": "应用和手机",
+      "fields": "字段",
+      "general": "通用",
+      "host": "资源",
+      "notifications": "通知",
+      "projects": "项目",
+      "skills": "推荐技能",
+      "snippets": "快捷短语",
+      "update": "更新"
+    },
+    "title": "设置",
+    "up": "上移"
   },
   "telemetry": {
     "blocked": {
@@ -598,6 +605,7 @@
       "edition": "当前是诊断版，因此未发送。",
       "env": "使用数据已被环境变量停用，因此未发送。",
       "fixture": "正在使用测试数据，因此未发送。",
+      "unsupported_host": "此操作系统不支持发送使用数据。",
       "invalid_state": "无法读取使用数据的设置文件，因此未发送。",
       "source": "alpacawork 正从源码运行，因此未发送。",
       "test": "测试运行期间不发送。"
@@ -608,49 +616,49 @@
     "delete": "删除已发送的数据",
     "deleteBody": "从接收端删除以这台电脑的 ID 发送的数据。不含该 ID 的汇总数据无法删除。",
     "deleteConfirm": "删除",
+    "deleted": "已发送的数据已删除",
     "deleteElsewhere": "请记下这个 ID：即使以后无法打开 alpacawork，也可以在删除页面输入它来删除数据。",
     "deleteFailed": "无法删除已发送的数据。",
     "deleteKeepSending": "如果继续发送，今后的数据仍会以同一个 ID 发送。",
     "deletePage": "删除页面",
     "deleteRequest": "删除已发送数据的请求",
-    "deleted": "已发送的数据已删除",
     "empty": "还没有可发送的使用数据。",
     "example": "例如：{{value}}",
     "fields": {
-      "schema": "报告格式编号",
-      "id": "仅用于这台电脑使用数据的随机编号",
-      "day": "报告对应的日期（UTC）",
-      "version": "alpacawork 版本",
-      "os": "操作系统类型",
+      "agents": "使用的 AI 种类（仅 claude、codex 等固定名称）",
       "arch": "CPU 类型",
-      "node": "Node 主版本",
+      "day": "报告对应的日期（UTC）",
       "events": "每种操作的使用次数",
       "events_device": "操作来自的设备类型和系统",
-      "events_via": "操作者（界面上的人、AI 或终端）",
       "events_lang": "界面显示语言",
       "events_theme": "界面主题",
+      "events_via": "操作者（界面上的人、AI 或终端）",
       "failures": "AI 工作中途失败的次数（大致范围）",
+      "failures_attachment_save": "无法保存附件的次数",
+      "failures_conversation_busy": "对话正在使用而无法继续的次数",
       "failures_exit": "AI 进程异常退出的次数",
+      "failures_launch": "无法启动 AI 的次数",
+      "failures_manager_lost": "失去对 AI 工作跟踪的次数",
       "failures_output": "无法读取 AI 输出的次数",
       "failures_timeout": "AI 工作超时的次数",
-      "failures_launch": "无法启动 AI 的次数",
-      "failures_conversation_busy": "对话正在使用而无法继续的次数",
-      "failures_attachment_save": "无法保存附件的次数",
-      "failures_manager_lost": "失去对 AI 工作跟踪的次数",
+      "id": "仅用于这台电脑使用数据的随机编号",
+      "node": "Node 主版本",
+      "os": "操作系统类型",
+      "schema": "报告格式编号",
       "shape": "工作规模（大致范围）",
-      "shape_projects": "项目数",
-      "shape_tasks": "任务数",
-      "shape_open": "未完成的任务数",
-      "shape_depth": "任务树的最大深度",
       "shape_children": "一个任务下子任务的最大数量",
+      "shape_depth": "任务树的最大深度",
+      "shape_open": "未完成的任务数",
+      "shape_parallel": "同时运行的 AI 的最大数量",
+      "shape_projects": "项目数",
+      "shape_talk": "最长对话（往来次数）",
+      "shape_tasks": "任务数",
       "shape_top": "一个项目下直接任务的最大数量",
       "shape_turns": "AI 在一个任务上工作的最多次数",
-      "shape_talk": "最长对话（往来次数）",
-      "shape_parallel": "同时运行的 AI 的最大数量",
       "times": "界面显示所需时间（大致范围）",
-      "times_open": "从打开界面到显示列表（一般、最慢）",
-      "times_task": "从打开任务到显示内容（一般、最慢）",
-      "agents": "使用的 AI 种类（仅 claude、codex 等固定名称）"
+      "times_open": "从打开界面到显示列表（中位数、最慢）",
+      "times_task": "从打开任务到显示内容（中位数、最慢）",
+      "version": "alpacawork 版本"
     },
     "fieldsNote": "各字段的含义：",
     "hintAsk": "尚未选择。在你选择之前不会发送任何内容。",
@@ -661,16 +669,16 @@
     "idLabel": "这台电脑的编号",
     "label": "发送使用数据，帮助改进 alpacawork",
     "more": "了解详情",
-    "notSendingUpcoming": "由于未发送使用数据，没有待发送的内容。",
     "nothingSent": "尚未发送任何内容。",
+    "notSendingUpcoming": "由于未发送使用数据，没有待发送的内容。",
     "olderReport": "旧格式的报告",
     "outcome": {
       "accepted": "已送达",
-      "notAccepted": "未被接受",
-      "noResponse": "无响应（可能已送达）",
       "deleted": "已删除",
       "deleteFailed": "未能删除",
-      "deleteNoResponse": "无响应（不确定是否已删除）"
+      "deleteNoResponse": "无响应（不确定是否已删除）",
+      "noResponse": "无响应（可能已送达）",
+      "notAccepted": "未被接受"
     },
     "readFailed": "无法读取使用数据的设置。",
     "reaskAdded": "使用数据中增加了以下字段。同意后，将包含这些字段继续发送；不同意则停止发送。在你回答之前不会发送任何内容。",
@@ -690,6 +698,33 @@
     "waiting": "等待发送（{{time}} 之后发送）"
   },
   "update": {
+    "card": {
+      "afterRuns": "智能体停止后即可安装",
+      "afterRunsBody_other": "此版本需在运行中的智能体（{{count}} 个）停止后才能安装。向协调员发送暂停指示，它会通知运行中的智能体在合适节点停止，并终止无法在运行中接收指示的智能体。",
+      "applying": "正在切换到新版本…",
+      "applyingBody": "界面会暂时不可用，结束后恢复。",
+      "attention": "切换中途停止了",
+      "attentionBody": "继续将从停止处恢复执行。",
+      "available": "有新版本",
+      "done": "已是新版本",
+      "doneBody": "重新加载后此界面也会变为新版本。如果为更新暂停了智能体，请让协调员恢复它们。",
+      "doneHeld": "此页面会重新加载为新版本。由于有尚未保存的输入，正在等待：请保存或放弃后重新加载。",
+      "failed": "更新未完成",
+      "failedBody": {
+        "disk": "这台电脑的磁盘空间不足。请腾出空间后重试。你可以继续使用当前版本。",
+        "network": "下载失败。请检查这台电脑的网络连接后重试。你可以继续使用当前版本。",
+        "other": "请重试。你可以继续使用当前版本。"
+      },
+      "fetching": "正在下载…",
+      "latest": "已是最新版本",
+      "recovering": "正在撤销切换…",
+      "runsActive": "智能体工作期间无法切换",
+      "runsActiveBody_other": "运行中的智能体（{{count}} 个）完成后即可切换。向协调员发送暂停指示，待其停止后重试。你可以继续使用当前版本。",
+      "waiting": "正在等待智能体完成工作",
+      "waitingBody_other": "正在工作的智能体（{{count}} 个）完成后会自动切换。",
+      "withdrawn": "{{version}} 已撤回，因此保持当前版本。",
+      "withdrawnBefore": "之前的 {{version}} 已撤回。"
+    },
     "changed": "更新状态已变化。请查看当前显示的内容。",
     "confirm": {
       "body": "切换期间界面会暂时无法使用。",
@@ -700,7 +735,7 @@
       "noReturn": "更新后无法再回到 {{current}}。",
       "overwrite_other": "技能 {{skills, list}} 会被新版本覆盖，你手动做的更改将会丢失。",
       "showNextTime": "下次仍显示此确认",
-      "title": "要更新到 {{version}} 吗？"
+      "title": "更新到 {{version}}？"
     },
     "continue": "继续",
     "continueFailed": "无法继续。请稍后重试。",
@@ -711,7 +746,15 @@
       "wait": "结束后界面会恢复。"
     },
     "notes": "版本说明",
-    "pauseInstruction": "我要把 alpacawork 更新到 {{version}}。请搁置有智能体正在工作的任务，让它们在合适的节点停下（正在运行的先做完手头的事）。",
+    "page": {
+      "app": "alpacawork 本体",
+      "appSkill": "使用 alpacawork 的技能",
+      "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
+      "skill": "技能",
+      "targets": "更新内容",
+      "targetsNote": "alpacawork 及其附带技能将一同更新至新版本，无需逐个更新。"
+    },
+    "pauseInstruction": "即将把 alpacawork 更新到 {{version}}。请搁置有智能体运行中的任务，并通知运行中的智能体在合适节点停止。请停止无法在运行中接收指示的智能体。",
     "postpone": "推迟",
     "reload": "重新加载",
     "resumeHint": "如果你为了更新暂停了智能体，请让协调员恢复它们。",
@@ -721,48 +764,13 @@
       "on": "未能保存开启“下次仍显示此确认”这一更改。请先检查之前的保存，然后在“通用”标签页开启“更新前确认”。"
     },
     "start": "更新",
-    "unavailable": "现在无法开始更新。请稍后重试。",
-    "card": {
-      "afterRuns": "智能体停止后即可安装",
-      "afterRunsBody_other": "此版本需在正在工作的智能体（{{count}} 个）停止后才能安装。把暂停指示发给协调员，它会在合适的时机让它们停下。",
-      "applying": "正在切换到新版本…",
-      "applyingBody": "界面会暂时不可用，结束后恢复。",
-      "attention": "切换中途停止了",
-      "attentionBody": "继续会从停下的地方接着进行。",
-      "available": "有新版本",
-      "done": "已是新版本",
-      "doneBody": "重新加载后此界面也会变为新版本。如果为更新暂停了智能体，请让协调员恢复它们。",
-      "doneHeld": "此页面会重新加载为新版本。由于有尚未保存的输入，正在等待：请保存或放弃后重新加载。",
-      "failed": "更新未完成",
-      "fetching": "正在下载…",
-      "latest": "已是最新版本",
-      "recovering": "正在撤销切换…",
-      "runsActive": "智能体工作期间无法切换",
-      "runsActiveBody_other": "正在工作的智能体（{{count}} 个）完成后即可切换。把暂停指示发给协调员，待它们停下后重试。你可以继续使用当前版本。",
-      "waiting": "正在等待智能体完成工作",
-      "waitingBody_other": "正在工作的智能体（{{count}} 个）完成后会自动切换。",
-      "withdrawn": "{{version}} 已撤回，因此保持当前版本。",
-      "withdrawnBefore": "之前的 {{version}} 已撤回。",
-      "failedBody": {
-        "network": "下载失败。请检查这台电脑的网络连接后重试。你可以继续使用当前版本。",
-        "disk": "这台电脑的磁盘空间不足。请腾出空间后重试。你可以继续使用当前版本。",
-        "other": "请重试。你可以继续使用当前版本。"
-      }
-    },
-    "page": {
-      "app": "alpacawork 本体",
-      "appSkill": "使用 alpacawork 的技能",
-      "handEdits": "如果你手动改过这些技能，新版本会覆盖你的修改。",
-      "skill": "技能",
-      "targets": "更新后会换新的内容",
-      "targetsNote": "alpacawork 及其附带的技能会一起换成新版本，无需逐个更新技能。"
-    }
+    "unavailable": "现在无法开始更新。请稍后重试。"
   },
   "workspaceStop": {
     "failed": "无法显示界面。",
     "failedHint": "请稍等片刻后重试。",
-    "reloadHint": "重新加载会重新打开当前页面。",
     "reloadDiscard": "重新加载可能会丢失未保存的内容。仍要重新加载吗？",
+    "reloadHint": "重新加载会重新打开当前页面。",
     "reloading": "正在重新打开页面…",
     "unreachable": "正在等待 alpacawork 响应。",
     "unreachableWait": "响应后界面会自动恢复。",

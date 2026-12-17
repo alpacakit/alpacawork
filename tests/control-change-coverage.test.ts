@@ -1,14 +1,24 @@
+import { recordCoordinatorLimitRefusal } from '@alpacawork/backend/test-dist/automations/automation-task-records.js';
+import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
+import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
+import { BundleReviews } from '@alpacawork/backend/test-dist/automations/bundle-review.js';
+import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
+import { setTimeout as pause } from 'node:timers/promises';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
 import { test } from 'node:test';
+import type { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { stringify } from 'yaml';
 import { ChangeLog, ControlStore, keepControlChanges, touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE, digestBytes } from '@alpacawork/core';
 import { DEFAULT_SCHEMA, DEFAULT_LIMITS } from '@alpacawork/contract';
-import { RunStore } from '@alpacawork/runs';
+import { RunStore, computeAutomationDeadline } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore, TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -16,6 +26,9 @@ import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placeme
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { writeFieldDef, deleteFieldDef, writeProjectSchema, writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
+import { linkDeliverable, recordVerdictVersions } from '@alpacawork/backend/test-dist/control/deliverable-checks.js';
+import { runNumber } from '@alpacawork/contract/run';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
@@ -29,36 +42,37 @@ import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-setting
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { EventJournal, executionFolder, identityOf, messageName } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import { claimCompaction, latestCompactions, requestCompaction, settleCompaction } from '@alpacawork/backend/test-dist/runs/compactions.js';
+import { closeUnrecoverableAutomationRun } from '@alpacawork/backend/test-dist/runs/automation-lifetime.js';
 import { changeFixture } from './helpers/change-fixture.ts';
 import { changeAudit } from './helpers/control-change-audit.ts';
 import { assignResponsible, grantFixtureRequest } from './helpers/control-fixture.ts';
 import { fields } from './runs-fixtures.ts';
-import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
-import { writeSites, siteId, trackedSite, routingFiles, maintenanceFiles, observeWriteSites, type WriteSite } from './helpers/control-write-inventory.ts';
+import { fixtureAgentSetting } from './helpers/agent-stub.ts';
+import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
+import { writeSites, siteId, trackedSite, writeSiteStatus, observeWriteSites, type WriteSite } from './helpers/control-write-inventory.ts';
 
-type ListedSite = WriteSite & { status: 'touch' | 'pending-routing' | 'unobserved' | 'maintenance' };
+type ListedSite = WriteSite & { status: ReturnType<typeof writeSiteStatus> };
 const inventory = JSON.parse(readFileSync(new URL('./fixtures/control-write-sites.json', import.meta.url), 'utf8')) as ListedSite[];
-const classify = (site: WriteSite) => maintenanceFiles.has(site.file) ? 'maintenance'
-  : !trackedSite(site) ? 'unobserved' : routingFiles.has(site.file) ? 'pending-routing' : 'touch';
 
 test('all control write statements retain an explicit classification and count', () => {
   assert.equal(new Set(inventory.map(siteId)).size, inventory.length,
     'distinct SQL sites require distinct execution evidence; identical statements must not share a coverage identity');
-  const actual = writeSites(resolve('.')).map(site => ({ id: siteId(site), table: site.table, status: classify(site) }));
+  const actual = writeSites(resolve('.')).map(site => ({ id: siteId(site), table: site.table, status: writeSiteStatus(site) }));
   assert.deepEqual(actual, inventory.map(site => ({ id: siteId(site), table: site.table, status: site.status })),
     'a new, removed or changed SQL write must update the source inventory');
 });
 
 test('seeded real operations cover writers and every committed row change has its own journal key', async t => {
   const { root, after } = changeFixture(t), previousPath = process.env.PATH;
-  process.env.PATH = installAgentStub(root, 'claude');
+  const stub = installAutomationAiStub(root, { review: { state: 'fix', summary: 'Synthetic acknowledgment', findings: [] } });
+  process.env.PATH = stub.path;
   after(() => {
     for (const directory of ['agent-bin', 'tool-bin']) rmSync(join(root, directory), { recursive: true, force: true });
   });
   after(() => { if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath; });
   const setting = fixtureAgentSetting('claude');
   setting.params = Object.fromEntries(Object.keys(setting.params).map(key => [key, []]));
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting } }));
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} }, aiStack: [{ agent: 'fake', values: {} }] }));
   const journal = keepControlChanges(root, new ChangeLog(1024)); after(journal.close);
   const audit = changeAudit(root, journal.log); after(audit.close);
   const observed = observeWriteSites(inventory); after(observed.close);
@@ -69,11 +83,159 @@ test('seeded real operations cover writers and every committed row change has it
   const step = async <T>(name: string, work: () => T | Promise<T>, kinds: string[] = []) => {
     const checked = await audit.step(name, work, kinds); pending.push(...checked.pending); return checked.result;
   };
-  const write = <T>(work: Parameters<ControlStore['write']>[0]) => control.write(work) as T;
+  const write = <T>(work: (db: DatabaseSync) => T): T => control.write(work);
   const human = { kind: 'human' } as const;
   const newTask = async (title: string) => (await step('create Task', () => commands.create({ parentId: 'P1',
     userRequested: false, tasks: [{ title, values: { decide: [{ decide_kind: 'choose', decide_question: 'Which direction?' }] } }] }))).tasks[0]!;
   const first = await newTask('First audited task'), second = await newTask('Second audited task');
+  const cache = join(root, '.automations');
+  after(() => {
+    if (existsSync(cache)) for (const entry of readdirSync(cache, { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
+    }
+  });
+  const files = [{ path: 'main.ts', source: `
+export const config = { on: { event: 'signal' }, limits: { perDay: 10, tasksPerRun: 1, waitForPrevious: false }, uses: { destinations: ['synthetic'] } };
+/** Proceed with a synthetic delivery. */
+export function trigger() { return { run: true, reason: 'Accepted' }; }
+/** Record a synthetic delivery. */
+export async function run(event, context) {
+  if (event.items.some(item => item.data?.hold)) {
+    if (!context.abortSignal.aborted) await new Promise(resolve => context.abortSignal.addEventListener('abort', resolve, { once: true }));
+    return { summary: 'Released' };
+  }
+  await context.folder.put({ path: 'notes.md', content: 'Synthetic note', expectedDigest: null });
+  await context.tasks.createAndRequest({ title: 'Delivery task', instruction: 'Handle delivery.', data: { example: true } });
+  return { summary: 'Delivery recorded', report: 'Synthetic evidence' };
+}
+` }];
+  const ordered = async <T>(work: () => T | Promise<T>) => work();
+  const runtime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered);
+  const reviews = new BundleReviews(root, { timeoutMs: 150 });
+  const context = () => ({ caller: () => human, actor: human, bundleRuntime: runtime, bundleReviews: reviews, opId: randomUUID() });
+  const date = () => new Date();
+  const syntheticEvent = () => ({ kind: 'signal' as const, ref: randomUUID(), at: date().toISOString(), manual: true,
+    count: 1, firstAt: date().toISOString(), lastAt: date().toISOString(),
+    items: [{ at: date().toISOString(), by: { kind: 'human' as const }, key: 'fixture', data: null }] });
+  const lifecycleAt = async (id: string, action: Parameters<typeof bundleLifecycle>[3]) =>
+    write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), action, human, date()));
+  const engine = new BundleEngine(root, ordered, () => runtime.kick());
+  const awaitRun = async (id: string, settled: boolean) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      runtime.kick();
+      const run = control.read(db => bundleRunsPage(db, { automation: readBundleAutomation(db, id), scope: null, limit: 1 }).runs[0]);
+      if (run && (settled ? run.finishedAt !== null : run.phase === 'run')) return run;
+      await pause(25);
+    }
+    return assert.fail(`Automation ${id} did not ${settled ? 'settle' : 'start'}`);
+  };
+  try {
+    const prepared = prepareAutomationVersion(root, files);
+    await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, 'run', human));
+    const { automation: draft } = await step('save and review an automation bundle', () =>
+      bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files }, context()));
+    const id = draft.id;
+    const hook = (operation: 'create' | 'rotate' | 'delete') => write(db =>
+      bundleHookChange(db, readBundleAutomation(db, id), operation, randomBytes(32).toString('base64url'), human, date().toISOString()));
+    for (const operation of ['create', 'rotate', 'delete'] as const) await step(`${operation} hook`, () => hook(operation));
+    const to = { under: 'P1', name: 'synthetic', url: 'https://example.invalid/' };
+    await step('save a synthetic destination', async () => {
+      const registration = { ...context(), verifyAutomationHttp: async () => null };
+      const verified = await bundleCommands['automation/destination/set'].prepareWrite(root, to, registration);
+      return bundleCommands['automation/destination/set'].run(root, to, { ...registration, ...verified });
+    });
+    await step('enable the automation bundle', () => lifecycleAt(id, { kind: 'enabled', acknowledge: true }));
+    await step('preview a saved automation', () => {
+      const { automation, version } = control.read(db => {
+        const automation = readBundleAutomation(db, id);
+        return { automation, version: bundleVersion(db, automation.uuid, automation.latest) };
+      });
+      return runtime.preview('P1', automation, version, syntheticEvent(), human, 'run', human);
+    });
+    const signal = (data: { n: number } | { hold: true }) =>
+      write(db => acceptSignal(db, readBundleAutomation(db, id), data, human, randomUUID(), date(), null));
+    await step('receive and group delivered signals', () => {
+      for (let n = 1; n <= 21; n++) signal({ n });
+    });
+    await step('start and complete a signal run with task reference data', async () => {
+      await engine.scan();
+      const result = await awaitRun(id, true);
+      assert.equal(result.state, 'done', result.reason ?? undefined);
+    });
+    await step('admit a signal whose action can be stopped', async () => {
+      signal({ hold: true });
+      await engine.scan();
+      const active = await awaitRun(id, false);
+      assert.equal(active.state, 'running');
+    });
+    await step('stop the running automation', async () => {
+      write(db => {
+        const automation = readBundleAutomation(db, id);
+        const active = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0]!;
+        stopBundleRun(db, automation, active.number, active.version, date());
+      });
+      const result = await awaitRun(id, true);
+      assert.equal(result.state, 'stopped');
+    });
+    await step('accept and then cancel a new signal', () => signal({ n: 1 }));
+    await step('disable the automation bundle and settle its pending signal', () => lifecycleAt(id, { kind: 'disabled' }));
+    await step('record and group refused runs', () => write(db => {
+      const automation = readBundleAutomation(db, id);
+      for (const reason of ['audit_daily_limit', 'audit_daily_limit']) {
+        enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date(), { kind: reason, reason: 'Synthetic refusal' });
+      }
+    }));
+    await step('record and resolve an automation failure', () => write(db => {
+      const automation = readBundleAutomation(db, id);
+      const failed = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      settleBundleRun(db, automation, failed.number, date(), { state: 'failed', failedPhase: 'run', reason: 'Synthetic failure' });
+      const recovered = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      settleBundleRun(db, automation, recovered.number, date(), { state: 'done', summary: 'Available again' });
+    }));
+    await step('save a changed draft', () => bundleCommands['automation/save'].run(root, { automation: id,
+      expectedHash: control.read(db => readBundleAutomation(db, id)).hash,
+      files: files.map(file => ({ ...file, source: file.source.replace('Synthetic evidence', 'Updated synthetic evidence') })),
+    }, context()));
+    await step('save a new name with an automation version', () => write(db => {
+      const automation = readBundleAutomation(db, id);
+      saveBundleAutomation(db, automation, prepared, human, date().toISOString(), undefined, 'Renamed audit automation');
+    }));
+    await step('close a running automation in the rehearsal snapshot', () => write(db => {
+      const automation = readBundleAutomation(db, id);
+      const queued = enqueueBundleRun(db, automation, automation.latest, syntheticEvent(), 'live', date());
+      const nowIso = date().toISOString();
+      const pendingFolderOp = randomUUID();
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,1,'destinations.send',?,'2026-12-15','2026-12-15','running')`)
+        .run(randomUUID(), automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
+        VALUES (?,?,?,?,2,'folder.put',?,'2026-12-15','2026-12-15','running')`)
+        .run(pendingFolderOp, automation.projectUuid, automation.uuid, queued.number, nowIso);
+      db.prepare(`INSERT INTO file_operations(id,op_id,kind,task_uuid,destination_path,fingerprint,state)
+        VALUES (?,?,'put',?,'automations/A1/pending.md','fp','prepared')`)
+        .run(randomUUID(), pendingFolderOp, automation.projectUuid);
+      settleFolderWrite(db, pendingFolderOp, 'folder.put', 'conflict');
+      closeRehearsalBundleRuns(db, date());
+      const run = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0];
+      assert.equal(run?.state, 'skipped');
+      assert.equal(run?.version, queued.version + 1);
+    }));
+    await step('record a coordinator task-limit refusal on an automation operation', () => write(db => {
+      const op = db.prepare(
+        'SELECT o.id, a.external_id, o.run_number FROM automation_operations o JOIN automations a ON a.id=o.automation_id JOIN automation_operation_data d ON d.operation_id=o.id WHERE o.run_number IS NOT NULL LIMIT 1',
+      ).get();
+      assert.ok(op);
+      recordCoordinatorLimitRefusal(db, { automationId: String(op.external_id), runNumber: Number(op.run_number), operationId: String(op.id) });
+    }));
+    await step('prune expired reference data while preserving recent run metadata', () =>
+      write(db => pruneBundleHistory(db, new Date(Date.now() + 32 * 86_400_000))));
+    await step('prune expired automation runs', () =>
+      write(db => pruneBundleHistory(db, new Date(Date.now() + 100 * 86_400_000))));
+  } finally {
+    engine.close();
+    await reviews.close();
+    await runtime.close();
+  }
   const field = { id: 'audit_item', title: 'Audit item', type: 'text', many: false,
     maxChars: 100, maxItems: null, hint: '', members: [] };
   await step('define field', () => write(db => writeFieldDef(db, field, '2026-11-16T00:00:00Z')));
@@ -84,7 +246,7 @@ test('seeded real operations cover writers and every committed row change has it
   }));
   await step('remove inherited schema', () => write(db => writeProjectSchema(db, 'P1', null)));
   await step('delete field values across Tasks', () => write(db => deleteFieldDef(db, field.id)));
-  await step('add a checklist item', () => write(db => appendChecklistEvent(db,
+  const itemSeq = await step('add a checklist item', () => write(db => appendChecklistEvent(db,
     String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(first.id)!.id), { kind: 'added', item: 1,
       at: '2026-11-16T00:00:00Z', run: null, because: null,
       detail: { text: 'Audited check', pass: 'It holds', how: 'self', path: null, source: { kind: 'none' } } })));
@@ -131,6 +293,22 @@ test('seeded real operations cover writers and every committed row change has it
     expectedPlacementRevision: owner.revision }, human, human), ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('reserve live input', () => planInputs(runs));
   const caller = { kind: 'run', runId, placementId: owner.id, taskId: first.id, role: 'owner', responsible: true } as const;
+  const mutate = (input: Parameters<typeof writeDeliverable>[3]) => writeDeliverable(control, human, randomUUID(), input);
+  const { body: { id: deliverable } } = await step('publish a version', () => mutate({ kind: 'add',
+    target: { task: first.id, name: 'Preview' }, parts: [{ kind: 'url', role: 'whole', label: 'site', ref: 'https://example.test' }] }));
+  const verdictAt = date().toISOString();
+  for (const remove of [false, true]) await step(remove ? 'unlink checklist item' : 'link checklist item', () =>
+    write(db => linkDeliverable(db, caller, itemSeq, deliverable, remove, verdictAt, runNumber(runId))));
+  const verdict = await step('record a reviewed version', () => write(db => {
+    const internal = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(first.id)!.id);
+    const seq = appendChecklistEvent(db, internal, { kind: 'ng', item: 1, at: verdictAt, run: runId, because: null,
+      detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: 'Needs a correction' } });
+    recordVerdictVersions(db, caller, first.id, itemSeq, seq, verdictAt, runNumber(runId), ['D' + deliverable + '@1'], []);
+    return seq;
+  }));
+  await step('publish a correction', () => mutate({ kind: 'add', target: { id: deliverable }, addresses: [String(verdict)] }));
+  await step('drop deliverable', () => mutate({ kind: 'drop', id: deliverable, reason: 'Withdrawn' }));
+  await step('restore deliverable', () => mutate({ kind: 'update', id: deliverable, restore: true }));
   const actor = { kind: 'placement', placementId: owner.id } as const;
   const question = randomUUID();
   await step('restore question value', () => control.write(db => writeTaskValues(db, first.id,
@@ -346,9 +524,35 @@ test('seeded real operations cover writers and every committed row change has it
   });
   assert.equal(latest(), 'dropped', 'Copilot cannot compact on its automatic choice of model');
 
+  // Unrecoverable automation Run closure clears attempt diagnostic and releases reserved inputs with journal touches.
+  const brokenAuto = await step('queue automation Run for unrecoverable close', () => runs.write(tx =>
+    tx.createAutomationRun({
+      agent: 'fake',
+      session: null,
+      launch: { adapter: 'codex', argv: ['codex'], env: [], path: '/bin', values: {} },
+      automation: {
+        automationId: 'A1',
+        runNumber: 1,
+        previewId: null,
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: 'P1',
+        deadlineAt: computeAutomationDeadline(Date.now(), { timeoutMs: 60_000 }),
+      },
+    }, 'Automation audit'),
+  ));
+  const brokenAutoAttempt = await step('reserve and enter needs_review for automation Run', () => runs.write(tx => {
+    const reserved = reserveAttempt(runs, tx, brokenAuto, managerScript, DEFAULT_LIMITS);
+    tx.update({ ...brokenAuto, state: 'running', started_at: at() });
+    tx.update({ ...tx.runtimeGet(brokenAuto.id)!, state: 'needs_review', reason: null });
+    return reserved;
+  }));
+  await step('close unrecoverable automation Run', () =>
+    assert.equal(closeUnrecoverableAutomationRun(runs, brokenAuto.id, brokenAutoAttempt.attemptId, 'output', 'audit_fault'), true),
+  ['input']);
 
   const missing = inventory.filter(site => trackedSite(site) && !observed.seen.has(siteId(site)));
-  assert.deepEqual(missing.map(site => `${site.file}:${site.line} ${site.sql}`), [], 'every owned write site executes at least once');
+  assert.deepEqual(missing.map(site => `${site.file}:${site.line} ${site.sql}`), [], 'every write site classified for exercise executes at least once');
   await t.test('return routing records carry every committed journal key', () => {
     assert.deepEqual({ missingKeys: pending,
       unexercisedSites: inventory.filter(site => site.status === 'pending-routing' && !observed.seen.has(siteId(site))).map(siteId) },

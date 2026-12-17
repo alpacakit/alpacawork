@@ -54,7 +54,7 @@ test("the menu shows the account whole, without the stack's place or model, and 
   expect(block("claude").querySelector("[data-limit-account]")?.textContent).toBe(account);
   expect(block("claude").textContent).not.toMatch(/Primary|opus/);
   expect(block("claude").textContent).not.toMatch(/100%/);
-  expect(block("claude").textContent).toMatch(/Reset · new usage hasn't been read yet/);
+  expect(block("claude").textContent).toMatch(/Reset · new usage has not been read yet/);
 });
 
 test("an agent whose latest read failed is unknown in the bar, and the menu says from when its figures are; the read time is the others'", () => {

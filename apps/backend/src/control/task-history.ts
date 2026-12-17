@@ -1,11 +1,16 @@
+import { runIdOf } from '@alpacawork/contract/run';
 /** The shared immutable history at one SQLite read point. Uncommitted rows never enter the kept history. */
 import type { DatabaseSync } from 'node:sqlite';
 import { deepFreeze, storedJsonDecoder } from '@alpacawork/core';
-import { KeptTable, keptOf, controlRoot } from '@alpacawork/db';
+import { KeptTable, keptTaskOf, controlRoot } from '@alpacawork/db';
 import { startsEstimateRound } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason } from '@alpacawork/raw';
 import { projectDecisions } from './result-decisions.js';
 import { storedTaskLogSchema, type TaskLog } from '@alpacawork/raw/task-log-schema';
+
+/** Durable position shared by the event cursor and the activation boundary. */
+export const taskEventTail = (db: DatabaseSync): number =>
+  Number(db.prepare('SELECT sequence FROM automation_event_tail').get()!.sequence);
 
 export const TASK_RECORD_COLUMNS = `l.id,l.entry,l.request_id,l.note_title,l.note_description,q.purpose,q.author,q.submitted_at,q.about_run_id,q.answers_question,q.reason,
   json_extract(r.record,'$.role') AS role`;
@@ -31,7 +36,7 @@ export function taskEvent(row: Record<string, unknown>, fromState: TaskLog['from
   if (!row.role || !row.purpose || !row.author) throw new Error(`Request reference ${row.id} has no admitted Run`);
   return requestEvent({ id: String(row.id), purpose: String(row.purpose), submittedAt: String(row.submitted_at),
     author: JSON.parse(String(row.author)),
-    answersQuestion: row.answers_question as string | null, aboutRunId: row.about_run_id as string | null,
+    answersQuestion: row.answers_question as string | null, aboutRunId: runIdOf(row.about_run_id),
     ...(row.reason == null ? {} : { reason: decodeReason(row.id, String(row.reason)) }) },
     String(row.role), fromState, { title: row.note_title as string | null, description: row.note_description as string | null });
 }
@@ -73,40 +78,40 @@ export function routingHistory(events: TaskLog[], relevant: boolean, causes: Rea
 }
 
 const emptyLog = deepFreeze([] as TaskLog[]);
-const keptHistory = () => new KeptTable<Map<string, History>>('task_log', () => new Map(), (kept, rows) => {
-  for (const row of rows) {
-    const id = String(row.task_id);
-    let log = kept.get(id);
-    if (!log) kept.set(id, log = { rows: [], entries: emptyLog, rowids: [], state: null });
-    log.rows.push(row);
-  }
-});
-/** A current read owns its membership even when another reader has already kept a later prefix. */
+const keptHistory = (id: string) => new KeptTable<History>('task_log', id,
+  () => ({ rows: [], entries: emptyLog, rowids: [], state: null }),
+  (log, rows) => { for (const row of rows) log.rows.push(row); });
 /**
  * The named Tasks' histories read from the table itself, at `db`'s read point, without the kept history: for a reader
  * that reads a few Tasks at a time and keeps what it read (the analysis).
  */
 export function taskLogsOf(db: DatabaseSync, ids: readonly string[]): Map<string, TaskLog[]> {
+  return projectDecisions(db, readTaskLogs(db, ids));
+}
+function readTaskLogs(db: DatabaseSync, ids: readonly string[]): Map<string, TaskLog[]> {
   const logs = new Map(ids.map(id => [id, [] as TaskLog[]])), states = new Map<string, TaskLog['fromState']>();
   for (const row of db.prepare(`SELECT l.task_id,${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
     WHERE l.task_id IN (SELECT value FROM json_each(?)) ORDER BY l.task_id,l.ordinal`).all(JSON.stringify(ids))) {
     const id = String(row.task_id), before = states.get(id) ?? null, event = taskEvent(row, before);
     logs.get(id)!.push(event); states.set(id, stateAfter(event, before));
   }
-  return projectDecisions(db, logs);
+  return logs;
 }
 export function taskLogs(db: DatabaseSync, root: string | undefined, ids: readonly string[]): Map<string, TaskLog[]> {
   root ||= controlRoot(db);
-  const table = root === undefined ? undefined : keptOf(root, 'task_log', keptHistory);
-  const read = table?.at(db, through => db.prepare(`SELECT l.rowid AS history_row,l.task_id,${TASK_RECORD_COLUMNS}
-    FROM task_log l ${TASK_RECORD_JOINS} WHERE l.rowid>? ORDER BY l.rowid`).all(through));
-  if (!read) return taskLogsOf(db, ids);
-  const own = new Map<string, Record<string, unknown>[]>();
-  for (const row of read.own) { const id = String(row.task_id), rows = own.get(id) ?? []; rows.push(row); own.set(id, rows); }
-  return projectDecisions(db, new Map(ids.map(id => {
-    const log = read.kept.get(id);
+  const logs = new Map(ids.map(id => [id, emptyLog])), direct: string[] = [];
+  const owners = root === undefined ? [] : db.prepare(
+    'SELECT id,external_id FROM tasks WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids));
+  const byId = new Map(owners.map(row => [String(row.id), String(row.external_id)]));
+  for (const id of logs.keys()) {
+    const owner = byId.get(id);
+    const table = owner === undefined ? undefined : keptTaskOf(root!, owner, 'task_log', () => keptHistory(id));
+    const read = table?.at(db, through => db.prepare(`SELECT l.rowid AS history_row,${TASK_RECORD_COLUMNS}
+      FROM task_log l ${TASK_RECORD_JOINS} WHERE l.task_id=? AND l.rowid>? ORDER BY l.rowid`).all(id, through));
+    if (!read) { direct.push(id); continue; }
+    const log = read.kept;
     try {
-      if (log?.rows.length) {
+      if (log.rows.length) {
         const entries = taskEvents(log.rows, log.state);
         for (const event of entries) log.state = stateAfter(event, log.state);
         for (const row of log.rows) log.rowids.push(Number(row.history_row));
@@ -118,15 +123,16 @@ export function taskLogs(db: DatabaseSync, root: string | undefined, ids: readon
           routingLogs.set(log.entries, { entries: deepFreeze([...routing.entries, ...entries.filter(forRouting)]), index: routing.index });
         }
       }
-      let entries = log?.entries ?? emptyLog;
-      if (log && log.rowids.at(-1)! > read.through) {
+      let entries = log.entries;
+      if (log.rowids.at(-1)! > read.through) {
         let low = 0, high = log.rowids.length;
         while (low < high) { const mid = (low + high) >>> 1; if (log.rowids[mid]! <= read.through) low = mid + 1; else high = mid; }
         entries = deepFreeze(entries.slice(0, low));
       }
-      const added = own.get(id);
-      if (added?.length) entries = deepFreeze([...entries, ...taskEvents(added, log?.state ?? null)]);
-      return [id, entries];
+      if (read.own.length) entries = deepFreeze([...entries, ...taskEvents(read.own, log.state)]);
+      logs.set(id, entries);
     } catch (error) { table!.forget(); throw error; }
-  })));
+  }
+  if (direct.length) for (const [id, entries] of readTaskLogs(db, direct)) logs.set(id, entries);
+  return projectDecisions(db, logs);
 }

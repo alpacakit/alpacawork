@@ -1,9 +1,9 @@
 import { backendEntry, type BACKEND_ENTRIES } from '../app-paths.js';
 /** Commit acquisition/build and atomic release publication. The target executable owns distribution rules. */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PROBLEM_CODE, Problem } from '@alpacawork/core';
+import { PROBLEM_CODE, Problem, platform } from '@alpacawork/core';
 import { releaseKind, releasePath, validateRelease, type ReleaseKind } from './layout.js';
 import { PACKAGE_TARGETS, parseTargets, type PackageTarget } from './package-closure.js';
 import { packageEnvironment } from './package-facts.js';
@@ -19,12 +19,15 @@ function completed(child: ChildProcess, label: string): Promise<void> {
   });
 }
 async function step(command: string, args: string[], cwd: string): Promise<void> {
-  await completed(spawn(command, args, { cwd, env: packageEnvironment(), stdio: ['ignore', 2, 2] }), `${command} ${args.join(' ')}`);
+  const plan = platform.commands.plan(command, args, packageEnvironment(), cwd);
+  await completed(spawn(plan.command, plan.args, { ...plan, cwd, stdio: ['ignore', 2, 2] }), `${command} ${args.join(' ')}`);
 }
 /** A failed archive or extractor cancels its sibling; both close before the stage can be removed. */
 async function archiveCommit(repo: string, sha: string, work: string): Promise<void> {
-  const archive = spawn('git', ['-C', repo, 'archive', sha], { stdio: ['ignore', 'pipe', 2] });
-  const tar = spawn('tar', ['-x', '-C', work], { stdio: ['pipe', 2, 2] });
+  const gitPlan = platform.commands.plan('git', ['-C', repo, 'archive', sha]);
+  const tarPlan = platform.commands.plan('tar', ['-x', '-C', work]);
+  const archive = spawn(gitPlan.command, gitPlan.args, { ...gitPlan, stdio: ['ignore', 'pipe', 2] });
+  const tar = spawn(tarPlan.command, tarPlan.args, { ...tarPlan, stdio: ['pipe', 2, 2] });
   archive.stdout!.pipe(tar.stdin!);
   tar.stdin!.on('error', () => { archive.kill('SIGTERM'); });
   const siblings = [archive, tar];
@@ -43,9 +46,10 @@ function generated(work: string, entry: keyof typeof BACKEND_ENTRIES): string {
 
 /** Resolve a ref before entering the switch. The resulting SHA also pins a later build of a movable ref. */
 function resolveRelease(repo: string, releases: string, ref: string, kind: ReleaseKind = 'production') {
-  const rev = spawnSync('git', ['-C', repo, 'rev-parse', '--verify', `${ref}^{commit}`], { encoding: 'utf8' });
-  const sha = rev.stdout.trim();
-  if (rev.status !== 0 || !/^[0-9a-f]{40}$/.test(sha)) throw new Problem(PROBLEM_CODE.invalidInput, `Not a commit in ${repo}: ${ref}`);
+  const plan = platform.commands.plan('git', ['-C', repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]);
+  const rev = spawnSync(plan.command, plan.args, { ...plan, encoding: 'utf8' });
+  const sha = rev.stdout?.trim();
+  if (rev.status !== 0 || !sha || !/^[0-9a-f]{40}$/.test(sha)) throw new Problem(PROBLEM_CODE.invalidInput, `Not a commit in ${repo}: ${ref}`);
   return { sha, release: releasePath(releases, {source:sha, edition:kind}) };
 }
 /** One publication/reuse boundary for repository builds and installed-package setup.
@@ -75,7 +79,7 @@ export async function publishRelease(releases: string, identity: DistributionIde
     await prepare(stage, image);
     // A producer cannot publish an unchecked image, including after a future producer change.
     distributionCommand(image, { operation: 'validate', source: image, expected });
-    renameSync(image, release); published = true;
+    platform.files.replace(image, release); published = true;
   } catch (error) { fault = error; }
   try { rmSync(stage, { recursive: true, force: true }); }
   catch (cleanup) {
@@ -93,8 +97,15 @@ export async function publishSelfRelease(releases: string, expected: Distributio
     importSelfDistribution({ destination: image, expected });
   });
 }
+export function assertRepositoryBuild(): void {
+  if (!platform.commands.supportsRepositoryBuild) throw new Problem(PROBLEM_CODE.unsupportedPlatform,
+    'Building a release from a local repository is unavailable on this host. Use deploy npm:<name>[@version] with a packaged release.',
+    undefined, { reason: { kind: 'repository_build_unsupported' } });
+}
+
 export async function buildRelease(repo: string, releases: string, ref: string, say: (line: string) => void,
   kind: ReleaseKind = 'production', requestedTargets: readonly PackageTarget[] = PACKAGE_TARGETS): Promise<string> {
+  assertRepositoryBuild();
   const targets = parseTargets(requestedTargets.join(','));
   const { sha } = resolveRelease(repo, releases, ref, kind), expected = { source: sha, edition: kind, targets };
   return publishRelease(releases, expected, say, async (stage, image) => {

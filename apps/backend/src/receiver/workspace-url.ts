@@ -2,6 +2,7 @@
 import { realpathSync } from 'node:fs';
 import { z } from 'zod';
 import { connectionPath, readConnection } from '@alpacawork/contract/connection';
+import { platform } from '@alpacawork/core';
 
 const identity = z.object({ generation: z.uuid(), root: z.string() });
 const unavailable = { status: 'unavailable', localUrl: null, publicUrl: null } as const;
@@ -25,7 +26,7 @@ export async function workspaceUrl(root: string) {
     const current = readConnection(file);
     if (current.generation !== connection.generation || current.url.href !== connection.url.href ||
         current.publicUrl !== connection.publicUrl) return unverified;
-    if (live.generation !== connection.generation || realpathSync(live.root) !== realpathSync(root))
+    if (live.generation !== connection.generation || !platform.paths.same(realpathSync(live.root), realpathSync(root)))
       return unavailable;
     return { status: 'serving', localUrl: connection.url.href, publicUrl: connection.publicUrl } as const;
   } catch (error) {

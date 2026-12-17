@@ -3,7 +3,6 @@ import { setConversationState } from './conversation-fixture';
 /** Coordinator async boundaries, not Task POST ABA nor the seen ACK. */
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
-import type { Editor } from '@tiptap/react';
 import { startI18n } from '@alpacawork/i18n';
 import { CoordinatorInput } from '../src/features/coordinator/CoordinatorInput';
 import { useConversation } from '../src/features/coordinator/coordinator';
@@ -17,6 +16,7 @@ import { notify } from '../src/lib/notify';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
 import { TestWorkspace, tree, dto, decideItem, questionFixture, indexOf, screenData, viewsOf } from './fixtures';
+import { activateEditor } from './editor-helper';
 
 const cid = 'aba-conversation';
 const conv = (turns: any[] = []) => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns });
@@ -56,8 +56,7 @@ test('a send whose checks a new read session ended, its conversation already rea
   vi.stubGlobal('fetch', fetcher);
   render(<TestWorkspace data={data}><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></TestWorkspace>);
   act(() => receiveFullIndex(queryClient, index));
-  const input = window.document.querySelector('[data-one-input]') as HTMLElement & { editor: Editor };
-  await waitFor(() => expect(input?.editor).toBeTruthy());
+  const input = await activateEditor(window.document);
   await tick();
   act(() => input.editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'old words' }, { type: 'skillLabel', attrs: skill }] }] }));
   fireEvent.click(window.document.querySelector('[data-ask-send]')!);
@@ -90,8 +89,7 @@ test('an attempt that could not save its checkpoint keeps the notice saying so w
   }));
   render(<TestWorkspace data={data}><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></TestWorkspace>);
   act(() => receiveFullIndex(queryClient, index));
-  const input = window.document.querySelector('[data-one-input]') as HTMLElement & { editor: Editor };
-  await waitFor(() => expect(input?.editor).toBeTruthy());
+  const input = await activateEditor(window.document);
   await tick();
   act(() => input.editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'old words' }, { type: 'skillLabel', attrs: skill }] }] }));
   fireEvent.click(window.document.querySelector('[data-ask-send]')!);
@@ -131,8 +129,7 @@ for (const boundary of ['root', 'generation'] as const) for (const stage of ['pr
     vi.stubGlobal('fetch', fetcher);
     render(<TestWorkspace data={data}><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></TestWorkspace>);
     act(() => receiveFullIndex(queryClient, index));
-    const input = window.document.querySelector('[data-one-input]') as HTMLElement & { editor: Editor };
-    await waitFor(() => expect(input?.editor).toBeTruthy());
+    const input = await activateEditor(window.document);
     await tick();
     act(() => input.editor.commands.setContent(document(stage)));
     let refreshing: Promise<void> | undefined;
@@ -206,8 +203,7 @@ test.each(['the first send', 'a resend of the same ID after an unknown answer'])
   vi.stubGlobal('fetch', fetcher);
   const input = (agent: string) => <TestWorkspace data={screenData(served)}><CoordinatorInput launch={{ next: { agent, values: {} }, ready: false }} /></TestWorkspace>;
   const view = render(input('claude'));
-  const editor = window.document.querySelector('[data-one-input]') as HTMLElement & { editor: Editor };
-  await waitFor(() => expect(editor?.editor).toBeTruthy());
+  const editor = await activateEditor(window.document);
   await tick();
   act(() => editor.editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'use it ' }, { type: 'skillLabel', attrs: skill }] }] }));
   fireEvent.click(window.document.querySelector('[data-ask-send]')!);

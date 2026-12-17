@@ -1,0 +1,144 @@
+import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { analysisSurfaces } from "@/features/analysis/place";
+import { MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth, urlValue } from "@/state/screen-settings";
+import { faceOf, useViewStore } from "@/state/view-store";
+import { useDeviceValue } from "@/lib/device-storage";
+import { railPin } from "./preferences";
+import { FaceColumn } from "./FaceColumn";
+import { InboxReader } from "./InboxReader";
+import { InboxCenterWorkspace } from "./CenterWorkspace";
+import { useInboxPage, usePageFlag } from "./inbox-page";
+import { LeftColumn } from "./LeftColumn";
+import { InboxRightPanel, RightPanelSkeleton } from "./RightPanel";
+import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageCanDock } from "./column-width";
+import { TenantRail, TenantRailSkeleton } from "./TenantRail";
+import type { WorkbenchParts } from "@/features/shell/Workbench";
+
+export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
+  const readerOpen = useViewStore((state) => state.reader.open);
+  const automationOpen = useViewStore((state) => state.automation !== null);
+  const analysisLayerOpen = useViewStore(
+    (state) => !state.reader.open && !!state.analysis && analysisSurfaces(state.analysis).length > 0,
+  );
+  const windowOpen = readerOpen || automationOpen || analysisLayerOpen;
+  const face = useViewStore(faceOf);
+  const railPinned = useDeviceValue(railPin);
+  const savedReaderWidth = useDeviceValue(readerWidth);
+  const mainRef = useRef<HTMLElement>(null);
+  const faceStageRef = useRef<HTMLDivElement>(null);
+  const [faceWindowEl, setFaceWindowEl] = useState<HTMLDivElement | null>(null);
+  const railMode = railPinned ? "pinned" : "hover";
+  useInboxPage("columns");
+  usePageFlag("data-page-inbox-rail-hover", railMode === "hover");
+  const urlOpensTask = Boolean(urlValue("task"));
+  const urlOpensDetail = urlOpensTask || Boolean(urlValue("automation"));
+  const { placement, style: columnWidths } = useColumnWidths(mainRef);
+  const showSide = regionReady ? face === "use" && readerOpen : urlOpensTask;
+  const sideMode = showSide ? (placement === "pinned" ? "pinned" : "strip") : undefined;
+  usePageFlag("data-page-inbox-tabbar", !regionReady && urlOpensDetail);
+  const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
+  const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
+  const faceOverlay = faceStageMode === "overlay";
+  const faceStageStyle = useMemo<CSSProperties>(() => {
+    const vars: Record<string, string> = {
+      "--face-list-min": `${MIN_WORKSPACE_WIDTH}px`,
+      "--face-window-min": `${READER_MIN_WIDTH}px`,
+    };
+    if (savedReaderWidth !== null) vars["--face-window-w"] = `${savedReaderWidth}px`;
+    return vars as CSSProperties;
+  }, [savedReaderWidth]);
+
+  return (
+    <div
+      data-page
+      data-inbox="columns"
+      data-inbox-rail-mode={railMode}
+      className="flex h-dvh overflow-hidden"
+    >
+      {progress}
+
+      {ready ? <TenantRail /> : <TenantRailSkeleton />}
+
+      <main
+        ref={mainRef}
+        id="main"
+        data-inbox-side-mode={sideMode}
+        style={columnWidths}
+        className="grid min-h-0 min-w-0 flex-1"
+      >
+        <LeftColumn ready={regionReady} coordinatorReady={ready} />
+        {regionReady ? (
+          <>
+            {face === "use" ? (
+              <>
+                <div data-inbox-col className="flex min-h-0 min-w-0 flex-col">
+                  <InboxCenterWorkspace />
+                </div>
+                {readerOpen && (
+                  <div
+                    data-inbox-col
+                    data-inbox-side={sideMode}
+                    className="flex min-h-0 min-w-0 flex-col"
+                  >
+                    {placement === "pinned" && <ColumnEdge column="right" />}
+                    <InboxRightPanel placement={placement} />
+                  </div>
+                )}
+              </>
+            ) : (
+              <div
+                ref={faceStageRef}
+                data-inbox-col
+                data-inbox-face-stage={faceStageMode ?? ""}
+                style={faceStageStyle}
+                className="flex min-h-0 min-w-0 flex-col"
+              >
+                <div
+                  data-inbox-face-pane
+                  inert={faceOverlay || undefined}
+                  aria-hidden={faceOverlay || undefined}
+                  className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                >
+                  <FaceColumn windowHost={faceWindowEl} windowOverlay={faceOverlay} />
+                </div>
+                {windowOpen && (
+                  <div
+                    ref={setFaceWindowEl}
+                    data-inbox-face-window
+                    data-inbox-face-pane
+                    className={faceStageMode === "split" ? "relative flex min-h-0 min-w-0 flex-col" : "flex min-h-0 min-w-0 flex-col"}
+                  >
+                    {faceStageMode === "split" && <FaceWindowEdge />}
+                    {(readerOpen || automationOpen) && <InboxReader keepTabs />}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div data-inbox-col className="flex min-h-0 min-w-0 flex-col">
+              <RegionSkeleton
+                shape={urlOpensDetail ? "reader" : "readerEmpty"}
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+              />
+            </div>
+            {urlOpensTask && (
+              <div
+                data-inbox-col
+                data-inbox-side={sideMode}
+                className="flex min-h-0 min-w-0 flex-col"
+              >
+                <RightPanelSkeleton placement={placement} />
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {dialogs}
+      {guide}
+    </div>
+  );
+}

@@ -50,10 +50,11 @@ test("a column kept in place before the first frame does not jump at the start",
 });
 
 test.each([
-  { situation: "keeps the position when work is already visible", initial: 300, expected: 300 },
-  { situation: "reveals the first line when the divider and work cannot both fit", initial: 0, expected: 120 },
-  { situation: "stops if the work disappears mid-scroll", initial: 600, remove: true, expected: 600 },
-])("revealing work $situation", ({ initial, expected, remove }) => {
+  // The page's head still partly in sight with the work below it: the divider still comes to the top.
+  { situation: "brings the divider to the top even when the work is already visible", initial: 0, rowTop: 160, expected: 100 },
+  { situation: "reveals the first line when the divider and work cannot both fit", initial: 0, rowTop: 460, expected: 120 },
+  { situation: "stops if the work disappears mid-scroll", initial: 600, rowTop: 460, remove: true, expected: 600 },
+])("revealing work $situation", ({ initial, rowTop, expected, remove }) => {
   const frames: FrameRequestCallback[] = [];
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
   onTestFinished(() => { frame.mockRestore(); document.body.replaceChildren(); });
@@ -66,8 +67,8 @@ test.each([
   Object.defineProperties(area, { scrollHeight: { value: 5000 }, clientHeight: { value: 400 } });
   area.scrollTop = initial;
   divider.getBoundingClientRect = () => new DOMRect(0, 100 - area.scrollTop, 100, 0);
-  row.getBoundingClientRect = () => new DOMRect(0, 460 - area.scrollTop, 100, 320);
-  line.getBoundingClientRect = () => new DOMRect(0, 500 - area.scrollTop, 100, 20);
+  row.getBoundingClientRect = () => new DOMRect(0, rowTop - area.scrollTop, 100, 320);
+  line.getBoundingClientRect = () => new DOMRect(0, rowTop + 40 - area.scrollTop, 100, 20);
   const settled = vi.fn();
   scrollReport(divider, { revealFrom: row, revealThrough: line }, settled);
   for (let n = 0; frames.length && n < 200; n++) {

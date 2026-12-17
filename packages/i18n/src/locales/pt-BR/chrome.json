@@ -17,8 +17,27 @@
     "waiting_other": "$t(tree:home.turn): {{count}}",
     "withCounts": "({{counts}}) {{page}}"
   },
+  "face": {
+    "analysis": "Análise",
+    "automations": "Automações",
+    "automationsAttention_one": "{{count}} automação requer atenção",
+    "automationsAttention_many": "{{count}} automações requerem atenção",
+    "automationsAttention_other": "{{count}} automações requerem atenção",
+    "label": "Tela",
+    "use": "Tarefas"
+  },
   "gathered": {
     "markAllRead": "Marcar tudo como lido"
+  },
+  "howItWorks": {
+    "button": "Papéis",
+    "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
+    "coordinator": "A IA com quem você interage no campo de entrada. Transforma solicitações em tarefas e as atribui a um responsável.",
+    "hide": "Ocultar este botão",
+    "hideHint": "Mostre novamente em {{settings}} → {{tab}}, em “{{name}}”.",
+    "member": "Um membro designado pelo responsável quando necessário. Retorna os resultados ao responsável.",
+    "owner": "O responsável atribuído a cada tarefa. Executa o trabalho, envia perguntas e relatórios e divide tarefas grandes em subtarefas.",
+    "title": "Papéis dos agentes"
   },
   "limits": {
     "barLabel": "Limites de uso da IA: {{agent}}, {{window}}: {{percent}} usado",
@@ -41,12 +60,12 @@
     "refreshFailed": "Não foi possível atualizar os limites de uso da IA",
     "refreshing": "Atualizando…",
     "reset": {
+      "at": "Reinicia em {{when}}",
       "compactHours": "em {{hours}}h {{minutes}}min",
       "compactMinutes_one": "em {{count}} min",
       "compactMinutes_many": "em {{count}} min",
       "compactMinutes_other": "em {{count}} min",
       "compactWholeHours": "em {{hours}}h",
-      "at": "Reinicia em {{when}}",
       "done": "Reiniciado (o novo uso ainda não foi lido)",
       "inHours": "Reinicia em {{hours}}h {{minutes}}min",
       "inMinutes_one": "Reinicia em {{count}} min",
@@ -75,7 +94,7 @@
     }
   },
   "notice": {
-    "back": "A tela voltou a se atualizar",
+    "back": "Atualizações em tempo real retomadas",
     "diagnostics": "Ver status",
     "hostCpu": "CPU {{value}}",
     "hostDisk": "{{value}} livres em disco",
@@ -85,6 +104,12 @@
     "hostMinutes_other": "{{count}} min",
     "hostOpen": "Ver",
     "hostTight": "Este PC está com carga alta",
+    "migrationOpen": "Iniciar uso normal",
+    "migrationOpenCancel": "Cancelar",
+    "migrationOpenConfirmBody": "As gravações, automações e Runs serão retomados e você não poderá mais voltar atrás com `npx alpacawork@0.2.0 migrate back`.",
+    "migrationOpenConfirmTitle": "Iniciar o uso normal deste workspace?",
+    "migrationVerifying": "Verificando a migração",
+    "migrationVerifyingDetail": "Somente leitura durante a verificação. Confira suas tarefas e entregas antes de começar o uso normal. Se houver algum problema, execute `npx alpacawork@0.2.0 migrate back` no terminal para voltar atrás.",
     "previousBoth": "Usando as configurações e o estado anteriores.",
     "previousReads": "Mostrando o estado anterior.",
     "previousSettings": "Usando as configurações anteriores.",
@@ -100,7 +125,7 @@
     "unreadableOne": "Não é possível ler {{path}}"
   },
   "presence": {
-    "ariaAway": "Notificações: enviadas na hora enquanto você está ausente",
+    "ariaAway": "Notificações: enviadas imediatamente enquanto você está ausente",
     "ariaMuted": "Notificações pausadas {{until}}",
     "ariaPresent": "Notificações: não enviadas enquanto você está presente",
     "away": "Ausente",
@@ -116,7 +141,7 @@
     "present": "Presente",
     "resume": "Retomar",
     "saveFailed": "Não foi possível salvar a alteração.",
-    "sentImmediately": "Notificar na hora",
+    "sentImmediately": "Notificar imediatamente",
     "settings": "Configurações de notificação…"
   },
   "projects": {
@@ -145,15 +170,5 @@
   "toolbar": {
     "searchLabel": "Buscar tarefas",
     "searchPlaceholder": "Buscar por título, texto ou ID"
-  },
-  "howItWorks": {
-    "button": "Como funciona",
-    "title": "Quem faz o quê",
-    "coordinator": "A IA com quem você conversa. Transforma o que você pede em tarefas e as passa a um responsável.",
-    "owner": "Uma IA por tarefa. Faz o trabalho e envia perguntas e relatórios a você. Divide trabalhos grandes em subtarefas.",
-    "member": "Uma IA de apoio que o responsável chama quando precisa. Devolve os resultados ao responsável.",
-    "child": "O responsável de uma subtarefa entrega o resultado ao responsável da tarefa pai, não a você.",
-    "hide": "Ocultar este botão",
-    "hideHint": "Mostre de novo em {{settings}} → {{tab}}, em “{{name}}”."
   }
 }

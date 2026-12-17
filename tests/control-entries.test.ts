@@ -34,7 +34,7 @@ import { projectedIndexSchema, requestRejectionSchema, placeAgentReceiptSchema,
   taskPlacementResultSchema, taskReportResultSchema, taskProjectedViewSchema, taskWriteResultSchema,
   type TaskRowDTO } from '@alpacawork/contract/control';
 import { openIndexStream } from './index-stream.ts';
-import { configSetInput } from '@alpacawork/contract/inputs';
+import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { parseInput } from '@alpacawork/core';
 import { cliRun } from './helpers/http-cli.ts';

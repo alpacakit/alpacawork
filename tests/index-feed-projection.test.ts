@@ -3,22 +3,18 @@ import { inertFixtureLaunch } from './helpers/agent-stub.ts';
 import type { RunRecord } from '@alpacawork/contract/run';
 
 /**
- * History and timeline semantics over the published projection: records, authors, receiving ends, notes and windows.
+ * History semantics over the published projection: records, authors, receiving ends, notes and windows.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupIndexFixture as setup } from './helpers/index-fixture.ts';
 import {
   bodyHash, controlRunSchema, controlTreeSchema, taskHistoryWindowSchema as taskHistorySchema,
-  taskTimelineLaneSchema, applyTimelinePatch, timelineNoteOf, type ControlTreeDTO,
+  type ControlTreeDTO,
 } from '@alpacawork/contract/control';
 import { canonicalValues, PARENT_VISIBLE_EVENTS, type Ball, type TaskValues } from '@alpacawork/contract';
 import { readControlTree } from './helpers/control-tree.ts';
 import { snapshotReads } from './helpers/snapshot-projection.ts';
-
-/** One row's strip over a range, as the time view reads it. */
-const stripOf = (feed: ReturnType<typeof snapshotReads>, lane: string, from: string, to: string) =>
-  taskTimelineLaneSchema.parse(applyTimelinePatch(null, feed.timeline({ lanes: lane, from, to }).lanes[0]!));
 
 type Task = ControlTreeDTO['tasks'][number];
 type Log = Task['log'][number];
@@ -134,10 +130,6 @@ test('instructions have one Request row, including review send-backs, across pag
   assert.equal(reloaded.filter(event => event.kind === 'request').length, requests.length);
   // What was asked of a child is told by the parent's turns, and a comment stays in the child: the parent's page has the answer alone.
   assert.deepEqual(feed.events(h.parent.id).filter(event => event.fromChild).map(event => [event.id, event.kind]), [['answer', 'answer']]);
-  publish(requests);
-  const notes = stripOf(feed, child.id, at, '2026-10-20T11:40:00Z').events
-    .flatMap(item => item.kind === 'note' ? [item.event] : []);
-  assert.equal(notes.filter(note => note.id === requests[0]!.id).length, 1, 'time view uses the same single instruction');
 });
 
 test('History shows an intentional stop once as a Run end even when the Task entered error', async t => {
@@ -160,12 +152,9 @@ test('History shows an intentional stop once as a Run end even when the Task ent
     events.filter(event => event.kind === 'error' || event.kind === 'run_end').map(event => [event.kind, event.id, event.title]);
   assert.deepEqual(rows(feed.events(child.id)),
     [['run_end', 'R3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
-  // Its parent sees each failure in its history, and its own strip shows each, from the same events.
+  // The parent sees the same failure and stop records in its History.
   assert.deepEqual(rows(feed.events(h.parent.id)
     .filter(event => event.fromChild)), [['run_end', 'R3', 'stopped'], ['error', 'LENDR2', 'no_report'], ['error', 'R1', 'failed']]);
-  assert.deepEqual(stripOf(feed, child.id, at(0), at(9)).events.flatMap(event =>
-    event.kind === 'note' && ['error', 'run_end'].includes(event.event.kind) ? [[event.event.kind, event.event.id]] : []),
-    [['error', 'R1'], ['error', 'LENDR2'], ['run_end', 'R3']]);
 });
 
 test('History says a Run stopped before it began apart from one stopped partway', async t => {
@@ -177,29 +166,6 @@ test('History says a Run stopped before it began apart from one stopped partway'
   feed.update(h.screen({ ...tree, runs: [runOf('R1', child.id, 'cancelled', at(0), at(1)), { ...runOf('R2', child.id, 'cancelled', at(2), at(3)), startedAt: null }] }));
   assert.deepEqual(feed.events(child.id).filter(event => event.kind === 'run_end').map(event => [event.id, event.title]),
     [['R2', 'stopped_before_start'], ['R1', 'stopped']]);
-});
-
-test('the time view\'s notes are the history events: Requests and dialogues too, as History shows them', async t => {
-  const h = await setup(t);
-  const tree = await readControlTree(h.root);
-  const child = tree.tasks.find(task => task.id === h.child.id)!;
-  const at = (minute: number) => `2026-10-07T09:0${minute}:00.000Z`;
-  const request: RequestDTO = { id: 'Q1', taskId: child.id, placementId: 'P1', runId: null, purpose: 'instruction',
-    author: { kind: 'human' }, recipientRole: null, mode: 'new', body: 'Do it\nIn detail', submittedAt: at(1),
-    deliveryState: 'queued' };
-  const log = [child.log[0]!, entry('Lcomment', at(2), { actor: placement, title: 'A note' })];
-  const feed = snapshotReads();
-  feed.update(h.screen({ ...tree, tasks: tree.tasks.map(task => task.id === child.id ? { ...task, log } : task),
-    requests: [request], dialogues: [{ taskId: child.id, messageId: 'TURN1', at: at(3), words: 'Is it done?', answer: 'Yes' }] }));
-  const page = stripOf(feed, child.id, at(0), at(9));
-  const notes = page.events.flatMap(event => event.kind === 'note' ? [event.event] : []);
-  const history = feed.events(child.id);
-  assert.deepEqual(notes.map(note => [note.kind, note.id]), [['request', 'Q1'], ['comment', 'Lcomment'], ['dialogue', 'TURN1']]);
-  assert.deepEqual(notes, [...history].reverse().map(timelineNoteOf));
-  assert.ok(notes.every(note => !('title' in note) && !('summary' in note)));
-  // The parent's strip has only what a parent sees of it: no comment, Request or dialogue of the child.
-  const above = stripOf(feed, h.parent.id, at(0), at(9)).events.flatMap(event => event.kind === 'note' ? [event.event.id] : []);
-  assert.deepEqual(above.filter(id => ['Q1', 'Lcomment', 'TURN1'].includes(id)), []);
 });
 
 test('a row names its oldest open question; the view carries the Task\'s questions with what each fixed when it was asked', async t => {
@@ -234,86 +200,6 @@ test('a row names its oldest open question; the view carries the Task\'s questio
   assert.deepEqual(feed.view(child.id).userQuestions?.map(question => [question.id, question.decide]), [['Lq2', decide.Lq2]]);
 });
 
-test('the time view keeps question identity and time without hover-only closure details', async t => {
-  const h = await setup(t);
-  const tree = await readControlTree(h.root);
-  const child = tree.tasks.find(task => task.id === h.child.id)!;
-  const at = (minute: number) => `2026-10-07T09:${String(minute).padStart(2, '0')}:00.000Z`;
-  const asked = (id: string, minute: number) =>
-    entry(id, at(minute), { kind: 'asked', actor: placement, askedTo: null, title: `${id}?` });
-  const log = [{ ...child.log[0]!, at: at(0) }, asked('Lq1', 1), asked('Lq2', 2), asked('Lq3', 3),
-    entry('Lw2', at(4), { kind: 'question_withdrawn', actor: placement, questionId: 'Lq2' }),
-    // The answer comes after the visible range, and a stop expires the question still open before it, with no record of its own.
-    entry('La1', at(20), { kind: 'answered', questionId: 'Lq1', title: 'Yes' }),
-    entry('Lstop', at(30), { fromState: 'doing', toState: 'stopped' }), asked('Lq4', 40)];
-  const feed = snapshotReads();
-  feed.update(h.screen({ ...tree, tasks: tree.tasks.map(task => task.id === child.id
-    ? { ...task, state: 'stopped' as const, log } : task) }));
-  const lane = stripOf(feed, child.id, at(0), at(45));
-  const questions = lane.events.flatMap(event => event.kind === 'log' && event.entry.kind === 'asked' ? [event.entry] : []);
-  assert.deepEqual(questions.map(question => question.id), ['Lq1', 'Lq2', 'Lq3', 'Lq4']);
-  for (const question of questions) assert.deepEqual(Object.keys(question).sort(), ['actor', 'at', 'fromState', 'id', 'kind', 'toState']);
-  assert.ok(feed.events(child.id).some(event => event.kind === 'question' && event.open === true));
-});
-
-test('a dense strip keeps every record as one note and the work line exact', async t => {
-  const h = await setup(t);
-  const tree = await readControlTree(h.root);
-  const parent = tree.tasks.find(task => task.id === h.parent.id)!;
-  const minute = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
-  const logs = Array.from({ length: 400 }, (_, n) => entry(`Lmany${n}`, minute(n),
-    { toState: 'doing', title: `Step ${n}`, description: 'history '.repeat(100) }));
-  const runs = Array.from({ length: 300 }, (_, n) => runOf(`R${n + 1000}`, parent.id, 'succeeded', minute(n), minute(n + 1)));
-  const feed = snapshotReads();
-  feed.update(h.screen({ ...tree,
-    tasks: tree.tasks.map(task => task.id === parent.id ? { ...task, log: logs } : task), runs }));
-  assert.ok(feed.row(parent.id).stateLog.length <= 5);
-
-  assert.equal(feed.row(parent.id).usage?.runs, 300);
-  const lane = stripOf(feed, parent.id, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z');
-  const notes = lane.events.flatMap(event => event.kind === 'note' ? [event.event.id] : []);
-  const entries = lane.events.flatMap(event => event.kind === 'log' ? [event.entry.id] : []);
-  const worked = lane.events.flatMap(event => event.kind === 'run' ? [event.run] : []);
-  assert.deepEqual(notes, logs.map(log => log.id), 'each record is one note in time order: none is summarized or made up');
-  assert.deepEqual(entries, logs.map(log => log.id), 'and the work line has each of its states');
-  assert.equal(worked.length, runs.length, 'and every Run of the range');
-  assert.equal(worked[0]?.startedAt, '2026-01-01T00:00:00.000Z');
-  assert.equal(lane.events.length, 2 * logs.length + runs.length);
-});
-
-test('a finished row keeps its waiting anchor when the visible time range has no state change', async t => {
-  const h = await setup(t);
-  const original = await readControlTree(h.root);
-  const task = original.tasks.find(item => item.id === h.child.id)!;
-  const created = { ...task.log[0]!, at: '2026-10-07T09:00:00.000Z' };
-  const waiting = entry('Lwait', '2026-10-07T10:00:00.000Z', { actor: placement, title: 'Waiting', fromState: 'doing',
-    toState: 'waiting' });
-  const finished = entry('Ldone', '2026-10-07T12:00:00.000Z', { title: 'Done', fromState: 'waiting', toState: 'done' });
-  const feed = snapshotReads();
-  feed.update(h.screen({ ...original, tasks: original.tasks.map(item => item.id === task.id
-    ? { ...item, state: 'done' as const, log: [created, waiting, finished] } : item) }));
-  const page = stripOf(feed, task.id, '2026-10-07T10:30:00.000Z', '2026-10-07T11:30:00.000Z');
-  assert.equal(page.anchor?.id, waiting.id);
-  assert.equal(page.row.id, task.id);
-});
-
-test('a window keeps its earlier state only as an anchor', async t => {
-  const h = await setup(t);
-  const original = await readControlTree(h.root);
-  const task = original.tasks.find(item => item.id === h.parent.id)!;
-  const prior = entry('Lprior', '2025-12-31T23:59:00.000Z', { toState: 'doing' });
-  const reports = Array.from({ length: 20 }, (_, n) => entry(`Linside${n}`, new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString(),
-    { toState: 'doing' }));
-  const feed = snapshotReads();
-  feed.update(h.screen({ ...original, tasks: original.tasks.map(item => item.id === task.id
-    ? { ...item, state: 'doing' as const, log: [prior, ...reports] } : item) }));
-  const page = stripOf(feed, task.id, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z');
-  assert.equal(page.anchor?.id, prior.id);
-  // Each state is a fact of the line and a note, side by side in time.
-  assert.deepEqual(page.events.map(event => event.kind === 'log' ? event.entry.id : event.kind === 'note' ? event.event.id : ''),
-    reports.flatMap(report => [report.id, report.id]));
-});
-
 test('the opened view carries only the latest report while History owns the chronology', async t => {
   const h = await setup(t);
   const tree = await readControlTree(h.root);
@@ -342,39 +228,6 @@ test('history sorts and filters mixed-case equal-time IDs in the same order', as
     seen.push(...page.events.filter(event => event.at === at).map(event => event.id)); before = page.hasOlder ? page.oldestKey! : undefined;
   } while (before);
   assert.deepEqual(seen.sort(), ids.sort());
-});
-
-test('axis activity is complete and independent of drawing windows, pages and read order', async t => {
-  const h = await setup(t), tree = await readControlTree(h.root);
-  const original = tree.tasks.find(task => task.id === h.child.id)!;
-  const day = 86400000, base = Date.parse('2026-10-20T10:00:00Z');
-  const iso = (offset: number) => new Date(base + offset).toISOString();
-  const task = { ...original, state: 'done' as const, log: [
-    { ...original.log[0]!, at: iso(-10 * day) },
-    entry('Lhuman', iso(-8 * day), { title: 'Human note' }),
-    ...Array.from({ length: 240 }, (_, at) => entry(`Lreport${at}`, iso(-7 * day + at * 3600000), { actor: placement, title: 'Report' })),
-    entry('Lcause', iso(10 * day), { kind: 'linked', actor: placement, title: 'Delayed error', fromState: 'doing', toState: 'error', causeAt: iso(-9 * day) }),
-    entry('Ldone-person', iso(-8.5 * day), { fromState: 'doing', toState: 'done' }),
-  ] };
-  const feed = snapshotReads();
-  feed.update(h.screen({ ...tree, tasks: tree.tasks.map(row => row.id === task.id ? task : row),
-    runs: [runOf('R99999', task.id, 'running', iso(-2 * day))] }));
-  const input = { lanes: task.id };
-  const before = feed.timelineAxis(input);
-  assert.equal(before.earliest, base - 10 * day);
-  assert.ok(before.busy.some(([from, to]) => from === base - 2 * day && to === null));
-  assert.ok(before.busy.some(([from, to]) => from <= base - 8.5 * day && to !== null && to >= base - 8.5 * day), 'a human completion is an activity mark');
-  assert.ok(!before.busy.some(([from, to]) => from <= base - 8 * day && to !== null && to >= base - 8 * day), 'ordinary human notes are not marks');
-  const caused = stripOf(feed, task.id, iso(-9 * day - 1), iso(-9 * day + 1));
-  assert.ok(caused.events.some(event => event.kind === 'note' && event.event.id === 'Lcause' && event.event.at === iso(-9 * day)));
-  assert.ok(caused.events.some(event => event.kind === 'log' && event.entry.id === 'Lcause'));
-  for (const range of [[-3 * day, 0], [-10 * day, 10 * day], [-5 * day, -4 * day]].reverse()) {
-    feed.timeline({ lanes: task.id, from: iso(range[0]!), to: iso(range[1]!), limit: 10 });
-    assert.deepEqual(feed.timelineAxis(input), before);
-  }
-  const rows = feed.timelineAxis({ lanes: `${h.parent.id},${task.id}` });
-  assert.ok(rows.earliest! <= before.earliest!, 'a closed child older than the parent still determines the axis start');
-  assert.throws(() => feed.timelineAxis({ lanes: Array(201).fill(0).map((_, n) => `T${n + 1}`).join(',') }));
 });
 
 test('History projects authors, recipients, answer words and causal delivery links from the tree, including joined Runs', async t => {
@@ -451,12 +304,8 @@ test('History projects authors, recipients, answer words and causal delivery lin
     { taskId: grand.id, id: 'Lgrand', kind: 'question', title: 'Grandchild choice', at: at(1) }]);
   assert.deepEqual(feed.events(child.id).find(event => event.id === 'Lparent')?.author,
     { kind: 'parent', taskId: parent.id, profileKey: 'fake' });
-  assert.ok(byId.get('turn1')?.wordsKey);
-  const notes = stripOf(feed, child.id, at(0), at(9))
-    .events.flatMap(event => event.kind === 'note' ? [event.event] : []);
-  assert.ok(notes.every(note => Object.keys(note).every(key => ['id', 'kind', 'taskId', 'at', 'state', 'mark', 'displayed'].includes(key))),
-    'the list receives a compact display result, never causal/authorship/answer links or text');
-  assert.equal(notes.find(note => note.id === 'Lanswer')?.displayed, false, 'the server applies the shared causal fold rule');
+  assert.equal(byId.get('turn1')?.title, 'Choose A');
+  assert.equal(byId.get('turn1')?.summary, 'Recorded');
 });
 
 test('History preserves complete fixed answer text from captured records', async t => {
@@ -487,7 +336,7 @@ test('History preserves complete fixed answer text from captured records', async
   assert.equal(feed.events(h.parent.id).find(event => event.id === 'Lfixeda')?.answerText, answer);
 });
 
-test('History and timeline take human question membership from the same certified projection', async t => {
+test('History and the task view use the same certified human question membership', async t => {
   const h = await setup(t), tree = await readControlTree(h.root);
   const child = tree.tasks.find(task => task.id === h.child.id)!;
   const question = entry('Lhumanq', '2026-10-24T12:00:00Z', { kind: 'asked', actor: placement,
@@ -511,13 +360,6 @@ test('History and timeline take human question membership from the same certifie
     assert.equal(event.open, true);
     assert.equal(event.askedTo, 'user');
     assert.equal(event.userQuestion, membership, 'an open human recipient does not certify membership when the read was partial');
-    const parentNote=stripOf(feed,h.parent.id,'2026-10-24T11:59:00Z','2026-10-24T12:01:00Z').events
-      .find(item=>item.kind==='note'&&item.event.id===question.id);
-    assert.equal(parentNote,undefined,'the unanswered child human question is absent from the parent notes too');
-    const note=stripOf(feed,child.id,'2026-10-24T11:59:00Z','2026-10-24T12:01:00Z').events
-      .find(item=>item.kind==='note'&&item.event.id===question.id);
-    assert.ok(note?.kind==='note');
-    assert.ok(!('userQuestion' in note.event),'question membership stays on the detail boundary');
   }
 });
 

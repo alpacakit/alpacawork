@@ -60,7 +60,7 @@ async function prepare(page: Page, runtime: { origin: string; root: string }) {
 
 const reader = (page: Page) => page.locator("aside[data-reader-mode]");
 /** The table in the viewer it is read in. */
-const tableOf = (page: Page) => page.locator("[data-viewer] section[data-delimited]");
+const tableOf = (page: Page) => page.locator(":is([data-viewer], [data-phone-item], [data-inbox-center-pane]) section[data-delimited]");
 /** The file reads asked of the server, to tell a choice that reads nothing again. */
 function fileReads(page: Page) {
   const asked: string[] = [];
@@ -226,7 +226,7 @@ test.describe("from a report", () => {
     const report = await row("表を確認してください");
     await expect(report.locator("pre")).toContainText("名前,コード");
     // The file itself is saved from the viewer's head, whatever the table drew from it.
-    const download = () => page.locator("[data-viewer-head]").getByRole("link", { name: "ファイルをダウンロード" });
+    const download = () => page.locator(":is([data-viewer-head], [data-inbox-subbar])").getByRole("link", { name: "ファイルをダウンロード" });
     for (const [label, name, first] of [["対応表", "mapping.tsv", MAPPING[1]![0]!], ["bom.csv", "bom.csv", "佐藤"], ["Shift_JIS", "sjis.csv", "山田"]] as const) {
       await (await row("表を確認してください")).getByRole("link", { name: label, exact: true }).click();
       await expect(tableOf(page).locator("tbody tr").first().locator("td").first()).toHaveText(first);

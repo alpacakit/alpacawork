@@ -93,6 +93,48 @@ test('an answer that passes on your words stands under them, and each exchange i
     [{ key: 'reply', part: 'ask' }, { key: 'again', part: 'ask' }, { key: 'late', part: 'ask' }]);
 });
 
+test("a turn lasts while the Task's own work for it goes on, with whatever was said meanwhile", () => {
+  const event = (id: string, n: number, kind: HistoryEvent['kind'], extra: Partial<HistoryEvent> = {}): HistoryEvent =>
+    ({ id, at: at(n), taskId: 'T2', kind, fromChild: false, by: null, title: '', summary: '', state: null, ...extra });
+  const main = { kind: 'main' } as const;
+  const rows = [
+    event('words', 1, 'dialogue', { author: human, summary: 'Sent.' }),
+    event('instruction', 1, 'request', { author: main, message: 'words' }),
+    // Said to the Coordinator while the Task works: the reply is not the Task's answer.
+    event('pause', 3, 'dialogue', { author: human, summary: 'Held.' }),
+    event('held', 3, 'changed', { author: main, message: 'pause' }),
+    event('resume', 5, 'dialogue', { author: human, summary: 'Resumed.' }),
+    event('resumed', 5, 'changed', { author: main, message: 'resume' }),
+    // The Run resumed on the first instruction asks the user.
+    event('asked', 7, 'question', { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user', runId: 'R2' }),
+    event('next', 9, 'dialogue', { author: human, summary: 'Noted.' }),
+  ].sort(compareHistoryEvents);
+  const causes = { requests: new Map(), runs: new Map(), creator: new Map(), requestOf: () => undefined,
+    givenTo: (run: string) => run === 'R2' ? [{ request: 'instruction', at: at(1) }] : undefined };
+  const turns = historyTurnBoundaries(rows, causes as never);
+  assert.deepEqual(turns.boundaries.map(turn => [turn.key, turn.result?.id]), [['words', 'asked'], ['next', 'next']]);
+  assert.deepEqual(rows.map(row => turns.parts.get(row)?.key), ['next', 'words', 'words', 'words', 'words', 'words', 'words', 'words']);
+  // Before it answers, what the resumed Run says already keeps the turn open; a child's report does not.
+  const working = [...rows.filter(row => row.id !== 'asked' && row.id !== 'next'),
+    event('progress', 6, 'comment', { author: { kind: 'owner', profileKey: 'fake' }, runId: 'R2' })].sort(compareHistoryEvents);
+  assert.deepEqual(historyTurnBoundaries(working, causes as never).boundaries.map(turn => turn.key), ['words']);
+  const child = [...rows.filter(row => row.id !== 'asked' && row.id !== 'next'),
+    event('child', 6, 'report', { author: { kind: 'owner', profileKey: 'fake' }, fromChild: true, runId: 'R2' })].sort(compareHistoryEvents);
+  assert.deepEqual(historyTurnBoundaries(child, causes as never).boundaries.map(turn => turn.key), ['words', 'resume']);
+  // An earlier answer is no longer what the turn ended with, whether or not the Coordinator replied in between.
+  const twice = [...rows.filter(row => row.id !== 'next'),
+    event('first', 2, 'question', { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user', runId: 'R2' })].sort(compareHistoryEvents);
+  const again = historyTurnBoundaries(twice, causes as never);
+  assert.deepEqual([again.boundaries.map(turn => [turn.key, turn.result?.id]), again.parts.get(twice.find(row => row.id === 'first')!)],
+    [[['words', 'asked']], { key: 'words', part: 'notice' }]);
+  // A reply that joins the turn does not take the place of the Task's open question as what it ended with.
+  const asked = [...rows.filter(row => !['pause', 'held', 'asked', 'next'].includes(row.id)),
+    event('progress', 9, 'comment', { author: { kind: 'owner', profileKey: 'fake' }, runId: 'R2' })].map(row => row.id === 'resume' ? event('first', 3, 'question',
+    { author: { kind: 'owner', profileKey: 'fake' }, open: true, askedTo: 'user', runId: 'R2' }) : row.id === 'resumed' ? event('chat', 5, 'dialogue', { author: human, summary: 'Noted.' }) : row)
+    .sort(compareHistoryEvents);
+  assert.deepEqual(historyTurnBoundaries(asked, causes as never).boundaries.map(turn => [turn.key, turn.result?.id]), [['words', 'first']]);
+});
+
 test('a recorded send-back follows its linked instructions through repeated corrections, failure and release', async t => {
   const root = mkdtempSync(join(tmpdir(), 'history-turn-verdict-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -125,6 +167,7 @@ test('a recorded send-back follows its linked instructions through repeated corr
     const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
     const work = taskTurnsSchema.parse(await history.work(point, 'T2', ['start'], tallies)).turns.start!;
     assert.equal(page.turns.start?.version, work.version);
+    assert.equal(page.turns.start?.tokens, work.tokens);
     assert.equal(page.turns.start?.seats, work.seats.filter(seat => ['owner', 'member'].includes(seat.role)).length);
     return work.jobs;
   };
@@ -132,7 +175,7 @@ test('a recorded send-back follows its linked instructions through repeated corr
   const firstJob = adopted.find(job => job.id === 'w1')!;
   assert.deepEqual(firstJob.verdicts, [{ code: 'fix', cause: 'shortfall', aspects: [], note: null, at: at(8), by: 'asker', origin: 'request',
     next: { end: 'sentBack', at: at(12), job: 'w2', later: false, last: { end: 'adopted', at: at(16) } } }]);
-  assert.deepEqual(adopted.find(job => job.id === 'w2')?.request?.again, { at: at(6) });
+  assert.deepEqual(adopted.find(job => job.id === 'w2')?.request?.again, { at: at(6), job: 'w1' });
   assert.deepEqual(adopted.find(job => job.id === 'w2')?.conversation, [{ at: at(8), change: { change: 'new', because: 'asked' } }]);
   const failed = await read('failed', { state: 'failed' });
   assert.equal(failed.find(job => job.id === 'w3')?.report?.failure?.reason, 'failed');
@@ -173,7 +216,8 @@ test('a Run woken by a return goes on with what was asked last, and the work it 
   const history = new ProjectedHistory(), point = frame(new FakeRecords([bundle('P1'), current as never]));
   const keys = [...new Set(history.read(point, 'T2').events.map(event => event.turn!.key))];
   const { turns } = await history.work(point, 'T2', keys, new RunTallyCache('/none', (async () => null) as never));
-  assert.deepEqual(turns.start?.working.map(span => span.from), [at(1), at(4)]);
+  assert.deepEqual(turns.start?.working.map(span => [span.run, span.placement, span.from]),
+    [['R1', 'owner', at(1)], ['R2', 'worker', at(4)]]);
   assert.deepEqual(turns.start?.jobs.map(job => job.id), ['w1']);
   assert.deepEqual(turns.answer?.working.map(span => span.from), [at(9), at(13)]);
 });
@@ -210,7 +254,7 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   const ready = affected({ keys: [{ kind: 'tally', id: 'R4' }], before: v3, after: v4, owners: new Set() }, rows);
   assert.ok(ready.tasks.get('T2')?.has('history'));
   const history = new ProjectedHistory(), cache = new RunTallyCache(root);
-  const point = (records: FakeRecords) => frame(records, { requiredPv: { view: {}, files: {}, history: { T2: records.pv }, page: {}, search: {}, timeline: {} } });
+  const point = (records: FakeRecords) => frame(records, { requiredPv: { view: {}, files: {}, history: { T2: records.pv }, page: {}, search: {} } });
   const before = history.read(point(v1), 'T2').turns;
   const running = history.read(point(v2), 'T2').turns;
   const ended = history.read(point(v3), 'T2').turns;
@@ -400,11 +444,12 @@ test('a record stands in the turn of the work its Run was at, as the work itself
   assert.deepEqual(woken.turns.start!.jobs.map(job => job.id), ['c1', 'c2']);
   assert.equal(woken.turns.start!.jobs[1]!.report?.failure?.reason, 'exit');
 
-  // A Run still at an older ask answers that one, and what is asked next is a turn of its own.
+  // A Run still at an older ask answers that one: what was asked before that answer came joins its turn, so no row of
+  // it stands after a newer turn's start; what is asked after it is a turn of its own.
   const late = await read({ ...bundle('T2', 'P1', [says('early', 3, 'R1', 'done'), says('late', 8, 'R1', 'done')]), placements: [place('T2', 'owner')],
     requests: [request('a', 'T2', 'owner', 1, human, 'R1'), request('b', 'T2', 'owner', 5, human, 'R2'), request('c', 'T2', 'owner', 12, human, 'R3')],
     runs: [run('R1', 'T2', 'owner', 'a', 1, 9), run('R2', 'T2', 'owner', 'b', 9, 11), run('R3', 'T2', 'owner', 'c', 12, 14)] });
-  assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'b ask', 'c ask']);
+  assert.deepEqual([late.part.late, late.part.b, late.part.c], ['a result', 'a ask', 'c ask']);
 
   // A correction another request joined is answered by the Run that took both in.
   const joined = await read({ ...bundle('T2', 'P1', [decision('w2', 8, 'w1', 'fix'), decision('take', 14, 'w3', 'adopted')]),
@@ -696,6 +741,19 @@ test('an active continuation with no words keeps its working line without an emp
   assert.ok(!turns.start!.jobs.some(job => job.runs.includes('R4')));
 });
 
+test('a continuation that only compacted its conversation is a job said at its Run’s start', async () => {
+  const child = { ...bundle('T3', 'T2'), placements: [place('T3', 'child')],
+    requests: [request('child-work', 'T3', 'child', 3, owner, 'R3'),
+      request('wake', 'T3', 'child', 6, childActor, 'R4', { purpose: 'return_continuation' })],
+    runs: [run('R3', 'T3', 'child', 'child-work', 3, 5, { caller: { run: 'R1' } }),
+      run('R4', 'T3', 'child', 'wake', 6, 9, { resumes: 'R3', caller: { run: 'R3' },
+        compactions: [{ at: at(7), beforeTokens: 1000, afterTokens: 500, windowTokens: null }] })] };
+  const { turns } = await parentHistory(parentAsks(), child);
+  const job = turns.start!.jobs.find(job => job.runs.includes('R4'));
+  // The rows and the flow place it by this time: it has no request, report or ending to say when it was.
+  assert.deepEqual([job?.at, job?.requests.length, job?.report, job?.ending, job?.conversation.length], [at(6), 0, null, null, 1]);
+});
+
 test('an answer taken in by the owner still running, a request nobody ran yet and why an agent was chosen keep their places', async () => {
   const asks = (id: string, n: number, runId: string) => entry(id, n, { kind: 'asked', actor: owner, askedTo: null, title: id, runId, decide: [{ decide_kind: 'choose', decide_question: id }] });
   const current = { ...bundle('T2', 'P1', [asks('first?', 6, 'R1'), entry('answer', 8, { kind: 'answered', actor: human, questionId: 'first?' }), report('done', 20, 'R1')]),
@@ -733,8 +791,10 @@ test('work a child went on with after an answer is asked by whoever sent the req
   // Asked by the parent's owner, not by the child's own earlier Run, so its report goes back to the parent.
   assert.deepEqual([seatOf(more.asker)?.role, seatOf(more.asker)?.task], ['owner', 'T1']);
   assert.equal(more.report?.at, at(19));
+  assert.equal(more.requests[0]?.askerRun, 'R1');
   // The child's line is drawn for each of its Runs, from when each started.
-  assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to]), [[at(2), at(5)], [at(7), at(20)]]);
+  assert.deepEqual(work.working.filter(span => seatOf(span.seat)?.task === 'T2').map(span => [span.from, span.to, span.request]),
+    [[at(2), at(5), 'ask'], [at(7), at(20), 'more']]);
 });
 
 test('an answer names the choices it was read as naming when it came, by their names as asked', () => {
@@ -790,6 +850,7 @@ test('analysis links a child return to the original words and accounts for share
     words: 'Do the original work.', answer: null }] };
   class SharedMessageRecords extends FakeRecords {
     messageTasks(id?: string) { return id === 'screen-words' ? ['T2', 'T4'] : []; }
+    screenMessage(id: string) { return id === 'screen-words' ? { at: at(1), text: 'Do the original work.' } : undefined; }
   }
   const point = frame(new SharedMessageRecords([bundle('P1'), bundle('P2', 'P1'), widget, child, other]));
   const reader = new AnalysisTurnReader();

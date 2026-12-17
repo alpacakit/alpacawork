@@ -15,7 +15,7 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = { HOME: home, XDG_CONFIG_HOME: join(home, 'config'), LANG: 'en' };
   const path = installationPath(env), name = 'synthetic.service', releases = join(home, 'releases'), port = 5519;
-  const record: Installation = { version: installationVersion, home, uid: process.getuid!(),
+  const record: Installation = { version: installationVersion, home, owner: String(process.getuid!()),
     nodeExecutable: process.execPath, releases, workspace: join(home, 'data'),
     workspaceIdentity: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
     service: { name, port, environmentPath: '/usr/bin:/bin', publicHost: null } };
@@ -23,7 +23,7 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
   const native = manager === 'systemd' ? systemdDefinition(definition) : launchdDefinition(definition);
   const mutations: string[][] = [];
   let running = false, loaded = manager === 'systemd', unavailable = false;
-  const domain = `gui/${record.uid}`, target = `${domain}/${name}`;
+  const domain = `gui/${record.owner}`, target = `${domain}/${name}`;
   const ok = (stdout = '') => ({ status: 0, stdout });
   const missingJob = { status: 113, stdout: '', stderr: 'Could not find service' };
   const command: ServiceCommand = (file, args) => {
@@ -90,6 +90,19 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
   assert.deepEqual(mutations.splice(0), manager === 'systemd' ? [['--user', 'restart', name]]
     : [['bootstrap', domain, native.path], ['kickstart', '-k', target]]);
   assert(run('status').message.includes(`http://127.0.0.1:${port}`));
+
+  if (manager === 'systemd') {
+    const failure = { restarts: 5, exitCode: 17, log: join(home, 'serve.log') };
+    const observation = t.mock.method(service, 'observe', () => ({
+      state: 'matching', running: false, registrationStarts: false, failure,
+    } as const));
+    const exhausted = run('status');
+    assert.equal(exhausted.ok, false);
+    for (const detail of [failure.restarts, failure.exitCode, failure.log])
+      assert(exhausted.message.includes(String(detail)));
+    observation.mock.restore();
+    assert.deepEqual(mutations, []);
+  }
 
   unavailable = true;
   assert.equal(run('status').ok, false);

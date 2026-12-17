@@ -54,12 +54,12 @@ function cursorMeaning(token: string): unknown {
   } catch { return token; }
 }
 const equal = (a: unknown, b: unknown) => JSON.stringify(meaning(a)) === JSON.stringify(meaning(b));
-export type ResourceKind = 'view' | 'history' | 'page' | 'search' | 'timeline' | 'axis';
+export type ResourceKind = 'view' | 'history' | 'page' | 'search';
 export interface Resource { readonly kind: ResourceKind; readonly id: string; readonly value: unknown; readonly requiredPv: number }
 export interface Observation { readonly pv: number; readonly value: unknown; readonly resources: readonly Resource[] }
 export interface DependencyProbe {
   readonly target: string; readonly facet: Facet; readonly before: unknown; readonly after: unknown;
-  readonly scope?: { readonly kind: 'page' | 'search' | 'timeline'; readonly id: string };
+  readonly scope?: { readonly kind: 'page' | 'search'; readonly id: string };
   readonly reads: readonly RecordedRead[]; readonly affected: AffectedSet; readonly changedOwners: ReadonlySet<string>;
   readonly beforeRecords: RecordsReader; readonly afterRecords: RecordsReader;
   readonly affectedByOwner?: ReadonlyMap<string, AffectedSet>;
@@ -116,6 +116,7 @@ export function oldOwnerRecords(before: RecordsReader, after: RecordsReader, own
 export function oldOwnerFrame(before: PublishedFrame, after: PublishedFrame, owner: string): PublishedFrame {
   return { ...after, records: oldOwnerRecords(before.records, after.records, owner),
     derived: id => id === owner ? before.derived(id) : after.derived(id),
+    projectedSummary: id => id === owner ? before.projectedSummary(id) : after.projectedSummary(id),
     aggregate: new Proxy(after.aggregate, { get(target, key) {
       const value = Reflect.get(target, key);
       if (typeof value !== 'function') return value;

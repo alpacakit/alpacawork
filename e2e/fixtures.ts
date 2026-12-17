@@ -101,7 +101,8 @@ export async function settleMotion(page: Page, area?: Locator, finiteOnly = fals
     return { state: animation.playState, endTime: animation.effect?.getComputedTiming().endTime ?? null,
       name: 'animationName' in animation ? String(animation.animationName) : null,
       placeholder: target instanceof Element && target.matches('.animate-placeholder') && !!target.closest('[data-skeleton]'),
-      liveMark: target instanceof Element && target.parentElement?.matches('svg[data-live-mark]') === true,
+      liveMark: target instanceof Element && target.matches('svg') && target.parentElement?.matches('[data-live-mark]') === true,
+      flowLive: target instanceof Element && target.matches('circle[data-flow-live]'),
       runningStep: target instanceof Element && target.matches('[data-run-step-mark]') && target.closest('[data-run-step="running"]') !== null,
       workMark: target instanceof Element && target.closest('[data-work-mark]') !== null,
       workingPill: target instanceof Element && target.closest('[data-coordinator-pill-state="running"]') !== null,
@@ -138,8 +139,13 @@ export async function open(page: Page, runtime: Runtime, search = "") {
   await page.goto(`${runtime.origin}/${search}`);
   expect((await feed).status()).toBe(200);
   // The sample's only project names the list.
-  await expect(page.getByRole('heading', { name: SAMPLE_PROJECT.title, level: 1 })).toBeVisible();
-  await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-time-tree]')).toBeAttached();
+  if (!params.get('q')?.trim()) {
+    const title = page.locator('h1').filter({ hasText: SAMPLE_PROJECT.title });
+    // The phone reader covers the list and its heading.
+    await expect(title).toBeAttached();
+    if (!params.has('task') || !await page.locator('[data-reader-mode=sheet]').count()) await expect(title).toBeVisible();
+  }
+  await expect(page.locator(params.get('q')?.trim() ? '[data-result-list]' : '[data-inbox-task-list]')).toBeAttached();
   await expect(page.locator("[data-workspace-notice]")).toHaveCount(0);
   await expect(page.locator('[data-progress-line="offline"]')).toHaveCount(0);
   if (scene) await openScene(page, scene);
@@ -164,14 +170,28 @@ export async function openFile(page: Page, runtime: Runtime, task: string, path:
 
 /** Diagnostics remain reachable without a permanent status footer. */
 /**
- * Context, as a person opens it: its tab under the title, after History, opens the reader's Context page
- * (the task's facts and body, at every width), which the head's Back comes back from.
+ * Context, as a person opens it: on a phone sheet via Task details -> Context; on desktop via the right column -> Context.
  */
 export async function openAbout(reader: Locator) {
-  const page = reader.locator("[data-task-about]").first();
-  if (!await page.count()) await reader.locator('[data-reader-entry="about"]').click();
-  await expect(page).toBeVisible();
-  await settleMotion(reader.page(), reader);
+  const page = reader.page();
+  const about = page.locator("[data-task-about]:visible").first();
+  if (!await about.count()) {
+    // The way in is chosen from what the screen shows, so wait until it shows one.
+    await expect(reader.locator('[data-phone-switch], [data-reader-entry="about"]').or(page.locator("[data-inbox-right]")).first()).toBeAttached();
+    if (await reader.locator("[data-phone-switch]").count()) {
+      const details = reader.locator("[data-phone-switch]");
+      if (await details.getAttribute("aria-current") !== "page") await details.click();
+      await reader.locator('[data-inbox-widget="context"]').click();
+    } else if (await page.locator("[data-inbox-right]").count()) {
+      const widget = page.locator('[data-inbox-widget="context"]');
+      if (!await widget.isVisible()) await page.locator("[data-inbox-right]").hover();
+      await widget.click();
+    } else {
+      await reader.locator('[data-reader-entry="about"]').click();
+    }
+  }
+  await expect(about).toBeVisible();
+  await settleMotion(page, about, true);
 }
 
 /** Read up a little to bring a phone's folded reading header back before pressing its controls. */
@@ -195,7 +215,7 @@ export async function openReference(reference: Locator, { tap = false }: { tap?:
 
 export async function openDiagnostics(page: Page) {
   if (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.keyboard.press("Control+,");
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Loading and connection status…", exact: true }).click();
 }
@@ -218,7 +238,7 @@ async function openScene(page: Page, scene: string) {
     // Closing returns focus on the next frame, before a new input takes it.
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
-    if (scene === "settings") await page.getByRole("button", { name: "Settings", exact: true }).click();
+  if (scene === "settings") await page.keyboard.press("Control+,");
   if (scene === "diagnostics") await openDiagnostics(page);
 }
 
@@ -262,12 +282,11 @@ export async function openCoordinator(page: Page) {
 }
 /** The conversation, open over the input (a surface of its own). */
 export const coordinatorPanel = (page: Page) => page.locator("[data-coordinator-panel]");
-/** Brings the coordinator's input up from its one line at the screen's foot, as a press on the line does. */
+/** Focus the input, opening the phone capsule first if folded. */
 export async function writeCoordinator(page: Page) {
-  await page.locator("[data-coordinator-write]").click();
-  // The line brings up writing. If the conversation was already open, focus its input below it.
-  if (await page.locator("[data-coordinator-panel]").isVisible()) await page.locator("[data-one-input]").click();
-  await expect(page.locator("[data-one-input]")).toBeFocused();
+  const field = page.locator("[data-one-input]");
+  await page.locator("[data-coordinator-write]:visible, [data-one-input]:visible").first().click();
+  await expect(field).toBeFocused();
 }
 /** Where the open task's Change state and Done stand: the conversation's row over its input. */
 export const taskMoves = (page: Page) => page.locator("[data-task-action-slot]");

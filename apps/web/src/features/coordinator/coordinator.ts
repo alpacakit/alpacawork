@@ -10,6 +10,7 @@ import type { WriteBasis } from '@/data/connection';
 import { notify, recordFailure } from "@/lib/notify";
 import { ownsReaderSend, reconcileReaderSends, dismissRecoveredReaderSends, closeReaderConversation, observeReaderConversation } from './reader-send';
 import { awaitsDrawing, isolateConflicts, outgoing, reconcileOutbox, rejectWithdrawal, beginWithdrawal, confirmStarted, cancelOutgoing, cancelBeforeSend, outgoingKey, isLive, resumeQueuedOutgoing, settleInterrupted, useOutbox } from './editor/outbox';
+import { receiveCoordinatorConversation } from './editor/coordinator-draft';
 import { draftKey, useDraftStore } from '@/features/forms/draft-store';
 import { withdrawalStarted } from './delivery-copy';
 import { clearingConversation } from './press';
@@ -23,6 +24,7 @@ import { askCoordinator, coordinatorMessageAction, clearCoordinator, resetCoordi
 
 /** One question's answer in the input: its task, the asking it answers and its number there. */
 export type AnswerAt = { task: string; question: string; n: string };
+export type FocusAt = AnswerAt | { label: string } | { automation: string };
 /** The server owns messages and session; this store only keeps the card's local presentation state. */
 type View = {
   root: string;
@@ -46,10 +48,10 @@ type View = {
   expanded: boolean;
   /**
    * An explicit focus handoff, consumed once when the input is connected: `true` at the end of what is written, an
-   * answer (its task, question and number) right after its chip, where its words go; a task's label (`{ label: <its id> }`) right
-   * after it.
+   * answer (its task, question and number) right after its chip, where its words go; a task's or automation's label
+   * (`{ label: <its id> }` / `{ automation: <its id> }`) right after it.
    */
-  focusRequested: boolean | AnswerAt | { label: string };
+  focusRequested: boolean | FocusAt;
   /**
    * Answers written into the input from outside it (a report's choices, Other), counted: a tap that writes one has
    * turned to the input, though on a phone it asks no focus (editor/draft.ts → answerInDraft).
@@ -93,7 +95,7 @@ type View = {
    * `intent`: a press's meaning (reader-send); `answers`: the questions a draft's choices answer. The server decides
    * which AI the turn starts with (the conversation's `nextLaunch`).
    */
-  ask: (input: { conversationId: string; id: string; text: string; skills?: string[]; attachments: string[];
+  ask: (input: { conversationId: string; id: string; text: string; automation?: string; skills?: string[]; attachments: string[];
     intent?: CoordinatorIntent; answers?: CoordinatorAnswers; replyTo?: string | null; retryOf?: string }, basis?: WriteBasis, keepalive?: boolean) => Promise<boolean>;
   messageAction: (action: "withdraw" | "send-now", id: string) => Promise<void>;
   clear: () => Promise<void>;
@@ -513,6 +515,21 @@ export const useConversation = Object.assign(<T = View>(select: (view: View) => 
   getState: conversationView, getInitialState: useConversationUi.getInitialState,
   setState: useConversationUi.setState, subscribe: subscribeConversation,
 });
+
+/**
+ * Fold the expanded coordinator conversation back into its input. On a phone (`releaseFocus`), let go of focus inside
+ * the conversation or its input as pulling the sheet down does (`PhoneSheet` handOver), so the keyboard goes down with
+ * it: a tap on a button there need not take focus (Safari's does not).
+ */
+export function foldConversation(releaseFocus = false) {
+  const conversation = useConversation.getState();
+  if (!conversation.expanded) return;
+  if (releaseFocus && document.activeElement instanceof HTMLElement
+    && document.activeElement.closest("[data-coordinator-card], [data-coordinator-panel]")) {
+    document.activeElement.blur();
+  }
+  conversation.setExpanded(false);
+}
 // Wait for reception without retaining a raw DTO or failure outside the Query owner.
 let latestRead: Promise<void> | undefined;
 let conversationObserver: QueryObserver<CoordinatorSnapshot, Error, CoordinatorSnapshot, CoordinatorSnapshot, readonly ['coordinator', string]> | undefined, observerRoot = '', stopObserver: (() => void) | undefined;
@@ -701,7 +718,12 @@ async function askAbsentSends(root: string, received: CoordinatorConversation) {
   }
 }
 useConversation.subscribe((next, before) => {
-  if (next.conversation && (next.root !== before.root || next.conversation !== before.conversation)) recoverOutbox(next.root);
+  if (next.conversation && (next.root !== before.root || next.conversation !== before.conversation)) {
+    recoverOutbox(next.root);
+    if (next.root !== before.root || next.conversation.id !== before.conversation?.id) {
+      receiveCoordinatorConversation(next.root, next.conversation.id);
+    }
+  }
 });
 useOutbox.subscribe((next, before) => {
   // A send attempted again (here, or a resend) can have reached serve since it was missing.

@@ -1,8 +1,12 @@
-import { projectRowFacts } from '../../backend/src/receiver/row-facts';
+import { projectRowFacts, rowPresentation } from '../../backend/src/receiver/row-facts';
 import { expect, test } from "vitest";
 import { shortLength } from "../src/domain/row-status";
 import type { Ball } from "@alpacawork/contract";
 import { dto, logEntry, decideItem, questionFixture, screenData, taskFixture, tree, userBall, run, type TaskFixture } from "./fixtures";
+
+/** The facts of a row, from the same inputs the server derives them from. */
+const rowFacts = (row: Parameters<typeof rowPresentation>[0], placements: Parameters<typeof rowPresentation>[1], runs: Parameters<typeof rowPresentation>[2],
+  runningBelow: number, workingBelow: number, runningRuns: number) => projectRowFacts(row, rowPresentation(row, placements, runs), runningBelow, workingBelow, runningRuns);
 
 type Display = "running" | "attention" | "idle" | "unknown";
 const placement = (id: string, taskId: string, displayState: Display, extra: { since?: string; queued?: number; responsible?: boolean } = {}) => ({
@@ -22,7 +26,7 @@ const of = (tasks: (ReturnType<typeof dto> | TaskFixture)[], placements: ReturnT
   const data = screenData(tree({ tasks, placements, ...projected }));
   return (id = "T1", runningBelow = 0) => {
     const task = data.people.tasks.get(id)!;
-    const { kind, ...status } = projectRowFacts(task, placements.filter(placement => placement.taskId === id), projected.runs ?? [], runningBelow, runningBelow, 0);
+    const { kind, ...status } = rowFacts(task, placements.filter(placement => placement.taskId === id), projected.runs ?? [], runningBelow, runningBelow, 0);
     return { status, kind };
   };
 };
@@ -127,7 +131,7 @@ test('the error record selects this failure, not an older failure or a worker wi
     const task = dto({state:'error', log:[logEntry(),logEntry({id:'Lerror',kind:'linked',toState:'error',runId:'R2'})]});
     const runs = [run('R1',{state:'failed',reason:'exit'}),run('R2',{state,reason}),
       run('R3',{placementId:'Pworker',state:'needs_review',reason:'manager_lost'})];
-    expect(projectRowFacts({...task,stateLog:task.log,ball:null,question:''},[],runs,0,0,0).kind).toEqual({kind:'stopped',failure:expected});
+    expect(rowFacts({...task,stateLog:task.log,ball:null,question:''},[],runs,0,0,0).kind).toEqual({kind:'stopped',failure:expected});
   }
 });
 
@@ -135,15 +139,15 @@ test('a question remains the row meaning after error; a stopped user turn clocks
   const at='2026-10-16T10:00:00Z';
   const task=dto({state:'doing',log:[logEntry(),logEntry({id:'Lnew',kind:'reported',toState:'doing',at:'2026-10-16T11:00:00Z'})]});
   const turn=userBall('limit','Lreturn',at,{count:1});
-  expect(projectRowFacts({...task,stateLog:task.log,ball:turn,question:''},[],[],0,0,0).status).toEqual({kind:'since',at:Date.parse(at)});
+  expect(rowFacts({...task,stateLog:task.log,ball:turn,question:''},[],[],0,0,0).status).toEqual({kind:'since',at:Date.parse(at)});
   const error=dto({state:'error'});
-  expect(projectRowFacts({...error,stateLog:error.log,ball:userBall('question','Lasked',at,{questionId:'Lasked',failure:{key:'Lerror',at}}),question:'Choose'},[],[],0,0,0).kind).toEqual({kind:'question'});
+  expect(rowFacts({...error,stateLog:error.log,ball:userBall('question','Lasked',at,{questionId:'Lasked',failure:{key:'Lerror',at}}),question:'Choose'},[],[],0,0,0).kind).toEqual({kind:'question'});
 });
 
 test('old failed attention cannot hide the working clock of the own Run, including an error-section turn', () => {
   const task=dto({state:'doing'}), own=placement('P1','T1','attention');
   own.runtime.runningCount=1;
-  const facts=projectRowFacts({...task,stateLog:task.log,question:'',ball:userBall('limit','Llimit','2026-10-16T10:00:00Z',{count:1})},[own],
+  const facts=rowFacts({...task,stateLog:task.log,question:'',ball:userBall('limit','Llimit','2026-10-16T10:00:00Z',{count:1})},[own],
     [run('R1',{state:'failed',reason:'exit'}),run('R2',{state:'running',startedAt:'2026-10-16T11:00:00Z'})],0,0,1);
   expect(facts.status).toEqual({kind:'running',since:Date.parse('2026-10-16T11:00:00Z')});
   expect(facts.warning).toBeNull();
@@ -152,7 +156,7 @@ test('old failed attention cannot hide the working clock of the own Run, includi
 test('an error keeps its own cause and clock when an older worker return hits a wake limit', () => {
   const errorAt='2026-10-16T11:00:00Z', returnAt='2026-10-16T10:30:00Z';
   const task=dto({state:'error',log:[logEntry(),logEntry({id:'Lerror',kind:'linked',toState:'error',at:errorAt,runId:'R2'})]});
-  const row=projectRowFacts({...task,stateLog:task.log,ball:userBall('limit','Lreturn',returnAt,{count:1}),question:''},[],
+  const row=rowFacts({...task,stateLog:task.log,ball:userBall('limit','Lreturn',returnAt,{count:1}),question:''},[],
     [run('R1',{placementId:'Pworker',state:'failed',reason:'timeout'}),run('R2',{state:'succeeded',reason:null})],0,0,0);
   expect(row.kind).toEqual({kind:'stopped',failure:'no_report'});
   expect(row.status).toEqual({kind:'since',at:Date.parse(errorAt)});

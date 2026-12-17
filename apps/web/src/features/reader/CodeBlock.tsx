@@ -1,9 +1,15 @@
-import type { ReactNode, Ref } from "react";
+import { Fragment, useMemo, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Pre } from "@/components/ui/pre";
 import { textClip } from "@/lib/clipboard";
+import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
+import { useDiffColours } from "./diff/diff-colours";
+import type { CodeFile, DiffColours } from "./diff/diff-types";
+import { FileLines } from "./viewer/FileLines";
+import { paint } from "./viewer/LineRows";
+import { WrapToggle } from "./WrapToggle";
 
 /**
  * A code block's copy mark stands in the frame's top end corner, centred on the first line, and the code's first two
@@ -27,10 +33,74 @@ export function CodeCopy({ text, className }: { text: string; className?: string
   return <CopyButton clip={() => textClip(text)} label={t("markdownBody.copyCode")} className={className} />;
 }
 
-/** Code in its frame with its copy mark: the text as written, the code's look as `codeClassName`. */
-export function CodeBlock({ text, className, codeClassName }: { text: string; className?: string; codeClassName?: string }) {
-  return <CodeFrame className={className}>
+/** Resolves a caller's file path or fenced language name into a path `codeLanguage` understands. */
+function codePath(path?: string, language?: string): string | null {
+  if (path) return path;
+  const token = language?.trim().split(/\s+/)[0];
+  if (!token) return null;
+  return token.includes(".") ? token : `code.${token}`;
+}
+
+/** Source lines as painted by Shiki (when colours have arrived) or plain text otherwise, keeping exact newlines. */
+function PaintedText({ text, colours }: { text: string; colours: DiffColours | null }) {
+  const lines = useMemo(() => text.split("\n"), [text]);
+  if (!colours) return text;
+  return lines.map((raw, at) => {
+    const cr = raw.endsWith("\r");
+    const line = cr ? raw.slice(0, -1) : raw;
+    const spans = colours[at];
+    const end = `${cr ? "\r" : ""}${at < lines.length - 1 ? "\n" : ""}`;
+    return <Fragment key={at}>{spans ? paint(line, spans, null, "", 0) : line}{end}</Fragment>;
+  });
+}
+
+/**
+ * Code in its frame with its copy mark: the text as written, painted with Shiki when `path` or `language` names a
+ * grammar, and the code's look as `codeClassName`.
+ */
+export function CodeBlock({ text, path, language, className, codeClassName }: {
+  text: string; path?: string; language?: string; className?: string; codeClassName?: string;
+}) {
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const target = codePath(path, language);
+  const file = useMemo<CodeFile | null>(() => target ? { kind: "file", path: target, text } : null, [target, text]);
+  const colours = useDiffColours(file, frame);
+  return <CodeFrame ref={setFrame} className={className}>
     <CodeCopy text={text} className={CODE_COPY} />
-    <Pre className={cn("m-0 border-0 bg-transparent p-0", codeClassName)}>{text}</Pre>
+    <Pre className={cn("m-0 border-0 bg-transparent p-0", codeClassName)}>
+      <PaintedText text={text} colours={colours} />
+    </Pre>
+  </CodeFrame>;
+}
+
+/**
+ * A framed code/diff block's corner marks (wrap toggle and copy button): 28px so the header keeps its height, with a
+ * 36x44 phone press area on the header tint where the page's hover ground would not show.
+ */
+export const CODE_CORNER = "relative size-7 min-h-7 shrink-0 hover:bg-lit narrow:size-7 narrow:min-h-7 narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-2 narrow:after:content-['']";
+
+/**
+ * A framed source-code viewer with an integrated header bar (e.g. file tabs + wrap/copy controls), delegating line
+ * layout and Shiki syntax highlighting to FileLines (LineRows).
+ */
+export function SourceCode({ text, path, language, copyKey, header, className }: {
+  text: string; path?: string; language?: string; copyKey?: string; header?: ReactNode; className?: string;
+}) {
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [wrapped, setWrapped] = useState(false);
+  const target = codePath(path, language);
+  return <CodeFrame data-source-wrap={wrapped ? "" : undefined}
+    className={cn("overflow-hidden rounded-md p-0 font-sans whitespace-normal", className)}>
+    <div data-source-head="" className="flex min-h-9 items-center justify-between gap-2 border-b border-rule bg-well/60 px-2 py-1">
+      <div className="min-w-0 flex-1">{header}</div>
+      <span className="flex shrink-0 items-center gap-2">
+        <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={CODE_CORNER} />
+        <CodeCopy key={`${copyKey ?? ""}\0${target ?? ""}\0${text}`} text={text} className={CODE_CORNER} />
+      </span>
+    </div>
+    <div ref={setScroller} data-source-body="" data-more={useScrollMore(scroller)}
+      className="overflow-x-auto scroll-more-x py-2.5">
+      <FileLines path={target ?? undefined} text={text} wrap={wrapped} />
+    </div>
   </CodeFrame>;
 }

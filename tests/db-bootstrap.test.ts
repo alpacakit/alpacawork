@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { controlDatabasePath, controlSchemaManifest, databaseState, openControlDatabase, openControlMaintenanceDatabase, openDatabase, openDatabaseReadOnly, migrateExistingDatabase, inspectDatabaseHistory, packagedMigrations, sameControlSchema } from '@alpacawork/db';
+import { CONTROL_VERSION, controlDatabasePath, controlSchemaManifest, databaseState, openControlDatabase, openControlMaintenanceDatabase, openDatabase, openDatabaseReadOnly, migrateExistingDatabase, inspectDatabaseHistory, packagedMigrations, sameControlSchema } from '@alpacawork/db';
 import { cleanCliEnv } from './helpers/http-cli.ts';
 
 const options = { busyTimeoutMs: 1000 };
@@ -73,7 +73,7 @@ async function extendedPackage(t: TestContext, migrationSQL = 'CREATE TABLE adde
   }
   return await import(pathToFileURL(join(pkg, 'dist/index.js')).href) as typeof import('@alpacawork/db');
 }
-test('same marker16 with a longer packaged history requires explicit maintenance; prefix guard rejects future, non-prefix and reordered histories', async t => {
+test('a longer packaged history with the same reader marker requires explicit maintenance; prefix guard rejects future, non-prefix and reordered histories', async t => {
   const next = await extendedPackage(t), root = workspace(t);
   openControlDatabase(root, options, false, true).close();
   assert.throws(() => next.openControlDatabase(root, options), /maintenance/);
@@ -101,7 +101,7 @@ test('same marker16 with a longer packaged history requires explicit maintenance
   assert.throws(() => openDatabaseReadOnly(file, 'host', options), /history/);
 });
 
-test('the standard fresh migrator rolls back marker16 and DDL together on an SQL failure', async t => {
+test('the standard fresh migrator rolls back the reader marker and DDL together on an SQL failure', async t => {
   const root = workspace(t), pkg = join(root, 'failing-db'); mkdirSync(pkg);
   cpSync(new URL('../packages/db/dist', import.meta.url), join(pkg, 'dist'), { recursive: true });
   cpSync(new URL('../packages/db/drizzle', import.meta.url), join(pkg, 'drizzle'), { recursive: true });
@@ -114,7 +114,7 @@ test('the standard fresh migrator rolls back marker16 and DDL together on an SQL
   try {
     assert.equal(db.prepare('PRAGMA user_version').get()!.user_version, 0);
     assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='tasks'").get()!.n, 0);
-    assert.equal(db.prepare('SELECT count(*) n FROM __drizzle_migrations').get()!.n, 0);
+    assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='__drizzle_migrations'").get()!.n, 0);
   } finally { db.close(); }
 });
 
@@ -133,7 +133,7 @@ test('removing the actual common hash guard makes the normal-opener regression d
   assert.throws(regression, {code:'ERR_ASSERTION'}, 'the same detector must fail against the removed hash guard');
 });
 
-test('the shared explicit migrator also refuses a15 marker combined with standard16 history before writes', async t => {
+test('the shared explicit migrator also refuses an older marker combined with current history before writes', async t => {
   const {drizzle}=await import('drizzle-orm/node-sqlite'); const {migrateDatabase}=await import('@alpacawork/db');
   const root=workspace(t);openControlDatabase(root,options,false,true).close();edit(root,'PRAGMA user_version=15');
   const before=snapshot(root),db=new DatabaseSync(controlDatabasePath(root));
@@ -141,7 +141,7 @@ test('the shared explicit migrator also refuses a15 marker combined with standar
   assert.deepEqual(snapshot(root),before);
 });
 
-for (const marker of [0, 15, 17, 999]) test(`one marker/history recognition rejects mixed control marker${marker} at every public boundary without DB changes`, async t => {
+for (const marker of [0, 15, CONTROL_VERSION - 1, CONTROL_VERSION + 1, 999]) test(`one marker/history recognition rejects mixed control marker${marker} at every public boundary without DB changes`, async t => {
   const { drizzle } = await import('drizzle-orm/node-sqlite');
   const { migrateDatabase } = await import('@alpacawork/db');
   const root = workspace(t), file = controlDatabasePath(root);
@@ -167,7 +167,7 @@ for (const marker of [0, 15, 17, 999]) test(`one marker/history recognition reje
   }
 });
 
-test('regular control16 and fresh/empty standard history use the same public recognition and migrator', async t => {
+test('current control databases and fresh or empty standard histories use the same public recognition and migrator', async t => {
   const { drizzle } = await import('drizzle-orm/node-sqlite');
   const { migrateDatabase, standardMigrationHistorySQL } = await import('@alpacawork/db');
   const root = workspace(t), file = controlDatabasePath(root);
@@ -192,7 +192,7 @@ test('removing the shared marker guard makes the common-opener M1 regression fai
   const file = join(pkg, 'dist/index.js'), source = readFileSync(file, 'utf8');
   const start = source.indexOf('function assertControlReaderHistory('), end = source.indexOf('\n}', start);
   assert(start >= 0 && end > start, 'locate the actual production marker Owner');
-  const guard = source.slice(start, end), mutant = guard.replace(/version !== (?:CONTROL_VERSION\w*|16)/, 'false');
+  const guard = source.slice(start, end), mutant = guard.replace(new RegExp(`version !== (?:CONTROL_VERSION\\w*|${CONTROL_VERSION})`), 'false');
   assert.notEqual(mutant, guard); writeFileSync(file, source.slice(0, start) + mutant + source.slice(end));
   const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
   openControlDatabase(root, options, false, true).close(); edit(root, 'PRAGMA user_version=15');

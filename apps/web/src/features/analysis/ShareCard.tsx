@@ -17,7 +17,7 @@ import { drawCard, type CardLook, type CardPalette } from "./card-draw";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { CARD_H, CARD_W } from "./card-size";
 import { answerOf, type useCardReads } from "./data";
-import { Seg } from "./parts";
+import { Seg } from "@/components/ui/tabs";
 import { CARD_PERIODS, type AnalysisPlace } from "./place";
 
 type Theme = "dark" | "light";
@@ -115,7 +115,7 @@ function Way({ name, label, face, disabled, onClick, describedBy, children }: {
 }) {
   return <button type="button" disabled={disabled} onClick={onClick} aria-label={label} aria-describedby={describedBy}
     className="group flex w-16 flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-md py-1 text-xs text-muted outline-offset-2 hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted narrow:w-auto narrow:min-w-0 narrow:flex-1">
-    <span className={cn("grid size-12 place-items-center rounded-full narrow:size-11 transition-[filter,transform] group-hover:brightness-110 group-active:translate-y-px group-disabled:brightness-100", face)}>{children}</span>
+    <span className={cn("relative grid size-12 place-items-center overflow-hidden rounded-full narrow:size-11 transition-transform group-active:translate-y-px after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:bg-white/12 after:opacity-0 after:transition-opacity group-hover:after:opacity-100 group-disabled:after:opacity-0", face)}>{children}</span>
     <span className="text-center [word-break:keep-all]">{name}</span>
   </button>;
 }

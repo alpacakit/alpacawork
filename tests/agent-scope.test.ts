@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { checkAgentsConfigText } from '@alpacawork/contract';
+import { prepareControlConnection } from '@alpacawork/db';
+import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
 import { agentLaunchSchema } from '@alpacawork/contract/agent-launch';
 import { compileAgentSetting } from '@alpacawork/contract/agent-settings';
 import { RunStore } from '@alpacawork/runs';
@@ -15,7 +16,7 @@ import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { createOriginal, copyWorkspace, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { cliRun, isolatedServe } from './helpers/http-cli.ts';
 import { setup } from './runs-runtime.fixture.ts';
-import { bootIdentity } from '@alpacawork/core';
+import { bootIdentity, platform } from '@alpacawork/core';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { settleTransaction, closeLaunches } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { attemptOf } from '@alpacawork/backend/test-dist/runs/execution-control.js';
@@ -32,7 +33,7 @@ function workspace(t: TestContext) {
 }
 
 test('retired kinds keep ended Run history readable in the tree, task and run commands', async t => {
-  const root = workspace(t), db = new DatabaseSync(join(root, '.alpacawork/alpacawork.sqlite'));
+  const root = workspace(t), db = prepareControlConnection(new DatabaseSync(join(root, '.alpacawork/alpacawork.sqlite')));
   try {
     for (const [index, adapter] of retired.entries()) {
       const row = db.prepare('SELECT record FROM runs WHERE id=?').get(index + 1)!;
@@ -85,7 +86,7 @@ test('retired settings report the kind and YAML line through config, screen erro
     for (const adapter of retired) for (const alias of [false, true]) {
       const text = `# preserved by failed reads\nagents:\n  ${alias ? 'custom' : adapter}:\n${alias ? `    adapter: ${adapter}\n` : ''}    params: {}\n`;
       writeFileSync(path, text);
-      const checked = checkAgentsConfigText(text);
+      const checked = checkAgentsConfigText(text, platform.paths.isAbsolute);
       const issues: { line: number | null; message: string }[] = checked.issues;
       assert.equal(checked.agents, null);
       // An absent adapter points at the profile's mapping; an explicit one points at its scalar value.

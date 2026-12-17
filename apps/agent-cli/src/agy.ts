@@ -1,9 +1,8 @@
+import { readProvider, startProvider } from './provider-process.js';
 /** The official Antigravity CLI's headless stream. Each instruction gets a complete native process and result. */
-import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { promisify } from 'node:util';
+import { dirname, join } from 'node:path';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -13,7 +12,7 @@ import { parseFlags, withUsage } from './options.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
 import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 
-type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null };
+type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null; instructions: string | null };
 type Active = Turn & {
   initialized: boolean;
   compactCommand: boolean;
@@ -24,15 +23,16 @@ type Active = Turn & {
 };
 /** How the CLI's rejection of a turn for a spent quota begins. */
 const QUOTA_SPENT = 'Individual quota reached.';
-const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT]';
+const USAGE = 'Usage: alpacawork-agent agy [-o FILE] [--conversation ID] [--model MODEL] [--effort EFFORT] [--instructions FILE]';
 
 function parseOptions(args: string[]): Options {
-  const options: Options = { output: null, conversation: null, model: null, effort: null };
+  const options: Options = { output: null, conversation: null, model: null, effort: null, instructions: null };
   parseFlags(args, new Map([
     ['-o', value => { options.output = value; }],
     ['--conversation', value => { options.conversation = value; }],
     ['--model', value => { options.model = value; }],
     ['--effort', value => { options.effort = value; }],
+    ['--instructions', value => { options.instructions = value; }],
   ]));
   return options;
 }
@@ -71,7 +71,9 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (this.options.model) args.push('--model', this.options.model);
     if (this.options.effort) args.push('--effort', this.options.effort);
     if (this.conversation) args.push('--conversation', this.conversation);
-    const child = spawn(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+    // An `AGENTS.md`: Antigravity reads the one in a folder it is given into its system instructions.
+    if (this.options.instructions) args.push('--add-dir', dirname(this.options.instructions));
+    const child = startProvider(this.command, args, { stdio: ['pipe', 'pipe', 'inherit'] });
     if (purpose.kind === 'compaction') child.stdin.end();
     return { ...newTurn(purpose, child), initialized: false, compactCommand: false, checkpoint: false, result: null,
       startedTools: new Set(), completedSteps: new Set() };
@@ -199,10 +201,10 @@ export async function agyLimits(command: string): Promise<LimitsReport> {
   const folder = await mkdtemp(join(tmpdir(), 'alpacawork-agy-limits-')).catch(() => null);
   const log = folder && join(folder, 'agy.log');
   try {
-    const { stdout } = await promisify(execFile)(command, [
+    const stdout = await readProvider(command, [
       ...(log ? ['--log-file', log] : []),
       '--print', '/usage', '--output-format', 'json', '--settings', '{"disableSlashCommands":false,"useG1Credits":false}',
-    ], { timeout: LIMITS_CALL_MS, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 });
+    ], { timeout: LIMITS_CALL_MS });
     return agyLimitsReport(stdout, log ? await readFile(log, 'utf8').catch(() => '') : '');
   } finally { if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {}); }
 }

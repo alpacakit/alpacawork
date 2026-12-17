@@ -1,6 +1,6 @@
 ---
 name: alpacawork
-description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". Read it again after the conversation is compacted.
+description: Read before operating alpacawork, a tool for handing tasks to AI agents and managing their progress and the acceptance of results. Use it when asking for a task, checking status, or answering a question or accepting a result in alpacawork; when installing, updating, configuring or repairing alpacawork; and when you receive a request that begins with "[alpacawork] Request for task T…". After the conversation is compacted, read it again to the end, together with the file for your role.
 ---
 
 # alpacawork
@@ -17,13 +17,13 @@ When you are the owner of a new request for a result, load the planning and repo
 - **Decide what to ask the user or make a consequential choice:** load the available skill for deciding which judgments belong to the user.
 - **Draft a question or report for the user, including a progress estimate:** load the available skill for writing questions and reports.
 
-Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation, unless the conversation has been compacted since: compaction keeps only a summary, so open the skill again. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
+Apply this check again when another row becomes relevant. Reuse a skill already read in this conversation, unless the conversation has been compacted since: a compaction drops the files a skill points to and may cut its SKILL.md short, so read the skill again to the end, then the files it tells you to read for your role and for what you are doing. If policy excludes the skill or the chosen skill is unavailable, continue using alpacawork and the request.
 
 ## Decide your role
 
 If you were launched through the agent's own subagent feature (such as `spawn_agent`) as the delegate for a one-off job, do the actual work within the scope the caller stated explicitly, and return the result and what you verified to the caller. Do not decide from the presence or absence of the Run mark (`ALPACAWORK_RUN`) to act as a coordinator or an owner; hand task state changes, questions and agent placements back to the caller. This is a distinction in how work is divided; it grants no CLI or API permissions.
 
-Otherwise, if you have the Run mark, read the file for the role that alpacawork's launch prompt names: [references/owner.md](references/owner.md) for an owner, [references/member.md](references/member.md) for a member. If you have no mark, you are the coordinator; read [references/coordinator.md](references/coordinator.md). Do not infer your role from the wording of the request text; decide it from the Run mark and the launch prompt.
+Otherwise, if you have the Run mark, your role is the one alpacawork's system instructions name; if you have no mark, you are the coordinator. Read the file for your role (the first rows of the second table below). Do not infer your role from the wording of the request text; decide it from the Run mark and the system instructions.
 
 | Name on the screen | CLI value | What it does |
 |---|---|---|
@@ -31,15 +31,18 @@ Otherwise, if you have the Run mark, read the file for the role that alpacawork'
 | Owner | `responsible` | Is responsible for the result of one task. Is launched by alpacawork. Chooses whether to do the work itself, assign members, or split the task into child tasks, and reports with `task report --state done` when finished |
 | Member | `member` | Is assigned by an owner to the owner's own task. Works on the owner's instructions and returns the result to the owner in its final reply. Does not change states and does not ask questions |
 
-Besides the file for your role, read the following according to the situation.
+Read the file for your role, and the others according to the situation.
 
 | Reader | Situation | What to read |
 |---|---|---|
+| Owner | Always, when the system instructions name you the owner; again after every compaction | [Owner](references/owner.md) |
+| Member | Always, when the system instructions name you a member; again after every compaction | [Member](references/member.md) |
+| Coordinator | Always, when you have no Run mark; again after every compaction | [Coordinator](references/coordinator.md) |
 | Coordinator and owner | Before creating a task or sending a request or an answer | [Tasks and requests: the common procedure](references/request.md) |
 | Coordinator and owner | When woken; when asking or answering a question; when reporting the end or accepting; when handling a hold or a failure; when stopping a Run or stopping a task | The relevant section of [Delivery and completion](references/lifecycle.md) |
 | Coordinator | When installing or updating alpacawork itself, or connecting from another device or conversation; when preparing a project for the first time | [Setup](references/setup.md) |
 | Owner | When given the job of updating alpacawork itself | ["Update" in Setup](references/setup.md#update) |
-| Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back, or get an answer that changes the direction | [Checklists](references/checklist.md) |
+| Owner and member | When you start a task, send a check result, are named to review checklist items, receive a send-back or the user's report of a fault in an earlier result, get an answer that changes the direction, or the work moves to a different kind | [Checklists](references/checklist.md) |
 | Coordinator | When changing the configuration or the AI to use | [Configuration](references/config.md) |
 | Coordinator | When a task does not move, the server does not start, or an update stopped | [Troubleshooting](references/troubleshoot.md) |
 
@@ -76,6 +79,7 @@ Besides the file for your role, read the following according to the situation.
 | Read, add, change or delete the snippets the user calls in the input | `snippet list`, `snippet get`, `snippet set`, `snippet delete` |
 | Read the fields a task writes (ID, maximum length, how to write) before writing values | `field get` |
 | Read, create, change or delete field definitions; choose the fields a project uses | `field list`, `field set`, `field delete`, `field use` |
+| Declare, version, inspect, update, drop or export task deliverables | `deliverable declare`, `deliverable add`, `deliverable get`, `deliverable update`, `deliverable drop`, `deliverable export` |
 
 ## Projects and fields
 
@@ -85,8 +89,9 @@ Besides the file for your role, read the following according to the situation.
 
 ## When you start or resume
 
-- The launch prompt of a new conversation contains the top task's "User instructions" (background; your scope is the part the request gives you), the full text of the request that arrived, the snapshot of your own task, the snapshot of the parent if the parent is a task, the project's policy chain, and a list of read commands (one-line commands that read records, such as `alpacawork task get …`). An owner also gets open work (open requests and returns not yet handled), carried-over items (things that arrived earlier and are not yet handled), and estimate examples.
-- The launch prompt of a continued conversation does not contain the parent's snapshot or the list of read commands, and it carries the policy chain and "User instructions" only when they have changed. Large parts are shortened to read commands. Do not take a part that is missing from the prompt to mean "there is none" or "nothing changed"; read it with `task get`.
+- Every launch of an owner or a member adds system instructions, which a compaction keeps: your role and task, the language for the user, and the project's policy chain, as the records stand at that launch. A launch too large for them carries less of them; read what is missing with `task get`.
+- The launch prompt of a new conversation contains the top task's "User instructions" (background; your scope is the part the request gives you), the full text of the request that arrived, the snapshot of your own task, the snapshot of the parent if the parent is a task, and a list of read commands (one-line commands that read records, such as `alpacawork task get …`). An owner also gets open work (open requests and returns not yet handled), carried-over items (things that arrived earlier and are not yet handled), and estimate examples.
+- The launch prompt of a continued conversation does not contain the parent's snapshot or the list of read commands, and it carries the policy chain (which then replaces the one in the system instructions) and "User instructions" only when they have changed. Large parts are shortened to read commands. Do not take a part that is missing from the prompt to mean "there is none" or "nothing changed"; read it with `task get`.
 - The snapshot is the task record as of the moment the server accepted the request, before the agent has applied what this request means. In a new conversation, check it against the original request and the goal currently in effect, then update your judgment to reflect the new instruction.
 - Read the latest values and questions with `task get` when you start, when you resume, when you replace another agent, before you rewrite values, and after the conversation has been compacted. The alpacawork record, not your memory of the conversation, is the source of truth.
 
@@ -110,6 +115,7 @@ Besides the file for your role, read the following according to the situation.
 - A record is a title and a short description that the user reads like a report ([Open the skills for your next action](#open-the-skills-for-your-next-action)).
 - A member's result stays in the Run as its final reply (`run get`), and History shows it with the Request that asked for it, so do not copy it into a record. A member records only changes that cannot wait for the owner's reply (a merge into main, an action with outside effects, an incident that may lose data); the owner sums up the rest at milestones.
 - Record a milestone that changes the state in the title and description of `task report --state`. Record a milestone that does not change the state (a push after a merge, a production swap and the like) with `task comment` (who may write, and on which tasks, is in Access in `task comment -h`). A record wakes no one. Only a record that the task's owner marks `--urgent` wakes the parent at once, and only when the requester is the parent (when the requester is the user, it is refused).
+- For a user-facing deliverable, the Run that produced it adds a version (`deliverable add`) as soon as it is in a showable state, chained in the same shell call that produced it (options in `alpacawork deliverable -h`).
 
 ## Checking a result against the request
 
@@ -126,16 +132,25 @@ Besides the file for your role, read the following according to the situation.
 - Do not put files, worktrees or temporary files in the workspace root. The root is where alpacawork keeps its records, and it is also the launch directory of a Run started without `--cwd` in a project that has no code location. A relative path resolves against the Run's launch directory, so use an absolute path in your work location for writes.
 - Before you return, stop anything long-running that you started temporarily for the work (a server for checking or showing something, a watcher, a check running in the background, a temporary environment and the like), using the PID you recorded yourself. You do not wake by yourself after returning, so if you leave it, no one stops it. Finding it by name and stopping it catches other Runs as well.
 - When you start something temporary, decide when it ends and start it in a form that stops by itself at that time, so that it does not remain even if you forget to stop it.
-- Stop temporary things even when you want to keep them to show a person or to use later. Write the steps to start them again (command and location) in a file in the task folder and link to it from the deliverables. For a sample to show the user, ask that task's owner with `task request` to start it with a set end time, and to stop it once the user has finished looking (the coordinator does not start one).
+- Stop temporary things even when you want to keep them to show a person or to use later. Write the steps to start them again (command and location) in a file in the task folder and record it as a deliverable (`deliverable add`). For a sample to show the user, ask that task's owner with `task request` to start it with a set end time, and to stop it once the user has finished looking (the coordinator does not start one).
 - Do not stop permanent things that keep running as the task's result (when the job is to start a production server or an always-on service). Distinguish them from temporary things and state, as a deliverable, what is running, where, and how to stop it: the owner writes this in the "Running processes" field (or, if the task has no such field, in the "Notes" field), and a member writes it in its final reply and returns it to the owner.
 - If you are an owner or a member, do not end your reply while something that takes time (tests, a build and the like) is still running in the background. Ending the reply ends the Run, and you do not wake by yourself. Wait until it finishes, then return.
 
+## Where lasting rules go
+
+A rule meant to outlast one task, including one that keeps a fault from happening again, goes where one question sends it: can you tell from the finished result (code, screen, text), not from how or when the work was done, whether the rule was kept?
+
+- **Yes**: a check to reuse ([Register a check to reuse](references/checklist.md#register-a-check-to-reuse)). Example: every language has all of the screen's text.
+- **No** (what the work is for, how to proceed, what is left to agents, what needs approval, which skill or AI to use): the project policy. Example: a pull request that raises the version is merged only with the user's approval. Only the user's words change the policy: the coordinator writes it quoting them, and an owner puts the user's rule, or one it found itself, into its report as a proposal.
+- **Both**: split it. "No backward compatibility until the user asks for it" becomes the check "no code exists only for backward compatibility" and the policy "keeping it starts with the user's instruction".
+- Do not keep such a rule in memory: memory is for facts about tools and the environment.
+
 ## Policy
 
-- Write preferences that differ from user to user (the scope of delegation, the skills for each purpose, the scope of approval and the like) in the project policy. Do not use memory as the place for settings. The request text defines the scope of its task.
-- Owners and members get the project policy in their launch prompt as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority" in Coordinator](references/coordinator.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
+- The project policy holds what the user decides for the project; [Where lasting rules go](#where-lasting-rules-go) says what belongs there and what becomes a check. The request text defines the scope of its task.
+- Owners and members get the project policy in their system instructions as the policy chain; the coordinator reads it with `task get --task <project>` (["Authority" in Coordinator](references/coordinator.md#authority)). The only things the coordinator may quote on the user's behalf are the user's current message and this chain (["Relaying the user's words" in Coordinator](references/coordinator.md#relaying-the-users-words)). When projects conflict, the ancestor project's policy wins.
 - When instructions conflict, follow the user's own words first, then the project policy, then instruction files such as AGENTS.md, then the instructions of the AI that asked you for the work, then alpacawork's defaults. An instruction applies only to what it addresses.
-- In a launch prompt, the user's own words are under "User instructions" (the whole job; the request says which part is yours), the policy is under "Project policy" (each project's summary, the one sentence on what it is for, comes first under its name), and the first line of "Request" says who wrote it. The user's words quoted in an AI's instructions count as the user's words.
+- In a launch prompt, the user's own words are under "User instructions" (the whole job; the request says which part is yours), and the first line of "Request" says who wrote it. In the system instructions, the policy is under "Project policy" (each project's summary, the one sentence on what it is for, comes first under its name). The user's words quoted in an AI's instructions count as the user's words.
 - For how project policy selects skills and what to do with an empty policy, see [Open the skills for your next action](#open-the-skills-for-your-next-action).
 
 ## Approval defaults

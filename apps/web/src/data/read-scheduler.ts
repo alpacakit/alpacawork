@@ -1,116 +1,86 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import { admitsRead, captureReadBoundary, readIndex, readQuery, readRefused } from './read-model';
-import { assessRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
+import { historyWindow, type HistoryData } from './history-window';
+import { readIndex, readQuery } from './read-model';
+import { heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
+import { turnResources } from './turns';
 import { useConnection } from './connection';
 
-/** Read ahead on pointer intent or for the next card, in that order. */
-type Intent = 'pointed' | 'next';
-const RANK: Record<Intent, number> = { pointed: 0, next: 1 };
-type Wanted = { key: QueryKey; intent: Intent };
-// Leave time for the opened card to draw before fetching cards the user might open next.
-const NEXT_CARD_PAUSE_MS = 650;
+// At most one batched read for the newest worked turns of the opened History.
+const OPENING_TURNS_PREFETCH_MAX = 8;
 
-export type ReadScheduler = {
-  /** A Task was opened in the reader: its view and files, and its History on the reports pane, are read now, before anything ahead. */
+type ReadScheduler = {
   opened(id: string, history: boolean): void;
-  /** The cards that come next (the list's next row, the next questions): read ahead, after what is open. */
-  next(ids: readonly string[]): void;
-  /** A pointer rests on (or a key or finger chose) a Task's link: what opening it shows, its view, files and History, is read ahead first. */
-  pointed(id: string): void;
-  stop(): void;
+  closed(): void;
 };
 
 const schedulers = new WeakMap<QueryClient, ReadScheduler>();
-/** The client's one scheduler; a client without a started one reads nothing ahead. */
 export const readScheduler = (client: QueryClient): ReadScheduler | undefined => schedulers.get(client);
 
-/**
- * The one owner of reading ahead. Opened tasks are read first. Pointer intent and the reader's next cards can ask
- * for reads one at a time, while the feed is live and the tab is visible. A closed reader keeps its acquired data
- * and catches up when opened. A History is read ahead as its newest events alone.
- */
-export function startReadScheduler(client: QueryClient, host: Window = window): () => void {
-  const wanted = new Map<string, Wanted>();
-  let opening: Promise<unknown> | undefined, running = false, stopped = false;
-  let nextTimer: number | undefined;
-  const hash = (key: QueryKey) => JSON.stringify(key);
-  const root = () => readIndex(client)?.root;
-  const viewKey = (id: string) => resources.taskView(root() ?? '', id).queryKey;
-  const historyKey = (id: string) => resources.history(root() ?? '', id).queryKey;
-  const filesKey = (id: string) => resources.taskFiles(root() ?? '', id).queryKey;
-  /** What opening a Task shows: its view and its folder's files, and its History where asked. */
-  const opens = (id: string, history = true) => [viewKey(id), filesKey(id), ...(history ? [historyKey(id)] : [])];
+/** Start reading the selected Task before its reader draws. The reader's Queries join these reads. */
+export function startReadScheduler(client: QueryClient): () => void {
+  type Opening = { root: string; id: string; pendingTurns: Set<QueryKey> };
+  let openedHistory: Opening | null = null;
   const read = (key: QueryKey) => {
     const held = readQuery(client, key);
-    // A held read the feed cannot vouch for is checked again even where it matches the retained list. One with nothing
-    // held is read as before, so a prefetch that failed is asked again when it is wanted.
     if (held && held.state.data !== undefined && !heldReadIsCurrent(client, held)) return recheckHeldRead(client, key);
     return client.prefetchQuery({ ...taskShownOptions(key), retry: false } as Parameters<typeof client.prefetchQuery>[0]);
   };
-  /** A queued read is only useful while its query still needs the resource. */
-  const due = ({ key }: Wanted) => {
-    const query = readQuery(client, key);
-    if (!admitsRead(client, key, captureReadBoundary(client))) return false;
-    return !query || !readRefused(query) && query.state.fetchStatus === 'idle' && assessRead(client, query).needsRead;
+  /**
+   * Prefetch the newest worked turns as soon as an opened task's History arrives, so `TurnWork` attaches to an
+   * in-flight or resolved batched `task/turns` read instead of waiting for feed mount and intersection observation.
+   */
+  const prefetchOpeningTurns = (opening: Opening) => {
+    const { id, root, pendingTurns } = opening;
+    if (useConnection.getState().offline || document.visibilityState === 'hidden') return;
+    if (openedHistory !== opening || readIndex(client)?.root !== root) return;
+    const query = readQuery(client, resources.history(root, id).queryKey);
+    if (!query || query.state.status === 'error') return;
+    const turns = historyWindow(query.state.data as HistoryData | undefined)?.turns;
+    if (!turns) return;
+    const top = Object.entries(turns)
+      .filter(([, head]) => head.seats > 0)
+      .sort(([, a], [, b]) => (Date.parse(b.from) - Date.parse(a.from)) || b.from.localeCompare(a.from))
+      .slice(0, OPENING_TURNS_PREFETCH_MAX);
+    for (const [turnKey, head] of top) {
+      const options = turnResources.work(root, id, turnKey);
+      const existing = readQuery(client, options.queryKey);
+      if (existing?.state.fetchStatus === 'fetching') continue;
+      const held = existing?.state.data as { work?: { version?: string } | null } | undefined;
+      if (held !== undefined && (held.work?.version ?? '') === head.version) continue;
+      pendingTurns.add(options.queryKey);
+      void client.prefetchQuery({
+        ...options,
+        ...(held !== undefined ? { staleTime: 0 } : {}),
+        retry: false,
+      }).finally(() => pendingTurns.delete(options.queryKey));
+    }
   };
-  const allowed = () => !stopped && host.document.visibilityState !== 'hidden' && !useConnection.getState().offline
-    && useConnection.getState().state === 'live';
-  const want = (key: QueryKey, intent: Intent) => {
-    if (!root() || key[1] !== root()) return;
-    const at = hash(key), held = wanted.get(at);
-    if (held && RANK[held.intent] <= RANK[intent]) return;
-    wanted.set(at, { key, intent });
+  const close = () => {
+    const closing = openedHistory;
+    openedHistory = null;
+    if (!closing) return;
+    // A mounted History owns any read it joined; its observers release it when they unmount.
+    for (const key of closing.pendingTurns) {
+      if (!readQuery(client, key)?.isActive()) void client.cancelQueries({ queryKey: key, exact: true });
+    }
   };
-  async function pump() {
-    if (running) return;
-    running = true;
-    try {
-      while (allowed() && wanted.size) {
-        if (opening) { await opening; continue; }
-        const [at, next] = [...wanted].sort(([, a], [, b]) => RANK[a.intent] - RANK[b.intent])[0]!;
-        wanted.delete(at);
-        if (!due(next)) continue;
-        // One at a time; Query owns the result and its error, so nothing is retried here.
-        await read(next.key).catch(() => {});
-      }
-    } finally { running = false; }
-  }
-  const scheduler: ReadScheduler = {
+  schedulers.set(client, {
     opened(id, history) {
-      const index = readIndex(client);
-      if (stopped || !index) return;
-      const keys = opens(id, history);
-      for (const key of keys) wanted.delete(hash(key));
-      const reads = Promise.allSettled(keys.map(key => read(key)));
-      const mine = opening = reads.finally(() => { if (opening === mine) opening = undefined; void pump(); });
+      const root = readIndex(client)?.root;
+      if (!root) return;
+      close();
+      const opening = history ? { root, id, pendingTurns: new Set<QueryKey>() } : null;
+      openedHistory = opening;
+      void read(resources.taskView(root, id).queryKey).catch(() => {});
+      void read(resources.taskFiles(root, id).queryKey).catch(() => {});
+      if (opening) void read(resources.history(root, id).queryKey).then(() => prefetchOpeningTurns(opening), () => {});
     },
-    next(ids) {
-      host.clearTimeout(nextTimer);
-      for (const [key, queued] of wanted) if (queued.intent === 'next') wanted.delete(key);
-      if (stopped || !ids.length) return;
-      nextTimer = host.setTimeout(() => {
-        for (const id of ids) for (const key of opens(id)) want(key, 'next');
-        void pump();
-      }, NEXT_CARD_PAUSE_MS);
-    },
-    pointed(id) {
-      // The pointer has moved on: what it rested on before and is still unread is no longer what is opened next.
-      for (const [at, queued] of wanted) if (queued.intent === 'pointed') wanted.delete(at);
-      for (const key of opens(id)) want(key, 'pointed');
-      void pump();
-    },
-    stop() { stopped = true; host.clearTimeout(nextTimer); wanted.clear(); },
-  };
-  const stopLive = onReadEvent(client, event => {
-    if (event.kind === 'clear') { host.clearTimeout(nextTimer); wanted.clear(); }
-    if (event.kind === 'live') void pump();
+    closed: close,
   });
-  const resume = () => { if (host.document.visibilityState !== 'hidden') void pump(); };
-  host.document.addEventListener('visibilitychange', resume);
-  const stopConnection = useConnection.subscribe(resume);
-  schedulers.set(client, scheduler);
+  const stop = onReadEvent(client, event => { if (event.kind === 'clear') close(); });
   return () => {
-    scheduler.stop(); stopLive(); stopConnection(); host.document.removeEventListener('visibilitychange', resume);
-    if (schedulers.get(client) === scheduler) schedulers.delete(client);
+    close();
+    stop();
+    schedulers.delete(client);
   };
 }

@@ -4,7 +4,11 @@ import { initialControlDocument, type ControlTask, type TaskLog } from '@alpacaw
 import { taskRowFields, taskViewRowSchema, type ProjectionVersion } from '@alpacawork/contract/control';
 import { ProjectShelf } from '@alpacawork/backend/test-dist/control/project-shelf.js';
 import { controlTaskView } from '@alpacawork/backend/test-dist/control/task-dto.js';
-import type { RecordsReader, TaskBundle, PublishedFrame, ScreenAggregate, TaskDerived } from '../../apps/backend/src/receiver/projection-contract.js';
+import { projectedSummaryOf, runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
+import { rowPresentation } from '@alpacawork/backend/test-dist/receiver/row-facts.js';
+import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { messageRowOf } from '@alpacawork/backend/test-dist/receiver/record-queries.js';
+import type { RecordsReader, TaskBundle, PublishedFrame, ScreenAggregate, TaskDerived, TaskSummaryFacts } from '../../apps/backend/src/receiver/projection-contract.js';
 
 export const at = (n: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, n)).toISOString();
 export const pv = (value: number) => value as ProjectionVersion;
@@ -18,7 +22,7 @@ export function bundle(id: string, parent = 'P1', log: TaskLog[] = [], fields: P
   Object.assign(task.meta, { log }, fields);
   return { task, placements: [], runs: [], requests: [], returns: [], headRunIds: new Map(), resultStates: new Map(),
     waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [], dialogues: [], answerTexts: {},
-    requestedByUser: null, files: [] };
+    requestedByUser: null, deliverableCount: 0, fileVersion: '' };
 }
 
 const environment = { root: '/synthetic-projection-read', profiles: [], attachmentBytes: 1024, errors: [], writable: true };
@@ -36,7 +40,16 @@ export class FakeRecords implements RecordsReader {
     this.shelfValue = new ProjectShelf(items.filter(item => item.task.meta.kind === 'project').map(item => item.task));
   }
   taskIds() { return this.bundles.keys(); }
+  summary(id: string) {
+    const bundle = this.bundle(id);
+    return bundle && summarizeTask(bundle);
+  }
+  taskFact<K extends keyof TaskSummaryFacts>(id: string, fact: K) { return taskFactOf(this.bundle(id), fact); }
+  runErrorCause(id: string, run: Parameters<RecordsReader['runErrorCause']>[1]) { return runErrorCauseOfTask(this.bundle(id), run); }
   bundle(id: string) { return this.bundles.get(id); }
+  recordParts(id: string) { return this.bundle(id); }
+  recordVersion(id: string) { return recordVersionOf(this.bundle(id)); }
+  frozenVersion() { return undefined; }
   run(id: string) { return [...this.bundles.values()].flatMap(bundle => bundle.runs).find(run => run.id === id); }
   parent(id: string) { return this.bundle(id)?.task.meta.parentId ?? null; }
   children(id: string) { return [...this.bundles.values()].filter(bundle => bundle.task.meta.parentId === id).map(bundle => bundle.task.id); }
@@ -50,7 +63,13 @@ export class FakeRecords implements RecordsReader {
   logOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.task.meta.log.some(log => log.id === id))?.task.id; }
   runOwner(id: string) { return this.run(id)?.task ?? null; }
   requestOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.requests.some(request => request.id === id))?.task.id ?? null; }
+  // The synthetic bundles keep each stored Request whole, as the database row a real reader takes the body from.
+  requestBodies(ids: readonly string[]) {
+    const requests = [...this.bundles.values()].flatMap(bundle => bundle.requests) as (TaskBundle['requests'][number] & { body: string })[];
+    return new Map(ids.map(id => [id, requests.find(request => request.id === id)!.body]));
+  }
   placementOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.placements.some(placement => placement.id === id))?.task.id; }
+  returnCauseLog(id: string) { return this.bundle(this.returnOwner(id) ?? '')?.returns.find(row => row.id === id)?.causeLogId ?? undefined; }
   returnOwner(id: string) { return [...this.bundles.values()].find(bundle => bundle.returns.some(row => row.id === id))?.task.id; }
   dependents() { return []; }
   runByRequest(id: string) { return [...this.bundles.values()].flatMap(bundle => bundle.runs).find(run => run.requestId === id)?.id; }
@@ -59,8 +78,9 @@ export class FakeRecords implements RecordsReader {
   targetsFromAll() { return []; }
   sentRequests() { return []; }
   closedRequest() { return false; }
-  returnsByCauseTask(id: string) {
-    return [...this.bundles.values()].filter(bundle => bundle.returns.some(row => row.causeLogId && this.logOwner(row.causeLogId) === id)).map(bundle => bundle.task.id);
+  returnsByCauseTask(id: string, otherTasksOnly?: true) {
+    return [...this.bundles.values()].filter(bundle => (!otherTasksOnly || bundle.task.id !== id) &&
+      bundle.returns.some(row => row.causeLogId && this.logOwner(row.causeLogId) === id)).map(bundle => bundle.task.id);
   }
   deliveriesByWakeRequest() { return []; }
   questionsByDestination() { return []; }
@@ -71,6 +91,10 @@ export class FakeRecords implements RecordsReader {
   historyReferrers() { return []; }
   schemaUsers() { return []; }
   fieldUsers() { return []; }
+  coordinatorRequestOfRun(_run: string): ReturnType<RecordsReader['coordinatorRequestOfRun']> { return undefined; }
+  screenMessage(_message: string): ReturnType<RecordsReader['screenMessage']> { return undefined; }
+  coordinatorTrials(_message: string): ReturnType<RecordsReader['coordinatorTrials']> { return []; }
+  messageRow(message: string) { return messageRowOf(this, message); }
   coordinatorRun(_message: string): ReturnType<RecordsReader['coordinatorRun']> { return undefined; }
   catalog() { return this.catalogValue; }
   schemaOf() { return this.schema; }
@@ -90,13 +114,14 @@ export function frame(records: FakeRecords, options: Partial<PublishedFrame> = {
   for (const [id, bundle] of records.bundles) {
     const base = taskRowFields({ ...controlTaskView(bundle.task), files: [] });
     const { usageBelow: _usageBelow, runsBelow: _runsBelow, ...own } = base;
-    derived.set(id, { id, row: taskViewRowSchema.parse({ ...own, projectId: records.projectOf(id), ball: null,
-      startOrder: null, question: '', notice: { ...base.notice, turnKey: null } }), ball: null,
+    const row = taskViewRowSchema.parse({ ...own, projectId: records.projectOf(id), ball: null,
+      startOrder: null, question: '', notice: { ...base.notice, turnKey: null } });
+    derived.set(id, { id, row, rowPresentation: rowPresentation(row, [], []), movingRun: false, ball: null,
       placements: [], runs: [], live: { placements: new Set(), runs: new Set() }, pushKeys: [],
       contribution: { id, parentId: bundle.task.meta.parentId, projectId: records.projectOf(id), kind: bundle.task.meta.kind,
         lifecycle: bundle.task.meta.lifecycle, state: bundle.task.meta.state, baseState: bundle.task.meta.baseState,
         hold: bundle.task.meta.hold, ball: null, running: false, working: false, homeWorking: false, usage: null, openRuns: [], movedAt: 0 } });
   }
-  return { generation: 'g', pv: records.pv, applied: 0 as PublishedFrame['applied'], records, derived: id => derived.get(id),
-    aggregate: emptyAggregate, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, timeline: {} }, patch: null, ...options };
+  return { generation: 'g', pv: records.pv, applied: 0 as PublishedFrame['applied'], records, derived: id => derived.get(id), projectedSummary: projectedSummaryOf(derived),
+    aggregate: emptyAggregate, requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {} }, patch: null, ...options };
 }

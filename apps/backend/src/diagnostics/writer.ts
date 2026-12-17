@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
-import { stat, mkdir, open, rename, unlink } from 'node:fs/promises';
+import { stat, mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { platform } from '@alpacawork/core';
 import { MAX_LOG_BYTES } from './protocol.ts';
 
 /** One serial writer, bounded admission, no retry after a storage fault. */
@@ -27,7 +28,7 @@ export function performanceWriter(directory: string, warn: (message: string) => 
           await fileSize(previous);
           if (size + Buffer.byteLength(line) > MAX_LOG_BYTES) {
             await unlink(previous).catch(error => { if (error.code !== 'ENOENT') throw error; });
-            await rename(current, previous);
+            platform.files.replace(current, previous);
           }
           const fd = await open(current, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND, 0o600);
           try {

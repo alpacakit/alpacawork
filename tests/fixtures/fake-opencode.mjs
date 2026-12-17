@@ -29,7 +29,8 @@ if (command === 'api' && args[1] === 'experimental.usage.limits') {
   let text = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) text += chunk;
-  appendFileSync('opencode-prompts.jsonl', JSON.stringify({ text, resumed }) + '\n');
+  const { instructions } = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}');
+  appendFileSync('opencode-prompts.jsonl', JSON.stringify({ text, resumed, ...instructions ? { instructions } : {} }) + '\n');
   const event = (type, part, timestamp) => send({ type, sessionID, part, ...(timestamp === undefined ? {} : { timestamp }) });
   if (text === 'disconnect') process.exit(2);
   if (text === 'failed') {

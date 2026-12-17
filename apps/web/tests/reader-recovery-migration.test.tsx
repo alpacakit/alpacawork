@@ -5,7 +5,7 @@ import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { Reader } from '../src/features/reader/Reader';
 import { Toaster } from '../src/components/ui/toaster';
 import { notify, useToasts } from '../src/lib/notify';
@@ -51,7 +51,7 @@ async function mount(deliver: (input: any, opId: string | null) => Response | Pr
   });
   data(); await readConversationThroughOwner(conversation);
   act(() => useViewStore.getState().openTask('T1', { reader: true }));
-  render(<TestWorkspace data={data()}><Reader mode="docked" /><CoordinatorCard /><Recovery /></TestWorkspace>);
+  render(<TestWorkspace data={data()}><Reader mode="embedded" /><TestCoordinatorCard /><Recovery /></TestWorkspace>);
   expect(document.querySelector('[data-reader-task-id]')?.textContent).toBe('T1');
 }
 const hold = () => fireEvent.keyDown(document.body, { key: 'h' });

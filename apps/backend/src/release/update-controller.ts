@@ -44,15 +44,14 @@ export async function launchUpdateController(workspace:string,opId:string):Promi
   mkdirSync(join(releases,'.updates'),{recursive:true});
   const log=openSync(join(releases,'.updates','controller.log'),'a',0o600);
   try{
-   const child=platform.run.spawnDetached(process.execPath,
+   const {child,group}=platform.run.spawnGroup(process.execPath,
     [backendEntry('release/update-controller',target??undefined),target?'continue':'run',workspace,opId],
-    {env:{...process.env},stdio:['ignore','ignore',log]},'alpacawork-update-'+opId+'-'+randomUUID());
+    {env:{...process.env},stdio:['ignore','ignore',log]},{kind:'owned',unit:'alpacawork-update-'+opId+'-'+randomUUID()});
    const spawned=new Promise<void>((done,reject)=>{child.once('error',reject);child.once('spawn',done);});
    try{
-    const started=child.pid&&platform.run.started(child.pid);
-    if(!child.pid||!started)throw new Error('Spawned controller identity is unavailable');
-    const state=readUpdateRecord(releases);state.operation!.controller={pid:child.pid,started};saveUpdateRecord(releases,state);
-   }catch(error){void spawned.catch(()=>{});child.kill();throw error;}
+    if(!group?.started)throw new Error('Spawned controller identity is unavailable');
+    const state=readUpdateRecord(releases);state.operation!.controller={pid:group.pid,started:group.started};saveUpdateRecord(releases,state);
+   }catch(error){void spawned.catch(()=>{});if(group)platform.run.forceStop(group);throw error;}
    return{child,spawned};
   }finally{closeSync(log);}
  }); } catch(error) {

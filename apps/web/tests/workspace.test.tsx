@@ -1,36 +1,36 @@
 import { withNoticeRead } from "@alpacawork/contract";
 import { Workbench } from "../src/features/shell/Workbench";
 import { readQuery } from '../src/data/read-model';
-import { snapshotJson, conversationRevision, conversationSnapshot, SERVED, type FixtureTurn } from './conversation-fixture';
+import { snapshotJson,conversationRevision,conversationSnapshot,SERVED,type FixtureTurn } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 import { startRequiredReadSession } from '../src/data/resources';
 import { timeoutClock } from "./timing";
 import { readFileSync } from "node:fs";
 import { Profiler } from "react";
 import { join } from "node:path";
-import { beforeAll, beforeEach, afterEach, afterAll, test, expect, vi } from "vitest";
-// Load Workspace after this file's stream mock, even when another file loaded it first.
-vi.hoisted(() => vi.resetModules());
-import { render, screen, fireEvent, cleanup, waitFor, act, within } from "@testing-library/react";
-import { notifyManager, QueryClientProvider } from "@tanstack/react-query";
-import { startI18n, i18n } from "@alpacawork/i18n";
+import { beforeAll,beforeEach,afterEach,afterAll,test,expect,vi } from "vitest";
+import { render,screen,fireEvent,cleanup,waitFor,act,within } from "@testing-library/react";
+import { notifyManager,QueryClientProvider } from "@tanstack/react-query";
+import { startI18n,i18n } from "@alpacawork/i18n";
 import { Workspace } from "../src/data/Workspace";
 import { queryClient } from "../src/data/query-client";
-import { applyConnection, useConnection } from "../src/data/connection";
+import { applyConnection,useConnection } from "../src/data/connection";
 import { useReadStore } from "../src/state/read-store";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
-import { notify, useToasts } from "../src/lib/notify";
+import { notify,useToasts } from "../src/lib/notify";
 import { Toaster } from "../src/components/ui/toaster";
-import { readTaskIds, taskBaseline, type NoticeSaved } from "../src/data/notice-model";
+import { readTaskIds,taskBaseline,type NoticeSaved } from "../src/data/notice-model";
 import { defaultSettings } from "@alpacawork/contract";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { usePersonalSettings } from "../src/data/personal-settings";
-import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
+import { intentKey,useWriteIntentStore } from "../src/data/write-intent";
 import type { ControlTreeDTO } from "@alpacawork/contract/control";
-import { dto, homeFixture, timelineAxisAnswer, timelineAnswer, indexOf, rowOf, logEntry, project, searchAnswer, tree, viewsOf, PROJECT_TASK } from "./fixtures";
+import { dto,homeFixture,indexOf,rowOf,logEntry,project,searchAnswer,tree,viewsOf } from "./fixtures";
 import { DEFAULT_LIMITS } from "@alpacawork/contract";
 import { problemResponse } from "./problem";
+// Load Workspace after this file's stream mock, even when another file loaded it first.
+vi.hoisted(() => vi.resetModules());
 
 const { fetchEventSource } = vi.hoisted(() => ({ fetchEventSource: vi.fn() }));
 vi.mock("@microsoft/fetch-event-source", () => ({ fetchEventSource }));
@@ -52,6 +52,7 @@ beforeEach(() => {
   stopRequired?.(); stopRequired = startRequiredReadSession(queryClient);
   served = tree();
   useReadStore.setState(useReadStore.getInitialState(), true);
+  useConversation.setState({ open: false, expanded: false, engaged: false, wanted: false });
   usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
   applyConnection({ state: "connecting", fresh: false, writable: false, failures: 0, lastReceivedAt: undefined });
@@ -112,12 +113,6 @@ const serveSettings = () => {
       revision++;
       return new Response(snapshotJson(read ? { revision: String(revision) } : { state: notices, revision: String(revision) }));
     }
-    if (target.pathname === "/api/task/timeline") return new Response(snapshotJson(timelineAnswer(served,
-      (target.searchParams.get("lanes") ?? "").split(",").filter(Boolean))));
-    if (String(url).startsWith('/api/task/timeline-axis?')) {
-      const params = new URL(String(url), 'http://fixture/').searchParams;
-      return new Response(snapshotJson(timelineAxisAnswer(served, params.get('lanes')!.split(','))));
-    }
     return problemResponse("not_found", "Not found");
   });
 };
@@ -142,6 +137,11 @@ const refuseOpening = (status: number) => fetchEventSource.mockImplementation(as
 });
 
 /** The projected list: Task one (at work) is under Working, which is never folded. */
+function searchBox() {
+  const button = document.querySelector("[data-search-toggle]");
+  if (button) fireEvent.click(button);
+  return screen.getAllByRole("searchbox")[0]!;
+}
 const listed = () => screen.findByText("Task one");
 
 /** A shared link to a task the index does not hold: the URL names it by its ID, which the server resolves. */
@@ -168,7 +168,7 @@ test("the update status read before the index still serves the ready screen", as
 test("search entered before the first snapshot survives navigation startup", async () => {
   const fetcher = serveSettings();
   mount();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "T468" } });
   await waitFor(() => expect(useViewStore.getState().query).toBe("T468"));
   await feed();
@@ -181,7 +181,7 @@ test("search entered during startup wins over an initial URL query, then browser
   history.replaceState(null, "", "/?q=Old");
   const fetcher = serveSettings();
   mount();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
   await waitFor(() => expect(useViewStore.getState().query).toBe("New"));
   await feed();
@@ -200,7 +200,7 @@ test("a search draft entered just before the first snapshot is not replaced by t
   history.replaceState(null, "", "/?q=Old");
   const fetcher = serveSettings();
   mount();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
   await feed();
   await waitFor(() => expect(searchCalls(fetcher)).toContain("new"));
@@ -212,7 +212,7 @@ test("clearing a startup search before the first snapshot removes the URL query"
   history.replaceState(null, "", "/?q=Old");
   const fetcher = serveSettings();
   mount();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
   fireEvent.change(input, { target: { value: "" } });
   await feed();
@@ -231,7 +231,7 @@ test("searching while a shared task address resolves keeps the task link", async
     ? new Promise((resolve) => { release = resolve; }) : original(url, init));
   mount(); await feed();
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => addressRead(url))).toBe(true));
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
   // The search box's own wait, as for any search typed once the URL is shown.
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
@@ -253,7 +253,7 @@ test("search entered before the first snapshot survives repair of a pending shar
   fetcher.mockImplementation((url, init) => addressRead(url)
     ? new Promise((resolve) => { release = resolve; }) : original(url, init));
   mount();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
   await feed();
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => addressRead(url))).toBe(true));
@@ -287,7 +287,7 @@ test("a search typed while a Back link's task is looked up keeps that task in th
   history.replaceState(null, "", `/?task=${ADDRESS}&q=Old`);
   fireEvent.popState(window);
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => addressRead(url))).toBe(true));
-  fireEvent.change(screen.getAllByRole("searchbox")[0]!, { target: { value: "New" } });
+  fireEvent.change(searchBox(), { target: { value: "New" } });
   // The search box's own wait, then the search is written with the task still waited for.
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
   expect(new URL(location.href).searchParams.get("q")).toBe("New");
@@ -302,7 +302,7 @@ test("Back to another search does not inherit an edit from a pending task link",
     ? new Promise(() => {}) : original(url, init));
   mount(); await feed();
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => addressRead(url))).toBe(true));
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   fireEvent.change(input, { target: { value: "New" } });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
   expect(useViewStore.getState().query).toBe("New");
@@ -316,12 +316,12 @@ test("Back to another search does not inherit an edit from a pending task link",
 test("search input stays immediate while the list, URL and request wait for the settled value", async () => {
   const fetcher = serveSettings();
   mount(); await feed(); await listed();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   const elapse = timeoutClock();
   for (const value of ["a", "al", "alp", "alpha"]) fireEvent.change(input, { target: { value } });
   expect(input.value).toBe("alpha");
   expect(useViewStore.getState().query).toBe("");
-  expect(document.querySelector("[data-time-tree]")).toBeTruthy();
+  expect(document.querySelector("[data-inbox-task-list]")).toBeTruthy();
   expect(new URL(location.href).searchParams.get("q")).toBeNull();
   expect(searchCalls(fetcher)).toEqual([]);
   await elapse(149);
@@ -338,7 +338,7 @@ test("search keeps the previous rows until the new result arrives", async () => 
   fetcher.mockImplementation((url, init) => String(url).includes("/api/task/search?text=other")
     ? new Promise((resolve) => { release = resolve; }) : original(url, init));
   mount(); await feed(); await listed();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   const elapse = timeoutClock();
   fireEvent.change(input, { target: { value: "Task" } });
   await elapse(150);
@@ -356,7 +356,7 @@ test("search keeps the previous rows until the new result arrives", async () => 
 test("IME conversion does not search before composition ends", async () => {
   const fetcher = serveSettings();
   mount(); await feed(); await listed();
-  const input = screen.getAllByRole("searchbox")[0]! as HTMLInputElement;
+  const input = searchBox() as HTMLInputElement;
   const elapse = timeoutClock();
   fireEvent.compositionStart(input);
   fireEvent.change(input, { target: { value: "けんさく" } });
@@ -372,7 +372,7 @@ test("IME conversion does not search before composition ends", async () => {
 /** The shapes drawn while the index is on its way: the app bar's project name and the list. */
 const skeletons = () => screen.queryAllByRole("status", { name: i18n.t("ui:loading") }).map((element) => element.dataset.skeleton);
 test.each(["pending", "retry", "stopped"])("before the first snapshot the %s state keeps the page frame", async (mode) => {
-  const fetcher = serveSettings();
+  serveSettings();
   if (mode !== "pending") refuseOpening(mode === "stopped" ? 403 : 503);
   mount();
   // The bars wait for nothing; the list's place is its skeleton whatever the feed meets. The line flows while it opens;
@@ -380,14 +380,18 @@ test.each(["pending", "retry", "stopped"])("before the first snapshot the %s sta
   const phase = { pending: "loading", retry: "offline", stopped: "offline" }[mode];
   await waitFor(() => expect(document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line")).toBe(phase), { timeout: 4000 });
   expect(document.querySelectorAll("header [data-offline-mark]")).toHaveLength(mode === "pending" ? 0 : 1);
-  await waitFor(() => expect(skeletons()).toEqual(["title", "time"]));
+  await waitFor(() => expect(skeletons()).toEqual(["title", "inboxList", "readerEmpty"]));
   expect(screen.queryByRole("alert")).toBeNull();
   // The settings are read for the workspace the first snapshot names, so until then the name's place is its skeleton.
   await waitFor(() => expect(skeletons()).toContain("title"));
-  expect(screen.getAllByRole("searchbox")[0]!).toBeTruthy();
+  expect(document.querySelector("[data-search-toggle]")).toBeTruthy();
+  expect(document.querySelector("[data-inbox-rail-skeleton]")).toBeTruthy();
+  expect(document.querySelector('[data-inbox-coordinator-skeleton="composer"]')).toBeTruthy();
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
+  expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(false);
   // The coordinator's input stands at the foot once the workspace it writes to is read; nothing stands for it before.
   expect(document.querySelector("[data-coordinator-card]")).toBeNull();
-  expect(document.querySelector("[data-time-tree]")).toBeNull();
+  expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
   // No index is available yet, and there is no proven stream reachability.
   expect(useConnection.getState().offline).toBe(true);
 });
@@ -401,7 +405,8 @@ const configReads = (fetcher: ReturnType<typeof serveSettings>) =>
   fetcher.mock.calls.filter(([url]) => new URL(String(url), "http://screen").pathname === "/api/commands/config/get").length;
 
 // The bar does not read config.yaml for its name: it names the project the index lists. A config.yaml that
-// cannot be read is no concern of the bar's: no retry beside the name, and the name is the index's.
+// cannot be read is no concern of the bar's: no retry beside the name, and the name is the index's. (The agents'
+// marks elsewhere on the screen read the settings once, for each agent's kind: that read is not repeated.)
 test("settings that cannot be read leave the bar the index's project name, with no retry of its own", async () => {
   const fetcher = serveSettings();
   const respond = fetcher.getMockImplementation()!;
@@ -436,16 +441,45 @@ test("before the first snapshot, the offline mark's Reconnect after a refused op
   expect(document.querySelector("[data-offline-mark]")).toBeNull();
 });
 
-test("before the first snapshot a URL naming a task draws the detail panel's shape, and the list its rows", async () => {
+test("before the first snapshot a URL naming a task draws the 3-column detail/right skeleton and list", async () => {
   serveSettings();
   history.replaceState(null, "", "/?task=T1");
   mount();
   await waitFor(() => expect(document.querySelector('[data-skeleton="reader"]')).toBeTruthy());
-  expect(document.querySelector('[data-skeleton="time"]')).toBeTruthy();
+  expect(document.querySelector('[data-skeleton="inboxList"]')).toBeTruthy();
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeTruthy();
+  expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(true);
   expect(screen.queryByRole("complementary")).toBeNull();
   await feed();
-  await waitFor(() => expect(document.querySelector("[data-skeleton]")).toBeNull());
-  expect(screen.getByRole("complementary")).toBeTruthy();
+  await waitFor(() => expect(document.querySelector("[data-inbox-left] [data-skeleton], [data-inbox-center] [data-skeleton]")).toBeNull());
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
+  expect(document.querySelector("aside[data-reader-mode]")).toBeTruthy();
+});
+
+test("before the first snapshot on a phone width the stacked list, foot capsule and sheet skeleton appear", async () => {
+  const original = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes("700px"),
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  try {
+    serveSettings();
+    history.replaceState(null, "", "/?task=T1");
+    mount();
+    await waitFor(() => expect(document.querySelector('[data-skeleton="sheetReader"]')).toBeTruthy(), { timeout: 2000 });
+    expect(document.querySelector('[data-skeleton="inboxListStacked"]')).toBeTruthy();
+    expect(document.querySelector('[data-inbox-coordinator-skeleton="phone"]')).toBeTruthy();
+    expect(document.querySelector("[data-coordinator-card]")).toBeNull();
+    expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
+  } finally {
+    window.matchMedia = original;
+  }
 });
 
 /** T1 is unread while its served row differs from what the reader last read (the server checkpoint and reads). */
@@ -707,8 +741,8 @@ test("a first read of the conversation answered after the screen is drawn is sho
   await act(async () => { held[0]!.resolve(); });
   await waitFor(() => expect(useConversation.getState().conversation?.id).toBe("conversation-1"));
   expect(reads()).toBe(1);
-  expect(line().dataset.coordinatorLoading).toBeUndefined();
-  expect(useConversation.getState().open).toBe(false);
+  expect(line()).toBeNull();
+  expect(useConversation.getState().open).toBe(true);
 });
 
 test("pressed while the conversation is read, the input comes up once it is; Esc meanwhile takes the press back", async () => {
@@ -898,6 +932,7 @@ test('a page from another version than serve opens itself again once, then offer
   // The page opened again within the minute still does not match: it does not loop, it offers the one press.
   cleanup(); queryClient.clear(); stopRequired?.(); stopRequired = startRequiredReadSession(queryClient);
   useReadStore.setState(useReadStore.getInitialState(), true); usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
+  useConversation.setState({ open: false, expanded: false, engaged: false, wanted: false });
   mount(); await feed();
   expect(await screen.findByRole('button', { name: i18n.t('panels:update.reload') })).toBeTruthy();
   sessionStorage.removeItem('alpacawork:reload-attempt:unknown');
@@ -940,10 +975,11 @@ test('one actual native recovery joins required settings/notices reads and conve
   const before = Object.fromEntries(paths.map(path => [path, fetcher.mock.calls.filter(([url]) => String(url) === path).length]));
   act(() => window.dispatchEvent(new Event('online')));
   await waitFor(() => expect(stream).not.toBe(old));
-  // Reads resume with the network, before the new stream opens; writes wait for it.
+  // Network reads can resume first. The feed is live once the server sends its initial index.
   expect(useConnection.getState().offline).toBe(false);
   await act(async () => stream.onopen(new Response('', { headers: { 'content-type': 'text/event-stream' } })));
-  await waitFor(() => expect(useConnection.getState().offline).toBe(false));
+  expect(useConnection.getState().state).toBe('connecting');
+  await send(served);
   await waitFor(() => expect(useConversation.getState().error).toBeNull());
   for (const path of paths) expect(fetcher.mock.calls.filter(([url]) => String(url) === path).length - before[path]!, path).toBe(1);
 });
@@ -1073,4 +1109,68 @@ test("a held page that showed earlier values reads the refused settings again an
   expect(fetcher.mock.calls.filter(([url]) => String(url) === "/api/commands/settings/get").length, "10-second retry must reach the server despite retained settings data").toBeGreaterThan(before);
   await listed();
   expect(document.querySelector("[data-version-line]")).toBeNull();
+});
+
+test("notices fetch churn and read-receipt confirmation do not commit Workspace, while release holds still show", async () => {
+  const fetcher = serveSettings();
+  const respond = fetcher.getMockImplementation()!;
+  let releaseSave: (() => void) | undefined;
+  let holdNoticeGet = false;
+  fetcher.mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (path === "/api/person/notices/save" && releaseSave === undefined && init?.method === "POST") {
+      const result = await respond(url, init);
+      const body = await result.text();
+      if (JSON.parse(String(init.body)).expectedRevision !== null) {
+        return await new Promise<Response>((resolve) => { releaseSave = () => resolve(new Response(body)); });
+      }
+      return new Response(body);
+    }
+    if (holdNoticeGet && path === "/api/person/notices") {
+      return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
+    }
+    return respond(url, init);
+  });
+
+  let workspaceCommits = 0;
+  function ReadProbe() {
+    const read = useReadStore((state) => !!(state.reads["T1"] && state.reads["T1"].state === "waiting"));
+    return <span data-probe-read={String(read)} />;
+  }
+  render(
+    <QueryClientProvider client={queryClient}>
+      <Profiler id="workspace" onRender={() => { workspaceCommits++; }}>
+        <Workspace><ReadProbe /></Workspace>
+      </Profiler>
+    </QueryClientProvider>,
+  );
+  await feed();
+  await waitFor(() => expect(useReadStore.getState().status).toBe("ready"));
+  const changed = dto({ state: "waiting", hash: "c".repeat(64) });
+  await send(listing({ tasks: [changed] }), "a:2");
+  await waitFor(() => expect(document.querySelector('[data-probe-read="false"]')).not.toBeNull());
+
+  // Optimistic read updates the probe immediately; confirming the same receipt must not commit Workspace again.
+  act(() => { useViewStore.getState().openTask("T1", { reader: true }); });
+  await waitFor(() => expect(releaseSave).toBeTypeOf("function"));
+  await waitFor(() => expect(document.querySelector('[data-probe-read="true"]')).not.toBeNull());
+  workspaceCommits = 0;
+  await act(async () => { releaseSave!(); });
+  await waitFor(() => expect(useReadStore.getState().revision).toBe("2"));
+  expect(workspaceCommits).toBe(0);
+
+  // A notices fetch status transition with no error change must not commit Workspace either.
+  const noticesKey = ["person-notices", "/fixture"] as const;
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: noticesKey, exact: true });
+  });
+  expect(workspaceCommits).toBe(0);
+
+  // Release-hold errors on notices still transition Workspace into the held page.
+  holdNoticeGet = true;
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: noticesKey, exact: true });
+  });
+  await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
+  expect(document.querySelector("[data-probe-read]")).toBeNull();
 });

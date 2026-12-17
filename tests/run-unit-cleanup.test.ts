@@ -1,3 +1,4 @@
+import { signalGroup } from '../packages/core/dist/platform/posix-process.js';
 import { installAgentStub } from './helpers/agent-stub.ts';
 /** Exercise the actual manager and recovery against Linux scopes, with bounded synthetic agents only. */
 import { test } from 'node:test';
@@ -6,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { platform, processRows, isLiveProcess } from '@alpacawork/core';
+import { platform } from '@alpacawork/core';
+import { isLiveProcess, processRows } from '../packages/core/dist/platform/posix-process.js';
 import { launch, settleTransaction, settle } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { requestStop } from '@alpacawork/backend/test-dist/runs/entry.js';
@@ -108,10 +110,10 @@ for (const { role, ending } of cases) {
           process.kill(manager, 'SIGKILL');
           await until(() => gone(manager), 'lost manager exits');
           // Recovery sees a vanished agent group, but still must reclaim what escaped it.
-          platform.run.signalGroup(own.agent, 'SIGKILL');
+          signalGroup(own.agent, 'SIGKILL');
           await until(() => gone(own.agent), 'agent group exits');
           if (ending === 'lost-refused') {
-            const stop = t.mock.method(platform.run, 'stopUnitOthers', async recorded => {
+            const stop = t.mock.method(platform.run, 'cleanupManagerScope', async recorded => {
               assert.ok(recorded);
               assert.equal(recorded.scope, own.scope.trim());
               const unit = /\/([^/]+)\.scope/.exec(own.scope)![1]!;

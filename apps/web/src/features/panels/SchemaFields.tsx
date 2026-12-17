@@ -14,7 +14,7 @@ import { FieldDefEditor } from "./FieldDefEditor";
 /** The list clips to its rounded edge, so a keyboard ring is drawn inside what it marks. */
 const RING_INSIDE = "focus-visible:-outline-offset-2";
 /** A row's move and remove buttons: a step stronger than the lit row they sit on, so the one under the pointer stands out. */
-const ROW_ACTION = cn("min-h-7 w-7 hover:bg-line disabled:hover:bg-transparent", RING_INSIDE);
+const ROW_ACTION = `min-h-7 w-7 hover:bg-line disabled:hover:bg-transparent ${RING_INSIDE}`;
 
 /** A field's kind as the list names it (each a literal key, so the translations are kept by their extraction). */
 function KindLabel({ view }: { view: FieldView }) {

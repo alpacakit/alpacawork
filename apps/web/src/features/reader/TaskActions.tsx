@@ -17,6 +17,7 @@ import { answeringTurn } from '@/features/coordinator/reader-send';
 import { setAutoSwipe, useAutoSwipe, useReaderCard } from './next-question';
 import { canComplete, ReviewApprove } from './TaskDone';
 import { useWorkspaceWritable } from '@/data/queries';
+import { usePageFlag } from '@/features/inbox/inbox-page';
 import { taskInDraft } from '@/features/coordinator/editor/draft';
 
 /**
@@ -64,7 +65,8 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
  * the input as the conversation's ∨ does, so the keyboard goes down with it. The reader keeps that room clear at its
  * end (surfaces.css, data-reader-sheet-close).
  */
-function SheetClose() {
+export function SheetClose() {
+  usePageFlag('data-page-reader-sheet-close');
   const { t } = useTranslation('reader');
   const tool = useRowTool();
   return <button type="button" data-reader-sheet-close aria-label={t('readerHeader.close')} title={t('readerHeader.close')}

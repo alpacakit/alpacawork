@@ -1,0 +1,224 @@
+/* Tabs */
+[data-inbox] [data-inbox-tabbar] {
+  gap: var(--inbox-gap-seg);
+  padding-inline: var(--inbox-sp-3);
+}
+[data-inbox="columns"] [data-inbox-tab] {
+  max-inline-size: var(--inbox-file-tab-max);
+}
+[data-inbox="columns"] [data-inbox-tab="checklist"] {
+  max-inline-size: var(--inbox-check-tab-max);
+}
+[data-inbox] [data-inbox-tab] [role="tab"] {
+  color: inherit;
+  font: inherit;
+  border-radius: inherit;
+}
+@media (hover: hover) {
+  [data-inbox] [data-inbox-tab] [data-inbox-tab-close] {
+    opacity: 0;
+    transition-property: background-color, color, opacity;
+  }
+  [data-inbox] [data-inbox-tab]:is([data-active], :hover, :focus-within) [data-inbox-tab-close] {
+    opacity: 1;
+  }
+}
+
+/* Context and viewer bars */
+[data-inbox="columns"] :is([data-inbox-context-strip], [data-inbox-subbar]) {
+  height: var(--inbox-subbar-h);
+  padding-inline: var(--inbox-pad-read);
+  border-bottom: var(--inbox-hair) solid var(--inbox-line);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox="columns"] :is([data-inbox-context-strip], [data-inbox-subbar]) [data-inbox-icon-button] {
+  width: var(--inbox-ctrl-sm-h);
+  height: var(--inbox-ctrl-sm-h);
+}
+
+/* Reader heading: the reading inset of the middle column. Its row has the same room over it (to the tab bar's line)
+   as under it (to its own line once the reports scroll under it), and the head keeps its height, so the title does not move. */
+[data-inbox-center-pane] [data-inbox-center] [data-reader-header] header {
+  padding: var(--inbox-sp-1) var(--inbox-pad-read);
+}
+[data-inbox-center-pane] [data-inbox-center] [data-reader-head-row] {
+  margin-inline: calc(var(--inbox-sp-2) * -1);
+  padding-inline-end: 0;
+}
+[data-inbox-center-pane] [data-inbox-center] [data-reader-content] {
+  padding-inline: var(--inbox-pad-read);
+}
+[data-inbox-center-pane] [data-inbox-center] [data-head-title] {
+  margin-inline: calc(-1 * var(--inbox-pad-read));
+  padding: 0 var(--inbox-pad-read) var(--inbox-sp-3);
+}
+
+/* File, deliverable and check reading surfaces */
+[data-inbox] :is([data-inbox-file-scroll], [data-widget-page], [data-deliverable-stage], [data-check-stage]) :is([data-markdown-body], [data-annotated-document], [data-document-diff]) {
+  font-size: var(--inbox-fs-read);
+  line-height: var(--inbox-lh-read);
+}
+/* Use the same reading inset for every file format. */
+[data-inbox] :is([data-inbox-center-pane], [data-phone-item]) [data-inbox-file-scroll] > div {
+  padding: var(--inbox-sp-4) var(--inbox-pad-read);
+}
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] :is(td, th) {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  padding: var(--inbox-sp-1) var(--inbox-sp-3);
+}
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] thead :is(td, th),
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-markdown-body] tbody:first-child tr:first-child :is(td, th) {
+  background: var(--inbox-fill);
+  font-weight: var(--inbox-fw-medium);
+}
+[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-html-frame] {
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: var(--inbox-r-md);
+  background: transparent;
+}
+/* Deliverable & check stage controls and history rail rows: quiet at rest, --inbox-tint when active/selected. */
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle] {
+  border: 0;
+  border-radius: var(--inbox-r-sm);
+  background: transparent;
+  color: var(--inbox-ink-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+}
+/* In a frame among read words the toggles are the frame's small print, a step under its caption, as its name is. */
+[data-inbox] [data-deliverable-frame] [data-stage-toggle] {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+@media (hover: hover) {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:not([aria-pressed="true"], [aria-expanded="true"]):active {
+  background: var(--inbox-press);
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+  font-weight: var(--inbox-fw-medium);
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]:is([aria-pressed="true"], [aria-expanded="true"]):active {
+  background: var(--inbox-tint-strong);
+}
+
+/* Stage controls on touch/narrow viewports: keep --inbox-ctrl-h visual height while expanding hit area to 44px. */
+[data-inbox="sheet"] [data-stage-parts] {
+  row-gap: var(--inbox-sp-2);
+  padding-block: var(--inbox-sp-1);
+}
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-frame-title]) {
+  position: relative;
+  height: var(--inbox-ctrl-h);
+  min-height: var(--inbox-ctrl-h);
+}
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-frame-title])::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
+  inset-inline: 0;
+}
+@media (pointer: coarse) {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-frame-title]) {
+    position: relative;
+    height: var(--inbox-ctrl-h);
+    min-height: var(--inbox-ctrl-h);
+  }
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-frame-title])::after {
+    content: "";
+    position: absolute;
+    inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
+    inset-inline: 0;
+  }
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row] {
+  border-radius: var(--inbox-r-sm);
+  background: transparent;
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+}
+@media (hover: hover) {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):hover {
+    background: var(--inbox-hover);
+  }
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row]:not([aria-pressed="true"]):active {
+  background: var(--inbox-press);
+  transition-duration: 0s;
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+[data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] :is(time) {
+  color: var(--inbox-ink-2);
+}
+[data-inbox="columns"] [data-widget-page] {
+  padding: var(--inbox-sp-5) var(--inbox-pad-read);
+}
+
+/* Stats and context — shared across desktop tabs and the phone sheet. */
+[data-inbox] [data-widget-page] {
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
+}
+/* TaskStats, VersionJournal and DeliverableModeToggle use the shared Seg control. */
+[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
+  height: var(--inbox-ctrl-sm-h);
+  padding-inline: var(--inbox-sp-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button {
+  height: var(--inbox-ctrl-h);
+  padding-inline: var(--inbox-sp-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox] [data-deliverable-frame] [data-deliverable-modes] [role="group"] button {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}
+[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
+  border: 0;
+  border-radius: var(--inbox-r-sm);
+  background: transparent;
+  color: var(--inbox-ink-2);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+
+  @media (hover: hover) {
+    &:not([aria-current="true"]):hover {
+      background: var(--inbox-hover);
+      color: var(--inbox-ink);
+    }
+  }
+  &:not([aria-current="true"]):active {
+    background: var(--inbox-press);
+  }
+  &[aria-current="true"] {
+    background: var(--inbox-selected);
+    color: var(--inbox-ink);
+    font-weight: var(--inbox-fw-medium);
+  }
+}
+[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [data-tab-marker] {
+  display: none;
+}
+[data-inbox] [data-widget-page] [data-run-stats] h3 {
+  color: var(--inbox-ink);
+  font-size: var(--inbox-fs-lead);
+  line-height: var(--inbox-lh-lead);
+  font-weight: var(--inbox-fw-strong);
+}
+[data-inbox] [data-widget-page] :is([data-stats-total] dt, [data-stats-total] p, [data-task-dates], [data-stats-model-meta]) {
+  color: var(--inbox-ink-3);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+}

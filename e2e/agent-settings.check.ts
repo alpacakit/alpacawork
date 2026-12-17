@@ -11,7 +11,9 @@ const fake = new URL('../tests/fixtures/fake-coordinator-agent.mjs', import.meta
 test.use({ isolated: true, viewport: { width: 1280, height: 720 } });
 
 async function openAgent(page: Page) {
+  await page.locator('[data-inbox-rail]').hover();
   await page.getByRole('button', { name: /^Settings/ }).click();
+  await page.getByRole('button', { name: 'All settings…' }).click();
   await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await page.getByRole('button', { name: 'Expand fake' }).click();
   return page.locator('[data-agent-name="fake"]');
@@ -34,7 +36,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   let agent = await openAgent(page);
   const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
   await expect(agy()).not.toBeChecked();
-  const cards = page.locator('[data-agent-name]');
+  const cards = page.getByRole('dialog', { name: 'Settings', exact: true }).locator('[data-agent-name]');
   const standard = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'];
   await expect.poll(() => cards.evaluateAll(items => items.map(item => item.getAttribute('data-agent-name'))))
     .toEqual([...standard, 'fake']);
@@ -124,9 +126,9 @@ test.describe('AI stack controls on a phone', () => {
       agents: {
         claude: { enabled: false },
         pi: { enabled: true },
-        codex: { enabled: true, params: { model: ['gpt-6.2-astra', longModel] } },
+        codex: { enabled: true, params: { model: ['gpt-6.3-astra', longModel] } },
       },
-      aiStack: [{ agent: 'pi', values: {} }, { agent: 'codex', values: { model: 'gpt-6.2-astra' } }],
+      aiStack: [{ agent: 'pi', values: {} }, { agent: 'codex', values: { model: 'gpt-6.3-astra' } }],
       coordinatorAiStack: [{ agent: 'codex', values: { model: longModel } }],
     }));
     await open(page, runtime);
@@ -154,7 +156,7 @@ test.describe('AI stack controls on a phone', () => {
     expect(box.x + box.width).toBeLessThanOrEqual(320);
     await page.touchscreen.tap(box.x + box.width - 8, box.y + box.height / 2);
     await expect(model).toBeFocused();
-    await model.selectOption('gpt-6.2-astra');
-    await expect(choice.getByText('gpt-6.2-astra', { exact: true }).filter({ visible: true })).toBeVisible();
+    await model.selectOption('gpt-6.3-astra');
+    await expect(choice.getByText('gpt-6.3-astra', { exact: true }).filter({ visible: true })).toBeVisible();
   });
 });

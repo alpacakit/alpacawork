@@ -11,12 +11,13 @@ import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-ty
 import { excerpt, wordChanges } from "../src/features/reader/diff/word-changes";
 import { belowSurface, surfacesOf } from "../src/state/history-step";
 import { viewerTarget } from "../src/domain/viewer-target";
+import { queryClient } from "../src/data/query-client";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, dto, screenData, tree } from "./fixtures";
 
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); useViewStore.setState({ view: null }); });
 
 // Fictional seed text keeps Japanese word-diff boundaries and long-paragraph elision.
 const BEFORE = "図鑑の見本は架空の植物を描いた。" + "葉の色は青と緑を交互に並べ、花の形は丸と星で区別する。見本番号を説明の先頭に添え、初めて読む人が図と本文を読み比べられるようにする。図の並びは catalog.md に載せる。";
@@ -162,8 +163,8 @@ test("a diff file the Task does not hold says so where the summary would be, in 
 
 test("the viewer is a surface over the reader; what it reads is a Task's file or one of its code locations, a diff read as one", () => {
   expect(surfacesOf("?task=T1&view=T1%2Fdiffs%2Fa.diff")).toEqual(["T1", "view:T1/diffs/a.diff"]);
-  const shown = { project: null, task: "T1", taskAddress: null, full: false, pane: "task" as const, path: null, query: "", image: null,
-    view: "T1/diffs/a.diff", event: null, analysis: null };
+  const shown = { project: null, task: "T1", taskAddress: null, pane: "task" as const, path: null, query: "", image: null,
+    view: "T1/diffs/a.diff", event: null, automations: null, automation: null, analysis: null };
   expect([1, 0].map(depth => { const below = belowSurface(shown, depth); return [below.task, below.view]; })).toEqual([["T1", null], [null, null]]);
   expect(["T1/diffs/a.diff", "T1/notes.md", "T1//home/me/repo/src/a.patch", "T1/../x", "nothing"].map(viewerTarget)).toEqual([
     { kind: "file", owner: "T1", path: "diffs/a.diff", where: "task", reads: "diff" },

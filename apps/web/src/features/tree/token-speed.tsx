@@ -6,7 +6,7 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -19,21 +19,51 @@ import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
 import { cn } from "@/lib/utils";
+import { ROW_META_LINE } from "./RowLines";
 
-/** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows. */
+/** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows on a visible page. */
 let second = Math.floor(Date.now() / 1000);
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
+let watchingVisibility = false;
+function tickSecond() {
+  second = Math.floor(Date.now() / 1000);
+  for (const each of listeners) each();
+}
+function startSecondTimer() {
+  if (timer || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
+  second = Math.floor(Date.now() / 1000);
+  timer = setInterval(tickSecond, 1000);
+}
+function stopSecondTimer() {
+  if (!timer) return;
+  clearInterval(timer);
+  timer = null;
+}
+function onVisibilityChange() {
+  if (document.visibilityState === "hidden") {
+    stopSecondTimer();
+  } else if (listeners.size) {
+    tickSecond();
+    startSecondTimer();
+  }
+}
 function subscribeSecond(listener: () => void) {
   listeners.add(listener);
-  if (!timer) second = Math.floor(Date.now() / 1000);
-  timer ??= setInterval(() => {
-    second = Math.floor(Date.now() / 1000);
-    for (const each of listeners) each();
-  }, 1000);
+  if (!watchingVisibility && typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    watchingVisibility = true;
+  }
+  startSecondTimer();
   return () => {
     listeners.delete(listener);
-    if (!listeners.size && timer) { clearInterval(timer); timer = null; }
+    if (!listeners.size) {
+      stopSecondTimer();
+      if (watchingVisibility && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        watchingVisibility = false;
+      }
+    }
   };
 }
 
@@ -48,7 +78,10 @@ function rowRunIds(task: Task, data: WorkspaceData): string[] {
  * The agents running on rows and under them, grouped by the kind of logo they use. Profiles without a known logo
  * keep their names. Runs the server counts but the client has not read yet stand under null.
  */
+const EMPTY_AGENTS: [string | null, number][] = [];
+
 export function runningAgents(tasks: readonly Task[], data: WorkspaceData, settings?: Readonly<Record<string, { adapter?: string }>>): [string | null, number][] {
+  if (!tasks.some((task) => runningRunsSaid(task) > 0)) return EMPTY_AGENTS;
   const counts = new Map<string | null, number>();
   for (const task of tasks) {
     let named = 0;
@@ -62,7 +95,17 @@ export function runningAgents(tasks: readonly Task[], data: WorkspaceData, setti
     const unnamed = runningRunsSaid(task) - named;
     if (unnamed > 0) counts.set(null, (counts.get(null) ?? 0) + unnamed);
   }
+  if (!counts.size) return EMPTY_AGENTS;
   return [...counts].sort(([a, x], [b, y]) => y - x || (a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
+}
+
+function sameAgentCounts(a: readonly [string | null, number][], b: readonly [string | null, number][]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]![0] !== b[i]![0] || a[i]![1] !== b[i]![1]) return false;
+  }
+  return true;
 }
 
 /**
@@ -97,27 +140,40 @@ function sharedScale(data: WorkspaceData, now: number) {
 
 const shown = (rate: number) => rate >= 100 ? Math.round(rate / 5) * 5 : Math.round(rate);
 const formatRate = (rate: number) => rate >= 10_000 ? `${Math.round(rate / 1000)}k` : rate >= 1000 ? `${(rate / 1000).toFixed(1)}k` : String(rate);
-/** What a cell shows, as one string: equal strings skip the re-render. Empty when none of its Runs is measured. */
-function useSpeedKey(read: (data: WorkspaceData, now: number) => string) {
+/** What a cell shows, compared by value: equal snapshots reuse the previous reference so useSyncExternalStore skips re-rendering. */
+function useSpeedSnapshot<T>(read: (data: WorkspaceData, now: number) => T, same: (a: T, b: T) => boolean): T {
   const store = useWorkspaceStore();
+  const cached = useRef<{ has: boolean; value: T }>({ has: false, value: undefined as T });
   // Before the clock runs (a section just opened), read the time now rather than when it last stopped.
-  return useSyncExternalStore(subscribeSecond, () => read(store.getState(), timer ? second : Math.floor(Date.now() / 1000)));
+  return useSyncExternalStore(subscribeSecond, () => {
+    const next = read(store.getState(), timer ? second : Math.floor(Date.now() / 1000));
+    if (cached.current.has && same(cached.current.value, next)) return cached.current.value;
+    cached.current = { has: true, value: next };
+    return next;
+  });
 }
 
-type RowShown = { rate: number; live: boolean; bars: number[]; scale: number };
+type RowShown = { rate: number; live: boolean; bars: readonly number[]; scale: number };
 /** A minute of bars that counted nothing: what a row says while its agents have output nothing measured yet. */
 const SILENT_BARS: readonly number[] = Array(OUTPUT_BARS).fill(0);
+function sameRowShown(a: RowShown | null, b: RowShown | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.rate !== b.rate || a.live !== b.live || a.scale !== b.scale || a.bars.length !== b.bars.length) return false;
+  for (let i = 0; i < a.bars.length; i++) if (a.bars[i] !== b.bars[i]) return false;
+  return true;
+}
 /**
  * A working row says 0 from its first moment, before its agents' first counted output arrives, so its speed never
  * stands empty while it works. A row with no agent running says nothing.
  */
-const rowKey = (task: Task) => (data: WorkspaceData, now: number) => {
+function readRowShown(task: Task, data: WorkspaceData, now: number): RowShown | null {
   const speed = rowSpeed(task, data, now);
   if (!speed) return runningRunsSaid(task)
-    ? JSON.stringify({ rate: 0, live: false, bars: [...SILENT_BARS], scale: sharedScale(data, now) } satisfies RowShown) : "";
+    ? { rate: 0, live: false, bars: SILENT_BARS, scale: sharedScale(data, now) } : null;
   const bars = speed.bars.map(shown);
-  return JSON.stringify({ rate: shown(speed.rate), live: speed.live, bars, scale: sharedScale(data, now) } satisfies RowShown);
-};
+  return { rate: shown(speed.rate), live: speed.live, bars, scale: sharedScale(data, now) };
+}
 
 /** A number in ink while output is counted now, and a step quieter while the latest rate is held or at 0: on the light
  * ground the soft grey, which keeps 7:1, as a faded ink there falls under it. */
@@ -133,7 +189,7 @@ const BARS_WIDTH = 48, BARS_HEIGHT = 14;
  * The last minute as 12 five-second bars in the working colour (the row's time's): older ones faint, the latest full,
  * standing on one faint baseline that is all a silent stretch shows. Its foot sits on the text's baseline.
  */
-function MinuteBars({ bars, scale }: { bars: number[]; scale: number }) {
+function MinuteBars({ bars, scale }: { bars: readonly number[]; scale: number }) {
   return <svg width={BARS_WIDTH} height={BARS_HEIGHT} viewBox={`0 0 ${BARS_WIDTH} ${BARS_HEIGHT}`} aria-hidden="true" className="flex-none">
     <rect x={0} y={BARS_HEIGHT - 1} width={BARS_WIDTH - 1} height={1} className="fill-working" fillOpacity={0.25} />
     {bars.map((value, i) => {
@@ -150,7 +206,18 @@ function rowTip(t: (key: string, options?: Record<string, unknown>) => string, r
 }
 
 /**
- * One cell of the speed column (listColumns), in every row and heading alike, so the numbers stand in one column: pr-2
+ * A speed among a line's words: its number in five figures' room, the unit after it. A two-line row says its own with
+ * it and the heading over such rows their total (strong, as a heading's total is), so the numbers stand in one column.
+ */
+function InlineRate({ rate, live, title, strong }: { rate: number; live: boolean; title: string; strong?: boolean }) {
+  const { t } = useTranslation("tree");
+  return <span data-token-speed title={title} className="inline-block min-w-[5ch] text-right tabular-nums">
+    <span className={cn(strong && "font-medium", rateInk({ rate, live }))}>{formatRate(rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
+  </span>;
+}
+
+/**
+ * One cell of the speed column, in every row and heading alike, so the numbers stand in one column: pr-2
  * before the time, a step more (pr-3) with the number alone, where no bars stand between.
  */
 export function SpeedLane({ width, className, children }: { width: number; className?: string; children?: ReactNode }) {
@@ -158,13 +225,13 @@ export function SpeedLane({ width, className, children }: { width: number; class
 }
 
 /**
- * A wide row's speed in the column: the number and the minute's bars, 0 over an empty baseline while it is silent.
+ * A working row's speed: in the column beside the minute's bars, or inline with its time and agents.
  */
-export function RowTokenSpeed({ task, compact }: { task: Task; compact: boolean }) {
+export function RowTokenSpeed({ task, compact, inline }: { task: Task; compact?: boolean; inline?: boolean }) {
   const { t } = useTranslation("tree");
-  const key = useSpeedKey(rowKey(task));
-  if (!key) return null;
-  const row = JSON.parse(key) as RowShown;
+  const row = useSpeedSnapshot((data, now) => readRowShown(task, data, now), sameRowShown);
+  if (!row) return null;
+  if (inline) return <InlineRate rate={row.rate} live={row.live} title={rowTip(t, row)} />;
   return <span data-token-speed title={rowTip(t, row)} className={cn("flex items-baseline whitespace-nowrap", compact ? "gap-1" : "gap-2")}>
     <RateNumber rate={row.rate} live={row.live} />
     {!compact && <MinuteBars bars={row.bars} scale={row.scale} />}
@@ -172,19 +239,30 @@ export function RowTokenSpeed({ task, compact }: { task: Task; compact: boolean 
 }
 
 type TotalShown = { rate: number; live: boolean };
+function sameTotalShown(a: TotalShown | null, b: TotalShown | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.rate === b.rate && a.live === b.live;
+}
 /**
  * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet), so the two always
  * add up; live while any of its rows is.
  */
-const totalKey = (tops: readonly Task[]) => (data: WorkspaceData, now: number) => {
+function readTotalShown(tops: readonly Task[], data: WorkspaceData, now: number): TotalShown | null {
   let rate = 0, live = false, measured = false;
   for (const task of tops) {
     const speed = rowSpeed(task, data, now);
     if (speed) { measured = true; rate += shown(speed.rate); live ||= speed.live; }
     else if (runningRunsSaid(task)) measured = true;
   }
-  return measured ? JSON.stringify({ rate, live } satisfies TotalShown) : "";
-};
+  return measured ? { rate, live } : null;
+}
+function hasTotalMeasured(tops: readonly Task[], data: WorkspaceData, now: number): boolean {
+  for (const task of tops) {
+    if (runningRunsSaid(task) || rowSpeed(task, data, now)) return true;
+  }
+  return false;
+}
 
 /**
  * What the speed column means, behind a small mark in its heading: the card opens on a press, phones included, and
@@ -208,9 +286,8 @@ function SpeedHelp({ bars }: { bars: boolean }) {
 export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; compact: boolean }) {
   const { t } = useTranslation("tree");
   useLayoutEffect(() => { scaleTasks = tops; }, [tops]);
-  const key = useSpeedKey(totalKey(tops));
-  if (!key) return null;
-  const total = JSON.parse(key) as TotalShown;
+  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
+  if (!total) return null;
   return <span data-token-speed className={cn("flex items-baseline whitespace-nowrap font-normal", compact ? "gap-1" : "gap-2")}>
     <span title={t("speed.totalTip", { count: tops.length })} className="contents">
       <RateNumber rate={total.rate} live={total.live} className="font-medium" />
@@ -228,11 +305,39 @@ export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; co
  */
 export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
   const { t } = useTranslation("tree");
-  if (!useSpeedKey(totalKey(tops))) return null;
+  if (!useSpeedSnapshot((data, now) => hasTotalMeasured(tops, data, now), Object.is)) return null;
   // The help's strut takes the unit's size, so the mark centres on the unit's capitals.
   return <span className="flex items-baseline gap-0.5 text-micro">
     <span title={t("speed.totalTip", { count: tops.length })} className="text-muted">{t("speed.perSecond")}</span>
     <SpeedHelp bars={false} />
+  </span>;
+}
+
+/**
+ * The agents that run and, where the line also says it, their speed after them, as one group of a line: a working
+ * row's own (RowStatus) and, over two-line rows, the heading's of all its rows.
+ */
+export function RunFigures({ tasks, speed, className, ...rest }: { tasks: readonly Task[]; speed?: ReactNode; className?: string }
+  & Record<`data-${string}`, string | number>) {
+  return <span {...rest} className={cn("flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap", className)}>
+    <AgentCounts tasks={tasks} />
+    {speed}
+  </span>;
+}
+
+/**
+ * The In progress heading's figures over two-line rows, which say their agents, speed and time in one line: the
+ * heading's line is the rows' line (ROW_META_LINE) with the rows' own parts, its agents and total (RunFigures) before
+ * the room of the rows' times (TimeRoom), so each stands over the rows' column. The line ends where the rows' lines
+ * end (left.css). The speed's help stands in the time's room, after the unit it explains.
+ */
+export function HeadingRunLine({ tops }: { tops: readonly Task[] }) {
+  const { t } = useTranslation("tree");
+  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
+  return <span data-heading-run-line className={cn(ROW_META_LINE, "shrink whitespace-nowrap font-normal text-muted")}>
+    <RunFigures tasks={tops} speed={total && <InlineRate rate={total.rate} live={total.live} title={t("speed.totalTip", { count: tops.length })} strong />} />
+    {/* At the unit's size, as beside the heading's other forms. */}
+    <TimeRoom align="start">{total && <span className="flex items-baseline text-micro"><SpeedHelp bars={false} /></span>}</TimeRoom>
   </span>;
 }
 
@@ -254,9 +359,6 @@ export function TimeRoom({ align = "end", className, children, ...rest }: { alig
     {children && <span className="col-start-1 row-start-1 flex items-baseline">{children}</span>}
   </span>;
 }
-/** The speed's slot on a phone, held while agents run so the columns stay put before a count arrives. */
-const NARROW_SPEED_SLOT = "inline-block min-w-[5ch] text-right tabular-nums";
-
 /** The most kinds of AI a row names; the rest are one "+count" of their agents. */
 const KINDS_SHOWN = 3;
 /** Where each kind stands, so an AI keeps its order from row to row; agents of no known kind come after them. */
@@ -272,8 +374,10 @@ const KIND_ORDER: readonly string[] = ["claude", "codex", "grok", "agy", "copilo
 export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   const { t } = useTranslation("tree");
   const settings = useServerSettings().data?.agents;
-  const key = useWorkspaceSelector((data) => JSON.stringify(runningAgents(tasks, data, settings)));
-  const agents = JSON.parse(key) as [string | null, number][];
+  const agents = useWorkspaceSelector(
+    (data) => runningAgents(tasks, data, settings),
+    sameAgentCounts,
+  );
   if (!agents.length) return null;
   const total = agents.reduce((sum, [, count]) => sum + count, 0);
   const words = agents.map(([agent, count]) => `${agent ?? "?"} ${count}`).join(", ");
@@ -296,34 +400,10 @@ export function AgentCounts({ tasks }: { tasks: readonly Task[] }) {
   </span></CapCentred>;
 }
 
-/** The heading's agents in all, as the rows say theirs (with, on a phone, the total speed and the speed's help). */
-export function HeadingAgents({ tops, narrow, timeApart }: { tops: readonly Task[]; narrow: boolean; timeApart?: boolean }) {
-  const agents = tops.reduce((sum, task) => sum + runningRunsSaid(task), 0);
-  if (!agents) return null;
-  // The heading stands on the rows' grid: its agents over theirs, its total over their speeds, and on a phone the help
-  // in the column the rows give their time (the heading has none).
-  return <span data-heading-agents className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-xs font-normal tabular-nums text-muted">
+/** The heading's agents in all, as the rows say theirs. */
+export function HeadingAgents({ tops }: { tops: readonly Task[] }) {
+  if (!tops.some(task => runningRunsSaid(task) > 0)) return null;
+  return <span data-heading-agents className="flex min-w-0 items-baseline whitespace-nowrap text-xs font-normal tabular-nums text-muted">
     <AgentCounts tasks={tops} />
-    {narrow && <NarrowTotal tops={tops} />}
-    {narrow ? <TimeRoom align="start"><SpeedHelp bars={false} /></TimeRoom> : !timeApart && <TimeRoom />}
-  </span>;
-}
-
-function NarrowTotal({ tops }: { tops: readonly Task[] }) {
-  const { t } = useTranslation("tree");
-  const key = useSpeedKey(totalKey(tops));
-  const total = key ? JSON.parse(key) as TotalShown : null;
-  return <span title={t("speed.totalTip", { count: tops.length })} className={NARROW_SPEED_SLOT}>
-    {total && <><span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span><span className="text-micro">{t("speed.perSecond")}</span></>}
-  </span>;
-}
-
-/** On a phone, where the rows lie across the strips: the speed in its own slot after the square, 0 while silent. */
-export function NarrowTokenSpeed({ task }: { task: Task }) {
-  const { t } = useTranslation("tree");
-  const key = useSpeedKey(rowKey(task));
-  const row = key ? JSON.parse(key) as RowShown : null;
-  return <span title={row ? rowTip(t, row) : undefined} className={NARROW_SPEED_SLOT}>
-    {row && <><span className={rateInk(row)}>{formatRate(row.rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span></>}
   </span>;
 }

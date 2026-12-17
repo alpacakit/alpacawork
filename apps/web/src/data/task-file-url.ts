@@ -11,7 +11,7 @@ export function taskFileUrl(taskId: string, name: string, revision?: string) {
  * A managed file's original bytes at any size, saved under its own name (`download=1` on a Task's or the coordinator's
  * file address): where a link leads for a file a browser tab cannot show from the address itself.
  */
-export const originalUrl = (fileUrl: string) => `${fileUrl}&download=1`;
+export const originalUrl = (fileUrl: string) => `${fileUrl}${fileUrl.includes("?") ? "&" : "?"}download=1`;
 
 /** Where a link to a file itself leads, and whether following it saves the file rather than opening it in a tab. */
 export type FileLink = { href: string; saves: boolean };
@@ -27,7 +27,6 @@ export function taskFileLink(taskId: string, file: { name: string; size: number;
 /** A file of a Task's code locations (code-files.ts on the server), by its absolute path. */
 export const taskCodeUrl = (taskId: string, path: string) => `/api/tasks/${encodeURIComponent(taskId)}/code?path=${encodeURIComponent(path)}`;
 
-/** The file sheet replaces the report column while it is open. */
 const FILES_TAB = "files";
 
 /** The screen opened on a path of a Task's folder, as it opens there (fileOpening): a folder, a picture, or a file read in the viewer. */

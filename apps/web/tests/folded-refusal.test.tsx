@@ -3,7 +3,7 @@ import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
-import { CoordinatorCard } from '../src/features/coordinator/CoordinatorCard';
+import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { editableIntentValues } from '../src/features/coordinator/editor/editable-intent';
 import { draftKey, useDraftStore } from '../src/features/forms/draft-store';
@@ -31,7 +31,7 @@ function mount(changed:boolean){
  useDraftStore.setState({entries:{[key]:{status:'editing',values:{doc:JSON.stringify(doc),requestId:crypto.randomUUID(),phase:'composing',...editableIntentValues(intent,readerTurn(original))}}},unavailable:false});
  const before=structuredClone(useDraftStore.getState().entries[key]!.values),posts:any[]=[];
  vi.stubGlobal('fetch',vi.fn().mockImplementation(async(url,init)=>{if(String(url)==='/api/coordinator/messages'){posts.push(JSON.parse(String(init?.body)));return new Promise<Response>(()=>{});}return new Response(snapshotJson({status:'unavailable',profile:'claude',skills:[]}));}));
- render(<TestWorkspace data={data}><CoordinatorCard /></TestWorkspace>);
+ render(<TestWorkspace data={data}><TestCoordinatorCard /></TestWorkspace>);
  return {posts,before,intent};
 }
 

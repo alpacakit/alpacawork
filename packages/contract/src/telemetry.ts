@@ -266,7 +266,7 @@ export type DayReport = z.infer<typeof dayReportSchema>;
 export type TelemetryReport = DayReport;
 
 /** Screen response contracts; eligibility is decided by the backend's telemetryGate alone. */
-export const telemetryBlockedBySchema = z.enum(['env', 'test', 'container', 'fixture', 'source', 'edition', 'invalid_state', 'clock']);
+export const telemetryBlockedBySchema = z.enum(['env', 'test', 'container', 'fixture', 'source', 'edition', 'invalid_state', 'clock', 'unsupported_host']);
 export const telemetryStatusSchema = z.object({
   state: z.enum(['blocked', 'not_asked', 'needs_reask', 'off', 'on']),
   blockedBy: telemetryBlockedBySchema.nullable(),

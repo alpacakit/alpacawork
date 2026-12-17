@@ -37,7 +37,7 @@ test("a refused Continue says its own sentence, not a key", async () => {
   activateLocale("ja");
   vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ kind: "unavailable" }));
   await continueUpdate({ kind: "attention", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
-  expect(useToasts.getState().toasts.map(toast => toast.text)).toEqual(["続けられませんでした。しばらくして、もう一度お試しください。"]);
+  expect(useToasts.getState().toasts.map(toast => toast.text)).toEqual(["続行できませんでした。しばらくして、もう一度お試しください。"]);
 });
 
 test("a confirm whose answer is lost in the switch leaves no unknown-result notice", async () => {

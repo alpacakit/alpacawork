@@ -23,12 +23,11 @@ const conversation = (turns: CoordinatorTurn[] = [], busy = false) => ({ id: 'wa
 function Surface() {
   const turns = useConversation(state => state.conversation?.turns ?? []);
   const expanded = useConversation(state => state.expanded);
-  const area = useRef<HTMLDivElement>(null), bodyArea = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
   return <TestWorkspace><ShownConversationProvider>
     <LastWordsPill style={{}} />
-    <div ref={bodyArea}><div data-card-scroll><CoordinatorThread turns={turns} retry={() => {}} /></div></div>
-    {expanded && <ThreadQueue area={bodyArea} />}
-    <div ref={area}>{!expanded && <ThreadQueue area={area} folded />}</div>
+    <div data-card-scroll><CoordinatorThread turns={turns} retry={() => {}} empty={false} /></div>
+    <div ref={area}>{!expanded && <ThreadQueue area={area} />}</div>
   </ShownConversationProvider></TestWorkspace>;
 }
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
@@ -253,8 +252,8 @@ test(`folded ${unfinished} remains visible ahead of a newer ${terminal} row`, ()
   else cancelUnsent('/fixture', second);
   render(<Surface />);
   const expected = { grace: ['Sending soonUndo', 'waiting'], queued: ['Queued', 'waiting'],
-    sending: ['Sending…', 'running'], unknown: ['Couldn\'t confirm whether it arrived.', 'unread'],
-    withdrawing: ['Cancelling…', 'running'], withdrawUnknown: ['Couldn\'t confirm whether it was cancelled.', 'unread'] }[unfinished];
+    sending: ['Sending…', 'running'], unknown: ['Could not confirm whether it arrived.', 'unread'],
+    withdrawing: ['Cancelling…', 'running'], withdrawUnknown: ['Could not confirm whether it was cancelled.', 'unread'] }[unfinished];
   const pill = document.querySelector('[data-coordinator-pill]')!;
   expect(pill.textContent).toBe(expected[0]);
   expect(pill.getAttribute('data-coordinator-pill-state')).toBe(expected[1]);
@@ -274,7 +273,7 @@ test('when all local rows are finished the folded line shows the latest outcome'
 test.each([
   ['it waits its turn', conversation([turn({ waiting: true })], true), 'Queued'],
   ['it is on its way', conversation([turn()]), 'Sending…'],
-  ['it is at work', conversation([turn({ status: 'running' })], true), 'Working on it…'],
+  ['it is at work', conversation([turn({ status: 'running' })], true), 'Working…'],
   ['it is sent now to the work under way', conversation([turn({ id: 'work', status: 'running' }), turn({ waiting: true, joinRequested: true })], true), 'Sending…'],
   ['it is handed to the work under way', conversation([turn({ id: 'work', status: 'running' }), turn({ status: 'sending', waiting: true })], true), 'Sending…'],
 ])('the folded line and the row say the same while %s', (_, value, words) => {

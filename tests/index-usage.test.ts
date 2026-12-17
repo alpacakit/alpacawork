@@ -45,7 +45,10 @@ test('usageBelow includes every logical descendant, including archived and delet
     run('R13', 'T105', null, { state: 'queued', started_at: null }),
     run('R14', 'T102', null), run('R15', 'T104', null), run('R16', child.id, null, { started_at: null })];
   await h.project({ ...tree, tasks, runs });
-  const projection = await readWorkspaceProjection(h.root), index = projection.index;
+  const { index, finishedChild } = await readWorkspaceProjection(h.root, projection => ({
+    index: projection.index,
+    finishedChild: projection.finished(parent).rows.find(task => task.id === child.id)!,
+  }));
   const row = index.tasks.find(task => task.id === parent)!;
   assert.deepEqual(row.usage, { runs: 1, runMs: 2 * minute, tokens: tokens(2), tokensUnknown: 0 });
   assert.deepEqual(row.usageBelow, { runs: 11, runMs: 419 * minute, tokens: tokens(415), tokensUnknown: 1 });
@@ -54,7 +57,6 @@ test('usageBelow includes every logical descendant, including archived and delet
     'finished and inactive descendants are absent from the live rows');
   assert.deepEqual(index.tasks.find(task => task.id === 'T105')!.usageBelow,
     { runs: 0, runMs: 0, tokens: null, tokensUnknown: 0 });
-  const finishedChild = projection.finished(parent).rows.find(task => task.id === child.id)!;
   assert.deepEqual(finishedChild.usageBelow, { runs: 1, runMs: 5 * minute, tokens: tokens(5), tokensUnknown: 0 });
 });
 

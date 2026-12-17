@@ -24,7 +24,7 @@ export type TaskChange = {
   detail: ChangeDetail;
 };
 
-/** A task as the index has it: what the tree, the cards, the time view and the notices read. */
+/** A task as the index has it: what the tree, the cards and the notices read. */
 export type Task = {
   id: string;
   /** Its parent in the list's tree: null for a task right below its project (the list shows no project rows). */
@@ -59,6 +59,8 @@ export type Task = {
   updatedAt: string;
   createdAt?: string | null;
   movedAt: number;
+  /** The automation that created it itself, as it was named then; absent for one a person or an agent created. */
+  madeBy?: ProjectedIndexDTO["tasks"][number]["madeBy"];
 };
 
 /** An opened task: the row with what `GET /api/task/view` adds. */
@@ -70,6 +72,7 @@ export type TaskDetail = Task & {
   /** A project's own settings (its colour) as the same snapshot read them. */
   settings?: ControlTaskDTO["settings"];
   logs: TaskLog[];
+  deliverableCount: number;
   files: NonNullable<ControlTaskDTO["files"]>;
   requestHeads: RequestHeadDTO[];
   /** Status and Run ID of the latest final owner reply; History loads its text on opening. */
@@ -91,6 +94,8 @@ export type WorkspaceInfo = {
   root: string;
   rev: number;
   writable: boolean;
+  /** True while the server is in post-migration verification mode (reads only, until opened). */
+  migrationVerify: boolean;
   errors: ProjectedIndexDTO["errors"];
   /** Tasks kept from an earlier snapshot because the latest one could not read them. */
   staleIds: string[];
@@ -117,5 +122,7 @@ export type WorkspaceInfo = {
   host: ProjectedIndexDTO["host"];
   /** The reader's last check; the unread baseline starts here. */
   checkpointAt: string;
+  /** Moves whenever an automation or one of its runs is written: the automation reads are keyed by it. */
+  automationsVersion: string;
 };
 

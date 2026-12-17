@@ -2,7 +2,7 @@
 import { setMaxListeners } from 'node:events';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
-import { executableCandidates, executableIssue, resolveExecutable } from '@alpacawork/core';
+import { platform, executableCandidates, executableIssue, resolveExecutable } from '@alpacawork/core';
 import { AGENT_CHECK_MS, type AgentAvailability } from '@alpacawork/contract';
 import { probe, probeArgv, type InspectionEnvironment, type Probe } from './probe.js';
 export type { InspectionEnvironment } from './probe.js';
@@ -31,7 +31,7 @@ async function inspect<T>(environment: InspectionEnvironment, timeoutMs: number,
   const observe = async (id: BuiltinAdapterId, setting?: AgentSetting, versionOnly = false): Promise<AgentAvailability> => {
     const adapter = AGENT_ADAPTERS[id];
     const names = [...adapter.fixedEnv, ...(setting?.env ?? adapter.defaultEnv)].sort();
-    const paths = adapter.command === null ? [] : executableCandidates(adapter.command, environment.env.PATH ?? '', environment.cwd);
+    const paths = adapter.command === null ? [] : executableCandidates(adapter.command, platform.commands.path(environment.env), environment.cwd);
     const command = setting?.command ?? paths[0] ?? null;
     const issue = adapter.command === null ? null : command ? executableIssue(command) : 'not_found';
     const versions = (versionOnly ? [] : paths).map(async path => {

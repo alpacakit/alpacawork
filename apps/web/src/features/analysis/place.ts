@@ -1,7 +1,23 @@
-import { analysisPeriodDays, analysisRecordStart } from "@alpacawork/contract/analysis";
-import { addDays, daysBetween } from "./format";
+import {
+  ANALYSIS_PERIODS,
+  addAnalysisDays as addDays,
+  analysisPeriodDays,
+  analysisRecordStart,
+  analysisValuesForSet,
+  countAnalysisDays as daysBetween,
+  type AnalysisPeriod,
+  type AnalysisValue,
+} from "@alpacawork/contract/analysis-place";
 import type { LaunchFilter } from "./series";
-import { LIST_SETS, PERIODS, TASK_GROUPS, TASK_VALUES, USAGE_GROUPS, USAGE_VALUES, type Group, type ListSet, type ListValue, type Period } from "./contract";
+
+export const PERIODS = ANALYSIS_PERIODS;
+export type Period = AnalysisPeriod;
+export const TASK_GROUPS = ["model", "agent", "project"] as const;
+export const USAGE_GROUPS = ["model", "agent", "skill", "tool", "mcp", "effort"] as const;
+export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
+export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
+export type ListSet = typeof LIST_SETS[number];
+export type ListValue = AnalysisValue;
 
 /**
  * Where the analysis stands, as the URL says it (`face=analysis`): which look (tasks, or the AI's use), which span of
@@ -55,8 +71,9 @@ export function readAnalysis(url: Values): AnalysisPlace | null {
   if (url.get("face") !== "analysis") return null;
   const look: Look = url.get("look") === "usage" ? "usage" : "tasks";
   const set = oneOf(LIST_SETS, url.get("list"));
+  // Every bin supplies its days; snapshot lists use the end of those days.
   const list: ListPlace | null = set ? {
-    set, value: oneOf<ListValue>([...TASK_VALUES, ...USAGE_VALUES], url.get("measure")),
+    set, value: oneOf<ListValue>(analysisValuesForSet(set), url.get("measure")),
     group: oneOf<Group>([...TASK_GROUPS, ...USAGE_GROUPS], url.get("group")), member: url.get("member"),
     days: readDays(url.get("bin")),
     ...url.get("model") !== null || url.get("effort") !== null ? { filter: { model: url.get("model"), effort: url.get("effort") } } : {},

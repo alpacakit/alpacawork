@@ -19,7 +19,7 @@ import { crewOf, indexPeople } from "@/domain/people";
 import { placementAgentLabel, selectionAgentLabels } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { closeInput, useFocusBack, useOpenInput } from "@/state/open-input";
-import { InlineForm, INPUT_SECTION } from "./InlineForm";
+import { InlineForm, InputSection } from "./InlineForm";
 import { FormError, useServerForm } from "./server-form";
 import { AgentChoiceFields, useAgentChoice } from "./AgentChoice";
 import { useRereadActiveTask } from "./reread-active-task";
@@ -115,7 +115,7 @@ function ResponsibleFields({ task }: { task: Task }) {
     issues: { profile: form.formState.errors.profile?.message },
   };
   return (
-    <div data-responsible-section className={INPUT_SECTION}>
+    <InputSection data-responsible-section onDismiss={closeInput}>
       <InlineForm submitLabel={responsible ? t("responsibleForm.change") : t("responsibleForm.decide")}
         error={(intent.failure && formProblemText(intent.failure))}
         pending={intent.status === "pending"} disabled={denied || form.blocked || intent.blocked || intent.status === "unconfirmed" || intent.status === "conflict"} onSubmit={() => void form.save()} onCancel={closeInput}
@@ -151,6 +151,6 @@ function ResponsibleFields({ task }: { task: Task }) {
             <Button variant="outline" onClick={() => void reread().catch(error => notify.failure(error, { about: "responsible: read latest" }))}>{t("writeFailure.readLatest")}</Button>
           </FieldError>}
       </InlineForm>
-    </div>
+    </InputSection>
   );
 }

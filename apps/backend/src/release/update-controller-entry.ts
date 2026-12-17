@@ -4,6 +4,8 @@ import { readInstallationService } from '../installation/setup.js';
 import { loadJournal } from './journal.js';
 import { continueStoppedSwitch, ServiceStartRequired } from './switch.js';
 import { thisRelease } from './location.js';
+import { platform } from '@alpacawork/core';
+platform.run.enterGroup(() => { process.exitCode = 143; });
 const [mode,workspace,opId]=process.argv.slice(2);
 if(!workspace||!opId||!['run','continue','setup'].includes(mode!))throw new Error('Expected update controller run|continue|setup workspace opId');
 if(mode==='setup'){

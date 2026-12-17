@@ -12,9 +12,9 @@ const route = (name: 'checklist/list' | 'checklist/get', input: Record<string, s
  * the folders right under it and the checks right in it. `under` "" is the top. With `text`, the checks and folders
  * anywhere under it whose words hold it. Read afresh each time it is opened.
  */
-export function useCheckFolder(project: string, under: string, text = '') {
+export function useCheckFolder(project: string, under: string, text = '', enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ queryKey: ['check-catalog', root, project, under, text] as const, enabled: !!root, staleTime: 0,
+  return useQuery({ queryKey: ['check-catalog', root, project, under, text] as const, enabled: !!root && enabled, staleTime: 0,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => api.request(route('checklist/list', { project, ...under && { under }, ...text && { text } }), checkListResultSchema, signal) });
 }

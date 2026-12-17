@@ -2,7 +2,7 @@ import { commandFetch as fetch } from "../tests/helpers/command-fetch.ts";
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, open, openCoordinator, settleMotion, keepShot } from './fixtures.ts';
+import { test, expect, open, openCoordinator, openAbout, settleMotion, keepShot } from './fixtures.ts';
 import { configureCoordinator } from './coordinator-fixture.ts';
 import { patchTask } from './fixture/task-state.ts';
 
@@ -12,7 +12,7 @@ import { patchTask } from './fixture/task-state.ts';
 test.use({ isolated: true });
 const reading = Array.from({ length: 150 }, (_, at) => `### ${at + 1}. Reviewed content\n\nCompared invoices and ledger; reviewing records, gaps and next steps.`).join('\n\n');
 const LONG = ['This is a long answer.', ...Array.from({ length: 40 }, (_, at) => `- ${at + 1}: one line of a long answer.`), '', 'This is the end of the answer.'].join('\n');
-const report = (page: Page) => page.locator('aside[data-reader-mode] [data-reader-content]');
+const report = (page: Page) => page.locator('[data-widget-page="context"][data-reader-content]');
 const panel = (page: Page) => page.locator('[data-coordinator-panel]');
 const top = (area: Locator) => area.evaluate(element => element.scrollTop);
 /** Where `area` comes to rest once a finger's fling has run out. */
@@ -36,14 +36,14 @@ async function prepare(page: Page, runtime: Parameters<typeof open>[1]) {
   await expect.poll(async () => (await (await fetch(`${runtime.origin}/api/coordinator`)).json()).conversation.turns.some((turn: { answeredAt: string | null }) => !!turn.answeredAt), { timeout: 20_000 }).toBe(true);
   await open(page, runtime, '?agent=1&task=T112');
   // A task opens on its latest report; the long body is read in its Context.
-  await page.locator('aside[data-reader-mode] [data-reader-entry="about"]').click();
+  await openAbout(page.locator('aside[data-reader-mode="embedded"]'));
   await expect(report(page)).toContainText("150. Reviewed content");
   await settleMotion(page);
 }
 /** A point on the report that a press reaches (not under the conversation). */
 async function onReport(page: Page) {
   const box = (await report(page).boundingBox())!;
-  const point = { x: box.x + box.width / 2, y: box.y + 100 };
+  const point = { x: box.x + box.width - 30, y: box.y + 100 };
   expect(await report(page).evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), point)).toBe(true);
   return point;
 }

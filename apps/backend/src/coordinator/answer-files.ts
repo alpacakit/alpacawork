@@ -1,11 +1,11 @@
 /** The answer publication boundary: explicit local links become conversation-owned snapshots. */
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, mkdtempSync, openSync, readSync, rmSync, writeFileSync, constants } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
-import { homedir, tmpdir } from 'node:os';
+import { closeSync, fstatSync, mkdtempSync, readSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join, sep } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { Problem, PROBLEM_CODE, hasCode } from '@alpacawork/core';
-import { markdownLinks, type AnswerFile } from '@alpacawork/contract';
+import { Problem, PROBLEM_CODE, hasCode, platform } from '@alpacawork/core';
+import { isHomeRelativePath, markdownLinks, type AnswerFile } from '@alpacawork/contract';
 import { requirePublished, FileJournal } from '../control/file-journal.js';
 import { attachmentFileName } from '../control/task-files.js';
 import { mediaContentProblem } from '../control/report-media.js';
@@ -15,14 +15,15 @@ import { coordinatorFilePath } from './files.js';
 function localPath(href: string): string | null {
   if (href.startsWith('/api/')) return null; // An app-relative delivery URL is not an OS path.
   if (href.startsWith('file://')) { try { return fileURLToPath(href); } catch { return null; } }
-  return href.startsWith('/') ? href : href.startsWith('~/') ? join(homedir(), href.slice(2)) : null;
+  if (isHomeRelativePath(href)) return join(platform.user.home(), href.slice(2));
+  return platform.paths.isAbsolute(href) ? href : null;
 }
 /** Read the explicit local file within its attachment size limit. */
 function readSource(path: string, limit: number): Buffer {
-  const parts = path.slice(1).split('/');
-  if (!parts.every(part => part && part !== '.' && part !== '..' && !part.includes('\\') && !part.includes('\0')))
+  const canonical = path.replaceAll('/', sep);
+  if (!platform.paths.isValidAbsolute(canonical) || canonical.endsWith(sep))
     throw new Problem(PROBLEM_CODE.unsafePath, 'Invalid answer file path', undefined, { reason: { kind: 'invalid_answer_file_path' } });
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  const fd = platform.files.openReadOnly(path);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) throw new Problem(PROBLEM_CODE.unsafePath, 'Expected a regular answer file', undefined,
@@ -47,7 +48,7 @@ export function captureAnswerFiles(root: string, conversation: string, id: strin
   for (const href of new Set(markdownLinks(answer).map(link => link.href))) {
     const source = localPath(href);
     // Task files keep their Task ownership. Metadata/configuration under the data root is never copied.
-    if (!source || resolve(source) === resolve(root) || resolve(source).startsWith(`${resolve(root)}/`)) continue;
+    if (!source || platform.paths.contains(root, source)) continue;
     if (files.length >= 20) { files.push({ state: 'unavailable', href, reason: 'limit' }); continue; }
     const key = createHash('sha256').update(href).digest('hex');
     const name = attachmentFileName(`${key.slice(0, 16)}-${basename(source)}`);

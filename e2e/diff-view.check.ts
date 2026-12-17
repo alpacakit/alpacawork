@@ -69,7 +69,7 @@ async function diffTask(page: Page, origin: string, body = BODY) {
 async function overview(page: Page, count = BLOCKS.length) {
   const reader = page.locator("aside[data-reader-mode]");
   await openAbout(reader);
-  const about = reader.locator("[data-task-about]");
+  const about = page.locator("[data-inbox-center-pane] [data-task-about]");
   await expect(about.locator("[data-code-block]")).toHaveCount(count);
   return about;
 }

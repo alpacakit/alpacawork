@@ -14,15 +14,26 @@ test('on a screen lower than the list, its last row still scrolls clear of the i
   configureCoordinator(runtime.root);
   await page.setViewportSize({ width: 412, height: 240 });
   await open(page, runtime);
+  const list = page.locator('[data-inbox-list-scroll]');
+  const others = list.locator('[data-inbox-open-other]');
   await writeCoordinator(page); await settled(page);
-  const end = await page.locator('[data-under-bar]').first().evaluate(list => {
+  await others.click();
+  await expect(list.locator('[data-inbox-back-inbox]')).toBeInViewport();
+  // A press outside the input puts it down, so bring it back before checking the last row's clearance.
+  await writeCoordinator(page); await settled(page);
+  const end = await list.evaluate(list => {
     list.scrollTop = list.scrollHeight;
-    const row = [...list.querySelectorAll<HTMLElement>('[data-motion-key]')].at(-1)!, box = row.getBoundingClientRect();
+    const row = [...list.querySelectorAll<HTMLElement>('[data-row]')].at(-1)!, box = row.getBoundingClientRect();
     const input = document.querySelector('[data-composer-frame]')!.getBoundingClientRect();
+    const x = box.left + 40, y = box.top + box.height / 2;
     return { list: list.getBoundingClientRect().bottom, bottom: box.bottom, input: input.top,
-      pressed: row.contains(document.elementFromPoint(box.left + 40, box.top + box.height / 2)) };
+      x, y, task: row.dataset.row, pressed: row.contains(document.elementFromPoint(x, y)) };
   });
-  expect(end.list).toBeLessThanOrEqual(240); expect(end.bottom).toBeLessThanOrEqual(end.input); expect(end.pressed).toBe(true);
+  expect(end.list).toBeLessThanOrEqual(240);
+  expect(end.bottom).toBeLessThanOrEqual(end.input);
+  expect(end.pressed, JSON.stringify(end)).toBe(true);
+  await page.mouse.click(end.x, end.y);
+  await expect(page.locator('aside[data-reader-mode] [data-reader-task-id]')).toHaveText(end.task!);
 });
 
 // Folding the conversation while it works, its notice stands at the foot from the first frame
@@ -39,9 +50,9 @@ test('folded, what stands over the foot is placed at the foot at once and comes 
   await writeCoordinator(page);
   const gate = join(runtime.root, 'answer-now');
   await page.keyboard.insertText(`wait:${gate}`); await page.keyboard.press('ControlOrMeta+Enter');
-  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working on it');
+  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working…');
   await open(page, runtime, '?agent=1&task=T112');
-  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working on it');
+  await expect(page.locator('[data-coordinator-pill]')).toContainText('Working…');
   // What it says pulses while it works, so only the moves of the surfaces themselves are waited for.
   const still = (css: string) => expect.poll(() => page.locator(css).evaluate(el => el.getAnimations().every(move => move.playState === 'finished'))).toBe(true);
   await page.locator('[data-coordinator-pill]').click();
@@ -102,9 +113,16 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   const slips = () => page.evaluate(() => {
     const input = document.querySelector('[data-composer-frame]')!.getBoundingClientRect(), card = document.querySelector('[data-coordinator-card]')!;
     const middle = (input.left + input.right) / 2, points: [number, number][] = [[middle, input.bottom + 3], [input.left - 4, (input.top + input.bottom) / 2], [middle, input.top - 4]];
-    return points.map(([x, y]) => { const at = document.elementFromPoint(x, y); return !!at && (card.contains(at) || !!at.closest('[data-coordinator-panel]')); });
+    return points.map(([x, y]) => { const at = document.elementFromPoint(x, y); return !!at && (card.contains(at) || !!at.closest('[data-coordinator-panel], [data-coordinator-ground]')); });
   });
   expect(await slips()).toEqual([true, true, true]);
+  // A phone's screen is not a whole number of CSS pixels tall, so the input's top falls on a fraction of one: nothing
+  // is drawn over the conversation's own foot then, where its line is.
+  const fraction = await page.addStyleTag({ content: '[data-coordinator-card] { padding-bottom: 8.4px !important; }' });
+  await settled(page);
+  expect(await phone.evaluate(element => { const box = element.getBoundingClientRect(); return element.contains(document.elementFromPoint((box.left + box.right) / 2, box.bottom - 0.2)); })).toBe(true);
+  await fraction.evaluate(element => (element as Element).remove());
+  await settled(page);
   await expect(phone.locator('[data-coordinator-maximize]')).toHaveCount(0);
   await phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]').click();
   await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
@@ -119,6 +137,30 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   const head = page.locator('[data-coordinator-panel] [data-coordinator-panel-head]');
   await expect(head.locator('[data-coordinator-maximize]')).toBeVisible();
   await expect(head.locator('[data-coordinator-fold]')).toBeVisible();
+
+  // On a phone the task sheet leaves the list in reach and the conversation can still open.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${runtime.origin}/?task=T111`);
+  await expect(page.locator('aside[data-reader-mode]')).toBeVisible();
+  await expect(page.locator('[data-inbox-task-list]')).toBeInViewport();
+  await openCoordinator(page);
+  const fold = phone.locator('[data-coordinator-pane-controls] [data-coordinator-fold]');
+  await expect(fold).toBeInViewport();
+  await fold.click();
+  await expect(phone).toHaveCount(0);
+});
+
+// The folded row's pill and the open conversation's fold button take each other's place: the focus on the one pressed
+// goes to the other, not left in the hidden row (where the browser refuses aria-hidden) nor dropped to the page.
+test('the focus on the pill goes to the fold button as the conversation opens, and back as it folds', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime);
+  const pill = page.locator('[data-coordinator-fold-area] [data-coordinator-expand]');
+  const fold = page.locator('[data-coordinator-panel] [data-coordinator-fold]');
+  await pill.focus(); await page.keyboard.press('Enter');
+  await expect(fold).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(pill).toBeFocused();
 });
 
 // A conversation with nothing in it yet fills the pane under the computer's taller head without scrolling.

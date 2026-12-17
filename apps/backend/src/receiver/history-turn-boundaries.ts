@@ -48,6 +48,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   const given: { at: number; turn: Boundary }[] = [];
   /** Your answers to this Task's questions, by the question: the turn each opened or joined. */
   const answered = new Map<string, Boundary>();
+  /** Every table that names a turn by its own key: a turn that joins another leaves none naming it (absorb). */
+  const tables = [messages, questions, requests, answered];
   /** The words said here a record passes on. */
   const wordsOf = (event: HistoryEvent) => event.message ? messages.get(event.message) : undefined;
   /**
@@ -120,6 +122,32 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     boundaries.push(boundary);
     return boundary;
   };
+  /** What a turn ended with: the newest of it; an earlier answer of the Task's is no longer what it ended with. */
+  const settle = (turn: Boundary, result: HistoryEvent) => {
+    const earlier = turn.result;
+    if (earlier && earlier.kind !== 'dialogue') parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
+    turn.result = result;
+  };
+  /**
+   * A turn lasts as long as the Task's own work for it goes on. A turn opened since (on a reply of the Coordinator's,
+   * a hold or a resume, or another ask) was asked while this one went on: it joins this one, so no record of this turn
+   * stands after a newer turn's start.
+   */
+  const absorb = (turn: Boundary) => {
+    const later = boundaries.splice(turn.order + 1);
+    if (!later.length) return;
+    const absorbed = new Set(later), keys = new Set(later.map(each => each.key));
+    for (const each of later) {
+      turn.asks.push(...each.asks);
+      // The Coordinator's reply is a turn's end only while the Task has not answered: here, its words are only asked.
+      if (each.result && each.result.kind !== 'dialogue') settle(turn, each.result);
+    }
+    turn.asks.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    turn.beforeFirstAsk &&= !turn.asks.length;
+    for (const table of tables) for (const [key, each] of table) if (absorbed.has(each)) table.set(key, turn);
+    for (const each of given) if (absorbed.has(each.turn)) each.turn = turn;
+    for (const [event, part] of parts) if (keys.has(part.key)) parts.set(event, { ...part, key: turn.key });
+  };
   // Within a timestamp, register the cause before a record that points to it.
   const precedence = (event: HistoryEvent) => event.kind === 'dialogue' ? 0 :
     event.kind === 'request' && !event.answers ? 1 : event.kind === 'question' ? 2 :
@@ -169,17 +197,15 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       }
       else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at)?.turn ?? turn;
       turn ??= open(event, true);
+      // What a child says goes on in its own History; here it keeps a turn open no longer.
+      if (!event.fromChild) absorb(turn);
       // A member's Run ending belongs with its work; one that waits for a decision still says so itself.
       if ((event.kind === 'error' || event.kind === 'run_end') && event.author?.kind === 'member') part = 'work';
       // A child's urgent report is for this Task's owner to read: the work between.
       else if (notices.has(event.kind) && !(event.fromChild && event.kind === 'urgent')) part = 'notice';
       else if (isResult(event) || !event.fromChild &&
         (event.kind === 'review' && event.open || event.kind === 'question' && event.open && event.askedTo === 'user')) {
-        if (turn.result && turn.result.kind !== 'dialogue') {
-          const earlier = turn.result;
-          parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
-        }
-        turn.result = event;
+        settle(turn, event);
         replied = true;
         part = 'result';
       } else if (!event.fromChild && (external(event) && (event.kind === 'confirm' || event.kind === 'report') || (event.kind === 'comment' || event.kind === 'request') && event.author?.kind === 'human')) part = 'after';

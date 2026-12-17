@@ -1,11 +1,10 @@
 /** Admission reads receipt versions only. Skill contents and Run assets are not compatibility tests. */
-import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { Problem, PROBLEM_CODE, hasCode, packageVersionForEntry } from '@alpacawork/core';
+import { platform, Problem, PROBLEM_CODE, hasCode, packageVersionForEntry } from '@alpacawork/core';
 import { InstalledSkillsStore, BUNDLED_SKILL_NAMES, managedSkillsRoot, SkillsRefused } from '@alpacawork/core/installed-skills';
 import { skillsUpdateCommand } from '../installation/skills-update-command.js';
 
-export function assertManagedSkillsVersion(selected: readonly string[], home = homedir(),
+export function assertManagedSkillsVersion(selected: readonly string[], home = platform.user.home(),
   expectedVersion?: string): void {
   const managed = selected.filter(name => BUNDLED_SKILL_NAMES.some(each => each === name));
   if (!managed.length) return;

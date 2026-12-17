@@ -4,12 +4,11 @@ import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { backendEntry } from '../app-paths.js';
 /** Installation sequence: resolve once, initialize, then publish facts. No service operations. */
 import { createServer } from 'node:net';
-import { realpathSync, statfsSync, mkdirSync, existsSync, statSync } from 'node:fs';
-import { release as osRelease } from 'node:os';
+import { mkdirSync, existsSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { Problem, PROBLEM_CODE, validateService, type ServiceDefinition } from '@alpacawork/core';
+import { environmentWithPath, platform, Problem, PROBLEM_CODE, validateService, type ServiceDefinition } from '@alpacawork/core';
 import { initializeWorkspace } from '../control/initialize.js';
-import { selectWorkspace, userHome, type WorkspaceRequest } from '../workspace.js';
+import { assertSupportedWorkspaceLocation, selectWorkspace, userHome, type WorkspaceRequest } from '../workspace.js';
 import { dirname, join } from 'node:path';
 import { PUBLIC_HOST_PATTERN } from '@alpacawork/contract/inputs';
 import { absolutePath, assertProductDirectory } from './files.js';
@@ -18,53 +17,38 @@ import { InstallationStore, installationPath, assertInstallationIdentity, worksp
 /** What setup uses when the person names nothing else. Uninstall looks for the same when no record says otherwise. */
 export const DEFAULT_SERVICE_NAME = 'alpacawork.service';
 export const defaultReleases = (home: string): string => join(home, '.local/share/alpacawork/releases');
-/** sudo keeps the person's HOME while reaching root's service manager and leaving root-owned files in that HOME. */
-export const underSudo = (env: Readonly<Record<string, string | undefined>>): boolean =>
-  env.SUDO_USER !== undefined || env.SUDO_UID !== undefined;
+export const underSudo = platform.user.underSudo;
 
-type InstallationHost = { platform: string; wsl: boolean; filesystem: (path: string) => number; root?: boolean };
-function installationHost(env: Readonly<Record<string, string | undefined>>): InstallationHost {
-  return { platform: process.platform, wsl: process.platform === 'linux' && (/microsoft/i.test(osRelease()) || !!env.WSL_DISTRO_NAME),
-    filesystem: path => statfsSync(path).type, root: process.platform === 'linux' && process.geteuid?.() === 0 };
+export function validateNewWorkspace(root: string, env: Readonly<NodeJS.ProcessEnv>,
+  check = platform.user.installationIssue): void {
+  const issue = check(root, env);
+  if (issue === 'root') throw new Problem(PROBLEM_CODE.unsafePath,
+    'alpacawork does not run as root. Log in as an ordinary user and run this again as that user. Nothing was changed.');
+  if (issue === 'sudo') throw new Problem(PROBLEM_CODE.unsafePath, 'Initialize as the intended user without sudo', undefined,
+    { reason: { kind: 'installation_sudo_refused' } });
+  if (issue === 'wsl_windows_path' || issue === 'wsl_filesystem_refused') throw new Problem(PROBLEM_CODE.unsafePath,
+    issue === 'wsl_windows_path' ? 'WSL2 workspace must use the Linux user HOME/filesystem' : 'WSL2 workspace filesystem is outside the Linux filesystem target', undefined,
+    { reason: { kind: 'installation_wsl_filesystem_refused' } });
+  if (issue === 'wsl_filesystem_unknown') throw new Problem(PROBLEM_CODE.unsafePath,
+    'Cannot determine WSL2 workspace filesystem', undefined, { reason: { kind: 'installation_wsl_filesystem_unknown' } });
 }
-export function validateNewWorkspace(root: string, env: Readonly<Record<string, string | undefined>>, host = installationHost(env)): void {
-  if (!['linux', 'darwin'].includes(host.platform)) throw new Problem(PROBLEM_CODE.unsupportedPlatform, 'New installations require Linux, macOS, or WSL2', undefined,
-    { reason: { kind: 'installation_platform_unsupported' } });
-  // The server refuses to start as root on Linux; say so here, before anything is written.
-  if (host.root) throw new Problem(PROBLEM_CODE.unsafePath, 'alpacawork does not run as root. Log in as an ordinary user and run this again as that user. Nothing was changed.');
-  if (underSudo(env))
-    throw new Problem(PROBLEM_CODE.unsafePath, 'Initialize as the intended user without sudo', undefined,
-      { reason: { kind: 'installation_sudo_refused' } });
-  if (host.wsl) {
-    // DrvFS/9p, NTFS, FAT/exFAT, CIFS/SMB and FUSE Windows mounts are outside the initial target.
-    if (/^\/mnt\/[a-z](?:\/|$)/i.test(root) || /^\/{2}|^[a-z]:/i.test(root))
-      throw new Problem(PROBLEM_CODE.unsafePath, 'WSL2 workspace must use the Linux user HOME/filesystem', undefined,
-        { reason: { kind: 'installation_wsl_filesystem_refused' } });
-    let parent = root;
-    for (;;) {
-      if (existsSync(parent)) { statSync(parent); break; }
-      parent = parent.slice(0, parent.lastIndexOf('/')) || '/';
-      if (parent === '/') throw new Problem(PROBLEM_CODE.unsafePath, 'Cannot determine WSL2 workspace filesystem', undefined,
-        { reason: { kind: 'installation_wsl_filesystem_unknown' } });
-    }
-    if ([0x01021997, 0x5346544e, 0x4d44, 0x2011bab0, 0xff534d42, 0xfe534d42, 0x65735546].includes(host.filesystem(parent) >>> 0))
-      throw new Problem(PROBLEM_CODE.unsafePath, 'WSL2 workspace filesystem is outside the Linux filesystem target', undefined,
-        { reason: { kind: 'installation_wsl_filesystem_refused' } });
-  }
+export function validateInstallationPath(path: string, env: Readonly<NodeJS.ProcessEnv>, check = platform.user.installationIssue): void {
+  validateNewWorkspace(path, env, check);
+  assertSupportedWorkspaceLocation(path, env);
 }
 function facts(request: Pick<WorkspaceRequest, 'env'>): InstallationFacts {
   const home = userHome(request.env);
   if (!existsSync(home)) throw new Problem(PROBLEM_CODE.invalidInput, `User HOME does not exist: ${home}`, undefined,
     { reason: { kind: 'installation_home_missing', path: home } });
-  return { home, uid: process.getuid!(), nodeExecutable: absolutePath(realpathSync(process.execPath)), releases: null };
+  return { home, owner: platform.user.owner(), nodeExecutable: absolutePath(platform.paths.normalize(process.execPath)), releases: null };
 }
 
 /** Shared with future complete setup. Success means a workspace, never a registered service. */
 export async function initializeInstallation(request: Omit<WorkspaceRequest, 'record' | 'intent'> & { language?: string; agentEnvironment?: InspectionEnvironment; detectedAgents?: readonly DetectedSetupAgent[] },
-  store = new InstallationStore(installationPath(request.env)), host = installationHost(request.env)) {
+  store = new InstallationStore(installationPath(request.env)), check = platform.user.installationIssue) {
   // Check the user/config filesystem before the installation lock creates any directories.
-  validateNewWorkspace(userHome(request.env), request.env, host);
-  validateNewWorkspace(store.path, request.env, host);
+  validateInstallationPath(userHome(request.env), request.env, check);
+  validateInstallationPath(store.path, request.env, check);
   // The installation lock creates its missing parents, HOME among them, so HOME is checked before it.
   const environment = facts(request); assertProductDirectory(dirname(store.path), environment.home);
   return store.locked(async (record, publish) => {
@@ -72,7 +56,7 @@ export async function initializeInstallation(request: Omit<WorkspaceRequest, 're
     // init remains create-only even for a registered installation.
     if (record) throw new Problem(PROBLEM_CODE.alreadyInitialized, `Workspace already initialized: ${selected.root}; use workspace serve to start it`, undefined,
       { reason: { kind: 'workspace_already_initialized', path: selected.root } });
-    validateNewWorkspace(selected.root, request.env, host);
+    validateNewWorkspace(selected.root, request.env, check);
     const { workspaceIdentity, ...initialized } = await initializeWorkspace(selected.root, request.detectedAgents ?? await inspectSetupAgents(request.agentEnvironment ?? request), { language: request.language });
     const installation: Installation = { version: installationVersion, ...environment,
       workspace: selected.root, workspaceIdentity, service: null };
@@ -84,7 +68,7 @@ export async function initializeInstallation(request: Omit<WorkspaceRequest, 're
 /** Publish management facts for an existing workspace after reading its DB identity. */
 export async function registerInstallation(request: Omit<WorkspaceRequest, 'record' | 'intent'>,
   releasesInput: string, store = new InstallationStore(installationPath(request.env))) {
-  const environment = facts(request), releases = absolutePath(realpathSync(releasesInput));
+  const environment = facts(request), releases = absolutePath(platform.paths.normalize(releasesInput));
   assertProductDirectory(dirname(store.path), environment.home); assertProductDirectory(releases, environment.home);
   return store.locked(async (record, publish) => {
     const selected = selectWorkspace({ ...request, record, intent: 'existing' });
@@ -136,11 +120,11 @@ export async function recordInstallationService(releases: string, workspace: str
   return store.locked(async (record, publish) => {
     if (!record || record.workspace !== workspace || record.releases !== releases || record.home !== userHome(env))
       throw new Error('Service installation record is missing or differs; run alpacawork setup from a terminal');
-    if (realpathSync(releases) !== releases) throw new Error('Service releases path is not canonical');
+    if (!platform.paths.same(platform.paths.normalize(releases), releases)) throw new Error('Service releases path is not canonical');
     const saved = record.service ? serviceDefinition(record, store.path) : null;
     const port = servicePort(approved);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Approved service port must be 1..65535');
-    const nodeExecutable = absolutePath(realpathSync(process.execPath));
+    const nodeExecutable = absolutePath(platform.paths.normalize(process.execPath));
     const environmentPath = approved.environment.PATH;
     if (typeof environmentPath !== 'string') throw new Error('Approved service PATH is missing');
     const installation: Installation = { ...record, nodeExecutable, service: {
@@ -169,9 +153,9 @@ export function checkedInstallationService(input: { workspace: string; releases?
     throw new Error('Service installation record is missing; run alpacawork setup from a terminal');
   const service = record.service, releases = record.releases;
   if (input.name !== undefined && service.name !== input.name) throw new Error('Managed service name differs from its installation record; retained');
-  if (record.workspace !== input.workspace || input.releases !== undefined && input.releases !== releases || realpathSync(releases) !== releases)
+  if (record.workspace !== input.workspace || input.releases !== undefined && input.releases !== releases || !platform.paths.same(platform.paths.normalize(releases), releases))
     throw new Error('Service installation record differs from workspace or releases; retained');
-  const nodeExecutable = realpathSync(process.execPath);
+  const nodeExecutable = platform.paths.normalize(process.execPath);
   if (record.nodeExecutable !== nodeExecutable)
     throw new Error(`Node.js is now ${nodeExecutable}, but this installation approved ${record.nodeExecutable}; run alpacawork setup again from a terminal to approve the change`);
   if (!statSync(releases).isDirectory()) throw new Error('Recorded service releases directory is missing; retained');
@@ -200,10 +184,11 @@ export function serviceDefinition(record: Pick<Installation, 'home' | 'nodeExecu
   if (!releases || !service) throw new Error('Service installation settings are missing');
   const { name, port, publicHost, environmentPath, mcp } = service;
   const config = dirname(dirname(path));
+  const release = join(releases, 'current');
   const definition: ServiceDefinition = { name, executable: record.nodeExecutable,
-    args: ['--', backendEntry('backend', join(releases, 'current')), '--workspace', workspace, 'workspace', 'serve', ...(publicHost ? ['--public-host', publicHost] : []), ...(mcp ? ['--mcp'] : []), '--port', String(port)],
+    args: ['--', backendEntry('backend', release), '--workspace', workspace, 'workspace', 'serve', ...(publicHost ? ['--public-host', publicHost] : []), ...(mcp ? ['--mcp'] : []), '--port', String(port)],
     workingDirectory: record.home,
-    environment: { HOME: record.home, XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(record.home, '.local/share'),
+    environment: { ...platform.user.homeEnvironment(record.home), XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(record.home, '.local/share'),
       XDG_STATE_HOME: join(record.home, '.local/state'), XDG_CACHE_HOME: join(record.home, '.cache'),
       ALPACAWORK_MANAGED_RELEASES: releases, PATH: environmentPath } };
   validateService(definition);
@@ -214,7 +199,7 @@ export function serviceDefinition(record: Pick<Installation, 'home' | 'nodeExecu
 export function managedInstallation(env: Readonly<Record<string, string | undefined>>): Installation | null {
   if (!env.ALPACAWORK_MANAGED_RELEASES) return null;
   const record = new InstallationStore(installationPath(env)).read();
-  if (!record || record.releases !== env.ALPACAWORK_MANAGED_RELEASES || record.home !== env.HOME)
+  if (!record || record.releases !== env.ALPACAWORK_MANAGED_RELEASES || record.home !== userHome(env))
     throw new Error('Managed service installation record is missing or differs; startup refused. Run alpacawork setup again from a terminal');
   return checkedInstallationService({ workspace: record.workspace, releases: env.ALPACAWORK_MANAGED_RELEASES, env }).installation;
 }
@@ -235,7 +220,7 @@ export function servicePublicHost(definition: ServiceDefinition): string | undef
   return host;
 }
 export function servicePath(env: Readonly<Record<string, string | undefined>>): string {
-  return [...new Set([dirname(realpathSync(process.execPath)), ...(env.PATH ?? '/usr/bin:/bin').split(':').filter(Boolean)])].join(':');
+  return environmentWithPath(env, dirname(platform.paths.normalize(process.execPath)), platform.commands.defaultPath()).PATH!;
 }
 
 export function servicePort(definition: ServiceDefinition): number {

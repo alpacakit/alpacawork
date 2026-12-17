@@ -1,23 +1,21 @@
 import { Workbench } from "../src/features/shell/Workbench";
-import { snapshotJson, SERVED } from './conversation-fixture';
-import { startRequiredReadSession, resources } from '../src/data/resources';
+import { snapshotJson,SERVED } from './conversation-fixture';
+import { startRequiredReadSession,resources } from '../src/data/resources';
 import { basisForRead } from '../src/data/connection';
-import { beforeAll, beforeEach, afterEach, afterAll, test, expect, vi } from "vitest";
-// Load Workspace after this file's stream mock, even when another file loaded it first.
-vi.hoisted(() => vi.resetModules());
-import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
+import { beforeAll,beforeEach,afterEach,afterAll,test,expect,vi } from "vitest";
+import { render,screen,fireEvent,cleanup,waitFor,act } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { startI18n, i18n } from "@alpacawork/i18n";
-import { defaultSettings, DEFAULT_LIMITS } from "@alpacawork/contract";
+import { startI18n,i18n } from "@alpacawork/i18n";
+import { defaultSettings,DEFAULT_LIMITS } from "@alpacawork/contract";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { isFinished } from "@alpacawork/contract/branch";
 import { Workspace } from "../src/data/Workspace";
 import { Toaster } from "../src/components/ui/toaster";
 import { queryClient } from "../src/data/query-client";
-import { useConnection, canSendWrites } from "../src/data/connection";
+import { useConnection,canSendWrites } from "../src/data/connection";
 import { OFFLINE_SHOWN_AFTER_MS } from "../src/data/reach";
 import { useToasts } from "../src/lib/notify";
-import { serverReadFacts, displayReadFacts, taskReadState, readQuery } from '../src/data/read-model';
+import { serverReadFacts,displayReadFacts,taskReadState,readQuery } from '../src/data/read-model';
 import { useReadPersistence } from "../src/data/read-persistence";
 import { useReadStore } from "../src/state/read-store";
 import { useViewStore } from "../src/state/view-store";
@@ -25,9 +23,11 @@ import { useDialogStore } from "../src/state/dialog-store";
 import { usePersonalSettings } from "../src/data/personal-settings";
 import { useWriteIntentStore } from "../src/data/write-intent";
 import { taskBaseline } from "../src/data/notice-model";
-import { dto, filesOf, logEntry, recordHistory, historyFixture, homeFixture, indexOf, rowOf, timelineAxisAnswer, timelineAnswer, tree, viewsOf, PROJECT_TASK } from "./fixtures";
-import { historyWindowAnswer, serverPatch } from "./receipt-fixture";
+import { dto,filesOf,logEntry,recordHistory,historyFixture,homeFixture,indexOf,rowOf,tree,viewsOf } from "./fixtures";
+import { historyWindowAnswer,serverPatch } from "./receipt-fixture";
 import { problemResponse } from "./problem";
+// Load Workspace after this file's stream mock, even when another file loaded it first.
+vi.hoisted(() => vi.resetModules());
 
 /**
  * Cases S1–S4 through the screen's own callers: the Workspace, its feed (an SSE mock) and its reads (a fetch mock that
@@ -115,10 +115,6 @@ function serve() {
       if (failing.has("history")) return problemResponse("unavailable");
       return new Response(snapshotJson({ ...historyWindowAnswer(served.history[target.searchParams.get("task")!] ?? []), sourcePv: finishedPv }));
     }
-    if (target.pathname === "/api/task/timeline") return new Response(snapshotJson(timelineAnswer(served,
-      (target.searchParams.get("lanes") ?? "").split(",").filter(Boolean))));
-    if (target.pathname === "/api/task/timeline-axis") return new Response(snapshotJson(timelineAxisAnswer(served,
-      target.searchParams.get("lanes")!.split(","))));
     return problemResponse("unavailable");
   });
 }
@@ -142,7 +138,11 @@ async function start(value: ReturnType<typeof tree> = withDone()) {
   await send(value);
   await screen.findByText("Task one");
 }
-const openDone = () => fireEvent.click(document.querySelector<HTMLButtonElement>('[data-section="done"] button')!);
+const openDone = () => {
+  const other = document.querySelector<HTMLButtonElement>("[data-inbox-open-other]");
+  if (other) fireEvent.click(other);
+  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-inbox-section="done"] button')!);
+};
 
 for (const language of ['ja', 'en'] as const)
 for (const target of ['task'] as const)
@@ -347,20 +347,15 @@ test('an unmatched acquired view with no held list supplies no displayed row or 
     home: homeFixture([{ taskId: 'T1', section: 'doing' }, { taskId: 'T3', section: 'done' }]) });
   await start(value);
   await act(async () => { await queryClient.fetchQuery(resources.taskView('/fixture', 'T2')); });
-  const lanes = () => queryClient.getQueryCache().getAll().filter(query => query.isActive() && query.queryKey[0] === 'task-timeline')
-    .flatMap(query => String(query.queryKey[query.queryKey[2] === 'axis' ? 4 : 3]).split(','));
   failing.add('finished');
   openDone();
-  await waitFor(() => { expect(document.querySelector('[data-row="T2"]')).toBeNull(); expect(lanes()).not.toContain('T2'); });
+  await waitFor(() => { expect(document.querySelector('[data-row="T2"]')).toBeNull(); });
   unreachable = true; finishedPv = 3;
   await send(value);
   act(() => useConnection.setState({ offline: true, state: 'reconnecting' }));
   await waitFor(() => {
     expect(displayReadFacts(queryClient)!.tasks.some(row => row.id === 'T2')).toBe(false);
     expect(document.querySelector('[data-row="T2"]')).toBeNull();
-    const active = queryClient.getQueryCache().getAll().filter(query => query.isActive() && query.queryKey[0] === 'task-timeline');
-    expect(active.length).toBeGreaterThan(0);
-    for (const query of active) expect(String(query.queryKey[query.queryKey[2] === 'axis' ? 4 : 3]).split(',')).not.toContain('T2');
   });
 });
 

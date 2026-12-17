@@ -1,3 +1,4 @@
+import { signalGroup } from '../packages/core/dist/platform/posix-process.js';
 /** Real command-directory failure: preserve its cause, stop this manager's agent, and never invent completion. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,7 +30,7 @@ test('a non-directory command spool reports its cause, exits and reclaims only i
   const failure = readFileSync(join(h.store.folder(run.id), 'manager.log'), 'utf8');
   assert.match(failure, /Run manager failed:.*ENOTDIR/s);
   assert(failure.includes(commands), 'the original failing path is reported');
-  assert.equal(platform.run.signalGroup(pids.agent!, 0), false, 'this agent group has no live member');
+  assert.equal(signalGroup(pids.agent!, 0), false, 'this agent group has no live member');
   await until(() => { const rows = processRows(); return ownedAgentPids.every(pid => !rows.some(row => row.pid === pid && isLive(row))); }, 'all recorded test agent PIDs ended');
   new RunEventImporter(h.store).pass();
   const events = readdirSync(join(spool, 'events')).filter(name => /^\d{12}\.json$/.test(name))

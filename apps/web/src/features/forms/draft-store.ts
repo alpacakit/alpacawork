@@ -4,7 +4,7 @@ import { isLiveWrite, useWriteIntentStore, type WriteIntent } from '@/data/write
 import { taskIdSchema } from '@alpacawork/contract';
 import { editProjectedInput, projectInput, remapInputOwnership, type InputEdit } from '@/features/coordinator/editor/input-ownership';
 import { documentSchema } from "@/features/coordinator/editor/document";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
 import { z } from "zod";
 import { useWorkspaceInfo } from "@/data/queries";
@@ -19,7 +19,7 @@ const entrySchema = z.object({
   status: z.enum(["editing", "saved"]),
 }).strict();
 export type DraftEntry = z.infer<typeof entrySchema>;
-const storageKey = "alpacawork-input-drafts-v10";
+const storageKey = "alpacawork-input-drafts-v11";
 const STORED_VERSION = 6;
 /** The inputs a draft is kept for; one of another (an input since removed, such as the body editor) is let go. */
 const INPUTS = ["coordinator", "project"] as const;
@@ -115,20 +115,25 @@ export function discardDraft(key: string): boolean {
   delete entries[key];
   return writeDrafts(entries);
 }
+/** Open a stored draft entry once committed, creating or refreshing its editing revision without touching existing edits. */
+export function openStoredDraft(key: string, initial: () => Omit<DraftEntry, "status">): boolean {
+  const existing = useDraftStore.getState().entries[key];
+  // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
+  // but cannot mark this opening saved (or clear it), even before the person types again.
+  const retained: DraftEntry = !existing || existing.status === "saved" ? { ...initial(), status: "editing" } : existing;
+  return writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
+}
 export function useStoredDraft(operation: string, task: string | null, initial: () => Omit<DraftEntry, "status">) {
   const root = useWorkspaceInfo((info) => info.root);
   const key = draftKey(root, operation, task);
-  // Initialization is synchronous; there is never a second local copy to sync with an effect.
-  const opened = useMemo(() => {
-    const existing = useDraftStore.getState().entries[key];
-    // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
-    // but cannot mark this opening saved (or clear it), even before the person types again.
-    const retained: DraftEntry = !existing || existing.status === "saved" ? { ...initial(), status: "editing" } : existing;
-    const entry = { ...retained, revision: crypto.randomUUID() };
-    writeDrafts({ ...useDraftStore.getState().entries, [key]: entry });
-    return entry;
+  // Drawing reads the stored draft, or a fresh one until the opening below stores it; it never writes the store, which
+  // other inputs draw from.
+  const fresh = useMemo((): DraftEntry => ({ ...initial(), status: "editing" }), [key]);
+  // Opened once committed, before the page is painted or anything else (an event, an effect) writes the draft.
+  useLayoutEffect(() => {
+    openStoredDraft(key, () => fresh);
   }, [key]);
-  const entry = useDraftStore((state) => state.entries[key]) ?? opened;
+  const entry = useDraftStore((state) => state.entries[key]) ?? fresh;
   const unavailable = useDraftStore((state) => state.unavailable);
   const change = (name: string, value: string) => {
     const current = useDraftStore.getState().entries[key];

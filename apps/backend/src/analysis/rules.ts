@@ -1,6 +1,6 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { decisionEntries } from '../control/recorded-verdicts.js';
-import type { AnalysisUnitValues } from '@alpacawork/contract/analysis';
+import type { AnalysisJudgment, AnalysisUnitValues, AnalysisWaitKind } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
@@ -54,9 +54,15 @@ export function modelRun(run: Pick<RunEvidence, 'id' | 'agent' | 'launch'>): Mod
 
 export { prLinks } from '../references.js';
 
-const instruction = (entry: TaskLog) => entry.kind === 'request_accepted' && !entry.answers && speaksForUser(entry.actor);
-const sendBack = (entry: TaskLog) => entry.kind === 'review_sent_back' && speaksForUser(entry.actor);
-const accepts = (entry: TaskLog) => entry.toState === 'done' && entry.fromState !== 'done' &&
+/** The minimal TaskLog fields needed by analysis state, rework, clock, and review-round rules. */
+export type AnalysisLogEntry = Pick<
+  TaskLog,
+  'id' | 'at' | 'kind' | 'actor' | 'fromState' | 'toState' | 'stage' | 'causeAt' | 'originCauseId' | 'answers'
+>;
+
+const instruction = (entry: AnalysisLogEntry) => entry.kind === 'request_accepted' && !entry.answers && speaksForUser(entry.actor);
+const sendBack = (entry: AnalysisLogEntry) => entry.kind === 'review_sent_back' && speaksForUser(entry.actor);
+const accepts = (entry: AnalysisLogEntry) => entry.toState === 'done' && entry.fromState !== 'done' &&
   speaksForUser(entry.actor) && (entry.kind === 'review_approved' ||
     entry.kind === 'reported' && (entry.stage ? entry.stage.action === 'report_done' : entry.fromState !== 'held'));
 
@@ -102,8 +108,27 @@ export function userQuestions(log: readonly TaskLog[]): UserQuestion[] {
   });
 }
 
+export type Judgment = { kind: AnalysisJudgment; at: number };
+
+/** The user's judgments on one task, dated by each action, including those taken after a task was reopened. */
+export function userJudgments(log: readonly TaskLog[], questions: readonly UserQuestion[]): Judgment[] {
+  const judgments: Judgment[] = [];
+  for (const question of questions) {
+    const at = question.answered ? question.to : question.replacedAt;
+    if (at !== null) judgments.push({ kind: 'answers', at });
+  }
+  for (const entry of log) {
+    if (accepts(entry)) judgments.push({ kind: 'accepts', at: Date.parse(entry.at) });
+    else if (sendBack(entry)) judgments.push({ kind: 'sendBacks', at: Date.parse(entry.at) });
+    else if (entry.kind === 'reported' && entry.stage?.action !== 'unhold' && speaksForUser(entry.actor) &&
+      (entry.toState === 'stopped' || entry.toState === 'held') && entry.fromState !== entry.toState)
+      judgments.push({ kind: 'stops', at: Date.parse(entry.at) });
+  }
+  return judgments;
+}
+
 /** The first acceptance or the most recent transition into the current terminal state. */
-export function taskEnd(log: readonly TaskLog[], state: TaskBaseState) {
+export function taskEnd(log: readonly AnalysisLogEntry[], state: TaskBaseState) {
   const acceptedIndex = log.findIndex(accepts);
   const acceptedAt = acceptedIndex < 0 ? null : normalized(log[acceptedIndex]!.at);
   let stoppedAt: string | null = null, doneAt: string | null = null;
@@ -126,7 +151,7 @@ export function taskEnd(log: readonly TaskLog[], state: TaskBaseState) {
  * submit for review or a question to the user that asks to take a result as it is; an instruction that came in place of
  * the answer to such a question is rework, as an instruction at review is.
  */
-export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, createdAt: string, questions: readonly UserQuestion[] = []) {
+export function taskOutcome(log: readonly AnalysisLogEntry[], state: TaskBaseState, createdAt: string, questions: readonly UserQuestion[] = []) {
   const initial = log.find(instruction);
   const requestedAt = normalized(initial?.at ?? log.find(entry => entry.kind === 'created')?.at ?? createdAt);
   const { acceptedIndex, acceptedAt, stoppedAt, doneAt, finishedAt } = taskEnd(log, state);
@@ -142,7 +167,7 @@ export function taskOutcome(log: readonly TaskLog[], state: TaskBaseState, creat
   // it came after the acceptance.
   const acceptTime = acceptedAt === null ? Infinity : Date.parse(acceptedAt);
   const replacing = new Map(replaced.map(question => [question.replacedBy!, question.replacedAt! > acceptTime]));
-  let nextTransition: TaskLog | undefined;
+  let nextTransition: AnalysisLogEntry | undefined;
   const instructions = { sendBacks: 0, instructionsAtReview: 0, instructionsAfterAccept: 0, instructionsDuringWork: 0 };
   /** The records counted as rework, each once: the counts above are their numbers by kind. */
   const rework: { id: string; kind: 'sendBack' | 'atReview' | 'afterAccept' }[] = [];
@@ -177,7 +202,7 @@ export type Outcome = ReturnType<typeof taskOutcome>;
  * The last time a task ended (became done or stopped, its acceptance included) at or before `now`, or null when it never
  * did: a task reopened after it ended waits again from there, not from its first end.
  */
-export function lastEndedAt(log: readonly TaskLog[], now: number): number | null {
+export function lastEndedAt(log: readonly AnalysisLogEntry[], now: number): number | null {
   let base: TaskBaseState = 'todo', last: number | null = null;
   for (const entry of log) {
     const next: TaskBaseState = entry.stage?.baseState ?? (entry.toState === 'held' || !entry.toState ? base : entry.toState);
@@ -188,25 +213,119 @@ export function lastEndedAt(log: readonly TaskLog[], now: number): number | null
   return last;
 }
 
+export type LaterInstruction = { readonly id: string; readonly at: number };
+export type LaterDecision = {
+  readonly id: string; readonly at: number; readonly isRequest: boolean;
+  readonly by: 'user' | 'ai'; readonly taken: TakenReason;
+};
+export type LaterHistory = {
+  readonly initial: LaterInstruction | null;
+  readonly instructions: readonly LaterInstruction[];
+  readonly decisions: readonly LaterDecision[];
+};
+
+const EMPTY_STRINGS: readonly string[] = [];
+const EMPTY_TIMELINE: readonly AnalysisLogEntry[] = [];
+const EMPTY_QUESTIONS: readonly UserQuestion[] = [];
+const EMPTY_JUDGMENTS: readonly Judgment[] = [];
+const EMPTY_LATER_INSTRUCTIONS: readonly LaterInstruction[] = [];
+const EMPTY_LATER_DECISIONS: readonly LaterDecision[] = [];
+const EMPTY_LATER: LaterHistory = { initial: null, instructions: EMPTY_LATER_INSTRUCTIONS, decisions: EMPTY_LATER_DECISIONS };
+
+export function laterHistoryOf(log: readonly TaskLog[]): LaterHistory {
+  if (!log.length) return EMPTY_LATER;
+  const first = log.find(instruction);
+  const instructions: LaterInstruction[] = [];
+  for (const entry of log) {
+    if (instruction(entry) || sendBack(entry)) instructions.push({ id: entry.id, at: Date.parse(entry.at) });
+  }
+  const decisions: LaterDecision[] = [];
+  for (const { entry, fact, taken } of decisionEntries(log)) {
+    decisions.push({
+      id: entry.id,
+      at: Date.parse(fact.at),
+      isRequest: isRequestLog(entry.kind),
+      by: fact.actor === 'agent' ? 'ai' : 'user',
+      taken,
+    });
+  }
+  if (!first && !instructions.length && !decisions.length) return EMPTY_LATER;
+  return {
+    initial: first ? { id: first.id, at: Date.parse(first.at) } : null,
+    instructions: instructions.length ? instructions : EMPTY_LATER_INSTRUCTIONS,
+    decisions: decisions.length ? decisions : EMPTY_LATER_DECISIONS,
+  };
+}
+
 /** Later user instructions provide the coverage count; both people and agents can record decisions. */
-export function laterInstructions(log: readonly TaskLog[], logs: readonly (readonly TaskLog[])[]) {
-  const initial = log.find(instruction), counted = new Set<string>();
-  const since = initial ? Date.parse(initial.at) : -Infinity;
+export function laterInstructionsFrom(root: LaterHistory, histories: readonly LaterHistory[]) {
+  const initial = root.initial, counted = new Set<string>();
+  const since = initial ? initial.at : -Infinity;
   const decisions: { by: 'user' | 'ai'; taken: TakenReason }[] = [];
   const classified = new Set<string>();
-  for (const history of logs) {
-    for (const entry of history)
-      if (Date.parse(entry.at) >= since && (instruction(entry) || sendBack(entry)) && entry.id !== initial?.id) counted.add(entry.id);
-    for (const { entry, fact, taken } of decisionEntries(history)) {
-      if (Date.parse(fact.at) < since || entry.id === initial?.id) continue;
-      if (isRequestLog(entry.kind)) classified.add(entry.id);
-      if (taken.code !== 'continue') decisions.push({ by: fact.actor === 'agent' ? 'ai' : 'user', taken });
+  for (const history of histories) {
+    for (const entry of history.instructions)
+      if (entry.at >= since && entry.id !== initial?.id) counted.add(entry.id);
+    for (const decision of history.decisions) {
+      if (decision.at < since || decision.id === initial?.id) continue;
+      if (decision.isRequest) classified.add(decision.id);
+      if (decision.taken.code !== 'continue') decisions.push({ by: decision.by, taken: decision.taken });
     }
   }
   return { count: counted.size, unclassifiedInstructions: [...counted].filter(id => !classified.has(id)).length, decisions };
 }
 
-export function unitMarks(log: readonly TaskLog[], from: number, to: number): AnalysisUnitValues['marks'] {
+const compactLogEntry = (entry: TaskLog): AnalysisLogEntry => ({
+  id: entry.id,
+  at: entry.at,
+  kind: entry.kind,
+  actor: entry.actor,
+  fromState: entry.fromState,
+  toState: entry.toState,
+  ...(entry.stage !== undefined ? { stage: entry.stage } : {}),
+  ...(entry.causeAt !== undefined ? { causeAt: entry.causeAt } : {}),
+  ...(entry.originCauseId !== undefined ? { originCauseId: entry.originCauseId } : {}),
+  ...(entry.answers !== undefined ? { answers: entry.answers } : {}),
+});
+
+/** Compact per-task history facts retained by FactsCache instead of full TaskLog records. */
+export type TaskHistorySummary = {
+  readonly timeline: readonly AnalysisLogEntry[];
+  readonly questions: readonly UserQuestion[];
+  readonly judgments: readonly Judgment[];
+  readonly later: LaterHistory;
+  readonly memberPlacements: readonly string[];
+};
+
+export const EMPTY_TASK_HISTORY: TaskHistorySummary = {
+  timeline: EMPTY_TIMELINE,
+  questions: EMPTY_QUESTIONS,
+  judgments: EMPTY_JUDGMENTS,
+  later: EMPTY_LATER,
+  memberPlacements: EMPTY_STRINGS,
+};
+
+export function summarizeTaskLog(log: readonly TaskLog[]): TaskHistorySummary {
+  if (!log.length) return EMPTY_TASK_HISTORY;
+  const timeline: AnalysisLogEntry[] = [];
+  const members = new Set<string>();
+  for (const entry of log) {
+    timeline.push(compactLogEntry(entry));
+    if (entry.placementEffect === 'member' && entry.placementId) members.add(entry.placementId);
+  }
+  const questions = userQuestions(log);
+  const judgments = userJudgments(log, questions);
+  const later = laterHistoryOf(log);
+  return {
+    timeline,
+    questions: questions.length ? questions : EMPTY_QUESTIONS,
+    judgments: judgments.length ? judgments : EMPTY_JUDGMENTS,
+    later,
+    memberPlacements: members.size ? [...members] : EMPTY_STRINGS,
+  };
+}
+
+export function unitMarks(log: readonly AnalysisLogEntry[], from: number, to: number): AnalysisUnitValues['marks'] {
   return log.flatMap((entry): AnalysisUnitValues['marks'] => {
     const at = Date.parse(entry.at);
     if (at <= from || at > to) return [];
@@ -215,10 +334,11 @@ export function unitMarks(log: readonly TaskLog[], from: number, to: number): An
 }
 
 type Boundary = { state?: TaskState; questions: number; own: number; accepting: number; runs: number };
-export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
-  runs: readonly Launch[], from: number, to: number, now: number) {
-  const time = emptyClock(), band: AnalysisUnitValues['band'] = [];
-  if (to <= from) return { time, band, waits: [] as Interval[] };
+type ClockPart = Interval & { part: keyof Clock; state: TaskState; askingOwn: number; since: number | null };
+
+function* clockParts(log: readonly AnalysisLogEntry[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  runs: readonly Launch[], from: number, to: number, now: number): Generator<ClockPart> {
+  if (to <= from) return;
   const cuts = new Map<number, Boundary>();
   const at = (t: number) => {
     const previous = cuts.get(t);
@@ -246,7 +366,7 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
   for (const run of runs) add({ from: run.started, to: run.started + runUsageMs(run, now) }, 'runs');
   const ordered = [...cuts].sort(([a], [b]) => a - b);
   let state: TaskState = 'todo', asking = 0, askingOwn = 0, accepting = 0, active = 0;
-  const waits: Interval[] = [];
+  let since: number | null = null;
   for (let i = 0; i + 1 < ordered.length; i++) {
     const [start, point] = ordered[i]!, end = ordered[i + 1]![0];
     state = point.state ?? state;
@@ -254,11 +374,20 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
     // A question asking to take a result as it is is a review, as a submit for review is.
     const part = state === 'waiting' ? 'review' : state !== 'doing' ? 'other'
       : accepting > 0 ? 'review' : asking + askingOwn > 0 ? 'answer' : active > 0 ? 'ai' : 'other';
+    since = part === 'review' || part === 'answer' ? since ?? start : null;
+    yield { from: start, to: end, part, state, askingOwn, since };
+  }
+}
+
+export function clocks(log: readonly AnalysisLogEntry[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  runs: readonly Launch[], from: number, to: number, now: number) {
+  const time = emptyClock(), band: AnalysisUnitValues['band'] = [], waits: Interval[] = [];
+  for (const { from: start, to: end, part, state, askingOwn, since } of clockParts(log, own, descendants, runs, from, to, now)) {
     time[part] += end - start;
-    if (part === 'review' || part === 'answer') {
+    if (since !== null) {
       const last = waits.at(-1);
-      if (last?.to === start) last.to = end;
-      else waits.push({ from: start, to: end });
+      if (last?.from === since) last.to = end;
+      else waits.push({ from: since, to: end });
     }
     const kind = state === 'waiting' || state === 'doing' && askingOwn > 0 ? 'yours' : state === 'doing' ? 'doing' : 'paused';
     const previous = band.at(-1);
@@ -266,6 +395,21 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
     else band.push({ from: iso(start), to: iso(end), kind });
   }
   return { time, band, waits };
+}
+
+/** Half-open wait segments. A change of wait kind keeps the start of the uninterrupted wait. */
+export type UserWait = Interval & { kind: AnalysisWaitKind; since: number };
+
+export function userWaits(log: readonly AnalysisLogEntry[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  from: number): UserWait[] {
+  const waits: UserWait[] = [];
+  for (const { from: start, to, part, since } of clockParts(log, own, descendants, [], from, Infinity, Infinity)) {
+    if (since === null || part !== 'review' && part !== 'answer') continue;
+    const last = waits.at(-1);
+    if (last?.to === start && last.kind === part) last.to = to;
+    else waits.push({ from: start, to, kind: part, since });
+  }
+  return waits;
 }
 
 /**
@@ -276,7 +420,7 @@ export function clocks(log: readonly TaskLog[], own: readonly UserQuestion[], de
  * `now`). A launch counts toward the round it started in, with all its tokens; one started after the end, toward none.
  */
 export type Round = { from: number; to: number; tokens: number };
-export function reviewRounds(log: readonly TaskLog[], questions: readonly UserQuestion[], launches: readonly Launch[],
+export function reviewRounds(log: readonly AnalysisLogEntry[], questions: readonly UserQuestion[], launches: readonly Launch[],
   from: number, to: number): Round[] {
   const closes: number[] = [];
   log.forEach((entry, index) => {

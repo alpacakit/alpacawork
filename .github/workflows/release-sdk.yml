@@ -1,0 +1,137 @@
+name: Release SDK
+
+# Publishes @alpacakit/alpacawork-sdk (beta) to npm. Run by hand on main only.
+# A merge never publishes: this workflow has no push or tag trigger.
+# npm authentication uses Trusted Publishing (OIDC); no npm token is stored.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE_NAME: '@alpacakit/alpacawork-sdk'
+  PACKAGE_DIR: packages/alpacawork-sdk
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Build packages and the backend test build
+        run: |
+          pnpm build:packages
+          # The SDK integration test imports the backend's test-dist build.
+          pnpm --filter @alpacawork/backend build
+
+      - name: Test the contract and the client
+        run: |
+          node --test --test-concurrency=1 tests/alpacawork-sdk-contract.test.ts
+          node --test --test-concurrency=1 tests/alpacawork-sdk.test.ts
+
+      - name: Check the version and write build metadata
+        run: |
+          node -e "const fs=require('fs'); const p=require('./' + process.env.PACKAGE_DIR + '/package.json');
+            if (!p.version.includes('-beta.')) { console.error('The SDK version must stay on the beta tag: ' + p.version); process.exit(1); }
+            fs.writeFileSync(process.env.RUNNER_TEMP + '/sdk-metadata.json', JSON.stringify({ sha: process.env.GITHUB_SHA, name: p.name, version: p.version }) + '\n')"
+
+      - name: Pack
+        id: pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarballs"
+          pnpm --filter "$PACKAGE_NAME" pack --pack-destination "$RUNNER_TEMP/tarballs"
+          tarball="$(find "$RUNNER_TEMP/tarballs" -maxdepth 1 -name '*.tgz' -print -quit)"
+          test -n "$tarball"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+
+      - name: Check the package on Node 24
+        run: node --experimental-strip-types "$PACKAGE_DIR/scripts/check-pack.ts" --tarball "${{ steps.pack.outputs.tarball }}"
+
+      - name: Check the package on Node 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Run the Node 22 package check
+        run: node --experimental-strip-types "$PACKAGE_DIR/scripts/check-pack.ts" --tarball "${{ steps.pack.outputs.tarball }}"
+
+      - name: Keep the tarball and metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-npm-tarball
+          path: |
+            ${{ steps.pack.outputs.tarball }}
+            ${{ runner.temp }}/sdk-metadata.json
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: release-sdk
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Download the built tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk-npm-tarball
+          path: ${{ runner.temp }}/built
+
+      - name: Verify the name, version and commit
+        id: verify
+        shell: bash
+        run: |
+          tarball="$(find "$RUNNER_TEMP/built" -maxdepth 1 -name '*.tgz' -print -quit)"
+          test -n "$tarball"
+          mkdir -p "$RUNNER_TEMP/unpacked"
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/unpacked"
+          TARBALL="$tarball" node -e "const fs=require('fs');
+            const meta=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/built/sdk-metadata.json','utf8'));
+            const packed=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/unpacked/package/package.json','utf8'));
+            if (meta.sha !== process.env.GITHUB_SHA) { console.error('The tarball was built from ' + meta.sha + ', not ' + process.env.GITHUB_SHA); process.exit(1); }
+            if (meta.name !== process.env.PACKAGE_NAME || packed.name !== process.env.PACKAGE_NAME) { console.error('Unexpected package name'); process.exit(1); }
+            if (meta.version !== packed.version) { console.error('The metadata and tarball versions differ'); process.exit(1); }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + packed.version + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'tarball=' + process.env.TARBALL + '\n')"
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Publish to npm
+        shell: bash
+        run: |
+          if npm view "$PACKAGE_NAME@${{ steps.verify.outputs.version }}" version >/dev/null 2>&1; then
+            echo "$PACKAGE_NAME@${{ steps.verify.outputs.version }} is already on npm; nothing to publish."
+            exit 0
+          fi
+          npm install --global npm@^11.5.1
+          npm publish "${{ steps.verify.outputs.tarball }}" --tag beta --access public
+
+      - name: Summary
+        run: echo "Published $PACKAGE_NAME@${{ steps.verify.outputs.version }} with the beta dist-tag (or it was already published)." >> "$GITHUB_STEP_SUMMARY"

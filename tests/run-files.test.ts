@@ -11,6 +11,7 @@ import { closeSync, constants, mkdtempSync, realpathSync, rmSync, writeFileSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { prepareControlConnection } from '@alpacawork/db';
 import { tryLock } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
 import { controlRunFilesSchema } from '@alpacawork/contract/control';
@@ -112,13 +113,13 @@ test('ended missing result is missing, queued missing result is pending', async 
 
 test('run-files bounds database text and reports stored result failure states', async t => {
   const h = await setup(t, true, 'r'.repeat(RESULT_LIMIT));
-  const db = new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite')));
   try { db.prepare('UPDATE runs SET prompt = ? WHERE id = 1').run('p'.repeat(256 * 1024)); }
   finally { db.close(); }
   const files = [...(await h.http(h.id, 'prompt')).body.files, ...(await h.http()).body.files];
   assert.deepEqual(files.map((file: {state: string}) => file.state), ['present', 'present']);
   assert.equal(files[0].bytes, 256 * 1024);
-  const update = new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite'));
+  const update = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite')));
   try { update.exec("UPDATE runs SET result = NULL, result_state = 'too_large' WHERE id = 1"); }
   finally { update.close(); }
   assert.equal((await h.http()).body.files[0].state, 'too_large');
@@ -126,7 +127,7 @@ test('run-files bounds database text and reports stored result failure states', 
 
 test('strict control DB refuses non-text Run content and preserves readable files', async t => {
   const h = await setup(t, true, 'reply');
-  const db = new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite')));
   try { assert.throws(() => db.exec("UPDATE runs SET prompt = X'FF', result = X'FE' WHERE id = 1"), /BLOB value in TEXT column/); }
   finally { db.close(); }
   assert.equal((await h.http(h.id, 'prompt')).body.files[0].state, 'present');
@@ -163,7 +164,7 @@ test('an invalid stored Run fails closed without affecting another Run file', as
   try { store.write(tx => createFixtureRun(store, tx, { requestId: globalThis.crypto.randomUUID(), task: h.taskId, placementId: 'Ptest', agent: 'fake', role: 'worker', resumes: null, continues: false,
     session: null, caller: null, cwd: h.root, launch: { adapter: 'codex', env: [], argv: ['unused-fake'], path: '/bin', values: {} } }, 'Other prompt')); }
   finally { store.close(); }
-  const db = new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite'));
+  const db = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite')));
   try { db.exec("UPDATE runs SET record = json_set(record, '$.state', 'invalid') WHERE id = 2"); } finally { db.close(); }
   assert.equal((await h.http(h.id, 'prompt')).body.files[0].state, 'present');
   assert.equal((await h.http('R2')).body.error.code, 'runs_unavailable');
