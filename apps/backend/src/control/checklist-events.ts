@@ -27,9 +27,10 @@ export function eventsOf(db: DatabaseSync, uuid: string, item?: number, through 
     ${item === undefined ? '' : 'AND item=?'} ORDER BY seq`).all(uuid, through, ...item === undefined ? [] : [item]).map(eventOf);
 }
 
-/** A Task's events by its public ID, as the screen's records hold them. */
-export function taskChecklistEvents(db: DatabaseSync, task: string): ChecklistEvent[] {
-  return db.prepare(`SELECT e.* FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE t.external_id=? ORDER BY e.seq`).all(task).map(eventOf);
+/** A Task's events by its public ID (one item's only, with `item`), as the screen's records hold them. */
+export function taskChecklistEvents(db: DatabaseSync, task: string, item?: number): ChecklistEvent[] {
+  return db.prepare(`SELECT e.* FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE t.external_id=?
+    ${item === undefined ? '' : 'AND e.item=?'} ORDER BY e.seq`).all(task, ...item === undefined ? [] : [item]).map(eventOf);
 }
 
 export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem[] {

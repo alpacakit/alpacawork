@@ -271,7 +271,7 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
   return store.read(db => {
     authorize(db, caller, { name: 'task.read' }, { task, quote: null });
     const itemNum = Number(item.replace(/^C/, ''));
-    const events = taskChecklistEvents(db, task).filter(event => event.item === itemNum);
+    const events = taskChecklistEvents(db, task, itemNum);
     const added = events.find(event => event.kind === 'added');
     const text = added?.kind === 'added' && added.detail.text ? added.detail.text : `C${itemNum}`;
     const { counted } = foldChecklist(events);
