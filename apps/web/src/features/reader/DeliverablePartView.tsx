@@ -505,7 +505,7 @@ export function DeliverablePartCompare({
   const splitControlled = split !== undefined;
   const effectiveSplit = !narrow && (splitControlled ? split : localSplit);
   const showWhole = compareWhole ?? preferWholeCompare;
-  const showNoFileChanges = fileUnchanged ?? (!!summary && summary.changed + summary.added + summary.removed === 0);
+  const showNoFileChanges = !!fileUnchanged;
   const showBeside = besideLabel === pair.label;
   const look = pairLook(pair, fromVersion, toVersion, { showBeside });
 
@@ -536,7 +536,7 @@ export function DeliverablePartCompare({
     const part = content.kind === "part" ? content.part : null;
     const partVersion = content.kind === "part" ? content.version : column.version;
     const partKind = part ? classifyDeliverablePart(part) : null;
-    const earlier = side === "from" && !!part && partVersion !== fromVersion;
+    const earlier = side === "from" && look.leftEarlier;
     const useCard = !!part && partKind !== "image";
     const slideKey = side === "to" && look.single ? `compare:to:${part?.label ?? ""}` : `compare:${side}:${part?.label ?? ""}`;
     return (

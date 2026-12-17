@@ -6,7 +6,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { ControlStore } from '@alpacawork/db';
+import { DIFF_LIMITS } from '@alpacawork/contract/report-diff';
+import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
+import { ControlStore, openReadPointObserver } from '@alpacawork/db';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable,
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { classifyPair } from '@alpacawork/backend/test-dist/control/deliverable-compare.js';
@@ -39,23 +41,26 @@ test('classifies compared parts, summarizes changes, finds earlier parts by vers
   assert.deepEqual(empty.parts, []);
   assert.deepEqual(listDeliverableVersions(store, human, id), []);
   assert.throws(() => readDeliverable(store, human, id, 1), /Version/);
-  await write({ kind: 'add', target: { id }, parts: [file('a', 'first\n'), file('b', 'stable'), file('d', 'old')] });
+  await write({ kind: 'add', target: { id }, parts: [file('a', 'first\n'), file('b', 'stable'), file('d', 'old'),
+    file('binary', 'a\0'), file('long', 'short')] });
   await write({ kind: 'add', target: { id }, drop: ['b', 'd'], parts: [file('a', 'second\n'), file('c', 'new'),
+    file('binary', 'b\0'), file('long', 'x'.repeat(DIFF_LIMITS.lineUnits + 2)),
     { ...file('detail', 'zoom'), role: 'change' }] });
   await write({ kind: 'add', target: { id }, basedOn: 1, parts: [file('a', 'second\n'), file('d', 'newer')] });
 
   const first = compareDeliverableVersions(store, human, id, 1, 2);
-  assert.deepEqual(first.summary, { changed: 1, added: 1, removed: 2, unchanged: 0 });
+  assert.deepEqual(first.summary, { changed: 3, added: 1, removed: 2, unchanged: 0 });
   assert.equal(first.parts.some(pair => pair.label === 'detail'), false);
   const c = first.parts.find(pair => pair.label === 'c')!;
   assert.equal(c.status, 'added');
   assert.equal(c.earlier, null);
   assert.match(first.parts.find(pair => pair.label === 'a')!.diff!, /-first\n\+second/);
+  for (const label of ['binary', 'long']) assert.equal(first.parts.find(pair => pair.label === label)!.diff, null);
 
   const comparison = compareDeliverableVersions(store, human, id, 2, 3);
-  assert.deepEqual(comparison.summary, { changed: 0, added: 2, removed: 1, unchanged: 1 });
+  assert.deepEqual(comparison.summary, { changed: 2, added: 2, removed: 1, unchanged: 1 });
   assert.deepEqual(comparison.parts.map(pair => [pair.label, pair.status]),
-    [['a', 'unchanged'], ['b', 'added'], ['d', 'added'], ['c', 'removed']]);
+    [['a', 'unchanged'], ['b', 'added'], ['d', 'added'], ['binary', 'changed'], ['long', 'changed'], ['c', 'removed']]);
   assert.equal(comparison.parts.some(pair => pair.label === 'detail'), false);
   const pair = (label: string) => comparison.parts.find(each => each.label === label)!;
   assert.equal(pair('b').earlier?.version, 1);
@@ -64,10 +69,10 @@ test('classifies compared parts, summarizes changes, finds earlier parts by vers
   assert.equal(pair('d').earlier?.same, false);
   assert.equal('earlier' in pair('a'), false);
   assert.equal('earlier' in pair('c'), false);
-  for (const label of ['a', 'b', 'd', 'c']) assert.equal(pair(label).diff, null);
+  for (const label of ['a', 'b', 'd', 'binary', 'long', 'c']) assert.equal(pair(label).diff, null);
 
   const changed = compareDeliverableVersions(store, human, id, 2, 3, { only: 'changed' });
-  assert.deepEqual(changed.parts.map(pair => pair.label), ['b', 'd', 'c']);
+  assert.deepEqual(changed.parts.map(pair => pair.label), ['b', 'd', 'binary', 'long', 'c']);
   assert.deepEqual(changed.summary, comparison.summary);
 
   const from = pair('a').from!, to = pair('a').to!;
@@ -80,13 +85,23 @@ test('classifies compared parts, summarizes changes, finds earlier parts by vers
   assert.equal(classifyPair(commit, { ...commit, repo: 'other' }), 'changed');
   assert.equal(classifyPair(commit, { ...commit, kind: 'url', ref: 'https://example.test' }), 'changed');
 
-  assert.deepEqual(listDeliverables(store, human, task).find(d => d.id === id)?.labels, ['a', 'b', 'd']);
+  assert.deepEqual(listDeliverables(store, human, task).find(d => d.id === id)?.labels, ['a', 'b', 'd', 'binary', 'long']);
   await write({ kind: 'drop', id, reason: 'Archived' });
-  assert.equal(listDeliverables(store, human, task, { active: true }).some(d => d.id === id), false);
+  const other = (await write({ kind: 'declare', task, name: 'Draft' })).body.id;
+  const list = listDeliverables(store, human, task, { active: true });
+  assert.deepEqual(list.map(item => item.id), [other]);
   const archived = listDeliverables(store, human, task).find(d => d.id === id)!;
+  assert.ok(archived.dropped_at);
   assert.equal(archived.drop_reason, 'Archived');
   assert.equal(archived.latest, 3);
-  assert.deepEqual(archived.labels, ['a', 'b', 'd']);
+  assert.deepEqual(archived.labels, ['a', 'b', 'd', 'binary', 'long']);
+  assert.equal(list.find(d => d.id === other)?.latest, null);
+  assert.equal(archived.updated_at, readDeliverable(store, human, id, 3).version?.created_at);
+  assert.equal(list.find(d => d.id === other)?.updated_at, readDeliverable(store, human, other).deliverable.created_at);
+  const observer = openReadPointObserver(store.root);
+  t.after(() => observer.close());
+  const records = emptyWorkspaceRecords(store.root).load(store.connection, 1, observer.marks());
+  assert.equal(records.bundle(task)?.deliverableCount, 1);
   assert.throws(() => compareDeliverableVersions(store, human, id, 1, 4), /Version/);
   assert.throws(() => listDeliverables(store, denied, task));
   assert.throws(() => readDeliverable(store, denied, id));

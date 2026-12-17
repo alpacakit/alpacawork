@@ -19,7 +19,7 @@ import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
 import { classifyPair, comparedRole, earlierOf } from './deliverable-compare.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
-import { partsOf } from './deliverable-versions.js';
+import { partsOf, type Part } from './deliverable-versions.js';
 
 export function owner(db: DatabaseSync, id: number) {
   const row = db.prepare('SELECT t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id=?').get(id);
@@ -127,6 +127,27 @@ function verdictMarkedVersions(db: DatabaseSync, id: number, before: number | un
   return [...new Set([...linkResults(links, foldOf).keys()].map(key => Number(key.split(':').at(-1))))];
 }
 
+/** Counts of each version's final counted verdicts, reading only the link columns and kind. */
+function verdictCounts(db: DatabaseSync, versions: number[], foldOf = itemFolds(db)) {
+  const counts = new Map<number, { ok: number; ng: number }>();
+  if (!versions.length) return counts;
+  const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,e.item,e.seq,e.kind FROM verdict_versions v
+    JOIN checklist_events e ON e.seq=v.event_seq
+    WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+  const results = linkResults(rows.map(linkOf), foldOf);
+  for (const row of rows) {
+    if (row.role !== 'subject') continue;
+    const id = Number(row.version_id);
+    const result = results.get(`${String(row.task_uuid)}:${Number(row.item)}:${id}`);
+    if (result?.seq !== Number(row.seq)) continue;
+    const count = counts.get(id) ?? { ok: 0, ng: 0 };
+    if (row.kind === 'ok') count.ok++;
+    else if (row.kind === 'ng') count.ng++;
+    counts.set(id, count);
+  }
+  return counts;
+}
+
 /** Usage and elapsed time belong to the entire Run, including any other versions it produced. */
 export function deliverableRunMetadata(root: string, db: DatabaseSync, runId: number) {
   const row = db.prepare(`SELECT r.record,u.evidence,c.state AS compaction,
@@ -209,17 +230,7 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
     }
     if (!rows.length) return [];
     const ids = rows.map(row => Number(row.id));
-    const events = verdicts(db, ids, foldOf);
-    const counts = new Map<number, { ok: number; ng: number }>();
-    for (const [versionId, list] of events) {
-      const count = { ok: 0, ng: 0 };
-      for (const event of list) {
-        if (event.role !== 'subject' || event.final !== true) continue;
-        if (event.kind === 'ok') count.ok++;
-        else if (event.kind === 'ng') count.ng++;
-      }
-      counts.set(versionId, count);
-    }
+    const counts = verdictCounts(db, ids, foldOf);
     const thumbnails = new Map<number, string>();
     const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
       JOIN deliverable_parts p ON p.id=vp.part_id
@@ -236,7 +247,6 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
   });
 }
 
-type Part = ReturnType<typeof partsOf>[number];
 function textCandidate(part: Part) {
   if (part.kind !== 'file') return false;
   const kind = fileKind(String(part.path));
@@ -286,7 +296,7 @@ export function compareDeliverableVersions(store: ControlStore, caller: Caller, 
       return { label, status, from: a, to: b, compare };
     });
     const added = pairs.filter(pair => pair.status === 'added').map(pair => pair.label);
-    const earlier = earlierOf(db, id, from, to, added, right);
+    const earlier = earlierOf(db, id, from, to, role, added, right);
     return { summary, pairs: pairs.map(pair => ({
       ...pair,
       ...(pair.status === 'added' ? { earlier: earlier.get(pair.label) ?? null } : {}),

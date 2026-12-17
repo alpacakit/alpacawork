@@ -122,7 +122,13 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
 
     const resultsByTask = new Map([...new Set(rows.map(row => String(row.task_id)))]
       .map(taskId => [taskId, checklistVersionResultsForTask(db, taskId)] as const));
-    const seqs = [...new Set(rows.map(row => Number(row.seq)))];
+    const kept = rows.flatMap(row => {
+      const result = resultsByTask.get(String(row.task_id))?.get(`${Number(row.item)}:${Number(row.version_id)}`);
+      const inEffect = result?.seq === Number(row.seq) && result.inEffect;
+      return all || inEffect ? [{ row, result }] : [];
+    });
+    if (!kept.length) return { id: 'D' + id, items: [] };
+    const seqs = [...new Set(kept.map(({ row }) => Number(row.seq)))];
     const placeholders = seqs.map(() => '?').join(',');
 
     const evidenceBySeq = new Map<number, DeliverableEvidenceVersion[]>();
@@ -171,7 +177,7 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
 
     const previewCache = new Map<number, DeliverablePartPreview | null>();
     const groups = new Map<string, DeliverableCheckItemGroup>();
-    for (const row of rows) {
+    for (const { row, result } of kept) {
       const task = String(row.task);
       const itemNum = Number(row.item);
       const itemKey = `${task}:C${itemNum}`;
@@ -197,7 +203,6 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
       const versionId = Number(row.version_id);
       if (!previewCache.has(versionId)) previewCache.set(versionId, primaryPreview(db, versionId));
       const seq = Number(row.seq);
-      const result = resultsByTask.get(String(row.task_id))?.get(`${itemNum}:${versionId}`);
       group.verdicts.push({
         seq,
         kind: String(row.kind) as 'ok' | 'ng',
@@ -213,11 +218,7 @@ export function readDeliverableChecks(store: ControlStore, caller: Caller, id: n
       });
     }
 
-    const items = [...groups.values()].flatMap(group => {
-      const verdicts = all ? group.verdicts : group.verdicts.filter(verdict => verdict.inEffect);
-      return verdicts.length ? [{ ...group, verdicts }] : [];
-    });
-    return { id: 'D' + id, items };
+    return { id: 'D' + id, items: [...groups.values()] };
   });
 }
 

@@ -62,10 +62,19 @@ export type PairLook<P extends DeliverablePartLike = DeliverablePartLike> = {
   single: boolean;
   left: PairColumn<P> | null;
   right: PairColumn<P> | null;
+  /** Whether the left column shows a part from an earlier version rather than the comparison base. */
+  leftEarlier: boolean;
 };
 
 const partContent = <P extends DeliverablePartLike>(version: number, part: P | null): PairContent<P> =>
   part ? { kind: "part", version, part } : { kind: "absent", version };
+
+/** The strip mark a pair carries: unchanged has none, and an added part identical to its earlier version is marked same. */
+export function pairMark(pair: Pick<DeliverableComparisonPart, "status" | "earlier">): PairMark | null {
+  if (pair.status === "unchanged") return null;
+  if (pair.status === "added" && pair.earlier?.same) return "same";
+  return pair.status;
+}
 
 /**
  * Single authoritative Owner for how one comparison pair is marked and shown:
@@ -78,24 +87,27 @@ export function pairLook<P extends DeliverablePartLike>(
   { showBeside = false }: { showBeside?: boolean } = {},
 ): PairLook<P> {
   const { status, from: fromPart, to: toPart, earlier } = pair;
+  const mark = pairMark(pair);
   if (status === "unchanged") {
     const part = toPart ?? fromPart;
     const singleVersion = part === toPart ? to : from;
     return {
-      mark: null,
+      mark,
       single: true,
       left: null,
       right: part
         ? { version: singleVersion, tag: { kind: "sameAs", version: singleVersion === to ? from : to }, content: { kind: "part", version: singleVersion, part } }
         : { version: singleVersion, content: { kind: "absent", version: singleVersion } },
+      leftEarlier: false,
     };
   }
   if (status === "removed") {
     return {
-      mark: "removed",
+      mark,
       single: false,
       left: { version: from, content: partContent(from, fromPart) },
       right: { version: to, tag: { kind: "removed", version: to }, content: { kind: "absent", version: to } },
+      leftEarlier: false,
     };
   }
   if (status === "added") {
@@ -107,26 +119,28 @@ export function pairLook<P extends DeliverablePartLike>(
       content: partContent(to, toPart),
     };
     if (!earlier) {
-      return { mark: "added", single: false, left: { version: from, content: { kind: "absent", version: from } }, right };
+      return { mark, single: false, left: { version: from, content: { kind: "absent", version: from } }, right, leftEarlier: false };
     }
     if (earlier.same) {
       const left: PairColumn<P> = showBeside
         ? { version: earlier.version, note: { kind: "absentIn", version: from }, content: { kind: "part", version: earlier.version, part: earlier.part } }
         : { version: from, content: { kind: "absent", version: from, sameAs: earlier.version, showBeside: earlier.version } };
-      return { mark: "same", single: false, left, right };
+      return { mark, single: false, left, right, leftEarlier: showBeside };
     }
     return {
-      mark: "added",
+      mark,
       single: false,
       left: { version: earlier.version, note: { kind: "absentIn", version: from }, content: { kind: "part", version: earlier.version, part: earlier.part } },
       right,
+      leftEarlier: true,
     };
   }
   return {
-    mark: "changed",
+    mark,
     single: false,
     left: { version: from, content: partContent(from, fromPart) },
     right: { version: to, content: partContent(to, toPart) },
+    leftEarlier: false,
   };
 }
 
@@ -317,8 +331,7 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
   const explicitIsChange = explicitPart?.role === "change";
   const explicitIsWhole = explicitPart?.role === "whole";
 
-  const compared = comparisonParts ?? [];
-  const pairs = compared;
+  const pairs = comparisonParts ?? [];
   const hasComparableParts = comparisonParts ? pairs.length > 0 : (wholeParts.length > 0 || changeParts.length > 0);
 
   const available: Record<DeliverableMode, boolean> = {
@@ -371,7 +384,7 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
     : [];
   const compareOptions: PartStripOption[] = sortedCompare
     .filter(pair => pair.status !== "unchanged")
-    .map(pair => ({ label: pair.label, mark: pairLook(pair, base ?? 0, version?.number ?? 0).mark }));
+    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
   const unchangedOptions = sortedCompare.filter(pair => pair.status === "unchanged").map(pair => pair.label);
   const noFileChanges = mode === "compare" && !!comparisonParts && comparisonParts.length > 0
     && comparisonParts.every(pair => pair.status === "unchanged");
@@ -542,7 +555,7 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
       left?.version ?? base,
       left?.part ?? null,
       undefined,
-      left && left.version === base
+      left && !look.leftEarlier
         ? view.annotationsFor(left.part, previousNgAnnotations, { includeChangeMarks: false })
         : undefined,
     );

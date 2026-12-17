@@ -1,7 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { partsOf } from './deliverable-versions.js';
+import { partColumns, type Part } from './deliverable-versions.js';
 
-export type Part = ReturnType<typeof partsOf>[number];
 export type PairStatus = 'changed' | 'unchanged' | 'added' | 'removed';
 export type EarlierPart = { version: number; same: boolean; part: Part };
 
@@ -29,23 +28,21 @@ export function comparedRole(left: readonly Part[], right: readonly Part[]): 'wh
 }
 
 /**
- * For added labels, the newest earlier version (by version number, not by base line) with the same whole label.
- * One query covers every label; the first row per label is its latest version.
+ * For added labels, the newest earlier version (by version number, not by base line) with the same label in the
+ * compared role. One query covers every label; the first row per label is its latest version.
  */
 export function earlierOf(db: DatabaseSync, deliverableId: number, from: number, to: number,
-  labels: readonly string[], toParts: ReadonlyMap<string, Part>): Map<string, EarlierPart> {
+  role: 'whole' | 'change', labels: readonly string[], toParts: ReadonlyMap<string, Part>): Map<string, EarlierPart> {
   if (!labels.length) return new Map();
-  const rows = db.prepare(`SELECT vp.role,vp.label,vp.ordinal,vp.part_id,p.kind,p.blob,b.bytes,p.path,p.ref,p.repo,
-      p.source_version_id,s.number AS source_number,s.deliverable_id AS source_deliverable,p.source_label,
-      p.area_x,p.area_y,p.area_w,p.area_h,dv.number AS earlier_number
-    FROM version_parts vp
-    JOIN deliverable_versions dv ON dv.id = vp.version_id
-    JOIN deliverable_parts p ON p.id = vp.part_id
+  const rows = db.prepare(`SELECT ${partColumns},dv.number AS earlier_number
+    FROM version_parts v
+    JOIN deliverable_versions dv ON dv.id = v.version_id
+    JOIN deliverable_parts p ON p.id = v.part_id
     LEFT JOIN blobs b ON b.digest = p.blob
     LEFT JOIN deliverable_versions s ON s.id = p.source_version_id
     WHERE dv.deliverable_id = ? AND dv.number < ? AND dv.number <> ?
-      AND vp.role = 'whole' AND vp.label IN (SELECT value FROM json_each(?))
-    ORDER BY vp.label, dv.number DESC`).all(deliverableId, to, from, JSON.stringify(labels));
+      AND v.role = ? AND v.label IN (SELECT value FROM json_each(?))
+    ORDER BY v.label, dv.number DESC`).all(deliverableId, to, from, role, JSON.stringify(labels));
   const found = new Map<string, EarlierPart>();
   for (const row of rows) {
     const label = String(row.label);
