@@ -19,11 +19,11 @@
     "disable": "关闭"
   },
   "ai": {
-    "ask": "询问 AI：{{ai}}",
-    "coordinator": "委托协调员：{{ai}}",
-    "ownerOrDefault": "当前负责人（若无则用 {{ai}}）",
+    "agent": "智能体：{{ai}}",
+    "coordinator": "协调员：{{ai}}",
+    "ownerOrDefault": "已分配的 AI（若无则用 {{ai}}）",
     "purpose": "{{purpose}}：{{ai}}",
-    "workOnTasks": "执行任务：{{ai}}"
+    "taskOwner": "任务负责人：{{ai}}"
   },
   "attention": {
     "failedOff": "因失败关闭",
