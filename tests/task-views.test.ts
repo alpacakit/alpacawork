@@ -3,7 +3,7 @@ import { decideValues, seedValues } from './helpers/task-values.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { stringify } from 'yaml';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
+import { controlDatabasePath, openControlDatabase, prepareControlConnection } from '@alpacawork/db';
 import { currentTaskLog } from './helpers/control-fixture.ts';
 import { taskBodyRead } from './helpers/task-body-read.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
@@ -30,7 +30,7 @@ import { readControlSource, readTaskView, readTaskListView, taskListView, taskVi
 import { RunStore } from '@alpacawork/runs';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
-import { fields, record as fixtureRunRecord } from './runs-fixtures.ts';
+import { fields } from './runs-fixtures.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { cliRun } from './helpers/http-cli.ts';
 import { cliCommand } from './helpers/cli-session.ts';
@@ -1001,31 +1001,32 @@ test('readTaskView captures hash, placements and Runs from one read point when a
     const oldPlacement = responsibleOf(h.root, h.child.id);
     const oldHash = (await new ControlTaskStore(h.root).get(h.child.id)).hash;
 
+    let newPlacementId = '';
+    let newRunId = '';
     const commitConcurrentWrite = () => {
-        const writer = prepareControlConnection(new DatabaseSync(controlDatabasePath(h.root)));
+        const writerDb = openControlDatabase(h.root, { busyTimeoutMs: 0 });
+        const store = new RunStore(h.root, { busyTimeoutMs: 0 }, false, writerDb);
         try {
-            writer.exec('BEGIN IMMEDIATE');
-            writer.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE external_id=?').run('After concurrent write', h.child.id);
-            writer.prepare('UPDATE placements SET ended_at=? WHERE id=?').run('2026-10-02T00:00:00.000Z', oldPlacement.id);
-            writer.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run('A-concurrent', '2026-10-02T00:00:00.000Z');
-            writer.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
-                VALUES (?,?,?,?,1,1,?)`).run('P-concurrent', h.child.id, 'A-concurrent', 'codex', '2026-10-02T00:00:00.000Z');
-            writer.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
-                VALUES (?,?,?,1,?,'new','Concurrent','instruction','{"kind":"human"}',?,'queued')`)
-                .run('req-concurrent', h.child.id, 'P-concurrent', oldHash, '2026-10-02T00:00:00.000Z');
-            const runRecord = fixtureRunRecord('R1', {
-                task: h.child.id, placementId: 'P-concurrent', requestId: 'req-concurrent', cwd: h.root,
-                agent: 'codex', role: 'owner', state: 'succeeded',
-                started_at: '2026-10-02T00:00:00.000Z', ended_at: '2026-10-02T00:01:00.000Z',
-                exit: { code: 0, signal: null },
+            store.write(runs => {
+                const replaced = new PlacementCommands(h.root).placeNewResponsibleIn({ store, runs }, {
+                    taskId: h.child.id, profileKey: 'codex',
+                    replacePlacementId: oldPlacement.id, expectedPlacementRevision: oldPlacement.revision,
+                    expectedTaskHash: oldHash,
+                }, { kind: 'human' });
+                newPlacementId = replaced.placement.id;
+                const created = createFixtureRun(store, runs, fields({
+                    task: h.child.id, placementId: newPlacementId, requestId: randomUUID(),
+                    cwd: h.root, agent: 'codex', role: 'owner',
+                }), 'Concurrent');
+                runs.update({ ...created, state: 'running', started_at: '2026-10-02T00:00:00.000Z' });
+                runs.finish({ ...runs.get(created.id)!, state: 'succeeded', ended_at: '2026-10-02T00:01:00.000Z' },
+                    { state: 'present', text: 'reply' });
+                newRunId = created.id;
             });
-            writer.prepare(`INSERT INTO runs(id,record,prompt,result,result_state) VALUES (1,?,'prompt','reply','present')`)
-                .run(JSON.stringify(runRecord));
-            writer.exec('COMMIT');
-        } catch (error) {
-            try { writer.exec('ROLLBACK'); } catch { /* ignore */ }
-            throw error;
-        } finally { writer.close(); }
+        } finally {
+            store.close();
+            writerDb.close();
+        }
     };
 
     const scope = new AsyncLocalStorage<boolean>();
@@ -1041,7 +1042,7 @@ test('readTaskView captures hash, placements and Runs from one read point when a
             // so SQLite's read snapshot is already fixed.
             if (!injected && scope.getStore() && db.isTransaction) {
                 injected = true;
-                commitConcurrentWrite();
+                scope.run(false, commitConcurrentWrite);
             }
             return result;
         }) as F;
@@ -1057,15 +1058,14 @@ test('readTaskView captures hash, placements and Runs from one read point when a
     }
     assert.equal(injected, true);
     assert.equal(view.task.hash, oldHash);
-    assert.equal(view.task.title, 'Child');
     assert.deepEqual(view.agents.map(agent => [agent.id, agent.active]), [[oldPlacement.id, true]]);
     assert.deepEqual(view.runs, []);
     await assert.rejects(() => h.commands.update({ id: h.child.id, title: 'Stale write', expectedTaskHash: view.task.hash }),
         { code: 'conflict' });
     const latest = await readTaskView(h.root, h.child.id, { runs: 5 }, null);
     assert.notEqual(latest.task.hash, oldHash);
-    assert.deepEqual(latest.agents.map(agent => [agent.id, agent.active]), [['P-concurrent', true]]);
-    assert.deepEqual(latest.runs?.map(run => run.id), ['R1']);
+    assert.deepEqual(latest.agents.map(agent => [agent.id, agent.active]), [[newPlacementId, true]]);
+    assert.deepEqual(latest.runs?.map(run => run.id), [newRunId]);
 });
 
 test('scoped task get matches full read on missing parent, cycle and 34-level project paths', async t => {

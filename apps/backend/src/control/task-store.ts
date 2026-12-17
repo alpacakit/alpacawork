@@ -129,7 +129,7 @@ export function taskFolder(id: string) { return `tasks/${id}`; }
  * and ancestry cross projects and projects are few. A project is the Task without a project, so both halves use the
  * index. The one parameter is the project Task's ID.
  */
-export const PROJECT_READ = 't.project_task_id IS NULL OR t.project_task_id = (SELECT id FROM tasks WHERE external_id = ?)';
+const PROJECT_READ = 't.project_task_id IS NULL OR t.project_task_id = (SELECT id FROM tasks WHERE external_id = ?)';
 const scoped = (project: string | undefined): { where: string; parameters: string[] } =>
   project === undefined ? { where: '', parameters: [] } : { where: `WHERE ${PROJECT_READ}`, parameters: [project] };
 const TASK_METADATA_COLUMNS = `t.id,t.kind,t.number,t.external_id,t.parent_id,t.project_task_id,t.title,
@@ -395,6 +395,48 @@ export class TaskRepository {
         SELECT t.parent_id FROM tasks t JOIN up ON t.id = up.id WHERE t.parent_id IS NOT NULL
       ) SELECT t.external_id FROM up JOIN tasks t ON t.id = up.id`).all(JSON.stringify(seeds))
       .map(row => String(row.external_id));
+  }
+  /**
+   * The Tasks whose histories (`target ∪ H`) and question destinations (`D`) a non-aggregate read of `id` needs within
+   * `project`: `id` itself, those with a question asked of it (incomingQuestions, answersGiven), those below it that
+   * asked a strict ancestor of it (relevantAnswers), those whose results it decided (decisionsMade), and the `askedTo`
+   * destinations of questions on `target ∪ H` (validQuestionDestination).
+   */
+  questionHistories(id: string, project: string): { histories: string[]; destinations: string[] } {
+    const rows = this.connection.prepare(`WITH RECURSIVE
+      below(id) AS (
+        SELECT id FROM tasks WHERE parent_id = (SELECT id FROM tasks WHERE external_id = ?)
+        UNION
+        SELECT t.id FROM tasks t JOIN below ON t.parent_id = below.id
+      ),
+      above(id) AS (
+        SELECT parent_id FROM tasks WHERE external_id = ? AND parent_id IS NOT NULL
+        UNION
+        SELECT t.parent_id FROM tasks t JOIN above ON t.id = above.id WHERE t.parent_id IS NOT NULL
+      ),
+      above_ids(external_id) AS (
+        SELECT t.external_id FROM above JOIN tasks t ON t.id = above.id WHERE t.external_id <> ?
+      )
+      SELECT t.external_id AS task FROM task_log l CROSS JOIN tasks t ON t.id = l.task_id
+        WHERE json_extract(l.entry, '$.kind') = 'asked' AND json_extract(l.entry, '$.askedTo') = ? AND (${PROJECT_READ})
+      UNION
+      SELECT t.external_id AS task FROM below JOIN task_log l ON l.task_id = below.id JOIN tasks t ON t.id = below.id
+        WHERE json_extract(l.entry, '$.kind') = 'asked' AND json_extract(l.entry, '$.askedTo') IN (SELECT external_id FROM above_ids)
+          AND (${PROJECT_READ})
+      UNION
+      SELECT t.external_id AS task FROM result_decisions d JOIN tasks t ON t.external_id = d.task_id
+        WHERE d.actor_task_id = ? AND (${PROJECT_READ})`).all(id, id, id, id, project, project, id, project);
+    const histories = [id, ...new Set(rows.map(row => String(row.task)).filter(task => task !== id))];
+    const destinations = this.connection.prepare(`SELECT DISTINCT t.external_id AS destination
+      FROM tasks src
+      JOIN task_log l ON l.task_id = src.id
+      JOIN tasks t ON t.external_id = json_extract(l.entry, '$.askedTo')
+      WHERE src.external_id IN (SELECT value FROM json_each(?))
+        AND json_extract(l.entry, '$.kind') = 'asked'
+        AND json_extract(l.entry, '$.askedTo') IS NOT NULL
+        AND (${PROJECT_READ})`).all(JSON.stringify(histories), project)
+      .map(row => String(row.destination));
+    return { histories, destinations };
   }
   /** The project a write about this Task reads (`snapshot`): the one it belongs to, itself for a project. */
   projectFor(id: string): string {
