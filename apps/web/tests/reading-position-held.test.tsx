@@ -176,7 +176,7 @@ test("an opened live report keeps its exact reading position across WorkingCard 
     </ul></div>;
   }
 
-  // Case 1: Unscrolled (scrollTop === 0) DoneRow -> WorkRow handoff where WorkRow adds +137px header above the report.
+  // Case 1: Unscrolled (scrollTop === 0) LiveFlow -> WorkRow handoff where WorkRow adds +137px header above the report.
   const first = render(<HandoffColumn working />);
   const area1 = first.container.querySelector<HTMLElement>("[data-reader-content]")!;
   await act(async () => {
@@ -293,14 +293,12 @@ test("DetailBody preserves inner scrollTop across handoff remounts, keeps user s
   view.unmount();
 });
 
-test("dual-opened live-done and live-flow surfaces preserve the actively read surface's outer and inner position across handoff", async () => {
-  const scroll = { top: 200, height: 2400 };
+test("live-flow surface preserves outer and inner scroll position across handoff to settled history", async () => {
+  const scroll = { top: 900, height: 2400 };
   const innerScroll = new WeakMap<Element, number>();
-  let doneTop = 180;
-  let flowTop = 980;
-  let settledTop = 420;
+  const flowTop = 980;
+  const settledTop = 420;
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-    if (this.dataset.readingSurface === "live-done") return doneTop;
     if (this.dataset.readingSurface === "live-flow") return flowTop;
     if (this.dataset.readingSurface === "history") return settledTop;
     return 0;
@@ -323,13 +321,12 @@ test("dual-opened live-done and live-flow surfaces preserve the actively read su
     return this.hasAttribute("data-turn-whole") ? 3000 : scroll.height;
   });
 
-  function DualColumn({ working }: { working: boolean }) {
+  function FlowColumn({ working }: { working: boolean }) {
     const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
     useReaderReportPosition(content, "T1", placing, rebase);
     return <div ref={content} data-reader-content><ul data-report-feed>
       {working
         ? <li key="working" data-working-row="" data-motion-key="working work:t1">
-            <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="live-done"><p>Report body</p></DetailBody>
             <DetailBody readingAnchor="turn-row:t1:report:j1" readingSurface="live-flow"><p>Report body</p></DetailBody>
           </li>
         : <li key="work" data-work-row="t1" data-motion-key="work:t1">
@@ -338,32 +335,18 @@ test("dual-opened live-done and live-flow surfaces preserve the actively read su
     </ul></div>;
   }
 
-  // Case A: User is reading upper live-done (offset = 180 - 200 = -20px, inner scrollTop = 1243) while live-flow is below fold.
-  const viewA = render(<DualColumn working />);
-  const areaA = viewA.container.querySelector<HTMLElement>("[data-reader-content]")!;
-  const doneWholeA = viewA.container.querySelector<HTMLElement>('[data-reading-surface="live-done"]')!.closest<HTMLElement>("[data-turn-whole]")!;
-  await act(async () => { areaA.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
-  doneWholeA.scrollTop = 1243;
-  doneWholeA.dispatchEvent(new Event("scroll", { bubbles: true }));
-  await act(async () => { viewA.rerender(<DualColumn working={false} />); await Promise.resolve(); });
-  // Outer scroll aligns settledTop (420) to keep offset -20px -> scrollTop = 440; inner scroll restores 1243.
-  expect(scroll.top).toBe(440);
-  expect(viewA.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(1243);
-  viewA.unmount();
-
-  // Case B: User scrolled down to lower live-flow (scrollTop = 900 -> offset = 980 - 900 = +80px, inner scrollTop = 880) while live-done is above fold.
-  scroll.top = 900;
-  const viewB = render(<DualColumn working />);
-  const areaB = viewB.container.querySelector<HTMLElement>("[data-reader-content]")!;
-  const flowWholeB = viewB.container.querySelector<HTMLElement>('[data-reading-surface="live-flow"]')!.closest<HTMLElement>("[data-turn-whole]")!;
-  await act(async () => { areaB.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
-  flowWholeB.scrollTop = 880;
-  flowWholeB.dispatchEvent(new Event("scroll", { bubbles: true }));
-  await act(async () => { viewB.rerender(<DualColumn working={false} />); await Promise.resolve(); });
+  // User reads live-flow (scrollTop = 900 -> offset = 980 - 900 = +80px, inner scrollTop = 880).
+  const view = render(<FlowColumn working />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const flowWhole = view.container.querySelector<HTMLElement>('[data-reading-surface="live-flow"]')!.closest<HTMLElement>("[data-turn-whole]")!;
+  await act(async () => { area.dispatchEvent(new Event("scroll")); await Promise.resolve(); });
+  flowWhole.scrollTop = 880;
+  flowWhole.dispatchEvent(new Event("scroll", { bubbles: true }));
+  await act(async () => { view.rerender(<FlowColumn working={false} />); await Promise.resolve(); });
   // Outer scroll aligns settledTop (420) to keep offset +80px -> scrollTop = 340; inner scroll restores 880.
   expect(scroll.top).toBe(340);
-  expect(viewB.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(880);
-  viewB.unmount();
+  expect(view.container.querySelector<HTMLElement>("[data-turn-whole]")!.scrollTop).toBe(880);
+  view.unmount();
 });
 
 test("ordinary scrolling reuses cached DOM lists without writing scroll floor, preserves position on immediate prepend, and shrinks a lent floor when scrolling back up", async () => {
@@ -817,7 +800,7 @@ test("mid-body outer-scroll handoff anchors to the visible paragraph across live
     return <div ref={content} data-reading-column=""><ul data-report-feed>
       <li key={rowKey} data-working-row={working ? "" : undefined} data-work-row={working ? undefined : "t1"}>
         <div data-turn-whole>
-          <div data-reading-anchor="turn-row:t1:report:j1" data-reading-surface={working ? "live-done" : "history"} data-top={String(base)} data-height={String(step * 20)}>
+          <div data-reading-anchor="turn-row:t1:report:j1" data-reading-surface={working ? "live-flow" : "history"} data-top={String(base)} data-height={String(step * 20)}>
             <div>
               {Array.from({ length: 20 }, (_, i) => (
                 <p key={i} data-top={String(base + i * step)} data-height={String(step)}>Paragraph {i + 1}</p>

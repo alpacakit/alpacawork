@@ -19,7 +19,6 @@ import type { MarkdownTask } from "../MarkdownBody";
 import { keepPressedRow, noteExplicitScroll } from "../reading-position";
 import { FIGURES, LiveSeats, rowKeys, rowsOf, Tallies, tallyOf } from "./TurnAgents";
 import { TurnFlow } from "./TurnFlow";
-import { latestReportKeysByPerson } from "./LiveWork";
 import { useTurnWords } from "./turn-words";
 import { TurnVerdicts } from "./TurnVerdict";
 
@@ -49,7 +48,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   }
 });
 
-export type TurnWorkProps = { /** Embedded inside the result card that the turn produced (framed turn outcome or plain row). */ embedded?: boolean; /** Inside a framed card's unified footer tray: keeps the tray ground open and closed. */ inTray?: boolean; /** Turn duration and token figures shown right-aligned on the folded embedded header. */ figures?: ReactNode; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** Embedded inside the result card that the turn produced (framed turn outcome or plain row). */ embedded?: boolean; /** Inside a framed card's unified footer tray: keeps the tray ground open and closed. */ inTray?: boolean; /** Turn duration and token figures shown right-aligned on the folded embedded header. */ figures?: ReactNode; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * That a turn's work is still going on and for how long since it was asked: shown on a resultless WorkRow's head or
@@ -96,7 +95,7 @@ const verdictBy = (verdict: TurnVerdict, t: ReturnType<typeof useTurnWords>["t"]
 export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivElement | null>, inView = false, liveWork?: TurnWorkDTO | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  const { turnKey = "", head, records = NONE, open = null, explicitClosed = false, rowStates = NO_ROW_STATES, openPeople, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
+  const { turnKey = "", head, records = NONE, open = null, explicitClosed = false, rowStates = NO_ROW_STATES, onRowOpenChange, named = null, setOpen, task, onFollow } = turn ?? {};
   const taskId = task?.id ?? "";
   // Attach immediately when opening prefetch already started or populated this turn's query, avoiding an extra IO commit.
   const [prefetched, setPrefetched] = useState(() => {
@@ -108,7 +107,7 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     for (const on of rowStates.values()) if (on) return true;
     return false;
   }, [rowStates]);
-  const opened = open !== null || (!explicitClosed && (hasExplicitOpenRow || (openPeople?.size ?? 0) > 0));
+  const opened = open !== null || (!explicitClosed && hasExplicitOpenRow);
   const worked = !!head && head.seats > 0;
   useEffect(() => {
     const el = box.current;
@@ -152,18 +151,11 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
     });
   }, [turnKey]);
   const effectiveOpenRows = useMemo<ReadonlySet<string>>(() => {
-    if (!rowStates.size && !openPeople?.size) return NO_OPEN_ROWS;
+    if (!rowStates.size) return NO_OPEN_ROWS;
     const active = new Set<string>();
     for (const [key, on] of rowStates) if (on) active.add(key);
-    if (work && openPeople?.size) {
-      const latest = latestReportKeysByPerson(work);
-      for (const person of openPeople) {
-        const reportKey = latest.get(person);
-        if (reportKey && rowStates.get(reportKey) !== false) active.add(reportKey);
-      }
-    }
     return active;
-  }, [rowStates, openPeople, work]);
+  }, [rowStates]);
   const handleRowOpenChange = useCallback((rowKey: string, nextOpen: boolean) => {
     onRowOpenChange?.(turnKey, rowKey, nextOpen);
   }, [onRowOpenChange, turnKey]);

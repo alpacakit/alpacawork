@@ -769,11 +769,13 @@
       "askedAgain": "Solicitação de correção",
       "exchanges": "Histórico de interações",
       "flow": "Histórico desde a solicitação das {{at}}",
-      "reported": "Relatado · {{at}}"
+      "reports_one": "{{count}} relatório",
+      "reports_many": "{{count}} relatórios",
+      "reports_other": "{{count}} relatórios",
+      "reportsFailed_one": "({{count}} com erro)",
+      "reportsFailed_many": "({{count}} com erro)",
+      "reportsFailed_other": "({{count}} com erro)"
     },
-    "moreSeats_one": "Mostrar mais {{count}} agente",
-    "moreSeats_many": "Mostrar mais {{count}} agentes",
-    "moreSeats_other": "Mostrar mais {{count}} agentes",
     "noted": ": {{note}}",
     "nothing": "Nenhum trabalho registrado",
     "order": {

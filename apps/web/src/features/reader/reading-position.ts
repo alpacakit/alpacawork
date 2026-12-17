@@ -161,7 +161,7 @@ export function restoreHeldScrollLimit(area: HTMLElement, top: number) {
 }
 
 /** Display surface carrying an opened report body (`data-reading-surface`), distinct from report identity (`data-reading-anchor`). */
-export type ReadingSurface = "live-done" | "live-flow" | "history";
+export type ReadingSurface = "live-flow" | "history";
 const DEFAULT_SURFACE: ReadingSurface = "history";
 
 type InnerScrollState = {
@@ -193,8 +193,8 @@ function isSurfaceLive(area: HTMLElement, readingAnchor: string, surface: string
 
 /**
  * Remembers the scrollTop inside an opened report body (`data-turn-whole`) scoped to its reading column, report
- * identity (`readingAnchor`), and display surface (`surface`), so handing off from either the working card's person
- * row (`live-done`) or its flow (`live-flow`) to History (`history`) restores the exact surface the user was reading.
+ * identity (`readingAnchor`), and display surface (`surface`), so handing off from the working card's exchange flow
+ * (`live-flow`) to History (`history`) restores the exact surface the user was reading.
  */
 export function rememberInnerScroll(area: HTMLElement, readingAnchor: string, top: number, surface: string = DEFAULT_SURFACE): void {
   let map = innerScrollsIn.get(area);

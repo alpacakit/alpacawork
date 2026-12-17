@@ -698,9 +698,9 @@
       "askedAgain": "修正依頼",
       "exchanges": "やり取りの履歴",
       "flow": "{{at}} 依頼からの履歴",
-      "reported": "{{at}} 報告"
+      "reports_other": "報告 {{count}}件",
+      "reportsFailed_other": "（エラー {{count}}件）"
     },
-    "moreSeats_other": "ほかの担当を表示（{{count}}件）",
     "noted": "：{{note}}",
     "nothing": "作業の記録はありません",
     "order": {

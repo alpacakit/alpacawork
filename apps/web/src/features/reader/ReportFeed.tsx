@@ -90,7 +90,7 @@ import type { Flow } from "@/domain/flow";
 import { EVERYONE, HeldVerdicts, held, LastLiveTurn, TurnWork, useTakenAsIs, WorkingSince, type TurnWorkProps } from "./turns/TurnWork";
 import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
-import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, LiveRest, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
+import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
@@ -1146,12 +1146,12 @@ type WorkRowProps = {
 const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWork, records, named, task, onFollow }: WorkRowProps) {
   const { reader: t } = useFeedWords();
   const label = useFeedClock(true);
-  const { open, explicitClosed, rowStates, openPeople, openWork: setOpen, setFlowRowOpen } = useTurnWorkChosen(turnKey);
+  const { open, explicitClosed, rowStates, openWork: setOpen, setFlowRowOpen } = useTurnWorkChosen(turnKey);
   // Its head names the owner's model open as well as folded, as every row's head does.
   const shown = open !== null;
-  const openWork = shown || (!explicitClosed && (openPeople.size > 0 || [...rowStates.values()].some(Boolean)));
+  const openWork = shown || (!explicitClosed && [...rowStates.values()].some(Boolean));
   const turn: TurnWorkProps = {
-    turnKey, result, head, liveWork, records, open, explicitClosed, rowStates, openPeople,
+    turnKey, result, head, liveWork, records, open, explicitClosed, rowStates,
     onRowOpenChange: setFlowRowOpen, named, setOpen, task, onFollow,
   };
   return <li data-work-row={turn.turnKey} data-open-work={openWork ? "" : undefined} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${DOT} ${TINT.self} ${RAIL_INK}`}>
@@ -1212,10 +1212,10 @@ const HistoryItem = memo(function HistoryItem({ row, hands, defaultOpen, flash, 
   const slipsOpen = useReplySlipsOpen(props.handed);
   const workChosen = useTurnWorkChosen(turnWork?.turnKey ?? null);
   const open = chosen ?? defaultOpen;
-  const openWork = !!turnWork && (workChosen.open !== null || (!workChosen.explicitClosed && (workChosen.openPeople.size > 0 || [...workChosen.rowStates.values()].some(Boolean))));
+  const openWork = !!turnWork && (workChosen.open !== null || (!workChosen.explicitClosed && [...workChosen.rowStates.values()].some(Boolean)));
   const embeddedWork: TurnWorkProps | null = turnWork ? {
     ...turnWork, embedded: true, open: workChosen.open, explicitClosed: workChosen.explicitClosed,
-    rowStates: workChosen.rowStates, openPeople: workChosen.openPeople,
+    rowStates: workChosen.rowStates,
     onRowOpenChange: workChosen.setFlowRowOpen, setOpen: workChosen.openWork, task: props.task, onFollow: props.onFollow,
   } : null;
   const report = row.report;
@@ -1874,8 +1874,7 @@ function FeedAgentNames({ historyNames, children }: { historyNames: readonly Mod
  * of one shape (WorkingLead): state and time worked, who, model; what they were asked; their latest words; their latest
  * step (RunSteps). The responsible person (whom the input sends to; otherwise the first member) leads. A row is pressable
  * only where it has more to open (words cut short, steps); each Task below with someone at work in it is a line that
- * leads to it (childWork); then those who are done in this turn (LiveRest), and at its foot the way to the turn's
- * exchanges (LiveFlow). Each working line ends with how full its agent's conversation is (ContextMeter).
+ * leads to it (childWork); and at its foot the way to the turn's exchanges and finished reports (LiveFlow). Each working line ends with how full its agent's conversation is (ContextMeter).
  * It reads only each Run's latest activity, never the agent's output log, and
  * FeedWorkingRows reads the subtree and shares exactly the rows drawn here with the name scope.
  */
@@ -1914,13 +1913,13 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
     const matched = liveTurn && liveTurn.key === key ? liveTurn : null;
     return {
       turnKey: key, result: matched?.above[0]?.key, head, records: matched?.work ?? NO_ROWS,
-      open: workChosen.open, rowStates: workChosen.rowStates, openPeople: workChosen.openPeople,
+      open: workChosen.open, rowStates: workChosen.rowStates,
       onRowOpenChange: workChosen.setFlowRowOpen, named, setOpen: workChosen.openWork, task: rowTask, onFollow,
     };
-  }, [key, head, liveTurn, workChosen.open, workChosen.rowStates, workChosen.openPeople, workChosen.setFlowRowOpen, workChosen.openWork, named, rowTask, onFollow]);
+  }, [key, head, liveTurn, workChosen.open, workChosen.rowStates, workChosen.setFlowRowOpen, workChosen.openWork, named, rowTask, onFollow]);
   const liveWork = liveWorkingTurn && (!liveTurn || liveWorkingTurn.key === liveTurn.key) ? liveWorkingTurn.work : null;
   const asks = liveTurn?.asks ?? NO_ROWS;
-  const live = useLiveTurn(turn, liveWork, runs, work, disclosure);
+  const live = useLiveTurn(turn, liveWork, runs, disclosure);
   const hidden = unfolded ? 0 : work.length - 1;
   const [first, ...more] = work, lead = runs[0];
   // The turn's first words of yours, or else whatever asked for it.
@@ -1945,7 +1944,6 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
     </ul>}</WorkingSection>
     {showChecks && <WorkingTurnChecks turnKey={key} turnNumber={head?.number ?? null} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={id => openInboxCheck(task.id, id)} />}
-    <LiveRest live={live} />
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>
     {inTurn ? <><RailLine />{LIVE_DOT}</> : WORK_DOT}
