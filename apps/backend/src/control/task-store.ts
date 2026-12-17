@@ -44,7 +44,10 @@ export class TaskTree<T extends { id: string; meta: BranchTask & { kind: TaskKin
     this.byId = new Map(tasks.map(task => [task.id, task]));
     for (const task of tasks) {
       const parent = task.meta.parentId;
-      if (parent !== null) this.childrenByParent.set(parent, [...(this.childrenByParent.get(parent) ?? []), task]);
+      if (parent === null) continue;
+      const siblings = this.childrenByParent.get(parent);
+      if (siblings) siblings.push(task);
+      else this.childrenByParent.set(parent, [task]);
     }
   }
   children(id: string): T[] { return this.childrenByParent.get(id) ?? []; }
