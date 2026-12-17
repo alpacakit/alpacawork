@@ -42,8 +42,6 @@ export function setStickyHeadInset(area: HTMLElement, inset: number): void {
 export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () => void): void {
   const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_FLIP_TARGETS)]
     .filter(el => !el.closest("li.history-row:not([data-near]):not([data-open-work])"));
-  const titleHead = area.querySelector<HTMLElement>(":scope > [data-head-title]");
-  if (titleHead?.querySelector('[data-phone-reading="page"]')) candidates.push(titleHead);
   if (candidates.length === 0 || (typeof matchMedia === "function" && reducedMotion())) {
     mutate();
     return;

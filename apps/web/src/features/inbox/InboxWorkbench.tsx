@@ -7,11 +7,11 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
-import { InboxCenterWorkspace } from "./CenterWorkspace";
+import { InboxDesk, useDeskShape } from "./CenterWorkspace";
 import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
-import { InboxRightPanel, RightPanelSkeleton } from "./RightPanel";
-import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageCanDock } from "./column-width";
+import { RightPanelSkeleton } from "./RightPanel";
+import { FaceWindowEdge, useColumnWidths, useStageCanDock } from "./column-width";
 import { TenantRail, TenantRailSkeleton } from "./TenantRail";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
@@ -33,9 +33,12 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   usePageFlag("data-page-inbox-rail-hover", railMode === "hover");
   const urlOpensTask = Boolean(urlValue("task"));
   const urlOpensDetail = urlOpensTask || Boolean(urlValue("automation"));
-  const { placement, style: columnWidths } = useColumnWidths(mainRef);
-  const showSide = regionReady ? face === "use" && readerOpen : urlOpensTask;
-  const sideMode = showSide ? (placement === "pinned" ? "pinned" : "strip") : undefined;
+  const task = useViewStore((state) => state.reader.open ? state.selected : null);
+  const desk = useDeskShape(task);
+  const { placement, style: columnWidths } = useColumnWidths(mainRef, face !== "use" || !readerOpen || desk.center || !desk.right, regionReady ? face === "use" && desk.right : urlOpensTask);
+  const showSide = regionReady ? face === "use" && readerOpen && desk.right : urlOpensTask;
+  const sideMode = showSide && (placement === "pinned" || desk.center || !regionReady)
+    ? (placement === "pinned" ? "pinned" : "strip") : undefined;
   usePageFlag("data-page-inbox-tabbar", !regionReady && urlOpensDetail);
   const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
@@ -63,7 +66,9 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       <main
         ref={mainRef}
         id="main"
+        data-inbox-desk={regionReady && face === "use" || undefined}
         data-inbox-side-mode={sideMode}
+        data-desk-right-only={regionReady && showSide && !desk.center && placement === "pinned" || undefined}
         style={columnWidths}
         className="grid min-h-0 min-w-0 flex-1"
       >
@@ -71,21 +76,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
         {regionReady ? (
           <>
             {face === "use" ? (
-              <>
-                <div data-inbox-col className="flex min-h-0 min-w-0 flex-col">
-                  <InboxCenterWorkspace />
-                </div>
-                {readerOpen && (
-                  <div
-                    data-inbox-col
-                    data-inbox-side={sideMode}
-                    className="flex min-h-0 min-w-0 flex-col"
-                  >
-                    {placement === "pinned" && <ColumnEdge column="right" />}
-                    <InboxRightPanel placement={placement} />
-                  </div>
-                )}
-              </>
+              <InboxDesk placement={placement} {...desk} />
             ) : (
               <div
                 ref={faceStageRef}

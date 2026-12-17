@@ -1,25 +1,26 @@
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
-import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
+import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { useDeskTabs } from "@/features/inbox/desk-tabs";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
-  closeInboxTab,
   openInboxCheck,
   openInboxFile,
+  openInboxFiles,
   openInboxPage,
   pickInboxTarget,
-  showInboxHistory,
   useInboxStore,
 } from "@/features/inbox/state";
 import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { queryClient } from "@/data/query-client";
+import { resources } from "@/data/resources";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
-import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
+import type { CheckStatus,ChecklistSummary,TaskChecklistView,TaskHistoryDTO } from "@alpacawork/contract";
 import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
@@ -36,6 +37,10 @@ import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
 import { dto, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+
+function TestInboxDesk() {
+  return <InboxDesk placement="strip" {...useDeskShape("T1")} />;
+}
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
 
@@ -254,7 +259,7 @@ test("a column border that cannot move keeps no width; one that moves keeps the 
     const asked = parseFloat(main.style.getPropertyValue("--inbox-left-w"));
     return new DOMRect(0, 0, Math.min(most, Number.isNaN(asked) ? 276 : asked), 0);
   };
-  const kept = () => localStorage.getItem("alpacawork.inbox.leftWidth");
+  const kept = () => JSON.parse(localStorage.getItem("alpacawork.inbox.leftWidth") ?? "null");
 
   fireEvent.keyDown(edge, { key: "ArrowRight" });
   expect(kept()).toBeNull();
@@ -262,7 +267,7 @@ test("a column border that cannot move keeps no width; one that moves keeps the 
 
   most = 285;
   fireEvent.keyDown(edge, { key: "ArrowRight" });
-  expect(kept()).toBe("285");
+  expect(kept()).toBe(285);
   expect(main.style.getPropertyValue("--inbox-left-w")).toBe("285px");
 });
 
@@ -402,7 +407,7 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
-  const view = render(<TestWorkspace data={data}><TooltipProvider><InboxCenterWorkspace /></TooltipProvider></TestWorkspace>);
+  const view = render(<TestWorkspace data={data}><TooltipProvider><TestInboxDesk /></TooltipProvider></TestWorkspace>);
   try {
     act(() => useViewStore.getState().setView("T1/change.patch"));
     expect.soft(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
@@ -417,32 +422,91 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
   }
 });
 
-test("center tabs keep their address in the view store and clear cleanly back to History", () => {
+test("tabs keep their address in the view store and clear cleanly when closed", () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
-  const view = render(<TestWorkspace data={data}><TooltipProvider><InboxCenterWorkspace /></TooltipProvider></TestWorkspace>);
+  const view = render(<TestWorkspace data={data}><TooltipProvider><TestInboxDesk /></TooltipProvider></TestWorkspace>);
   try {
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
     expect(useViewStore.getState().view).toBe("T1/notes.md");
     expect(useViewStore.getState().reader.pane).toBe("task");
     expect(view.container.querySelector('[data-inbox-tab="file"][data-active]')).toBeTruthy();
 
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxPage("T1", "context"));
     expect(useViewStore.getState().reader.pane).toBe("about");
     expect(useViewStore.getState().view).toBeNull();
     expect(view.container.querySelector('[data-widget-page="context"]')).toBeTruthy();
 
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxCheck("T1", "C1"));
     expect(useViewStore.getState().reader.pane).toBe("task");
     expect(useViewStore.getState().view).toBe("checklist:T1/C1");
     expect(view.container.querySelector('[data-inbox-tab="checklist"][data-active]')).toBeTruthy();
 
-    act(() => closeInboxTab("T1", "checklist", "checklist"));
+    fireEvent.click(view.container.querySelector('[data-inbox-tab="checklist"] [data-inbox-tab-close]')!);
     expect(useViewStore.getState().view).toBeNull();
   } finally {
     view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("Overview offers a jump to History while the URL still names a file on the desk", () => {
+  startI18n();
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+  const patch = { name: "change.patch", size: 10, revision: "r1", at: "2026-09-24T10:00:00Z" };
+  const note = { ...patch, name: "notes.md" };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", files: [patch, note] })] }));
+  seedAutomations(data, listOf([]));
+  useViewStore.getState().openTask("T1", { reader: true });
+  function PinnedDesk() {
+    return <InboxDesk placement="pinned" {...useDeskShape("T1")} />;
+  }
+  const view = render(<TestWorkspace data={data}><PinnedDesk /></TestWorkspace>);
+  try {
+    const page: TaskHistoryDTO = {
+      events: [], nextBefore: null, live: null,
+      turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [] } },
+    };
+    act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
+    act(() => openInboxFile("T1", "notes.md"));
+    const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
+    fireEvent.click(overview);
+    expect(useViewStore.getState().view).toBe("T1/notes.md");
+    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-index-row]");
+    expect(jump).not.toBeNull();
+    fireEvent.click(jump!);
+    expect(jump?.hasAttribute("data-turn-focused")).toBe(true);
+
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="right.top"]')!);
+    act(() => openInboxFiles("T1"));
+    const patchRow = view.container.querySelector<HTMLButtonElement>('[data-file-row="change.patch"]')!;
+    fireEvent.click(patchRow);
+    expect(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
+    expect(patchRow.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(patchRow);
+    expect(view.container.querySelector("[data-diff-viewer]")).toBeNull();
+
+    const noteRow = view.container.querySelector('[data-file-row="notes.md"]')!;
+    fireEvent.pointerDown(noteRow);
+    fireEvent.click(noteRow);
+    fireEvent.click(overview);
+    expect(overview.getAttribute("aria-selected")).toBe("true");
+    expect(useViewStore.getState().view).toBe("T1/notes.md");
+    fireEvent.pointerDown(noteRow);
+    fireEvent.click(noteRow);
+    const noteTab = view.container.querySelector('[data-desk-tab="file:notes.md"] [role="tab"]');
+    expect(noteTab?.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    view.unmount();
+    useDeskTabs.setState(useDeskTabs.getInitialState());
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     queryClient.clear();
@@ -816,7 +880,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
   });
   const view = render(
     <TestWorkspace data={makeData("step-initial")}>
-      <TooltipProvider><InboxCenterWorkspace /></TooltipProvider>
+      <TooltipProvider><TestInboxDesk /></TooltipProvider>
     </TestWorkspace>,
   );
   try {
@@ -827,6 +891,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
     content!.scrollTop = 240;
 
     // Switch to Context: TaskActions stay in the coordinator slot while History is hidden.
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxPage("T1", "context"));
     expect(slot.querySelectorAll("button").length).toBeGreaterThan(0);
 
@@ -834,16 +899,17 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
     act(() => {
       view.rerender(
         <TestWorkspace data={makeData("step-while-hidden")}>
-          <TooltipProvider><InboxCenterWorkspace /></TooltipProvider>
+          <TooltipProvider><TestInboxDesk /></TooltipProvider>
         </TestWorkspace>,
       );
     });
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
     expect(feed?.textContent).toContain("step-initial");
     expect(feed?.textContent).not.toContain("step-while-hidden");
 
     // Returning to History keeps the same DOM node and scroll position, and catches up to the latest live note.
-    act(() => showInboxHistory());
+    fireEvent.click(view.container.querySelector('[data-inbox-tab="history"] [role="tab"]')!);
     const restoredContent = view.container.querySelector<HTMLElement>("[data-reader-content]");
     expect(restoredContent).toBe(content);
     expect(restoredContent!.scrollTop).toBe(240);

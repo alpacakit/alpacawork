@@ -1,3 +1,4 @@
+import { placeFor } from "@/features/inbox/desk-layout";
 import { readQuery, taskReadState } from '@/data/read-model';
 import { isMarkdownMediumId } from "@/domain/markdown";
 import { useEffect, useRef } from "react";
@@ -11,8 +12,8 @@ import { ApiError } from "@/data/client";
 import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
-import { fileOpening, fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { NARROW_QUERY, openingPane, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
+import { fileOpeningInReader, isNarrow, openingPane, readerOn, readerPlace, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { belowSurface, currentEntry, isStep, isTurnSequenceNavigation, stepEntry, surfacesOf, writeStep } from "./history-step";
 import { carryReaderPosition, leavePlace, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -83,12 +84,11 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
   return isMarkdownMediumId(value) ? value : null;
 }
 
-/**
- * A file or deliverable can be read over the task's center workspace. A checklist belongs to the current Task's History.
- */
+/** The phone panel accepts any named resource. The desk checklist belongs to the current task's History. */
 function validView(value: string | null, task: string | null, pane: ReaderPane): string | null {
   const target = value && value.length <= 4096 ? viewerTarget(value) : null;
   if (!target) return null;
+  if (isNarrow()) return placeFor("phone", { task, pane, view: value }) ? value : null;
   if (target.kind === "file") return value;
   if (target.kind === "deliverable" || target.kind === "automation") return task && pane === "task" ? value : null;
   return target.task === task && pane === "task" ? value : null;
@@ -184,8 +184,10 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);
-  const opening = shown && pane === "files" && named !== null ? fileOpening(shown, named) : null;
-  const image = target.image ?? opening?.image ?? null, view = shown ? target.view ?? opening?.view ?? null : null;
+  const opening = shown && pane === "files" && named !== null ? fileOpeningInReader(shown, named) : null;
+  const media = shown && pane === "files" && target.image && isMedia(target.image) ? fileOpeningInReader(shown, target.image) : null;
+  const image = media?.view ? null : target.image ?? opening?.image ?? null;
+  const view = shown ? target.view ?? media?.view ?? opening?.view ?? null : null;
   const folder = opening ? opening.path : named;
   // A URL opens the file its path names (fileOpening), and a picture; a file read beside a folder the URL names stays so.
   const opened = (opening && openFile(task, opening.image, opening.view)) || image;
@@ -300,11 +302,13 @@ export function useUrlBootstrap() {
       const prior = currentEntry();
       const entry = stepEntry({ behind: prior?.behind ?? null, readerPosition: prior?.readerPosition, turnSequence: prior?.turnSequence });
       const depth = surfacesOf(canonical.search).length;
-      if (landing && depth && matchMedia(NARROW_QUERY).matches) {
+      if (landing && depth && isNarrow()) {
         // A phone opened straight on a task (a shared link, a notice) has a step for each surface of the stack, from
         // the list up, as if they were opened here one by one: Back and × take them away one at a time.
         writeStep(false, stepEntry(), writeNavigation(new URL(url), belowSurface(navigation, 0)));
-        for (let open = 1; open < depth; open++) writeStep(true, stepEntry(), writeNavigation(new URL(url), belowSurface(navigation, open)));
+        for (let open = 1; open < depth; open++) {
+          writeStep(true, stepEntry(), writeNavigation(new URL(url), belowSurface(navigation, open)));
+        }
         writeStep(true, entry, canonical);
       } else if (canonical.href !== url.href || !prior) writeStep(false, entry, canonical);
       landing = false;
@@ -345,7 +349,7 @@ export function useUrlBootstrap() {
       resume?.cancel();
       // This intent commits an ordinary move; startup must not synthesize its history again.
       landing = false;
-      const push = write ? write === "step" : isStep(was, after, beforeUrl, nextUrl);
+      const push = isStep(was, after, beforeUrl, nextUrl, write);
       const prior = currentEntry();
       const behind = leavePlace(prior, readerPlace(was), readerPlace(after), push, followed, beforeUrl);
       const readerPosition = carryReaderPosition(prior, was, after, push, beforeUrl);

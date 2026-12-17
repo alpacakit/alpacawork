@@ -181,7 +181,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
         </div>
         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-2)">
           <div className="min-w-0 flex-1 basis-52">
-            <h2 className="m-0 min-w-0 truncate text-base font-semibold text-ink narrow:text-sm">{automation.name}</h2>
+            <h2 data-stage-title="" className="m-0 min-w-0 truncate text-base font-semibold text-ink narrow:text-sm">{automation.name}</h2>
             {subItems.length > 0 && (
               <p data-run-sub className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
                 {subItems.map((item, index) => (

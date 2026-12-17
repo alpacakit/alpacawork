@@ -1,0 +1,89 @@
+import { useMemo } from "react";
+import { create } from "zustand";
+import { navigate } from "@/lib/history";
+import { closePhonePanel, type ViewerPosition } from "@/state/history-step";
+import { shownInReader, useViewStore } from "@/state/view-store";
+import { placeFor } from "./desk-layout";
+import { tabAddress, type InboxTab } from "./tab-kinds";
+
+type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; positions: Map<string, ViewerPosition> };
+type PhoneTabStore = {
+  tasks: Partial<Record<string, PhoneTabs>>;
+  show: (task: string, tab: InboxTab) => void;
+};
+
+/** Open tabs belong to the task for this workspace session. The URL only selects the visible resource. */
+export const usePhoneTabs = create<PhoneTabStore>((set) => ({
+  tasks: {},
+  show: (task, tab) => set((state) => {
+    const open = state.tasks[task];
+    if (open?.active === tab) return state;
+    const tabs = open?.tabs ?? [];
+    const next = tabs.some(item => item.id === tab.id)
+      ? tabs.map(item => item.id === tab.id ? tab : item)
+      : [...tabs, tab];
+    return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, positions: open?.positions ?? new Map() } } };
+  }),
+}));
+
+export function usePhonePanel() {
+  const task = useViewStore(shownInReader);
+  const pane = useViewStore(state => state.reader.pane);
+  const view = useViewStore(state => state.view);
+  const path = useViewStore(state => state.filePath?.taskId === state.selected ? state.filePath?.path : undefined);
+  return useMemo(() => placeFor("phone", { task, pane, view, path }), [task, pane, view, path]);
+}
+
+export function usePhoneTabReading(task: string, id: string | undefined) {
+  return useMemo(() => {
+    if (!id) return null;
+    const positions = () => usePhoneTabs.getState().tasks[task]?.positions;
+    return {
+      read: () => positions()?.get(id),
+      note: (change: Partial<ViewerPosition>) => {
+        const open = usePhoneTabs.getState().tasks[task];
+        if (open?.tabs.some(item => item.id === id)) {
+          open.positions.set(id, { ...open.positions.get(id), ...change });
+        }
+      },
+    };
+  }, [task, id]);
+}
+
+function select(task: string, tab: InboxTab) {
+  const { pane, view, path } = tabAddress(task, tab);
+  const reader = useViewStore.getState();
+  if (view) reader.setView(view, pane);
+  else if (path !== undefined) reader.setFilePath(task, path);
+  else reader.setReaderPane(pane);
+}
+
+export function activatePhoneTab(task: string, id: string) {
+  navigate(() => {
+    if (shownInReader(useViewStore.getState()) !== task) return;
+    const tab = usePhoneTabs.getState().tasks[task]?.tabs.find(item => item.id === id);
+    if (tab) select(task, tab);
+  }, { bound: true });
+}
+
+export function closePhoneTab(task: string, id: string) {
+  navigate(() => {
+    if (shownInReader(useViewStore.getState()) !== task) return;
+    const { tasks } = usePhoneTabs.getState();
+    const open = tasks[task];
+    const at = open?.tabs.findIndex(item => item.id === id) ?? -1;
+    if (!open || at < 0) return;
+    open.positions.delete(id);
+    const tabs = open.tabs.filter(item => item.id !== id);
+    const active = open.active.id === id ? tabs[at] ?? tabs[at - 1] : open.active;
+    if (!active) {
+      const remaining = { ...tasks };
+      delete remaining[task];
+      usePhoneTabs.setState({ tasks: remaining });
+      closePhonePanel();
+      return;
+    }
+    usePhoneTabs.setState({ tasks: { ...tasks, [task]: { ...open, tabs, active } } });
+    if (active !== open.active) select(task, active);
+  }, { bound: true });
+}

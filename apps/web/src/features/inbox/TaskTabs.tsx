@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -7,15 +7,16 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
-import { activateInboxTab, closeInboxTab, showInboxHistory, type InboxTab } from "./state";
+import { showInboxHistory, type InboxTab } from "./state";
+import { kinds, tabAddress, type TabRef } from "./tab-kinds";
+import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { formatLogTime } from "@/domain/time";
-import { deliverableViewOf } from "@/domain/viewer-target";
-import { HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
+import { deliverableViewOf, viewerTarget } from "@/domain/viewer-target";
+import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
@@ -44,16 +45,6 @@ type OpenTask = NonNullable<OpenTaskData["task"]>;
 /** The opened item shown, among a row's item tabs: what the row's TabMarker stands under. */
 export const SHOWN_ITEM_TAB = '[data-inbox-tab]:has([aria-selected="true"])';
 
-/** Count of item tabs rendered in the bar, including a URL-active tab not yet recorded in the store. */
-export function countOpenTabs(tabs: readonly InboxTab[], activeTab: InboxTab | null): number {
-  return activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? tabs.length + 1 : tabs.length;
-}
-
-/** Tabs whose body the phone's sheet draws itself; the reader draws History, Files and the pages. */
-export function showsInlineItemBody(tab: InboxTab | null): boolean {
-  return tab?.kind === "file" || tab?.kind === "deliverable" || tab?.kind === "automation" || tab?.kind === "checklist";
-}
-
 /** Return from any non-History tab back to History on Escape, below the coordinator sheet and ignoring the composer. */
 export function useInboxTabEscape(active: boolean, onReturn: () => void = showInboxHistory) {
   useEscapeLayer(active, ESCAPE_LAYER.coordinator - 5, (event) => {
@@ -63,70 +54,38 @@ export function useInboxTabEscape(active: boolean, onReturn: () => void = showIn
   });
 }
 
-/** Restore focus along one shared path when an item tab closes via × or when Escape/Back returns to History. */
-export function useInboxTabFocus(
-  tabbarRef: RefObject<HTMLElement | null>,
-  taskId: string,
-  activeKey: string | null,
-  tabCount: number,
-) {
-  const prevRef = useRef({ taskId, activeKey, tabCount });
-  const openerRef = useRef<Element[]>([]);
-
-  useLayoutEffect(() => {
-    const prev = prevRef.current;
-    prevRef.current = { taskId, activeKey, tabCount };
-
-    if (prev.taskId !== taskId) {
-      openerRef.current = [];
-      return;
-    }
-
-    const tabBarTargets = () => {
-      const { selected, reader } = useViewStore.getState();
-      if (!reader.open || selected !== taskId) return [];
-      const bar = tabbarRef.current;
-      if (!bar) return [];
-      const active = bar.querySelector<HTMLElement>(
-        '[data-inbox-tab][data-active] [role="tab"], button[data-inbox-tab][data-active]',
-      );
-      const historyBtn = bar.querySelector<HTMLElement>('button[data-inbox-tab="history"]');
-      return [active, historyBtn].filter((el): el is HTMLElement => !!el);
-    };
-
-    const closedTab = tabCount < prev.tabCount;
-    const returnedToHistory = prev.activeKey !== null && activeKey === null;
-
-    if (activeKey !== null && activeKey !== prev.activeKey && !closedTab) {
-      openerRef.current = openerChain(document.activeElement);
-    }
-
-    if (closedTab || returnedToHistory) {
-      const activeDismissed = activeKey !== prev.activeKey;
-      const opener = activeDismissed ? openerRef.current : [];
-      if (activeDismissed) openerRef.current = [];
-      giveFocusBackLater(() => {
-        const targets = tabBarTargets();
-        return targets.length ? [...opener, ...targets] : [];
-      });
-    }
-  }, [tabbarRef, taskId, activeKey, tabCount]);
+export function OpenItemTabs({
+  task, checklist, deliverables, deliverableEntities, entries, selected, activate, close, historyHasNew,
+}: Pick<OpenTaskData, "deliverables" | "deliverableEntities"> & {
+  task: string;
+  checklist: TaskChecklistView | undefined;
+  entries: Entry[];
+  selected: string;
+  activate: (entry: Entry) => void;
+  close: (entry: Entry) => void;
+  historyHasNew: boolean;
+}) {
+  const describe = useTabPresentation(task, checklist, deliverables, deliverableEntities);
+  return entries.map((entry) => (
+    <PresentedItemTab
+      key={entry.id}
+      refOfTab={entry.ref}
+      describe={describe}
+      desktopId={entry.id}
+      fresh={entry.ref.kind === "history" && historyHasNew}
+      active={selected === entry.id}
+      onPick={() => activate(entry)}
+      onClose={kinds[entry.ref.kind].fixed ? undefined : () => close(entry)}
+    />
+  ));
 }
 
-export function OpenItemTabs({
-  task,
-  tabs,
-  checklist,
-  deliverables,
-  deliverableEntities = [],
-  activeTab,
-}: Pick<OpenTaskData, "deliverables"> & {
-  task: OpenTask;
-  tabs: InboxTab[];
-  checklist: TaskChecklistView | undefined;
-  deliverableEntities?: readonly DeliverableSummary[];
-  activeTab: InboxTab | null;
-}) {
+export function useTabPresentation(
+  task: string,
+  checklist: TaskChecklistView | undefined,
+  deliverables: OpenTaskData["deliverables"],
+  deliverableEntities: readonly DeliverableSummary[],
+) {
   const { t } = useTranslation(["ui", "reader"]);
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
@@ -147,81 +106,85 @@ export function OpenItemTabs({
   }, [deliverableEntities]);
 
   const cachedAutomations = useCachedAutomationList().data?.automations;
-  const activeAutomation = useAutomation(activeTab?.kind === "automation" ? activeTab.automationId : null).data;
   const automationNames = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of cachedAutomations ?? []) map.set(item.id, item.name);
-    if (activeAutomation) map.set(activeAutomation.id, activeAutomation.name);
     return map;
-  }, [cachedAutomations, activeAutomation]);
+  }, [cachedAutomations]);
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
-  const shownTabs = useMemo(
-    () => (activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? [...tabs, activeTab] : tabs),
-    [tabs, activeTab],
-  );
-
-  return <>
-    {shownTabs.map((tab) => {
-      const isActive = activeTab?.id === tab.id;
-      const shown = isActive && activeTab ? activeTab : tab;
-      let name: string;
-      let icon: IconName;
-      let tone = "text-muted";
-      let mark: ReactNode | undefined;
-      switch (shown.kind) {
-        case "file":
-          name = labelForFile(deliverables, shown.path);
-          icon = iconForFile(shown.path);
-          break;
-        case "deliverable": {
-          const entity = entityById.get(shown.deliverableId);
-          name = entity?.name ?? shown.deliverableId;
-          icon = entity?.thumbnail ? "image" : "file";
-          break;
-        }
-        case "automation":
-          name = automationNames.get(shown.automationId) ?? shown.automationId;
-          icon = "reload";
-          break;
-        case "page":
-          name = shown.page === "stats" ? t("inbox.page.stats") : t("inbox.page.context");
-          icon = shown.page === "stats" ? "activity" : "file";
-          break;
-        case "files":
-          name = t("reader:entries.files");
-          icon = "folder";
-          break;
-        case "checklist": {
-          const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
-          const status = check?.status ?? "unchecked";
-          name = check?.text ?? t("inbox.tabs.checklistTab");
-          icon = CHECK_MARK[status];
-          tone = CHECK_TONE[status];
-          if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
-          break;
-        }
+  return (shown: TabRef) => {
+    const otherTask = "owner" in shown && shown.owner !== task ? shown.owner : undefined;
+    let name: string;
+    let icon: IconName;
+    let tone = "text-muted";
+    let mark: ReactNode | undefined;
+    switch (shown.kind) {
+      case "history":
+        name = t("inbox.tabs.history");
+        icon = "history";
+        break;
+      case "overview":
+        name = t("inbox.side");
+        icon = "info";
+        break;
+      case "file":
+        name = labelForFile(otherTask ? [] : deliverables, shown.path);
+        icon = iconForFile(shown.path);
+        break;
+      case "deliverable": {
+        const entity = entityById.get(shown.deliverableId);
+        name = entity?.name ?? shown.deliverableId;
+        icon = entity?.thumbnail ? "image" : "file";
+        break;
       }
-      return (
-        <ItemTab
-          key={shown.id}
-          kind={shown.kind}
-          icon={icon}
-          tone={tone}
-          mark={mark}
-          name={name}
-          tip={shown.kind === "file" ? shown.path : name}
-          active={isActive}
-          onPick={() => activateInboxTab(task.id, shown)}
-          onClose={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
-        />
-      );
-    })}
-  </>;
+      case "automation":
+        name = automationNames.get(shown.automationId) ?? shown.automationId;
+        icon = "reload";
+        break;
+      case "stats":
+        name = t("inbox.page.stats");
+        icon = "activity";
+        break;
+      case "context":
+        name = t("inbox.page.context");
+        icon = "file";
+        break;
+      case "files":
+        name = t("reader:entries.files");
+        icon = "folder";
+        break;
+      case "checklist": {
+        const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
+        const status = check?.status ?? "unchecked";
+        name = check?.text ?? t("inbox.tabs.checklistTab");
+        icon = CHECK_MARK[status];
+        tone = CHECK_TONE[status];
+        if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
+        break;
+      }
+    }
+    const prefix = otherTask ? `${otherTask} · ` : "";
+    const tip = shown.kind === "file" ? shown.path : name;
+    return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
+  };
+}
+
+export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
+  const automation = useAutomation(ref.kind === "automation" ? ref.automationId : null).data;
+  const presentation = describe(ref);
+  return automation ? { ...presentation, name: automation.name, tip: automation.name } : presentation;
+}
+
+export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Parameters<typeof ItemTab>[0], "kind" | "icon" | "name"> & {
+  refOfTab: TabRef; describe: ReturnType<typeof useTabPresentation>;
+}) {
+  const presentation = usePresentedTab(refOfTab, describe);
+  return <ItemTab {...props} {...presentation} kind={refOfTab.kind} />;
 }
 
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose, desktopId, fresh, tabProps }: {
   kind: string;
   icon: IconName;
   tone?: string;
@@ -230,12 +193,15 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   tip?: string;
   active: boolean;
   onPick?: () => void;
-  onClose: () => void;
+  onClose?: () => void;
+  desktopId?: string;
+  fresh?: boolean;
+  tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
   const { t } = useTranslation("ui");
   const closeLabel = t("inbox.tabs.close", { name });
   return (
-    <div data-inbox-tab={kind} data-active={active || undefined} className="relative flex min-w-0 items-center">
+    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && (kind === "history" || kind === "overview") ? "" : undefined} data-active={active || undefined} className="relative flex min-w-0 items-center">
       <button
         type="button"
         role="tab"
@@ -243,11 +209,13 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
         onClick={onPick}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
         {...inboxTip(tip)}
+        {...tabProps}
       >
-        {mark ?? <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />}
-        <span className="min-w-0 truncate">{name}</span>
+        {mark ?? <Icon name={icon} data-inbox-tab-icon className={cn("size-(--inbox-list-icon)", tone)} />}
+        <span data-inbox-tab-name className="min-w-0 truncate">{name}</span>
+        {fresh && <span data-inbox-new-dot><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></span>}
       </button>
-      <button
+      {onClose && <button
         type="button"
         data-inbox-tab-close
         aria-label={closeLabel}
@@ -256,35 +224,42 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
         {...inboxTip(closeLabel)}
       >
         <Icon name="close" className="size-(--inbox-sp-3)" />
-      </button>
+      </button>}
     </div>
   );
 }
+
+const renderFileProse = (words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />;
 
 export function OpenTaskTabBody({
   task,
   detail,
   deliverables,
   activeTab,
-  sourceByPath,
+  sourceByTab,
   onShowSource,
+  inPanel = false,
 }: Pick<OpenTaskData, "detail" | "deliverables"> & {
   task: OpenTask;
   activeTab: InboxTab;
-  sourceByPath: Record<string, boolean>;
-  onShowSource: (path: string, next: boolean) => void;
+  sourceByTab: Record<string, boolean>;
+  onShowSource: (id: string, next: boolean) => void;
+  inPanel?: boolean;
 }) {
   const fileEntry = useViewerEntry();
   if (activeTab.kind === "file") {
+    const { view } = tabAddress(task.id, activeTab);
+    const target = view ? viewerTarget(view) : null;
+    const { path } = activeTab;
+    const owner = activeTab.owner ?? task.id;
     return (
-      <ViewerEntryId key={`${fileEntry ?? ""}:${task.id}:${activeTab.path}`} value={fileEntry}>
-        <CenterFileViewer
-          owner={task.id}
-          path={activeTab.path}
-          tabLabel={labelForFile(deliverables, activeTab.path)}
-          showSource={!!sourceByPath[activeTab.path]}
-          onShowSource={(next) => onShowSource(activeTab.path, next)}
-        />
+      <ViewerEntryId key={`${fileEntry ?? ""}:${activeTab.id}`} value={fileEntry}>
+        {target?.kind === "file" && (target.where === "code" || target.reads === "diff")
+          ? <DockedFileViewer target={target} renderProse={renderFileProse} onFollow={openTaskLink} />
+          : <CenterFileViewer owner={owner} path={path}
+              tabLabel={labelForFile(owner === task.id ? deliverables : [], path)}
+              showSource={!!sourceByTab[activeTab.id]}
+              onShowSource={(next) => onShowSource(activeTab.id, next)} />}
       </ViewerEntryId>
     );
   }
@@ -295,6 +270,7 @@ export function OpenTaskTabBody({
         key={activeTab.deliverableId}
         target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
+        presentation={inPanel ? "panel" : "pane"}
       />
     );
   }
@@ -311,13 +287,14 @@ export function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "files") {
-    return detail ? <FilesPane key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+    return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} inPanel={inPanel} /> : <RegionSkeleton shape="reports" />;
   }
 
-  if (activeTab.kind === "page") {
-    if (activeTab.page === "context") {
-      return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
-    }
+  if (activeTab.kind === "context") {
+    return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+  }
+
+  if (activeTab.kind === "stats") {
     return (
       <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
         <div data-reading-column="" className={COLUMN.body}>
@@ -329,17 +306,17 @@ export function OpenTaskTabBody({
     );
   }
 
-  return <OpenTaskChecklistBody task={task} itemId={activeTab.itemId} seq={activeTab.seq} />;
+  return <OpenTaskChecklistBody taskId={activeTab.owner ?? task.id} itemId={activeTab.itemId} seq={activeTab.seq} />;
 }
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
-function FilesPane({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
+function FilesPane({ task, savedPath, inPanel }: { task: NonNullable<OpenTaskData["detail"]>; savedPath?: string; inPanel: boolean }) {
   const filePath = useViewStore((state) => state.filePath);
-  const path = filePath?.taskId === task.id ? filePath.path : "";
+  const ownsView = useViewStore((state) => state.reader.pane === "files");
+  const path = ownsView && filePath?.taskId === task.id ? filePath.path : savedPath ?? "";
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
-  const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />, []);
   // The files sheet is the reader's own, so it keeps the reader's style scope. The file viewer opened over it stands
   // outside that scope, on its own opaque surface.
   return (
@@ -352,7 +329,7 @@ function FilesPane({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
           </div>
         </div>
       </div>
-      <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />
+      {ownsView && !inPanel && <UrlViewer task={task} renderProse={renderFileProse} onFollow={openTaskLink} />}
     </div>
   );
 }
@@ -373,12 +350,12 @@ function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
   );
 }
 
-function OpenTaskChecklistBody({ task, itemId, seq }: { task: OpenTask; itemId: string; seq?: number }) {
+function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId: string; seq?: number }) {
   const { t } = useTranslation("ui");
   const root = useWorkspaceInfo((info) => info.root);
-  const history = useTaskHistory(root, task.id);
+  const history = useTaskHistory(root, taskId);
   const lastCheck = history.data?.pages[0]?.checklist;
-  const checkRead = useChecklistRead(task.id, lastCheck);
+  const checkRead = useChecklistRead(taskId, lastCheck);
   const checklist = checkRead.data?.checklist;
   const ordered = useMemo(() => (checklist ? orderedCheckItems(checklist) : []), [checklist]);
   const resolvedEntry = itemId
@@ -389,8 +366,8 @@ function OpenTaskChecklistBody({ task, itemId, seq }: { task: OpenTask; itemId: 
   if (resolvedId) {
     return (
       <CheckStage
-        key={`${task.id}/${resolvedId}`}
-        target={{ kind: "checklist", task: task.id, item: resolvedId, seq }}
+        key={`${taskId}/${resolvedId}`}
+        target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
         checklistItem={resolvedEntry?.item ?? null}
       />
     );
@@ -429,10 +406,11 @@ function CenterFileViewer({
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
   const attachScroll = useViewerScroll(useViewerReading());
+  const date = file && formatLogTime(file.at, i18n.language);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div data-inbox-subbar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
+      <div data-inbox-subbar data-inbox-file-bar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
         <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
           {showPath && (
             <>
@@ -440,13 +418,13 @@ function CenterFileViewer({
               <span className="min-w-0 truncate font-mono text-muted" {...inboxTip(path)}>{path}</span>
             </>
           )}
-          {file && (
-            <span className="flex-none tabular-nums text-soft">
-              {formatLogTime(file.at, i18n.language)}
+          {date && (
+            <span data-inbox-file-date className="min-w-0 truncate tabular-nums text-soft" {...inboxTip(date)}>
+              {date}
             </span>
           )}
         </div>
-        <div className="flex flex-none items-center gap-(--inbox-sp-1)">
+        <div data-resource-tools className="flex flex-none items-center gap-(--inbox-sp-1)">
           {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} variant="inbox" />}
           <HeadTakes takes={takes} words={!narrow} />
         </div>

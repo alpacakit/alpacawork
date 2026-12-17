@@ -1,3 +1,4 @@
+import { openReaderFile } from "../inbox/state";
 import { ReaderCardFrame } from "./ReaderCardFrame";
 import { DayHead, HISTORY_INSET as INSET } from "./DayHead";
 import { wholeLinesHeight } from "@/lib/use-line-clip";
@@ -1428,7 +1429,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {row.asks && <p data-row-asks className="mb-2 text-xs text-muted">{t("reportFeed.row.answerTo", { question: row.asks })}</p>}
       {report.quote && report.kind === "answer" && <p className="mb-2">{report.quote}</p>}
       {report.note?.description
-        ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={reportNoteKey(report.key)} />
+        ? <><MarkdownBody text={report.note.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={reportNoteKey(report.key)} inHistory />
           <RowFold label={t("reportFeed.sentBody")}><RecordBody report={report} {...context} copy /></RowFold></>
         : <RecordBody report={report} {...context}>
           {asks && <FeedWaitingActions question={asks} framed={framed} gallery={gallery} galleryReportKey={report.key} onFollow={onFollow} />}
@@ -1541,7 +1542,6 @@ function recordCopy(report: ReportEvent): (() => string) | null {
  * its own copy action with its words.
  */
 function RecordBody({ report, task, gallery, onFollow, copy, children }: { report: ReportEvent; task: MarkdownTask; gallery: ReadGallery; onFollow: (id: string) => void; copy?: boolean; children?: ReactNode }) {
-  const openTaskFile = useViewStore(state => state.openTaskFile);
   // A dialogue's body is your words whole, then the reply.
   const yours = report.kind === "dialogue" && report.text ? <p data-row-said-words dir="auto" className="mb-2 whitespace-pre-wrap last:mb-0">{report.text}</p> : null;
   const copied = copy ? recordCopy(report) : null;
@@ -1557,18 +1557,18 @@ function RecordBody({ report, task, gallery, onFollow, copy, children }: { repor
   const openAttachment = (path: string) => {
     const image = gallery().find(item => item.reportKey === galleryKey && item.path === path);
     if (image) useViewStore.getState().setImage(image.id);
-    else openTaskFile(home, path);
+    else openReaderFile(home, path);
   };
   return <>
     {yours}
-    {sent ? <>{sent.words && <MarkdownBody text={sent.words} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} />}
+    {sent ? <>{sent.words && <MarkdownBody text={sent.words} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} inHistory />}
         <AttachmentCards className={sent.words ? "mt-2" : undefined} cards={sent.files.map(file => {
           const saved = held(file.path);
           return { id: file.path, name: file.name, size: saved?.size,
             src: file.media && saved ? taskFileUrl(home, saved.name, saved.revision) : null, open: () => openAttachment(file.path) };
         })} />{handed?.task && <HandedInput task={handed.task} request={handed.request} />}</>
-      : report.kind === "answer" ? <MarkdownBody text={report.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} />
-      : <ReportBody text={report.description} sourceTaskId={home} parentTask={task} gallery={gallery} galleryReportKey={galleryKey} onFollow={onFollow}
+      : report.kind === "answer" ? <MarkdownBody text={report.description} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryKey} inHistory />
+      : <ReportBody text={report.description} sourceTaskId={home} parentTask={task} gallery={gallery} galleryReportKey={galleryKey} inHistory onFollow={onFollow}
         files={report.kind === "dialogue" && report.answerFiles ? answerBodyFiles({ id: report.answerFiles.requestId, answerFiles: report.answerFiles.files }) : undefined} />}
     {children}
     {copied && <BodyCopy text={copied} />}

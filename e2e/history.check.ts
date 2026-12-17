@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
-import { expect, keepShot, open, openAbout, readOnlyTest, settleMotion, test } from "./fixtures.ts";
+import { expect, keepShot, open, openAbout, readOnlyTest, saveInboxWidths, settleMotion, test } from "./fixtures.ts";
 import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
@@ -377,12 +377,12 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await expect(currentTurn.getByRole('button', { name: /Check the saved file/ })).toBeInViewport();
   await keepShot(page, 'desktop-current-turn-checks-revealed');
 
-  // At the right panel's minimum 200px width in a longer locale (pt-BR), every metadata token
+  // At the right panel's minimum width in a longer locale (pt-BR), every metadata token
   // and the trailing "to history" link stay readable without overlapping or clipping outside the panel.
   const narrowCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR' });
   try {
     const narrowPage = await narrowCtx.newPage();
-    await narrowPage.addInitScript(() => { localStorage.setItem('alpacawork.inbox.rightWidth', '200'); });
+    await narrowPage.addInitScript(saveInboxWidths, { right: 280 });
     await narrowPage.route('**/settings/get*', async route => {
       const resp = await route.fetch();
       const body = await resp.json();

@@ -3,8 +3,9 @@ import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { canFitDock, fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
 import { contentWidth, useWidthBucket } from "@/lib/element-width";
-import { pixels, rightPin } from "./preferences";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
+import { pixels, rightPin } from "./preferences";
+import { minWidth } from "./desk-layout";
 
 /**
  * The inbox's column widths. The list (left) and the side column (right) each have one width, the person's once they
@@ -24,14 +25,12 @@ const STEP_PX = 16;
 const WIDTH = {
   left: deviceValue<number | null>("alpacawork.inbox.leftWidth", pixels, null),
   right: deviceValue<number | null>("alpacawork.inbox.rightWidth", pixels, null),
-} as const satisfies Record<Column, unknown>;
+};
 
-/** Saved width of the left column (null when using the CSS default). */
 export function savedLeftWidth(): number | null {
   return WIDTH.left.get();
 }
 
-/** Remember a column's width, or go back to the default (null). */
 function keep(column: Column, width: number | null) {
   if (width === null) WIDTH[column].remove();
   else WIDTH[column].set(width);
@@ -45,22 +44,22 @@ export function useStageCanDock(ref: RefObject<HTMLElement | null>, present = tr
 export type RightPlacement = "pinned" | "strip" | "compact";
 
 /** Grid and panel share one placement. Narrowing the window leaves the saved pin and widths alone. */
-export function useColumnWidths(main: RefObject<HTMLElement | null>) {
+export function useColumnWidths(main: RefObject<HTMLElement | null>, includeCenter: boolean, includeRight: boolean) {
   const canDock = useStageCanDock(main);
   const pinned = useDeviceValue(rightPin);
-  const placement: RightPlacement = canDock ? (pinned ? "pinned" : "strip") : "compact";
-  const compact = placement === "compact";
   const left = useDeviceValue(WIDTH.left);
   const right = useDeviceValue(WIDTH.right);
+  const placement: RightPlacement = canDock ? (pinned ? "pinned" : "strip") : "compact";
   const style = useMemo<CSSProperties>(() => {
     const vars: Record<string, string> = {
-      "--inbox-mid-min": `${READER_MIN_WIDTH}px`,
-      "--inbox-side-min": compact ? "var(--inbox-strip-w)" : "var(--inbox-right-min)",
+      "--inbox-mid-min": `${includeCenter || placement !== "pinned" ? minWidth.center : 0}px`,
+      "--inbox-side-min": !includeRight || (!includeCenter && placement !== "pinned")
+        ? "0px" : placement === "pinned" ? "var(--inbox-right-min)" : "var(--inbox-strip-w)",
     };
     if (left !== null) vars[VARIABLE.left] = `${left}px`;
     if (right !== null) vars[VARIABLE.right] = `${right}px`;
     return vars as CSSProperties;
-  }, [compact, left, right]);
+  }, [includeCenter, includeRight, placement, left, right]);
   return { placement, style };
 }
 

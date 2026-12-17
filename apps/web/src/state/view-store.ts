@@ -74,6 +74,9 @@ export const readerPlace = (navigation: Navigation): ReaderPlace | null => {
 
 /** The narrow layout: at most 700px wide. */
 export const NARROW_QUERY = "(max-width: 700px)";
+export const isNarrow = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
+/** Opening a file reads it in the phone resource panel. An explicit zoom within a document still uses the gallery. */
+export const fileOpeningInReader = (task: string, path: string) => fileOpening(task, path, isNarrow() ? "view" : "image");
 
 const subscribeNarrow = (onChange: () => void) => {
   const query = matchMedia(NARROW_QUERY);
@@ -81,7 +84,7 @@ const subscribeNarrow = (onChange: () => void) => {
   return () => query.removeEventListener("change", onChange);
 };
 /** Whether the screen is at the narrow (one column, touch) width. */
-export const useNarrow = () => useSyncExternalStore(subscribeNarrow, () => matchMedia(NARROW_QUERY).matches);
+export const useNarrow = () => useSyncExternalStore(subscribeNarrow, isNarrow);
 
 type ViewState = {
   /**
@@ -359,12 +362,18 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setReaderSummary: (summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: intent((taskId, path) => {
-    const opening = fileOpening(taskId, path);
-    if (opening.view && readerShows(get())) { set({ view: opening.view }); return; }
+    const opening = fileOpeningInReader(taskId, path);
+    if (opening.view && readerShows(get())) {
+      set({ view: opening.view });
+      return;
+    }
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
       filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
   }),
-  setFilePath: intent((taskId, path) => set({ filePath: { taskId, path } }), true),
+  setFilePath: intent((taskId, path) => set((state) => ({
+    ...(state.reader.pane !== "files" ? readerPaneTransition(state, "files") : {}),
+    filePath: { taskId, path },
+  })), true),
   automations: null,
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
@@ -386,13 +395,15 @@ export const useViewStore = create<ViewState>((set, get) => ({
     const shown = readerOn(navigation);
     const returnFocus = !shown && get().reader.open ? readerFocusReturn() : null;
     set((state) => {
+      // Following a document can keep the same History row beneath Overview.
+      const row = shown === state.selected && state.event === event && (state.view || view) ? null : event;
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
         project, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
-          summary: !!shown && keptSummary(state.reader, { event }), entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
+          summary: !!shown && keptSummary(state.reader, { event: row }), entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };

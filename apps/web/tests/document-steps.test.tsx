@@ -1,4 +1,4 @@
-/** A document followed from another, in the viewer, is a step Back returns from. */
+/** Desktop follows documents in history. On a phone, the resource panel takes one history step. */
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
@@ -6,6 +6,7 @@ import { useUrlBootstrap } from '../src/state/bootstrap';
 import { useViewStore } from '../src/state/view-store';
 import { queryClient } from '../src/data/query-client';
 import { Workbench } from '../src/features/shell/Workbench';
+import { usePhoneTabs } from '../src/features/inbox/phone-tabs';
 import { TestWorkspace, dto, screenData, tree, at, narrowScreen } from './fixtures';
 function Bootstrap(){useUrlBootstrap();return null;}
 // The file text is asynchronous; the navigation check starts when its real link can be pressed.
@@ -16,9 +17,9 @@ const go=async(count:number)=>act(async()=>{const done=new Promise<void>(r=>addE
 const open=async(id:string)=>{act(()=>useViewStore.getState().openTask(id,{reader:true}));await flush();};
 const nav=()=>({url:location.search, selected:useViewStore.getState().selected, path:useViewStore.getState().filePath});
 beforeAll(()=>startI18n());
-beforeEach(()=>{queryClient.clear();history.replaceState(null,'','/');const s=(window as any)._sessionHistory;s._entries=[s.currentEntry];s._currentIndex=0;useViewStore.setState(useViewStore.getInitialState());Element.prototype.getAnimations=()=>[];});
+beforeEach(()=>{queryClient.clear();history.replaceState(null,'','/');const s=(window as any)._sessionHistory;s._entries=[s.currentEntry];s._currentIndex=0;useViewStore.setState(useViewStore.getInitialState());usePhoneTabs.setState(usePhoneTabs.getInitialState());Element.prototype.getAnimations=()=>[];});
 afterEach(()=>{cleanup();queryClient.clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
-for(const phone of [false,true])test(`a document link A -> B in the viewer: Back returns to A, Forward to B; phone=${phone}`,async()=>{
+for(const phone of [false,true])test(`a document link A -> B follows the ${phone ? 'phone panel' : 'desktop viewer'} history`,async()=>{
  const mobile=narrowScreen(phone);
  try{
  const f=(name:string)=>({name,size:10,revision:'r1',at});const data=screenData(tree({tasks:[dto({id:'T1',files:[f('a.md'),f('work/b.md')]})]}));
@@ -28,10 +29,55 @@ for(const phone of [false,true])test(`a document link A -> B in the viewer: Back
  fireEvent.click(await documentLink('work/b.md'));await flush();
  expect(viewed()).toBe('T1/work/b.md');
  await go(-1);await flush();
- expect(viewed()).toBe('T1/a.md');
+ expect(viewed()).toBe(phone ? null : 'T1/a.md');
  await go(1);await flush();
  expect(viewed()).toBe('T1/work/b.md');
+ if (phone) {
+  const tabs = document.querySelectorAll('[data-phone-panel-tabs] [role="tab"]');
+  expect(Array.from(tabs, tab => [tab.textContent, tab.getAttribute('aria-selected')]))
+   .toEqual([['a.md', 'false'], ['b.md', 'true']]);
+ }
  }finally{mobile.restore();}
+});
+
+async function openPhoneDocuments() {
+ const files = ['a.md', 'b.md'].map(name => ({ name, size: 5, revision: 'r1', at }));
+ const data = screenData(tree({ tasks: [dto({ id: 'T1', files }), dto({ id: 'T2', files })] }));
+ vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('File text'));
+ render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+ await flush();
+ await open('T1');
+}
+
+const openFile = (path: string, owner = 'T1') =>
+ act(() => useViewStore.getState().openTaskFile(owner, path));
+const phoneTabs = () => Array.from(document.querySelectorAll('[data-phone-panel-tabs] [role="tab"]'),
+ tab => [tab.textContent, tab.getAttribute('aria-selected')]);
+
+test('opening a file again selects its existing phone tab', async () => {
+ const mobile = narrowScreen(true);
+ try {
+  await openPhoneDocuments();
+  openFile('a.md');
+  openFile('b.md');
+  openFile('a.md');
+  expect(phoneTabs()).toEqual([['a.md', 'true'], ['b.md', 'false']]);
+ } finally { mobile.restore(); }
+});
+
+test('closing a phone panel keeps that task’s tabs available to reopen', async () => {
+ const mobile = narrowScreen(true);
+ try {
+  await openPhoneDocuments();
+  openFile('a.md');
+  fireEvent.click(document.querySelector('[data-phone-panel-back]')!);
+  await waitFor(() => expect(viewed()).toBeNull());
+  await open('T2');
+  expect(document.querySelector('[data-phone-tabs-reopen]')).toBeNull();
+  await open('T1');
+  fireEvent.click(document.querySelector('[data-phone-tabs-reopen]')!);
+  expect(phoneTabs()).toEqual([['a.md', 'true']]);
+ } finally { mobile.restore(); }
 });
 
 test('control: cross-branch task link keeps the list scope over reload',async()=>{
