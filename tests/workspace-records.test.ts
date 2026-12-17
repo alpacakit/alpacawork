@@ -17,7 +17,7 @@ import {
   bundleContributions, emptyWorkspaceRecords, isSource, ownerLookup, recordRelationNames, resultHeadOf,
   runEdges, sourceOf, visitBundleEdges, visitRunEdges, visitSenderEdges, DatabaseWorkspaceRecords,
 } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
-import { bundleReadsForKey, joinedMessagesAt, readPoint, recordChangeTriggerSpecs, recordColumnRules, recordKeys, type RecordChangeRow } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
+import { bundleReadsForKey, conversationTaskColumns, joinedMessagesAt, readPoint, recordChangeTriggerSpecs, recordColumnRules, recordKeys, type RecordChangeRow } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { unobservedColumns } from './helpers/control-write-inventory.ts';
 import { finishRecords } from '@alpacawork/backend/test-dist/receiver/record-work.js';
 import { aggregateFactsOf } from '@alpacawork/backend/test-dist/receiver/workspace-aggregate-facts.js';
@@ -76,19 +76,23 @@ test('record reads declare their SQLite column dependencies', t => {
   assert.ok(frozen.isFrozen('T14'));
   frozen.seal(h.db, h.observer);
   const store = new RunStore(h.root, { busyTimeoutMs: 0 }, true, h.db);
-  const columns = new Set<string>(), declared = new Set(Object.entries(columnRules).flatMap(([table, rules]) =>
+  const columns = new Set<string>(), bundleConversationColumns = new Set<string>(), declared = new Set(Object.entries(columnRules).flatMap(([table, rules]) =>
     rules.flatMap(rule => rule.columns.split(' ').map(column => `${table}.${column}`))));
+  let readingBundle = false;
   h.db.setAuthorizer((action, table, column) => {
     if (action === constants.SQLITE_READ && table && column && table !== 'json_each' && table !== 'record_changes' && table !== 'sqlite_sequence' && table !== 'sqlite_master' && table !== 'sqlite_schema') {
       columns.add(`${table}.${column}`);
+      if (readingBundle && table === 'coordinator_conversations') bundleConversationColumns.add(column);
     }
     return constants.SQLITE_OK;
   });
   try {
+    readingBundle = true;
     for (const id of live.taskIds()) {
       const bundle = live.bundle(id)!;
       live['readBundle'](h.db, store, bundle, new Set(Object.keys(bundle) as (keyof typeof bundle)[]));
     }
+    readingBundle = false;
     live['readSchema'](h.db, 'P1');
     live['readRunFact'](h.db, store, 'R4');
     live['readRunFact'](h.db, store, 'R99');
@@ -115,6 +119,8 @@ test('record reads declare their SQLite column dependencies', t => {
   assert.ok(columns.has('project_fields.field_id'), 'project_fields.field_id');
   assert.ok(!columns.has('coordinator_conversations.visible_turns'), 'coordinator_conversations.visible_turns must not be read by projection');
   assert.deepEqual([...columns].filter(column => !declared.has(column)).sort(), []);
+  assert.deepEqual([...bundleConversationColumns].sort(), [...conversationTaskColumns].sort(),
+    'Task bundle reads from coordinator_conversations must match ledger-declared conversationTaskColumns');
   // Ledger columns and unobservedColumns must be strictly disjoint.
   const overlap: string[] = [];
   for (const [table, hidden] of Object.entries(unobservedColumns)) {

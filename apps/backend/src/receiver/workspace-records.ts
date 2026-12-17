@@ -53,10 +53,12 @@ import type { WatchedRun } from './workspace-file-thread.js';
 import { runRecordReadError } from './run-record-health.js';
 import { coordinatorFileRun } from './coordinator-file-runs.js';
 import { bundleReloadKeys, conversationReloadKeys, taskIdentityKeys } from './workspace-records-reload.js';
-import { bundleReadsForKey, conversationColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
+import { bundleReadsForKey, conversationColumns, conversationTaskColumns, decodeRecordChangeRow, joinedMessagesAt, coordinatorIdentityKeys, inputInstruction, ownerLookup, readPoint, recordKeys, type BundleRead, type RecordChangeRow } from './workspace-records-sql.js';
 import { freezeObstacle, frozenFacts, frozenParts, FrozenRecordsMoved, frozenReadMemo, visitedFrozenTask } from './frozen-records.js';
 import { responsibleOf, type FrozenBefore } from './screen-derive.js';
 export { ownerLookup } from './workspace-records-sql.js';
+
+const conversationTaskSql = `SELECT ${conversationTaskColumns.join(', ')} FROM coordinator_conversations WHERE id=?`;
 
 
 /** Result heads are projection facts, never an addition to the durable Run record. */
@@ -1343,12 +1345,12 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
       return { owners: empty, reads: [], runs: [], fence: 'targets' as const };
 
     const identity = this.resolveIdentity(db, key), { before, after } = identity;
-    // Task bundles depend on conversation visibility (`id` existence and `cleared_at` in `dialoguesOf`).
-    // Keep returning `identity` so metadata edits still update `this.conversations` for audits.
+    // Task bundles depend only on the ledger-declared `conversationTaskColumns` (and row existence).
+    // Keep returning `identity` so audit-only metadata edits still update `this.conversations`.
     if (key.kind === 'conversation') {
       const previous = this.conversations.get(key.id);
-      const current = db.prepare('SELECT cleared_at FROM coordinator_conversations WHERE id=?').get(key.id);
-      if (previous !== undefined && current !== undefined && previous.cleared_at === current.cleared_at)
+      const current = db.prepare(conversationTaskSql).get(key.id) as Record<string, unknown> | undefined;
+      if (previous !== undefined && current !== undefined && conversationTaskColumns.every(column => previous[column] === current[column]))
         return { owners: empty, reads: [], runs: [], identity, fence: 'targets' };
     }
     const identities = [before?.primary, before?.instruction, after?.primary, after?.instruction];
