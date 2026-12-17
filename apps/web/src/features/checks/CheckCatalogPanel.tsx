@@ -1,13 +1,14 @@
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import type { checkListResultSchema } from "@alpacawork/contract";
 import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
+import { useTypingPause } from "@/components/ui/typing-pause";
 import { useCatalogCheck, useCheckFolder } from "@/data/checks";
 import { CHECK_LINE, CHECK_WELL, Part, WORDS_MARK } from "@/features/reader/turns/Checklist";
 import { useProjects } from "@/data/queries";
@@ -27,7 +28,11 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === place.project);
   const [words, setWords] = useState("");
-  const text = useDeferredValue(words.trim());
+  // The list searches once the typing rests; until the new matches are read, the last ones stay (useCheckFolder).
+  const [text, setText] = useState("");
+  // The check it opened at leads only until the first search: clearing the words does not take the focus back to it.
+  const [focus, setFocus] = useState<Focus | undefined>(place);
+  const typing = useTypingPause(value => { setFocus(undefined); setText(value.trim()); });
   const back = useRef<HTMLButtonElement>(null);
   useEscapeLayer(true, ESCAPE_LAYER.dialog, () => closeCheckCatalog());
   // Opened for the whole list the focus starts on its way back; opened at one check, that check's row takes it.
@@ -44,9 +49,11 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
       <p className="m-0 text-sm text-soft">{t("checkCatalog.scope", { project: project?.title ?? place.project })}</p>
       <label className="mt-3 mb-2 flex h-9 items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-ink narrow:h-11">
         <Icon name="search" className="size-4 flex-none text-soft" />
-        <input type="search" name="check-search" value={words} onChange={event => setWords(event.target.value)} placeholder={t("checkCatalog.search")}
-          aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base outline-none" /></label>
-      <CheckFolder key={text} project={place.project} path="" text={text} focus={text ? undefined : place} top />
+        <input type="search" name="check-search" value={words} onChange={event => { setWords(event.target.value); typing.changed(event); }}
+          onCompositionStart={typing.compositionStarted}
+          onCompositionEnd={event => { typing.compositionEnded(); setWords(event.currentTarget.value); typing.settle(event.currentTarget.value); }}
+          placeholder={t("checkCatalog.search")} aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base outline-none" /></label>
+      <CheckFolder project={place.project} path="" text={text} focus={focus} top />
     </div>
   </section>;
 }
@@ -57,7 +64,19 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
  * rows one step in. `when`: the folder's own, which a check that says the same does not repeat.
  */
 function CheckFolder({ project, path, text, focus, when, top }: { project: string; path: string; text?: string; focus?: Focus; when?: string; top?: boolean }) {
-  return <FolderContents read={useCheckFolder(project, path, text)} {...{ project, path, text, focus, when, top }} />;
+  return <FolderContents read={useCheckFolder(project, path, text)} {...{ project, path, focus, when, top }} />;
+}
+
+/**
+ * Opened, a line unfolds once what it holds is read (or could not be), moving once to its whole height rather than to a
+ * placeholder and on again when the words arrive. Its chevron turns at once; a read that goes past the unseen wait shows
+ * as the turning ring in the chevron's place, so the press is seen to be taken.
+ */
+function useReadLine(open: boolean, waiting: boolean) {
+  const busy = open && waiting;
+  const slow = useWaited(busy);
+  return { shown: open && !waiting, busy,
+    mark: slow ? <Icon name="pending" className="size-3 animate-spin text-muted" /> : <DisclosureChevron open={open} /> };
 }
 
 /** What reading a folder's contents shows: its rows, the failure that kept them, or the wait. */
@@ -66,17 +85,19 @@ const folderFace = (read: ReturnType<typeof useCheckFolder>) => read.data ? "rea
 const checkFace = (read: ReturnType<typeof useCatalogCheck>) => read.isError ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
 
 /** A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once. */
-function FolderContents({ read, project, path, text = "", focus, when, top = false }: {
-  read: ReturnType<typeof useCheckFolder>; project: string; path: string; text?: string; focus?: Focus; when?: string; top?: boolean;
+function FolderContents({ read, project, path, focus, when, top = false }: {
+  read: ReturnType<typeof useCheckFolder>; project: string; path: string; focus?: Focus; when?: string; top?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const face = folderFace(read);
   if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={read.error} retry={() => void read.refetch()} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
   const { folders, checks } = read.data!;
-  if (top && !folders.length && !checks.length) return <p className="m-0 text-sm text-soft">{t(text ? "checkCatalog.noMatch" : "checkCatalog.empty")}</p>;
+  // Drawn for the words it was found for: a list kept while new words are read changes all at once when they arrive.
+  const found = read.data!.text;
+  if (top && !folders.length && !checks.length) return <p className="m-0 text-sm text-soft">{t(found ? "checkCatalog.noMatch" : "checkCatalog.empty")}</p>;
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
-  const flat = !!text;
+  const flat = !!found;
   return <ul className={cn("m-0 list-none p-0", top ? "border-y border-rule py-1" : "pb-1 pl-3")}>
     {checks.map(check => <CheckRow key={check.id} project={project} check={check} focus={focus} flat={flat} when={when} />)}
     {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} focus={focus} flat={flat} top={top} />)}
@@ -89,14 +110,15 @@ function FolderRow({ project, folder, focus, flat, top }: { project: string; fol
   const [open, setOpen] = useState(() => within(folder.path, focus));
   const name = flat ? folder.path : folder.path.slice(folder.path.lastIndexOf("/") + 1);
   const read = useCheckFolder(project, folder.path, "", open);
+  const line = useReadLine(open, folderFace(read) === "wait");
   return <li className={cn(top && "border-t border-rule first:border-t-0")} data-check-folder={folder.path}>
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={CHECK_LINE}>
+    <button type="button" aria-expanded={open} aria-busy={line.busy || undefined} onClick={() => setOpen(!open)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2"><span className="min-w-0 truncate font-semibold">{name}</span>
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
-      <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
-    <DisclosureBody open={open} swap={folderFace(read)}>
+      <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
+    <DisclosureBody open={line.shown} swap={folderFace(read)}>
       <FolderContents read={read} project={project} path={folder.path} focus={focus} when={folder.when} /></DisclosureBody>
   </li>;
 }
@@ -105,6 +127,7 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
   const focused = !!focus?.check && (focus.check === check.id || focus.check === check.global?.check);
   const [open, setOpen] = useState(focused);
   const read = useCatalogCheck(project, check.id, open);
+  const line = useReadLine(open, checkFace(read) === "wait");
   const row = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const at = row.current;
@@ -115,15 +138,15 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
     at.focus({ preventScroll: true });
   }, [focused]);
   return <li data-check={check.id}>
-    <button ref={row} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={CHECK_LINE}>
+    <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined} onClick={() => setOpen(!open)} className={CHECK_LINE}>
       {/* The words take the line's width. An AI's own check leads its words with the mark, as a Task's own check does, so the
           mark stands at one place on every row; the number ends the line. */}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("break-words text-ink", !open && "line-clamp-2")}>{check.auto && <span className={WORDS_MARK}><AiAddedMark /></span>}{check.text}</span>
+        <span className={cn("break-words text-ink", !line.shown && "line-clamp-2")}>{check.auto && <span className={WORDS_MARK}><AiAddedMark /></span>}{check.text}</span>
         {flat && check.path && <span className="truncate text-xs">{check.path}</span>}</span>
       <span className="flex h-lh flex-none items-center"><span className="text-xs tabular-nums">{check.id}</span></span>
-      <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
-    <DisclosureBody open={open} swap={checkFace(read)}>
+      <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
+    <DisclosureBody open={line.shown} swap={checkFace(read)}>
       <CheckDetail read={read} project={project} check={check} when={flat ? undefined : when} /></DisclosureBody>
   </li>;
 }
