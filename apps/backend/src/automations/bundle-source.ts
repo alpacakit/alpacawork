@@ -426,15 +426,17 @@ function callsGlobalFetch(ast: t.File): boolean {
 }
 
 function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | 'run', report: Report): Array<{ name: string | null; use: AiUse; purpose: string | null }> {
-  if (fn.start === null || fn.start === undefined) return [];
+  // Erasing type parameters moves where a function starts, never where its body starts.
+  const bodyStart = fn.body.start;
+  if (bodyStart === null || bodyStart === undefined) return [];
   let fnPath: NodePath | undefined;
   let params: t.Node[] = [];
   traverse(module.runtimeScript as unknown as t.File, {
     Function(path) {
       if (fnPath) return;
       const node = path.node;
-      if (!node || node.start !== fn.start) return;
       if (!t.isFunctionDeclaration(node) && !t.isFunctionExpression(node) && !t.isArrowFunctionExpression(node)) return;
+      if (node.body.start !== bodyStart) return;
       fnPath = path;
       params = node.params;
     },
@@ -476,8 +478,10 @@ function recordedAiUses(module: Module, fn: FunctionNode, phase: 'condition' | '
     const purposeProperty = keys.find(item => propertyName(item) === 'purpose');
     const purposeLiteral = literalValue(purposeProperty?.value);
     let purpose: string | null = null;
-    if (purposeLiteral !== null) {
-      const parsed = automationAiPurposeSchema.safeParse(purposeLiteral.kind === 'string' ? purposeLiteral.value : null);
+    if (purposeLiteral?.kind === 'non-string') {
+      purposeIssues.push({ line: lineOf(purposeProperty), message: 'Write purpose as a string' });
+    } else if (purposeLiteral !== null) {
+      const parsed = automationAiPurposeSchema.safeParse(purposeLiteral.value);
       if (parsed.success) purpose = parsed.data;
       else purposeIssues.push({ line: lineOf(purposeProperty), message: parsed.error.issues.map(issue => issue.message).join('; ') });
     }

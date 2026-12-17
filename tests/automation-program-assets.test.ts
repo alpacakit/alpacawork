@@ -475,6 +475,23 @@ test('automation calls use the local binding: nested parameters, blocks, and wri
   }
 });
 
+test('an entry with type parameters records its calls and checks their purposes', () => {
+  const source = (purpose: string) => [
+    "export const config = { on: { event: 'signal' }, limits: { perDay: 5 } };",
+    '/** Run with a generic event. */',
+    'export const run = <E extends object>(event: E, aw: any) => {',
+    `  aw.agent.run({ prompt: 'Check', purpose: ${JSON.stringify(purpose)} });`,
+    "  return { summary: 'done' };",
+    '};',
+  ].join('\n');
+  const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source: source('Check the event') }], new Date('2026-12-13T00:00:00Z'), false);
+  assert.deepEqual(saved.aiUses, { named: {}, default: [{ use: 'run.agent.run', purpose: 'Check the event' }] });
+  assert.throws(
+    () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source: source('x'.repeat(41)) }], new Date('2026-12-13T00:00:00Z'), false),
+    (error: unknown) => error instanceof Problem && error.issues?.some(item => item.path === 'main.ts:purpose' && item.params?.line === 4) === true,
+  );
+});
+
 test('a local function parameter does not hide the automation context from the same entry', () => {
   const long = 'x'.repeat(41);
   for (const localFirst of [true, false]) {
