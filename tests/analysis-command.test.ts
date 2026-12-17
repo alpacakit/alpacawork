@@ -869,7 +869,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal((await counted(reader)).counts.value.newConversations, 2);
         store.write(() => updateRun(4, { provider: null, id: 'y' }));
         assert.deepEqual([(await counted(reader)).counts.value.newConversations,
-          (await wholly(counted)).counts.value.newConversations], [3, 3]);
+          (await wholly<AnalysisUsageView>(counted)).counts.value.newConversations], [3, 3]);
       });
     } finally { store.close(); reader.close(); tables(); changes.close(); }
   } finally {
