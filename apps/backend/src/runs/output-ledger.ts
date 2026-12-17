@@ -27,17 +27,20 @@ export class OutputLedger {
     }
 
     const previous = event.id === undefined ? undefined : this.calls.get(event.id);
-    if (previous?.tokens === event.tokens) return false;
+    // A call that says both its ends is placed where it says, also when it says them again (a bridge moved it); one
+    // that does not only grows with its count.
+    const said = event.endedSecond !== undefined;
+    if (!said && previous?.tokens === event.tokens) return false;
     // The agent may say when the call ended; it cannot have ended after we read it.
-    const readEnd = event.endedSecond === undefined ? second : Math.min(second, event.endedSecond);
-    const to = Math.max(readEnd, previous?.to ?? readEnd);
+    const to = said ? Math.min(second, event.endedSecond!) : Math.max(second, previous?.to ?? second);
     // A tool's end moves the start only where the count comes before the call's own tools: after them, the tool that
     // just ended is this call's, and starting there would squeeze the whole call into that second.
     const start = event.startedSecond
       ?? Math.max(this.turnStarted ?? -1, this.lastCallEnded, event.followsTools ? -1 : this.lastToolEnded);
     // A call longer than the window keeps its whole span, so its recent seconds hold only their own share. A bridge's
     // span is inferred, so a wait that no event ends counts in it, as does the call's own tool when its count follows it.
-    const from = previous?.from ?? Math.max(0, Math.min(to, start < 0 ? oldestSecond(to) : start));
+    const from = !said && previous ? previous.from : Math.max(0, Math.min(to, start < 0 ? oldestSecond(to) : start));
+    if (previous?.tokens === event.tokens && previous.from === from && previous.to === to) return false;
     const next = { from, to, tokens: event.tokens };
 
     this.prune(to);

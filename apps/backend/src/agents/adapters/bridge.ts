@@ -63,10 +63,10 @@ function bridgeModelOutput(value: unknown, followsTools: boolean): ModelOutputEv
   if (row.type !== 'model.output') return null;
   const parsed = bridgeModelOutputSchema.safeParse(row);
   if (!parsed.success) return null;
-  const { tokens, span } = parsed.data;
+  const { tokens, id, span } = parsed.data;
   const startedSecond = span === undefined ? undefined : Math.floor(Date.parse(span.startedAt) / 1000);
   const endedSecond = span === undefined ? undefined : Math.floor(Date.parse(span.endedAt) / 1000);
-  return { kind: 'call', tokens, followsTools,
+  return { kind: 'call', tokens, followsTools, ...(id === undefined ? {} : { id }),
     ...(startedSecond === undefined ? {} : { startedSecond, endedSecond }) };
 }
 /** All bridge built-ins speak this boundary; only codex's known writer-lock exit has a special meaning. */

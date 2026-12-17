@@ -67,18 +67,10 @@ if (text === 'auth') {
       emit({ event: 'result', result: { conversation_id: session, status: 'ERROR', error: 'Synthetic backend failure.' } });
       process.exit(3);
     }
-    if (text === 'held' || text === 'held-broken' || text === 'held-stopped') {
+    if (text === 'held') {
       const update = (step_index, step_type, extra) => JSON.stringify({ event: 'step_update', step_update:
         { conversation_id: session, step_index, step_type, state: 'DONE', ...extra } }) + '\n';
       const usage = output_tokens => ({ usage: { input_tokens: 10, cache_read_tokens: 20, output_tokens } });
-      if (text !== 'held') {
-        // The second response cannot have ended before the first one did, so its count waits for its time; then the
-        // output breaks, or the CLI goes quiet until the bridge is stopped.
-        process.stdout.write(update(0, 'user_input') + update(1, 'agent_response', { duration_seconds: 3, ...usage(90) }) +
-          update(2, 'agent_response', { duration_seconds: 60, ...usage(40) }) + (text === 'held-broken' ? '{broken\n' : ''));
-        if (text === 'held-broken') process.exit(1);
-        await new Promise(() => {});
-      }
       // A long tool held back the two responses after it and a checkpoint that says no time. They reach the bridge in
       // pieces cut inside lines, one of them a good while after the rest.
       const held = update(0, 'user_input') + update(1, 'agent_response', { duration_seconds: 3, ...usage(30) }) +
