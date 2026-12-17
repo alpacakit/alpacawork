@@ -32,7 +32,7 @@ import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { DeferredLabelEditor } from './editor/DeferredLabelEditor';
 import { inputHintTitleKey } from './editor/editor-surface';
-import { LONG_TIP } from '@/features/inbox/ui/tooltip';
+import { SLOW_TIP } from '@/features/inbox/ui/tooltip';
 import type { TriggerChar } from './editor/LabelEditor';
 import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
@@ -400,9 +400,9 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           <span className="flex flex-none">
           {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={action}
             aria-label={t('coordinatorCard.send')}
-            // The keys that send stand on the send itself, and only for a pointer resting there: passing over the words
-            // to write them does not raise it. Why the send waits, while it does, shows as soon as any tip would.
-            title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && LONG_TIP} disabled={steady.disabled || !content || storageUnavailable} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
+            // The Enter-to-send hint shows only after a long hover on this button, not on the input. While the
+            // conversation is clearing, the button says why it waits, at the usual delay.
+            title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && SLOW_TIP} disabled={steady.disabled || !content || storageUnavailable} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
           </span>
           </span>
         </div>}

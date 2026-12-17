@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { TaskLine } from "@/features/inbox/TaskLine";
-import { inboxTip, LONG_TIP, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
+import { inboxTip, SLOW_TIP, titleTipPlace, TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { startI18n } from "@alpacawork/i18n";
 
 beforeAll(() => startI18n());
@@ -142,12 +142,12 @@ test("shows matching native title only when text is truncated (without aria-desc
   expect(tipEl()).toBeNull();
 });
 
-test("a long tip shows only after a long rest, even right after another tip", () => {
+test("a slow tip shows only after a long rest, even right after another tip", () => {
   vi.useFakeTimers();
   const view = render(
     <TooltipProvider>
       <button type="button" title="Attach">attach</button>
-      <button type="button" title="Enter to send" {...LONG_TIP}>send</button>
+      <button type="button" title="Enter to send" {...SLOW_TIP}>send</button>
     </TooltipProvider>,
   );
   const tipEl = () => document.querySelector<HTMLElement>('[role="tooltip"][data-inbox-tooltip]');

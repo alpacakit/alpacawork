@@ -6,16 +6,16 @@ const TIP_OFFSET = 6;
 /** A tip waits this long for a resting pointer; one that follows another within the second time shows at once. */
 const TIP_DELAY_MS = 600;
 const TIP_SKIP_MS = 300;
-/** A long tip waits this long, and always waits: the pointer only passes over its element on the way to using it. */
-const TIP_LONG_DELAY_MS = 1500;
+/** A slow tip waits this long, and always waits: the pointer only passes over its element on the way to using it. */
+const TIP_SLOW_DELAY_MS = 1500;
 
 export type TipSide = "top" | "right" | "bottom" | "left";
 
 /**
- * Marks an element's tip (`title` or `inboxTip()`) as long: it says what a user learns once (a key that does the same
+ * Marks an element's tip (`title` or `inboxTip()`) as slow: it says what a user learns once (a key that does the same
  * thing), so it shows only to a pointer that rests on the element well past the usual wait.
  */
-export const LONG_TIP = { "data-inbox-tip-wait": "long" } as const;
+export const SLOW_TIP = { "data-inbox-tip-wait": "slow" } as const;
 
 const parseSide = (raw: string | null): TipSide =>
   raw === "top" || raw === "right" || raw === "bottom" || raw === "left" ? raw : "bottom";
@@ -94,8 +94,8 @@ type TipSource = {
   /** Whether to attach `aria-describedby` when shown (omitted when the tip repeats visible text). */
   describe: boolean;
   side: TipSide;
-  /** Whether the tip is long (`LONG_TIP`). */
-  long: boolean;
+  /** Whether the tip waits longer (`SLOW_TIP`). */
+  slow: boolean;
 };
 
 const normalizeText = (value: string) => value.replace(/\s+/g, " ").trim();
@@ -138,11 +138,11 @@ function isTextCut(element: Element): boolean {
 }
 
 function readTip(element: Element): TipSource | null {
-  const long = element.getAttribute("data-inbox-tip-wait") === "long";
+  const slow = element.getAttribute("data-inbox-tip-wait") === "slow";
   if (element.hasAttribute("data-inbox-tip")) {
     const text = element.getAttribute("data-inbox-tip");
     return text
-      ? { kind: "data", raw: text, text, describe: true, side: parseSide(element.getAttribute("data-inbox-tip-side")), long }
+      ? { kind: "data", raw: text, text, describe: true, side: parseSide(element.getAttribute("data-inbox-tip-side")), slow }
       : null;
   }
   const raw = element.getAttribute("title");
@@ -152,9 +152,9 @@ function readTip(element: Element): TipSource | null {
   // A native title repeating visible text only reveals truncated content: measure truncation once here, still hold and
   // blank `title` so the browser's native box cannot appear, and omit `aria-describedby` so screen readers do not repeat it.
   if (visibleText(element) === normalized) {
-    return { kind: "title", raw, text: isTextCut(element) ? raw : null, describe: false, side: "bottom", long };
+    return { kind: "title", raw, text: isTextCut(element) ? raw : null, describe: false, side: "bottom", slow };
   }
-  return { kind: "title", raw, text: raw, describe: true, side: "bottom", long };
+  return { kind: "title", raw, text: raw, describe: true, side: "bottom", slow };
 }
 
 function findTipTarget(
@@ -256,9 +256,9 @@ function TooltipLayer() {
         watch.observe(element, { attributes: true, attributeFilter: ["data-inbox-tip", "data-inbox-tip-side"] });
       }
       if (!source.text) return;
-      // Read after the tip before this one closed (release, above): the next one nearby does not wait, unless it is long.
-      if (atOnce || (!source.long && performance.now() - closedAt < TIP_SKIP_MS)) show();
-      else timer = window.setTimeout(show, source.long ? TIP_LONG_DELAY_MS : TIP_DELAY_MS);
+      // Read after the tip before this one closed (release, above): the next one nearby does not wait, unless it is slow.
+      if (atOnce || (!source.slow && performance.now() - closedAt < TIP_SKIP_MS)) show();
+      else timer = window.setTimeout(show, source.slow ? TIP_SLOW_DELAY_MS : TIP_DELAY_MS);
     };
 
     const listeners = new AbortController();
