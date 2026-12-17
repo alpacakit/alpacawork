@@ -733,10 +733,11 @@
       "askedAgain": "Fix request",
       "exchanges": "Exchange history",
       "flow": "History since {{at}} request",
-      "reported": "Reported · {{at}}"
+      "reports_one": "{{count}} report",
+      "reports_other": "{{count}} reports",
+      "reportsFailed_one": "({{count}} failed)",
+      "reportsFailed_other": "({{count}} failed)"
     },
-    "moreSeats_one": "Show {{count}} more agent",
-    "moreSeats_other": "Show {{count}} more agents",
     "noted": ": {{note}}",
     "nothing": "No work recorded",
     "order": {

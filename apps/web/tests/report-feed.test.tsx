@@ -1652,8 +1652,8 @@ test("a row's head says who sent it and on which model, in the same place closed
   // the ground on itself, lit also a ring: one rule for every kind, with no part of its own for it and no layer over the rail. Open, it
   // keeps its ground; the pointer on it alone does not light it.
   const record = report.querySelector<HTMLElement>("[data-record]")!;
-  // Its words stand in via the shared --history-inset token (16px, 12px on a phone), its mark still on the rail.
-  for (const rule of ["data-opens:hover:bg-row-pointed", "[&[data-lit]:not(:hover)]:bg-row-pointed", "data-lit:outline-2", "px-(--history-inset)", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
+  // Framed owner reports subtract their 1px border from --history-inset so words still align with plain rows on the rail.
+  for (const rule of ["data-opens:hover:bg-history-turn-hover", "[&[data-lit]:not(:hover)]:bg-history-turn-hover", "data-lit:outline-2", "[--card-px:calc(var(--history-inset)-1px)]", "px-(--card-px)", "[--gutter:--spacing(8)]", "narrow:[--gutter:--spacing(7)]"]) expect(record.className).toContain(rule);
   for (const _ of [0, 1]) {
     expect(record.hasAttribute("data-opens")).toBe(head(report).getAttribute("aria-expanded") === "false");
     fireEvent.click(head(report));

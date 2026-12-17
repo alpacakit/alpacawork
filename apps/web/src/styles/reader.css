@@ -45,6 +45,44 @@
 [data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
   margin-top: 0;
 }
+/* Shared footer rows for History turn checks and embedded work details:
+ * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
+ * .history-footer-{band,head,title} own the single-line row rhythm and embedded title style. */
+[data-turn-footer-tray] > :not(:empty) ~ :not(:empty) {
+  border-top: 1px solid var(--color-history-tray-line);
+}
+.history-footer-band {
+  margin-inline: -0.25rem;
+  padding-block: 0.25rem;
+}
+.history-footer-head {
+  @apply text-xs;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  padding: 0.25rem;
+  text-align: left;
+  @variant narrow { min-height: 2.75rem; }
+}
+.history-footer-title {
+  @apply text-xs;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.history-footer-title[data-done] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-done);
+}
+[data-turn-footer-tray] .turn-lines,
+[data-turn-footer-tray] .flow-head {
+  background: var(--color-history-tray-ground);
+}
 /* The first day starts under the column's own padding. */
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long

@@ -121,15 +121,16 @@
   --you-hover: oklch(93% 0.03 225);
   /* Waiting ground shared by non-history attention bands and active automation run pills. */
   --question-wait: oklch(94.4% 0.05 68);
-  /* Cool slate surfaces and borders for History questions, pairing with your cyan rows while staying distinct from plain
-     reports; a deeper tint and crisper border distinguish an open wait from an answered question. Soft words keep 4.5:1
-     on all four grounds. */
-  --history-question-ground: oklch(98.5% 0.005 260);
-  --history-question-hover: oklch(96.6% 0.010 260);
-  --history-question-line: var(--line);
-  --history-question-wait: oklch(96.6% 0.018 255);
-  --history-question-wait-hover: oklch(94.6% 0.024 255);
-  --history-question-wait-line: oklch(70% 0.045 255);
+  /* Cool slate two-tier card frames for History turn outcomes (waiting reviews/questions vs past results/answered
+     questions) plus a recessed footer tray for turn checks and work details. Soft words keep 4.5:1 on every ground. */
+  --history-turn-ground: oklch(98.5% 0.005 260);
+  --history-turn-hover: oklch(96.6% 0.010 260);
+  --history-turn-line: var(--line);
+  --history-turn-wait: oklch(96.6% 0.018 255);
+  --history-turn-wait-hover: oklch(94.6% 0.024 255);
+  --history-turn-wait-line: oklch(70% 0.045 255);
+  --history-tray-ground: oklch(94.6% 0.011 255);
+  --history-tray-line: color-mix(in oklab, var(--ink) 8%, transparent);
   /* Horizontal inset shared by timeline rows, framed records, and sticky day dividers. */
   --history-inset: 1rem;
   /* How much ink a History row's words take at rest. */
@@ -252,12 +253,14 @@
   --you-ground: oklch(28.5% 0.022 202);
   --you-hover: oklch(31% 0.03 202);
   --question-wait: oklch(31.5% 0.046 66);
-  --history-question-ground: oklch(26.2% 0.009 260);
-  --history-question-hover: oklch(28.5% 0.011 260);
-  --history-question-line: var(--line);
-  --history-question-wait: oklch(28.0% 0.018 255);
-  --history-question-wait-hover: oklch(30.4% 0.022 255);
-  --history-question-wait-line: oklch(50% 0.042 255);
+  --history-turn-ground: oklch(26.2% 0.009 260);
+  --history-turn-hover: oklch(28.5% 0.011 260);
+  --history-turn-line: var(--line);
+  --history-turn-wait: oklch(28.0% 0.018 255);
+  --history-turn-wait-hover: oklch(30.4% 0.022 255);
+  --history-turn-wait-line: oklch(50% 0.042 255);
+  --history-tray-ground: oklch(18.5% 0.008 258);
+  --history-tray-line: color-mix(in oklab, var(--ink) 9%, transparent);
   --row-words-share: 70%;
   --well: color-mix(in oklab, var(--hover) 70%, transparent);
   --work-box: var(--hover);
@@ -294,10 +297,10 @@
    tone.ts gives its state the same grey. */
 [data-held] {
   --turn: var(--muted);
-  /* A held task's question waits quietly too: its waiting ground and border fall back to an answered question's. */
-  --history-question-wait: var(--history-question-ground);
-  --history-question-wait-hover: var(--history-question-hover);
-  --history-question-wait-line: var(--history-question-line);
+  /* A held task's waiting turn card steps back to a past outcome's quiet frame. */
+  --history-turn-wait: var(--history-turn-ground);
+  --history-turn-wait-hover: var(--history-turn-hover);
+  --history-turn-wait-line: var(--history-turn-line);
 }
 
 @theme inline {
@@ -316,12 +319,14 @@
   --color-you-hover: var(--you-hover);
   --color-party-you: var(--party-you);
   --color-question-wait: var(--question-wait);
-  --color-history-question-ground: var(--history-question-ground);
-  --color-history-question-hover: var(--history-question-hover);
-  --color-history-question-line: var(--history-question-line);
-  --color-history-question-wait: var(--history-question-wait);
-  --color-history-question-wait-hover: var(--history-question-wait-hover);
-  --color-history-question-wait-line: var(--history-question-wait-line);
+  --color-history-turn-ground: var(--history-turn-ground);
+  --color-history-turn-hover: var(--history-turn-hover);
+  --color-history-turn-line: var(--history-turn-line);
+  --color-history-turn-wait: var(--history-turn-wait);
+  --color-history-turn-wait-hover: var(--history-turn-wait-hover);
+  --color-history-turn-wait-line: var(--history-turn-wait-line);
+  --color-history-tray-ground: var(--history-tray-ground);
+  --color-history-tray-line: var(--history-tray-line);
   --color-press: var(--press);
   --color-press-line: var(--press-line);
   --color-turn: var(--turn);

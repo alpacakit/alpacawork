@@ -134,9 +134,11 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, gal
  * something under them, then its note. The waiting question and a closed one read the same surface; only what their
  * choices are (pressable, or a record with what was picked) and what stands under them differ.
  */
-function QuestionPanel({ mode, questions, task, onFollow, gallery, galleryReportKey, choices, under, after }: {
+function QuestionPanel({ mode, framed = false, questions, task, onFollow, gallery, galleryReportKey, choices, under, after }: {
   /** Waiting questions and closed ones share the surface; `closed` says its own place in the record. */
   mode: "waiting" | "closed";
+  /** Inside a framed History turn card: separate with a top hairline instead of nesting another boxed surface. */
+  framed?: boolean;
   questions: readonly Question[]; task: MarkdownTask; onFollow: (id: string) => void;
   gallery?: ReadGallery; galleryReportKey?: string;
   choices: (question: Question) => ReactNode; under?: (question: Question) => ReactNode; after?: ReactNode;
@@ -144,7 +146,7 @@ function QuestionPanel({ mode, questions, task, onFollow, gallery, galleryReport
   const { t } = useTranslation("reader");
   const count = questions.length;
   return <div data-waiting-report-actions={mode === "waiting" || undefined} data-closed-question={mode === "closed" || undefined}
-    className="mt-4 scroll-my-20 rounded-lg bg-well px-4 py-3 narrow:px-3">
+    className={framed ? "mt-3 scroll-my-20 border-t border-rule pt-2" : "mt-4 scroll-my-20 rounded-lg bg-well px-4 py-3 narrow:px-3"}>
     {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
       className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
@@ -163,23 +165,23 @@ function QuestionPanel({ mode, questions, task, onFollow, gallery, galleryReport
  * needs all of it, current (its hash, its questions). */
 export const FeedTask = createContext<TaskDetail | null>(null);
 
-export function FeedWaitingActions({ question, gallery, galleryReportKey, onFollow }: { question: string; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void }) {
+export function FeedWaitingActions({ question, framed, gallery, galleryReportKey, onFollow }: { question: string; framed?: boolean; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void }) {
   const task = useContext(FeedTask);
   if (!task) throw new Error("FeedWaitingActions stands inside a feed");
-  return <WaitingReportActions task={task} question={question} gallery={gallery} galleryReportKey={galleryReportKey} onFollow={onFollow} />;
+  return <WaitingReportActions task={task} question={question} framed={framed} gallery={gallery} galleryReportKey={galleryReportKey} onFollow={onFollow} />;
 }
 
 /**
  * The open question `question` asked of the user in the column, under its report, on a quiet panel: each question with
  * its number among them, what it says, and its choices to press (as small as the column's other controls on a wide screen).
  */
-export function WaitingReportActions({ task, question, gallery, galleryReportKey, onFollow }: { task: TaskDetail; question: string; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void }) {
+export function WaitingReportActions({ task, question, framed = false, gallery, galleryReportKey, onFollow }: { task: TaskDetail; question: string; framed?: boolean; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const { asked, choices } = useWaitingAnswer(task, question);
   const refused = useAskedChoice(state => state.asked);
   if (!asked) return null;
   const { questions } = asked;
-  return <QuestionPanel mode="waiting" questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
+  return <QuestionPanel mode="waiting" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
     choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-lit narrow:min-h-11"), onFollow, gallery, galleryReportKey)}
     under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-1.5">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
@@ -193,12 +195,13 @@ export function WaitingReportActions({ task, question, gallery, galleryReportKey
  * words written with it said under them. The choices are a record, never buttons; a question put to another AI never
  * comes here (ReportFeed asks for the user's own).
  */
-export function ClosedQuestion({ task, asked, answer, gallery, galleryReportKey, onFollow }: {
+export function ClosedQuestion({ task, asked, answer, framed = false, gallery, galleryReportKey, onFollow }: {
   task: MarkdownTask;
   /** The question as the Task's projection fixed it when it was asked. */
   asked: TaskDetail["questions"][number];
   /** The answer that closed it, when it was answered: the choices it named and the words it was written with. */
   answer?: RowAnswer;
+  framed?: boolean;
   gallery?: ReadGallery;
   galleryReportKey?: string;
   onFollow: (id: string) => void;
@@ -207,7 +210,7 @@ export function ClosedQuestion({ task, asked, answer, gallery, galleryReportKey,
   const questions = useMemo(() => decideOf(asked.decide), [asked.decide]);
   const said = useMemo(() => readAnswerTo(questions, answer ?? {}, asked.taskId), [questions, answer, asked.taskId]);
   const written = said.words;
-  return <QuestionPanel mode="closed" questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
+  return <QuestionPanel mode="closed" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
     choices={question => question.choices.map(choice => <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
       question={question} choice={choice} selected={said.picks.get(question.n) === choice.name}
       gallery={gallery} galleryReportKey={galleryReportKey}

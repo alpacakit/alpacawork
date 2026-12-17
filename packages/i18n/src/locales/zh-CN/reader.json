@@ -698,9 +698,9 @@
       "askedAgain": "修改请求",
       "exchanges": "交互记录",
       "flow": "自 {{at}} 请求以来的记录",
-      "reported": "{{at}} 报告"
+      "reports_other": "{{count}} 份报告",
+      "reportsFailed_other": "（{{count}} 份出错）"
     },
-    "moreSeats_other": "显示其他智能体（{{count}}）",
     "noted": "：{{note}}",
     "nothing": "没有工作记录",
     "order": {

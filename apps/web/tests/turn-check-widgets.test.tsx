@@ -137,13 +137,13 @@ test("working checks are expanded on a computer and folded on a phone with up to
   expect(container.querySelectorAll("[data-turn-check-row]").length).toBeGreaterThan(2);
 });
 
-test("review checks open by default as a green box, compacting to three rows on a phone", () => {
+test("review checks open by default in all-passed state, compacting to three rows on a phone", () => {
   const items = Array.from({ length: 5 }, (_, at) => item(`C${at + 1}`, `Check ${at + 1}`,
     [added(t(10)), sent(at % 2 ? "ng" : "ok", t(20)), sent("ok", t(30))]));
   const list = checklist(items);
   const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true })!;
   const desktop = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={4} onSelectItem={() => {}} />));
-  expect(desktop.container.querySelector("[data-review-turn-checks]")?.className).toContain("bg-verdict-ok-wash");
+  expect(desktop.container.querySelector("[data-review-turn-checks]")?.hasAttribute("data-turn-check-all-ok")).toBe(true);
   expect(desktop.container.querySelector("[data-turn-check-toggle]")?.textContent).toContain("turns.checklist.turnView.turnOkLabel 4/5");
   expect(desktop.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(5);
   cleanup();
@@ -179,6 +179,14 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   expect(past.container.querySelector('[data-turn-check-static="past"]')).not.toBeNull();
   expect(past.container.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
   expect(past.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+  // Resultless standalone footer keeps semibold ink to match the standalone WorkRow header above it.
+  expect(past.container.querySelector(".history-footer-title")).toBeNull();
+  expect(past.container.querySelector(".font-semibold.text-ink")?.textContent).toContain("turns.checklist.turnView.turnLabel 1/0");
+  cleanup();
+
+  // Embedded inside a result row (framed card or unframed AI-addressed question), the heading uses the quiet footer style.
+  const embeddedPast = render(wrap(<PastTurnCheckFooter checks={empty} turnNumber={1} onSelectItem={() => {}} embedded />));
+  expect(embeddedPast.container.querySelector(".history-footer-title")?.textContent).toContain("turns.checklist.turnView.turnLabel 1/0");
   cleanup();
 
   const question = render(wrap(<QuestionTurnChecks checks={empty} turnNumber={2} onSelectItem={() => {}} />));
@@ -189,7 +197,7 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   cleanup();
 
   const review = render(wrap(<ReviewDoneTurnChecks checks={empty} turnNumber={2} onSelectItem={() => {}} />));
-  expect(review.container.querySelector("[data-review-turn-checks]")?.className).not.toContain("bg-verdict-ok-wash");
+  expect(review.container.querySelector("[data-review-turn-checks]")?.hasAttribute("data-turn-check-all-ok")).toBe(false);
   expect(review.container.querySelector('[data-turn-check-static="review"]')).not.toBeNull();
   expect(review.container.textContent).toContain("turns.checklist.turnView.turnLabel 2/0");
   expect(review.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
@@ -205,7 +213,7 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   expect(working.container.querySelector("[data-turn-check-preview]")).toBeNull();
 });
 
-test("review checks fall back from the green passed header to actual counts when NG or unchecked checks exist in the turn", async () => {
+test("review checks fall back from the passed header to actual counts when NG or unchecked checks exist in the turn", async () => {
   const list = checklist([
     item("C1", "Added NG after report", [added(t(35)), sent("ng", t(40))]),
     item("C2", "Added unchecked after report", [added(t(45))]),
@@ -213,8 +221,7 @@ test("review checks fall back from the green passed header to actual counts when
   const checks = turnChecks(list, { from: t(0) });
   const { container } = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={5} onSelectItem={() => {}} />));
   const box = container.querySelector<HTMLElement>("[data-review-turn-checks]")!;
-  expect(box.className).not.toContain("bg-verdict-ok-wash");
-  expect(box.className).toContain("bg-well");
+  expect(box.hasAttribute("data-turn-check-all-ok")).toBe(false);
   const toggle = container.querySelector<HTMLButtonElement>('[data-turn-check-toggle="review"]')!;
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(toggle.textContent).toContain("turns.checklist.turnView.turnLabel 5/2");
