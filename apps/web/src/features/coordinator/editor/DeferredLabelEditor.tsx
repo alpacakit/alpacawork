@@ -18,7 +18,6 @@ import {
   LABEL_LAYER_CLASS,
   describeDraftHint,
   editorMaxHeight,
-  inputHintTitleKey,
   isAttachmentPaste,
   isEditorLong,
   layoutAtomLayer,
@@ -611,7 +610,6 @@ function LightweightEditorShell({
           role="textbox"
           aria-multiline="true"
           aria-label={t('coordinatorCard.sendTo')}
-          title={t(inputHintTitleKey(at))}
           data-one-input=""
           data-editor-shell=""
           className={`${EDITOR_INPUT_CLASS} whitespace-break-spaces break-words`}
