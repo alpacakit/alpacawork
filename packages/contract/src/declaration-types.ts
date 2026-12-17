@@ -41,6 +41,20 @@ export type DeclarationShape =
 
 function jsonSchema(name: string, contract: z.ZodType, typeNameOf: DeclarationTypeName,
   io: 'input' | 'output'): Record<string, unknown> {
+  if (name === 'Json' && typeNameOf(contract) === 'Json') {
+    const description = contract.description;
+    return {
+      ...(description ? { description } : {}),
+      anyOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'null' },
+        { type: 'array', items: { $ref: '#' } },
+        { type: 'object', propertyNames: { type: 'string' }, additionalProperties: { $ref: '#' } },
+      ],
+    };
+  }
   return z.toJSONSchema(contract, {
     io,
     unrepresentable: 'any',

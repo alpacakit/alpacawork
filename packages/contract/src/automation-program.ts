@@ -7,6 +7,7 @@ import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
 import { digestSchema, projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
+import { JSON_VALUE_DEPTH, automationJson } from './json-value.js';
 
 export const AUTOMATION_MAX_BYTES = 65_536;
 export const AUTOMATION_BUNDLE_LIMITS = { files: 20, fileBytes: AUTOMATION_MAX_BYTES, totalBytes: 262_144, entry: 'main.ts' } as const;
@@ -46,11 +47,14 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const line = text(300).refine(value => !/[\r\n]/.test(value), 'Write one line');
 const bytes = (max: number) => z.string().refine(value => new TextEncoder().encode(value).length <= max,
   `Use at most ${max} UTF-8 bytes`);
-export const automationJson = namedSchema('Json', z.json().describe('Any JSON value.'), 'output');
-const jsonBytes = (max: number) => automationJson.refine(
-  value => new TextEncoder().encode(JSON.stringify(value)).length <= max,
-  `Use at most ${max} JSON bytes`,
-);
+namedSchema('Json', automationJson, 'output');
+export { JSON_VALUE_DEPTH, automationJson };
+const jsonBytes = (max: number) => automationJson.superRefine((value, context) => {
+  let text: string | undefined;
+  try { text = JSON.stringify(value); } catch { return; }
+  if (text !== undefined && new TextEncoder().encode(text).length > max)
+    context.addIssue({ code: 'custom', message: `Use at most ${max} JSON bytes` });
+});
 const state = namedSchema('TaskBaseState', z.enum(TASK_BASE_STATES)
   .describe('Base workflow state of a task (excludes the hold overlay).'), 'output');
 const nonblank = (max: number) => z.string().min(1).max(max).regex(/\S/);
@@ -549,7 +553,8 @@ const taskTitle = text(MAX_TITLE_LENGTH);
 const taskTitleField = taskTitle.describe('Title for the new task.');
 const taskAwaitReviewField = z.boolean().optional().describe('Whether the completed task waits for user review (defaults to false).');
 const taskInstructionField = nonblankInstruction.describe('Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank).');
-const taskDataField = jsonBytes(AUTOMATION_MAX_BYTES).optional().describe('Optional JSON reference material saved with this request (up to 64 KiB; defaults to none).');
+const taskDataField = jsonBytes(AUTOMATION_MAX_BYTES).optional()
+  .describe(`Optional JSON reference material saved with this request (up to 64 KiB and ${JSON_VALUE_DEPTH} nesting levels; defaults to none).`);
 export const automationAiPurposeSchema = z.string().trim().min(1).max(40).refine(value => !/[\r\n]/.test(value), 'Write one line')
   .describe('Short description of what this AI call does, shown on the automation screen\'s AI pills (up to 40 characters). Write a literal string directly in the call object; a call with spread properties gets no pill, and a variable value shows the kind of use instead.');
 const taskCommentBodyFields = {

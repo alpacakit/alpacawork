@@ -3,7 +3,7 @@ import {
 } from './errors.ts';
 import {
   PROBLEM_CODES, RETRY_VALUES, automationHookKeyHeader, automationHookPath, automationHookStatus,
-  automationRoutes, initialRestoreId, recoveryProtocol, restoreHeader,
+  automationRoutes, initialRestoreId, jsonValueDepth, recoveryProtocol, restoreHeader,
   type AutomationSignalResult, type Json, type ProblemCode, type Retry,
 } from './contract.generated.ts';
 import type { SendHookResult } from './hook.ts';
@@ -176,7 +176,7 @@ type JsonTask =
   | { kind: 'raw'; text: string }
   | { kind: 'exit'; object: object };
 
-function jsonText(value: unknown, operation: string, what: string, maxDepth?: number): string | undefined {
+function jsonText(value: unknown, operation: string, what: string, maxDepth = jsonValueDepth): string | undefined {
   const output: string[] = [];
   const stack: JsonTask[] = [{ kind: 'value', value, depth: 1, inArray: false }];
   const ancestors = new Set<object>();
@@ -247,9 +247,9 @@ function jsonText(value: unknown, operation: string, what: string, maxDepth?: nu
 
 /**
  * Validates that a value is representable as JSON and serializes it without silently changing values.
- * When `maxDepth` is given, containers deeper than that contract limit are rejected.
+ * Containers deeper than `maxDepth` (default: the contract's JSON value depth) are rejected.
  */
-export function toJsonText(value: unknown, operation: string, what = 'input', maxDepth?: number): string {
+export function toJsonText(value: unknown, operation: string, what = 'input', maxDepth = jsonValueDepth): string {
   const text = jsonText(value, operation, what, maxDepth);
   if (text === undefined) {
     throw new AlpacaworkError('invalid', operation, `${what} must be a JSON value.`);
@@ -257,7 +257,7 @@ export function toJsonText(value: unknown, operation: string, what = 'input', ma
   return text;
 }
 
-/** Serializes a command input record, applying each field's contract depth limit when it has one. */
+/** Serializes a command input record, applying each field's contract depth limit when it has one; other fields use the JSON value depth. */
 export function toJsonRecordText(input: Record<string, unknown>, operation: string, what = 'input',
   fieldMaxDepth: Readonly<Record<string, number | undefined>> = {}): string {
   const parts: string[] = [];

@@ -2,6 +2,7 @@ import { problemReasonSchema } from '@alpacawork/core/reasons';
 export { problemReasonSchema, type ProblemReason } from '@alpacawork/core/reasons';
 /** The failure envelope every HTTP endpoint and the CLI's stderr answer with (`errorBody`). */
 import { z } from 'zod';
+import { automationJson } from './json-value.js';
 import { PROBLEM_CODE, RETRY } from '@alpacawork/core/codes';
 import type { Issue } from '@alpacawork/core/issues';
 export type { Issue };
@@ -23,5 +24,5 @@ export type ProblemBody = z.infer<typeof problemSchema>;
 /** Frozen historical refusal data. Never validate this as a new executable Problem or authorization. */
 export const recordedProblemSchema = z.object({
   code: z.string().min(1), message: z.string(), retry: z.enum(Object.values(RETRY)),
-  reason: z.json().optional(), issues: z.array(issueSchema).optional(), detail: z.json().optional(),
-}).catchall(z.json());
+  reason: automationJson.optional(), issues: z.array(issueSchema).optional(), detail: automationJson.optional(),
+}).catchall(automationJson);

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { collectHttpRoutes } from '@alpacakit/channels/http';
 import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_PATH, AUTOMATION_HOOK_STATUS } from '@alpacawork/contract/automation-hook';
 import { automationSignalResultSchema } from '@alpacawork/contract/automation';
+import { JSON_VALUE_DEPTH, automationJson, automationOperations } from '@alpacawork/contract/automation-program';
 import { commandCatalog } from '@alpacawork/contract/commands';
 import { AlpacaworkClient, AlpacaworkError, sendHook } from '../packages/alpacawork-sdk/src/index.ts';
 import { automationResponseShapes, automationShapes }
@@ -234,6 +235,25 @@ test('the generated answer shapes keep the registered field types', () => {
   rejected('taskList', body => { body.nextCursor = 123; });
   rejected('runGetById', body => { body.run.replyStatus = 'unknown'; });
   rejected('runGetById', body => { body.run.replyStatus = 'missing'; });
+});
+
+test('contract JSON values reject nesting beyond the limit without a stack error', () => {
+  const nested = (depth: number) => {
+    let value: unknown = 1;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const atLimit = nested(JSON_VALUE_DEPTH);
+  const tooDeep = nested(5000);
+  assert.equal(automationJson.safeParse(atLimit).success, true);
+  assert.equal(automationJson.safeParse(nested(JSON_VALUE_DEPTH + 1)).success, false);
+  assert.equal(automationJson.safeParse(tooDeep).success, false);
+  const taskRequest = automationOperations['tasks.request'].input;
+  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: atLimit }).success, true);
+  assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: tooDeep }).success, false);
+  const cycle: Record<string, unknown> = {};
+  cycle.self = cycle;
+  assert.equal(automationJson.safeParse(cycle).success, false);
 });
 
 test('the direct requests parse against the registered contract routes', async () => {

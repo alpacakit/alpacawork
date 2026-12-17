@@ -1,6 +1,6 @@
 /** Server-only System One boundary. Saving settings never calls this API. No retries or policy decisions. */
 import { z } from 'zod';
-import { jevSettingsSchema, type JevSettings } from '@alpacawork/contract';
+import { automationJson, jevSettingsSchema, type JevSettings } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 // import { readConfigValues } from './config.js'; // Initial release: Jev settings stay disconnected.
 
@@ -20,7 +20,7 @@ export function readJevSettings(_root: string): JevSettings | null {
   return settings.endpoint ? settings : null;
 }
 
-const content = z.union([z.string(), z.record(z.string(), z.json()), z.array(z.json())]);
+const content = z.union([z.string(), z.record(z.string(), automationJson), z.array(automationJson)]);
 const instructions = content.nullable().optional();
 const question = z.discriminatedUnion('type', [
   z.object({ type: z.literal('noul'), instructions,

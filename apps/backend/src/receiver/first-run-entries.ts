@@ -2,14 +2,14 @@
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineParameter, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { z } from 'zod';
-import { firstRunRequestSchema, firstRunResponseSchema, skillsResponseSchema, skillsLatestResponseSchema, skillInstallResponseSchema } from '@alpacawork/contract';
+import { automationJson, firstRunRequestSchema, firstRunResponseSchema, skillsResponseSchema, skillsLatestResponseSchema, skillInstallResponseSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import { SCREEN, withAct } from '../entries.js';
 import type { Context } from './entries.js';
 
 function screenEndpoint(name: string, method: 'GET' | 'POST', fields: string[], work: (input: unknown, context: Context) => unknown) {
   const entry = defineEntry({ name, parameters: fields.map(name => defineParameter({ name, description: name,
-    requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) })), project: ({ values }) => values });
+    requirement: required(), codec: codecs.define({ schema: automationJson, shape: { kind: 'string' } }) })), project: ({ values }) => values });
   return withAct(defineEntryEndpoint(entry, { handler: work, channels: [bindHttpEntry({ method })] }), SCREEN);
 }
 function need<T>(value: T | undefined): T {

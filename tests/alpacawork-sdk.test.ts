@@ -1169,6 +1169,11 @@ test('write data is validated as JSON before any request is sent', async t => {
     ['sendHook', () => sendHook({ url, key: 'k', data: cycle as never }, { fetch })],
     ['sendHook', () => sendHook({ url, key: 'k', data: { fn: () => 1 } as never }, { fetch })],
     ['sendHook', () => sendHook({ url, key: 'k', data: undefined as never }, { fetch })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(65) as never })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(5000) as never })],
+    ['tasks.createAndRequest', () => client.tasks.createAndRequest({
+      projectId: 'P1', title: 'Task', instruction: 'Run', data: nested(65) as never,
+    })],
     ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: nested(5000) as never })],
     ['sendHook', () => sendHook({ url, key: 'k', data: nested(5000) as never }, { fetch })],
     ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: nested(9) as never })],
@@ -1178,10 +1183,13 @@ test('write data is validated as JSON before any request is sent', async t => {
     await assert.rejects(call(), isInvalid(operation));
   }
   await withEnv({ ALPACAWORK_PROGRAM_TOKEN: 'a'.repeat(64), ALPACAWORK_PROGRAM_RESTORE_ID: 'initial' }, async () => {
-    await assert.rejects(
-      client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Number.NaN } }),
-      isInvalid('tasks.request'),
-    );
+    for (const call of [
+      () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Number.NaN } }),
+      () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(65) as never }),
+      () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: nested(5000) as never }),
+    ]) {
+      await assert.rejects(call(), isInvalid('tasks.request'));
+    }
   });
   assert.equal(calls, 0);
 
@@ -1195,11 +1203,11 @@ test('write data is validated as JSON before any request is sent', async t => {
   };
   const deepClient = new AlpacaworkClient({ server: 'http://127.0.0.1:4317', fetch: deepFetch });
   const requested = await deepClient.tasks.request({
-    taskId: 'T1', instruction: 'Run', data: nested(5000) as never,
+    taskId: 'T1', instruction: 'Run', data: nested(64) as never,
   });
   assert.deepEqual(requested, { taskId: 'T1', runId: 'R1', preview: false });
-  assert.ok(deepBody?.includes('"data":' + '['.repeat(5000) + '1' + ']'.repeat(5000)),
-    'deep task data must be serialized and sent without a RangeError');
+  assert.ok(deepBody?.includes('"data":' + '['.repeat(64) + '1' + ']'.repeat(64)),
+    'task data at the contract depth limit must be serialized and sent');
 
   const g = await fakeServer(t, (request, response) => {
     if (request.url.pathname === '/api/runtime/recovery') return json(response, 200, identity);

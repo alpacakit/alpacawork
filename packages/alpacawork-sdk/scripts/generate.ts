@@ -18,7 +18,7 @@ import {
   automationDeclarationNamedTypes, automationDeclarationTypeName, automationEventKindSchema,
   automationEventReferenceSchema, automationOperationErrorCodes, automationProgramErrorSchema,
 } from '@alpacawork/contract/automation-program';
-import { AUTOMATION_SIGNAL_DEPTH, automationSignalResultSchema } from '@alpacawork/contract/automation';
+import { AUTOMATION_SIGNAL_DEPTH, JSON_VALUE_DEPTH, automationSignalResultSchema } from '@alpacawork/contract/automation';
 import { issueSchema } from '@alpacawork/contract/problem';
 import { taskStateSchema } from '@alpacawork/contract/fields';
 import { commandCatalog } from '@alpacawork/contract/commands';
@@ -796,6 +796,7 @@ function render(): string {
     'export const automationHookKeyMax = ' + AUTOMATION_HOOK_KEY_MAX + ';',
     'export const automationHookStatus = ' + JSON.stringify(AUTOMATION_HOOK_STATUS) + ' as const;',
     'export const automationSignalDepth = ' + AUTOMATION_SIGNAL_DEPTH + ';',
+    'export const jsonValueDepth = ' + JSON_VALUE_DEPTH + ';',
   ].join('\n');
   const recovery = [
     'export const recoveryProtocol = ' + RECOVERY_PROTOCOL + ';',

@@ -1118,7 +1118,7 @@ export type TaskRequestInput = {
   taskId: string;
   /** Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank). */
   instruction: string;
-  /** Optional JSON reference material saved with this request (up to 64 KiB; defaults to none). */
+  /** Optional JSON reference material saved with this request (up to 64 KiB and 64 nesting levels; defaults to none). */
   data?: Json | undefined;
   /** AI or ordered fallback list of AIs when placing a new owner (omit to use the workspace default AI stack, or when the task already has an owner). */
   ai?: Ai | readonly Ai[] | undefined;
@@ -1134,7 +1134,7 @@ export type TaskCreateAndRequestInput = {
   awaitReview?: boolean | undefined;
   /** Work instruction for the AI (up to 160 KiB UTF-8, including the appended reference-data note when data is provided; must not be blank). */
   instruction: string;
-  /** Optional JSON reference material saved with this request (up to 64 KiB; defaults to none). */
+  /** Optional JSON reference material saved with this request (up to 64 KiB and 64 nesting levels; defaults to none). */
   data?: Json | undefined;
   /** AI or ordered fallback list of AIs when placing the owner (omit to use the workspace default AI stack). */
   ai?: Ai | readonly Ai[] | undefined;
@@ -4459,6 +4459,7 @@ export const automationHookKeyHeader = "Idempotency-Key";
 export const automationHookKeyMax = 512;
 export const automationHookStatus = {"received":202,"duplicate":200,"disabled":204} as const;
 export const automationSignalDepth = 8;
+export const jsonValueDepth = 64;
 
 export const recoveryProtocol = 2;
 export const restoreHeader = "X-Alpacawork-Restore-Id";

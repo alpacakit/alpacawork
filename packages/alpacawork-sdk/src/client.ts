@@ -93,6 +93,7 @@ export interface Tasks {
   /**
    * Requests work on a task, placing an owner first when none is assigned.
    * `ai` selects an AI or ordered fallback list; omit it when the task already has an owner (passing it throws `invalid`).
+   * `data` is a JSON value of up to 64 KiB nested at most 64 levels deep.
    * Returns the task ID, created run ID, and `preview: false` in a live or trial run; in an automation preview,
    * returns the task ID, a simulated run ID, and `preview: true` without requesting work.
    * Fails with `invalid` for malformed input or AI choice, `not_found` for a missing or out-of-scope task,
@@ -105,6 +106,7 @@ export interface Tasks {
   /**
    * Atomically creates a task directly under a project, places its owner, and requests work in one save.
    * If the request is refused, no task, owner, or request remains.
+   * `data` is a JSON value of up to 64 KiB nested at most 64 levels deep.
    * Returns the created task ID, created run ID, and `preview: false` in a live or trial run; in an automation preview,
    * returns simulated task and run IDs and `preview: true` without saving.
    * Fails with `invalid` for malformed input, `not_found` when the project does not exist or is not visible,

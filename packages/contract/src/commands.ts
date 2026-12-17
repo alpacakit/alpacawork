@@ -23,6 +23,7 @@ import { attachmentsPath, taskFilePath } from './task-file-route.js';
 import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
+import type { JsonValue } from './json-value.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
@@ -303,7 +304,7 @@ const taskGetResultSchema = z.looseObject({
     id: taskIdSchema, kind: taskKindSchema, parentId: taskIdSchema.nullable(), projectId: taskIdSchema,
     title: z.string(), state: taskStateSchema, baseState: taskStateSchema, hold: z.boolean(),
     lifecycle: taskLifecycleSchema, hash: digestSchema, folder: z.string(),
-    values: z.record(z.string(), z.json()).optional(), origin: automationOriginSchema.optional(), analysisSubject: analysisSubjectSchema.optional(),
+    values: z.record(z.string(), automationJson).optional(), origin: automationOriginSchema.optional(), analysisSubject: analysisSubjectSchema.optional(),
   }),
   shelf: projectShelfInfoSchema,
   agents: z.array(taskGetPlacementSchema),
@@ -314,7 +315,7 @@ const taskGetResultSchema = z.looseObject({
   errors: z.array(errorEntrySchema),
 });
 const operationResultSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('committed'), status: z.number().int(), body: z.json() }).strict(),
+  z.object({ state: z.literal('committed'), status: z.number().int(), body: automationJson }).strict(),
   z.object({ state: z.literal('committed_pending_delivery'), message: z.string() }).strict(),
   z.object({ state: z.enum(['not_found', 'needs_review', 'pending']) }).strict(),
   beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema,
@@ -1010,7 +1011,7 @@ function parametersOf(command: Command): ParameterSet {
     const field = command.schema.shape[option.key];
     if (!field) throw new Error(`Missing field for ${command.id}: ${option.key}`);
     const codec = option.jsonFile || option.jsonScalar || option.nullable || option.kind === 'json'
-      ? codecs.json(z.json())
+      ? codecs.json(automationJson)
       : option.kind === 'boolean' ? codecs.boolean()
       : option.kind === 'number' && !option.queryCount
         ? option.allowZero ? codecs.json(z.number().int().nonnegative()) : codecs.positiveInteger()
@@ -1020,8 +1021,6 @@ function parametersOf(command: Command): ParameterSet {
       requirement: field.isOptional() ? optional() : required() };
   });
 }
-
-type JsonValue = z.infer<ReturnType<typeof z.json>>;
 
 type CommandEndpoint<Context> = EntryTreeEndpoint<ErasedEntryDefinition, CommandHandler<Context>,
   readonly EntryChannelBinding<'http', HttpEntryBinding>[]>;
