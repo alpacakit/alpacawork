@@ -1,5 +1,5 @@
 import { Profiler } from "react";
-import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
+import { afterEach,beforeAll,beforeEach,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
@@ -268,4 +268,34 @@ test("a saved narrow desktop list column draws stacked rows on its first pass wi
   } finally {
     globalThis.ResizeObserver = Resize;
   }
+});
+
+test("news that arrives while the phone's list is pulled down moves no row: the pull moves the list as a whole", () => {
+  const data = (title: string) => screenData(tree({ tasks: [taskFixture({ id: "T1", state: "doing", userRequested: true, title }),
+    taskFixture({ id: "T2", state: "doing", userRequested: true })],
+  home: homeFixture([{ taskId: "T1", section: "doing" }, { taskId: "T2", section: "doing" }]) }));
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ matches: false, media: query, onchange: null,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  // The list laid out as on a phone: each item 30px under the one before, all of them drawn as far down as the pull
+  // has drawn the sheet that holds them.
+  const sheetOf = () => document.querySelector("[data-pull-mark]")!.parentElement!.parentElement!;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const sheet = sheetOf(), pulled = sheet.contains(this) ? Number(/translateY\((.+)px\)/.exec(sheet.style.transform)?.[1] ?? 0) : 0;
+    const top = pulled + Math.max(0, [...document.querySelectorAll("[data-motion-key]")].indexOf(this)) * 30;
+    return { top, bottom: top + 30, height: 30, left: 0, right: 360, width: 360, x: 0, y: top, toJSON() {} } as DOMRect;
+  });
+  const moved: string[] = [], animate = Element.prototype.animate;
+  onTestFinished(() => { Element.prototype.animate = animate; });
+  Element.prototype.animate = vi.fn(function (this: Element, frames: Keyframe[]) {
+    if (this.hasAttribute("data-motion-key") && frames[0]?.transform) moved.push(this.getAttribute("data-motion-key")!);
+    return { cancel() {}, finished: new Promise(() => {}), playState: "running", effect: null } as unknown as Animation;
+  }) as unknown as Element["animate"];
+  const { rerender } = render(<TestWorkspace data={data("Before")}><HomeTaskList mode="inbox" overlaid widthTier="stacked" /></TestWorkspace>);
+  now = 5000;
+  sheetOf().style.transform = "translateY(52px)";
+  rerender(<TestWorkspace data={data("After")}><HomeTaskList mode="inbox" overlaid widthTier="stacked" /></TestWorkspace>);
+  expect(document.querySelector('[data-row="T1"]')?.textContent).toContain("After");
+  expect(moved).toEqual([]);
 });
