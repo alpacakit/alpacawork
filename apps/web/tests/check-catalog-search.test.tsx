@@ -146,18 +146,22 @@ test("switching scope keeps focus on the scope choice when the opened check appe
   expect(document.activeElement).toBe(project);
 });
 
-test("reopening a parent folder reuses the read of a child folder that stayed open", async () => {
+test("a hidden open child is not read for a new scope, and reopening its parent re-reads it in place", async () => {
   const asked: URL[] = [];
+  let childReads = 0;
+  let resolveChild: ((listed: unknown) => void) | null = null;
+  const list = (folders: unknown[], checks: unknown[]) => ({ projects: [], splitSuggested: false, folders, checks });
+  const childFolder = { path: "Parent/Child", when: "Child work", project: "P1", count: 1 };
   vi.spyOn(api, "request").mockImplementation(url => {
-    const params = new URL(String(url), "http://x").searchParams;
-    asked.push(new URL(String(url), "http://x"));
-    const under = params.get("under");
-    if (!under) return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
-      folders: [{ path: "Parent", when: "Parent work", project: "P1", count: 2 }] }) as never;
-    if (under === "Parent") return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
-      folders: [{ path: "Parent/Child", when: "Child work", project: "P1", count: 1 }] }) as never;
-    return Promise.resolve({ projects: [], splitSuggested: false, folders: [], checks: [
-      { id: "K7", project: "P1", path: "Parent/Child", text: "Child check", when: "Child work" }] }) as never;
+    const parsed = new URL(String(url), "http://x");
+    asked.push(parsed);
+    const under = parsed.searchParams.get("under");
+    if (!under) return Promise.resolve(list([{ path: "Parent", when: "Parent work", project: "P1", count: 2 }], [])) as never;
+    if (under === "Parent") return Promise.resolve(list([childFolder], [])) as never;
+    childReads++;
+    if (childReads === 1) return Promise.resolve(list([], [
+      { id: "K7", project: "P1", path: "Parent/Child", text: "Child check", when: "Child work" }])) as never;
+    return new Promise(answer => { resolveChild = answer; }) as never;
   });
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
@@ -166,20 +170,26 @@ test("reopening a parent folder reuses the read of a child folder that stayed op
   fireEvent.click(parent.querySelector("button")!);
   const child = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Parent/Child"]'));
   fireEvent.click(child.querySelector("button")!);
-  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
-  const childReads = () => asked.filter(url => url.searchParams.get("under") === "Parent/Child").length;
-  expect(childReads()).toBe(1);
+  await waitFor(() => expect(container.querySelector('[data-check="K7"]')?.textContent).toContain("Child check"));
+  expect(childReads).toBe(1);
+
+  // Reopening the parent reads the open child again in place while its previous row stays drawn.
   fireEvent.click(parent.querySelector("button")!);
   await waitFor(() => expect(parent.querySelector("button")!.getAttribute("aria-expanded")).toBe("false"));
   fireEvent.click(parent.querySelector("button")!);
   await waitFor(() => expect(parent.querySelector("button")!.getAttribute("aria-expanded")).toBe("true"));
-  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
-  expect(childReads()).toBe(1);
-  // While the parent is closed again, switching scope does not read the hidden child for the new scope.
+  await waitFor(() => expect(childReads).toBe(2));
+  expect(container.querySelector('[data-check="K7"]')?.textContent).toContain("Child check");
+  await act(async () => resolveChild!(list([], [
+    { id: "K7", project: "P1", path: "Parent/Child", text: "Child check refreshed", when: "Child work" }])));
+  await waitFor(() => expect(container.querySelector('[data-check="K7"]')?.textContent).toContain("Child check refreshed"));
+
+  // While the parent is closed again, switching scope does not read the hidden open child for the new scope.
   fireEvent.click(parent.querySelector("button")!);
   await waitFor(() => expect(parent.querySelector("button")!.getAttribute("aria-expanded")).toBe("false"));
   fireEvent.click(container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!);
   await waitFor(() => expect(asked.some(url => url.searchParams.get("scope") === "global" && !url.searchParams.get("under"))).toBe(true));
+  expect(childReads).toBe(2);
   expect(asked.some(url => url.searchParams.get("scope") === "global" && url.searchParams.get("under"))).toBe(false);
 });
 
