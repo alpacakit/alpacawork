@@ -65,7 +65,7 @@ test("an AI row is said as a short judgement or as whom a task goes to only when
   expect([shown.savedBy.request, shown.direct]).toEqual(["only from 3 on", [{ kind: "file", text: "Reads ~/.agents/skills" }]]);
 });
 
-test("aiPills labels each call by its purpose or kind of use, never by the author's alias, and merges identical pills by stage", async () => {
+test("aiPills labels each call by its purpose or a default label for the call, never by the author's alias, and merges identical pills by stage", async () => {
   const { i18n, startI18n } = await import("@alpacawork/i18n");
   startI18n(); await i18n.changeLanguage("en");
   const t = i18n.getFixedT("en", "automations") as never;

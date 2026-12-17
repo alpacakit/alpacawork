@@ -164,7 +164,7 @@ const aiUsageLabel = {
  * The AI rows split by stage: `condition.agent.run` models belong under Condition, `run`-stage AI calls
  * (`tasks.request`, `tasks.createAndRequest`, `coordinator.run`, or `run.agent.run`) belong under Run, shared AIs appear in both,
  * and AIs whose stage could not be determined statically stay in `other` so they are never misattributed to Condition or Run.
- * A pill says the call's purpose when written, else the kind of use; the author's alias is never shown.
+ * A pill says the call's purpose when written, else a default label for the call; the author's alias is never shown.
  */
 export function aiPills(t: T, facts: Facts): { condition: string[]; run: string[]; other: string[] } {
   const condition = new Set<string>(), run = new Set<string>(), other = new Set<string>();
