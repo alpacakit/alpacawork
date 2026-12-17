@@ -32,29 +32,22 @@ const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
 };
 const countsOf = (checks: TurnChecks): Counts => ({ ok: checks.ok.length, ng: checks.ng.length, unchecked: checks.unchecked.length });
 
-function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) {
+function originSummaryParts(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]): string[] {
   const parts: string[] = [];
   if (checks.targetCount > 0) {
     const allOk = checks.target.every(entry => entry.status === "ok");
     parts.push(t(allOk ? "turns.checklist.turnView.resolved" : "turns.checklist.turnView.toResolve", { n: checks.targetCount }));
   }
   if (checks.addedCount > 0) parts.push(t("turns.checklist.turnView.newCount", { n: checks.addedCount }));
-  return parts.join(" · ");
+  return parts;
 }
 
-function doneOriginSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) {
-  const parts: string[] = [];
-  const targetOk = checks.target.filter(entry => entry.status === "ok").length;
-  if (targetOk > 0) parts.push(t("turns.checklist.turnView.resolved", { n: targetOk }));
-  const addedOk = checks.added.filter(entry => entry.status === "ok").length;
-  if (addedOk > 0) parts.push(t("turns.checklist.turnView.newCount", { n: addedOk }));
-  return parts.join(" · ");
-}
+const originSummary = (checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) => originSummaryParts(checks, t).join(" · ");
 
 function TurnCounts({ counts }: { counts: Counts }) {
   const { t } = useTurnWords();
   return (
-    <span data-turn-check-counts className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
+    <span data-turn-check-counts className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
       {counts.ok > 0 && (
         <span className="inline-flex items-center gap-1 whitespace-nowrap text-done">
           <VerdictSquare kind="ok" size="sm" />
@@ -79,13 +72,12 @@ function TurnCounts({ counts }: { counts: Counts }) {
 
 function TurnProgress({ counts, thin = false }: { counts: Counts; thin?: boolean }) {
   const total = counts.ok + counts.ng + counts.unchecked;
-  if (total === 0) return null;
   const width = (n: number) => `${(n / total) * 100}%`;
   return (
     <div data-turn-check-progress aria-hidden="true" className={`flex w-full overflow-hidden rounded-full bg-line ${thin ? "h-[3px]" : "h-1"}`}>
-      {counts.ok > 0 && <span className="bg-done transition-[width] duration-(--motion-base)" style={{ width: width(counts.ok) }} />}
-      {counts.ng > 0 && <span className="bg-(--sent-back) transition-[width] duration-(--motion-base)" style={{ width: width(counts.ng) }} />}
-      {counts.unchecked > 0 && <span className="bg-todo opacity-35 transition-[width] duration-(--motion-base)" style={{ width: width(counts.unchecked) }} />}
+      {total > 0 && counts.ok > 0 && <span className="bg-done transition-[width] duration-(--motion-base)" style={{ width: width(counts.ok) }} />}
+      {total > 0 && counts.ng > 0 && <span className="bg-(--sent-back) transition-[width] duration-(--motion-base)" style={{ width: width(counts.ng) }} />}
+      {total > 0 && counts.unchecked > 0 && <span className="bg-todo opacity-35 transition-[width] duration-(--motion-base)" style={{ width: width(counts.unchecked) }} />}
     </div>
   );
 }
@@ -111,15 +103,8 @@ const TAG_TONE = {
   recheck: "border-line bg-well text-soft",
 } as const;
 
-function turnHeading(
-  row: { number: number | null; live?: boolean; from: string },
-  total: number,
-  t: ReturnType<typeof useTurnWords>["t"],
-  clock: ReturnType<typeof useTurnWords>["clock"],
-) {
-  if (row.number !== null) return t("turns.checklist.turnView.turnLabel", { n: row.number, k: total });
-  if (row.live) return t("turns.checklist.turnView.currentTurnLabel", { k: total });
-  return t("turns.checklist.turnView.turnLabelAt", { at: clock(row.from), k: total });
+function turnHeading(number: number, total: number, t: ReturnType<typeof useTurnWords>["t"]) {
+  return t("turns.checklist.turnView.turnLabel", { n: number, k: total });
 }
 
 function CheckItemRow({
@@ -287,6 +272,8 @@ export function TurnCheckList({
   );
 }
 
+const TURN_HEADER_BASE = "flex w-full min-w-0 flex-col justify-center gap-1.5 rounded-sm text-left";
+
 function TurnHeader({
   open,
   onToggle,
@@ -302,7 +289,7 @@ function TurnHeader({
   turnKey,
 }: {
   open: boolean;
-  onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onToggle?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   title: ReactNode;
   counts: Counts;
   origin?: string;
@@ -314,6 +301,38 @@ function TurnHeader({
   dataToggle: string;
   turnKey: string | null;
 }) {
+  const { t } = useTurnWords();
+  const empty = counts.ok + counts.ng + counts.unchecked === 0;
+  const content = (
+    <>
+      <span className="flex w-full min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className={`text-xs font-semibold ${done ? "inline-flex items-center gap-1 text-done" : "text-ink"}`}>{title}</span>
+          {empty ? (
+            <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
+          ) : (
+            <>
+              {showCounts && <TurnCounts counts={counts} />}
+              {origin && <span className="text-xs text-soft tabular-nums">{origin}</span>}
+            </>
+          )}
+        </span>
+        {onToggle && <DisclosureChevron open={open} />}
+      </span>
+      {showProgress && <TurnProgress counts={counts} thin={progressThin} />}
+    </>
+  );
+  if (!onToggle) {
+    return (
+      <div
+        data-turn-check-static={dataToggle}
+        data-turn-check-for={turnKey ?? undefined}
+        className={`${TURN_HEADER_BASE} ${className}`}
+      >
+        {content}
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -321,17 +340,9 @@ function TurnHeader({
       data-turn-check-for={turnKey ?? undefined}
       aria-expanded={open}
       onClick={onToggle}
-      className={`flex w-full min-w-0 flex-col justify-center gap-1.5 rounded-sm text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}
+      className={`${TURN_HEADER_BASE} hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}
     >
-      <span className="flex w-full min-w-0 items-center gap-2">
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={`text-xs font-semibold ${done ? "inline-flex items-center gap-1 text-done" : "text-ink"}`}>{title}</span>
-          {showCounts && <TurnCounts counts={counts} />}
-          {origin && <span className="text-xs text-soft tabular-nums">{origin}</span>}
-        </span>
-        <DisclosureChevron open={open} />
-      </span>
-      {showProgress && <TurnProgress counts={counts} thin={progressThin} />}
+      {content}
     </button>
   );
 }
@@ -411,16 +422,81 @@ function useTurnCheckFold(defaultOpen: boolean, workingKey?: string | null) {
 }
 
 /**
+ * Shared disclosure shell for turn-check bands in History: owns the single rule that a 0-check turn renders
+ * statically with no toggle button, no preview, and no empty disclosure body.
+ */
+function TurnCheckDisclosure({
+  checks,
+  open,
+  onToggle,
+  turnKey,
+  title,
+  origin,
+  progressThin,
+  showCounts = true,
+  showProgress = true,
+  done = false,
+  headerClassName = "",
+  headerWrapperClassName,
+  dataToggle,
+  beforeBody,
+  children,
+}: {
+  checks: TurnChecks;
+  open: boolean;
+  onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  turnKey: string | null;
+  title: ReactNode;
+  origin?: string;
+  progressThin?: boolean;
+  showCounts?: boolean;
+  showProgress?: boolean;
+  done?: boolean;
+  headerClassName?: string;
+  headerWrapperClassName?: string;
+  dataToggle: string;
+  beforeBody?: ReactNode;
+  children: ReactNode;
+}) {
+  const empty = checks.total === 0;
+  const header = (
+    <TurnHeader
+      open={!empty && open}
+      onToggle={empty ? undefined : onToggle}
+      turnKey={turnKey}
+      title={title}
+      counts={countsOf(checks)}
+      origin={origin}
+      progressThin={progressThin}
+      showCounts={showCounts}
+      showProgress={showProgress}
+      done={done}
+      className={headerClassName}
+      dataToggle={dataToggle}
+    />
+  );
+  return (
+    <>
+      {headerWrapperClassName ? <div className={headerWrapperClassName}>{header}</div> : header}
+      {!empty && beforeBody}
+      {!empty && <DisclosureBody open={open}>{children}</DisclosureBody>}
+    </>
+  );
+}
+
+/**
  * The checks of the live working turn: expanded on a computer, folded on a phone with up to two NG checks shown
- * right below the band. Hidden when the turn has no active checks.
+ * right below the band. Shown in the same slot with a static empty header when the turn has zero checks.
  */
 export function WorkingTurnChecks({
   turnKey,
+  turnNumber,
   from,
   to = null,
   onSelectItem,
 }: {
   turnKey: string | null;
+  turnNumber: number | null;
   from: string | null;
   to?: string | null;
   onSelectItem: (itemId: string) => void;
@@ -431,139 +507,131 @@ export function WorkingTurnChecks({
   const fold = useTurnCheckFold(!narrow, turnKey);
   const { open } = fold;
   const { t } = useTurnWords();
-  if (!checks || checks.total === 0) return null;
-  const counts = countsOf(checks);
+  if (!checks || turnNumber === null) return null;
   const ngPreview = !open ? checks.ng.slice(0, 2) : [];
   return (
     <div data-working-turn-checks className="border-t border-rule px-4 py-2 narrow:px-3">
-      <TurnHeader
+      <TurnCheckDisclosure
+        checks={checks}
         {...fold}
-        title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
-        counts={counts}
+        title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         dataToggle="working"
-      />
-      {ngPreview.length > 0 && (
-        <ul data-turn-check-preview className="m-0 mt-1 flex list-none flex-col p-0">
-          {ngPreview.map(entry => (
-            <TurnEntryRow key={entry.item.id} entry={entry} freshSeq={fresh.get(entry.item.id)} onSelectItem={onSelectItem} />
-          ))}
-        </ul>
-      )}
-      <DisclosureBody open={open}>
+        beforeBody={ngPreview.length > 0 ? (
+          <ul data-turn-check-preview className="m-0 mt-1 flex list-none flex-col p-0">
+            {ngPreview.map(entry => (
+              <TurnEntryRow key={entry.item.id} entry={entry} freshSeq={fresh.get(entry.item.id)} onSelectItem={onSelectItem} />
+            ))}
+          </ul>
+        ) : undefined}
+      >
         <div className="mt-1">
           <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} fresh={fresh} />
         </div>
-      </DisclosureBody>
+      </TurnCheckDisclosure>
     </div>
   );
 }
 
 /**
- * A waiting review's checks: a quiet green box under the report, expanded by default (three compact rows on a phone,
- * six on a computer). Hidden when the turn has no active checks.
+ * A waiting review's checks: a quiet green box under the report only when every check in the turn is OK,
+ * expanded by default (three compact rows on a phone, six on a computer); otherwise a neutral box showing
+ * the turn's actual counts and progress (or a neutral static box when the turn has zero checks).
  */
-export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChecks; onSelectItem: (itemId: string) => void }) {
+export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(true);
-  const { open } = fold;
-  if (checks.total === 0) return null;
-  const counts = countsOf(checks);
+  const empty = checks.total === 0;
+  const allOk = !empty && checks.ng.length === 0 && checks.unchecked.length === 0;
   return (
     <div
       data-review-turn-checks
-      className="mt-2 rounded-lg border border-verdict-ok-line bg-verdict-ok-wash px-2.5 py-2 narrow:mt-1.5 narrow:px-2 narrow:py-1.5"
+      className={`mt-2 rounded-lg border px-2.5 py-2 narrow:mt-1.5 narrow:px-2 narrow:py-1.5 ${
+        allOk ? "border-verdict-ok-line bg-verdict-ok-wash" : "border-line bg-well"
+      }`}
     >
-      <TurnHeader
+      <TurnCheckDisclosure
+        checks={checks}
         {...fold}
-        title={<><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.okThisTurn", { n: counts.ok })}</>}
-        counts={counts}
-        origin={doneOriginSummary(checks, t)}
-        showCounts={false}
-        showProgress={false}
-        done
-        className="px-0.5 py-0.5"
+        title={allOk
+          ? <><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.turnOkLabel", { n: turnNumber, count: checks.ok.length })}</>
+          : turnHeading(turnNumber, checks.total, t)}
+        origin={originSummary(checks, t)}
+        progressThin
+        showCounts={!allOk}
+        showProgress={!allOk && !empty}
+        done={allOk}
+        headerClassName="px-0.5 py-0.5"
         dataToggle="review"
-      />
-      <DisclosureBody open={open}>
+      >
         <div className="mt-1">
           <TurnCheckList checks={checks} cap={narrow ? 3 : 6} onSelectItem={onSelectItem} compact={narrow} />
         </div>
-      </DisclosureBody>
+      </TurnCheckDisclosure>
     </div>
   );
 }
 
 /** A waiting question's compact checks band, folded until pressed so its choices stay in view. */
-export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnChecks; onSelectItem: (itemId: string) => void }) {
+export function QuestionTurnChecks({ checks, turnNumber, onSelectItem }: { checks: TurnChecks; turnNumber: number; onSelectItem: (itemId: string) => void }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
-  const { open } = fold;
-  if (checks.total === 0) return null;
-  const counts = countsOf(checks);
   return (
     <div data-question-turn-checks className="mt-2 overflow-hidden rounded-lg border border-line bg-well">
-      <div className="px-2.5 py-1.5 narrow:px-2">
-        <TurnHeader
-          {...fold}
-          title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
-          counts={counts}
-          origin={originSummary(checks, t)}
-          progressThin
-          dataToggle="question"
-        />
-      </div>
-      <DisclosureBody open={open}>
+      <TurnCheckDisclosure
+        checks={checks}
+        {...fold}
+        title={turnHeading(turnNumber, checks.total, t)}
+        origin={originSummary(checks, t)}
+        progressThin
+        headerWrapperClassName="px-2.5 py-1.5 narrow:px-2"
+        dataToggle="question"
+      >
         <div className="border-t border-rule px-2 pt-1 pb-1.5">
           <TurnCheckList checks={checks} cap={narrow ? 4 : 6} onSelectItem={onSelectItem} />
         </div>
-      </DisclosureBody>
+      </TurnCheckDisclosure>
     </div>
   );
 }
 
 /**
  * A turn's checks footer, placed beside the record's header button (never inside it) so its own press opens
- * the turn's checks without nesting buttons. Hidden when the turn has no active checks.
+ * the turn's checks without nesting buttons. Shown statically when the turn has zero checks.
  */
 export function PastTurnCheckFooter({
   checks,
-  turnNumber = null,
+  turnNumber,
   onSelectItem,
 }: {
   checks: TurnChecks;
-  turnNumber?: number | null;
+  turnNumber: number;
   onSelectItem: (itemId: string) => void;
 }) {
-  const { t, clock } = useTurnWords();
+  const { t } = useTurnWords();
   const fold = useTurnCheckFold(false);
-  const { open } = fold;
-  if (checks.total === 0) return null;
-  const counts = countsOf(checks);
   return (
     <div data-turn-check-footer className="border-t border-rule">
       {/* The header's hover ground bleeds 4px past the row's words; the bleed is this wrapper's, since the header's own
           width is its container's, so its ⌄ and progress line end where every History row's ⌄ does. */}
-      <div className="-mx-1 py-1.5">
-        <TurnHeader
-          {...fold}
-          title={turnHeading({ number: turnNumber, from: checks.from }, checks.total, t, clock)}
-          counts={counts}
-          origin={originSummary(checks, t)}
-          progressThin
-          className="rounded-sm px-1 py-0.5"
-          dataToggle="past"
-        />
-      </div>
-      <DisclosureBody open={open}>
+      <TurnCheckDisclosure
+        checks={checks}
+        {...fold}
+        title={turnHeading(turnNumber, checks.total, t)}
+        origin={originSummary(checks, t)}
+        progressThin
+        headerWrapperClassName="-mx-1 py-1.5"
+        headerClassName="rounded-sm px-1 py-0.5"
+        dataToggle="past"
+      >
         <div className="pt-1 pb-2">
           <div className="rounded-md bg-well px-1.5 py-1">
             <TurnCheckList checks={checks} cap={6} onSelectItem={onSelectItem} />
           </div>
         </div>
-      </DisclosureBody>
+      </TurnCheckDisclosure>
     </div>
   );
 }
@@ -604,8 +672,10 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
   );
 }
 
-/** Shared layout for overview turn summary rows (index jump row and accordion toggle row). */
-function TurnSummaryButton({
+const TURN_SUMMARY_ROW_BASE = "flex w-full min-w-0 flex-col justify-center gap-1 rounded-md border border-transparent px-2 py-1.5 text-left";
+
+/** Shared layout for overview turn summary rows (index jump row and accordion row, interactive or static). */
+function TurnSummaryRow({
   row,
   onClick,
   trailingHead,
@@ -614,23 +684,59 @@ function TurnSummaryButton({
   ariaExpanded,
   dataIndexRow,
   dataAccordionToggle,
+  dataAccordionStatic,
   title,
 }: {
-  row: IndexedTurn & { checks: TurnChecks };
-  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  row: IndexedTurn;
+  onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   trailingHead?: ReactNode;
   trailingMeta?: ReactNode;
   focused?: boolean;
   ariaExpanded?: boolean;
   dataIndexRow?: string;
   dataAccordionToggle?: string;
+  dataAccordionStatic?: string;
   title?: string;
 }) {
   const { t, clock } = useTurnWords();
+  const empty = row.checks.total === 0;
   const counts = countsOf(row.checks);
-  const label = turnHeading(row, row.checks.total, t, clock);
-  const timeOrState = row.number === null ? null : row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from);
-  const meta = [timeOrState, originSummary(row.checks, t)].filter(Boolean).join(" · ");
+  const label = turnHeading(row.number, row.checks.total, t);
+  const timeOrState = row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from);
+  const metaParts = [timeOrState, ...(empty ? [] : originSummaryParts(row.checks, t))].filter(Boolean);
+  const content = (
+    <>
+      <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <strong className="flex-none font-semibold text-ink">{label}</strong>
+        <span className="ms-auto flex max-w-full min-w-0 items-center gap-1.5">
+          {empty
+            ? <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
+            : <TurnCounts counts={counts} />}
+          {trailingHead}
+        </span>
+      </span>
+      <TurnProgress counts={counts} thin />
+      {(metaParts.length > 0 || trailingMeta) && (
+        <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-soft tabular-nums">
+          {metaParts.map((part, index) => (
+            <span key={index} className="whitespace-nowrap">{part}</span>
+          ))}
+          {trailingMeta}
+        </span>
+      )}
+    </>
+  );
+  if (!onClick) {
+    return (
+      <div
+        data-turn-index-row={dataIndexRow}
+        data-turn-accordion-static={dataAccordionStatic}
+        className={TURN_SUMMARY_ROW_BASE}
+      >
+        {content}
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -640,22 +746,9 @@ function TurnSummaryButton({
       aria-expanded={ariaExpanded}
       title={title}
       onClick={onClick}
-      className="flex w-full min-w-0 flex-col justify-center gap-1 rounded-md border border-transparent px-2 py-1.5 text-left hover:bg-(--card-hover) data-[turn-focused]:border-line data-[turn-focused]:bg-well focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
+      className={`${TURN_SUMMARY_ROW_BASE} hover:bg-(--card-hover) data-[turn-focused]:border-line data-[turn-focused]:bg-well focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}
     >
-      <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        <strong className="flex-none font-semibold text-ink">{label}</strong>
-        <span className="ms-auto flex flex-none items-center gap-1.5">
-          <TurnCounts counts={counts} />
-          {trailingHead}
-        </span>
-      </span>
-      <TurnProgress counts={counts} thin />
-      {(meta || trailingMeta) && (
-        <span className="flex w-full items-center justify-between gap-2 text-xs text-soft tabular-nums">
-          <span className="min-w-0 truncate">{meta}</span>
-          {trailingMeta}
-        </span>
-      )}
+      {content}
     </button>
   );
 }
@@ -666,25 +759,29 @@ function AccordionTurnRow({
   onToggle,
   onSelectItem,
 }: {
-  row: IndexedTurn & { checks: TurnChecks };
+  row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onSelectItem: (itemId: string) => void;
 }) {
+  const empty = row.checks.total === 0;
   return (
     <div data-turn-index-row={row.key} className="rounded-md">
-      <TurnSummaryButton
+      <TurnSummaryRow
         row={row}
-        onClick={onToggle}
-        ariaExpanded={open}
-        dataAccordionToggle={row.key}
-        trailingHead={<DisclosureChevron open={open} />}
+        onClick={empty ? undefined : onToggle}
+        ariaExpanded={empty ? undefined : open}
+        dataAccordionToggle={empty ? undefined : row.key}
+        dataAccordionStatic={empty ? row.key : undefined}
+        trailingHead={empty ? undefined : <DisclosureChevron open={open} />}
       />
-      <DisclosureBody open={open}>
-        <div className="px-1.5 pb-1">
-          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} />
-        </div>
-      </DisclosureBody>
+      {!empty && (
+        <DisclosureBody open={open}>
+          <div className="px-1.5 pb-1">
+            <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} />
+          </div>
+        </DisclosureBody>
+      )}
     </div>
   );
 }
@@ -694,22 +791,27 @@ function IndexTurnRow({
   focused,
   onJump,
 }: {
-  row: IndexedTurn & { checks: TurnChecks };
+  row: IndexedTurn;
   focused: boolean;
   onJump: (turnKey: string) => void;
 }) {
-  const { t, clock } = useTurnWords();
-  const label = turnHeading(row, row.checks.total, t, clock);
+  const { t } = useTurnWords();
+  const label = turnHeading(row.number, row.checks.total, t);
   return (
-    <TurnSummaryButton
+    <TurnSummaryRow
       row={row}
       focused={focused}
       dataIndexRow={row.key}
       title={label}
       onClick={() => onJump(row.key)}
-      trailingMeta={<span className="flex-none text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
+      trailingMeta={<span className="ms-auto flex-none whitespace-nowrap text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
     />
   );
+}
+
+function initialOpenKeys(turns: readonly IndexedTurn[], mode: "index" | "accordion"): ReadonlySet<string> {
+  const latest = mode === "accordion" ? turns[0] : undefined;
+  return latest && latest.checks.total > 0 ? new Set([latest.key]) : new Set();
 }
 
 /**
@@ -741,17 +843,16 @@ export function TurnCheckIndexList({
 }) {
   const { t } = useTurnWords();
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
-  const visible = useMemo(() => (index?.turns ?? []).filter((row): row is IndexedTurn & { checks: TurnChecks } =>
-    !!row.checks && row.checks.total > 0), [index]);
-  const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string>; ready: boolean }>(() => {
-    const latest = mode === "accordion" ? visible[0] : undefined;
-    return { taskId, keys: latest ? new Set([latest.key]) : new Set(), ready: !!latest };
-  });
+  const visible = index?.turns ?? [];
+  const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string>; ready: boolean }>(() => ({
+    taskId,
+    keys: initialOpenKeys(visible, mode),
+    ready: visible.length > 0,
+  }));
   if (openState.taskId !== taskId) {
-    const latest = mode === "accordion" ? visible[0] : undefined;
-    setOpenState({ taskId, keys: latest ? new Set([latest.key]) : new Set(), ready: !!latest });
-  } else if (!openState.ready && mode === "accordion" && visible[0]) {
-    setOpenState({ taskId, keys: new Set([visible[0].key]), ready: true });
+    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: visible.length > 0 });
+  } else if (!openState.ready && visible.length > 0) {
+    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: true });
   }
   const jump = useCallback((key: string) => {
     onJumpTurn?.(key);

@@ -2,11 +2,12 @@ import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
+import { useInboxStore } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
-import { decideItem,dto,historyFixture,questionFixture,screenData,TestWorkspace,tree } from "./fixtures";
+import { decideItem,dto,historyFixture,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
 import { stylesheet } from "./stylesheet";
 
 beforeAll(() => startI18n());
@@ -23,26 +24,33 @@ async function inEnglish() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean; reviewing?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
-  onTestFinished(() => { useViewStore.setState(useViewStore.getInitialState()); });
+  onTestFinished(() => {
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+  });
   const part = (key: string, part: "ask" | "covered" | "work" | "result") => ({ turn: { key, part } });
   const events = historyFixture([
-    { id: "E1", kind: asks ? "question" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
+    { id: "E1", kind: asks ? "question" : reviewing ? "review" : "report", at: "2026-09-24T05:09:00Z", title: "Empty searches show nothing", summary: "Done.", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
     { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
-  const head = (from: string) => ({ from, to: null, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
+  const head = (number: number, from: string, to: string | null = null) => ({ number, from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
-  const base = screenData(tree({ tasks: [dto()], questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [] }));
+  const base = screenData(tree({
+    tasks: [reviewing ? taskFixture({ state: "waiting", baseState: "waiting", userRequested: true, ball: userBall("review", "E1", "2026-09-24T05:09:00Z") }) : dto()],
+    questions: asks ? [questionFixture({ id: "E1", decide: [decideItem("Keep the old search?", [["Keep"], ["Drop"]])] })] : [],
+    userReviews: reviewing ? { T1: [{ id: "E1", taskId: "T1", taskTitle: "Task one", title: "Empty searches show nothing", summary: "Done.", submittedAt: "2026-09-24T05:09:00Z" }] } : {},
+  }));
   // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head("2026-09-24T05:00:00Z"), live }, D0: head("2026-09-24T04:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head(2, "2026-09-24T05:00:00Z"), live }, D0: head(1, "2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
     if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
@@ -309,11 +317,11 @@ test("one word for one act: your words and what the Coordinator passes on are a 
     { id: "Q1", kind: "question", at: "2026-09-24T05:09:00Z", title: "Which one?", summary: "The first or the second?", ...part("D1", "result") },
     { id: "R1", kind: "request", at: "2026-09-24T05:00:20Z", by: "main", message: "D1", title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part("D1", "covered") },
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") }] as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
+  const head = (number: number, from: string) => ({ number, from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: { D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: { D2: head(2, "2026-09-24T06:00:00Z"), D1: head(1, "2026-09-24T05:00:00Z") } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector('[data-report-key$=":D1"]')).not.toBeNull());
   const kinds = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-report-key]")].map(row =>
@@ -382,11 +390,11 @@ async function answeredTurns(turns: readonly { key: string; day: string; questio
     { id: question, kind: "question", at: `${day}:09:00Z`, title: "Which one?", summary: "The first or the second?", ...part(key, "result") },
     { id: `R${key}`, kind: "request", at: `${day}:00:20Z`, by: "main", message: key, title: "Show nothing for an empty search", summary: "Show nothing for an empty search.", ...part(key, "covered") },
     { id: key, kind: "dialogue", at: `${day}:00:00Z`, title: "An empty search shows everything", summary: "I asked the Task.", ...part(key, "ask") }]) as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
+  const head = (number: number, from: string) => ({ number, from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({ tasks: [dto()] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: Object.fromEntries(turns.map(({ key, day }) => [key, head(`${day}:00:00Z`)])) }], pageParams: [null] }); } };
+      { pages: [{ events, nextBefore: null, live: null, turns: Object.fromEntries(turns.map(({ key, day }, i) => [key, head(turns.length - i, `${day}:00:00Z`)])) }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector(`[data-report-key$=":${turns.at(-1)!.key}"]`)).not.toBeNull());
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
@@ -422,9 +430,13 @@ test("the checklist drawer lists turns and opens a check's results inline from a
         detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
   await twoTurns({ checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
   const toggle = document.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
+  const feedList = document.querySelector<HTMLOListElement>("[data-report-feed] > ol")!;
+  expect(feedList.hidden).toBe(false);
   fireEvent.click(toggle);
   const index = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-turn-check-index="accordion"]'); expect(found).not.toBeNull(); return found!; });
   expect(index.closest("[data-checklist-drawer]")).not.toBeNull();
+  expect(feedList.hidden).toBe(true);
+  expect(feedList.className).toContain("hidden");
   const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
   expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
   const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
@@ -432,6 +444,57 @@ test("the checklist drawer lists turns and opens a check's results inline from a
   const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
   expect(inline.closest("[data-checklist-drawer]")).not.toBeNull();
   expect(inline.parentElement!.textContent).toContain("Empty searches");
+  fireEvent.click(toggle);
+  await waitFor(() => expect(feedList.hidden).toBe(false));
+  expect(feedList.className).toContain("flex");
+});
+
+test("checks added after a waiting question or report still appear in that turn's History strip", async () => {
+  const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+  const addedAfter = { id: "C1", text: "Late check", pass: "Added after E1", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
+    status: "unchecked", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T05:12:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Late check", pass: "Added after E1", how: "self", path: null, source: { kind: "none" } } }] };
+  const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [addedAfter] }] };
+
+  const asked = await twoTurns({ asks: true, checklist });
+  const qBand = await waitFor(() => {
+    const found = asked.row("E1").querySelector<HTMLElement>("[data-question-turn-checks]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
+  expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
+  expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
+  cleanup();
+
+  const reported = await twoTurns({ checklist });
+  const footer = await waitFor(() => {
+    const found = reported.row("E1").querySelector<HTMLElement>("[data-turn-check-footer]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(footer.querySelector("[data-turn-check-empty]")).toBeNull();
+  expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("Turn 2 (1)");
+});
+
+test("jumping to a zero-check awaiting-review turn re-opens a report the user collapsed", async () => {
+  const emptyChecklist = { summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, senders: {}, groups: [] };
+  const { row } = await twoTurns({ reviewing: true, checklist: emptyChecklist });
+  const report = row("E1");
+  await waitFor(() => expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull());
+  const headButton = report.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  expect(headButton.getAttribute("aria-expanded")).toBe("true");
+
+  // Collapsing keeps DisclosureBody's children mounted in DOM; jumping from the sidebar must still re-open the report.
+  fireEvent.click(headButton);
+  await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
+  expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
+
+  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1"); });
+  await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
+  expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
+  expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
 });
 
 test("history question rows keep the same surface open and closed and use cool slate hues", async () => {
@@ -444,7 +507,7 @@ test("history question rows keep the same surface open and closed and use cool s
     { id: "D2", kind: "dialogue", at: "2026-09-24T06:00:00Z", title: "Keep", summary: "I passed your answer on.", ...part("D2", "ask") },
     { id: "Q1", kind: "question", askedTo: "user", at: "2026-09-24T05:09:00Z", title: "Which option?", summary: "Option A or B?", ...part("D1", "result") },
   ] as never);
-  const head = (from: string) => ({ from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
+  const head = (number: number, from: string) => ({ number, from, to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] });
   const base = screenData(tree({
     tasks: [dto({ state: "waiting" })],
     questions: [questionFixture({ id: "Q2", decide: [decideItem("Merge this PR?", [["Merge"], ["Hold"]])] })],
@@ -452,7 +515,7 @@ test("history question rows keep the same surface open and closed and use cool s
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
       { pages: [{ events, nextBefore: null, live: null, turns: {
-        D3: head("2026-09-25T05:00:00Z"), D2: head("2026-09-24T06:00:00Z"), D1: head("2026-09-24T05:00:00Z"),
+        D3: head(3, "2026-09-25T05:00:00Z"), D2: head(2, "2026-09-24T06:00:00Z"), D1: head(1, "2026-09-24T05:00:00Z"),
       } }], pageParams: [null] }); } };
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;

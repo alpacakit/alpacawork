@@ -97,7 +97,7 @@ test("the working card hands off to finished work details without a blank paint"
     { id: "L1", kind: "comment", title: "Earlier report" },
     { id: turnKey, kind: "dialogue", title: "Check the parser", turn: { key: turnKey, part: "ask" } },
   ]);
-  const head = { from: at, to: null, seats: 1, tokens: null, version: "v1", live: true, reasons: [] };
+  const head = { number: 1, from: at, to: null, seats: 1, tokens: null, version: "v1", live: true, reasons: [] };
   const words = "The requested check passed";
   const work: TurnWork = {
     version: head.version, ms: 500, toResult: true, tokens: null, notes: [], working: [], verdicts: [],
@@ -384,7 +384,7 @@ test("a turn's work embeds in its report card folded, opens for an address into 
     { id: "W1", kind: "comment" as const, at: "2026-09-24T15:05:00Z", title: "Reading the search code", turn: turn("work") },
     { id: "R1", kind: "request" as const, at: "2026-09-24T15:00:20Z", by: "main" as const, message: "D1", turn: turn("covered"), title: "Show nothing for an empty search", summary: "Show nothing for an empty search." },
     { id: "D1", kind: "dialogue" as const, at: "2026-09-24T15:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", turn: turn("ask") }];
-  const head = { from: "2026-09-24T15:00:00Z", to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] };
+  const head = { number: 1, from: "2026-09-24T15:00:00Z", to: null, seats: 1, tokens: null, version: "1", live: false, reasons: [] };
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: null, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 1000, toResult: true, tokens: null, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
   const show = (event: string | null, withResult = true) => {
@@ -926,7 +926,7 @@ test("the work going on stands at the top of its turn, as the owner's row the re
   const events = historyFixture([
     { id: "R1", kind: "request", at: "2026-09-24T08:50:20Z", by: "main", message: "D1", turn: turn("covered"), title: "Find why snippets are not saved", summary: "Find why snippets are not saved." },
     { id: "D1", kind: "dialogue", at: "2026-09-24T08:50:00Z", title: "Snippets are not saved", summary: "I asked the Task.", turn: turn("ask") }]);
-  const head = { from: "2026-09-24T08:50:00Z", to: null, seats: 1, tokens: null, version: "1", live: true, reasons: [] };
+  const head = { number: 1, from: "2026-09-24T08:50:00Z", to: null, seats: 1, tokens: null, version: "1", live: true, reasons: [] };
   const base = screenData(tree({ placements: [workingPlacement("P1")], runs: [run("R1", { state: "running", endedAt: null, activity: note("lead words") })] }));
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey, { pages: [{ events, nextBefore: null, live: null, turns: { D1: head } }], pageParams: [null] }); } };

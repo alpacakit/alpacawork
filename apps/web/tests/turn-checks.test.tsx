@@ -68,7 +68,8 @@ test("ends are inclusive for snapshots, exclusive for turn boundaries, and open 
   const exclusive = turnChecks(list(items), { from, to, inclusive: false })!;
   expect(exclusive.active[0]).toMatchObject({ item: items[0], status: "unchecked", beforeStatus: "unchecked", hadNgInSpan: false,
     originKind: "carry-un" });
-  expect(turnChecks(list([item("later", [added(to)])]), { from, to, inclusive: false })).toBeNull();
+  expect(turnChecks(list([item("later", [added(to)])]), { from, to, inclusive: false }))
+    .toMatchObject({ total: 0, active: [], kept: [] });
 
   const live = turnChecks(list([item("after", [added(at(1)), sent("ok", at(120))])]), { from })!;
   expect(live.active[0]!.status).toBe("ok");
@@ -86,8 +87,9 @@ test("a result that did not count changes nothing, and a result sent with the re
   expect(found.kept.map(each => each.id)).toEqual(["late"]);
 });
 
-test("a request before the checklist had any item says nothing", () => {
-  expect(turnChecks(list([item("later", [added(at(90))])]), { from, to, inclusive: true })).toBeNull();
+test("a request before the checklist had any item returns an empty turn summary", () => {
+  expect(turnChecks(list([item("later", [added(at(90))])]), { from, to, inclusive: true }))
+    .toMatchObject({ total: 0, addedCount: 0, targetCount: 0, active: [], kept: [] });
 });
 
 test("initial entries fit when they can, and otherwise balance both origins with a representative OK in each", () => {
@@ -122,40 +124,39 @@ test("initial entries fit when they can, and otherwise balance both origins with
   expect(cut.hiddenCount).toBe(1);
 });
 
-const head = (fromAt: string, toAt: string | null, live = false) => ({
-  from: fromAt, to: toAt, seats: 0, tokens: null, version: "1", live, reasons: [],
+const head = (number: number, fromAt: string, toAt: string | null, live = false) => ({
+  number, from: fromAt, to: toAt, seats: 0, tokens: null, version: "1", live, reasons: [],
 });
 const historyPage = (turns: Record<string, ReturnType<typeof head>>, live: unknown = null) => ({
   events: [], nextBefore: null, turns, live,
 } as unknown as TaskHistoryDTO);
 const instant = (minute: number) => new Date(Date.parse("2026-12-04T10:00:00Z") + minute * 60_000).toISOString();
 
-test("turn boundaries come from loaded History newest first, numbered from the oldest, with an open latest turn", () => {
+test("turn boundaries come from loaded History newest first, keeping canonical server turn numbers", () => {
   const pages = [historyPage({
-    T1: head(instant(0), instant(60)),
-    T2: head(instant(60), instant(120)),
-    T3: head(instant(120), null),
+    T1: head(1, instant(0), instant(60)),
+    T2: head(2, instant(60), instant(120)),
+    T3: head(3, instant(120), null),
   })];
   expect(turnBoundaries(pages)).toEqual([
     { key: "T3", from: instant(120), to: null, live: false, number: 3 },
     { key: "T2", from: instant(60), to: instant(120), live: false, number: 2 },
     { key: "T1", from: instant(0), to: instant(60), live: false, number: 1 },
   ]);
-  const live = historyPage({ T3: head(instant(120), null, true) }, { key: "T3", head: head(instant(120), null, true), work: {} });
-  expect(turnBoundaries([live])[0]).toMatchObject({ key: "T3", live: true, to: null });
-  expect(turnBoundaries(pages, true).map(turn => turn.number)).toEqual([null, null, null]);
+  const live = historyPage({ T3: head(3, instant(120), null, true) }, { key: "T3", head: head(3, instant(120), null, true), work: {} });
+  expect(turnBoundaries([live])[0]).toMatchObject({ key: "T3", live: true, to: null, number: 3 });
   expect(turnBoundaries(undefined)).toEqual([]);
 });
 
-test("server TurnHead.to bounds each turn even with unloaded gaps between pages", () => {
-  // T1 (0..60) and T3 (120..null) are loaded while T2 (60..120) is missing.
+test("server TurnHead.to and TurnHead.number stay canonical even with unloaded gaps between pages", () => {
+  // T1 (#1, 0..60) and T3 (#3, 120..null) are loaded while T2 (#2, 60..120) is missing.
   const pages = [historyPage({
-    T1: head(instant(0), instant(60)),
-    T3: head(instant(120), null),
+    T1: head(1, instant(0), instant(60)),
+    T3: head(3, instant(120), null),
   })];
   const turns = turnBoundaries(pages);
   expect(turns).toEqual([
-    { key: "T3", from: instant(120), to: null, live: false, number: 2 },
+    { key: "T3", from: instant(120), to: null, live: false, number: 3 },
     { key: "T1", from: instant(0), to: instant(60), live: false, number: 1 },
   ]);
   const items = [
@@ -170,9 +171,9 @@ test("server TurnHead.to bounds each turn even with unloaded gaps between pages"
 test("an earlier turn that is still live keeps its server TurnHead.to so a newer turn's checks do not leak into it", () => {
   // T1's agent is still working (live: true) while T2 has already started at minute 60.
   const pages = [historyPage({
-    T1: head(instant(0), instant(60), true),
-    T2: head(instant(60), null, true),
-  }, { key: "T2", head: head(instant(60), null, true), work: {} })];
+    T1: head(1, instant(0), instant(60), true),
+    T2: head(2, instant(60), null, true),
+  }, { key: "T2", head: head(2, instant(60), null, true), work: {} })];
   const turns = turnBoundaries(pages);
   expect(turns).toEqual([
     { key: "T2", from: instant(60), to: null, live: true, number: 2 },
@@ -191,8 +192,8 @@ test("an earlier turn that is still live keeps its server TurnHead.to so a newer
 
 test("the turn index pairs each boundary with its checks and collects items no loaded turn touched as earlier", () => {
   const pages = [historyPage({
-    T1: head(instant(0), instant(60)),
-    T2: head(instant(60), null),
+    T1: head(1, instant(0), instant(60)),
+    T2: head(2, instant(60), null),
   })];
   const turns = turnBoundaries(pages);
   const items = [

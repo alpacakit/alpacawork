@@ -26,6 +26,7 @@ import { relatedListsOf } from "@/features/reader/related-lists";
 import { ChatHeightEdge, restorableHeight, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
 import { useRightPeek } from "@/features/inbox/right-peek";
+import { EMPTY_CHECKLIST } from "@/features/reader/turns/turn-checks";
 import { filesBeyondRows,showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
 import { deliverablesOf } from "@/features/inbox/side-shared";
 import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
@@ -89,6 +90,14 @@ test("widgetsOf derives checklist strip brief for all OK, some NG, none checked,
 
   const noneChecked = widgetsOf(baseFacts({ checklist: checklistView(["unchecked", "unchecked", "unchecked"]) }));
   expect(noneChecked.find((w) => w.key === "checklist")?.brief).toEqual({ value: "0/3" });
+
+  // A started task with 0 checks still shows its checklist card (without "done" tone); unstarted tasks and projects omit it.
+  const zeroWithTurns = widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: true }));
+  expect(zeroWithTurns.find((w) => w.key === "checklist")?.brief).toEqual({ value: "0/0" });
+  expect(zeroWithTurns.find((w) => w.key === "checklist")?.gist?.tally).toEqual({ ok: "0/0", ng: 0 });
+  expect(widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: false })).some((w) => w.key === "checklist")).toBe(false);
+  const projectTask = screenData(tree({ tasks: [dto({ id: "P1", kind: "project" })] })).tasks[0]!;
+  expect(widgetsOf(baseFacts({ task: projectTask, checklist: EMPTY_CHECKLIST, hasTurns: true })).some((w) => w.key === "checklist")).toBe(false);
 
   const manyDeliverables = Array.from({ length: 100 }, (_, i) => ({
     file: { name: `f${i}.txt`, size: 10, revision: "1", at: "2026-12-12T00:00:00Z" },

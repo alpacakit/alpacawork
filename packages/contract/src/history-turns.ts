@@ -30,6 +30,8 @@ export const eventTurnSchema = z.object({ key: turnKeySchema, part: turnPartSche
 export const turnReasonSchema = z.string().regex(/^(?:decision|placed|trigger):[a-z_]+$/);
 /** What a History window says of each turn its events are of, from the records it already holds. */
 export const turnHeadSchema = z.object({
+  /** 1-based canonical turn number across the entire Task history (oldest = 1). */
+  number: z.number().int().positive(),
   from: instant,
   /** When the next turn starts; null for the newest. */
   to: instant.nullable(),

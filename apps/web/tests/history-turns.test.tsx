@@ -7,7 +7,7 @@ import type { FeedTurn } from "../src/domain/history-turns";
 const at = (minute: number) => `2030-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 const row = (key: string, minute: number, kind: string, turn?: { key: string; part: string }, more: object = {}) => ({ key, report: { key, id: key, kind, at: at(minute), text: key, taskId: "T1", ...(turn ? { turn } : {}), ...more },
   flow: { from: { party: "self" }, to: null }, name: { own: { party: "self" } }, older: [], sameTitle: false, outcome: null }) as unknown as HistoryRow;
-const head = (version: string): TurnHead => ({ from: at(0), to: null, seats: 1, tokens: null, version, live: false, reasons: [] });
+const head = (version: string, number = 1): TurnHead => ({ number, from: at(0), to: null, seats: 1, tokens: null, version, live: false, reasons: [] });
 
 test("a turn's records are its end, its work and what was asked; what waits on somebody is never folded into the work", () => {
   const rows = [row("done", 9, "review", { key: "t", part: "result" }), row("open", 8, "question", { key: "t", part: "work" }, { question: "open", pinned: true }),
