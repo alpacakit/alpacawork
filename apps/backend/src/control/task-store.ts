@@ -1,7 +1,7 @@
 import { nextWorkspaceNumber } from './workspace-number.js';
 import { returnCauseIds, returnCauses } from '@alpacawork/runs';
 import { liveEndpoints, liveRequestIds } from './live-endpoints.js';
-import { taskLogs, taskEvent, requestStates, routingTaskLogs, TASK_RECORD_COLUMNS, TASK_RECORD_JOINS } from './task-history.js';
+import { taskLogs, taskEventsById, routingTaskLogs } from './task-history.js';
 import { controlTaskView } from './task-dto.js';
 /** Task snapshots are read from the control database; the task hash is derived from identity and revision. */
 import { randomUUID } from 'node:crypto';
@@ -333,12 +333,7 @@ export class TaskRepository {
   }
   /** Coordinator write receipts consume the same events as every Task reader. */
   events(ids: readonly string[]): Map<string, TaskLog> {
-    const rows = this.connection.prepare(`SELECT l.task_id,CAST(l.ordinal AS TEXT) AS ordinal,${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
-      WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(ids));
-    const states = requestStates(this.connection, rows);
-    return new Map(rows.map(row => {
-      const event = taskEvent(row, states.get(String(row.id)) ?? null); return [event.id, event];
-    }));
+    return new Map(taskEventsById(this.connection, ids).map(({ event }) => [event.id, event]));
   }
   /** One project's Tasks with every project Task, or without a project the whole workspace's (`PROJECT_READ`). */
   snapshot(project?: string, taskIds?: readonly string[]): ControlSnapshot {

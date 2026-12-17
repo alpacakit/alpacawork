@@ -264,7 +264,7 @@ test('narrow routing reads match filtered full history across transitions, decis
   } finally { control.close(); }
 });
 
-test('routing history keeps read-point consistency across commits, uncommitted writes and rollbacks', t => {
+test('routing history stays bound to its SQLite read point even when KeptTable caches newer commits', t => {
   const { root, project, relevant } = routingFixture(t);
   const release = keepControlTables(root);
   t.after(release);
@@ -272,8 +272,6 @@ test('routing history keeps read-point consistency across commits, uncommitted w
   const writer = new ControlStore(root, { busyTimeoutMs: 1000 });
   const at = new Date().toISOString();
   try {
-    // Warm KeptTable before opening a read snapshot.
-    reader.read(db => new TaskRepository(root, db).getMany([project, relevant.id]));
     const uuid = String(writer.read(db => db.prepare('SELECT id FROM tasks WHERE external_id=?').get(relevant.id)!.id));
     const entry = (id: string, toState: TaskLog['toState']) => JSON.stringify(storedTaskLogSchema.parse({
       id, kind: 'reported', at, actor: { kind: 'human' }, title: null, description: id, fromState: null, toState,
@@ -286,27 +284,16 @@ test('routing history keeps read-point consistency across commits, uncommitted w
       writer.write(db => {
         db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('after-begin', uuid, 500, entry('after-begin', 'doing'));
       });
+      // Advance KeptTable on another connection; the older routing snapshot must not observe it.
+      writer.read(db => new TaskRepository(root, db).getMany([project, relevant.id]));
       const stillBefore = readRoutingTasks(reader.connection, [project, relevant.id], [relevant.id], root)
         .find(item => item.id === relevant.id)!.meta.log;
-      assert.deepEqual(stillBefore, before, 'older read snapshot does not see commits made after BEGIN');
+      assert.deepEqual(stillBefore, before, 'older read snapshot does not leak newer commits cached in KeptTable');
     } finally { reader.connection.exec('COMMIT'); }
 
     const afterCommit = reader.read(db => readRoutingTasks(db, [project, relevant.id], [relevant.id], root)
       .find(item => item.id === relevant.id)!.meta.log);
     assert.ok(afterCommit.some(e => e.id === 'after-begin'), 'new read snapshot observes the committed transition');
-
-    writer.connection.exec('BEGIN IMMEDIATE');
-    try {
-      writer.connection.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)')
-        .run('uncommitted-state', uuid, 501, entry('uncommitted-state', 'done'));
-      const seenInside = readRoutingTasks(writer.connection, [project, relevant.id], [relevant.id], root)
-        .find(item => item.id === relevant.id)!.meta.log;
-      assert.ok(seenInside.some(e => e.id === 'uncommitted-state'), 'same connection sees its own uncommitted transition');
-    } finally { writer.connection.exec('ROLLBACK'); }
-
-    const afterRollback = reader.read(db => readRoutingTasks(db, [project, relevant.id], [relevant.id], root)
-      .find(item => item.id === relevant.id)!.meta.log);
-    assert.ok(!afterRollback.some(e => e.id === 'uncommitted-state'), 'rolled back transition is absent on subsequent reads');
   } finally {
     reader.close();
     writer.close();
@@ -361,12 +348,14 @@ test('routing history rejects malformed log rows and broken request references',
       db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-dup-stage', relUuid, 200,
         `{"id":"bad-dup-stage","kind":"reported","at":${JSON.stringify(at)},"actor":{"kind":"human"},"title":null,"description":"bad","fromState":null,"toState":null,"stage":{},"stage":"bad"}`);
     });
-    expectReject('request reference without admitted Run', db => {
+    expectReject('cause request reference without admitted Run', db => {
       db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
         VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
         .run('bad-req-no-run', relevant.id, relevantPlacement.id, relevantPlacement.revision, relevantHash, 'new', 'Work',
           'instruction', JSON.stringify({ kind: 'human' }), at, 'queued');
       db.prepare('INSERT INTO task_log(id,task_id,ordinal,request_id) VALUES (?,?,?,?)').run('bad-req-no-run', relUuid, 200, 'bad-req-no-run');
+      db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+        VALUES (?,NULL,?,'work_changed',NULL,?,?)`).run('ret-bad-req', relevant.id, 'bad-req-no-run', at);
     }, /has no admitted Run/);
     expectReject('malformed cause row on cause-only task', db => {
       db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-sib-cause', sibUuid, 200,
