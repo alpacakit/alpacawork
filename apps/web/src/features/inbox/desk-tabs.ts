@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { create } from "zustand";
 import { currentStepKey, navigate } from "@/lib/history";
 import { useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
-import { closeTab, emptyTabs, openTab, restoreSlot, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type TaskTabs } from "./desk-layout";
+import { closeTab, emptyTabs, moveTab, openTab, resetLayout, restoreSlot, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { tabAddress, tabFromView, type Slot } from "./tab-kinds";
 
@@ -62,6 +62,30 @@ export function closeDeskTab(task: string, tab: Entry) {
     }
     focusSlot(tab.at);
   }, { bound: true });
+}
+
+function applyLayout(change: ReturnType<typeof resetLayout>) {
+  if (change.layout !== deskLayout.get()) deskLayout.set(change.layout);
+  if (change.tasks !== useDeskTabs.getState().tasks) useDeskTabs.setState({ tasks: change.tasks });
+}
+
+export function focusDeskTab(id: string) {
+  requestAnimationFrame(() => {
+    const key = CSS.escape(id);
+    const tab = [...document.querySelectorAll<HTMLElement>(`[data-desk-tab="${key}"] [role="tab"], [data-desk-strip-tab="${key}"]`)]
+      .find((element) => element.getClientRects().length);
+    tab?.focus({ preventScroll: true });
+  });
+}
+
+export function moveDeskTab(task: string, id: string, target: MoveTarget) {
+  applyLayout(moveTab(deskLayout.get(), useDeskTabs.getState().tasks, task, id, target));
+  focusDeskTab(id);
+}
+
+export function resetDeskLayout(id: string) {
+  applyLayout(resetLayout(useDeskTabs.getState().tasks));
+  focusDeskTab(id);
 }
 
 export function useDeskNavigation(active: boolean, rightVisible: boolean, task: string | null, pane: ReaderPane, view: string | null, event: string | null) {

@@ -506,6 +506,9 @@
     },
     "newBadge": "New",
     "tabs": {
+      "moveCenter": "Move to center",
+      "moveRight": "Move to right",
+      "resetLayout": "Reset tab layout",
       "showingCenter": "Showing in center",
       "showingRight": "Showing on the right",
       "label": "Center tabs",

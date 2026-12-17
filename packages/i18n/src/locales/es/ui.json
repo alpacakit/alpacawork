@@ -519,6 +519,9 @@
     },
     "newBadge": "Nuevo",
     "tabs": {
+      "moveCenter": "Mover al centro",
+      "moveRight": "Mover a la derecha",
+      "resetLayout": "Restablecer la disposición",
       "showingCenter": "Visible en el centro",
       "showingRight": "Visible a la derecha",
       "label": "Pestañas centrales",

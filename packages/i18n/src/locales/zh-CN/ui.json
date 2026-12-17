@@ -493,6 +493,9 @@
     },
     "newBadge": "新内容",
     "tabs": {
+      "moveCenter": "移到中央列",
+      "moveRight": "移到右侧列",
+      "resetLayout": "恢复默认布局",
       "showingCenter": "正在中央显示",
       "showingRight": "正在右侧显示",
       "label": "中间标签页",

@@ -137,3 +137,65 @@ export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>):
   for (const column of columns) if (!used.has(`${column}.bottom`)) split[column] = null;
   return columns.every((column) => split[column] === layout.split[column]) ? layout : { ...layout, split };
 }
+
+export type MoveTarget = { at: Slot; before?: string };
+type DeskChange = { layout: DeskLayout; tasks: Record<string, TaskTabs> };
+
+function rowsOf(layout: DeskLayout, task: TaskTabs): Entry[] {
+  return slots.flatMap((at) => tabsAt(layout, task, at));
+}
+
+function insert(entries: Entry[], entry: Entry, target: MoveTarget): Entry[] {
+  const open = entries.filter((other) => other.id !== entry.id);
+  const at = open.findIndex((other) => other.at === target.at && other.id === target.before);
+  open.splice(at < 0 ? open.length : at, 0, { ...entry, at: target.at });
+  return open;
+}
+
+/** A pointer drop and its keyboard equivalent apply the same placement and ordering change. */
+export function moveTab(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: string, id: string, target: MoveTarget): DeskChange {
+  const tabs = tasks[task] ?? emptyTabs;
+  const entry = rowsOf(layout, tabs).find((tab) => tab.id === id);
+  if (!entry || target.before === id) return { layout, tasks };
+
+  const fixed = kinds[entry.ref.kind].fixed;
+  const nextLayout = { ...layout, home: { ...layout.home, [entry.ref.kind]: target.at } };
+  const nextTasks = { ...tasks, [task]: tabs };
+  for (const [key, current] of Object.entries(nextTasks)) {
+    if (!fixed && key !== task) continue;
+    const entries = rowsOf(layout, current);
+    const moving = entries.find((tab) => tab.id === id);
+    if (!moving) continue;
+    const remainder = moving.at !== target.at && shownAt(layout, current, moving.at)?.id === id
+      ? restoreSlot(layout, current, moving.at, id) : current;
+    const open = insert(entries, moving, target);
+    nextTasks[key] = {
+      ...remainder,
+      open,
+      shown: key === task ? { ...remainder.shown, [target.at]: id } : remainder.shown,
+    };
+    if (fixed && key === task) {
+      nextLayout.fixedOrder = open.flatMap((tab) =>
+        tab.ref.kind === "history" || tab.ref.kind === "overview" ? [tab.ref.kind] : []);
+    }
+  }
+  return { layout: trimSplits(nextLayout, nextTasks), tasks: nextTasks };
+}
+
+export function resetLayout(tasks: Record<string, TaskTabs>): DeskChange {
+  const layout = defaultLayout();
+  const reset: Record<string, TaskTabs> = {};
+  for (const [task, tabs] of Object.entries(tasks)) {
+    const open = tabs.open.filter((tab) => !kinds[tab.ref.kind].fixed)
+      .map((tab) => ({ ...tab, at: layout.home[tab.ref.kind] }));
+    const shown: TaskTabs["shown"] = {};
+    for (const id of Object.values(tabs.shown)) {
+      const entry = open.find((tab) => tab.id === id);
+      if (entry && (!shown[entry.at] || entry.lastUsed > (open.find((tab) => tab.id === shown[entry.at])?.lastUsed ?? 0))) {
+        shown[entry.at] = id;
+      }
+    }
+    reset[task] = { open, shown, previous: {} };
+  }
+  return { layout, tasks: reset };
+}

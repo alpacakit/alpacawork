@@ -15,6 +15,7 @@ import { useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useSideTaskData } from "./side-shared";
 import { OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape } from "./TaskTabs";
+import { useDeskTabControls } from "./DeskTabControls";
 import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
@@ -87,6 +88,7 @@ export const InboxDesk = memo(function InboxDesk({
   const centerSlots = visible.filter((at) => columnOf(at) === "center");
   const rightSlots = visible.filter((at) => columnOf(at) === "right");
   const rightTabs = rightSlots.flatMap((at) => tabsAt(layout, tabs, at));
+  const controls = useDeskTabControls(taskId, [...centerSlots.flatMap((at) => tabsAt(layout, tabs, at)), ...rightTabs], center, right);
   const focused = typeof document === "undefined" ? null : document.activeElement?.closest<HTMLElement>("[data-desk-slot]")?.dataset.deskSlot as Slot | undefined;
   const urlTab = tabFromView(taskId ?? undefined, pane, view);
   const urlEntry = tabs.open.find((entry) => entry.id === urlTab?.id);
@@ -111,6 +113,7 @@ export const InboxDesk = memo(function InboxDesk({
       placeHistory={history.place}
       placeOverview={overview.place}
       onBack={back}
+      tabBar={controls.tabBar}
       sourceByPath={sourceByPath}
       onShowSource={setSource}
     />;
@@ -143,6 +146,8 @@ export const InboxDesk = memo(function InboxDesk({
       </div>,
       strip: (open, expanded) => taskId && <DeskStrip task={taskId} entries={rightTabs} data={data} expanded={expanded} open={open} />,
     }} />}
+    {controls.feedback}
+    {controls.popup}
     <div hidden ref={history.parked} />
     <div hidden ref={overview.parked} />
     {history.element && createPortal(<InboxReader deskHistory showUrlViewer={!urlTab} shown={history.shown} />, history.element)}
@@ -164,13 +169,14 @@ function useHistoryArrival(task: string | null, layout: DeskLayout, tabs: TaskTa
 }
 
 const DeskSlot = memo(function DeskSlot({
-  at, active, entries, data, pin, historyHasNew, placeHistory, placeOverview, onBack, sourceByPath, onShowSource,
+  at, active, entries, data, pin, historyHasNew, placeHistory, placeOverview, onBack, tabBar, sourceByPath, onShowSource,
 }: {
   at: Slot; active: Entry; entries: Entry[]; data: TaskData; pin?: ReactNode;
   historyHasNew: boolean;
   placeHistory: (slot: HTMLElement | null) => void;
   placeOverview: (slot: HTMLElement | null) => void;
   onBack: (entry: Entry) => void;
+  tabBar: ReturnType<typeof useDeskTabControls>["tabBar"];
   sourceByPath: Record<string, boolean>;
   onShowSource: (path: string, next: boolean) => void;
 }) {
@@ -183,7 +189,7 @@ const DeskSlot = memo(function DeskSlot({
   const item = active.ref.kind !== "history" && active.ref.kind !== "overview";
   const question = task.question || detail?.questions.find((q) => q.state === "open")?.title;
   return <section data-desk-slot={at} data-inbox-center-pane className={`${columnClass} overflow-hidden`} aria-label={t("inbox.tabs.label")}>
-    <div data-inbox-tabbar role="tablist" aria-label={t("inbox.tabs.label")} className="relative flex flex-none select-none">
+    <div data-inbox-tabbar role="tablist" aria-label={t("inbox.tabs.label")} className="relative flex flex-none select-none" {...tabBar}>
       <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs
         task={task} tabs={[]} checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities} activeTab={null}
