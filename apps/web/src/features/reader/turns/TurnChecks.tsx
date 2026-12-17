@@ -718,7 +718,7 @@ function TurnSummaryRow({
       <TurnProgress counts={counts} thin />
       {(metaParts.length > 0 || trailingMeta) && (
         <span className="flex w-full items-baseline justify-between gap-x-2 gap-y-0.5 text-xs text-soft tabular-nums">
-          <span data-turn-summary-meta className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-snug">
+          <span data-turn-summary-meta className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             {metaParts.map((part, index) => (
               <span key={index} className="whitespace-nowrap">{part}</span>
             ))}
