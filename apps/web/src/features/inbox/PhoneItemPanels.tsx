@@ -16,6 +16,7 @@ import type { InboxTab } from "./tab-kinds";
 import { activatePhoneTab, closePhoneTab, usePhonePanel, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 
 type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverables" | "deliverableEntities"> & { task: Task };
+type TabEdge = "start" | "end";
 const noTabs: InboxTab[] = [];
 
 export function PhoneItemPanels({ data, tab, checklist, overview }: {
@@ -27,6 +28,7 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
   const reading = usePhoneTabReading(task, tab?.id);
   const selected = tabs.findIndex((item) => item.id === tab?.id);
   const bar = useRef<HTMLDivElement>(null);
+  const [hiddenTabs, setHiddenTabs] = useState({ start: 0, end: 0 });
   const id = useId();
   const describe = useTabPresentation(task, checklist, data.deliverables, data.deliverableEntities);
   const [sources, setSources] = useState<Record<string, boolean>>({});
@@ -37,28 +39,53 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
     const strip = bar.current;
     if (!strip || !tab) return;
     strip.querySelector("[data-inbox-tab][data-active]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const edges = () => {
+    const measure = () => {
+      const { left, right } = strip.getBoundingClientRect();
+      const style = getComputedStyle(strip);
+      const clear = parseFloat(style.scrollPaddingInlineStart) || 0;
+      const rtl = style.direction === "rtl";
       const offset = Math.abs(strip.scrollLeft);
-      strip.toggleAttribute("data-scroll-start", offset > 1);
-      strip.toggleAttribute("data-scroll-end", offset + strip.clientWidth < strip.scrollWidth - 1);
+      const clipsStart = offset > 1;
+      const clipsEnd = offset + strip.clientWidth < strip.scrollWidth - 1;
+      const next = { start: 0, end: 0 };
+      for (const label of strip.querySelectorAll("[data-inbox-tab-name]")) {
+        const bounds = label.getBoundingClientRect();
+        const cutLeft = bounds.left < left + clear - 1;
+        const cutRight = bounds.right > right - clear + 1;
+        if (clipsStart && (rtl ? cutRight : cutLeft)) next.start++;
+        if (clipsEnd && (rtl ? cutLeft : cutRight)) next.end++;
+      }
+      setHiddenTabs(current => current.start === next.start && current.end === next.end ? current : next);
     };
-    edges();
-    strip.addEventListener("scroll", edges, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(edges);
+    measure();
+    strip.addEventListener("scroll", measure, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(strip);
     for (const child of strip.children) observer?.observe(child);
     return () => {
       observer?.disconnect();
-      strip.removeEventListener("scroll", edges);
+      strip.removeEventListener("scroll", measure);
     };
   }, [tab, selected, tabs]);
 
+  function reveal(edge: TabEdge) {
+    const index = edge === "start" ? hiddenTabs.start - 1 : tabs.length - hiddenTabs.end;
+    const item = bar.current?.children[index];
+    item?.scrollIntoView({ block: "nearest", inline: edge });
+    if (document.documentElement.dataset.input === "keyboard") {
+      item?.querySelector<HTMLElement>('[role="tab"]')?.focus({ preventScroll: true });
+    }
+  }
+
   function onKeys(event: KeyboardEvent<HTMLDivElement>) {
-    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "tab") return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target.getAttribute("role") !== "tab") return;
+    const focused = tabs.findIndex((_, index) => tabDomId(index) === target.id);
+    if (focused < 0) return;
     const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
     const step = event.key === "ArrowRight" ? (rtl ? -1 : 1) : event.key === "ArrowLeft" ? (rtl ? 1 : -1) : 0;
     const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-      : step ? (selected + step + tabs.length) % tabs.length : -1;
+      : step ? (focused + step + tabs.length) % tabs.length : -1;
     const item = tabs[next];
     if (!item) return;
     event.preventDefault();
@@ -90,19 +117,30 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
         <BackButton data-phone-panel-back label={rootTitle} labelClassName="truncate"
           aria-label={`${t("reader:readerHeader.back")} · ${rootTitle}`} onClick={closePhonePanel} />
         <div data-phone-tab-rail>
-          <div ref={bar} data-phone-panel-tabs role="tablist" aria-label={t("inbox.tabs.label")} onKeyDown={onKeys}>
+          <HiddenTabsButton edge="start" count={hiddenTabs.start} onReveal={reveal} />
+          <div ref={bar} data-phone-panel-tabs
+            data-scroll-start={hiddenTabs.start > 0 || undefined} data-scroll-end={hiddenTabs.end > 0 || undefined}
+            role="tablist" aria-label={t("inbox.tabs.label")} onKeyDown={onKeys}>
             {tabs.map((item, index) => (
               <PresentedItemTab key={item.id} refOfTab={item} describe={describe} active={index === selected}
                 tabProps={{ id: tabDomId(index), tabIndex: index === selected ? 0 : -1, "aria-controls": index === selected ? `${id}-content` : undefined }}
                 onPick={() => activatePhoneTab(task, item.id)} onClose={() => dismiss(item.id)} />
             ))}
           </div>
-          <Icon name="left" data-phone-tab-more="start" aria-hidden="true" />
-          <Icon name="right" data-phone-tab-more="end" aria-hidden="true" />
+          <HiddenTabsButton edge="end" count={hiddenTabs.end} onReveal={reveal} />
         </div>
       </div>
     </> : null}
   </DockedViewerSheet>;
+}
+
+function HiddenTabsButton({ edge, count, onReveal }: { edge: TabEdge; count: number; onReveal: (edge: TabEdge) => void }) {
+  const { t, i18n } = useTranslation("ui");
+  if (!count) return null;
+  return <button type="button" data-phone-hidden-tabs={edge} aria-label={t("inbox.tabs.showHidden", { count })}
+    onClick={() => onReveal(edge)}>
+    <span aria-hidden="true">+{new Intl.NumberFormat(i18n.language).format(count)}</span>
+  </button>;
 }
 
 export function ReopenPhoneTabs() {

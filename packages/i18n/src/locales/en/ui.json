@@ -511,6 +511,8 @@
       "splitDown": "Split below",
       "reopen_one": "Reopen {{name}} ({{count}} tab)",
       "reopen_other": "Reopen {{name}} ({{count}} tabs)",
+      "showHidden_one": "{{count}} hidden tab. Scroll to the nearest tab",
+      "showHidden_other": "{{count}} hidden tabs. Scroll to the nearest tab",
       "dropHere": "Place here",
       "dropUp": "Split above",
       "dropDown": "Split below",
