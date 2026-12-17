@@ -53,7 +53,7 @@
 | `opId` | `string` | `WriteOptions` のみ | 1 回ごとに UUID を自動生成 | 重複防止の操作 ID（1〜256 文字の可視 ASCII、`X-Alpacawork-Op-Id` で送信） |
 | `fetch` | `typeof globalThis.fetch` | `SendHookOptions` のみ | グローバルの `fetch` | 通信に使う `fetch` 実装（関数でない値は `AlpacaworkError` の `'invalid'`） |
 
-生成された入力型の省略可能な項目（`cursor`・`projectId`・`data`・`ai`・`state` など）はすべて `?: T | undefined` で定義されています。`exactOptionalPropertyTypes: true` の環境でも `{ cursor }` のように `undefined` を含みうる変数をそのまま渡せます（実行時にオブジェクトの `undefined` プロパティは送信対象から省かれます）。
+入力型の省略可能な項目（`cursor`・`projectId`・`data`・`ai`・`state` など）だけでなく、クライアントと各呼び出しのオプション型（`AlpacaworkClientOptions`・`RequestOptions`・`WriteOptions`・`WaitOptions`・`SendHookOptions`）の省略可能な項目もすべて `?: T | undefined` で定義されています。`exactOptionalPropertyTypes: true` の環境でも、`{ cursor }` や `{ timeoutMs, abortSignal }` のように `undefined` を含みうる変数をそのまま渡せます（実行時にオブジェクトの `undefined` プロパティは省略されたものとして扱われ、送信対象からも省かれます）。
 
 ## タスクと Run の操作
 
@@ -81,7 +81,7 @@
 
 ## コーディネーターの操作（`Coordinator`）
 
-画面のコーディネーター会話のメモと、メモ以降のあなたの発言を読みます。外部 SDK にあるコーディネーター操作は読み取り（`coordinator.getContext`）だけです（自動化プログラム内部では `config.uses.coordinator: true` を宣言すると [`aw.coordinator.getContext`](../reference/context.md#coordinatorgetcontext) に加えてコーディネーター役 AI を動かす [`aw.coordinator.run`](../reference/context.md#coordinatorrun) も使えます）。
+画面のコーディネーター会話のメモと、メモ以降のあなたの発言を読みます。外部 SDK にあるコーディネーター操作は読み取り（`coordinator.getContext`）だけです（自動化プログラム内部では `config.uses.coordinator: true` で [`aw.coordinator.getContext`](../reference/context.md#coordinatorgetcontext) を使え、さらに `run` の段で `limits.tasksPerRun` の残りがあれば [`aw.coordinator.run`](../reference/context.md#coordinatorrun) も使えます）。
 
 | 項目 | 型・内容 |
 | --- | --- |
@@ -159,9 +159,9 @@ for (const message of ctx.messages) {
 | `automation` | `{ id: string; project: string \| null }` | 対象の自動化 ID とプロジェクト ID |
 | `receipt.id` | `string` | 今回の呼び出しの UUID。`accepted` では開始された回の `event.ref` と一致する |
 | `receipt.at` | `string` | 受付時刻（ISO 8601、UTC） |
-| `receipt.runNumber` | `number` | この受付が属する実行回の番号（新規受付・`coalesced` のまとめ先・`skipped` の記録先。重複再送でも同じ番号）。そのまま `automations.runs.get`・`automations.runs.wait` に渡せる |
+| `receipt.runNumber` | `number` | この受付が属する実行回の番号（新規受付・`coalesced` のまとめ先・`skipped` の記録先。同じキーの再送では最初と同じ番号が返る）。そのまま `automations.runs.get`・`automations.runs.wait` に渡せる。同じ日・同じ理由で見送られた回（`skipped`）が先の回へまとめられたあともこの番号で引けるが、返る `run.number` はまとめ先の番号になり、受け取った番号と異なることがある |
 | `receipt.status` | `'accepted' \| 'coalesced' \| 'skipped'` | 受付結果（新規受付・待機中の回へまとめ・受付時スキップ） |
-| `receipt.reasonKind` | `string \| null` | `skipped` のときの理由コード（`'daily_limit'`・`'automation_expired'`・`'event_not_matched'`・`'cooldown'`・`'previous_task_failed'`・`'previous_task_active'` など）。`'accepted'`・`'coalesced'` では `null` |
+| `receipt.reasonKind` | `string \| null` | 受付時に `skipped` になった理由コード（型は非空の `string`）。現在の `signal` の受付で `skipped` になる理由は `'daily_limit'`（1 日の上限到達）と `'automation_expired'`（`limits.until` 超過）の 2 つ。`'accepted'`・`'coalesced'` では `null`（受付のあとに回が見送られたときの理由は、取得した実行回の `run.reasonKind` に入る） |
 | `duplicate` | `boolean` | 同じキーの受付記録と一致して前の結果を返したとき `true` |
 
 ### 実行履歴の取得と完了待ち
@@ -176,6 +176,7 @@ for (const message of ctx.messages) {
 - `runs.list` の絞り込みと失敗: `taskId` はそのタスクをきっかけに動いた本番（`mode: 'live'`）の回に絞ります。存在しない `automationId` は `not_found` です。端末からの `projectId` 指定には、そのプロジェクト・配下のプロジェクト・全プロジェクト向けの自動化が含まれ、存在しない `projectId` を渡しても `not_found` にならず全プロジェクト向けの履歴（なければ空配列）が返ります。
 - `runs.get` の戻り値にある外側の `event` は保持されたイベント本体（構造は [トリガーと event](../reference/triggers.md)）、`run.event` はその参照（`{ kind, ref, manual }`）です。
 - `runs.wait` は `run.state` が `'waiting'` でも `'running'` でもなくなるまで `automations.runs.get` をポーリングし、`{ run }` を返します（すでに終了していれば即座に返します）。待機中の `temporary` や 1 回の試行の時間切れは `timeoutMs` の範囲内で再試行し、`abortSignal` で中断すると `aborted` を投げます（自動化の実行自体は止まりません）。
+- まとめられた見送り回（`skipped`）の扱い: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `runs.get`・`runs.wait` を引けます。その場合はまとめ先の回が返るため、返る `run.number` は渡した `runNumber` と異なり、`run.count` が増えています（番号を記録や照合に使う場合は注意してください）。
 
 #### `AutomationRunSummary`（`runs.list` の各要素）
 
@@ -290,15 +291,15 @@ if (run.state === 'waiting' || run.state === 'running') {
 ## エラー（`AlpacaworkError`）
 
 - `TypeError` を投げる条件: `new AlpacaworkClient` の引数不正（`options` がオブジェクトでない、`server` 形式不正、`timeoutMs` が正の整数でない、`fetch` が `undefined` 以外かつ関数でない）と、`sendHook` の `input` がオブジェクトでない場合・`url` 形式不正。
-- `AlpacaworkError` を投げる条件: メソッド呼び出し時の引数・`options`・`opId`・`ai` 形式・`sendHook` の `key`/`data`/`options`/`fetch` 不正、送信前の JSON 値検査違反、リダイレクト（HTTP 3xx）、サーバー応答・通信エラーはすべて `AlpacaworkError` です（`error instanceof AlpacaworkError` で判別）。
-  - 送信前の JSON 値検査: 書く操作と `sendHook` は通信を行う前に値を検証し、`NaN`・`Infinity` などの非有限数、`BigInt`、関数、`Symbol`、循環参照、プレーンオブジェクト以外のオブジェクト（`Date`・`Map` など）、配列内の `undefined`、`sendHook` の `data: undefined` を `AlpacaworkError`（`code: 'invalid'`）で拒否します（オブジェクトの `undefined` プロパティは省略されます）。
+- `AlpacaworkError` を投げる条件: メソッド呼び出し時の引数・`options`・`opId`・`ai` 形式・`sendHook` の `key`/`data`/`options`/`fetch` 不正、送信前の JSON 値検査違反、リダイレクト（HTTP 3xx）、サーバー応答・通信エラーはすべて `AlpacaworkError` です（`error instanceof AlpacaworkError` で判別）。送信前の検査で断った `invalid` は通信していないため、どの経路でも `error.opId` は `null` になります。
+  - 送信前の JSON 値検査: 書く操作と `sendHook` は通信を行う前に値を検証し、`NaN`・`Infinity` などの非有限数、`BigInt`、関数、`Symbol`、循環参照、サーバーの上限より深い入れ子、プレーンオブジェクト以外のオブジェクト（`Date`・`Map` など）、配列内の `undefined`、`sendHook` の `data: undefined` を `AlpacaworkError`（`code: 'invalid'`、`opId: null`）で拒否します（オブジェクトの `undefined` プロパティは省略されます）。
 
 ```ts
 class AlpacaworkError extends Error {
   readonly code: 'invalid' | 'not_found' | 'forbidden' | 'conflict' | 'limit'
       | 'temporary' | 'unknown_result' | 'timeout' | 'aborted';
   readonly operation: string;   // 例 'tasks.request'
-  readonly opId: string | null; // 書く操作の送り直し用 ID（X-Alpacawork-Op-Id。sendHook や読む操作は null）
+  readonly opId: string | null; // 書く操作で送信した X-Alpacawork-Op-Id（読む操作・sendHook・送信前の検査で断った invalid は null）
   readonly detail: Json | null; // サーバーまたは通信層の補足情報
 }
 ```
@@ -370,7 +371,7 @@ SDK がサーバーへ送る実行元の印は、alpacawork が実行環境へ�
 | --- | --- | --- |
 | 作成時の `projectId`（`tasks.create`・`tasks.createAndRequest`） | 省略可 | 必須 |
 | `ai` の指定（`tasks.request`・`tasks.createAndRequest`） | `config.uses.ai` に定義した名前（`string \| string[]`） | `{ agent, model?, effort? }`（`Ai \| readonly Ai[]`） |
-| コーディネーター | `config.uses.coordinator: true` が必要。[`coordinator.getContext`](../reference/context.md#coordinatorgetcontext) と [`coordinator.run`](../reference/context.md#coordinatorrun) の両方あり | 設定不要。`coordinator.getContext` のみ（読み取り専用） |
+| コーディネーター | `config.uses.coordinator: true` が必要。[`coordinator.getContext`](../reference/context.md#coordinatorgetcontext) と [`coordinator.run`](../reference/context.md#coordinatorrun)（`run` のみ、`limits.tasksPerRun` の残りが必要）あり | 設定不要。`coordinator.getContext` のみ（読み取り専用） |
 | 自動化が作ったタスクの絞り込み（`tasks.list`） | `createdByThis: true`（ほかに `createdToday` あり） | `automationId`（`createdByThis`・`createdToday` はなし） |
 | 書く操作の `urgent`・`opId` | `urgent` あり、`opId` なし | `urgent` なし、第 2 引数に `opId` あり |
 | 片方にしかない操作 | [`agent.run`](../reference/context.md#agentrun)・[`coordinator.run`](../reference/context.md#coordinatorrun)・`folder.*`・`destinations.*`・`automation.*`・`z` | `tasks.answer`・`automations.*`・`sendHook` |

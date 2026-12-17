@@ -57,9 +57,9 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 | `coalesced` | すでに待機中の回に今回の呼び出しをまとめた | `receipt.runNumber`（まとめ先の番号）を渡して追跡する（[実行回の追跡](#実行回の追跡)） |
 | `skipped` | 受付の時点でスキップされた | `receipt.reasonKind` で理由を確認する（スキップ回も `receipt.runNumber` で読める） |
 
-- `receipt.runNumber` には、新規受付・`coalesced` のまとめ先・`skipped` の記録先のいずれでも、対応する実行回の番号が入ります（同じキーの重複再送でも同じ番号が返ります）。
-- `receipt.reasonKind` は `accepted`・`coalesced` では `null`、`skipped` では非空の理由コード文字列です。現在の `signal` トリガーは待機バッチへまとめる動作（`coalesce`）のため、受付時にスキップされる理由は `daily_limit`（1 日の上限到達）または `automation_expired`（`limits.until` 超過）ですが、契約上は非空文字列として定義されており、まとめない経路では `event_not_matched`・`cooldown`・`previous_task_failed`・`previous_task_active` なども取りえます。
-- 受付後にスキップされた場合は、`receipt.runNumber` で取得した実行回の `state`・`reasonKind`・`reason` を確認します。
+- `receipt.runNumber` には、新規受付・`coalesced` のまとめ先・`skipped` の記録先のいずれでも、対応する実行回の番号が入ります（同じキーの再送では最初と同じ番号が返ります）。
+- `receipt.reasonKind` は `accepted`・`coalesced` では `null`、受付時に `skipped` になったときの理由コード（型は非空の `string`）です。現在の `signal` の受付で `skipped` になる理由は `daily_limit`（1 日の上限到達）と `automation_expired`（`limits.until` 超過）の 2 つです。
+- 受付のあとに回が見送られた場合（`condition` の拒否・クールダウン・前のタスク待機など）は受付時の `receipt.reasonKind` ではなく、`receipt.runNumber` で取得した実行回の `run.state`（`'skipped'`）・`run.reasonKind`・`run.reason` で確認します。
 
 ### 実行回の追跡
 
@@ -67,6 +67,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 - **CLI から確認する**: `alpacawork automation run get --automation "$AUTOMATION_ID" --number "$RUN_NUMBER"` で状態と結果を取得します。
 - **Node.js SDK から待つ**: `aw.automations.runs.wait({ automationId, runNumber: sent.receipt.runNumber }, { timeoutMs })` で完了まで待てます（1 回だけ読むときは `aw.automations.runs.get`）。利用例は [SDK のはじめ方（例 2）](../sdk/README.md#例-2-自動化を呼び出して結果を読む) にあります。
+- **まとめられた見送り回（`skipped`）の番号**: 同じ日・同じ理由で見送られた回は、先の回に 1 つへまとめられることがあります。まとめられたあとも、受け取った `receipt.runNumber` のまま `automation run get` や `automations.runs.get`・`automations.runs.wait` で引けますが、まとめ先の回が返るため、返る `run.number` は受け取った番号と異なり `count` が増えています（番号を記録や照合に使う場合は注意してください）。
 
 呼び出しごとの結果を外部へ自動で受け取りたい場合は、呼び出し本文と `destinations.send` の送信本文の両方に同じ照合用 ID を入れて送り返す構成が使えます（[送信コードの例](outgoing-webhook.md#送信コードの例)。ただし 1 バッチに 20 件を超えてまとまった呼び出しは `event.items` から押し出されるため、送信先への配信失敗も含めて照合用 ID のタイムアウト処理を置きます）。
 
