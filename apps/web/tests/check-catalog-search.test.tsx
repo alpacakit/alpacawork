@@ -125,3 +125,54 @@ test("switching scope drops the previous scope's rows and folders before reading
   await answer(params => params.get("scope") === "global" && !params.get("under"), globalTop);
   await waitFor(() => expect(container.querySelector('[data-check-folder="Global"]')).not.toBeNull());
 });
+
+test("switching scope keeps focus on the scope choice when the opened check appears again", async () => {
+  vi.spyOn(api, "request").mockImplementation(url => {
+    const params = new URL(String(url), "http://x").searchParams;
+    if (!params.get("under")) return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
+      folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] }) as never;
+    return Promise.resolve({ projects: [], splitSuggested: false, folders: [], checks: [
+      { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" }] }) as never;
+  });
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens" } }));
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const row = await once(() => container.querySelector<HTMLElement>('[data-check="K7"] button'));
+  expect(document.activeElement).toBe(row);
+  const project = container.querySelector<HTMLInputElement>('input[type="radio"][value="project"]')!;
+  project.focus();
+  fireEvent.click(project);
+  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
+  expect(document.activeElement).toBe(project);
+});
+
+test("reopening a parent folder reuses the read of a child folder that stayed open", async () => {
+  const asked: URL[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => {
+    const params = new URL(String(url), "http://x").searchParams;
+    asked.push(new URL(String(url), "http://x"));
+    const under = params.get("under");
+    if (!under) return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
+      folders: [{ path: "Parent", when: "Parent work", project: "P1", count: 2 }] }) as never;
+    if (under === "Parent") return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
+      folders: [{ path: "Parent/Child", when: "Child work", project: "P1", count: 1 }] }) as never;
+    return Promise.resolve({ projects: [], splitSuggested: false, folders: [], checks: [
+      { id: "K7", project: "P1", path: "Parent/Child", text: "Child check", when: "Child work" }] }) as never;
+  });
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
+  const { container } = render(<QueryClientProvider client={client}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const parent = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Parent"]'));
+  fireEvent.click(parent.querySelector("button")!);
+  const child = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Parent/Child"]'));
+  fireEvent.click(child.querySelector("button")!);
+  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
+  const childReads = () => asked.filter(url => url.searchParams.get("under") === "Parent/Child").length;
+  expect(childReads()).toBe(1);
+  fireEvent.click(parent.querySelector("button")!);
+  await waitFor(() => expect(parent.querySelector("button")!.getAttribute("aria-expanded")).toBe("false"));
+  fireEvent.click(parent.querySelector("button")!);
+  await waitFor(() => expect(parent.querySelector("button")!.getAttribute("aria-expanded")).toBe("true"));
+  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
+  expect(childReads()).toBe(1);
+});

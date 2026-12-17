@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import type { checkListResultSchema } from "@alpacawork/contract";
@@ -35,8 +35,11 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
   const [text, setText] = useState("");
   // The check it opened at leads only until the first search: clearing the words does not take the focus back to it.
   const [focus, setFocus] = useState<Focus | undefined>(place);
+  // Its row takes the keyboard focus only once, when the list first opens at it; later redraws at another scope keep it.
+  const [focusPending, setFocusPending] = useState(() => !!place.check);
+  const takeFocus = useCallback(() => setFocusPending(false), []);
   const [scope, setScope] = useState<CheckScopeFilter>("all");
-  const typing = useTypingPause(value => { setFocus(undefined); setText(value.trim()); });
+  const typing = useTypingPause(value => { setFocus(undefined); setFocusPending(false); setText(value.trim()); });
   const back = useRef<HTMLButtonElement>(null);
   useEscapeLayer(true, ESCAPE_LAYER.dialog, () => closeCheckCatalog());
   // Opened for the whole list the focus starts on its way back; opened at one check, that check's row takes it.
@@ -57,8 +60,9 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
           onCompositionStart={typing.compositionStarted}
           onCompositionEnd={event => { typing.compositionEnded(); setWords(event.currentTarget.value); typing.settle(event.currentTarget.value); }}
           placeholder={t("checkCatalog.search")} aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base outline-none" /></label>
-      <ScopeTabs value={scope} onChange={setScope} />
-      <CheckFolder project={place.project} path="" text={text} scope={scope} focus={focus} top />
+      <ScopeTabs value={scope} onChange={next => { setScope(next); setFocusPending(false); }} />
+      <CheckFolder key={scope} project={place.project} path="" text={text} scope={scope} focus={focus} focusPending={focusPending}
+        onFocusTaken={takeFocus} top />
     </div>
   </section>;
 }
@@ -88,11 +92,13 @@ function ScopeTabs({ value, onChange }: { value: CheckScopeFilter; onChange: (ne
  * Drawn as a Task's checklist draws its checks: the top a list between two rules, each folder a quiet heading over its
  * rows one step in. `when`: the folder's own, which a check that says the same does not repeat.
  */
-function CheckFolder({ project, path, text, scope, focus, when, top }: {
-  project: string; path: string; text?: string; scope: CheckScopeFilter; focus?: Focus; when?: string; top?: boolean;
+function CheckFolder({ project, path, text, scope, focus, focusPending, onFocusTaken, when, top }: {
+  project: string; path: string; text?: string; scope: CheckScopeFilter; focus?: Focus; focusPending: boolean;
+  onFocusTaken: () => void; when?: string; top?: boolean;
 }) {
   const read = useCheckFolder(project, path, text, scope);
-  return <FolderContents read={read} failure={useReadFailure(read, readKey(scope, text))} {...{ project, path, scope, focus, when, top }} shown />;
+  return <FolderContents read={read} failure={useReadFailure(read, readKey(scope, text))}
+    {...{ project, path, scope, focus, focusPending, onFocusTaken, when, top }} />;
 }
 
 /**
@@ -113,9 +119,9 @@ const folderFace = (read: ReturnType<typeof useCheckFolder>, failure: Failure) =
 const checkFace = (read: ReturnType<typeof useCatalogCheck>, failure: Failure) => failure.failed ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
 
 /** A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once. */
-function FolderContents({ read, failure, project, path, scope, focus, when, top = false, shown }: {
+function FolderContents({ read, failure, project, path, scope, focus, focusPending, onFocusTaken, when, top = false }: {
   read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; path: string; scope: CheckScopeFilter;
-  focus?: Focus; when?: string; top?: boolean; shown: boolean;
+  focus?: Focus; focusPending: boolean; onFocusTaken: () => void; when?: string; top?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const face = folderFace(read, failure);
@@ -132,24 +138,25 @@ function FolderContents({ read, failure, project, path, scope, focus, when, top 
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;
   return <ul className={cn("m-0 list-none p-0", top ? "border-b border-rule py-1" : "pb-1 pl-3")}>
-    {checks.map(check => <CheckRow key={check.id} project={project} check={check} focus={focus} flat={flat} when={when} />)}
-    {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} focus={focus} flat={flat} top={top} parentShown={shown} />)}
+    {checks.map(check => <CheckRow key={check.id} project={project} check={check} focus={focus} focusPending={focusPending}
+      onFocusTaken={onFocusTaken} flat={flat} when={when} />)}
+    {folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} focus={focus}
+      focusPending={focusPending} onFocusTaken={onFocusTaken} flat={flat} top={top} />)}
   </ul>;
 }
 
 /** A folder is a heading over its rows, quieter than they are, its count beside its name and when it is needed under it. */
-function FolderRow({ project, folder, scope, focus, flat, top, parentShown }: {
-  project: string; folder: Listed["folders"][number]; scope: CheckScopeFilter; focus?: Focus; flat: boolean; top: boolean;
-  parentShown: boolean;
+function FolderRow({ project, folder, scope, focus, focusPending, onFocusTaken, flat, top }: {
+  project: string; folder: Listed["folders"][number]; scope: CheckScopeFilter; focus?: Focus;
+  focusPending: boolean; onFocusTaken: () => void; flat: boolean; top: boolean;
 }) {
   const { t } = useTranslation("reader");
   const [open, setOpen] = useState(() => within(folder.path, focus));
   const name = flat ? folder.path : folder.path.slice(folder.path.lastIndexOf("/") + 1);
-  const visible = open && parentShown;
-  const read = useCheckFolder(project, folder.path, "", scope, visible);
+  const read = useCheckFolder(project, folder.path, "", scope, open);
   const failure = useReadFailure(read, readKey(scope));
   const face = folderFace(read, failure);
-  const line = useReadLine(visible, face === "wait");
+  const line = useReadLine(open, face === "wait");
   return <li className={cn(top && "border-t border-rule first:border-t-0")} data-check-folder={folder.path}>
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined} onClick={() => setOpen(!open)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -158,11 +165,14 @@ function FolderRow({ project, folder, scope, focus, flat, top, parentShown }: {
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
-      <FolderContents read={read} failure={failure} project={project} path={folder.path} scope={scope} focus={focus} when={folder.when} shown={line.shown} /></DisclosureBody>
+      <FolderContents read={read} failure={failure} project={project} path={folder.path} scope={scope} focus={focus}
+        focusPending={focusPending} onFocusTaken={onFocusTaken} when={folder.when} /></DisclosureBody>
   </li>;
 }
 
-function CheckRow({ project, check, focus, flat, when }: { project: string; check: Summary; focus?: Focus; flat: boolean; when?: string }) {
+function CheckRow({ project, check, focus, focusPending, onFocusTaken, flat, when }: {
+  project: string; check: Summary; focus?: Focus; focusPending: boolean; onFocusTaken: () => void; flat: boolean; when?: string;
+}) {
   const { t } = useTranslation("reader");
   const projects = useProjects();
   const registration = checkRegistration(check.project, project, projects);
@@ -176,12 +186,13 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
   const row = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const at = row.current;
-    if (!focused || !at) return;
+    if (!focused || !focusPending || !at) return;
     // Only the list's own scroll moves: scrolling into view would move the window, or a phone's sheet, under the list too.
     const box = at.closest("[data-check-catalog-scroll]");
     if (box) box.scrollTop += at.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
     at.focus({ preventScroll: true });
-  }, [focused]);
+    onFocusTaken();
+  }, [focused, focusPending, onFocusTaken]);
   return <li data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined} onClick={() => setOpen(!open)} className={CHECK_LINE}>
       {/* The words take the line's width. An AI's own check leads its words with the mark, as a Task's own check does, so the
