@@ -23,10 +23,10 @@
     "disable": "Desactivar"
   },
   "ai": {
-    "ask": "Asks AI: {{ai}}",
-    "coordinator": "Asks the coordinator: {{ai}}",
+    "ask": "Consulta a la IA: {{ai}}",
+    "coordinator": "Delega en el coordinador: {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
-    "workOnTasks": "Works on tasks: {{ai}}"
+    "workOnTasks": "Trabaja en tareas: {{ai}}"
   },
   "attention": {
     "failedOff": "Desactivada por fallos",
