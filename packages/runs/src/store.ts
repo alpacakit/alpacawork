@@ -16,7 +16,7 @@ import { isSeatContinuation, runUsage, runUsageMs, runUsageSource, runUsageToken
 import { requestActionReasonSchema, type TaskActor } from '@alpacawork/raw';
 import { canTransition } from './rules.js';
 import { storageOperation } from './record-codec.js';
-import { parseRow, parseRuntimeRow, storeReads, transactionReads, type RunSnapshot, type StoredRequest,
+import { parseRow, parseRuntimeRow, storeReads, transactionReads, type RunSnapshot, type RunStateSummary, type StoredRequest,
   type StoredReturn, type StoredPlacement, type TransactionReads } from './reads.js';
 
 export type CreateRunFields = Pick<RunRecord, 'task' | 'agent' | 'role' | 'resumes' | 'continues' | 'session' | 'caller' | 'cwd' | 'launch'> &
@@ -161,6 +161,8 @@ export class RunStore {
     return this.at(() => this.storeReads.snapshot(project, taskIds, rows => rows.map(parseRow)));
   }
   read(): RuntimeRunRecord[] { return this.at(() => this.storeReads.everyRun()); }
+  /** Every Run's validated ID and state in Run-number order, without retaining full Run details. */
+  readStates(): RunStateSummary[] { return this.at(() => this.storeReads.everyRunState()); }
   /** Unfinished Runs: every one, or one project's or these Tasks' Task Runs (reads `unfinished`). */
   readUnfinished(project?: string, taskIds?: readonly string[]): RuntimeRunRecord[] {
     return this.at(() => this.storeReads.unfinished(project, taskIds));

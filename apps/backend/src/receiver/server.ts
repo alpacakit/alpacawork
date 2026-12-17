@@ -351,7 +351,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let startupRunsReadable = true;
   if (!initial.errors.length && !migrationVerifying) {
     const existing = RunStore.openReadable(root, { busyTimeoutMs: 0 });
-    try { for (const run of existing?.read() ?? []) runReviews.cleanup(existing!, run); }
+    try {
+      // Validate every stored Run before cleaning any exchange file, keeping only ID and state.
+      const reviewed = existing?.readStates() ?? [];
+      for (const run of reviewed) runReviews.cleanup(existing!, run);
+    }
     catch (error) { startupRunsReadable = false; console.error('Startup Run review could not be read', error); }
     finally { existing?.close(); }
   }
