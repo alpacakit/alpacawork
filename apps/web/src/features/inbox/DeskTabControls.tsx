@@ -92,12 +92,13 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
     const id = button?.closest<HTMLElement>("[data-desk-tab]")?.dataset.deskTab;
     if (!task || !button || !id || event.button !== 0 || !event.isPrimary || drag.current) return;
     const operation: Drag = {
-      id, pointer: event.pointerId, label: button.getAttribute("aria-label") ?? "", source: button,
+      id, pointer: event.pointerId, label: button.querySelector("[data-inbox-tab-name]")?.textContent ?? "", source: button,
       x: event.clientX, y: event.clientY, active: false, abort: new AbortController(),
     };
     drag.current = operation;
     const options = { signal: operation.abort.signal };
     let ghostWidth = 0;
+    let ghostHeight = 0;
     document.addEventListener("pointermove", (move) => {
       if (move.pointerId !== operation.pointer) return;
       const { clientX: x, clientY: y } = move;
@@ -105,18 +106,35 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
         if (Math.hypot(x - operation.x, y - operation.y) < dragThreshold) return;
         operation.active = true;
         button.setAttribute("data-desk-dragging", "");
-        const list = button.closest("main")?.querySelector("[data-inbox-left]");
-        const box = list?.getBoundingClientRect();
-        const rtl = list && getComputedStyle(list).direction === "rtl";
-        setCenterEdge(box ? (rtl ? { right: innerWidth - box.left + 4 } : { left: box.right + 4 }) : undefined);
+        if (!center) {
+          const main = button.closest("main");
+          const list = main?.querySelector("[data-inbox-left]");
+          if (main && list) {
+            const box = list.getBoundingClientRect();
+            const rtl = getComputedStyle(list).direction === "rtl";
+            const headingBottoms = [...main.querySelectorAll("[data-inbox-left-head], [data-desk-slot] [data-head-title]")]
+              .map((heading) => heading.getBoundingClientRect().bottom);
+            setCenterEdge({
+              ...(rtl ? { right: innerWidth - box.left + 12 } : { left: box.right + 12 }),
+              top: Math.max(innerHeight * 0.12, ...headingBottoms.map((bottom) => bottom + 8)),
+            });
+          }
+        }
         setActive(true);
       }
+      const drop = hit(x, y, operation.id, layout, tabs);
       if (ghost.current) {
         ghostWidth ||= ghost.current.offsetWidth;
+        ghostHeight ||= ghost.current.offsetHeight;
         const left = Math.max(4, Math.min(x + 12, innerWidth - ghostWidth - 4));
-        ghost.current.style.transform = `translate(${left}px, ${y + 12}px)`;
+        let top = y + 12;
+        if (drop?.label) {
+          const middle = drop.box.top + drop.box.height / 2;
+          top = y < middle ? Math.min(top, middle - ghostHeight - 24) : Math.max(top, middle + 24);
+        }
+        top = Math.max(4, Math.min(top, innerHeight - ghostHeight - 4));
+        ghost.current.style.transform = `translate(${left}px, ${top}px)`;
       }
-      const drop = hit(x, y, operation.id, layout, tabs);
       const mark = zone.current;
       if (mark) {
         mark.hidden = !drop;

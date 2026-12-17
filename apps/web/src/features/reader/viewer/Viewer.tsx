@@ -462,12 +462,12 @@ export function HeadTakes({ takes: { text, save }, words }: { takes: Takes; word
   return <>
     {text !== null && (words
       ? <button type="button" data-viewer-copy-text="" data-copy={copied ? "done" : ""} aria-label={copyName} title={copyName} onClick={copy} className={HEAD_PRESS}>
-        <CopyMark copied={copied} />{t("viewer.copy")}</button>
+        <CopyMark copied={copied} /><span data-viewer-take-word>{t("viewer.copy")}</span></button>
       : <Button variant="ghost" size="bar" data-viewer-copy-text="" data-copy={copied ? "done" : ""} aria-label={copyName} title={copyName}
         onClick={copy} className={PHONE_MARK}><CopyMark copied={copied} /></Button>)}
     {save && (words
       ? <a href={save.href} download={save.name} data-viewer-download="" aria-label={saveName} title={saveName} className={HEAD_PRESS}>
-        <Icon name="download" className="size-3.5" />{t("viewer.download")}</a>
+        <Icon name="download" className="size-3.5" /><span data-viewer-take-word>{t("viewer.download")}</span></a>
       : <Button asChild variant="ghost" size="bar" className={PHONE_MARK}>
         <a href={save.href} download={save.name} data-viewer-download="" aria-label={saveName} title={saveName}><Icon name="download" className="size-3.5" /></a></Button>)}
   </>;

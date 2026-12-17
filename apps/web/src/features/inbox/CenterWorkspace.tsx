@@ -101,7 +101,7 @@ export const InboxDesk = memo(function InboxDesk({
   usePageFlag("data-page-inbox-tabbar", !!taskId);
   const historyHasNew = useHistoryArrival(taskId, history.shown);
   const paintSlot = (at: Slot, pin?: ReactNode) => {
-    const active = entries[at].find((entry) => entry.id === tabs.shown[at]) ?? entries[at][0];
+    const active = shownAt(layout, tabs, at, entries[at]);
     if (!active) return null;
     if (!data.task) return active.ref.kind === "history"
       ? <div data-desk-slot={at} key={at} className={columnClass} ref={history.place} /> : null;
@@ -185,8 +185,7 @@ const DeskSlot = memo(function DeskSlot({
   const { task, detail, deliverables, deliverableEntities } = data;
   const taskId = task?.id;
   const entries = useDeskTabs(useShallow((state) => tabsAt(layout, taskId ? state.tasks[taskId] ?? emptyTabs : emptyTabs, at)));
-  const selected = useDeskTabs((state) => taskId ? state.tasks[taskId]?.shown[at] : undefined);
-  const active = entries.find((entry) => entry.id === selected) ?? entries[0];
+  const active = useDeskTabs((state) => shownAt(layout, taskId ? state.tasks[taskId] ?? emptyTabs : emptyTabs, at, entries));
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task?.id ?? "");
   const checklist = useChecklistRead(task?.id ?? "", history.data?.pages[0]?.checklist).data?.checklist;

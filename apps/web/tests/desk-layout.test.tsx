@@ -1,8 +1,43 @@
-import { expect, test } from "vitest";
-import { defaultLayout, emptyTabs, moveTab, openTab, placeFor, resetLayout, shownAt, switchTask, tabsAt, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { afterEach, expect, test } from "vitest";
+import { defaultLayout, emptyTabs, moveTab, openTab, placeFor, resetLayout, showingTab, shownAt, switchTask, tabsAt, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { useDeskTabs } from "@/features/inbox/desk-tabs";
+import { openReaderFile } from "@/features/inbox/state";
+import { useViewStore } from "@/state/view-store";
 
 const deliverable = { kind: "deliverable", deliverableId: "D1" } as const;
 const file = { kind: "file", path: "notes.md" } as const;
+
+afterEach(() => {
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+  useViewStore.setState(useViewStore.getInitialState());
+});
+
+test("a file link brings its tab forward even while the address still names that file", () => {
+  const layout = defaultLayout();
+  const opened = openTab(layout, emptyTabs, file, { from: "center.top", rightVisible: true, now: 1 });
+  const overview = openTab(layout, opened, { kind: "overview" }, { rightVisible: true, now: 2 });
+  useDeskTabs.setState({ tasks: { T1: overview }, rightVisible: true });
+  const address = "T1/notes.md";
+  useViewStore.setState((state) => ({ selected: "T1", view: address, reader: { ...state.reader, open: true, pane: "task" } }));
+
+  openReaderFile("T1", file.path);
+
+  expect(shownAt(layout, useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("file:notes.md");
+  expect(useViewStore.getState().view).toBe(address);
+});
+
+test("History stays visible while an item is opened and its row stops showing when Overview covers it", () => {
+  const layout = defaultLayout();
+  const opened = openTab(layout, emptyTabs, deliverable, { from: "center.top", rightVisible: true, now: 1 });
+  const history = (tabs: typeof opened) => showingTab(layout, tabs, true, (ref) => ref.kind === "history");
+  const item = (tabs: typeof opened) => showingTab(layout, tabs, true, (ref) => ref.kind === "deliverable");
+  expect(history(opened)?.at).toBe("center.top");
+  expect(item(opened)?.at).toBe("right.top");
+
+  const overview = openTab(layout, opened, { kind: "overview" }, { rightVisible: true, now: 2 });
+  expect(history(overview)?.at).toBe("center.top");
+  expect(item(overview)).toBeUndefined();
+});
 
 test("openings use the other visible slot and an already open item keeps its own slot", () => {
   const layout = defaultLayout();
@@ -76,9 +111,14 @@ test("reset and merge cap each slot, and dropping into an existing split leaves 
   expect(splitDrop.tasks.T1).toBe(divided.tasks.T1);
   expect(tabsAt(splitDrop.layout, splitDrop.tasks.T2!, "right.top").map(({ id }) => id)).toContain("deliverable:D4");
 
-  const merged = moveTab(splitDrop.layout, splitDrop.tasks, "T2", "deliverable:D4", { column: "right", merge: true });
+  const first = moveTab(splitDrop.layout, splitDrop.tasks, "T1", "deliverable:D1", { at: "right.bottom" });
+  const both = moveTab(first.layout, first.tasks, "T1", "deliverable:D2", { at: "right.bottom" });
+  const itemIds = (entries: ReturnType<typeof tabsAt>) => entries.filter(({ ref }) => ref.kind === "deliverable").map(({ id }) => id).sort();
+  expect(itemIds(tabsAt(both.layout, both.tasks.T1!, "right.top"))).toHaveLength(2);
+  expect(itemIds(tabsAt(both.layout, both.tasks.T1!, "right.bottom"))).toHaveLength(3);
+  const merged = moveTab(both.layout, both.tasks, "T1", "deliverable:D5", { column: "right", merge: true });
   for (const task of [merged.tasks.T1!, merged.tasks.T2!]) {
-    expect(tabsAt(merged.layout, task, "right.top").filter(({ ref }) => ref.kind === "deliverable")).toHaveLength(3);
+    expect(itemIds(tabsAt(merged.layout, task, "right.top"))).toEqual(["deliverable:D3", "deliverable:D4", "deliverable:D5"]);
   }
   const reset = resetLayout(splitDrop.tasks);
   for (const task of [reset.tasks.T1!, reset.tasks.T2!]) {

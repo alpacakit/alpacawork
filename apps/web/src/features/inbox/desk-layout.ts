@@ -45,8 +45,7 @@ export function tabsAt(layout: DeskLayout, task: TaskTabs, at: Slot): Entry[] {
   return open;
 }
 
-export function shownAt(layout: DeskLayout, task: TaskTabs, at: Slot): Entry | undefined {
-  const entries = tabsAt(layout, task, at);
+export function shownAt(layout: DeskLayout, task: TaskTabs, at: Slot, entries = tabsAt(layout, task, at)): Entry | undefined {
   return entries.find((tab) => tab.id === task.shown[at]) ?? entries[0];
 }
 
@@ -54,6 +53,14 @@ export function visibleSlots(layout: DeskLayout, task: TaskTabs, rightVisible: b
   const occupied = slots.filter((at) => tabsAt(layout, task, at).length);
   const center = occupied.filter((at) => columnOf(at) === "center");
   return rightVisible || !center.length ? occupied : center;
+}
+
+export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boolean, matches: (ref: TabRef) => boolean): Entry | undefined {
+  for (const at of visibleSlots(layout, task, rightVisible)) {
+    const entry = shownAt(layout, task, at);
+    if (entry && matches(entry.ref)) return entry;
+  }
+  return undefined;
 }
 
 /** The only destination rule for open intents, including items named by the URL. */
@@ -66,7 +73,7 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   const existing = task.open.find((tab) => tab.id === tabId(ref));
   if (existing?.at) return existing.at;
   const visible = visibleSlots(layout, task, rightVisible);
-  const source = from && (tabsAt(layout, task, from).length || visible.includes(from)) ? from : undefined;
+  const source = from && tabsAt(layout, task, from).length ? from : undefined;
   if (!source) {
     if (!rightVisible && columnOf(home) === "right") return visible[0] ?? "center.top";
     return home;

@@ -1,4 +1,4 @@
-import { openReaderFile } from "../inbox/desk-tabs";
+import { openReaderFile } from "../inbox/state";
 import { deliverableReference } from "@alpacawork/contract/report-media";
 import { DeliverableFrame, DeliverableLink } from "./DeliverableFrame";
 import { openView } from "./viewer/Viewer";

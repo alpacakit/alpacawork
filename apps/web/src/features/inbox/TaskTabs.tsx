@@ -278,14 +278,13 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
         type="button"
         role="tab"
         aria-selected={active}
-        aria-label={name}
         onClick={onPick}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
         {...inboxTip(tip)}
       >
         {mark ?? <Icon name={icon} data-inbox-tab-icon className={cn("size-(--inbox-list-icon)", tone)} />}
         <span data-inbox-tab-name className="min-w-0 truncate">{name}</span>
-        {fresh && <span data-inbox-new-dot aria-label={t("inbox.tabs.historyUpdated")} />}
+        {fresh && <span data-inbox-new-dot><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></span>}
       </button>
       {onClose && <button
         type="button"
@@ -470,10 +469,11 @@ function CenterFileViewer({
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
   const attachScroll = useViewerScroll(useViewerReading());
+  const date = file && formatLogTime(file.at, i18n.language);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div data-inbox-subbar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
+      <div data-inbox-subbar data-inbox-file-bar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
         <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
           {showPath && (
             <>
@@ -481,9 +481,9 @@ function CenterFileViewer({
               <span className="min-w-0 truncate font-mono text-muted" {...inboxTip(path)}>{path}</span>
             </>
           )}
-          {file && (
-            <span className="flex-none tabular-nums text-soft">
-              {formatLogTime(file.at, i18n.language)}
+          {date && (
+            <span data-inbox-file-date className="min-w-0 truncate tabular-nums text-soft" {...inboxTip(date)}>
+              {date}
             </span>
           )}
         </div>

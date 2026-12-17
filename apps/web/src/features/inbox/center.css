@@ -260,9 +260,17 @@
       flex: none;
     }
     [data-desk-fixed] [data-inbox-tab-name] {
-      display: none;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
+}
+
+@container (max-width: 360px) {
+  [data-inbox-file-bar] [data-viewer-take-word] { display: none; }
 }
 
 [data-desk-drag-ghost], [data-desk-drop-zone], [data-desk-drop-edge], [data-desk-menu] {
@@ -350,5 +358,8 @@
 }
 [data-desk-column][data-desk-divided] [data-desk-row] + [data-desk-row] {
   border-block-start: var(--inbox-hair) solid var(--inbox-line-strong);
+}
+[data-inbox-side="pinned"]:has(> [data-inbox-col-edge="right"]) [data-desk-split-edge] {
+  inset-inline-start: var(--inbox-gutter);
 }
 [data-desk-menu] button:disabled { color: var(--muted); opacity: .55; cursor: default; }

@@ -1,4 +1,4 @@
-import { openReaderFile } from "../inbox/desk-tabs";
+import { openReaderFile } from "../inbox/state";
 import { ReaderCardFrame } from "./ReaderCardFrame";
 import { DayHead, HISTORY_INSET as INSET } from "./DayHead";
 import { wholeLinesHeight } from "@/lib/use-line-clip";

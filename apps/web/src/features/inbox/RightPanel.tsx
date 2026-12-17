@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
@@ -39,9 +39,9 @@ import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/read
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { ColumnEdge, type RightPlacement } from "./column-width";
-import { useDeskTabs, useShowingTab } from "./desk-tabs";
+import { useDeskPeekVisibility, useDeskTabs, useShownDeskTab } from "./desk-tabs";
 import { ShowingInColumn } from "./ShowingInColumn";
-import { tabId } from "./tab-kinds";
+import type { TabRef } from "./tab-kinds";
 import { useRightPeek } from "./right-peek";
 import {
   openInboxAutomationRun,
@@ -51,7 +51,6 @@ import {
   openInboxFiles,
   openInboxPage,
   tabFromView,
-  type InboxPage,
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
@@ -612,6 +611,8 @@ function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placeme
   );
 }
 
+const DeskOverview = createContext(false);
+
 function RightPanel({
   placement,
   arrivalsTask,
@@ -631,6 +632,7 @@ function RightPanel({
   const request = useDeskTabs((state) => desk ? state.peekRequest : undefined);
   const interaction = useRightPeek(placement === "pinned", request, desk?.visible ?? true);
   const { mode, pinned, peek, instant } = interaction;
+  useDeskPeekVisibility(!!desk?.visible && peek);
   const arrivals = useArrivals(arrivalsTask, widgets, desk ? desk.overviewShown : pinned || peek);
   const label = t("inbox.side");
   // One press handler for the pin for as long as the column stands, so the pin is not drawn again with each task.
@@ -639,7 +641,9 @@ function RightPanel({
   const pin = useCallback(() => togglePin.current(), []);
   const onPin = placement === "compact" ? undefined : pin;
   const pinButton = useMemo(() => onPin && <PinButton pinned={pinned} onClick={onPin} />, [onPin, pinned]);
-  const overview = <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
+  const overview = <DeskOverview.Provider value={!!desk}>
+    <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>
+  </DeskOverview.Provider>;
   const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
   if (desk && !desk.visible) return portal;
   const panel = (
@@ -825,22 +829,19 @@ function RightStrip({
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
-function useActivePage(taskId: string, page: InboxPage): boolean {
-  return useViewStore((state) => {
-    const tab = tabFromView(taskId, state.reader.pane, state.view);
-    return tab?.kind === "page" && tab.page === page;
+function useOverviewMatch<T>(taskId: string, select: (ref: TabRef) => T | undefined) {
+  const desk = useContext(DeskOverview);
+  const shown = useShownDeskTab(desk ? taskId : null, (ref) => select(ref) !== undefined);
+  const singlePane = useViewStore((state) => {
+    if (desk || state.selected !== taskId) return undefined;
+    return select(tabFromView(taskId, state.reader.pane, state.view) ?? { kind: "history" });
   });
+  return { value: shown ? select(shown.ref) : singlePane, at: shown?.at };
 }
 
-function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checklist" | "automation"): string | null {
-  return useViewStore((state) => {
-    const tab = tabFromView(taskId, state.reader.pane, state.view);
-    if (!tab || tab.kind !== kind) return null;
-    if (tab.kind === "file") return tab.path;
-    if (tab.kind === "deliverable") return tab.deliverableId;
-    if (tab.kind === "automation") return `${tab.automationId}:${tab.runNumber ?? ""}`;
-    return tab.itemId;
-  });
+function useOverviewTab(taskId: string, matches: (ref: TabRef) => boolean) {
+  const { value, at } = useOverviewMatch(taskId, (ref) => matches(ref) ? true : undefined);
+  return { active: !!value, at };
 }
 
 /** The signature changes only when this kind's open items change. */
@@ -997,7 +998,7 @@ function FamilyWidgetCard({
 }
 
 function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widget; label: string }) {
-  const active = useActivePage(taskId, "context");
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "page" && ref.page === "context");
   return (
     <button
       type="button"
@@ -1008,6 +1009,7 @@ function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widg
     >
       <Icon name={card.icon} data-widget-caption-icon />
       <span data-widget-caption-name className="min-w-0 flex-1 truncate">{label}</span>
+      {at && <ShowingInColumn at={at} />}
       <Icon name="right" data-widget-caption-icon />
     </button>
   );
@@ -1015,7 +1017,7 @@ function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widg
 
 function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }) {
   const { t } = useTranslation("reader");
-  const active = useViewStore((state) => !phone && tabFromView(taskId, state.reader.pane, state.view)?.kind === "files");
+  const { active } = useOverviewTab(taskId, (ref) => ref.kind === "files");
   return (
     <button
       type="button"
@@ -1061,18 +1063,15 @@ function ChecklistWidgetCard({
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
-  const isHistory = useViewStore((state) => !tabFromView(taskId, state.reader.pane, state.view));
+  const { active: isHistory } = useOverviewTab(taskId, (ref) => ref.kind === "history");
   const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
   const focusedTurn = useInboxStore((state) => state.turnJump?.taskId === taskId ? state.turnJump.turnKey : null);
   const jumpToTurn = useInboxStore((state) => state.jumpToTurn);
-  const activeCheck = useActiveTabKey(taskId, "checklist");
-  const activeDeliverable = useActiveTabKey(taskId, "deliverable");
+  const { value: activeCheck } = useOverviewMatch(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
   const openChecks = useOpenTabKeys(taskId, "checklist");
-  const originCheckId = useInboxStore((state) => {
-    if (activeCheck || activeDeliverable === null) return null;
-    const source = state.sourceCheckByTask[taskId];
-    return source?.deliverableId === activeDeliverable ? source.itemId : null;
-  });
+  const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
+  const { active: sourceShown } = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
+  const originCheckId = !activeCheck && sourceShown ? source?.itemId : undefined;
 
   useEffect(() => {
     if (!activeCheck) return;
@@ -1178,8 +1177,6 @@ function ArtifactsWidgetCard({
   const { t } = useTranslation(["ui", "reader"]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [otherFilesOpen, setOtherFilesOpen] = useState(false);
-  const activeFile = useActiveTabKey(taskId, "file");
-  const activeDeliverable = useActiveTabKey(taskId, "deliverable");
   const openPaths = useOpenTabKeys(taskId, "file");
   const openDeliverables = useOpenTabKeys(taskId, "deliverable");
 
@@ -1201,7 +1198,6 @@ function ArtifactsWidgetCard({
           key={item.key}
           taskId={taskId}
           item={item.item}
-          active={activeDeliverable === item.item.id}
           inTab={openDeliverables.has(item.item.id)}
           fresh={isFresh}
           onOpen={() => openInboxDeliverable(taskId, item.item.id)}
@@ -1215,7 +1211,6 @@ function ArtifactsWidgetCard({
             task={detail}
             file={item.file}
             title={item.label}
-            active={activeFile === item.file.name}
             inTab={openPaths.has(item.file.name)}
             fresh={isFresh}
             onClick={() => openInboxFile(taskId, item.file.name)}
@@ -1238,7 +1233,6 @@ function ArtifactsWidgetCard({
           <DisclosureBody open={moreOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
             <ArtifactsScanList
               {...artifactFiles}
-              activePath={activeFile}
               openPaths={openPaths}
               arrived={arrivedForFile}
               onOpenFile={onOpenFile}
@@ -1279,7 +1273,6 @@ function ArtifactsWidgetCard({
           <DisclosureBody open={otherFilesOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
             <ArtifactsScanList
               {...artifactFiles}
-              activePath={activeFile}
               openPaths={openPaths}
               arrived={arrivedForFile}
               onOpenFile={onOpenFile}
@@ -1294,17 +1287,14 @@ function ArtifactsWidgetCard({
 function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: string; card: Widget; label: string; arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
-  const activeAutomation = useActiveTabKey(taskId, "automation");
-
   const row = (_widget: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
     switch (item.kind) {
       case "made":
-        return <MadeRow key={item.key} name={item.name} active={activeAutomation === `${item.automationId}:${item.runNumber ?? ""}`}
+        return <MadeRow key={item.key} taskId={taskId} name={item.name} automationId={item.automationId} runNumber={item.runNumber}
           onOpen={() => openInboxAutomationRun(taskId, item.automationId, item.runNumber)} />;
       case "run":
-        return <AutomationRunRow key={item.key} run={item.run} name={item.name} fresh={isFresh}
-          active={activeAutomation === `${item.run.automationId}:${item.run.number}`}
+        return <AutomationRunRow key={item.key} taskId={taskId} run={item.run} name={item.name} fresh={isFresh}
           onOpen={() => openInboxAutomationRun(taskId, item.run.automationId, item.run.number)} />;
       case "task":
         return <RelatedRow key={item.key} task={item.task} role={item.role} />;
@@ -1346,14 +1336,12 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
 function ArtifactsScanList({
   task,
   shelves,
-  activePath,
   openPaths,
   arrived,
   onOpenFile,
 }: {
   task: TaskDetail;
   shelves: FileShelves;
-  activePath: string | null;
   openPaths: ReadonlySet<string>;
   arrived: (name: string) => boolean;
   onOpenFile: (path: string) => void;
@@ -1412,7 +1400,6 @@ function ArtifactsScanList({
                     {baseName(file.name)}
                   </>
                 }
-                active={activePath === file.name}
                 inTab={openPaths.has(file.name)}
                 fresh={arrived(file.name)}
                 onClick={() => onOpenFile(file.name)}
@@ -1430,7 +1417,6 @@ function ScanFileRow({
   file,
   title,
   sub,
-  active,
   inTab,
   fresh,
   onClick,
@@ -1439,14 +1425,12 @@ function ScanFileRow({
   file: TaskFile;
   title: ReactNode;
   sub?: string;
-  active: boolean;
   inTab: boolean;
   fresh: boolean;
   onClick: () => void;
 }) {
   const { i18n } = useTranslation("ui");
-  const at = useShowingTab(task.id, tabId({ kind: "file", path: file.name }));
-  active ||= !!at;
+  const { active, at } = useOverviewTab(task.id, (ref) => ref.kind === "file" && ref.path === file.name);
   const media = isMedia(file.name);
   return (
     <button
@@ -1699,21 +1683,18 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
 function DeliverableEntityRow({
   taskId,
   item,
-  active,
   inTab,
   fresh,
   onOpen,
 }: {
   taskId: string;
   item: DeliverableSummary;
-  active: boolean;
   inTab: boolean;
   fresh: boolean;
   onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation("reader");
-  const at = useShowingTab(taskId, tabId({ kind: "deliverable", deliverableId: item.id }));
-  active ||= !!at;
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id);
   const hasThumb = item.latest !== null && !!item.thumbnail;
   const badge = deliverableTypeBadge(item.primary_path);
   const ng = item.verdict_summary?.ng ?? 0;
@@ -1924,8 +1905,15 @@ function MoreLine({ label, open, fresh, onClick }: { label: string; open: boolea
   );
 }
 
-function MadeRow({ name, active, onOpen }: { name: string; active: boolean; onOpen: () => void }) {
+function useAutomationShown(taskId: string, automationId: string, runNumber?: number) {
+  return useOverviewTab(taskId, (ref) => ref.kind === "automation" && ref.automationId === automationId && ref.runNumber === runNumber).active;
+}
+
+function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
+  taskId: string; name: string; automationId: string; runNumber?: number; onOpen: () => void;
+}) {
   const { t: ta } = useTranslation("automations");
+  const active = useAutomationShown(taskId, automationId, runNumber);
   return (
     <li>
       <button type="button" data-inbox-scan-row data-active={active || undefined} aria-current={active ? "true" : undefined} onClick={onOpen}
@@ -1937,11 +1925,12 @@ function MadeRow({ name, active, onOpen }: { name: string; active: boolean; onOp
   );
 }
 
-function AutomationRunRow({ run, name, fresh, active, onOpen }: {
-  run: AutomationRun; name: string; fresh: boolean; active: boolean; onOpen: () => void;
+function AutomationRunRow({ taskId, run, name, fresh, onOpen }: {
+  taskId: string; run: AutomationRun; name: string; fresh: boolean; onOpen: () => void;
 }) {
   const { i18n } = useTranslation("ui");
   const { t: ta } = useTranslation("automations");
+  const active = useAutomationShown(taskId, run.automationId, run.number);
   const failed = run.state === "failed";
   return (
     <li>
@@ -1994,7 +1983,7 @@ function StatsCard({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const active = useActivePage(taskId, "stats");
+  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "page" && ref.page === "stats");
   const root = useWorkspaceInfo(info => info.root);
   const { self } = useTaskMarks(taskId);
   const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
@@ -2016,7 +2005,7 @@ function StatsCard({
         icon="activity"
         label={tu("inbox.widgets.card.stats")}
         count={phone ? <>{worked}{tokens !== null && <> · {tokens}</>} · {runs}</> : undefined}
-        end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
+        end={at ? <ShowingInColumn at={at} /> : phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
       />
       {!phone && (
         <>

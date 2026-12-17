@@ -1,14 +1,15 @@
 import { create } from "zustand";
+import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
-import { NARROW_QUERY, useViewStore } from "@/state/view-store";
+import { faceOf, NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { phoneTabs, recordPhoneTab, removePhoneTab, reopenDeskTab } from "./desk-tabs";
-import { tabAddress, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
+import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 const isNarrowViewport = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
@@ -76,20 +77,37 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
 }));
 
-function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null) {
+function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null, paneOverride?: ReaderPane) {
+  const narrow = isNarrowViewport();
   if (taskId) {
     useInboxStore.getState().setSourceCheck(taskId, source);
-    if (isNarrowViewport()) recordPhoneTab(taskId, tab);
+    if (narrow) recordPhoneTab(taskId, tab);
   }
-  const { pane, view } = tabAddress(taskId ?? "", tab);
+  const address = tabAddress(taskId ?? "", tab);
+  const { view } = address;
+  const pane = paneOverride ?? address.pane;
   const reader = useViewStore.getState();
-  if (taskId && !isNarrowViewport() && reader.reader.pane === pane && reader.view === view) reopenDeskTab(taskId, tab.id);
+  if (taskId && !narrow && reader.reader.pane === pane && reader.view === view) reopenDeskTab(taskId, tab.id);
   if (view) reader.setView(view, pane);
   else reader.setReaderPane(pane);
 }
 
 export function openInboxFile(taskId: string, path: string) {
   openItem(taskId, itemTab({ kind: "file", path }));
+}
+
+export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
+  const reader = useViewStore.getState();
+  if (!isNarrowViewport() && reader.reader.open && reader.selected === taskId && faceOf(reader) === "use") {
+    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view);
+    if (tab?.kind === "file") {
+      const source = sourcePane ?? reader.reader.pane;
+      // The Files list stays in its own desk tab. Other panes remain part of the address for Back.
+      openItem(taskId, tab, null, source === "files" ? "task" : source);
+      return;
+    }
+  }
+  reader.openTaskFile(taskId, path);
 }
 
 export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView) {

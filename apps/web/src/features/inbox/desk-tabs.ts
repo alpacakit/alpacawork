@@ -1,14 +1,14 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
-import { fileOpening } from "@/domain/task-files";
 import { currentStepIndex, currentStepKey, navigate } from "@/lib/history";
-import { NARROW_QUERY, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
-import { closeTab, emptyTabs, moveTab, openTab, placeUnplaced, recordUnplaced, resetLayout, restoreSlot, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type MoveTarget, type OpenTab, type TaskTabs } from "./desk-layout";
+import { useDeviceValue } from "@/lib/device-storage";
+import { faceOf, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
+import { closeTab, emptyTabs, MAX_ITEMS, moveTab, openTab, placeUnplaced, recordUnplaced, resetLayout, restoreSlot, showingTab, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type MoveTarget, type OpenTab, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
-import { tabAddress, tabFromView, type Column, type InboxTab, type Slot, type TabRef } from "./tab-kinds";
+import { tabAddress, tabFromView, tabId, type Column, type InboxTab, type Slot, type TabRef } from "./tab-kinds";
 
-type DeskState = { tasks: Record<string, TaskTabs>; rightVisible: boolean; peekRequest?: object };
-export const useDeskTabs = create<DeskState>(() => ({ tasks: {}, rightVisible: false }));
+type DeskState = { tasks: Record<string, TaskTabs>; rightVisible: boolean; rightPeek: boolean; peekRequest?: object };
+export const useDeskTabs = create<DeskState>(() => ({ tasks: {}, rightVisible: false, rightPeek: false }));
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
@@ -29,8 +29,9 @@ function focusSlot(at: Slot | undefined) {
 
 type DeskPlace = { task: string; pane: ReaderPane; view: string | null; event: string | null; path?: string; index?: number };
 type DeskStep = { task: string; id: string; from?: Slot; opener?: HTMLElement };
-const itemTabs = (open: OpenTab[] | undefined): InboxTab[] => (open ?? []).flatMap(({ ref, id, lastUsed }) =>
-  ref.kind === "history" || ref.kind === "overview" ? [] : [{ ...ref, id, lastUsed }]);
+const itemTabs = (open: OpenTab[] | undefined): InboxTab[] => (open ?? [])
+  .flatMap(({ ref, id, lastUsed }) => ref.kind === "history" || ref.kind === "overview" ? [] : [{ ...ref, id, lastUsed }])
+  .sort((a, b) => b.lastUsed - a.lastUsed).slice(0, MAX_ITEMS);
 
 export function phoneTabs(task: string): InboxTab[] {
   return itemTabs(useDeskTabs.getState().tasks[task]?.open);
@@ -46,26 +47,7 @@ export function recordPhoneTab(task: string, tab: InboxTab) {
 }
 
 export function removePhoneTab(task: string, id: string) {
-  const tabs = useDeskTabs.getState().tasks[task];
-  if (tabs?.open.some((tab) => tab.id === id)) {
-    setTask(task, { ...tabs, open: tabs.open.filter((tab) => tab.id !== id) });
-  }
-}
-
-/** Opening a document from Files gives it a desk tab while the list stays in place. */
-export function openReaderFile(task: string, path: string, sourcePane?: ReaderPane) {
-  const state = useViewStore.getState();
-  if ((sourcePane ?? state.reader.pane) === "files" && state.reader.open && state.selected === task && !state.analysis && !state.automations
-    && typeof matchMedia === "function" && !matchMedia(NARROW_QUERY).matches) {
-    const opening = fileOpening(task, path);
-    const tab = tabFromView(task, "task", opening.view);
-    if (opening.view && tab?.kind === "file") {
-      if (state.view === opening.view && state.reader.pane === "task") reopenDeskTab(task, tab.id);
-      else state.setView(opening.view, "task");
-      return;
-    }
-  }
-  state.openTaskFile(task, path);
+  applyLayout(closeTab(deskLayout.get(), useDeskTabs.getState().tasks, task, id));
 }
 
 function addressTab(task: string, tab: { ref: TabRef } | undefined) {
@@ -77,12 +59,17 @@ function addressTab(task: string, tab: { ref: TabRef } | undefined) {
   else reader.setReaderPane(pane);
 }
 
+function selectDeskTab(task: string, tab: Entry) {
+  const state = useDeskTabs.getState();
+  setTask(task, openTab(deskLayout.get(), state.tasks[task] ?? emptyTabs, tab.ref, {
+    from: tab.at, rightVisible: state.rightVisible, now: ++tick,
+  }));
+}
+
 export function activateDeskTab(task: string, tab: Entry) {
   navigate(() => {
     const state = useDeskTabs.getState();
-    setTask(task, openTab(deskLayout.get(), state.tasks[task] ?? emptyTabs, tab.ref, {
-      from: tab.at, rightVisible: state.rightVisible, now: ++tick,
-    }));
+    selectDeskTab(task, tab);
     if (tab.ref.kind === "overview") return;
     if (tab.ref.kind === "history") {
       const addressed = state.tasks[task]?.open.find((entry) => entry.id === urlTabId(task));
@@ -104,9 +91,12 @@ function revealHiddenTab(task: string, id: string) {
 }
 
 export function reopenDeskTab(task: string, id: string) {
-  const entry = useDeskTabs.getState().tasks[task]?.open.find((tab) => tab.id === id);
+  const state = useDeskTabs.getState();
+  const tabs = state.tasks[task];
+  if (!tabs || showingTab(deskLayout.get(), tabs, state.rightVisible || state.rightPeek, (ref) => tabId(ref) === id)) return;
+  const entry = tabs.open.find((tab) => tab.id === id);
   if (!entry?.at) return;
-  activateDeskTab(task, { ...entry, at: entry.at });
+  selectDeskTab(task, { ...entry, at: entry.at });
   revealHiddenTab(task, id);
 }
 
@@ -233,10 +223,12 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
     }
     if (ref) {
       const from = sameTask ? (traversing ? remembered?.from : focusedSlot) : undefined;
-      const existing = tabs.open.find((tab) => tab.id === ref.id);
-      const shown = existing?.at ? shownAt(layout, tabs, existing.at) : undefined;
-      const address = shown?.id === ref.id ? tabAddress(task, shown.ref) : undefined;
-      const alreadyShown = address?.pane === pane && address.view === view && address.path === path;
+      const desired = tabAddress(task, ref);
+      const alreadyShown = !!showingTab(layout, tabs, true, (candidate) => {
+        if (tabId(candidate) !== ref.id) return false;
+        const address = tabAddress(task, candidate);
+        return address.pane === desired.pane && address.view === desired.view && address.path === desired.path;
+      });
       // A task switch has already resolved what each slot should show. Only an explicit link into it overrides that.
       if (!alreadyShown && (sameTask || view !== null || !previous || useViewStore.getState().reader.entry === "navigation")) {
         tabs = openTab(layout, tabs, ref, { from, rightVisible, now: ++tick });
@@ -265,14 +257,24 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
   }, [task]);
 }
 
-/** Content already visible on the desk, when the right column is docked. */
-export function useShowingTab(task: string | null | undefined, id: string): Slot | undefined {
+export function useDeskPeekVisibility(peek: boolean) {
+  useLayoutEffect(() => {
+    if (!peek) return;
+    useDeskTabs.setState({ rightPeek: true });
+    return () => useDeskTabs.setState({ rightPeek: false });
+  }, [peek]);
+}
+
+export function useShownDeskTab(task: string | null | undefined, matches: (ref: TabRef) => boolean): Entry | undefined {
   const narrow = useNarrow();
+  const current = useViewStore((state) => !!task && state.selected === task && state.reader.open && faceOf(state) === "use");
+  const layout = useDeviceValue(deskLayout);
   return useDeskTabs((state) => {
-    if (narrow) return undefined;
-    const tabs = task ? state.tasks[task] : undefined;
-    if (!tabs) return undefined;
-    const layout = deskLayout.get();
-    return visibleSlots(layout, tabs, state.rightVisible).find((at) => shownAt(layout, tabs, at)?.id === id);
+    if (narrow || !current || !task) return undefined;
+    return showingTab(layout, state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, matches);
   });
+}
+
+export function useShowingTab(task: string | null | undefined, id: string): Slot | undefined {
+  return useShownDeskTab(task, (ref) => tabId(ref) === id)?.at;
 }
