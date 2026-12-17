@@ -25,10 +25,10 @@
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `kind` | `string` | トリガーの種類（`config.on.event` と同じ値） |
+| `kind` | `AutomationEventKind` | トリガーの種類（`'schedule' \| 'task.state_changed' \| 'task.message' \| 'run.state_changed' \| 'signal'`。`config.on.event` と同じ値） |
 | `ref` | `string` | イベントを指す ID。プレビューでの対象指定に使う |
 | `at` | `string` | 発生時刻（ISO 8601、UTC） |
-| `manual` | `boolean` | 自動発生は `false`、テスト・手動実行は `true` |
+| `manual` | `boolean` | 自動発生は `false`、テスト・手動実行・候補を選ぶプレビューは `true` |
 
 ### `EventTask`（`event.task`）
 
@@ -215,9 +215,9 @@ export const config = {
 | `title` | `string` | メッセージのタイトル。なければタスクのタイトル |
 | `description` | `string` | メッセージの本文（`type: 'question'` では選択肢も含む） |
 | `descriptionTruncated` | `boolean` | `description` を 64 KiB で切り詰めたか |
-| `by` | `'human' \| 'ai'` | `human` はあなたとコーディネーター、`ai` はタスクの AI |
-| `type` | `HumanMessageType \| AiMessageType` | メッセージの種類 |
-| `role` | `HumanMessageRole \| AiRole` | 送り主の役割 |
+| `by` | `'human' \| 'ai'` | `human` はあなたとコーディネーター、`ai` はタスクの AI（`by` によって `type` と `role` の型が決まる） |
+| `type` | `by: 'human'` は `HumanMessageType`、`by: 'ai'` は `AiMessageType` | メッセージの種類 |
+| `role` | `by: 'human'` は `HumanMessageRole`、`by: 'ai'` は `AiRole` | 送り主の役割 |
 
 ```json
 {
@@ -363,7 +363,7 @@ export const config = {
 
 | 項目 | 型 | 説明 |
 | --- | --- | --- |
-| `count` | `number` | まとまった呼び出しの総件数 |
+| `count` | `number` | まとまった呼び出しの総件数（正の整数） |
 | `firstAt` | `string` | 最初の呼び出しが届いた時刻 |
 | `lastAt` | `string` | 最後の呼び出しが届いた時刻 |
 | `items` | `SignalItem[]` | 届いた呼び出しの一覧（新しい順に 20 件まで） |
@@ -414,5 +414,5 @@ CLI の `--event-file`（`preview`・`try`・`run now`）と、画面のテス�
 
 | 入力元 | 書く JSON の形 | 補足 |
 | --- | --- | --- |
-| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じ完全なオブジェクト | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。`manual` は読み込み時に自動で `true` に上書きされる。タスクのイベントでは `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
+| CLI の `--event-file` | 各トリガーの `event` 節にある JSON 例と同じオブジェクト（`manual` のみ省略可） | `kind` は `config.on.event` と一致させる。`ref` は任意の識別文字列（1〜256 文字、例 `'manual-1'`）、`at` は ISO 8601（UTC）。受け取るイベントでは `manual` は必須だが、`--event-file` では省略でき、省略しても指定しても読み込み時に `true` が入る（候補を選ぶプレビューでも `manual: true` になる）。タスクのイベントでは `task.id` に実在するタスク ID（プロジェクトに属する自動化なら同プロジェクトのタスク）が必要で、`task.title` などの他項目は型に合えばテスト用の値でよい |
 | 画面の「JSON を手動入力」 | 画面があらかじめ補う項目を除いたデータ | `kind`・`ref`・`at`・`manual` は画面が自動で補う。定期実行（`schedule`）は現在時刻で直接テストするため手動入力はなく、初期ひな形を書き換えられるのは `signal` とタスクに関するトリガーのみ（`signal` では渡す `data` そのもの、タスクのトリガーでは実在する `task.id` などを書き換える） |

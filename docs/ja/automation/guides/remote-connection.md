@@ -13,8 +13,8 @@
 Tailscale を使って別の PC や CI から接続する手順です。
 
 1. alpacawork を動かす PC と呼び出し側の PC（CI ランナーなど）を、同じ Tailscale のネットワーク（tailnet）に参加させます。
-2. alpacawork を動かす PC で `alpacawork workspace url` を実行します。`publicUrl` に HTTPS の URL が出ており、呼び出し側から接続できるなら手順 5 へ進みます（[スマートフォンで使う](../../remote.md#スマートフォンで使う) を済ませていれば設定済みのことがあります）。
-3. `tailscale serve status` で HTTPS の入口を確認します。なければ、`alpacawork workspace url` の `localUrl` のポート番号（既定は `5499`）を `PORT` に入れ、次を実行して入口を作成します（Linux では `sudo` が必要なことがあります）。
+2. alpacawork を動かす PC で `alpacawork workspace url` を実行し、`status` が `'serving'` であることを確認します。`status` が `'unavailable'` や `'unverified'` で `localUrl`・`publicUrl` が両方 `null` の場合は起動中のサーバーを確認できていないため、先に `alpacawork status` や `alpacawork start` でサーバーが稼働していることを確認します。`status: 'serving'` で `publicUrl` に HTTPS の URL が出ており、呼び出し側から接続できるなら手順 5 へ進みます（[スマートフォンで使う](../../remote.md#スマートフォンで使う) を済ませていれば設定済みのことがあります）。
+3. `tailscale serve status` で HTTPS の入口を確認します。なければ、手順 2 で `status: 'serving'` のときに出た `localUrl` のポート番号（既定は `5499`）を `PORT` に入れ、次を実行して入口を作成します（Linux では `sudo` が必要なことがあります）。
 
 ```sh
 PORT=5499

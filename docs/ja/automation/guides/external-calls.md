@@ -25,7 +25,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 1. トリガーが `signal` の自動化を作成し、有効にします（[チュートリアル](../tutorial.md) または [CLI での作成と更新](cli-workflow.md)）。
 2. HTTP（`curl`）または SDK の `sendHook` で呼ぶ場合は、[受信 URL の作成と送信](incoming-webhook.md#受信-url-の作成と送信) の手順で受信 URL を作成して控えます。CLI や `AlpacaworkClient` で呼ぶ場合は受信 URL は不要です。
 3. alpacawork へ接続できるランナーを用意します（[リモート接続の設定](remote-connection.md)）。
-4. 受信 URL へ POST、SDK の `sendHook`、または `automation signal` で呼び出します。
+4. 受信 URL へ POST、SDK の `sendHook`・`aw.automations.signal`、CLI の `automation signal`、または MCP（`alpacawork_write` の `automation signal`）で呼び出します。
    - 受信 URL を知っていれば接続先から呼び出せるため、CI にはシークレットとして渡します。
    - 重複防止キー（`Idempotency-Key`・`--key`・`key`）には、出来事ごとに一意で再送時に変わらない値を指定します。
    - GitHub Actions でジョブの再実行を新しい呼び出しにしたい場合は `${{ github.run_id }}-${{ github.run_attempt }}` を使います（`github.run_id` だけだと再実行で同じ値になります）。
@@ -65,7 +65,7 @@ CI やスクリプト、ほかのサービスから自動化を実行し、結�
 
 - `receipt.status` が `accepted` の場合: 履歴一覧で `event.ref` が `receipt.id` と一致する行を探し、その `number` を使います。1 ページに収まらない場合は `nextCursor` で次のページをたどります。受付後にスキップされて同じ理由の既存履歴にまとまると、一致する行が残らないことがあります。
 - `coalesced` の場合: `receipt.id` はまとめ先の `event.ref` と一致しません。履歴一覧を新しい順にたどり、各回の詳細の `event.items[].key` から送信したキー（`--key`・`Idempotency-Key`・`key`）を探します。
-  - キーを省略した場合（`key` が `null`）や、同じ待機バッチに 20 件を超えてまとまり `items`（最新 20 件）から押し出された場合は、キーでは特定できません。
+  - キーを省略した場合（`key` が `null`）、同じ待機バッチに 20 件を超えてまとまり `items`（最新 20 件）から押し出された場合、または保持期間や容量整理により回の概要だけが残ってイベント本体（`event`）が `null` になっている場合は、キーでは特定できません。
 
 呼び出しごとの結果を自動で受け取りたい場合は、呼び出し本文と `destinations.send` の送信本文の両方に同じ照合用 ID を入れて外部へ送り返す構成が使えます（[送信コードの例](outgoing-webhook.md#送信コードの例)。ただし 1 バッチに 20 件を超えてまとまった呼び出しは `event.items` から押し出されるため、送信先への配信失敗も含めて照合用 ID のタイムアウト処理を置きます）。
 
