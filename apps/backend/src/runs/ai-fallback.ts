@@ -39,6 +39,13 @@ function newConversationInstruction(because: LaunchChangeReason, cause?: string)
   return `This request starts a new conversation: ${cause ? `${cause}; ` : ''}${reason}.`;
 }
 
+/** The longest instruction this path can add, so prompt room never depends on which reason or candidate applies. */
+function longestNewConversationInstruction(cause?: string): string {
+  const reasons: readonly LaunchChangeReason[] = ['another_ai', 'unresumable'];
+  return reasons.map(reason => newConversationInstruction(reason, cause))
+    .reduce((longest, text) => Buffer.byteLength(text) > Buffer.byteLength(longest) ? text : longest);
+}
+
 function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | undefined {
   const first = db.prepare('SELECT id,prompt FROM runs WHERE request_id=? AND attempt=0').get(run.requestId);
   if (typeof first?.prompt !== 'string') return undefined;
@@ -54,12 +61,18 @@ function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | u
   return withEarlierConversation(db, run, Number(first.id), header, required);
 }
 
+function remainingPromptBytes(reservedHeader: string, required: string): number {
+  return PROTOCOL_LIMITS.prompt - Buffer.byteLength(reservedHeader + '\n\n' + required);
+}
+
 /**
  * `header`, the earlier conversation of the placement that the first Run of the Request went on from, and `required`,
  * within the prompt limit: what an AI starting the conversation anew is given in place of the conversation itself.
+ * `reservedHeader` is the longest header this path may add, whose length alone decides whether it fits.
  */
-function withEarlierConversation(db: DatabaseSync, run: RunRecord, first: number, header: string, required: string): string | undefined {
-  const remaining = PROTOCOL_LIMITS.prompt - Buffer.byteLength(header + '\n\n' + required);
+function withEarlierConversation(db: DatabaseSync, run: RunRecord, first: number, header: string, required: string,
+  reservedHeader = header): string | undefined {
+  const remaining = remainingPromptBytes(reservedHeader, required);
   if (remaining < 0) return undefined;
   let history = '';
   if (remaining > 64) for (const row of priorContext(db, run, first)) {
@@ -126,11 +139,11 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
     }
     // Its conversation stays behind: it is given the earlier one, and where to read what came of the request before it.
     // One too long to carry even that cannot move, as a replacement whose prompt does not fit cannot.
+    const header = (instruction: string) => [instruction,
+      `Read what came of that request with alpacawork run get --run ${run.resumes}, and current task records with alpacawork task get --task ${run.task}.`].join('\n');
     const prompt = !resumes && changedReason && typeof row.prompt === 'string'
-      ? withEarlierConversation(db, run, runNumber(run.id), [
-        newConversationInstruction(changedReason),
-        `Read what came of that request with alpacawork run get --run ${run.resumes}, and current task records with alpacawork task get --task ${run.task}.`,
-      ].join('\n'), newConversationText(row.prompt)) : undefined;
+      ? withEarlierConversation(db, run, runNumber(run.id), header(newConversationInstruction(changedReason)),
+        newConversationText(row.prompt), header(longestNewConversationInstruction())) : undefined;
     if (!resumes && prompt === undefined) return undefined;
     bindings.push({ run: updated, rows: adoptsRow ? saved?.slice(position) : undefined, prompt });
   }
@@ -218,6 +231,10 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
   const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = candidate.attempt ?? 0;
   const previous = isTaskRun(candidate) && candidate.resumes ? tx.get(candidate.resumes) : null;
   const lane = isTaskRun(candidate) ? tx.conversationRuns(candidate.placementId) : [];
+  const limitCause = 'the planned AI hit its limit';
+  const reservedHeader = longestNewConversationInstruction(limitCause);
+  const required = newConversationText(saved.prompt);
+  if (isTaskRun(candidate) && candidate.resumes && remainingPromptBytes(reservedHeader, required) < 0) return run;
   for (const { attempt, row, launch, session } of startableAis(config, candidate, laterRows(rows, own, holds, true))) {
     // The conversation it would have gone on in stays with the held AI: the new one is given what was said there. A
     // coordinator's replacement already starts anew.
@@ -226,8 +243,7 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
         { agent: row.agent, values: launch.values }) : 'another_ai'
       : undefined;
     const prompt = isTaskRun(candidate) && changedReason ? withEarlierConversation(db, candidate, runNumber(candidate.id),
-      newConversationInstruction(changedReason, 'the planned AI hit its limit'),
-      newConversationText(saved.prompt)) : undefined;
+      newConversationInstruction(changedReason, limitCause), required, reservedHeader) : undefined;
     if (changedReason && prompt === undefined) return run;
     const bindings = isTaskRun(candidate)
       ? rebindPending(db, config, lane, candidate, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) })

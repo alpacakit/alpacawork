@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { stringify } from 'yaml';
 import { serverSettingsSchema, type AiStackPrefix } from '@alpacawork/contract';
+import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { isCoordinatorRun, isTaskRun, runNumber } from '@alpacawork/contract/run';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -350,6 +351,62 @@ test('a request moved back to the previous conversation AI and model records unr
   assert.match(prompt, /the previous conversation could not be resumed/);
   assert.doesNotMatch(prompt, /different AI or model/);
   h.release('next');
+});
+
+test('a request near the prompt limit switches the same way in either candidate order', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  const cases: { tag: string; fallbacks: { agent: string; values: Record<string, string> }[] }[] = [
+    { tag: 'same-ai-first', fallbacks: [
+      { agent: 'claude', values: { model: 'opus' } }, { agent: 'codex', values: {} }] },
+    { tag: 'other-ai-first', fallbacks: [
+      { agent: 'codex', values: {} }, { agent: 'claude', values: { model: 'opus' } }] },
+  ];
+  const results = [];
+  for (const { tag, fallbacks } of cases) {
+    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+      agents: { ...h.config.agents, claude: { ...h.config.agents.claude,
+        params: { model: ['opus', 'sonnet'], effort: ['medium', 'high'] } } },
+      aiStack: [{ agent: 'claude', values: { model: 'sonnet' } }, ...fallbacks],
+    }, { aliasDuplicateObjects: false }));
+    const task = seedFixtureTask(h.root, h.taskId, `Prompt boundary ${tag}`);
+    const placement = await assignResponsible(h.root, task, 'claude');
+    const service = new TaskRequestService(h.root);
+    const person = { kind: 'human' } as const;
+    const ask = async (plan: object, aiStack?: AiStackPrefix) => {
+      const admitted = await service.request({ task: task.id, opId: randomUUID(), body: JSON.stringify(plan), aiStack,
+        expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+      if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+      return admitted.outcome.request.runId;
+    };
+    const importer = new RunEventImporter(h.store);
+    const previous = await ask({ output: 'The previous answer' },
+      [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }, 'stop']);
+    await h.tick();
+    await until(() => { importer.pass([previous]); return h.store.get(previous)?.state === 'succeeded'; }, 'the first request answers');
+    const next = await ask({ gate: h.gate(`next-${tag}`), output: 'Uses the earlier conversation' });
+    const planned = h.store.get(next)!;
+    assert.equal(planned.agent, 'claude');
+    assert.equal(planned.launch.values.model, 'sonnet');
+    assert.equal(planned.resumes, previous);
+    // Leave room between the 116-byte and 117-byte reason sentences: only one candidate order would fit without reservation.
+    const beforeInstruction = PROTOCOL_LIMITS.prompt - 118;
+    const stored = String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(next))?.prompt);
+    const stripped = stored.replace(/^(\[alpacawork\] Request for task T\d+) \(continuing the same conversation\)\./, '$1.');
+    const padding = beforeInstruction - Buffer.byteLength(stripped);
+    assert.ok(padding > 0);
+    h.store.write(tx => tx.rebindQueued(planned, { prompt: stripped + 'x'.repeat(padding) }));
+    holdAi(h, 'claude', { cause: 'model_limit', values: { model: 'sonnet' } });
+    await h.tick();
+    const rebound = h.store.get(next)!;
+    results.push({ agent: rebound.agent, model: rebound.launch.values.model, continues: rebound.resumes !== null,
+      newConversation: rebound.newConversation ?? null });
+    h.release(`next-${tag}`);
+  }
+  assert.deepEqual(results, [
+    { agent: 'claude', model: 'sonnet', continues: true, newConversation: null },
+    { agent: 'claude', model: 'sonnet', continues: true, newConversation: null },
+  ]);
 });
 
 test('a coordinator replacement waiting to start moves off an AI another Run found at its limit', async t => {
