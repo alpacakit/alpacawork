@@ -79,8 +79,6 @@
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
-    "follows": "The global check {{check}}",
-    "global": "Global",
     "noMatch": "No checks match these keywords.",
     "open": "Find shared checks",
     "scope": "Checks {{project}} can use",
@@ -90,7 +88,15 @@
     "unread": "Could not load the checks",
     "when": "Applies when",
     "howHere": "In this project: {{how}}",
-    "howHereCommand": "In this project, checked with this command"
+    "howHereCommand": "In this project, checked with this command",
+    "scopeAll": "All",
+    "scopeGlobal": "Global",
+    "scopeProject": "Project",
+    "registration": "Registration scope",
+    "noFilterMatch": "No checks match these filters.",
+    "scopeCurrent": "This project · {{project}}",
+    "scopeParent": "Parent project · {{project}}",
+    "scopeAncestor": "Ancestor project · {{project}}"
   },
   "delimited": {
     "empty": "This file is empty.",
@@ -538,7 +544,7 @@
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
-      "follows": "Made from the global check {{check}}",
+      "follows": "Follows global check {{check}}",
       "heading": "Checklist",
       "how": {
         "review": "Review by another AI",
@@ -559,7 +565,6 @@
       "reasonLabel": "Exclusion reason",
       "source": {
         "catalog": "{{check}} in the list of checks",
-        "global": "{{check}} in the list of checks (global)",
         "instruction": "Your instructions",
         "migration": "Earlier done conditions",
         "none": "Created for this task",
@@ -637,7 +642,8 @@
         "loadOlder": "Load older turns",
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"
-      }
+      },
+      "taskOnly": "Task only"
     },
     "close": "Close",
     "columns": {

@@ -84,8 +84,6 @@
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",
     "empty": "Nenhuma ainda. Uma IA registra uma verificação quando a mesma foi necessária em duas tarefas.",
-    "follows": "A verificação global {{check}}",
-    "global": "Global",
     "noMatch": "Nenhuma verificação tem essas palavras.",
     "open": "Buscar verificações comuns",
     "scope": "Verificações que {{project}} pode usar",
@@ -95,7 +93,15 @@
     "unread": "Não foi possível carregar as verificações",
     "when": "Quando se aplica",
     "howHere": "Neste projeto: {{how}}",
-    "howHereCommand": "Neste projeto, verificado com este comando"
+    "howHereCommand": "Neste projeto, verificado com este comando",
+    "scopeAll": "Todas",
+    "scopeGlobal": "Global",
+    "scopeProject": "Projeto",
+    "registration": "Escopo de registro",
+    "noFilterMatch": "Nenhuma verificação corresponde a estes filtros.",
+    "scopeCurrent": "Este projeto · {{project}}",
+    "scopeParent": "Projeto pai · {{project}}",
+    "scopeAncestor": "Projeto superior · {{project}}"
   },
   "delimited": {
     "empty": "Este arquivo está vazio.",
@@ -560,7 +566,7 @@
       },
       "excluded": "Excluídas {{n}}",
       "exit": "código de saída {{code}}",
-      "follows": "Criada a partir da verificação global {{check}}",
+      "follows": "Segue a verificação global {{check}}",
       "heading": "Lista de verificações",
       "how": {
         "review": "Revisão por outra IA",
@@ -581,7 +587,6 @@
       "reasonLabel": "Motivo da exclusão",
       "source": {
         "catalog": "{{check}} da lista de verificações",
-        "global": "{{check}} da lista de verificações (global)",
         "instruction": "Suas instruções",
         "migration": "Condições de conclusão anteriores",
         "none": "Criada para esta tarefa",
@@ -663,7 +668,8 @@
         "loadOlder": "Carregar turnos anteriores",
         "earlier": "Aprovadas anteriormente ({{n}})",
         "openCheck": "Abrir detalhes de {{id}}"
-      }
+      },
+      "taskOnly": "Só esta tarefa"
     },
     "close": "Fechar",
     "columns": {

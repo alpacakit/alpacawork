@@ -8,7 +8,7 @@ import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
-import { CHECK_MARK, CHECK_TONE } from "./Checklist";
+import { CHECK_MARK, CHECK_TONE, CheckOrigin } from "./Checklist";
 import {
   ChecklistOf,
   buildTurnCheckIndex,
@@ -118,6 +118,7 @@ function CheckItemRow({
   id,
   text,
   status,
+  source,
   tag,
   freshSeq,
   compact,
@@ -126,6 +127,7 @@ function CheckItemRow({
   id: string;
   text: string;
   status: CheckStatus;
+  source: Item["source"];
   tag?: ReturnType<typeof useTransitionTag>;
   freshSeq?: number;
   compact?: boolean;
@@ -161,6 +163,7 @@ function CheckItemRow({
         <span className={`flex flex-none items-center ${compact ? "" : "h-lh"}`}>
           <span className="font-mono text-xs text-muted tabular-nums">{id}</span>
         </span>
+        <CheckOrigin source={source} />
         <span className={`min-w-0 flex-1 break-words text-ink ${compact ? "truncate whitespace-nowrap" : ""}`}>{text}</span>
         {tag && (
           <span className={`flex flex-none items-center ${compact ? "" : "h-lh"}`}>
@@ -194,6 +197,7 @@ function TurnEntryRow({
       id={entry.item.id}
       text={entry.item.text}
       status={entry.status}
+      source={entry.item.source}
       tag={tag ?? undefined}
       freshSeq={freshSeq}
       compact={compact}
@@ -697,6 +701,7 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
               id={item.id}
               text={item.text}
               status={item.status}
+              source={item.source}
               onSelect={() => onSelectItem(item.id)}
             />
           ))}

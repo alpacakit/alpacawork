@@ -74,3 +74,20 @@ test("asking again for a folder that could not be read keeps it open on its fail
   await act(async () => pending[1]!({ ...top, folders: [], checks: found.checks }));
   await waitFor(() => expect(folder.querySelector('[data-check="K7"]')).not.toBeNull());
 });
+
+test("choosing a registration scope asks the list for it and keeps it when the search words clear", async () => {
+  const asked: URL[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => { asked.push(new URL(String(url), "http://x")); return Promise.resolve(top) as never; });
+  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
+  expect(asked[0]!.searchParams.get("scope")).toBeNull();
+  const global = container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!;
+  fireEvent.click(global);
+  await waitFor(() => expect(asked.some(url => url.searchParams.get("scope") === "global")).toBe(true));
+  expect(container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!.checked).toBe(true);
+  const field = container.querySelector<HTMLInputElement>('input[name="check-search"]')!;
+  fireEvent.change(field, { target: { value: "scr" } });
+  fireEvent.change(field, { target: { value: "" } });
+  expect(container.querySelector<HTMLInputElement>('input[type="radio"][value="global"]')!.checked).toBe(true);
+});

@@ -24,7 +24,11 @@ const definition = { text: line, pass: text, how: checkMethodSchema, command: co
 const catalog = { path: checkPathSchema, ...definition, when: line, sourceTasks: z.array(taskIdSchema).min(1).max(50) };
 const project = taskIdSchema.optional();
 const expectedRevision = revision;
-export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), text: line.optional() });
+export const checkListScopeSchema = z.enum(['global', 'project']);
+export type CheckListScope = z.output<typeof checkListScopeSchema>;
+/** Whether a check is registered globally or in a project: its project is null only for the global scope. */
+export const checkListScopeOf = (project: string | null): CheckListScope => project === null ? 'global' : 'project';
+export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), text: line.optional(), scope: checkListScopeSchema.optional() });
 export const checkGetInput = z.strictObject({ project, check: checkIdSchema });
 export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision });
 /**

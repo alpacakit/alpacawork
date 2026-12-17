@@ -84,8 +84,6 @@
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
-    "follows": "La comprobación global {{check}}",
-    "global": "Global",
     "noMatch": "Ninguna comprobación tiene estas palabras.",
     "open": "Buscar comprobaciones comunes",
     "scope": "Comprobaciones que puede usar {{project}}",
@@ -95,7 +93,15 @@
     "unread": "No se pudieron cargar las comprobaciones",
     "when": "Cuándo aplica",
     "howHere": "En este proyecto: {{how}}",
-    "howHereCommand": "En este proyecto se comprueba con este comando"
+    "howHereCommand": "En este proyecto se comprueba con este comando",
+    "scopeAll": "Todas",
+    "scopeGlobal": "Global",
+    "scopeProject": "Proyecto",
+    "registration": "Ámbito de registro",
+    "noFilterMatch": "Ninguna comprobación coincide con estos filtros.",
+    "scopeCurrent": "Este proyecto · {{project}}",
+    "scopeParent": "Proyecto padre · {{project}}",
+    "scopeAncestor": "Proyecto superior · {{project}}"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",
@@ -560,7 +566,7 @@
       },
       "excluded": "Excluidas {{n}}",
       "exit": "código de salida {{code}}",
-      "follows": "Creada a partir de la comprobación global {{check}}",
+      "follows": "Sigue la comprobación global {{check}}",
       "heading": "Lista de comprobaciones",
       "how": {
         "review": "Revisión por otra IA",
@@ -581,7 +587,6 @@
       "reasonLabel": "Motivo de exclusión",
       "source": {
         "catalog": "{{check}} de la lista de comprobaciones",
-        "global": "{{check}} de la lista de comprobaciones (global)",
         "instruction": "Tus instrucciones",
         "migration": "Condiciones de finalización anteriores",
         "none": "Creada para esta tarea",
@@ -663,7 +668,8 @@
         "loadOlder": "Cargar turnos anteriores",
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"
-      }
+      },
+      "taskOnly": "Solo esta tarea"
     },
     "close": "Cerrar",
     "columns": {
