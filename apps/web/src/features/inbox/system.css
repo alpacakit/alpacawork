@@ -101,8 +101,7 @@ html[data-inbox-page] {
      --inbox-left-w and --inbox-right-w are non-inheriting custom properties declared directly on <main> (and mirrored
      to the unpinned strip) so dragging or resizing columns never cascades style recalculations into descendants. */
   --inbox-left-min: 240px;
-  --inbox-right-min: 200px;
-  --inbox-right-max: min(520px, 30vw);
+  --inbox-right-min: 280px;
   --inbox-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */
   --inbox-chat-min-h: 320px;    /* least height the chat panel opens with */
   --inbox-chat-edge-h: 10px;    /* the band that takes the chat panel's top edge */
@@ -405,7 +404,7 @@ body {
   --inbox-left-max: calc(var(--inbox-stage-w) - var(--inbox-side-min) - var(--inbox-mid-min));
   --inbox-left-track: clamp(var(--inbox-left-min), var(--inbox-left-w), var(--inbox-left-max));
   --inbox-right-room: calc(var(--inbox-stage-w) - var(--inbox-left-track) - var(--inbox-mid-min));
-  --inbox-right-track: clamp(var(--inbox-right-min), var(--inbox-right-w), min(var(--inbox-right-max), var(--inbox-right-room)));
+  --inbox-right-track: clamp(var(--inbox-right-min), var(--inbox-right-w), var(--inbox-right-room));
 }
 
 [data-page][data-inbox="columns"] main#main {
@@ -414,7 +413,7 @@ body {
   /* Default list width gives a narrower window's room to the middle first (500 at 1440, 380 at 1280) and absorbs the
      rail's width while the rail stays out of the way so the list/middle border stays put. */
   --inbox-left-w: calc(clamp(300px, calc(75vw - 580px), 520px) + var(--inbox-rail-w) - var(--inbox-rail-flow));
-  --inbox-right-w: clamp(200px, 22vw, 360px);
+  --inbox-right-w: clamp(280px, 22vw, 360px);
   --inbox-cols: var(--inbox-left-track) minmax(0, 1fr);
   gap: 0;
   padding: 0;
@@ -424,6 +423,7 @@ body {
 }
 /* The third column names its own kind; no view or state changes a width. */
 [data-page][data-inbox="columns"] main#main[data-inbox-side-mode="pinned"] { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-right-track); }
+[data-page][data-inbox="columns"] main#main[data-desk-right-only][data-inbox-side-mode="pinned"] { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr); }
 [data-page][data-inbox="columns"] main#main[data-inbox-side-mode="strip"] { --inbox-cols: var(--inbox-left-track) minmax(0, 1fr) var(--inbox-strip-w); }
 
 /* ════════ 4. Roles ════════ */

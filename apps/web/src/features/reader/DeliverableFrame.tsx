@@ -1,3 +1,7 @@
+import { useShowingTab } from "../inbox/desk-tabs";
+import { ShowingInColumn } from "../inbox/ShowingInColumn";
+import { tabId } from "../inbox/tab-kinds";
+import { useViewStore } from "@/state/view-store";
 import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -80,6 +84,8 @@ export function DeliverableFrame(props: Props) {
   const gallery = useContext(MarkdownGallery);
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
+  const selected = useViewStore((state) => state.selected);
+  const showing = useShowingTab(selected, tabId({ kind: "deliverable", deliverableId: id }));
   const frameKey = props.mediaKey !== undefined && props.occurrence !== undefined
     ? deliverableFrameKey(props.mediaKey, props.occurrence)
     : null;
@@ -146,6 +152,14 @@ export function DeliverableFrame(props: Props) {
   });
 
   const caption = props.caption?.trim();
+  if (showing && props.size === "inline") {
+    return <button type="button" data-deliverable-shown={id}
+      className="flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-hover"
+      onClick={() => openInboxDeliverable(selected, id, { version: props.version, mode: props.show, part: props.part })}>
+      <span className="min-w-0 truncate">{data?.deliverable.name ?? caption ?? id}</span>
+      <ShowingInColumn at={showing} />
+    </button>;
+  }
   if (!data) {
     return (
       <section data-deliverable-frame="" aria-label={caption || id} aria-busy={read.isPending || undefined} className={cn(SHELL, props.className)}>

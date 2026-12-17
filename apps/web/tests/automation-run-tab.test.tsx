@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationRunAddress, viewerTarget } from "../src/domain/viewer-target";
@@ -31,7 +31,11 @@ test("automation addresses parse and round-trip", () => {
   expect(automationRunAddress("A1")).toBe("automation:A1");
 });
 
-test("an automation run opens as one item tab per automation in the task's context", () => {
+test("an automation run opens as one item tab per automation on the phone", () => {
+  vi.spyOn(window, "matchMedia").mockImplementation((media) => ({
+    media, matches: true, onchange: null, addListener() {}, removeListener() {},
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+  }));
   const tab = tabFromView("T1", "task", "automation:A1/42");
   expect(tab).toEqual({ id: "automation:A1", kind: "automation", automationId: "A1", runNumber: 42, lastUsed: 0 });
   expect(showsInlineItemBody(tab)).toBe(true);

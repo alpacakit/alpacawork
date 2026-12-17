@@ -519,6 +519,8 @@
     },
     "newBadge": "Nuevo",
     "tabs": {
+      "showingCenter": "Visible en el centro",
+      "showingRight": "Visible a la derecha",
       "label": "Pestañas centrales",
       "history": "Historial",
       "historyUpdated": "Novedades en Historial",

@@ -69,6 +69,8 @@ beforeEach(async () => {
   const { foldsOpen } = await import("../src/features/tree/section-fold");
   const { useInboxStore } = await import("../src/features/inbox/state");
   useInboxStore.setState(useInboxStore.getInitialState());
+  const { useDeskTabs } = await import("../src/features/inbox/desk-tabs");
+  useDeskTabs.setState(useDeskTabs.getInitialState());
   foldsOpen.set({ doing: true, "review/earlier": true });
   useDraftStore.setState({ entries: {}, unavailable: false });
   useWriteIntentStore.setState({ entries: {}, unavailable: false });

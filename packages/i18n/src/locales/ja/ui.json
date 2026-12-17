@@ -493,6 +493,8 @@
     },
     "newBadge": "新着",
     "tabs": {
+      "showingCenter": "中央で表示中",
+      "showingRight": "右で表示中",
       "label": "中央のタブ",
       "history": "履歴",
       "historyUpdated": "履歴に新着",

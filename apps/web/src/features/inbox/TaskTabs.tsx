@@ -10,6 +10,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
 import { activateInboxTab, closeInboxTab, showInboxHistory, type InboxTab } from "./state";
+import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -120,12 +121,14 @@ export function OpenItemTabs({
   deliverables,
   deliverableEntities = [],
   activeTab,
+  desktop,
 }: Pick<OpenTaskData, "deliverables"> & {
   task: OpenTask;
   tabs: InboxTab[];
   checklist: TaskChecklistView | undefined;
   deliverableEntities?: readonly DeliverableSummary[];
   activeTab: InboxTab | null;
+  desktop?: { entries: Entry[]; selected: string; activate: (entry: Entry) => void; close: (entry: Entry) => void; historyHasNew: boolean };
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   // Fast map of check items by ID for tab titles & status icons.
@@ -161,15 +164,25 @@ export function OpenItemTabs({
     [tabs, activeTab],
   );
 
+  const entries = desktop?.entries ?? shownTabs.map((tab) => ({ id: tab.id, ref: tab }));
   return <>
-    {shownTabs.map((tab) => {
-      const isActive = activeTab?.id === tab.id;
-      const shown = isActive && activeTab ? activeTab : tab;
+    {entries.map((entry) => {
+      const isActive = (desktop?.selected ?? activeTab?.id) === entry.id;
+      const shown = !desktop && isActive && activeTab ? activeTab : entry.ref;
+      const deskEntry = desktop ? entry as Entry : undefined;
       let name: string;
       let icon: IconName;
       let tone = "text-muted";
       let mark: ReactNode | undefined;
       switch (shown.kind) {
+        case "history":
+          name = t("inbox.tabs.history");
+          icon = "history";
+          break;
+        case "overview":
+          name = t("inbox.side");
+          icon = "info";
+          break;
         case "file":
           name = labelForFile(deliverables, shown.path);
           icon = iconForFile(shown.path);
@@ -204,7 +217,9 @@ export function OpenItemTabs({
       }
       return (
         <ItemTab
-          key={shown.id}
+          key={entry.id}
+          desktopId={deskEntry?.id}
+          fresh={shown.kind === "history" && desktop?.historyHasNew}
           kind={shown.kind}
           icon={icon}
           tone={tone}
@@ -212,8 +227,10 @@ export function OpenItemTabs({
           name={name}
           tip={shown.kind === "file" ? shown.path : name}
           active={isActive}
-          onPick={() => activateInboxTab(task.id, shown)}
-          onClose={() => closeInboxTab(task.id, shown.id, activeTab?.id ?? null)}
+          onPick={deskEntry && desktop ? () => desktop.activate(deskEntry) : () => activateInboxTab(task.id, shown as InboxTab)}
+          onClose={shown.kind === "history" || shown.kind === "overview" ? undefined
+            : deskEntry && desktop ? () => desktop.close(deskEntry)
+            : () => closeInboxTab(task.id, entry.id, activeTab?.id ?? null)}
         />
       );
     })}
@@ -221,7 +238,7 @@ export function OpenItemTabs({
 }
 
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose, desktopId, fresh }: {
   kind: string;
   icon: IconName;
   tone?: string;
@@ -230,12 +247,14 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   tip?: string;
   active: boolean;
   onPick?: () => void;
-  onClose: () => void;
+  onClose?: () => void;
+  desktopId?: string;
+  fresh?: boolean;
 }) {
   const { t } = useTranslation("ui");
   const closeLabel = t("inbox.tabs.close", { name });
   return (
-    <div data-inbox-tab={kind} data-active={active || undefined} className="relative flex min-w-0 items-center">
+    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-active={active || undefined} className="relative flex min-w-0 items-center">
       <button
         type="button"
         role="tab"
@@ -246,8 +265,9 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
       >
         {mark ?? <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />}
         <span className="min-w-0 truncate">{name}</span>
+        {fresh && <span data-inbox-new-dot aria-label={t("inbox.tabs.historyUpdated")} />}
       </button>
-      <button
+      {onClose && <button
         type="button"
         data-inbox-tab-close
         aria-label={closeLabel}
@@ -256,7 +276,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
         {...inboxTip(closeLabel)}
       >
         <Icon name="close" className="size-(--inbox-sp-3)" />
-      </button>
+      </button>}
     </div>
   );
 }

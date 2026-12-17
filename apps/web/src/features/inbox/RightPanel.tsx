@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -31,13 +32,16 @@ import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
-import type { RightPlacement } from "./column-width";
+import { ColumnEdge, type RightPlacement } from "./column-width";
+import { useDeskTabs, useShowingTab } from "./desk-tabs";
+import { ShowingInColumn } from "./ShowingInColumn";
+import { tabId } from "./tab-kinds";
 import { useRightPeek } from "./right-peek";
 import {
   openInboxAutomationRun,
@@ -512,7 +516,17 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
   );
 });
 
-export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { placement: RightPlacement }) {
+type DeskRight = {
+  visible: boolean;
+  overviewHost: HTMLElement | null;
+  overviewShown: boolean;
+  render: (pin: ReactNode, expanded: boolean) => ReactNode;
+  strip: (open: (event: MouseEvent<HTMLButtonElement>) => void, expanded: boolean) => ReactNode;
+  overviewInRight: boolean;
+  showOverview: () => void;
+};
+
+export const InboxRightPanel = memo(function InboxRightPanel({ placement, desk }: { placement: RightPlacement; desk?: DeskRight }) {
   const { task, detail, shelves, index, lists, deliverables, deliverableEntities } = useSideTaskData();
   const { t } = useTranslation("ui");
   const openData = useMemo<OpenTaskData | null>(
@@ -520,9 +534,9 @@ export const InboxRightPanel = memo(function InboxRightPanel({ placement }: { pl
     [task, detail, shelves, index, lists, deliverables, deliverableEntities],
   );
   return openData ? (
-    <TaskRightPanel placement={placement} data={openData} />
+    <TaskRightPanel placement={placement} data={openData} desk={desk} />
   ) : (
-    <RightPanel placement={placement} widgets={EMPTY_WIDGETS}>
+    <RightPanel placement={placement} widgets={EMPTY_WIDGETS} desk={desk}>
       {() => <p data-widget-empty className="m-0">{t("inbox.nothingChosen")}</p>}
     </RightPanel>
   );
@@ -542,7 +556,7 @@ type ReadySnapshot = {
   loadingOlderTurns: boolean;
 };
 
-function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: RightPlacement }) {
+function TaskRightPanel({ data, placement, desk }: { data: OpenTaskData; placement: RightPlacement; desk?: DeskRight }) {
   const { task, detail, shelves, index, lists } = data;
   const { widgets, loading, checklist, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
   const { t } = useTranslation("ui");
@@ -565,6 +579,7 @@ function TaskRightPanel({ data, placement }: { data: OpenTaskData; placement: Ri
       arrivalsTask={shown?.task}
       widgets={shown?.widgets ?? EMPTY_WIDGETS}
       busy={holding}
+      desk={desk}
     >
       {({ arrived }) => !shown ? (
         <>
@@ -601,25 +616,31 @@ function RightPanel({
   arrivalsTask,
   widgets,
   busy = false,
+  desk,
   children,
 }: {
   placement: RightPlacement;
   arrivalsTask?: Task;
   widgets: Widget[];
   busy?: boolean;
+  desk?: DeskRight;
   children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
 }) {
   const { t } = useTranslation("ui");
   const interaction = useRightPeek(placement === "pinned");
   const { mode, pinned, peek, instant } = interaction;
-  const arrivals = useArrivals(arrivalsTask, widgets, pinned || peek);
+  const arrivals = useArrivals(arrivalsTask, widgets, desk ? desk.overviewShown : pinned || peek);
   const label = t("inbox.side");
   // One press handler for the pin for as long as the column stands, so the pin is not drawn again with each task.
   const togglePin = useRef(interaction.togglePin);
   togglePin.current = interaction.togglePin;
   const pin = useCallback(() => togglePin.current(), []);
   const onPin = placement === "compact" ? undefined : pin;
-  return (
+  const pinButton = onPin && <PinButton pinned={pinned} onClick={onPin} />;
+  const overview = <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
+  const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
+  if (desk && !desk.visible) return portal;
+  const panel = (
     <div
       data-inbox-right={mode}
       ref={interaction.rootRef}
@@ -629,12 +650,16 @@ function RightPanel({
       {!pinned && (
         <RightStrip
           label={label}
-          widgets={widgets}
+          widgets={desk && !desk.overviewInRight ? EMPTY_WIDGETS : widgets}
+          extra={desk?.strip(interaction.openTab, peek)}
           fresh={arrivals.fresh}
           peek={peek}
           busy={busy}
           onPin={onPin}
-          onOpen={interaction.openSection}
+          onOpen={(key, event) => {
+            desk?.showOverview();
+            interaction.openSection(key, event);
+          }}
         />
       )}
       <aside
@@ -646,16 +671,25 @@ function RightPanel({
         inert={mode === "closed"}
         onPointerDown={interaction.onPanelPointerDown}
       >
-        <header data-inbox-right-head>
-          <h2 data-inbox-right-title>{label}</h2>
-          {onPin && <PinButton pinned={pinned} onClick={onPin} />}
-        </header>
-        <div data-widget-right aria-busy={busy || undefined} inert={busy}>
-          {(pinned || peek) && children(arrivals)}
-        </div>
+        {desk ? desk.render(pinButton, pinned || peek) : <>
+          <header data-inbox-right-head>
+            <h2 data-inbox-right-title>{label}</h2>
+            {pinButton}
+          </header>
+          {(pinned || peek) && overview}
+        </>}
       </aside>
     </div>
   );
+  if (!desk) return panel;
+  const sideMode = pinned ? "pinned" : "strip";
+  return <>
+    <div data-inbox-col data-inbox-side={sideMode} className="flex min-h-0 min-w-0 flex-col">
+      {pinned && <ColumnEdge column="right" />}
+      {panel}
+    </div>
+    {portal}
+  </>;
 }
 
 const PinButton = memo(function PinButton({
@@ -737,6 +771,7 @@ function RightStrip({
   busy,
   onPin,
   onOpen,
+  extra,
 }: {
   label: string;
   widgets: Widget[];
@@ -745,11 +780,13 @@ function RightStrip({
   busy: boolean;
   onPin?: () => void;
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
+  extra?: ReactNode;
 }) {
   const { t } = useTranslation("ui");
   return (
     <section data-inbox-right-strip aria-label={label}>
       {onPin && <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />}
+      {extra}
       <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
         {widgets.map((card) => {
           const buttonLabel = stripButtonLabel(card, t);
@@ -806,18 +843,20 @@ function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checkli
 
 /** Open tab keys for one kind as a stable Set; opening a tab of another kind keeps the serialized selector value identical. */
 function useOpenTabKeys(taskId: string, kind: "file" | "deliverable" | "checklist"): ReadonlySet<string> {
-  const joined = useInboxStore((state) => {
-    const tabs = state.tabsByTask[taskId];
-    if (!tabs?.length) return "";
-    let out = "";
+  const narrow = useNarrow();
+  const phone = useInboxStore((state) => state.tabsByTask[taskId]);
+  const desktop = useDeskTabs((state) => state.tasks[taskId]?.open);
+  const tabs = narrow ? phone : desktop?.map((entry) => entry.ref);
+  return useMemo(() => {
+    if (!tabs?.length) return EMPTY_STRING_SET;
+    const keys = new Set<string>();
     for (const tab of tabs) {
       if (tab.kind !== kind) continue;
       const key = tab.kind === "file" ? tab.path : tab.kind === "deliverable" ? tab.deliverableId : tab.itemId;
-      if (key) out += `${key}\0`;
+      if (key) keys.add(key);
     }
-    return out;
-  });
-  return useMemo(() => (joined ? new Set(joined.slice(0, -1).split("\0")) : EMPTY_STRING_SET), [joined]);
+    return keys;
+  }, [tabs, kind]);
 }
 
 /** Keyed by task so expanded lists fold back when another task opens. */
@@ -1166,6 +1205,7 @@ function ArtifactsWidgetCard({
       return (
         <DeliverableEntityRow
           key={item.key}
+          taskId={taskId}
           item={item.item}
           active={activeDeliverable === item.item.id}
           inTab={openDeliverables.has(item.item.id)}
@@ -1411,6 +1451,8 @@ function ScanFileRow({
   onClick: () => void;
 }) {
   const { i18n } = useTranslation("ui");
+  const at = useShowingTab(task.id, tabId({ kind: "file", path: file.name }));
+  active ||= !!at;
   const media = isMedia(file.name);
   return (
     <button
@@ -1440,6 +1482,7 @@ function ScanFileRow({
             />
           )}
         </span>
+        {at && <ShowingInColumn at={at} />}
         {sub && <span data-widget-meta className="min-w-0 truncate font-mono">{sub}</span>}
       </span>
       <span className="flex flex-none flex-col items-end gap-(--inbox-sp-0)">
@@ -1660,12 +1703,14 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
 }
 
 function DeliverableEntityRow({
+  taskId,
   item,
   active,
   inTab,
   fresh,
   onOpen,
 }: {
+  taskId: string;
   item: DeliverableSummary;
   active: boolean;
   inTab: boolean;
@@ -1673,6 +1718,8 @@ function DeliverableEntityRow({
   onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation("reader");
+  const at = useShowingTab(taskId, tabId({ kind: "deliverable", deliverableId: item.id }));
+  active ||= !!at;
   const hasThumb = item.latest !== null && !!item.thumbnail;
   const badge = deliverableTypeBadge(item.primary_path);
   const ng = item.verdict_summary?.ng ?? 0;
@@ -1728,6 +1775,7 @@ function DeliverableEntityRow({
               </time>
             )}
           </span>
+          {at && <ShowingInColumn at={at} />}
           <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
             {item.latest !== null && <span className="flex-none">{t("deliverable.version", { n: item.latest })}</span>}
             {ng > 0 && (

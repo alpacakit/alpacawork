@@ -3,8 +3,9 @@ import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { canFitDock, fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
 import { contentWidth, useWidthBucket } from "@/lib/element-width";
-import { pixels, rightPin } from "./preferences";
-import { deviceValue, useDeviceValue } from "@/lib/device-storage";
+import { useDeviceValue } from "@/lib/device-storage";
+import { deskLayout } from "./desk-preferences";
+import { minWidth } from "./desk-layout";
 
 /**
  * The inbox's column widths. The list (left) and the side column (right) each have one width, the person's once they
@@ -21,20 +22,13 @@ const VARIABLE = { left: "--inbox-left-w", right: "--inbox-right-w" } as const s
 /** One arrow press moves a border this far. */
 const STEP_PX = 16;
 
-const WIDTH = {
-  left: deviceValue<number | null>("alpacawork.inbox.leftWidth", pixels, null),
-  right: deviceValue<number | null>("alpacawork.inbox.rightWidth", pixels, null),
-} as const satisfies Record<Column, unknown>;
-
-/** Saved width of the left column (null when using the CSS default). */
 export function savedLeftWidth(): number | null {
-  return WIDTH.left.get();
+  return deskLayout.get().width.left;
 }
 
-/** Remember a column's width, or go back to the default (null). */
 function keep(column: Column, width: number | null) {
-  if (width === null) WIDTH[column].remove();
-  else WIDTH[column].set(width);
+  const layout = deskLayout.get();
+  deskLayout.set({ ...layout, width: { ...layout.width, [column]: width } });
 }
 
 /** Whether a stage is wide enough to dock a side column or split window (crosses MIN_DOCK_VIEWPORT_WIDTH only). */
@@ -45,22 +39,19 @@ export function useStageCanDock(ref: RefObject<HTMLElement | null>, present = tr
 export type RightPlacement = "pinned" | "strip" | "compact";
 
 /** Grid and panel share one placement. Narrowing the window leaves the saved pin and widths alone. */
-export function useColumnWidths(main: RefObject<HTMLElement | null>) {
+export function useColumnWidths(main: RefObject<HTMLElement | null>, includeCenter: boolean) {
   const canDock = useStageCanDock(main);
-  const pinned = useDeviceValue(rightPin);
-  const placement: RightPlacement = canDock ? (pinned ? "pinned" : "strip") : "compact";
-  const compact = placement === "compact";
-  const left = useDeviceValue(WIDTH.left);
-  const right = useDeviceValue(WIDTH.right);
+  const { rightFolded, width: { left, right } } = useDeviceValue(deskLayout);
+  const placement: RightPlacement = canDock ? (rightFolded ? "strip" : "pinned") : "compact";
   const style = useMemo<CSSProperties>(() => {
     const vars: Record<string, string> = {
-      "--inbox-mid-min": `${READER_MIN_WIDTH}px`,
-      "--inbox-side-min": compact ? "var(--inbox-strip-w)" : "var(--inbox-right-min)",
+      "--inbox-mid-min": `${includeCenter ? minWidth.center : 0}px`,
+      "--inbox-side-min": placement === "pinned" ? "var(--inbox-right-min)" : "var(--inbox-strip-w)",
     };
     if (left !== null) vars[VARIABLE.left] = `${left}px`;
     if (right !== null) vars[VARIABLE.right] = `${right}px`;
     return vars as CSSProperties;
-  }, [compact, left, right]);
+  }, [includeCenter, placement, left, right]);
   return { placement, style };
 }
 
@@ -94,7 +85,7 @@ export const ColumnEdge = memo(function ColumnEdge({ column }: { column: Column 
    */
   const settle = (edge: HTMLElement, from: number) => {
     const width = drawn(edge);
-    const kept = width === from ? WIDTH[column].get() : width;
+    const kept = width === from ? deskLayout.get().width[column] : width;
     if (width !== from) keep(column, width);
     if (kept === null) writeVar(edge, null);
     else draw(edge, kept);

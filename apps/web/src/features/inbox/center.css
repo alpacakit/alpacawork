@@ -222,3 +222,11 @@
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
+
+[data-desk-history], [data-desk-overview] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}

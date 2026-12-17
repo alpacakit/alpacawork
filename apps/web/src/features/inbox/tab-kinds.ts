@@ -1,0 +1,98 @@
+import { automationRunAddress, checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type DeliverableView } from "@/domain/viewer-target";
+import type { ReaderPane } from "@/state/view-store";
+
+export type InboxPage = "stats" | "context";
+export type Column = "center" | "right";
+export type Slot = `${Column}.${"top" | "bottom"}`;
+
+type TabFields = {
+  history: object;
+  overview: object;
+  file: { path: string };
+  deliverable: { deliverableId: string } & DeliverableView;
+  automation: { automationId: string; runNumber?: number };
+  checklist: { itemId: string; seq?: number };
+  page: { page: InboxPage };
+  files: object;
+};
+export type Kind = keyof TabFields;
+export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
+export type ItemKind = Exclude<Kind, "history" | "overview">;
+export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
+type Target = ReturnType<typeof viewerTarget>;
+type Address = { pane: ReaderPane; view: string | null };
+
+interface TabKind<K extends Kind> {
+  defaultHome: Slot;
+  scope: "task" | "item";
+  fixed?: true;
+  idOf?: (tab: TabRef<K>) => string;
+  fromView?: (task: string, pane: ReaderPane, target: Target) => TabRef<K> | null;
+  address: (task: string, tab: TabRef<K>) => Address;
+}
+const historyAddress = () => ({ pane: "task", view: null } as const);
+const itemAddress = (view: string): Address => ({ pane: "task", view });
+const onRight = { defaultHome: "right.top" } as const;
+
+export const kinds: { [K in Kind]: TabKind<K> } = {
+  history: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
+  overview: { ...onRight, scope: "task", fixed: true, address: historyAddress },
+  file: {
+    ...onRight, scope: "item",
+    idOf: (tab) => `file:${tab.path}`,
+    fromView: (task, _, target) => target?.kind === "file" && target.reads === "file" && target.where === "task" && target.owner === task
+      ? { kind: "file", path: target.path } : null,
+    address: (task, tab) => itemAddress(viewerAddress(task, tab.path)),
+  },
+  deliverable: {
+    ...onRight, scope: "item",
+    idOf: (tab) => `deliverable:${tab.deliverableId}`,
+    fromView: (_, __, target) => target?.kind === "deliverable" ? { kind: "deliverable", deliverableId: target.id, ...deliverableViewOf(target) } : null,
+    address: (_, tab) => itemAddress(deliverableAddress(tab.deliverableId, deliverableViewOf(tab))),
+  },
+  automation: {
+    ...onRight, scope: "item",
+    idOf: (tab) => `automation:${tab.automationId}`,
+    fromView: (_, __, target) => target?.kind === "automation" ? { kind: "automation", automationId: target.automationId, runNumber: target.runNumber } : null,
+    address: (_, tab) => itemAddress(automationRunAddress(tab.automationId, tab.runNumber)),
+  },
+  checklist: {
+    ...onRight, scope: "item",
+    fromView: (task, _, target) => target?.kind === "checklist" && target.task === task
+      ? { kind: "checklist", itemId: target.item ?? "", seq: target.seq } : null,
+    address: (task, tab) => itemAddress(checklistAddress(task, tab.itemId || undefined, tab.seq)),
+  },
+  page: {
+    ...onRight, scope: "task",
+    fromView: (_, pane, target) => !target && (pane === "about" || pane === "stats")
+      ? { kind: "page", page: pane === "about" ? "context" : "stats" } : null,
+    address: (_, tab) => ({ pane: tab.page === "context" ? "about" : "stats", view: null }),
+  },
+  files: {
+    ...onRight, scope: "task",
+    fromView: (_, pane) => pane === "files" ? { kind: "files" } : null,
+    address: () => ({ pane: "files", view: null }),
+  },
+};
+
+export const kindNames = Object.keys(kinds) as Kind[];
+const fromTaskView = [kinds.files, kinds.file, kinds.deliverable, kinds.automation, kinds.checklist, kinds.page];
+export const fixedKinds = kindNames.filter((kind): kind is "history" | "overview" => kinds[kind].fixed === true);
+
+export function tabId<K extends Kind>(tab: TabRef<K>): string {
+  return kinds[tab.kind as K].idOf?.(tab) ?? tab.kind;
+}
+
+export function tabAddress<K extends Kind>(task: string, tab: TabRef<K>): Address {
+  return kinds[tab.kind as K].address(task, tab);
+}
+
+export function tabFromView(task: string | undefined, pane: ReaderPane, view: string | null): InboxTab | null {
+  if (!task) return null;
+  const target = view ? viewerTarget(view) : null;
+  for (const kind of fromTaskView) {
+    const tab = kind.fromView?.(task, pane, target);
+    if (tab) return { ...tab, id: tabId(tab), lastUsed: 0 };
+  }
+  return null;
+}

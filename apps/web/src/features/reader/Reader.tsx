@@ -91,8 +91,8 @@ export type ReaderInline = {
   render: (task: Task, pane: ReaderPane) => ReactNode;
 };
 
-export function Reader({ mode, chrome = "full", inline, children }: {
-  mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline; children?: ReactNode;
+export function Reader({ mode, chrome = "full", inline, children, deskHistory }: {
+  mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline; children?: ReactNode; deskHistory?: { showUrlViewer: boolean };
 }) {
   const automation = useViewStore((state) => state.automation?.id ?? null);
   const whole = useViewStore((state) => state.reader.whole === true);
@@ -101,13 +101,13 @@ export function Reader({ mode, chrome = "full", inline, children }: {
   return <div data-inbox-center className={sheet ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
     {automation
       ? <ReaderFrame sheet={sheet} whole={whole}><LazyAutomationWindow key={automation} id={automation} mode={mode} /></ReaderFrame>
-      : <TaskReader mode={mode} chrome={chrome} inline={inline} />}
+      : <TaskReader mode={mode} chrome={chrome} inline={inline} deskHistory={deskHistory} />}
     {children}
   </div>;
 }
 
-function TaskReader({ mode, chrome, inline }: {
-  mode: ReaderMode; chrome: ReaderChrome; inline?: ReaderInline;
+function TaskReader({ mode, chrome, inline, deskHistory }: {
+  mode: ReaderMode; chrome: ReaderChrome; inline?: ReaderInline; deskHistory?: { showUrlViewer: boolean };
 }) {
   const tabs = chrome === "full";
   const surfaceShown = chrome !== "background";
@@ -117,7 +117,7 @@ function TaskReader({ mode, chrome, inline }: {
   const readerOpen = useViewStore((state) => state.reader.open);
   const whole = useViewStore((state) => state.reader.whole === true);
   const turnSequence = useViewStore((state) => state.reader.turnSequence);
-  const pane = useViewStore((state) => (surfaceShown ? state.reader.pane : "task"));
+  const pane = useViewStore((state) => (surfaceShown && !deskHistory ? state.reader.pane : "task"));
   const filePath = useViewStore((state) => (surfaceShown && state.reader.pane === "files" ? state.filePath : null));
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
@@ -187,6 +187,7 @@ function TaskReader({ mode, chrome, inline }: {
           mode={mode}
           tabs={tabs}
           showUrlViewer={surfaceShown}
+          deskOwnsView={deskHistory?.showUrlViewer === false}
           inline={inline}
           pane={pane}
           shownPath={shownPath}
@@ -230,13 +231,14 @@ type TaskDetailRead = ReturnType<typeof useTaskDetail>;
  * all reading observers, scroll listeners, and live subscriptions.
  */
 function ReaderSurface({
-  task, mode, tabs, showUrlViewer, inline, pane, shownPath, filePath, people, detailRead,
+  task, mode, tabs, showUrlViewer, deskOwnsView, inline, pane, shownPath, filePath, people, detailRead,
   stageBody, walking, swipeable, titleRef, box, readArea, content,
 }: {
   task: Task;
   mode: ReaderMode;
   tabs: boolean;
   showUrlViewer: boolean;
+  deskOwnsView?: boolean;
   inline?: ReaderInline;
   pane: ReaderPane;
   shownPath: string | null;
@@ -373,7 +375,7 @@ function ReaderSurface({
       </div>
       {/* After the column, so it finds the column on the first layout pass. */}
       {inlinePlace && inline?.foldFlow && <InlineReadingPosition content={content} place={`${task.id}/inline/${inlinePlace}`} placing={placing} rebaseHeader={rebaseHeader} foldFlow={inline.foldFlow} />}
-      {showUrlViewer && !handlesUrlView && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
+      {showUrlViewer && !handlesUrlView && !deskOwnsView && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
     </div>
   </div>;
 }

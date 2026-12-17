@@ -506,6 +506,8 @@
     },
     "newBadge": "New",
     "tabs": {
+      "showingCenter": "Showing in center",
+      "showingRight": "Showing on the right",
       "label": "Center tabs",
       "history": "History",
       "historyUpdated": "New in History",
