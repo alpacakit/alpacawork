@@ -528,15 +528,13 @@ export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnCheck
  * A turn's checks footer, placed beside the record's header button (never inside it) so its own press opens
  * the turn's checks without nesting buttons. Hidden when the turn has no active checks.
  */
-export function TurnCheckFooter({
+export function PastTurnCheckFooter({
   checks,
   turnNumber = null,
-  live,
   onSelectItem,
 }: {
   checks: TurnChecks;
   turnNumber?: number | null;
-  live?: boolean;
   onSelectItem: (itemId: string) => void;
 }) {
   const { t, clock } = useTurnWords();
@@ -549,7 +547,7 @@ export function TurnCheckFooter({
       <div className="py-1.5">
         <TurnHeader
           {...fold}
-          title={turnHeading({ number: turnNumber, live, from: checks.from }, checks.total, t, clock)}
+          title={turnHeading({ number: turnNumber, from: checks.from }, checks.total, t, clock)}
           counts={counts}
           origin={originSummary(checks, t)}
           progressThin

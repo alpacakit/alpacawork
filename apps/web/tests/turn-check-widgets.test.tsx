@@ -5,7 +5,7 @@ import type { TaskChecklistView } from "@alpacawork/contract";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
 import { ChecklistOf, turnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
-import { TurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, TurnCheckIndexList, WorkingTurnChecks } from "@/features/reader/turns/TurnChecks";
+import { PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, TurnCheckIndexList, WorkingTurnChecks } from "@/features/reader/turns/TurnChecks";
 
 afterEach(cleanup);
 
@@ -167,7 +167,7 @@ test("a waiting question's checks stay folded until pressed, and checks with no 
   const emptyList = checklist([item("C1", "One", [added(t(-100)), sent("ok", t(-90))])]);
   const empty = turnChecks(emptyList, { from: t(0), to: t(30), inclusive: true })!;
   expect(empty.total).toBe(0);
-  const footer = render(wrap(<TurnCheckFooter checks={empty} turnNumber={1} onSelectItem={() => {}} />));
+  const footer = render(wrap(<PastTurnCheckFooter checks={empty} turnNumber={1} onSelectItem={() => {}} />));
   expect(footer.container.querySelector("[data-turn-check-footer]")).toBeNull();
 });
 
