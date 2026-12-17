@@ -31,6 +31,8 @@ import { currentInputDraftDocument, currentInputDraftValues, focusCoordinator, l
 import { writtenIn } from './editor/document';
 import { inlines, answeredQuestions, replyIn, automationIn, hasContent, taskReferencesIn, serialize, draftDocument, textDocument, type Document } from './editor/document';
 import { DeferredLabelEditor } from './editor/DeferredLabelEditor';
+import { inputHintTitleKey } from './editor/editor-surface';
+import { SLOW_TIP } from '@/features/inbox/ui/tooltip';
 import type { TriggerChar } from './editor/LabelEditor';
 import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
@@ -397,7 +399,10 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} /></span>}
           <span className="flex flex-none">
           {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={action}
-            aria-label={t('coordinatorCard.send')} title={closing ? t('coordinatorCard.clearingHint') : undefined} disabled={steady.disabled || !content || storageUnavailable} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
+            aria-label={t('coordinatorCard.send')}
+            // The Enter-to-send hint shows only after a long hover on this button, not on the input. While the
+            // conversation is clearing, the button says why it waits, at the usual delay.
+            title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && SLOW_TIP} disabled={steady.disabled || !content || storageUnavailable} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
           </span>
           </span>
         </div>}
