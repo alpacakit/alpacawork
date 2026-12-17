@@ -70,10 +70,19 @@ function itemFolds(db: DatabaseSync) {
 
 type VerdictLink = { task: string; item: number; seq: number; role: string; versionId: number };
 
-/** Each item's final counted verdict on the linked versions, keyed `task:item:versionId`, as `checklistVersionResults` decides it. */
+/**
+ * Each item's final counted verdict on the versions it checked (subject links; evidence links carry no result), keyed
+ * `task:item:versionId`, as `checklistVersionResults` decides it. Only the items that checked a version are folded.
+ */
 function linkResults(links: readonly VerdictLink[], foldOf: ReturnType<typeof itemFolds>) {
   const byItem = new Map<string, VerdictLink[]>();
-  for (const link of links) byItem.set(`${link.task}:${link.item}`, [...byItem.get(`${link.task}:${link.item}`) ?? [], link]);
+  for (const link of links) {
+    if (link.role !== 'subject') continue;
+    const key = `${link.task}:${link.item}`;
+    const itemLinks = byItem.get(key);
+    if (itemLinks) itemLinks.push(link);
+    else byItem.set(key, [link]);
+  }
   const results = new Map<string, ChecklistVersionResult>();
   for (const itemLinks of byItem.values()) {
     const { task, item } = itemLinks[0]!;

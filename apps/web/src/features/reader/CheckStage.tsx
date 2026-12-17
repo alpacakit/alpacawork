@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useDeliverableRead } from "./deliverable-data";
+import { deliverableReadOptions } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
@@ -49,8 +49,15 @@ export function CheckStage({
   const root = useWorkspaceInfo(info => info.root);
   const narrow = useNarrow();
 
-  const historyRead = useDeliverableRead(checkItemHistory, {
-    task: target.task, check: target.item, ...(target.seq === undefined ? {} : { at: String(target.seq) }),
+  // The address alone says which point of the check is shown (`seq`: just after that event, as a past row or a chosen
+  // verdict names it). The stage is mounted per check, so moving between points of one check keeps its history pane as
+  // the reader left it and the last read on screen until the next arrives.
+  const historyRead = useQuery({
+    ...deliverableReadOptions(root, checkItemHistory, {
+      task: target.task, check: target.item, ...(target.seq === undefined ? {} : { at: String(target.seq) }),
+    }),
+    enabled: !!root,
+    placeholderData: keepPreviousData,
   });
   const checklistRead = useQuery({
     ...turnResources.checklist(root, target.task, ""),
@@ -59,17 +66,8 @@ export function CheckStage({
 
   const verdicts = historyRead.data?.verdicts ?? [];
   const now = historyRead.data?.now ?? null;
-  // A check opened at an event (a past row of a turn, a verdict mark) shows the item as it stood then, until a verdict
-  // is chosen in its history.
-  const [selectedSeq, setSelectedSeq] = useState<number | undefined>();
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
-
-  useEffect(() => {
-    setSelectedSeq(undefined);
-    setHistoryOpen(!!target.seq);
-    setSelectedSubjectIdx(0);
-  }, [target.task, target.item, target.seq]);
 
   const checklistItem = useMemo(() => {
     if (propChecklistItem !== undefined) return propChecklistItem;
@@ -88,18 +86,16 @@ export function CheckStage({
   );
 
   // The server's checklist fold says where the item stands now and where it stood at the opened point; the stage shows
-  // one of those or a chosen verdict, and says so whenever what it shows is not the item now.
+  // the opened point (now when none), and says so whenever that is not the item now.
   const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
   const latestEntry = entryOf(now?.verdict);
   const pointStanding = historyRead.data?.asOf ?? null;
-  const activeEntry = selectedSeq !== undefined ? entryOf(selectedSeq) : pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
-  const shownStatus = selectedSeq !== undefined ? activeEntry?.verdict.kind : pointStanding?.status ?? now?.status;
+  const activeEntry = pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
+  const shownStatus = pointStanding?.status ?? now?.status;
   const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
-  // The present is opened as any check is, so the tab and the address name it and the same row reopens its point.
-  const showLatest = () => {
-    setSelectedSeq(undefined);
-    if (target.seq !== undefined) openInboxCheck(target.task, target.item);
-  };
+  // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
+  // and the same row reopens it.
+  const showLatest = () => openInboxCheck(target.task, target.item);
 
   useEffect(() => {
     setSelectedSubjectIdx(0);
@@ -272,7 +268,7 @@ export function CheckStage({
                       data-check-history-row={round}
                       aria-pressed={isSelected}
                       onClick={() => {
-                        setSelectedSeq(verdict.seq);
+                        openInboxCheck(target.task, target.item, verdict.seq);
                         if (narrow) setHistoryOpen(false);
                       }}
                       className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
