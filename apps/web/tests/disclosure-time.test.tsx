@@ -139,6 +139,7 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
   const view = render(shown(false));
   view.rerender(shown(true));
+  const body = view.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
   const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
   expect(clipMoves()).toHaveLength(1);
   expect(verticalSpan(clipMoves()[0]!)).toEqual({ startY: -100, endY: 0, distance: 100 });
@@ -147,7 +148,9 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   now = Number(clipMoves()[0]!.options.duration) * 0.4;
   const drawn = 100 * carried(clipMoves()[0]!, now);
   height = 260;
+  expect(body.getBoundingClientRect().height).toBe(100);
   act(() => resized());
+  expect(body.getBoundingClientRect().height).toBe(260);
   expect(clipMoves()).toHaveLength(2);
   const { startY, endY } = verticalSpan(clipMoves()[1]!);
   expect(startY).toBeCloseTo(drawn - 260);
@@ -191,8 +194,9 @@ test("a disclosure moving down to a shorter body is not held at the height it is
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { told.push(tell); } observe() {} unobserve() {} disconnect() {} });
   let drawn = 383;
   let height = 383;
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: drawn, height: drawn } as DOMRect));
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 300, this.classList.contains("flow-root") ? height : drawn);
+  });
   const view = render(<DisclosureBody open swap="wait"><p>placeholder</p></DisclosureBody>);
   act(() => { for (const tell of told) tell(); });
   height = 237;
@@ -214,12 +218,14 @@ test("a disclosure unfolds to the height of what it holds, margins included", ()
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => 50);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("flow-root") ? 58 : 0; });
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top: 0, bottom: 0, height: 0 } as DOMRect));
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 300, this.classList.contains("flow-root") ? 58.375 : 0);
+  });
   const shown = (open: boolean) => <DisclosureBody open={open} className="overflow-clip"><p className="mb-2">words</p></DisclosureBody>;
   const view = render(shown(false));
   view.rerender(shown(true));
   const clipMove = recorded.find(entry => entry.target.hasAttribute("data-disclosure-clip"))!;
-  expect(verticalSpan(clipMove)).toEqual({ startY: -58, endY: 0, distance: 58 });
+  expect(verticalSpan(clipMove)).toEqual({ startY: -58.375, endY: 0, distance: 58.375 });
 });
 
 // Its body growing just after the press (rows laid out once in sight), the move goes on from where it was drawn, at the
@@ -230,7 +236,6 @@ test("a disclosure sent on to a taller body goes on from where it was drawn, at 
   const { recorded } = installWaapiHarness(() => now);
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
-  document.documentElement.style.setProperty("--ease-unfold", "cubic-bezier(0.2, 0, 0, 1)");
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -241,18 +246,19 @@ test("a disclosure sent on to a taller body goes on from where it was drawn, at 
   const view = render(shown(false));
   view.rerender(shown(true));
   const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
-  expect(clipMoves()[0]!.options.easing).toBe("cubic-bezier(0.2, 0, 0, 1)");
+  const initial = clipMoves()[0]!;
 
   now = 33; height = 700;
   act(() => resized());
   expect(clipMoves()).toHaveLength(2);
   // On from where it had got: not from its first frame, and not past the height it was going to.
-  const { distance } = verticalSpan(clipMoves()[1]!);
+  const retargeted = clipMoves()[1]!;
+  const { distance } = verticalSpan(retargeted);
   expect(distance).toBeGreaterThan(100);
   expect(distance).toBeLessThan(700);
-  const [, speed] = /cubic-bezier\(([^)]+)\)/.exec(String(clipMoves()[1]!.options.easing))![1]!.split(",").map(Number);
-  expect(speed).toBeGreaterThan(0);
-  document.documentElement.style.removeProperty("--ease-unfold");
+  const [x, y] = /cubic-bezier\(([^)]+)\)/.exec(String(retargeted.options.easing))![1]!.split(",").map(Number);
+  const speedBefore = 600 * (carried(initial, now + 0.1) - carried(initial, now - 0.1)) / 0.2;
+  expect(distance * y! / x! / Number(retargeted.options.duration)).toBeCloseTo(speedBefore, 2);
 });
 
 // Its body shrinking, on the way, to the height it is drawn at: it stops there, open, rather than going on to the old one.

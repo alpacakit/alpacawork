@@ -6,7 +6,7 @@ import { pickVisibleCandidates } from "./visible-rows";
  * The motion rules for what script moves: the same steps and curves styles.css names, read from it, so a Web
  * Animation and a class are timed alike and reduced motion changes both in one place.
  */
-type Step = "fast" | "base" | "slow" | "tint" | "read" | "stamp" | "fling" | "beat";
+type Step = "fast" | "base" | "slow" | "unfold" | "tint" | "read" | "stamp" | "fling" | "beat";
 type Curve = "out" | "in" | "in-out" | "pop" | "stamp" | "fling" | "move" | "unfold";
 
 /**
@@ -423,8 +423,7 @@ function glideSurfaceEdge(
   const visible = hasVisibleSurface(computed);
   // A transparent element with only a top rule has no moving bottom or side edge to glide.
   if (!visible && right <= 0 && bottom <= 0 && left <= 0) return null;
-  const width = surface.offsetWidth;
-  const height = surface.offsetHeight;
+  const { width, height } = surface.getBoundingClientRect();
   const [, , br, bl] = parseRadii(computed.borderRadius);
   const cap = Math.max(br, bl, bottom);
   if (width <= 0 || height + Math.min(fromY, toY) < cap) return null;

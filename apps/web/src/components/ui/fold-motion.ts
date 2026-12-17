@@ -98,10 +98,10 @@ function currentGlideY(glide: FlowSiblingGlide): number {
   return glide.fromY + (glide.toY - glide.fromY) * t;
 }
 
-/** How long a disclosure takes to move `distance` px: up to SHORT px, `base`; LONG px or more, `slow`; between, in proportion. */
-export function unfoldTime(distance: number, base: number, slow: number) {
+/** How long a disclosure takes to move `distance` px: up to SHORT px, `short`; LONG px or more, `long`; between, in proportion. */
+export function unfoldTime(distance: number, short: number, long: number) {
   const span = Math.min(1, Math.max(0, (distance - SHORT) / (LONG - SHORT)));
-  return Math.round(base + (slow - base) * span);
+  return Math.round(short + (long - short) * span);
 }
 
 /** Whether `move` is an active compositor fold animation owned by `fold-motion`. */
@@ -278,9 +278,10 @@ export function startFold({
   const pinned = anchor?.host.pinnedRow() ?? null;
   const pinnedBelow = !!pinned && isBelow(body, pinned);
 
-  // Layout once: opening lays out at the final height immediately and settles any pinned row in the same turn;
-  // closing holds `from` until finish so content stays painted while folding and collapses in one layout pass at the end.
-  body.style.height = opening ? finalHeight : `${from}px`;
+  // Keep layout at the height this move was measured against. The content can resize before its observer retargets
+  // the fold, but the clip, surface and following rows must keep the same reference height until then.
+  const laidOut = opening ? to : from;
+  body.style.height = `${laidOut}px`;
   trackOwnHeight(body, from);
   if (opening) anchor?.host.onHeightCommit();
 
@@ -295,7 +296,7 @@ export function startFold({
     anchor?.host.onHeightCommit();
     return null;
   }
-  const time = unfoldTime(distance, duration("base"), duration("slow"));
+  const time = unfoldTime(distance, duration("unfold"), duration("slow"));
   const unfold = easing("unfold");
   const [x1, , x2, y2] = bezier(unfold) ?? [];
   const startSlope = Math.max(0, speed * Math.sign(to - from)) * time / distance;
@@ -326,7 +327,6 @@ export function startFold({
   const siblingGlides = flow.siblingGlides;
   syncStartTimes(animations, clipAnimation.startTime);
 
-  const laidOut = opening ? to : from;
   lastRecord.set(body, { from: laidOut + edge.from, to: laidOut + edge.to, at: performance.now(), time, curve });
 
   const settle = () => {

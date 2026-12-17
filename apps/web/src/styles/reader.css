@@ -48,7 +48,7 @@
 /* Shared footer rows for History turn checks and embedded work details:
  * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
  * .history-footer-{band,head,title} own the single-line row rhythm and embedded title style. */
-[data-turn-footer-tray] > :not(:empty) ~ :not(:empty) {
+[data-turn-footer-tray] > :not(:empty) ~ [data-turn-work]:not(:empty) {
   border-top: 1px solid var(--color-history-tray-line);
 }
 .history-footer-band {

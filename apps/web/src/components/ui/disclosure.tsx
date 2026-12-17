@@ -44,8 +44,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
     cancelRelease.current = null;
     if (body.current) cancelFold(body.current);
   }, []);
-  // The height of what it holds, however tall the body is drawn.
-  const whole = () => held.current?.offsetHeight ?? 0;
+  // Translation leaves this height intact. Keep subpixels so the clip and following rows land at the natural height.
+  const whole = () => held.current?.getBoundingClientRect().height ?? 0;
   // The height drawn last, kept only while open where what it holds can take another's place.
   const drawn = useRef<number | null>(null), swapped = useRef(swap);
   const swaps = swap !== undefined;
@@ -158,7 +158,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
   // heading inside (a turn's lane heading) still sticks to the reader's scroller.
   return <div ref={body} data-disclosure-body data-open={open} aria-hidden={hidden} inert={hidden}
     className={cn("-mr-3 overflow-hidden pr-3", className)}>
-    <div ref={clip} data-disclosure-clip className="overflow-clip">
+    <div ref={clip} data-disclosure-clip className="h-full overflow-clip">
       <div ref={held} className="flow-root">{open || seen || peeks ? children : null}</div>
     </div>
   </div>;
