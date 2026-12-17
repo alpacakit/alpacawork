@@ -32,15 +32,15 @@ export function toPreview(preview: AutomationTrialPreview): Preview {
   return { ...preview, intents: preview.intents.map(({ request, ...intent }) => ({ ...toIntent(intent), request })) };
 }
 
-function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "coordinator" | "task"; stage?: "condition" | "run" | "both" } {
+function toAiUsage(uses: readonly string[] | null): { use?: "agent" | "coordinator" | "task"; stage?: "condition" | "run" | "both" } {
   if (!uses?.length) return {};
-  const hasAsk = uses.some(u => u === "agent.run" || u === "condition.agent.run" || u === "run.agent.run");
+  const hasAgent = uses.some(u => u === "agent.run" || u === "condition.agent.run" || u === "run.agent.run");
   const hasCoordinator = uses.includes("coordinator.run");
   const hasTask = uses.some(u => u === "tasks.request" || u === "tasks.createAndRequest");
   const hasCondition = uses.includes("condition.agent.run");
   const hasRun = uses.includes("run.agent.run") || hasCoordinator || hasTask;
-  const kinds = [hasAsk, hasCoordinator, hasTask].filter(Boolean).length;
-  const use = kinds !== 1 ? undefined : hasAsk ? "ask" as const : hasCoordinator ? "coordinator" as const : "task" as const;
+  const kinds = [hasAgent, hasCoordinator, hasTask].filter(Boolean).length;
+  const use = kinds !== 1 ? undefined : hasAgent ? "agent" as const : hasCoordinator ? "coordinator" as const : "task" as const;
   const stage = hasCondition && hasRun ? "both" as const : hasCondition ? "condition" as const : hasRun ? "run" as const : undefined;
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
 }
