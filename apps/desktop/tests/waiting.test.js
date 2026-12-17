@@ -2,26 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitingScreenText } from '../src/messages.js';
 
-test('the waiting screen shows the server inline or on its own line and keeps the local wording', () => {
+test('the waiting screen distinguishes a local start from a remote connection and shows the remote address separately', () => {
   const text = {
     starting: 'Starting alpacawork',
     startingHint: 'It will open automatically when it’s ready.',
-    connecting: 'Connecting to {server}',
-    connectingHint: 'alpacawork will open once the connection is made.',
+    connecting: 'Connecting to alpacawork',
+    connectingHint: 'It will open automatically once connected.',
   };
-  assert.deepEqual(waitingScreenText(text, 'desk.example:8443'), {
-    title: 'Connecting to desk.example:8443',
-    hint: 'alpacawork will open once the connection is made.',
-    address: '',
-  });
-  assert.deepEqual(waitingScreenText({ ...text, connecting: 'Connecting to another PC' }, 'desk.example:8443'), {
-    title: 'Connecting to another PC',
-    hint: 'alpacawork will open once the connection is made.',
-    address: 'desk.example:8443',
-  });
   assert.deepEqual(waitingScreenText(text, ''), {
     title: text.starting,
     hint: text.startingHint,
     address: '',
+  });
+  assert.deepEqual(waitingScreenText(text, 'desk.example:8443'), {
+    title: text.connecting,
+    hint: text.connectingHint,
+    address: 'desk.example:8443',
   });
 });
