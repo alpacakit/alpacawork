@@ -286,7 +286,8 @@ function TurnHeader({
   origin,
   progressThin,
   progressInline = false,
-  tray = false,
+  footerRow = false,
+  quietTitle = false,
   showCounts = true,
   showProgress = true,
   done = false,
@@ -300,7 +301,8 @@ function TurnHeader({
   origin?: string;
   progressThin?: boolean;
   progressInline?: boolean;
-  tray?: boolean;
+  footerRow?: boolean;
+  quietTitle?: boolean;
   showCounts?: boolean;
   showProgress?: boolean;
   done?: boolean;
@@ -310,8 +312,8 @@ function TurnHeader({
   const { t } = useTurnWords();
   const empty = counts.ok + counts.ng + counts.unchecked === 0;
   const inlineProgress = showProgress && progressInline && !empty;
-  const heading = tray
-    ? <span data-done={done || undefined} className="history-tray-title">{title}</span>
+  const heading = quietTitle
+    ? <span data-done={done || undefined} className="history-footer-title">{title}</span>
     : <span className={`text-xs font-semibold ${done ? "inline-flex items-center gap-1 text-done" : "text-ink"}`}>{title}</span>;
   const content = (
     <>
@@ -337,7 +339,7 @@ function TurnHeader({
       {showProgress && !progressInline && <TurnProgress counts={counts} thin={progressThin} />}
     </>
   );
-  const baseClass = tray ? "history-tray-head" : TURN_HEADER_BASE;
+  const baseClass = footerRow ? "history-footer-head" : TURN_HEADER_BASE;
   if (!onToggle) {
     return (
       <div
@@ -356,7 +358,7 @@ function TurnHeader({
       data-turn-check-for={turnKey ?? undefined}
       aria-expanded={open}
       onClick={onToggle}
-      className={`${baseClass} hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}
+      className={`${baseClass} hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink${footerRow ? "" : " narrow:min-h-11"}`}
     >
       {content}
     </button>
@@ -450,7 +452,8 @@ function TurnCheckDisclosure({
   origin,
   progressThin,
   progressInline,
-  tray = false,
+  footerRow = false,
+  quietTitle = false,
   showCounts = true,
   showProgress = true,
   done = false,
@@ -466,7 +469,8 @@ function TurnCheckDisclosure({
   origin?: string;
   progressThin?: boolean;
   progressInline?: boolean;
-  tray?: boolean;
+  footerRow?: boolean;
+  quietTitle?: boolean;
   showCounts?: boolean;
   showProgress?: boolean;
   done?: boolean;
@@ -485,7 +489,8 @@ function TurnCheckDisclosure({
       origin={origin}
       progressThin={progressThin}
       progressInline={progressInline}
-      tray={tray}
+      footerRow={footerRow}
+      quietTitle={quietTitle}
       showCounts={showCounts}
       showProgress={showProgress}
       done={done}
@@ -494,7 +499,7 @@ function TurnCheckDisclosure({
   );
   return (
     <>
-      {tray ? <div className="history-tray-band">{header}</div> : header}
+      {footerRow ? <div className="history-footer-band">{header}</div> : header}
       {!empty && beforeBody}
       {!empty && <DisclosureBody open={open}>{children}</DisclosureBody>}
     </>
@@ -571,7 +576,8 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray 
           : turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressInline
-        tray
+        footerRow
+        quietTitle
         showCounts={!allOk}
         showProgress={!empty}
         done={allOk}
@@ -598,7 +604,8 @@ export function QuestionTurnChecks({ checks, turnNumber, onSelectItem, inTray = 
         title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressInline
-        tray
+        footerRow
+        quietTitle
         dataToggle="question"
       >
         <div className="-mx-1.5 pb-1.5">
@@ -617,11 +624,13 @@ export function PastTurnCheckFooter({
   checks,
   turnNumber,
   onSelectItem,
+  embedded = false,
   inTray = false,
 }: {
   checks: TurnChecks;
   turnNumber: number;
   onSelectItem: (itemId: string) => void;
+  embedded?: boolean;
   inTray?: boolean;
 }) {
   const { t } = useTurnWords();
@@ -629,14 +638,17 @@ export function PastTurnCheckFooter({
   return (
     <div data-turn-check-footer className={inTray ? undefined : "border-t border-rule"}>
       {/* The header's hover ground bleeds 4px past the row's words; the bleed is this wrapper's, since the header's own
-          width is its container's, so its ⌄ ends where every History row's ⌄ does. */}
+          width is its container's, so its ⌄ ends where every History row's ⌄ does. Inside a result row (`embedded`),
+          the heading uses the quiet footer weight to match embedded TurnWork; on a resultless turn (`!embedded`), it
+          keeps semibold ink to match the standalone WorkRow header above it. */}
       <TurnCheckDisclosure
         checks={checks}
         {...fold}
         title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressInline
-        tray
+        footerRow
+        quietTitle={embedded}
         dataToggle="past"
       >
         {inTray ? (
@@ -926,7 +938,7 @@ function useHeldCount() {
 /** The line while the checklist is read, opened: a pale block where the count will stand. */
 export function HeldCheckFold({ inTray = false }: { inTray?: boolean }) {
   return inTray
-    ? <div data-turn-check-held className="history-tray-band"><p className="history-tray-head m-0"><HeldWords words={useHeldCount()} shown /></p></div>
+    ? <div data-turn-check-held className="history-footer-band"><p className="history-footer-head m-0"><HeldWords words={useHeldCount()} shown /></p></div>
     : <div data-turn-check-held className="mt-3"><p className="m-0 flex min-h-8 w-full items-center text-xs narrow:min-h-11"><HeldWords words={useHeldCount()} shown /></p></div>;
 }
 

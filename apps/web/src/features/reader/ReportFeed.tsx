@@ -1341,7 +1341,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     : asks
       ? (checks && turnHead ? <QuestionTurnChecks checks={checks} turnNumber={turnHead.number} onSelectItem={openCheck} inTray={framed} /> : checksHeld ? <HeldCheckFold inTray={framed} /> : null)
       : pastResult
-        ? (checks && turnHead ? <PastTurnCheckFooter checks={checks} turnNumber={turnHead.number} onSelectItem={openCheck} inTray={framed} /> : checksHeld ? <HeldCheckFold inTray={framed} /> : null)
+        ? (checks && turnHead ? <PastTurnCheckFooter checks={checks} turnNumber={turnHead.number} onSelectItem={openCheck} embedded inTray={framed} /> : checksHeld ? <HeldCheckFold inTray={framed} /> : null)
         : null;
   // Move turn duration and tokens onto the embedded work row when present so header metadata stays clean and unrepeated.
   const headFigures = !embeddedWork ? figures : null;

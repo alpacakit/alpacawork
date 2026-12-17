@@ -207,14 +207,14 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const frame = embedded ? `${divider} text-xs` : "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
   const openSurface = inTray ? "border-t border-history-tray-line" : "bg-work-frame";
   const embeddedHead = (content: ReactNode, onClick?: () => void) => (
-    <div className="history-tray-band">
+    <div className="history-footer-band">
       {onClick ? (
         <button type="button" data-turn-work-head aria-expanded={shown} onClick={onClick}
-          className="history-tray-head flex-wrap hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+          className="history-footer-head flex-wrap hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
           {content}
         </button>
       ) : (
-        <div className="history-tray-head flex-wrap">{content}</div>
+        <div className="history-footer-head flex-wrap">{content}</div>
       )}
     </div>
   );
@@ -234,7 +234,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       // Embedded folded rows already have the turn's head figures before detail loads, so render them in-place to avoid pop-in.
       : embedded && oneLine && figures ? embeddedHead(
         <>
-          <span className="history-tray-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
+          <span className="history-footer-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
           <span className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2">
             {figures}
             <span aria-hidden className="flex w-3.5 flex-none justify-end opacity-40"><DisclosureChevron open={false} /></span>
@@ -269,7 +269,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const line = embedded
     ? <>
         <span className="flex min-w-0 items-baseline gap-x-2">
-          <span className="history-tray-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
+          <span className="history-footer-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
           {head.live && <span className="text-soft"><WorkingSince from={head.from} /></span>}
         </span>
         {tallies && <span inert={shown || undefined}

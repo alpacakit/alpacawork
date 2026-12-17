@@ -179,6 +179,14 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   expect(past.container.querySelector('[data-turn-check-static="past"]')).not.toBeNull();
   expect(past.container.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
   expect(past.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+  // Resultless standalone footer keeps semibold ink to match the standalone WorkRow header above it.
+  expect(past.container.querySelector(".history-footer-title")).toBeNull();
+  expect(past.container.querySelector(".font-semibold.text-ink")?.textContent).toContain("turns.checklist.turnView.turnLabel 1/0");
+  cleanup();
+
+  // Embedded inside a result row (framed card or unframed AI-addressed question), the heading uses the quiet footer style.
+  const embeddedPast = render(wrap(<PastTurnCheckFooter checks={empty} turnNumber={1} onSelectItem={() => {}} embedded />));
+  expect(embeddedPast.container.querySelector(".history-footer-title")?.textContent).toContain("turns.checklist.turnView.turnLabel 1/0");
   cleanup();
 
   const question = render(wrap(<QuestionTurnChecks checks={empty} turnNumber={2} onSelectItem={() => {}} />));

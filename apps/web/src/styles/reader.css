@@ -45,17 +45,17 @@
 [data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
   margin-top: 0;
 }
-/* Shared footer tray inside framed History turn cards: owns dividers between non-empty bands,
- * common header rhythm/typography shared by check rows and embedded work details, and tray-matched
- * flow surfaces so light mode has no stark white cutout inside the recessed band. */
+/* Shared footer rows for History turn checks and embedded work details:
+ * [data-turn-footer-tray] owns framed-card tray dividers and tray-matched flow surfaces;
+ * .history-footer-{band,head,title} own the single-line row rhythm and embedded title style. */
 [data-turn-footer-tray] > :not(:empty) ~ :not(:empty) {
   border-top: 1px solid var(--color-history-tray-line);
 }
-.history-tray-band {
+.history-footer-band {
   margin-inline: -0.25rem;
   padding-block: 0.25rem;
 }
-.history-tray-head {
+.history-footer-head {
   @apply text-xs;
   display: flex;
   width: 100%;
@@ -68,12 +68,12 @@
   text-align: left;
   @variant narrow { min-height: 2.75rem; }
 }
-.history-tray-title {
+.history-footer-title {
   @apply text-xs;
   font-weight: 500;
   color: var(--color-muted);
 }
-.history-tray-title[data-done] {
+.history-footer-title[data-done] {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
