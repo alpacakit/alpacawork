@@ -1,7 +1,9 @@
 import { pageSettings } from './messages.js';
+import { connectUpdateBar } from './update-bar.js';
 const shell = window.alpacaworkOnboarding;
 const params = new URLSearchParams(location.search);
 const { text, locale } = pageSettings(params);
+connectUpdateBar(shell.updates, locale);
 const byId = (id) => document.getElementById(id);
 const address = byId('address');
 const addressMessage = byId('address-message');

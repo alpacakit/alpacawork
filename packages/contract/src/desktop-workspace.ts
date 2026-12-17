@@ -3,11 +3,44 @@ export const desktopWorkspaceChannels = {
   appearance: "workspace:appearance",
   readAppearance: "workspace:read-appearance",
   readLeaveRisk: "workspace:read-leave-risk",
+  readUpdates: "workspace:read-updates",
+  updatesChanged: "workspace:updates-changed",
+  setAutomaticUpdates: "workspace:set-automatic-updates",
+  checkUpdates: "workspace:check-updates",
+  applyUpdate: "workspace:apply-update",
+  openUpdateDownload: "workspace:open-update-download",
 } as const;
 
 export type DesktopLeave = "close" | "reload" | "switch";
 
+export type DesktopUpdateFailureCode = "not-in-applications" | "signature" | "network" | "disk" | "other";
+
+export type DesktopUpdatePhase =
+  | { kind: "current" }
+  | { kind: "checking" }
+  | { kind: "downloading"; version: string }
+  | { kind: "ready"; version: string; overdue: boolean; manualDownloadUrl: string | null }
+  | { kind: "failed"; version: string | null; code: DesktopUpdateFailureCode };
+
+export type DesktopUpdateState = {
+  version: string;
+  automatic: boolean;
+  supportsAutoInstall: boolean;
+  checkOverdue: boolean;
+  phase: DesktopUpdatePhase;
+};
+
+export interface DesktopUpdatesBridge {
+  read(): Promise<DesktopUpdateState>;
+  subscribe(listener: (state: DesktopUpdateState) => void): () => void;
+  setAutomatic(enabled: boolean): Promise<DesktopUpdateState>;
+  check(): Promise<DesktopUpdateState>;
+  applyNow(): Promise<void>;
+  openDownload(): Promise<void>;
+}
+
 export interface DesktopWorkspaceBridge {
   openConnectionSettings(): Promise<void>;
   registerLeaveCheck(check: (action: DesktopLeave) => boolean): () => void;
+  updates?: DesktopUpdatesBridge;
 }

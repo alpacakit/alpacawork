@@ -289,3 +289,21 @@ progress::-webkit-progress-value {
   .spin { animation-duration: 2s; }
   button:not(:disabled):active { transform: none; }
 }
+
+.update-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-quiet) var(--space-related);
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lit-line);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.update-bar button {
+  margin: 0;
+  padding-block: 4px;
+  color: var(--working);
+}

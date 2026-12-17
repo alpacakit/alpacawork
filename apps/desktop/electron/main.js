@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, net, protocol, session, shell } from 'electron';
+import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, net, powerMonitor, protocol, screen, session, shell } from 'electron';
+import electronUpdater from 'electron-updater';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,19 +10,22 @@ import { discoverLocal, readPreference, savePreference, verifyAddress, webAddres
 import { editMenuItems } from './edit-menu.js';
 import { runInstaller, supportsLocalInstall } from './installer.js';
 import { labels } from './labels.js';
-import { mayLeave } from './leave.js';
+import { mayLeave, readLeaveStatus } from './leave.js';
 import { onboardingChannels } from './onboarding-channels.js';
 import { shouldWaitForServer } from './navigation.js';
 import { restrictPermissions } from './permissions.js';
 import { createWindowLifecycle } from './window-lifecycle.js';
+import { createWindowStateStore, workspaceRestore } from './window-state.js';
+import { createUpdaterStore } from './updater-store.js';
+import { createDesktopUpdates } from './updates.js';
 
 const onboardingOrigin = 'alpacawork://onboarding';
-const assets = new Set(['index.html', 'waiting.html', 'main.js', 'waiting.js', 'messages.js', 'style.css', 'icon.png']);
+const assets = new Set(['index.html', 'waiting.html', 'main.js', 'waiting.js', 'messages.js', 'update-bar.js', 'style.css', 'icon.png']);
 const settingsPage = '/index.html';
 const waitingPage = '/waiting.html';
 const mac = process.platform === 'darwin';
 const workspacePartition = 'persist:workspace';
-const windows = createWindowLifecycle();
+const windows = createWindowLifecycle(() => updates?.quitCommitted());
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
 protocol.registerSchemesAsPrivileged([{ scheme: 'alpacawork', privileges: { standard: true, secure: true } }]);
 
@@ -31,6 +35,9 @@ let changingConnection = false;
 let preference = null;
 let locale;
 let surfaceColor;
+let updates;
+let windowStateStore;
+let pendingRestore;
 const leaving = new WeakSet();
 
 function fault(error) {
@@ -144,9 +151,10 @@ async function showSettings({ firstRun = false } = {}) {
   if (!loaded || loaded.signal.aborted) return;
   loaded.release();
   window.show();
+  sendOnboardingUpdates(window, settingsPage, updates.read());
 }
 
-function present(loaded, server) {
+function present(loaded, server, restore = pendingRestore) {
   if (!loaded || loaded.signal.aborted) return false;
   const { window } = loaded;
   const previous = current?.window;
@@ -160,19 +168,27 @@ function present(loaded, server) {
     surfaceColor = undefined;
     nativeTheme.themeSource = 'system';
   }
-  if (server && settings) window.showInactive();
+  if ((server && settings) || restore?.backgroundRestore) window.showInactive();
   else window.show();
+  if (restore?.minimized && (server || restore.backgroundRestore)) window.minimize();
+  if (!server && restore?.backgroundRestore) {
+    window.once('focus', () => {
+      if (pendingRestore === restore) pendingRestore = { ...restore, backgroundRestore: false, minimized: false };
+    });
+  }
+  if (server) pendingRestore = null;
   previous?.destroy();
   // The waiting page can request its first check only after it owns the main window.
   if (server) window.webContents.send(channels.readAppearance);
   else requestWaitingCheck(window);
+  publishWindowUpdates(updates.read());
   return true;
 }
 
 async function showWaiting(signal = windows.signalFor(current?.window)) {
   if (signal.aborted) return false;
   const server = waitingServer();
-  const options = server ? { server } : {};
+  const options = { server, background: pendingRestore?.backgroundRestore ? '1' : '' };
   return present(await loadWindow(onboardingWindow(), pageUrl(waitingPage, options), signal), null);
 }
 
@@ -181,13 +197,16 @@ function openExternal(address) {
   if (url) shell.openExternal(url.href).catch(fault);
 }
 
-async function openWorkspace(url, signal) {
+async function openWorkspace(url, signal, bounds) {
   if (signal.aborted) return null;
-  const area = current?.server ? current.window.getContentBounds() : { width: 1280, height: 800 };
+  const area = bounds ?? (current?.server ? current.window.getNormalBounds() : { width: 1280, height: 800 });
   const window = createWindow(assetsPath('dist', 'server-page.cjs'), {
-    ...area, backgroundColor: surfaceColor ?? '#767676', autoHideMenuBar: true,
+    ...area, useContentSize: false, backgroundColor: surfaceColor ?? '#767676', autoHideMenuBar: true,
     webPreferences: { partition: workspacePartition },
-  }, window => leaveWorkspace(window, 'close', () => window.destroy()).catch(fault));
+  }, window => leaveWorkspace(window, 'close', () => {
+    saveOnQuit();
+    window.destroy();
+  }).catch(fault));
   const contents = window.webContents;
   contents.setWindowOpenHandler(({ url: target }) => {
     openExternal(target);
@@ -208,6 +227,7 @@ async function openWorkspace(url, signal) {
   function onLoadFailure(_event, code, _description, _url, isMainFrame) {
     if (current?.window === window && shouldWaitForServer(code, isMainFrame)) {
       contents.removeListener('did-fail-load', onLoadFailure);
+      pendingRestore = workspaceSnapshot(false);
       showWaiting(windows.signalFor(window)).catch(fault);
     }
   }
@@ -223,7 +243,7 @@ async function switchWorkspace(url, urlToRemember, source) {
   try {
     if (!await leaveWorkspace(previous, 'switch', () => rememberConnection(urlToRemember), loaded.signal))
       return false;
-    return present(loaded, url);
+    return present(loaded, url, null);
   } finally {
     if (current?.window !== loaded.window) {
       loaded.release();
@@ -232,11 +252,14 @@ async function switchWorkspace(url, urlToRemember, source) {
   }
 }
 
-function trustedOnboarding(window, event, page) {
-  if (!window || window.isDestroyed() || event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame) return false;
-  const url = URL.parse(event.senderFrame.url);
+function atOnboardingPage(address, page) {
+  const url = URL.parse(address);
   return url?.protocol === 'alpacawork:' && url.hostname === 'onboarding' && url.pathname === page;
+}
+
+function trustedOnboarding(window, event, page) {
+  return window && !window.isDestroyed() && event.sender === window.webContents &&
+    event.senderFrame === window.webContents.mainFrame && atOnboardingPage(event.senderFrame?.url, page);
 }
 
 function onboardingCommand(channel, page, action) {
@@ -274,20 +297,25 @@ function logPath() {
 
 /** @param {import('@alpacawork/contract/desktop-workspace').DesktopLeave} action */
 async function readLeaveRisk(window, action, signal) {
+  signal.throwIfAborted();
   const contents = window.webContents;
-  if (!connectedOrigin(contents) || contents.isCrashed()) return false;
+  if (!connectedOrigin(contents) || contents.isCrashed() || contents.isLoadingMainFrame()) return undefined;
   const frame = contents.mainFrame;
+  const address = frame.url;
   const { port1, port2 } = new MessageChannelMain();
   const close = () => port1.close();
   signal.addEventListener('abort', close, { once: true });
   try {
     const response = new Promise(resolve => {
       port1.once('message', ({ data }) => resolve(data));
-      port1.once('close', () => resolve(false));
+      port1.once('close', () => resolve(undefined));
       port1.start();
     });
     frame.postMessage(channels.readLeaveRisk, action, [port2]);
-    return await response;
+    const risk = await response;
+    if (connectedOrigin(contents) && contents.mainFrame === frame && frame.url === address &&
+        !contents.isLoadingMainFrame() && !contents.isCrashed()) return risk;
+    return undefined;
   } catch (error) {
     port2.close();
     throw error;
@@ -304,7 +332,8 @@ async function leaveWorkspace(window, action, leave, signal = windows.signalFor(
   try {
     if (connected && !await mayLeave(deadline => readLeaveRisk(window, action, deadline), async () => {
       const { leaveWarning, stayButton, leaveButton } = labels[locale];
-      const { response } = await dialog.showMessageBox(action === 'switch' && settings ? settings : window, {
+      const parent = settings && (action === 'switch' || settings.isFocused()) ? settings : window;
+      const { response } = await dialog.showMessageBox(parent, {
         type: 'question', message: leaveWarning, buttons: [stayButton, leaveButton], defaultId: 0, cancelId: 0, signal,
       });
       return response === 1;
@@ -335,14 +364,78 @@ async function checkConnection(window) {
   if (signal.aborted || window !== current?.window || preference !== target) return 'waiting';
   if (!result.url) return result.state ?? 'waiting';
   return changeConnection(async () => {
-    const loaded = await openWorkspace(result.url, signal).catch(() => null);
-    if (!present(loaded, result.url)) return 'waiting';
+    const restore = workspaceRestore(pendingRestore, result.url, screen.getAllDisplays(), screen.getPrimaryDisplay());
+    let loaded = await openWorkspace(restore.url, signal, restore.bounds).catch(() => null);
+    if (!loaded && restore.url !== result.url) {
+      loaded = await openWorkspace(result.url, signal, restore.bounds).catch(() => null);
+    }
+    if (!present(loaded, result.url, restore)) return 'waiting';
     if (!target) settings?.webContents.send(onboardingChannels.localConnected);
     return 'connected';
   });
 }
 
+function wireUpdateCommands() {
+  const commands = {
+    readUpdates: updates.read,
+    setAutomaticUpdates: updates.setAutomatic,
+    checkUpdates: () => updates.check(),
+    applyUpdate: updates.applyNow,
+    openUpdateDownload: updates.openDownload,
+  };
+  for (const [command, action] of Object.entries(commands)) {
+    ipcMain.handle(channels[command], (event, ...args) => {
+      if (!trustedWorkspace(event)) throw new Error('Unexpected workspace sender');
+      return action(...args);
+    });
+    ipcMain.handle(onboardingChannels[command], (event, ...args) => {
+      if ((!current?.server && trustedOnboarding(current?.window, event, waitingPage)) ||
+          trustedOnboarding(settings, event, settingsPage)) return action(...args);
+      throw new Error('Unexpected onboarding sender');
+    });
+  }
+}
+
+function sendOnboardingUpdates(window, page, state) {
+  if (window && !window.isDestroyed() && atOnboardingPage(window.webContents.getURL(), page)) {
+    window.webContents.send(onboardingChannels.updatesChanged, state);
+  }
+}
+
+function publishWindowUpdates(state) {
+  if (connectedOrigin(current?.window.webContents)) current.window.webContents.send(channels.updatesChanged, state);
+  if (!current?.server) sendOnboardingUpdates(current?.window, waitingPage, state);
+  sendOnboardingUpdates(settings, settingsPage, state);
+}
+
+function workspaceSnapshot(backgroundRestore) {
+  if (!current?.server) return pendingRestore && { ...pendingRestore, backgroundRestore };
+  const { window, server } = current;
+  return {
+    bounds: window.getNormalBounds(),
+    minimized: window.isMinimized(),
+    url: connectedOrigin(window.webContents) ? window.webContents.getURL() : server.href,
+    backgroundRestore,
+  };
+}
+
+function saveWindow(backgroundRestore) {
+  const snapshot = workspaceSnapshot(backgroundRestore);
+  if (!snapshot) return;
+  windowStateStore.save(snapshot);
+  return () => windowStateStore.save({ ...snapshot, backgroundRestore: false });
+}
+
+function saveOnQuit() {
+  try {
+    saveWindow(false);
+  } catch (error) {
+    fault(error);
+  }
+}
+
 function wireCommands() {
+  wireUpdateCommands();
   onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, firstRun) => showSettings({ firstRun }));
   onboardingCommand(onboardingChannels.checkConnection, waitingPage, checkConnection);
   onboardingCommand(onboardingChannels.readServer, settingsPage, () => preference?.href);
@@ -423,12 +516,13 @@ function setMenu() {
     label: text.reload, accelerator: 'CmdOrCtrl+R',
     click: () => { if (current?.window.isFocused()) retry().catch(fault); },
   };
+  const update = desktopUpdateMenuItem(text);
   const appMenu = mac ? {
     role: 'appMenu', submenu: [
-      item('about'), separator, openSettings, separator, item('services'),
+      item('about'), update, separator, openSettings, separator, item('services'),
       separator, item('hide'), item('hideOthers'), item('unhide'), separator, item('quit'),
     ],
-  } : { label: 'alpacawork', submenu: [openSettings, item('quit')] };
+  } : { label: 'alpacawork', submenu: [openSettings, update, item('quit')] };
   const editMenu = {
     role: 'editMenu', label: text.edit, submenu: [
       item('undo'), item('redo'), separator, item('cut'), item('copy'), item('paste'),
@@ -458,10 +552,78 @@ function setMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
 }
 
+async function runMenuUpdate() {
+  const { phase } = updates.read();
+  if (phase.kind === 'ready') {
+    if (phase.manualDownloadUrl) await updates.openDownload();
+    else await updates.applyNow();
+    return;
+  }
+  const state = await updates.check();
+  const parent = settings ?? current?.window;
+  if (connectedOrigin(current?.window.webContents)) return;
+  const text = labels[locale];
+  const result = state.phase;
+  if (result.kind !== 'current' && result.kind !== 'failed') return;
+  const options = result.kind === 'current'
+    ? { type: 'info', message: text.updateCurrent }
+    : { type: 'warning', message: text.updateFailed, detail: text.updateFailure[result.code] };
+  if (parent && !parent.isDestroyed()) await dialog.showMessageBox(parent, options);
+  else await dialog.showMessageBox(options);
+}
+
+function desktopUpdateMenuItem(text) {
+  const { phase } = updates.read();
+  return {
+    label: phase.kind === 'ready'
+      ? (phase.manualDownloadUrl ? text.updateDownload : text.updateRestart)
+      : text.updateCheck,
+    enabled: app.isPackaged && phase.kind !== 'checking' && phase.kind !== 'downloading',
+    click: () => runMenuUpdate().catch(fault),
+  };
+}
+
 async function start() {
   locale = systemLocale();
   initializeOnboarding();
   restrictPermissions(session.fromPartition(workspacePartition), connectedOrigin);
+  windowStateStore = createWindowStateStore(userData);
+  try {
+    pendingRestore = windowStateStore.consume();
+  } catch (error) {
+    fault(error);
+  }
+  updates = createDesktopUpdates({
+    app,
+    platform: process.platform,
+    updater: app.isPackaged ? electronUpdater.autoUpdater : null,
+    nativeUpdater,
+    powerMonitor,
+    store: createUpdaterStore(userData),
+    restartContext: () => ({
+      isInstalling: windows.isInstalling(),
+      changingConnection,
+      settingsOpen: !!settings,
+      leaveDialogOpen: leaving.has(current?.window),
+    }),
+    readSafety: () => {
+      const window = current?.window;
+      if (!current?.server) return 'unknown';
+      const signal = windows.signalFor(window);
+      return readLeaveStatus(deadline => readLeaveRisk(window, 'close', deadline), signal);
+    },
+    confirmLeave: leave => leaveWorkspace(current?.window, 'close', leave,
+      windows.signalFor(settings ?? current?.window)),
+    saveWindow,
+    openExternal: url => shell.openExternal(url),
+    publish: state => {
+      publishWindowUpdates(state);
+      setMenu();
+    },
+    fault,
+  });
+  const stopUpdates = updates.start();
+  app.once('will-quit', stopUpdates);
   wireCommands();
   setMenu();
   try {
@@ -483,8 +645,18 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => (settings ?? current?.window)?.focus());
-  app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', windows.quit);
+  app.on('window-all-closed', () => {
+    if (!updates?.quitCommitted()) app.quit();
+  });
+  app.on('before-quit', event => {
+    if (updates?.interceptQuit()) {
+      event.preventDefault();
+      return;
+    }
+    // Update restarts have already saved the correct foreground or background state.
+    if (!updates?.quitCommitted()) saveOnQuit();
+    windows.quit();
+  });
   app.whenReady().then(start).catch(error => {
     fault(error);
     app.exit(1);

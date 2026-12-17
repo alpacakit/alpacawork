@@ -1,5 +1,8 @@
+import { updateMessages } from '../src/messages.js';
+
 export const labels = {
   en: {
+    ...updateMessages.en,
     about: 'About alpacawork',
     services: 'Services',
     hide: 'Hide alpacawork',
@@ -31,6 +34,7 @@ export const labels = {
     leaveButton: 'Discard changes',
   },
   ja: {
+    ...updateMessages.ja,
     about: 'alpacawork について',
     services: 'サービス',
     hide: 'alpacawork を非表示',
@@ -62,6 +66,7 @@ export const labels = {
     leaveButton: '変更を破棄',
   },
   es: {
+    ...updateMessages.es,
     about: 'Acerca de alpacawork',
     services: 'Servicios',
     hide: 'Ocultar alpacawork',
@@ -93,6 +98,7 @@ export const labels = {
     leaveButton: 'Descartar cambios',
   },
   'pt-BR': {
+    ...updateMessages['pt-BR'],
     about: 'Sobre o alpacawork',
     services: 'Serviços',
     hide: 'Ocultar alpacawork',
@@ -124,6 +130,7 @@ export const labels = {
     leaveButton: 'Descartar alterações',
   },
   'zh-CN': {
+    ...updateMessages['zh-CN'],
     about: '关于 alpacawork',
     services: '服务',
     hide: '隐藏 alpacawork',

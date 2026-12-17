@@ -201,3 +201,86 @@ export function pageSettings(params) {
   for (const node of document.querySelectorAll('[data-text]')) node.textContent = text[node.dataset.text];
   return { text, locale };
 }
+
+export const updateMessages = {
+  en: {
+    updateCheck: 'Check for Updates…',
+    updateRestart: 'Restart to Update',
+    updateDownload: 'Download Update',
+    updateReady: 'Update {version} is available.',
+    updateCurrent: 'alpacawork is up to date.',
+    updateFailed: 'Could not update alpacawork.',
+    updateRetry: 'Retry',
+    updateFailure: {
+      'not-in-applications': 'Move alpacawork to Applications, then reopen it.',
+      signature: 'The update could not be verified.',
+      disk: 'Free up disk space and try again.',
+      network: 'Check your internet connection and try again.',
+      other: 'The update could not be completed.',
+    },
+  },
+  ja: {
+    updateCheck: 'アップデートを確認…',
+    updateRestart: '再起動して更新',
+    updateDownload: 'ダウンロード',
+    updateReady: '{version} にアップデートできます。',
+    updateCurrent: 'alpacawork は最新バージョンです。',
+    updateFailed: 'alpacawork をアップデートできませんでした。',
+    updateRetry: '再試行',
+    updateFailure: {
+      'not-in-applications': 'alpacawork を「アプリケーション」フォルダへ移動して開き直してください。',
+      signature: 'アップデートの署名を確認できませんでした。',
+      disk: 'ディスクの空き容量を増やしてから、再試行してください。',
+      network: 'インターネット接続を確認してから、再試行してください。',
+      other: 'アップデートを完了できませんでした。',
+    },
+  },
+  es: {
+    updateCheck: 'Buscar actualizaciones…',
+    updateRestart: 'Reiniciar para actualizar',
+    updateDownload: 'Descargar actualización',
+    updateReady: 'La versión {version} está disponible.',
+    updateCurrent: 'alpacawork está al día.',
+    updateFailed: 'No se pudo actualizar alpacawork.',
+    updateRetry: 'Reintentar',
+    updateFailure: {
+      'not-in-applications': 'Mueve alpacawork a Aplicaciones y vuelve a abrirlo.',
+      signature: 'No se pudo verificar la actualización.',
+      disk: 'Libera espacio en el disco y vuelve a intentarlo.',
+      network: 'Comprueba la conexión a internet y vuelve a intentarlo.',
+      other: 'No se pudo completar la actualización.',
+    },
+  },
+  'pt-BR': {
+    updateCheck: 'Verificar atualizações…',
+    updateRestart: 'Reiniciar para atualizar',
+    updateDownload: 'Baixar atualização',
+    updateReady: 'A versão {version} está disponível.',
+    updateCurrent: 'O alpacawork está atualizado.',
+    updateFailed: 'Não foi possível atualizar o alpacawork.',
+    updateRetry: 'Tentar novamente',
+    updateFailure: {
+      'not-in-applications': 'Mova o alpacawork para Aplicativos e abra-o novamente.',
+      signature: 'Não foi possível verificar a atualização.',
+      disk: 'Libere espaço no disco e tente novamente.',
+      network: 'Verifique a conexão com a internet e tente novamente.',
+      other: 'Não foi possível concluir a atualização.',
+    },
+  },
+  'zh-CN': {
+    updateCheck: '检查更新…',
+    updateRestart: '重启并更新',
+    updateDownload: '下载更新',
+    updateReady: '版本 {version} 已可用。',
+    updateCurrent: 'alpacawork 已是最新版本。',
+    updateFailed: '无法更新 alpacawork。',
+    updateRetry: '重试',
+    updateFailure: {
+      'not-in-applications': '请将 alpacawork 移到“应用程序”文件夹，然后重新打开。',
+      signature: '无法验证更新。',
+      disk: '请释放磁盘空间后重试。',
+      network: '请检查网络连接后重试。',
+      other: '无法完成更新。',
+    },
+  },
+};

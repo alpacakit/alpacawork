@@ -1,8 +1,10 @@
 import { pageSettings, waitingScreenText } from './messages.js';
+import { connectUpdateBar } from './update-bar.js';
 const shell = window.alpacaworkOnboarding;
 
 const params = new URLSearchParams(location.search);
-const { text } = pageSettings(params);
+const { text, locale } = pageSettings(params);
+connectUpdateBar(shell.updates, locale);
 const waitingTitle = document.getElementById('waiting-title');
 const waitingHint = document.getElementById('waiting-hint');
 const waitingAddress = document.getElementById('waiting-address');
@@ -47,7 +49,7 @@ async function checkUntilConnected() {
   // Wait for the main process to register this window before sending its first request.
   await waitForWake(wake.signal);
   window.addEventListener('online', retryNow);
-  let firstRunShown = false;
+  let firstRunShown = params.get('background') === '1';
   let delay = 1000;
   while (true) {
     wake = new AbortController();

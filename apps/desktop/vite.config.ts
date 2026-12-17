@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
   const preload = preloads.has(mode);
   return {
     publicDir: false,
-    ssr: { noExternal: true, external: ['electron'] },
+    ssr: { noExternal: true, external: ['electron', 'electron-updater'] },
     build: {
       ssr: true,
       target: 'node24',

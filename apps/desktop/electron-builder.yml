@@ -7,9 +7,11 @@ files:
   - src/**
   - build/icon.png
   - build/icon.ico
-  - "!node_modules/**"
 npmRebuild: false
-publish: null
+publish:
+  provider: github
+  owner: alpacakit
+  repo: alpacawork
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 linux:
   target:

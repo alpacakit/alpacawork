@@ -21,12 +21,15 @@ test('the waiting screen distinguishes a local start from a remote connection an
   });
 });
 
-test('the waiting page changes its title and address when a recheck notification carries the current server', async () => {
+test('the waiting page updates its server address and only offers actionable desktop updates', async () => {
   const elements = {
     'waiting-title': { textContent: '' },
     'waiting-hint': { textContent: '' },
     'waiting-address': { textContent: '', hidden: false },
     message: { textContent: '' },
+    'update-bar': { hidden: true },
+    'update-message': { textContent: '' },
+    'update-action': { addEventListener(_name, listener) { clickUpdate = listener; } },
     settings: { addEventListener() {} },
   };
   const previous = {
@@ -35,6 +38,9 @@ test('the waiting page changes its title and address when a recheck notification
     location: globalThis.location,
   };
   let listener;
+  let showUpdate;
+  let clickUpdate;
+  const actions = [];
   try {
     globalThis.location = { search: '?lang=en&server=desk.example.invalid%3A8443' };
     globalThis.document = {
@@ -47,6 +53,12 @@ test('the waiting page changes its title and address when a recheck notification
         checkConnection: () => new Promise(() => {}),
         openConnectionSettings: () => {},
         onCheckRequested: fn => { listener = fn; },
+        updates: {
+          subscribe: fn => { showUpdate = fn; },
+          openDownload: () => actions.push('download'),
+          applyNow: () => actions.push('restart'),
+          check: () => actions.push('retry'),
+        },
       },
       addEventListener() {},
       removeEventListener() {},
@@ -71,6 +83,27 @@ test('the waiting page changes its title and address when a recheck notification
     assert.equal(elements['waiting-hint'].textContent, remoteHint);
     assert.equal(elements['waiting-address'].textContent, 'desk.example.invalid:8443');
     assert.equal(elements['waiting-address'].hidden, false);
+
+    for (const phase of [
+      { kind: 'current' }, { kind: 'checking' }, { kind: 'downloading', version: '0.2.1' },
+      { kind: 'failed', version: null, code: 'network' },
+    ]) {
+      showUpdate({ phase });
+      assert.equal(elements['update-bar'].hidden, true);
+    }
+    for (const phase of [
+      { kind: 'ready', version: '0.2.1', manualDownloadUrl: 'https://example.invalid' },
+      { kind: 'ready', version: '0.2.1', manualDownloadUrl: null },
+      { kind: 'failed', version: '0.2.1', code: 'signature' },
+    ]) {
+      showUpdate({ phase });
+      assert.equal(elements['update-bar'].hidden, false);
+      assert.ok(elements['update-message'].textContent);
+      await clickUpdate();
+    }
+    assert.deepEqual(actions, ['download', 'restart', 'retry']);
+    showUpdate({ phase: { kind: 'current' } });
+    assert.equal(elements['update-bar'].hidden, true);
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key];
