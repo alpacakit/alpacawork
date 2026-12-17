@@ -23,7 +23,7 @@
     "coordinator": "协调员：{{ai}}",
     "ownerOrDefault": "已分配的 AI（若无则用 {{ai}}）",
     "purpose": "{{purpose}}：{{ai}}",
-    "taskOwner": "任务负责人：{{ai}}"
+    "taskRequest": "任务负责人：{{ai}}"
   },
   "attention": {
     "failedOff": "因失败关闭",

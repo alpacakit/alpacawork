@@ -96,7 +96,7 @@ test("aiPills labels each call by its purpose or kind of use, never by the autho
   expect(pills.run).toEqual([
     say("ai.purpose", { purpose: "Pick rules", ai: "haiku(low)" }),
     say("ai.purpose", { purpose: "Summarize", ai: "haiku(low)" }),
-    say("ai.taskOwner", { ai: "sol(high)" }),
+    say("ai.taskRequest", { ai: "sol(high)" }),
     say("ai.coordinator", { ai: "opus(high)" }),
     say("ai.agent", { ai: "sol(high)" }),
   ]);
@@ -130,9 +130,9 @@ test("aiPills says the current owner or default model for tasks.request with omi
   } as Parameters<typeof toVersion>[0]);
   const owner = say("ai.ownerOrDefault", { ai: "haiku(low)" });
   expect(aiPills(t, shown.facts).run).toEqual([
-    say("ai.taskOwner", { ai: owner }),
+    say("ai.taskRequest", { ai: owner }),
     say("ai.purpose", { purpose: "Follow up", ai: owner }),
-    say("ai.taskOwner", { ai: "haiku(low)" }),
+    say("ai.taskRequest", { ai: "haiku(low)" }),
   ]);
 });
 

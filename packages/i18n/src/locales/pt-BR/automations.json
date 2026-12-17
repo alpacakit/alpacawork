@@ -27,7 +27,7 @@
     "coordinator": "Coordenador: {{ai}}",
     "ownerOrDefault": "IA atribuída; se não houver, {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
-    "taskOwner": "Responsável pela tarefa: {{ai}}"
+    "taskRequest": "Responsável pela tarefa: {{ai}}"
   },
   "attention": {
     "failedOff": "Desligada por falhas",

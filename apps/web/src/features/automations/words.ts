@@ -157,7 +157,7 @@ export const aiName = (row: Facts["ai"][number]) => launchName({ agent: row.agen
 const aiUsageLabel = {
   agent: (t: T, ai: string) => t("ai.agent", { ai }),
   coordinator: (t: T, ai: string) => t("ai.coordinator", { ai }),
-  task: (t: T, ai: string) => t("ai.taskOwner", { ai }),
+  task: (t: T, ai: string) => t("ai.taskRequest", { ai }),
 } satisfies Record<NonNullable<Facts["ai"][number]["use"]>, (t: T, ai: string) => string>;
 
 /**

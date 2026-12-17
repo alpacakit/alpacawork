@@ -21,11 +21,11 @@
     "disable": "Turn off"
   },
   "ai": {
-    "agent": "Agent: {{ai}}",
-    "coordinator": "Coordinator: {{ai}}",
+    "agent": "Agent run: {{ai}}",
+    "coordinator": "Coordinator run: {{ai}}",
     "ownerOrDefault": "assigned AI, otherwise {{ai}}",
     "purpose": "{{purpose}}: {{ai}}",
-    "taskOwner": "Task owner: {{ai}}"
+    "taskRequest": "Task request: {{ai}}"
   },
   "attention": {
     "failedOff": "Off after failures",
