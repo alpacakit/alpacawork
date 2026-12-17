@@ -52,10 +52,10 @@ export function removePhoneTab(task: string, id: string) {
   }
 }
 
-/** A document pressed in the inbox reader gets its own desk tab. External file URLs keep their pane. */
-export function openReaderFile(task: string, path: string) {
+/** Opening a document from Files gives it a desk tab while the list stays in place. */
+export function openReaderFile(task: string, path: string, sourcePane?: ReaderPane) {
   const state = useViewStore.getState();
-  if (state.reader.open && state.selected === task && !state.analysis && !state.automations
+  if ((sourcePane ?? state.reader.pane) === "files" && state.reader.open && state.selected === task && !state.analysis && !state.automations
     && typeof matchMedia === "function" && !matchMedia(NARROW_QUERY).matches) {
     const opening = fileOpening(task, path);
     const tab = tabFromView(task, "task", opening.view);
