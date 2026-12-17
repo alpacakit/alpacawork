@@ -250,6 +250,8 @@ describe("deliverable media slider", () => {
           addressedBy: [],
         },
       ],
+      now: { status: "ok", verdict: 2 },
+      asOf: { status: "ok", verdict: 2 },
     }));
 
     const ngButton = await waitFor(() => {
@@ -425,6 +427,8 @@ describe("deliverable media slider", () => {
           addressedBy: [],
         },
       ],
+      now: { status: "ok", verdict: 1 },
+      asOf: null,
     }));
 
     // Subject switcher shows both inspected deliverables.
@@ -517,5 +521,31 @@ describe("deliverable media slider", () => {
     const timeEl = subbar.querySelector("time");
     expect(timeEl?.getAttribute("dateTime")).toBe("2026-10-10T12:00:00Z");
     expect(timeEl?.textContent?.trim()).toBeTruthy();
+  });
+});
+
+describe("opened check points", () => {
+  const verdict = (seq: number, kind: "ok" | "ng", note: string) => ({
+    seq, kind, at: "2026-10-10T10:00:00Z", run_id: null, note, subjects: [], evidence: [], addressedBy: [],
+  });
+  const history = (at: { status: "ok" | "ng"; verdict: number } | null) => ({
+    task: "T1", item: "C3", text: "Guide works", verdicts: [verdict(1, "ng", "First NG note"), verdict(2, "ok", "Later OK note")],
+    now: { status: "ok", verdict: 2 }, asOf: at,
+  });
+
+  test("moving to another point of the same check shows no earlier verdict as the new one while it is read", async () => {
+    const calls = mockDeliverableTransport();
+    const target = (seq?: number) => ({ kind: "checklist" as const, task: "T1", item: "C3", seq });
+    const view = render(<TestWorkspace><CheckStage target={target()} checklistItem={null} /></TestWorkspace>);
+    await waitFor(() => expect(calls.some(c => c.url.includes("check=C3"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("check=C3"))!.answer(history(null)));
+    await waitFor(() => expect(screen.getByText("Later OK note")).toBeTruthy());
+
+    view.rerender(<TestWorkspace><CheckStage target={target(1)} checklistItem={null} /></TestWorkspace>);
+    await waitFor(() => expect(calls.some(c => c.url.includes("check=C3") && c.url.includes("at=1"))).toBe(true));
+    expect(screen.queryByText("Later OK note")).toBeNull();
+    await act(async () => calls.find(c => c.url.includes("at=1"))!.answer(history({ status: "ng", verdict: 1 })));
+    await waitFor(() => expect(screen.getByText("First NG note")).toBeTruthy());
+    expect(view.container.querySelector("[data-past-verdict-banner]")).not.toBeNull();
   });
 });

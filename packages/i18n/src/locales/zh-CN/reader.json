@@ -41,6 +41,7 @@
     "verdictOnly": "仅含判定",
     "hourBucket": "{{hour}}点档",
     "viewingPastVerdict": "正在查看历史判定（第{{n}}次 {{what}}）",
+    "viewingPastState": "正在查看当时的状态（{{state}}）",
     "latestVerdict": "最新：第{{n}}次 {{what}}",
     "compareAgainst": "对比版本",
     "comparePrevious": "上一版（第 {{n}} 版）",

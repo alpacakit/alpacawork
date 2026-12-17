@@ -41,6 +41,7 @@
     "verdictOnly": "With verdicts",
     "hourBucket": "{{hour}}:00",
     "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
+    "viewingPastState": "Viewing an earlier state ({{state}})",
     "latestVerdict": "Latest: #{{n}} {{what}}",
     "compareAgainst": "Compare against",
     "comparePrevious": "Previous (Version {{n}})",

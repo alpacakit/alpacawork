@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -17,9 +17,9 @@ import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
-import { openDeliverableFromCheck } from "../inbox/state";
+import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useDeliverableRead } from "./deliverable-data";
+import { deliverableReadOptions } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
@@ -49,22 +49,25 @@ export function CheckStage({
   const root = useWorkspaceInfo(info => info.root);
   const narrow = useNarrow();
 
-  const historyRead = useDeliverableRead(checkItemHistory, { task: target.task, check: target.item });
+  // The address alone says which point of the check is shown (`seq`: just after that event, as a past row or a chosen
+  // verdict names it). The stage is mounted per check, so moving between points of one check keeps its history pane as
+  // the reader left it and the last read on screen until the next arrives.
+  const historyRead = useQuery({
+    ...deliverableReadOptions(root, checkItemHistory, {
+      task: target.task, check: target.item, ...(target.seq === undefined ? {} : { at: String(target.seq) }),
+    }),
+    enabled: !!root,
+    placeholderData: keepPreviousData,
+  });
   const checklistRead = useQuery({
     ...turnResources.checklist(root, target.task, ""),
     enabled: propChecklistItem === undefined && !!root && !!target.task,
   });
 
   const verdicts = historyRead.data?.verdicts ?? [];
-  const [selectedSeq, setSelectedSeq] = useState<number | undefined>(target.seq);
+  const now = historyRead.data?.now ?? null;
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
-
-  useEffect(() => {
-    setSelectedSeq(target.seq);
-    setHistoryOpen(!!target.seq);
-    setSelectedSubjectIdx(0);
-  }, [target.task, target.item, target.seq]);
 
   const checklistItem = useMemo(() => {
     if (propChecklistItem !== undefined) return propChecklistItem;
@@ -76,15 +79,26 @@ export function CheckStage({
     return null;
   }, [propChecklistItem, checklistRead.data, target.item]);
 
+  // The server sends only the results the checklist counted, so a verdict's place is its number as every list of checks shows it.
   const reversedVerdicts = useMemo(
     () => verdicts.map((v, idx) => ({ verdict: v, round: idx + 1 })).reverse(),
     [verdicts],
   );
 
-  const activeEntry =
-    reversedVerdicts.find(entry => entry.verdict.seq === selectedSeq) ?? reversedVerdicts[0] ?? null;
-  const latestEntry = reversedVerdicts[0] ?? null;
-  const isPastVerdict = !!activeEntry && !!latestEntry && activeEntry.verdict.seq !== latestEntry.verdict.seq;
+  // The server's checklist fold says where the item stands now and where it stood at the opened point; the stage shows
+  // the opened point (now when none), and says so whenever that is not the item now.
+  const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
+  const latestEntry = entryOf(now?.verdict);
+  const pointStanding = historyRead.data?.asOf ?? null;
+  const activeEntry = pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
+  const shownStatus = pointStanding?.status ?? now?.status;
+  const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
+  // While another point of this check is read, the last read still fills the header and history; its point is not
+  // what the address names, so the body waits for the new read.
+  const switching = historyRead.isPlaceholderData;
+  // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
+  // and the same row reopens it.
+  const showLatest = () => openInboxCheck(target.task, target.item);
 
   useEffect(() => {
     setSelectedSubjectIdx(0);
@@ -122,8 +136,10 @@ export function CheckStage({
   }, [activeEntry, verdicts]);
 
   const title = historyRead.data?.text || checklistItem?.text || target.item;
-  const status = checklistItem?.status ?? (latestEntry?.verdict.kind ?? "unchecked");
-  const showHistoryStrip = verdicts.length > 1 && historyOpen;
+  const status = now?.status ?? "unchecked";
+  // With no result in effect, the history is the only way to its past results, so one is enough to offer it.
+  const hasHistory = verdicts.length > (latestEntry ? 1 : 0);
+  const showHistoryStrip = hasHistory && historyOpen;
 
   const activeTextEvidence = activeEntry ? findTextEvidence([activeEntry.verdict], activeEntry.verdict.kind) : null;
   const multipleDeliverablesInHistory = useMemo(() => {
@@ -204,7 +220,7 @@ export function CheckStage({
             {title}
           </h2>
 
-          {verdicts.length > 1 && (
+          {hasHistory && (
             <Button
               variant="quiet"
               data-stage-toggle=""
@@ -255,7 +271,7 @@ export function CheckStage({
                       data-check-history-row={round}
                       aria-pressed={isSelected}
                       onClick={() => {
-                        setSelectedSeq(verdict.seq);
+                        openInboxCheck(target.task, target.item, verdict.seq);
                         if (narrow) setHistoryOpen(false);
                       }}
                       className="flex min-h-11 w-full cursor-pointer items-center gap-(--inbox-sp-2) px-(--inbox-sp-2) py-1.5 text-left"
@@ -305,31 +321,37 @@ export function CheckStage({
 
         <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
-            {isPastVerdict && activeEntry && latestEntry && (
+            {!switching && isPastVerdict && (
               <div
                 data-past-verdict-banner=""
                 className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
               >
                 <span className="font-medium text-ink">
-                  {t("deliverable.viewingPastVerdict", {
-                    n: activeEntry.round,
-                    what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                  })}
+                  {activeEntry
+                    ? t("deliverable.viewingPastVerdict", {
+                        n: activeEntry.round,
+                        what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                      })
+                    : t("deliverable.viewingPastState", { state: t(`turns.checklist.status.${shownStatus ?? "unchecked"}`) })}
                 </span>
                 <Button
                   variant="ref"
                   className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
-                  onClick={() => setSelectedSeq(latestEntry.verdict.seq)}
+                  onClick={showLatest}
                 >
-                  {t("deliverable.latestVerdict", {
-                    n: latestEntry.round,
-                    what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                  })}
+                  {latestEntry
+                    ? t("deliverable.latestVerdict", {
+                        n: latestEntry.round,
+                        what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                      })
+                    : t(`turns.checklist.status.${status}`)}
                 </Button>
               </div>
             )}
 
-            {activeEntry ? (
+            {switching ? (
+              <RegionSkeleton shape="text" />
+            ) : activeEntry ? (
               <>
                 {/* Active verdict header */}
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -416,7 +438,7 @@ export function CheckStage({
                 )}
               </>
             ) : (
-              <Message tone="empty" size="line" title={t("turns.checklist.status.unchecked")} />
+              <Message tone="empty" size="line" title={t(`turns.checklist.status.${shownStatus ?? status}`)} />
             )}
 
             {/* Compact collapsible pass criteria & method */}

@@ -41,6 +41,7 @@
     "verdictOnly": "Apenas com avaliação",
     "hourBucket": "{{hour}}h",
     "viewingPastVerdict": "Vendo avaliação anterior (#{{n}} {{what}})",
+    "viewingPastState": "Vendo um estado anterior ({{state}})",
     "latestVerdict": "Mais recente: #{{n}} {{what}}",
     "compareAgainst": "Comparar com",
     "comparePrevious": "Anterior (Versão {{n}})",
