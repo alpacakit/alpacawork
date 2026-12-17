@@ -295,26 +295,19 @@
   padding-block-start: 0;
 }
 
-[data-phone-details] [data-widget-fold] > [data-widget-fold-head] {
+[data-phone-details] [data-widget-fold] > [data-widget-caption] {
   height: auto;
   margin-bottom: 0;
   padding-block: var(--inbox-sp-3) var(--inbox-sp-1);
 }
 
-/* A folding heading's mark stands over the room its line keeps before the chevron, above the heading's press: past the
-   chevron (12px, reaching 2px past the line's end by press-end) and the line's gap, its face on the room. */
-[data-phone-details] [data-widget-fold] > [data-widget-caption-action] {
-  position: absolute;
+/* A heading's mark stands above the heading's press. */
+[data-phone-details] [data-widget-fold] [data-widget-caption-action] {
+  position: relative;
   z-index: 2;
-  top: var(--inbox-sp-3);
-  inset-inline-end: calc(0.75rem * 20 / 24 + var(--inbox-sp-2));
-  width: 2rem;
-  height: var(--inbox-lh-ui);
-  justify-content: center;
-  margin: 0;
 }
 
-[data-phone-details] [data-inbox-widget="checklist"] > [data-widget-fold-head] {
+[data-phone-details] [data-inbox-widget="checklist"] > [data-widget-caption] {
   padding-bottom: 0;
 }
 
@@ -336,7 +329,7 @@
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 
-[data-phone-details] [data-widget-fold="open"] > [data-widget-fold-head] {
+[data-phone-details] [data-widget-fold="open"] > [data-widget-caption] {
   position: relative;
 }
 
@@ -355,10 +348,10 @@
 }
 
 /* The keyboard's focus rings what a press washes, not the heading's own box. */
-:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] > [data-widget-fold-head]:focus-visible {
+:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] [data-widget-fold-head]:focus-visible {
   outline: none;
 }
-:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] > [data-widget-fold-head]:focus-visible::before {
+:root[data-input="keyboard"] [data-phone-details] [data-widget-fold] [data-widget-fold-head]:focus-visible::before {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: calc(-1 * var(--inbox-ring));
 }

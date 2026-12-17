@@ -5,7 +5,7 @@ import type { checkListResultSchema } from "@alpacawork/contract";
 import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure, useWaited } from "@/components/ui/loadable";
+import { ReadFailure, useReadFailure, useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { useTypingPause } from "@/components/ui/typing-pause";
@@ -64,7 +64,8 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
  * rows one step in. `when`: the folder's own, which a check that says the same does not repeat.
  */
 function CheckFolder({ project, path, text, focus, when, top }: { project: string; path: string; text?: string; focus?: Focus; when?: string; top?: boolean }) {
-  return <FolderContents read={useCheckFolder(project, path, text)} {...{ project, path, focus, when, top }} />;
+  const read = useCheckFolder(project, path, text);
+  return <FolderContents read={read} failure={useReadFailure(read)} {...{ project, path, focus, when, top }} />;
 }
 
 /**
@@ -74,23 +75,23 @@ function CheckFolder({ project, path, text, focus, when, top }: { project: strin
  */
 function useReadLine(open: boolean, waiting: boolean) {
   const busy = open && waiting;
-  const slow = useWaited(busy);
-  return { shown: open && !waiting, busy,
-    mark: slow ? <Icon name="pending" className="size-3 animate-spin text-muted" /> : <DisclosureChevron open={open} /> };
+  return { shown: open && !waiting, busy, mark: <DisclosureChevron open={open} busy={useWaited(busy)} /> };
 }
 
+/** A read's failure, kept while it is asked again (useReadFailure), so an opened line stays open over it. */
+type Failure = ReturnType<typeof useReadFailure>;
 /** What reading a folder's contents shows: its rows, the failure that kept them, or the wait. */
-const folderFace = (read: ReturnType<typeof useCheckFolder>) => read.data ? "read" as const : read.isError ? "failed" as const : "wait" as const;
+const folderFace = (read: ReturnType<typeof useCheckFolder>, failure: Failure) => read.data ? "read" as const : failure.failed ? "failed" as const : "wait" as const;
 /** What reading one check shows: the failure, its words, or the wait (a read that fails over held words shows the failure). */
-const checkFace = (read: ReturnType<typeof useCatalogCheck>) => read.isError ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
+const checkFace = (read: ReturnType<typeof useCatalogCheck>, failure: Failure) => failure.failed ? "failed" as const : read.data?.check ? "read" as const : "wait" as const;
 
 /** A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once. */
-function FolderContents({ read, project, path, focus, when, top = false }: {
-  read: ReturnType<typeof useCheckFolder>; project: string; path: string; focus?: Focus; when?: string; top?: boolean;
+function FolderContents({ read, failure, project, path, focus, when, top = false }: {
+  read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; path: string; focus?: Focus; when?: string; top?: boolean;
 }) {
   const { t } = useTranslation("reader");
-  const face = folderFace(read);
-  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={read.error} retry={() => void read.refetch()} />;
+  const face = folderFace(read, failure);
+  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
   const { folders, checks } = read.data!;
   // Drawn for the words it was found for: a list kept while new words are read changes all at once when they arrive.
@@ -110,7 +111,9 @@ function FolderRow({ project, folder, focus, flat, top }: { project: string; fol
   const [open, setOpen] = useState(() => within(folder.path, focus));
   const name = flat ? folder.path : folder.path.slice(folder.path.lastIndexOf("/") + 1);
   const read = useCheckFolder(project, folder.path, "", open);
-  const line = useReadLine(open, folderFace(read) === "wait");
+  const failure = useReadFailure(read);
+  const face = folderFace(read, failure);
+  const line = useReadLine(open, face === "wait");
   return <li className={cn(top && "border-t border-rule first:border-t-0")} data-check-folder={folder.path}>
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined} onClick={() => setOpen(!open)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -118,8 +121,8 @@ function FolderRow({ project, folder, focus, flat, top }: { project: string; fol
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
-    <DisclosureBody open={line.shown} swap={folderFace(read)}>
-      <FolderContents read={read} project={project} path={folder.path} focus={focus} when={folder.when} /></DisclosureBody>
+    <DisclosureBody open={line.shown} swap={face}>
+      <FolderContents read={read} failure={failure} project={project} path={folder.path} focus={focus} when={folder.when} /></DisclosureBody>
   </li>;
 }
 
@@ -127,7 +130,9 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
   const focused = !!focus?.check && (focus.check === check.id || focus.check === check.global?.check);
   const [open, setOpen] = useState(focused);
   const read = useCatalogCheck(project, check.id, open);
-  const line = useReadLine(open, checkFace(read) === "wait");
+  const failure = useReadFailure(read);
+  const face = checkFace(read, failure);
+  const line = useReadLine(open, face === "wait");
   const row = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const at = row.current;
@@ -146,8 +151,8 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
         {flat && check.path && <span className="truncate text-xs">{check.path}</span>}</span>
       <span className="flex h-lh flex-none items-center"><span className="text-xs tabular-nums">{check.id}</span></span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
-    <DisclosureBody open={line.shown} swap={checkFace(read)}>
-      <CheckDetail read={read} project={project} check={check} when={flat ? undefined : when} /></DisclosureBody>
+    <DisclosureBody open={line.shown} swap={face}>
+      <CheckDetail read={read} failure={failure} project={project} check={check} when={flat ? undefined : when} /></DisclosureBody>
   </li>;
 }
 
@@ -157,11 +162,11 @@ function CheckRow({ project, check, focus, flat, when }: { project: string; chec
  * a global one), and where it comes from: the project above or the global check, and the tasks it came from. An AI's own
  * check says so last.
  */
-function CheckDetail({ read, project, check, when }: { read: ReturnType<typeof useCatalogCheck>; project: string; check: Summary; when?: string }) {
+function CheckDetail({ read, failure, project, check, when }: { read: ReturnType<typeof useCatalogCheck>; failure: Failure; project: string; check: Summary; when?: string }) {
   const { t } = useTranslation("reader");
   const owner = useProjects().find(({ id }) => id === check.project);
-  const face = checkFace(read);
-  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={read.error} retry={() => void read.refetch()} />;
+  const face = checkFace(read, failure);
+  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
   const full = read.data!.check;
   // A check this project takes from above says where from; its own say nothing.

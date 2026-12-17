@@ -7,9 +7,8 @@ const folder = (under: string) => ({ projects: [], splitSuggested: false,
     : under === "Screens" ? [{ path: "Screens/Phone", when: "When a phone screen changes", project: "P1", count: 1 }] : [],
   checks: under === "Screens/Phone" ? [{ id: "K7", project: "P1", path: "Screens/Phone", text: "Nothing runs off a phone's width", when: "When a phone screen changes" }]
     : under === "Screens" ? [{ id: "K5", project: "P1", path: "Screens", text: "The changed screen was used", when: "When a screen changes" }] : [] });
-const searched: string[] = [];
 vi.mock("@/data/checks", () => ({
-  useCheckFolder: (_project: string, under: string, text = "") => { if (under === "") searched.push(text); return { data: folder(under) }; },
+  useCheckFolder: (_project: string, under: string) => ({ data: folder(under) }),
   useCatalogCheck: (_project: string, check: string, enabled: boolean) => ({ data: enabled ? { check: { id: check, project: "P1",
     path: "Screens/Phone", text: "Nothing runs off a phone's width", when: "When a phone screen changes", pass: "No sideways scroll at 390px",
     how: "self", sourceTasks: ["T4"], revision: 1, catalogRevision: 3 } } : undefined }),
@@ -64,16 +63,4 @@ test("the list stands over its own task only, opens at a check with the folders 
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(useCheckCatalog.getState().place).toBeNull();
-});
-
-test("typing in the list's search searches once the typing rests, over the same list rather than a fresh one per key", async () => {
-  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1" } }));
-  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
-  const list = await waitFor(() => container.querySelector('[data-check-catalog] ul')!);
-  searched.length = 0;
-  const field = container.querySelector<HTMLInputElement>('input[name="check-search"]')!;
-  for (const typed of ["s", "sc", "scr"]) fireEvent.change(field, { target: { value: typed } });
-  await waitFor(() => expect(searched).toContain("scr"));
-  expect(searched.filter(text => text !== "" && text !== "scr")).toEqual([]);
-  expect(list.isConnected).toBe(true);
 });

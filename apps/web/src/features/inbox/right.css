@@ -172,22 +172,18 @@
   height: var(--inbox-lh-ui);
 }
 
-[data-inbox] :is([data-widget-caption], [data-inbox-widget="context"], [data-inbox-widget="files"]) {
+[data-inbox] :is([data-widget-caption], [data-widget-fold-head], [data-inbox-widget="context"], [data-inbox-widget="files"]) {
   gap: var(--inbox-sp-2);
 }
 
-/* A head mark on a heading's line (HEAD_MARK): its 32px face stands out of the line without making it taller, and its
-   icon ends where the line ends. */
+/* A head mark on a heading's line (HEAD_MARK): its 32px face stands out of the line without making it taller. Ending the
+   line, its icon ends where the line ends; before a folding heading's chevron, its face and the line's gap keep its
+   phone reach (6px round the face) off the chevron, so a press on the chevron folds. */
 [data-inbox] [data-widget-caption-action] {
   margin-block: calc((var(--inbox-lh-ui) - 2rem) / 2);
-  margin-inline-end: calc((var(--inbox-list-icon) - 2rem) / 2);
 }
-
-/* The room a folding heading keeps for its mark (which stands over it, outside the heading's press): the mark's whole
-   32px face, so the face, and the reach round it, end before the chevron and a press on the chevron folds. */
-[data-inbox] [data-widget-caption-action-room] {
-  width: 2rem;
-  flex: none;
+[data-inbox] [data-widget-caption-action]:last-child {
+  margin-inline-end: calc((var(--inbox-list-icon) - 2rem) / 2);
 }
 
 [data-inbox] [data-widget-caption-icon] {
