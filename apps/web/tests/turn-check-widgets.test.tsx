@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { FeedWords, Today } from "@/features/reader/feed-context";
+import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
 import { ChecklistOf, EMPTY_CHECKLIST, turnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, TurnCheckIndexList, WorkingTurnChecks } from "@/features/reader/turns/TurnChecks";
 
@@ -19,11 +20,20 @@ const words = ((key: string, values?: { n?: number; k?: number; id?: string; at?
   if (values?.id !== undefined) return `${key} ${values.id}`;
   return key;
 }) as never;
-const wrap = (children: ReactNode) => (
-  <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
-    <Today.Provider value={Date.parse("2026-12-04T12:00:00Z")}>{children}</Today.Provider>
-  </FeedWords.Provider>
-);
+const turnKey = "turn:test";
+function TestFeed({ children }: { children: ReactNode }) {
+  const [chosen] = useState(() => new FeedChosenStore("T1"));
+  return (
+    <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
+      <Today.Provider value={Date.parse("2026-12-04T12:00:00Z")}>
+        <FeedChosenContext.Provider value={chosen}>
+          <FeedTurnKey.Provider value={turnKey}>{children}</FeedTurnKey.Provider>
+        </FeedChosenContext.Provider>
+      </Today.Provider>
+    </FeedWords.Provider>
+  );
+}
+const wrap = (children: ReactNode) => <TestFeed>{children}</TestFeed>;
 let seq = 0;
 const added = (at: string): Event => ({ seq: ++seq, item: 1, at, run: null, because: null, uncounted: null, kind: "added",
   detail: { pass: "p", how: "self", path: null, text: "t", source: { kind: "none" } } } as never);
@@ -104,7 +114,7 @@ test("working checks are expanded on a computer and folded on a phone with up to
   ];
   const list = checklist(items);
   const from = t(0);
-  const ui = wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>);
+  const ui = wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>);
   const desktop = render(ui);
   expect(desktop.container.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true");
   expect(desktop.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(5);
@@ -178,11 +188,38 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   expect(review.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   cleanup();
 
-  const working = render(wrap(<ChecklistOf.Provider value={EMPTY_CHECKLIST}><WorkingTurnChecks from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+  const working = render(wrap(<ChecklistOf.Provider value={EMPTY_CHECKLIST}><WorkingTurnChecks turnKey={turnKey} from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
   expect(working.container.querySelector('[data-turn-check-static="working"]')).not.toBeNull();
+  expect(working.container.querySelector('[data-turn-check-for="turn:test"]')).not.toBeNull();
   expect(working.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
   expect(working.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   expect(working.container.querySelector("[data-turn-check-preview]")).toBeNull();
+});
+
+test("review checks fall back from the green passed header to actual counts when NG or unchecked checks exist in the turn", async () => {
+  const list = checklist([
+    item("C1", "Added NG after report", [added(t(35)), sent("ng", t(40))]),
+    item("C2", "Added unchecked after report", [added(t(45))]),
+  ]);
+  const checks = turnChecks(list, { from: t(0) });
+  const { container } = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
+  const box = container.querySelector<HTMLElement>("[data-review-turn-checks]")!;
+  expect(box.className).not.toContain("bg-verdict-ok-wash");
+  expect(box.className).toContain("bg-well");
+  const toggle = container.querySelector<HTMLButtonElement>('[data-turn-check-toggle="review"]')!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(toggle.textContent).toContain("turns.checklist.turnView.thisTurn 2");
+  expect(toggle.textContent).not.toContain("turns.checklist.turnView.okThisTurn");
+  expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.ng 1");
+  expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.unchecked 1");
+  expect(toggle.querySelector("[data-turn-check-progress]")).not.toBeNull();
+
+  // Collapsing still leaves NG and unchecked counts visible in the neutral header.
+  toggle.click();
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
+  expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.ng 1");
+  expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.unchecked 1");
+  expect(toggle.textContent).not.toContain("turns.checklist.turnView.okThisTurn");
 });
 
 test("0-check turns remain listed in both overview modes, jumpable in index mode and static in accordion mode", () => {
@@ -242,12 +279,12 @@ test("working check highlight retriggers on consecutive verdicts and clears afte
     try {
       const initial = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10))])]);
       const { container, rerender } = render(wrap(
-        <ChecklistOf.Provider value={initial}><WorkingTurnChecks from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>,
+        <ChecklistOf.Provider value={initial}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>,
       ));
       expect(container.querySelector('[data-turn-check-row="C1"]')?.hasAttribute("data-turn-check-fresh")).toBe(false);
 
       const secondNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12))])]);
-      rerender(wrap(<ChecklistOf.Provider value={secondNg}><WorkingTurnChecks from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={secondNg}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       const row = container.querySelector('[data-turn-check-row="C1"]')!;
       expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
       const firstSeq = row.getAttribute("data-turn-check-fresh-seq");
@@ -255,20 +292,20 @@ test("working check highlight retriggers on consecutive verdicts and clears afte
 
       // An unchanged refetch mid-window must not cancel the 2s clear timer.
       act(() => { vi.advanceTimersByTime(1000); });
-      rerender(wrap(<ChecklistOf.Provider value={{ ...secondNg }}><WorkingTurnChecks from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={{ ...secondNg }}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       expect(row.hasAttribute("data-turn-check-fresh")).toBe(true);
       act(() => { vi.advanceTimersByTime(1000); });
       expect(row.hasAttribute("data-turn-check-fresh")).toBe(false);
 
       // A consecutive verdict on the same item advances freshSeq and fires the highlight again.
       const thirdOk = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15))])]);
-      rerender(wrap(<ChecklistOf.Provider value={thirdOk}><WorkingTurnChecks from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={thirdOk}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       expect(row.getAttribute("data-turn-check-fresh-seq")).not.toBe(firstSeq);
       expect(animate).toHaveBeenCalledTimes(2);
 
       // Another back-to-back verdict while still highlighted must re-fire immediately without waiting for clear.
       const fourthNg = checklist([item("C1", "One", [added(t(5)), sent("ng", t(10)), sent("ng", t(12)), sent("ok", t(15)), sent("ng", t(16))])]);
-      rerender(wrap(<ChecklistOf.Provider value={fourthNg}><WorkingTurnChecks from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+      rerender(wrap(<ChecklistOf.Provider value={fourthNg}><WorkingTurnChecks turnKey={turnKey} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>));
       expect(animate).toHaveBeenCalledTimes(3);
 
       act(() => { vi.advanceTimersByTime(2000); });
@@ -288,7 +325,7 @@ test("working turn checks respect a finite head.to when an earlier turn is still
   ]);
   const { container } = render(wrap(
     <ChecklistOf.Provider value={list}>
-      <WorkingTurnChecks from={t(0)} to={t(60)} onSelectItem={() => {}} />
+      <WorkingTurnChecks turnKey={turnKey} from={t(0)} to={t(60)} onSelectItem={() => {}} />
     </ChecklistOf.Provider>,
   ));
   expect(container.querySelector('[data-turn-check-row="C1"]')).not.toBeNull();

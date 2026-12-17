@@ -115,7 +115,7 @@ import { readerEventElement } from "./reader-event";
 import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { DisclosureBody, DisclosureChevron, onArrival } from "@/components/ui/disclosure";
 import { watchCut } from "@/lib/words-cut";
-import { FeedChosenContext, FeedChosenStore, groupReplySlips, isRowOpened, openSlips, slipRecords, useReplySlipsOpen, useRowChosen, useTurnLiveDisclosure, useTurnWorkChosen } from "./feed-chosen";
+import { FeedChosenContext, FeedChosenStore, FeedTurnKey, groupReplySlips, isRowOpened, openSlips, slipRecords, useReplySlipsOpen, useRowChosen, useTurnLiveDisclosure, useTurnWorkChosen } from "./feed-chosen";
 
 /** A report: its row opens as the one card open, the newest standing open until one is pressed. A member's words are worked on, not reported. */
 const isCard = (report: ReportEvent) => !!(report.mark || report.userQuestion) && report.author?.kind !== "member";
@@ -720,18 +720,28 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
   // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
-  // Overview index rows ask History to bring one turn into view; pendingTurnJump flushes staged rows
-  // so the target turn is mounted without polling, and lights once it lands.
+  // The index opens the turn's checks before scrolling so the destination includes the check rows.
   useEffect(() => {
     if (!turnJump || seenTurnJump.current === turnJump.nonce) return;
-    const target = feedList.current?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(turnJump.turnKey)}"]`);
-    if (target) {
-      seenTurnJump.current = turnJump.nonce;
-      scrollReport(target, "start", () => lightRow(target));
+    const key = CSS.escape(turnJump.turnKey);
+    const target = feedList.current?.querySelector<HTMLElement>(`[data-turn="${key}"]`);
+    if (!target) {
+      if (historyReady) seenTurnJump.current = turnJump.nonce;
       return;
     }
-    if (historyReady) seenTurnJump.current = turnJump.nonce;
-  }, [turnJump, historyReady, layout, liveWorkingTurn, liveTurn]);
+    seenTurnJump.current = turnJump.nonce;
+    const turn = everyTurn.find(each => each.key === turnJump.turnKey);
+    if (!target.querySelector(`[data-turn-check-for="${key}"]`)) {
+      const enclosingRecord = turn?.above.find(({ report }) => questionInBody(report) || isWaitingReview(report));
+      if (enclosingRecord) chosenStore.openRow(enclosingRecord);
+    }
+    chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
+    requestAnimationFrame(() => {
+      if (!target.isConnected || useInboxStore.getState().turnJump?.nonce !== turnJump.nonce) return;
+      const header = target.querySelector<HTMLElement>(`[data-turn-check-for="${key}"]`);
+      scrollReport(header ?? target, "start", () => lightRow(header ?? target));
+    });
+  }, [turnJump, historyReady, layout, liveWorkingTurn, liveTurn, everyTurn, chosenStore]);
   // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
   // the first paint and before list motion measures them.
   useNearRows(feedList);
@@ -1044,8 +1054,14 @@ type FeedTurnSectionProps = {
 const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnNumber, self, rowTask, agentAt, flashKey, firstReportKey, standing, named, askedLive, liveCard, liveWork, gallery, onFollow, onToggle, onSlip }: FeedTurnSectionProps) {
   const { turn, places, carded } = plan;
   const endRow = turnEnd(turn), end = !!endRow;
-  const resultless = !end && !carded && !!turn.head && !turn.head.live;
-  return <li data-turn={turn.key} className={`relative [&_article]:border-b-0 ${hasNextTurn ? TURN_ROOM : ""}`}>
+  const hasInRowChecks = turn.above.some(({ report }) => questionInBody(report) || isWaitingReview(report));
+  const uncardedHead = !carded ? turn.head : null;
+  const liveHead = !askedLive && !hasInRowChecks && uncardedHead?.live ? uncardedHead : null;
+  return <FeedTurnKey.Provider value={turn.key}><li data-turn={turn.key} className={`relative [&_article]:border-b-0 ${hasNextTurn ? TURN_ROOM : ""}`}>
+    {liveHead && <div className={`${INSET} pl-(--gutter) has-[[data-working-turn-checks]]:pb-1`}>
+      <WorkingTurnChecks turnKey={turn.key} from={liveHead.from} to={liveHead.to}
+        onSelectItem={id => openInboxCheck(rowTask.id, id)} />
+    </div>}
     <ol className="m-0 flex list-none flex-col p-0">{places.map(place => {
       if (place.part === "work") {
         if (carded && liveCard) {
@@ -1073,11 +1089,11 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, turnN
         onToggle={onToggle} flash={flashKey === row.key} onSlip={onSlip}
         defaultOpen={(row.key === firstReportKey || standing === row.key) && saysMore(row)} />;
     })}{askedLive && <WorkingRow {...askedLive} rowTask={rowTask} onFollow={onFollow} inTurn />}</ol>
-    {resultless && turn.head && <ResultlessTurnChecks taskId={rowTask.id} head={turn.head} turnNumber={turnNumber} />}
-  </li>;
+    {!end && uncardedHead && !liveHead && <ResultlessTurnChecks taskId={rowTask.id} head={uncardedHead} turnNumber={turnNumber} />}
+  </li></FeedTurnKey.Provider>;
 });
 
-/** A past turn with no result record still shows its checks at its foot, including zero-check turns. */
+/** A turn without a result or working card shows its checks at its foot, including zero-check turns. */
 function ResultlessTurnChecks({ taskId, head, turnNumber }: { taskId: string; head: TurnHead; turnNumber: number | null }) {
   const { checks } = useTurnChecks(turnHeadSpan(head));
   if (!checks) return null;
@@ -1217,6 +1233,10 @@ type RowPlace = { hands: boolean; reply: boolean; passed: boolean; answers: bool
 type RowProps = { row: HistoryRow; open: boolean; /** The target task ids of the `handed` slips that stand open, kept as a row's open state is. */ slipsOpen: string; onSlip: (records: readonly string[], wasOpen: boolean) => void;
   onToggle: (row: HistoryRow, wasOpen: boolean) => void; task: RowTask; gallery: ReadGallery; onFollow: (id: string) => void } & Omit<RowPlace, "hands">;
 type RecordProps = RowProps & { /** A jump landed on it (LIT). */ flash: boolean; /** What it handed over the row right above it did not take up: nobody's row stands at its line's end. */ unmet: boolean };
+const questionInBody = (report: ReportEvent) => report.note?.description ? undefined : report.question;
+const isWaitingReview = (report: ReportEvent) =>
+  !!report.currentWait && (report.kind === "review" || (report.kind === "report" && report.set === "done"));
+
 /**
  * The one row of History: every record, whatever its kind or state, is this. Its time on the rail with its dot,
  * then who it came from or went to, what it says, and how it ended when it waits on someone. What is written keeps its
@@ -1260,10 +1280,10 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   // themselves, closed, and only on such a row (watchCut: one observer, no reads on scroll). Until the first measure
   // comes (before the first paint) the row waits closed, so one asked open (standing, pressed before, named by an
   // address) never shows a body that says nothing more; a row named by a jump then only lights.
-  const asks = report.note?.description ? undefined : report.question;
+  const asks = questionInBody(report);
   // The checks of this turn share the exact same server `[from, to)` span (`turnHeadSpan`) as the Overview turn index,
   // working strip, and resultless footer so History and Overview never disagree on checks added after a report or question.
-  const awaitingDone = !!(report.currentWait && (report.kind === "review" || (report.kind === "report" && report.set === "done")));
+  const awaitingDone = isWaitingReview(report);
   const pastResult = !!figures && !awaitingDone && !asks;
   const checkSpan = (awaitingDone || asks || pastResult) && turnHead ? turnHeadSpan(turnHead) : null;
   const { checks, checksHeld } = useTurnChecks(checkSpan);
@@ -1879,7 +1899,7 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
       {more.length > 0 && <li className="border-t border-rule"><MoreRow data-working-more open={unfolded} onToggle={() => unfold(!unfolded)}>
         {unfolded ? t("reportFeed.childWorking.fold") : t("reportFeed.childWorking.others", { count: hidden })}</MoreRow></li>}
     </ul>}</WorkingSection>
-    <WorkingTurnChecks from={head?.from ?? null} to={head?.to ?? null} onSelectItem={id => openInboxCheck(task.id, id)} />
+    <WorkingTurnChecks turnKey={key} from={head?.from ?? null} to={head?.to ?? null} onSelectItem={id => openInboxCheck(task.id, id)} />
     <LiveRest live={live} />
     <LiveFlow live={live} ask={ask} inTurn={inTurn} />
     </div>

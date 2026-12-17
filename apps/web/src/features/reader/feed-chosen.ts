@@ -6,6 +6,7 @@ import { EVERYONE, type WorkOpen } from "./turns/TurnWork";
 import type { LiveDisclosure } from "./turns/LiveWork";
 
 /** The keys a turn's open work, detail rows, and live card disclosures are kept under among the rows' own. */
+const TURN_CHECKS = "turn-checks:";
 const WORK = "turn:", WORK_PART = "\n", WORK_ROW = "turn-row:", LIVE_PERSON = "live-person:", LIVE_MORE = "live-more:";
 const EMPTY_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const EMPTY_OPEN_PEOPLE: ReadonlySet<string> = new Set();
@@ -154,11 +155,15 @@ export class FeedChosenStore {
 
   moreDone = (turnKey: string): boolean => this.map.get(`${LIVE_MORE}${turnKey}`) === true;
 
-  toggleRow = (key: string, wasOpen: boolean) => {
-    const next = !wasOpen;
-    if (this.map.get(key) === next) return;
-    this.commit(new Map(this.map).set(key, next));
+  private choose = (key: string, open: boolean) => {
+    if (this.map.get(key) === open) return;
+    this.commit(new Map(this.map).set(key, open));
   };
+
+  toggleRow = (key: string, wasOpen: boolean) => this.choose(key, !wasOpen);
+
+  turnChecksOpen = (turn: string): boolean | undefined => this.map.get(`${TURN_CHECKS}${turn}`);
+  setTurnChecksOpen = (turn: string, open: boolean) => this.choose(`${TURN_CHECKS}${turn}`, open);
 
   /**
    * The rows a record named by the URL or a jump opens: its own, and a dialogue's reply too, which stands on its own row
@@ -258,6 +263,7 @@ export class FeedChosenStore {
   };
 }
 
+export const FeedTurnKey = createContext<string | null>(null);
 export const FeedChosenContext = createContext<FeedChosenStore | null>(null);
 
 export function useFeedChosenStore(): FeedChosenStore {
