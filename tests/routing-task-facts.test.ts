@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, keepControlTables } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { MAX_INSTRUCTION_BYTES, questionsOf } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw';
@@ -15,8 +15,11 @@ import { closureOf, returnFacts, taskFactsOf, type RunFacts } from '@alpacawork/
 import { questionApplicable, questionSnapshot } from '@alpacawork/backend/test-dist/control/question-rules.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { returnLines, returnLinesOf } from '@alpacawork/backend/test-dist/control/return-lines.js';
+import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
+import { createFixtureRun } from './helpers/run-fixture.ts';
+import { fields as runFields } from './runs-fixtures.ts';
 
 test('routing facts preserve the first closing result, historical question applicability and delivered return text', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'routing-task-facts-')));
@@ -98,6 +101,258 @@ test('routing facts preserve the first closing result, historical question appli
           assert.ok(text(partial).includes('Needs attention'), 'the delivered wake retains the urgent reason');
         });
       } finally { store.close(); }
+    });
+  } finally { control.close(); }
+});
+
+function routingFixture(t: { after(cleanup: () => void): unknown }) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'routing-history-narrow-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = new FileWriter(root);
+  let project: string;
+  try { files.save('config.yaml', null, Buffer.from('agents: {}\n')); project = initializeControlFixture(root); }
+  finally { files.close(); }
+  const relevant = seedFixtureTask(root, project, 'Relevant seat');
+  const causeOnly = seedFixtureTask(root, project, 'Cause-only sibling');
+  const placements = new PlacementStore(root);
+  const place = (taskId: string) => placements.createAndPlace({ taskId, profileKey: 'fake', responsible: true }).placement;
+  let relevantPlacement: { id: string; revision: number }, causeOnlyPlacement: { id: string; revision: number };
+  try {
+    relevantPlacement = place(relevant.id);
+    causeOnlyPlacement = place(causeOnly.id);
+  } finally { placements.close(); }
+  return { root, project, relevant, causeOnly, relevantPlacement, causeOnlyPlacement };
+}
+
+function insertRequestLog(
+  root: string,
+  db: ControlStore['connection'],
+  store: RunStore,
+  tx: Parameters<Parameters<RunStore['write']>[0]>[0],
+  taskId: string,
+  placement: { id: string; revision: number },
+  requestId: string,
+  ordinal: bigint,
+  submittedAt: string,
+) {
+  const hash = new TaskRepository(root, db).get(taskId).hash;
+  tx.insertRequest({
+    id: requestId, taskId, placementId: placement.id, placementRevision: placement.revision,
+    taskHash: hash, waitCycleId: null, headRunId: null, mode: 'new', body: 'Work',
+    purpose: 'instruction', author: { kind: 'human' }, submittedAt, deliveryState: 'queued',
+  });
+  createFixtureRun(store, tx, runFields({ task: taskId, placementId: placement.id, role: 'owner', requestId }), 'Work');
+  const uuid = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(taskId)!.id);
+  db.prepare('INSERT INTO task_log(id,task_id,ordinal,request_id) VALUES (?,?,?,?)').run(requestId, uuid, ordinal, requestId);
+}
+
+test('narrow routing reads match filtered full history across transitions, decisions, boundaries and cause-only tasks', t => {
+  const { root, project, relevant, causeOnly, relevantPlacement, causeOnlyPlacement } = routingFixture(t);
+  const control = new ControlStore(root), at = Date.now();
+  const iso = (offsetMs: number) => new Date(at + offsetMs).toISOString();
+  const relevantCauseIds = new Set(['rel-cause-note', 'rel-cause-req']);
+  const causeOnlyCauseIds = new Set(['sib-cause-req', 'sib-cause-note']);
+  try {
+    control.write(db => {
+      const store = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
+      try {
+        store.write(tx => {
+          const uuidOf = (externalId: string) => String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(externalId)!.id);
+          const relUuid = uuidOf(relevant.id), sibUuid = uuidOf(causeOnly.id);
+          const insert = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)');
+          const add = (taskUuid: string, ordinal: bigint, entry: TaskLog) =>
+            insert.run(entry.id, taskUuid, ordinal, JSON.stringify(storedTaskLogSchema.parse(entry)));
+          const base: TaskLog = {
+            id: 'base', kind: 'reported', at: iso(0), actor: { kind: 'human' },
+            title: null, description: 'note', fromState: null, toState: null,
+          };
+
+          const first = 2n ** 53n;
+          add(relUuid, first + 1n, { ...base, id: 'rel-ordinary-comment', kind: 'reported', at: iso(100) });
+          add(relUuid, first + 2n, { ...base, id: 'rel-ordinary-body', kind: 'body_updated', at: iso(150) });
+          add(relUuid, first + 3n, { ...base, id: 'rel-doing', kind: 'reported', at: iso(200), toState: 'doing' });
+          add(relUuid, first + 4n, {
+            ...base, id: 'rel-hold', kind: 'reported', at: iso(300), toState: 'held',
+            stage: { version: 1, baseState: 'doing', hold: true, policyVersion: 'v1', ruleId: 'hold', action: 'hold' },
+          });
+          add(relUuid, first + 5n, {
+            ...base, id: 'rel-stage-boundary', kind: 'linked', at: iso(400), toState: null, description: null,
+            stage: { version: 1, baseState: 'doing', hold: true, policyVersion: 'v1', ruleId: 'boundary', boundary: 'accepted_start', action: 'link' },
+          });
+          insertRequestLog(root, db, store, tx, relevant.id, relevantPlacement, 'rel-ordinary-req', first + 6n, iso(500));
+          insertRequestLog(root, db, store, tx, relevant.id, relevantPlacement, 'rel-cause-req', first + 7n, iso(600));
+          add(relUuid, first + 8n, {
+            ...base, id: 'rel-unhold', kind: 'reported', at: iso(700), toState: 'doing',
+            stage: { version: 1, baseState: 'doing', hold: false, policyVersion: 'v1', ruleId: 'unhold', action: 'unhold' },
+          });
+          add(relUuid, first + 9n, { ...base, id: 'rel-done', kind: 'reported', at: iso(800), toState: 'done' });
+          add(relUuid, first + 10n, {
+            ...base, id: 'rel-cause-note', kind: 'reported', at: iso(900),
+            actor: { kind: 'placement', placementId: relevantPlacement.id },
+            title: 'Urgent note', urgentReason: 'Needs look',
+          });
+          add(relUuid, first + 11n, { ...base, id: 'rel-moved', kind: 'moved', at: iso(1000) });
+          add(relUuid, first + 12n, {
+            ...base, id: 'rel-asked', kind: 'asked', at: iso(1100),
+            actor: { kind: 'placement', placementId: relevantPlacement.id },
+            askedTo: project, decide: [{ question: 'Pick one' }],
+          });
+          add(relUuid, first + 13n, { ...base, id: 'rel-answered', kind: 'answered', at: iso(1200), questionId: 'rel-asked' });
+          add(relUuid, first + 14n, { ...base, id: 'rel-withdrawn', kind: 'question_withdrawn', at: iso(1300), questionId: 'rel-asked' });
+          add(relUuid, first + 15n, { ...base, id: 'rel-expired', kind: 'question_expired', at: iso(1400), questionId: 'rel-asked', closureReason: 'destination_invalid' });
+          add(relUuid, first + 16n, { ...base, id: 'LSTARTR888', kind: 'linked', at: iso(1500), description: null });
+          add(relUuid, first + 17n, { ...base, id: 'LENDR888', kind: 'linked', at: iso(1600), description: null });
+
+          db.prepare(`INSERT INTO result_decisions(id,task_id,source_id,at,origin,actor_kind,subject_log_id,code,aspects)
+            VALUES (?,?,?,?,?,?,?,?,?)`)
+            .run('dec-own-done', relevant.id, 'dec-src-1', iso(850), 'own_done', 'user', 'rel-done', 'adopted', '[]');
+
+          // Cause-only sibling is not in the routing history set; only its return causes should be loaded,
+          // preserving ordinal order and predecessor state for request causes.
+          add(sibUuid, first + 1n, { ...base, id: 'sib-doing', kind: 'reported', at: iso(100), toState: 'doing' });
+          add(sibUuid, first + 2n, {
+            ...base, id: 'sib-hold', kind: 'reported', at: iso(200), toState: 'held',
+            stage: { version: 1, baseState: 'doing', hold: true, policyVersion: 'v1', ruleId: 'hold', action: 'hold' },
+          });
+          add(sibUuid, first + 3n, { ...base, id: 'sib-ordinary-comment', kind: 'body_updated', at: iso(300) });
+          insertRequestLog(root, db, store, tx, causeOnly.id, causeOnlyPlacement, 'sib-cause-req', first + 4n, iso(400));
+          add(sibUuid, first + 5n, {
+            ...base, id: 'sib-cause-note', kind: 'reported', at: iso(500),
+            actor: { kind: 'placement', placementId: causeOnlyPlacement.id },
+            title: 'Sibling cause', urgentReason: 'Sibling note',
+          });
+
+          const insReturn = db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+            VALUES (?,NULL,?,?,NULL,?,?)`);
+          insReturn.run('ret-rel-note', relevant.id, 'urgent', 'rel-cause-note', iso(900));
+          insReturn.run('ret-rel-req', relevant.id, 'work_changed', 'rel-cause-req', iso(600));
+          insReturn.run('ret-sib-req', relevant.id, 'work_changed', 'sib-cause-req', iso(400));
+          insReturn.run('ret-sib-note', relevant.id, 'urgent', 'sib-cause-note', iso(500));
+        });
+      } finally { store.close(); }
+    });
+
+    control.read(db => {
+      const ids = [project, relevant.id, causeOnly.id];
+      const full = new TaskRepository(root, db).getMany(ids);
+      const narrow = readRoutingTasks(db, ids, [relevant.id], root);
+      const routingKinds = new Set<TaskLog['kind']>([
+        'moved', 'asked', 'answered', 'question_withdrawn', 'question_expired', 'archived', 'deleted', 'restored',
+      ]);
+      const forRouting = (event: TaskLog) => event.toState !== null || routingKinds.has(event.kind) ||
+        event.stage?.boundary !== undefined || event.id.startsWith('LSTARTR') || event.id.startsWith('LENDR');
+      const expected = new Map<string, TaskLog[]>([
+        [project, full.find(item => item.id === project)!.meta.log.filter(forRouting)],
+        [relevant.id, full.find(item => item.id === relevant.id)!.meta.log.filter(e => relevantCauseIds.has(e.id) || forRouting(e))],
+        [causeOnly.id, full.find(item => item.id === causeOnly.id)!.meta.log.filter(e => causeOnlyCauseIds.has(e.id))],
+      ]);
+
+      for (const id of ids) {
+        assert.deepEqual(narrow.find(item => item.id === id)!.meta.log, expected.get(id), `narrow routing log matches full history for ${id}`);
+      }
+      const relNarrow = narrow.find(item => item.id === relevant.id)!.meta.log;
+      assert.ok(!relNarrow.some(e => e.id === 'rel-ordinary-comment' || e.id === 'rel-ordinary-body' || e.id === 'rel-ordinary-req'),
+        'ordinary rows are omitted from routing history');
+      assert.equal(relNarrow.find(e => e.id === 'rel-cause-req')?.fromState, 'held');
+      assert.equal(relNarrow.find(e => e.id === 'rel-done')?.decisions?.[0]?.taken.code, 'adopted');
+      const sibNarrow = narrow.find(item => item.id === causeOnly.id)!.meta.log;
+      assert.deepEqual(sibNarrow.map(e => [e.id, e.fromState]), [['sib-cause-req', 'held'], ['sib-cause-note', null]]);
+      // Full history readers remain unchanged and still see ordinary entries.
+      const relFull = full.find(item => item.id === relevant.id)!.meta.log;
+      assert.ok(relFull.some(e => e.id === 'rel-ordinary-comment') && relFull.some(e => e.id === 'rel-ordinary-req'));
+    });
+  } finally { control.close(); }
+});
+
+test('routing history keeps read-point consistency across commits, uncommitted writes and rollbacks', t => {
+  const { root, project, relevant } = routingFixture(t);
+  const release = keepControlTables(root);
+  t.after(release);
+  const reader = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
+  const writer = new ControlStore(root, { busyTimeoutMs: 1000 });
+  const at = new Date().toISOString();
+  try {
+    // Warm KeptTable before opening a read snapshot.
+    reader.read(db => new TaskRepository(root, db).getMany([project, relevant.id]));
+    const uuid = String(writer.read(db => db.prepare('SELECT id FROM tasks WHERE external_id=?').get(relevant.id)!.id));
+    const entry = (id: string, toState: TaskLog['toState']) => JSON.stringify(storedTaskLogSchema.parse({
+      id, kind: 'reported', at, actor: { kind: 'human' }, title: null, description: id, fromState: null, toState,
+    }));
+
+    reader.connection.exec('BEGIN');
+    try {
+      const before = readRoutingTasks(reader.connection, [project, relevant.id], [relevant.id], root)
+        .find(item => item.id === relevant.id)!.meta.log;
+      writer.write(db => {
+        db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('after-begin', uuid, 500, entry('after-begin', 'doing'));
+      });
+      const stillBefore = readRoutingTasks(reader.connection, [project, relevant.id], [relevant.id], root)
+        .find(item => item.id === relevant.id)!.meta.log;
+      assert.deepEqual(stillBefore, before, 'older read snapshot does not see commits made after BEGIN');
+    } finally { reader.connection.exec('COMMIT'); }
+
+    const afterCommit = reader.read(db => readRoutingTasks(db, [project, relevant.id], [relevant.id], root)
+      .find(item => item.id === relevant.id)!.meta.log);
+    assert.ok(afterCommit.some(e => e.id === 'after-begin'), 'new read snapshot observes the committed transition');
+
+    writer.connection.exec('BEGIN IMMEDIATE');
+    try {
+      writer.connection.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)')
+        .run('uncommitted-state', uuid, 501, entry('uncommitted-state', 'done'));
+      const seenInside = readRoutingTasks(writer.connection, [project, relevant.id], [relevant.id], root)
+        .find(item => item.id === relevant.id)!.meta.log;
+      assert.ok(seenInside.some(e => e.id === 'uncommitted-state'), 'same connection sees its own uncommitted transition');
+    } finally { writer.connection.exec('ROLLBACK'); }
+
+    const afterRollback = reader.read(db => readRoutingTasks(db, [project, relevant.id], [relevant.id], root)
+      .find(item => item.id === relevant.id)!.meta.log);
+    assert.ok(!afterRollback.some(e => e.id === 'uncommitted-state'), 'rolled back transition is absent on subsequent reads');
+  } finally {
+    reader.close();
+    writer.close();
+  }
+});
+
+test('routing history rejects malformed log rows and broken request references', t => {
+  const { root, project, relevant, causeOnly, relevantPlacement } = routingFixture(t);
+  const control = new ControlStore(root), at = new Date().toISOString();
+  try {
+    const uuidOf = (externalId: string) =>
+      String(control.connection.prepare('SELECT id FROM tasks WHERE external_id=?').get(externalId)!.id);
+    const relUuid = uuidOf(relevant.id), sibUuid = uuidOf(causeOnly.id);
+    const relevantHash = new TaskRepository(root, control.connection).get(relevant.id).hash;
+    const expectReject = (label: string, corrupt: (db: ControlStore['connection']) => void, pattern?: RegExp) => {
+      control.connection.exec('BEGIN IMMEDIATE');
+      try {
+        corrupt(control.connection);
+        assert.throws(() => readRoutingTasks(control.connection, [project, relevant.id, causeOnly.id], [relevant.id], root), pattern, label);
+      } finally { control.connection.exec('ROLLBACK'); }
+    };
+
+    expectReject('missing toState on relevant stored row', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-missing-tostate', relUuid, 200,
+        JSON.stringify({ id: 'bad-missing-tostate', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null }));
+    });
+    expectReject('unknown kind on relevant stored row', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-unknown-kind', relUuid, 200,
+        JSON.stringify({ id: 'bad-unknown-kind', kind: 'unknown_kind', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null, toState: null }));
+    });
+    expectReject('non-object stage on relevant stored row', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-stage', relUuid, 200,
+        JSON.stringify({ id: 'bad-stage', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null, toState: null, stage: 'bad' }));
+    });
+    expectReject('request reference without admitted Run', db => {
+      db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+        .run('bad-req-no-run', relevant.id, relevantPlacement.id, relevantPlacement.revision, relevantHash, 'new', 'Work',
+          'instruction', JSON.stringify({ kind: 'human' }), at, 'queued');
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,request_id) VALUES (?,?,?,?)').run('bad-req-no-run', relUuid, 200, 'bad-req-no-run');
+    }, /has no admitted Run/);
+    expectReject('malformed cause row on cause-only task', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-sib-cause', sibUuid, 200,
+        JSON.stringify({ id: 'bad-sib-cause', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null }));
+      db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+        VALUES (?,NULL,?,'work_changed',NULL,?,?)`).run('ret-sib-bad', relevant.id, 'bad-sib-cause', at);
     });
   } finally { control.close(); }
 });
