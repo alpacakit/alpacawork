@@ -19,11 +19,11 @@
     "disable": "無効にする"
   },
   "ai": {
-    "ask": "AI に聞く：{{ai}}",
-    "coordinator": "コーディネーターに頼む：{{ai}}",
-    "ownerOrDefault": "今の責任者（いなければ {{ai}}）",
+    "agent": "エージェントの実行：{{ai}}",
+    "coordinator": "コーディネーターの実行：{{ai}}",
+    "ownerOrDefault": "割り当て済みの AI（いなければ {{ai}}）",
     "purpose": "{{purpose}}：{{ai}}",
-    "workOnTasks": "タスクを任せる AI：{{ai}}"
+    "taskRequest": "タスクへの依頼：{{ai}}"
   },
   "attention": {
     "failedOff": "失敗により無効",

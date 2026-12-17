@@ -41,6 +41,7 @@
     "verdictOnly": "Solo con dictamen",
     "hourBucket": "{{hour}}:00",
     "viewingPastVerdict": "Viendo dictamen anterior (#{{n}} {{what}})",
+    "viewingPastState": "Viendo un estado anterior ({{state}})",
     "latestVerdict": "Más reciente: #{{n}} {{what}}",
     "compareAgainst": "Comparar con",
     "comparePrevious": "Anterior (Versión {{n}})",

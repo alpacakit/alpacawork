@@ -26,7 +26,7 @@ import { Worked } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
-import { EMPTY_CHECKLIST, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { EMPTY_CHECKLIST, tries, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
@@ -1120,7 +1120,7 @@ function ChecklistWidgetCard({
           hasOlderTurns={hasOlderTurns}
           onLoadOlder={loadOlderTurns}
           loadingOlder={loadingOlderTurns}
-          onSelectItem={(itemId) => openInboxCheck(taskId, itemId)}
+          onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
           onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey)}
           focusedTurn={turnMode === "index" ? focusedTurn : null}
         />
@@ -1778,20 +1778,21 @@ function CheckRow({
   onOpen: () => void;
 }) {
   const { t } = useTranslation("reader");
-  const verdicts = item.events.filter((e) => e.kind === "ok" || e.kind === "ng");
-  const latest = verdicts.at(-1);
+  const results = tries(item);
+  const latest = results.at(-1)?.event;
   const subjectRef = latest ? verdictVersions?.[String(latest.seq)]?.find((ref) => ref.role === "subject") : undefined;
   const subjectName = subjectRef ? (subjectRef.name ?? deliverableNames.get(subjectRef.deliverable) ?? null) : null;
   const subjectVersion = subjectRef?.number ?? null;
-  const ngCount = verdicts.filter((v) => v.kind === "ng").length;
+  const ngCount = results.filter(({ event }) => event.kind === "ng").length;
+  // As every list of checks: an item still to check or set aside is not repainted by a past result.
   const trail =
-    verdicts.length > 1
+    results.length > 1 && (item.status === "ok" || item.status === "ng")
       ? ngCount > 0 && item.status === "ok"
         ? ngCount > 1
           ? `NG ×${ngCount} → OK`
           : "NG → OK"
         : t("turns.checklist.timeline.nthResult", {
-            n: verdicts.length,
+            n: results.length,
             what: t(item.status === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
           })
       : null;

@@ -57,6 +57,8 @@ export type TurnCheckEntry = {
   hadNgInSpan: boolean;
   ngCountInSpan: number;
   ngTotalByEnd: number;
+  /** Which of the item's results stands at the end (as `tries` numbers them, "3rd: NG"); null while none does. */
+  result: Try | null;
   latestAt: string | null;
   latestSeq: number;
 };
@@ -145,6 +147,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       hadNgInSpan,
       ngCountInSpan,
       ngTotalByEnd,
+      result: tries(item).find(each => each.event === endEvent) ?? null,
       latestAt: endEvent.at,
       latestSeq: endEvent.seq,
     };

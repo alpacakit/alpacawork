@@ -32,7 +32,7 @@ export const factsSchema = z.object({
     purpose: z.string().nullable(),
     /** True when the call is `tasks.request` with `ai` omitted: the task's owner if present, else the default model. */
     ownerOrDefault: z.boolean().optional(),
-    use: z.enum(["ask", "coordinator", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(),
+    use: z.enum(["agent", "coordinator", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(),
     costHint: z.object({ perCallUsd: z.number() }).nullable() })),
   /** Where it may send: a destination's name and its host (null, and not ready, until a person enters it). */
   outside: z.array(z.object({ name: z.string(), host: z.string().nullable(), ready: z.boolean() })),
