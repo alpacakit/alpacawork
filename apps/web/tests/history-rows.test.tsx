@@ -235,22 +235,28 @@ test('a question asked of the person is answered by them, though the coordinator
   expect(answerLine('1-A 2-other\n太くする')).toBe('A 太くする');
 });
 
-test('a question put to you stands on a warm ground, deeper while it waits; closed without an answer or put to another AI, none', () => {
+test('turn cards share a two-tier ground: waiting reviews and user questions stand out; past owner results and answered user questions stay quiet', () => {
   const questionRow = (fields: Partial<ReportEvent>) => row({ kind: 'question', author: owner, ...fields });
   const asked = (fields: Partial<ReportEvent>) => rows(questionRow(fields))[0]!;
   const waiting = asked({ askedTo: 'user', pinned: true });
   expect(waiting.outcome).toMatchObject({ kind: 'waiting', on: 'you' });
-  expect(rowGround(waiting)).toBe('question-waiting');
+  expect(rowGround(waiting)).toBe('turn-waiting');
   expect(rowGround(asked({ askedTo: 'T1', pinned: true }))).toBe('plain');
   // One closed without an answer (withdrawn here, and expired or replaced the same way) takes none, as does one that
   // never had an answer.
   const answerTo = (question: ReportEvent) => rows(row({ kind: 'answer', author: { kind: 'main' }, by: 'main',
     answers: question.id, text: '', description: '1-Keep', answerText: '1-Keep', mark: null }), question)[1]!;
-  expect(rowGround(answerTo(questionRow({ askedTo: 'user' })))).toBe('question');
+  expect(rowGround(answerTo(questionRow({ askedTo: 'user' })))).toBe('turn-past');
   const withdrawn = asked({ askedTo: 'user', released: 'withdrawn' });
   expect(withdrawn.outcome).toMatchObject({ kind: 'closed', why: 'withdrawn' });
   expect(rowGround(withdrawn)).toBe('plain');
   expect(rowGround(asked({ askedTo: 'user' }))).toBe('plain');
   expect(rowGround(rows(row({ kind: 'request', author: { kind: 'human' }, by: 'human' }))[0]!)).toBe('yours');
-  expect(rowGround(rows(row({ kind: 'report', author: owner }))[0]!)).toBe('plain');
+  // Owner reviews and final reports share the same two-tier card framing; doing progress and member reports stay plain.
+  expect(rowGround(rows(row({ kind: 'review', author: owner, currentWait: true }))[0]!)).toBe('turn-waiting');
+  expect(rowGround(rows(row({ kind: 'review', author: owner }))[0]!)).toBe('turn-past');
+  expect(rowGround(rows(row({ kind: 'report', author: owner, set: 'done', currentWait: true }))[0]!)).toBe('turn-waiting');
+  expect(rowGround(rows(row({ kind: 'report', author: owner, set: 'done' }))[0]!)).toBe('turn-past');
+  expect(rowGround(rows(row({ kind: 'report', author: owner, set: 'doing' }))[0]!)).toBe('plain');
+  expect(rowGround(rows(row({ kind: 'report', author: { kind: 'member', profileKey: 'a' } }))[0]!)).toBe('plain');
 });

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clipFramedBox, flipTranslateY, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
+import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -435,6 +435,70 @@ describe("motion rules", () => {
       const edge = spy.calls.filter(call => call.target.closest("[data-surface-edge]"));
       expect(edge.length).toBeGreaterThan(0);
       expect(edge.every(call => call.frames.every(keyframe => typeof keyframe.clipPath !== "string"))).toBe(true);
+      expectNoLayoutAnimations(spy.calls);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("glideSurfaceEdge skips transparent top-divider surfaces and copies per-side borders on filled top-divider trays", () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const card = document.createElement("div");
+      card.setAttribute("data-fold-surface", "");
+      Object.assign(card.style, { backgroundColor: "rgb(240, 240, 240)", border: "1px solid rgb(180, 190, 200)", borderRadius: "6px" });
+
+      const tray = document.createElement("div");
+      tray.setAttribute("data-fold-surface", "");
+      Object.assign(tray.style, {
+        backgroundColor: "rgb(230, 234, 240)",
+        borderTop: "1px solid rgb(190, 196, 204)",
+        borderBottomLeftRadius: "5px",
+        borderBottomRightRadius: "5px",
+      });
+
+      const transparent = document.createElement("div");
+      transparent.setAttribute("data-fold-surface", "");
+      Object.assign(transparent.style, { backgroundColor: "transparent", borderTop: "1px solid rgb(190, 196, 204)" });
+
+      const body = document.createElement("div");
+      transparent.append(body);
+      tray.append(transparent);
+      card.append(tray);
+      document.body.append(card);
+
+      for (const el of [card, tray, transparent, body]) {
+        setBox(el, { left: 0, top: 0, width: 320, height: 120 });
+        vi.spyOn(el, "offsetWidth", "get").mockReturnValue(320);
+        vi.spyOn(el, "offsetHeight", "get").mockReturnValue(120);
+      }
+
+      const flow = glideFlowAround(body, { from: -60, to: 0 }, { duration: 180, easing: "ease-out" });
+
+      // Transparent top-border-only element never creates a phantom box overlay.
+      expect(transparent.querySelector(":scope > [data-surface-edge]")).toBeNull();
+
+      // Filled top-border-only tray copies only its real top border (no fabricated left/right/bottom strokes).
+      const trayEdge = tray.querySelector<HTMLElement>(":scope > [data-surface-edge]");
+      expect(trayEdge).not.toBeNull();
+      const trayBox = trayEdge!.firstElementChild!.firstElementChild as HTMLElement;
+      expect(trayBox.style.borderTopWidth).toBe("1px");
+      expect(trayBox.style.borderRightWidth).toBe("0px");
+      expect(trayBox.style.borderBottomWidth).toBe("0px");
+      expect(trayBox.style.borderLeftWidth).toBe("0px");
+
+      // Enclosing 4-sided card keeps all four 1px borders.
+      const cardEdge = card.querySelector<HTMLElement>(":scope > [data-surface-edge]");
+      expect(cardEdge).not.toBeNull();
+      const cardBox = cardEdge!.firstElementChild!.firstElementChild as HTMLElement;
+      expect(cardBox.style.borderTopWidth).toBe("1px");
+      expect(cardBox.style.borderRightWidth).toBe("1px");
+      expect(cardBox.style.borderBottomWidth).toBe("1px");
+      expect(cardBox.style.borderLeftWidth).toBe("1px");
+
+      flow.cleanup();
+      expect(tray.querySelector(":scope > [data-surface-edge]")).toBeNull();
+      expect(card.querySelector(":scope > [data-surface-edge]")).toBeNull();
       expectNoLayoutAnimations(spy.calls);
     } finally {
       spy.restore();

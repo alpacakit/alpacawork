@@ -368,11 +368,13 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
     tokens: 7200, seats: [seat("o", "owner"), ...members.map(key => ({ ...seat(key, "member"), ms: 60_000, tokens: 1200 }))] }));
-  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork embedded turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
+  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork embedded inTray figures={<span data-embedded-figures>1m · 7k</span>} turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
   const { container, rerender } = render(ui(null));
   // Folded under its result, its head line is what a press opens, and it opens with everyone's work in it.
   await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
+  expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-fold-surface")).toBe(false);
   expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
+  expect(container.querySelector("[data-embedded-figures]")?.textContent).toBe("1m · 7k");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toContain("turns.untilResult");
   // Folded, its head says how the reports were taken, all of them together.
   expect([...container.querySelectorAll("[data-turn-tally] > span > span:last-child")].map(each => each.textContent)).toEqual(["turns.tally.back", "turns.tally.adopted"]);
@@ -381,6 +383,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   expect(set).toHaveBeenCalledWith("t", "@all");
   rerender(ui("@all"));
   expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(false);
+  expect(container.querySelector("[data-embedded-figures]")).toBeNull();
   // Every agent on a line of its own, nothing folded away and nothing in the list to press.
   const seats = [...container.querySelectorAll<HTMLElement>("[data-turn-seats] > [data-turn-seat]")];
   expect(seats.map(each => each.dataset.turnSeat).sort()).toEqual(["o", ...members].sort());

@@ -416,12 +416,17 @@ function glideSurfaceEdge(
   stopClipBox(surface);
   if (typeof surface.animate !== "function") return null;
   const computed = getComputedStyle(surface);
-  const border = Number.parseFloat(computed.borderTopWidth) || 0;
-  if (!hasVisibleSurface(computed) && border <= 0) return null;
+  const top = Number.parseFloat(computed.borderTopWidth) || 0;
+  const right = Number.parseFloat(computed.borderRightWidth) || 0;
+  const bottom = Number.parseFloat(computed.borderBottomWidth) || 0;
+  const left = Number.parseFloat(computed.borderLeftWidth) || 0;
+  const visible = hasVisibleSurface(computed);
+  // A transparent element with only a top rule has no moving bottom or side edge to glide.
+  if (!visible && right <= 0 && bottom <= 0 && left <= 0) return null;
   const width = surface.offsetWidth;
   const height = surface.offsetHeight;
   const [, , br, bl] = parseRadii(computed.borderRadius);
-  const cap = Math.max(br, bl, border);
+  const cap = Math.max(br, bl, bottom);
   if (width <= 0 || height + Math.min(fromY, toY) < cap) return null;
 
   // Read before the hand-over: the computed style is live and turns transparent with it.
@@ -431,9 +436,18 @@ function glideSurfaceEdge(
     width: `${width}px`,
     boxSizing: "border-box",
     background: computed.backgroundColor,
-    borderStyle: border > 0 ? computed.borderTopStyle : "none",
-    borderWidth: `${border}px`,
-    borderColor: computed.borderTopColor,
+    borderTopStyle: top > 0 ? computed.borderTopStyle : "none",
+    borderRightStyle: right > 0 ? computed.borderRightStyle : "none",
+    borderBottomStyle: bottom > 0 ? computed.borderBottomStyle : "none",
+    borderLeftStyle: left > 0 ? computed.borderLeftStyle : "none",
+    borderTopWidth: `${top}px`,
+    borderRightWidth: `${right}px`,
+    borderBottomWidth: `${bottom}px`,
+    borderLeftWidth: `${left}px`,
+    borderTopColor: computed.borderTopColor,
+    borderRightColor: computed.borderRightColor,
+    borderBottomColor: computed.borderBottomColor,
+    borderLeftColor: computed.borderLeftColor,
   };
   const radius = computed.borderRadius;
   const restorePaint = handPaintToFrame(surface, computed.position === "static");
@@ -443,7 +457,7 @@ function glideSurfaceEdge(
   frame.setAttribute("aria-hidden", "true");
   frame.dataset.surfaceEdge = "";
   Object.assign(frame.style, {
-    position: "absolute", left: `${-border}px`, top: `${-border}px`, width: `${width}px`, height: `${height}px`,
+    position: "absolute", left: `${-left}px`, top: `${-top}px`, width: `${width}px`, height: `${height}px`,
     zIndex: "-1", pointerEvents: "none", contain: "layout style",
   });
   const reveal = doc.createElement("div");
