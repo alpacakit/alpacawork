@@ -136,6 +136,33 @@ test("unfolding, a disclosure goes on to its body's height as that height change
   expect(view.container.querySelector<HTMLElement>("[data-disclosure-body]")!.style.height).toBe("");
 });
 
+// Unfolding, rows giving way to shorter ones (laid out once in sight): the clip, as tall as the body, now ends that much
+// higher, and the move goes on from where it was drawn rather than pulling its edge, and the rows after it, back up.
+test("unfolding, a disclosure whose body shrinks on the way goes on from where it was drawn", () => {
+  const { recorded } = installWaapiHarness();
+  let resized = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(tell: () => void) { resized = tell; } observe() {} unobserve() {} disconnect() {} });
+  let height = 700;
+  let visible = 0;
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute("data-disclosure-clip")) return { top: 0, bottom: visible, height: visible } as DOMRect;
+    const h = this.style.height ? Number.parseFloat(this.style.height) || 0 : height;
+    return { top: 0, bottom: h, height: h } as DOMRect;
+  });
+  const shown = (open: boolean) => <DisclosureBody open={open}><p>rows</p></DisclosureBody>;
+  const view = render(shown(false));
+  view.rerender(shown(true));
+  const clipMoves = () => recorded.filter(entry => entry.target.hasAttribute("data-disclosure-clip"));
+
+  // Drawn 300px down as the body shrinks by 200.
+  visible = 300 - 200;
+  height = 500;
+  act(() => resized());
+  expect(clipMoves()).toHaveLength(2);
+  expect(verticalSpan(clipMoves()[1]!)).toEqual({ startY: -200, endY: 0, distance: 200 });
+});
+
 // Open, what it holds gives way to less (a placeholder to a short read): the box, still taller than its body, goes on
 // down to the body's height rather than being held at the height it is drawn at, with a band of nothing under it.
 test("a disclosure moving down to a shorter body is not held at the height it is drawn at", async () => {
