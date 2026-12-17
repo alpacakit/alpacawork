@@ -37,6 +37,20 @@
   --day-clear: calc(var(--day-head) + 0.5rem);
   margin-top: var(--day-gap);
 }
+/* Every History row directly under a day divider starts the same --ground-room below its rule,
+ * whether or not the row carries a ground of its own, while the rail line runs whole across the gap. */
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child {
+  padding-top: var(--ground-room);
+}
+[data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
+  margin-top: 0;
+}
+/* A framed History record (1px border) absorbs that border inside its horizontal inset so its rail mark,
+ * leading text edge, and trailing disclosure chevron align with unframed rows. */
+[data-report-feed] [data-record][data-framed] {
+  padding-inline: calc(1rem - 1px);
+  @variant narrow { padding-inline: calc(0.75rem - 1px); }
+}
 /* The first day starts under the column's own padding. */
 [data-day]:first-child { --day-gap: 0px; }
 /* A History record out of sight is not drawn: a disclosure moving above it moves it, and drawing every record of a long
