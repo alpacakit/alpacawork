@@ -50,65 +50,75 @@ type History = { rows: Record<string, unknown>[]; entries: TaskLog[]; rowids: nu
  * Single definition of which task_log rows belong to routing history: state transitions,
  * question/move/lifecycle events, Run boundaries, and explicit return causes.
  */
-const ROUTING_LOG_KINDS: readonly TaskLog['kind'][] = [
+const ROUTING_LOG_KINDS = new Set<TaskLog['kind']>([
   'moved', 'asked', 'answered', 'question_withdrawn', 'question_expired', 'archived', 'deleted', 'restored',
-];
-const ROUTING_ID_PREFIXES = ['LSTARTR', 'LENDR'] as const;
-const NON_ROUTING_STORED_KINDS = TASK_LOG_KINDS.filter(
-  kind => !isRequestLog(kind) && !ROUTING_LOG_KINDS.includes(kind),
+]);
+const NON_ROUTING_STORED_KINDS = new Set<string>(
+  TASK_LOG_KINDS.filter(kind => !isRequestLog(kind) && !ROUTING_LOG_KINDS.has(kind)),
 );
-const sqlLiteral = (value: string) => `'${value.replaceAll("'", "''")}'`;
-const NON_ROUTING_STORED_KIND_SQL = NON_ROUTING_STORED_KINDS.map(sqlLiteral).join(',');
-const ROUTING_ID_GLOB_SQL = ROUTING_ID_PREFIXES.map(prefix => `l.id GLOB ${sqlLiteral(`${prefix}*`)}`).join(' OR ');
-// Rejects malformed non-null/missing toState, unknown kinds, non-object stages, and broken request references
-// so invalid rows still reach taskEvent/decode rather than passing silently.
-const ROUTING_STORED_PREDICATE = `(l.request_id IS NULL AND (json_type(l.entry,'$.toState') IS NOT 'null' ` +
-  `OR l.kind IS NULL OR l.kind NOT IN (${NON_ROUTING_STORED_KIND_SQL}) ` +
-  `OR (json_type(l.entry,'$.stage') IS NOT NULL AND (json_type(l.entry,'$.stage')<>'object' OR json_type(l.entry,'$.stage.boundary') IS NOT NULL))))`;
-const INVALID_REQUEST_PREDICATE = `(l.request_id IS NOT NULL AND (q.purpose IS NULL OR q.purpose='' OR q.author IS NULL OR q.author='' ` +
-  `OR json_type(r.record,'$.role') IS NOT 'text' OR json_extract(r.record,'$.role')=''))`;
-const ROUTING_ROW_PREDICATE = `${ROUTING_ID_GLOB_SQL} OR ${ROUTING_STORED_PREDICATE} OR ${INVALID_REQUEST_PREDICATE}`;
+const isRoutingBoundaryId = (id: string) => id.startsWith('LSTARTR') || id.startsWith('LENDR');
+const forRouting = (event: TaskLog) => event.toState !== null || ROUTING_LOG_KINDS.has(event.kind) ||
+  event.stage?.boundary !== undefined || isRoutingBoundaryId(event.id);
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+/**
+ * Whether a parsed stored entry can affect task state (`stateAfter`) or must fail schema validation.
+ * Runs on JS's JSON.parse result so duplicate keys and `toState`/`stage` match full history identically.
+ */
+const mayAffectState = (raw: unknown): boolean =>
+  !isPlainObject(raw) || raw.toState !== null || raw.stage !== undefined;
+/**
+ * Whether a parsed stored entry can belong to routing history or fail validation on routing fields.
+ * Non-routing ordinary entries with valid routing-relevant fields are discarded immediately without
+ * holding the full history in memory.
+ */
+const mayAffectRouting = (raw: unknown, rowId: string): boolean =>
+  !isPlainObject(raw) || mayAffectState(raw) || raw.id !== rowId || typeof raw.kind !== 'string' || !NON_ROUTING_STORED_KINDS.has(raw.kind);
 
 /**
- * Sparse Requests need the preceding state once per Task, then only changes between their first and last ordinal.
- * Read state columns without decoding unrelated events, as the old indexed predecessor lookup did.
+ * Sparse Requests need the preceding state before each Request's ordinal.
+ * Stream preceding stored rows in ordinal order and validate/apply state transitions with the same
+ * `JSON.parse` + `decode` + `stateAfter` pipeline used by full history, without keeping the full log.
  */
 export function requestStates(db: DatabaseSync, rows: readonly Record<string, unknown>[]): Map<string, TaskLog['fromState']> {
   const ordinal = (row: Record<string, unknown>) => BigInt(String(row.ordinal));
-  const requests = rows.filter(row => row.request_id !== null).sort((a, b) => ordinal(a) < ordinal(b) ? -1 : ordinal(a) > ordinal(b) ? 1 : 0);
-  const result = new Map<string, TaskLog['fromState']>();
-  if (!requests.length) return result;
-  const changes = db.prepare(`WITH selected AS (
-      SELECT task_id,min(ordinal) AS first,max(ordinal) AS last FROM task_log
-      WHERE id IN (SELECT value FROM json_each(?)) GROUP BY task_id
-    ) SELECT p.task_id,CAST(p.ordinal AS TEXT) AS ordinal,
-      CASE WHEN json_extract(p.entry,'$.stage.version')=1 THEN
-        CASE WHEN json_extract(p.entry,'$.stage.hold') THEN 'held' ELSE json_extract(p.entry,'$.stage.baseState') END
-        ELSE json_extract(p.entry,'$.toState') END AS state
-      FROM selected s CROSS JOIN task_log p ON p.task_id=s.task_id
-      WHERE p.ordinal>=coalesce((SELECT prior.ordinal FROM task_log prior
-        WHERE prior.task_id=s.task_id AND prior.ordinal<s.first AND json_extract(prior.entry,'$.toState') IS NOT NULL
-        ORDER BY prior.ordinal DESC LIMIT 1),s.first)
-        AND p.ordinal<s.last AND json_extract(p.entry,'$.toState') IS NOT NULL
-      ORDER BY p.task_id,p.ordinal`).all(JSON.stringify(requests.map(row => row.id)));
-  const byTask = new Map<string, typeof changes>();
-  for (const change of changes) {
-    const id = String(change.task_id), group = byTask.get(id) ?? [];
-    group.push(change); byTask.set(id, group);
+  const requestsByTask = new Map<string, Record<string, unknown>[]>();
+  for (const row of rows) {
+    if (row.request_id === null) continue;
+    const taskId = String(row.task_id), list = requestsByTask.get(taskId) ?? [];
+    list.push(row);
+    requestsByTask.set(taskId, list);
   }
-  const positions = new Map<string, number>();
-  for (const row of requests) {
-    const id = String(row.task_id), states = byTask.get(id) ?? [];
-    let position = positions.get(id) ?? 0;
-    while (position < states.length && ordinal(states[position]!) < ordinal(row)) position++;
-    positions.set(id, position);
-    result.set(String(row.id), position === 0 ? null : states[position - 1]!.state as TaskLog['fromState']);
+  const result = new Map<string, TaskLog['fromState']>();
+  if (!requestsByTask.size) return result;
+  const statement = db.prepare(`SELECT p.id,CAST(p.ordinal AS TEXT) AS ordinal,p.entry
+    FROM task_log p
+    WHERE p.task_id=? AND p.ordinal<? AND p.entry IS NOT NULL
+    ORDER BY p.ordinal`);
+  for (const [taskId, taskRequests] of requestsByTask) {
+    taskRequests.sort((a, b) => ordinal(a) < ordinal(b) ? -1 : ordinal(a) > ordinal(b) ? 1 : 0);
+    const last = ordinal(taskRequests.at(-1)!);
+    let position = 0;
+    let state: TaskLog['fromState'] = null;
+    for (const row of statement.iterate(taskId, last)) {
+      const rowOrdinal = ordinal(row);
+      while (position < taskRequests.length && ordinal(taskRequests[position]!) <= rowOrdinal) {
+        result.set(String(taskRequests[position]!.id), state);
+        position++;
+      }
+      if (position >= taskRequests.length) break;
+      const text = String(row.entry);
+      if (mayAffectState(JSON.parse(text))) state = stateAfter(decode(row.id, text), state);
+    }
+    for (; position < taskRequests.length; position++) {
+      result.set(String(taskRequests[position]!.id), state);
+    }
   }
   return result;
 }
 
 /**
- * Read only routing-relevant history and explicit return causes at `db`'s read point without decoding unrelated rows.
+ * Read only routing-relevant history and explicit return causes at `db`'s read point without retaining unrelated rows.
  * `causes` maps each owning Task UUID to its undisposed cause log IDs.
  */
 export function routingTaskLogs(
@@ -120,34 +130,32 @@ export function routingTaskLogs(
   const relevantSet = new Set(relevant);
   const logs = new Map<string, TaskLog[]>();
   for (const id of relevant) logs.set(id, []);
-  const relevantCauses: string[] = [];
   const causeOnlyIds: string[] = [];
   for (const [taskId, ids] of causes) {
     if (!ids.size) continue;
-    if (relevantSet.has(taskId)) {
-      for (const logId of ids) relevantCauses.push(logId);
-    } else {
+    if (!relevantSet.has(taskId)) {
       logs.set(taskId, []);
       for (const logId of ids) causeOnlyIds.push(logId);
     }
   }
   if (!logs.size) return logs;
   if (relevant.length) {
-    // Wrap the row filter in CASE WHEN so SQLite drives from UNIQUE(task_id, ordinal) instead of scanning request_id/id.
-    const filter = relevantCauses.length
-      ? `l.id IN (SELECT value FROM json_each(?)) OR ${ROUTING_ROW_PREDICATE}`
-      : ROUTING_ROW_PREDICATE;
-    const params = relevantCauses.length
-      ? [JSON.stringify(relevant), JSON.stringify([...new Set(relevantCauses)])]
-      : [JSON.stringify(relevant)];
     const states = new Map<string, TaskLog['fromState']>();
     for (const row of db.prepare(`SELECT l.task_id,${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
       WHERE l.task_id IN (SELECT value FROM json_each(?))
-        AND CASE WHEN (${filter}) THEN 1 ELSE 0 END
-      ORDER BY l.task_id,l.ordinal`).iterate(...params)) {
-      const id = String(row.task_id), before = states.get(id) ?? null, event = taskEvent(row, before);
-      logs.get(id)!.push(event);
-      states.set(id, stateAfter(event, before));
+      ORDER BY l.task_id,l.ordinal`).iterate(JSON.stringify(relevant))) {
+      const taskId = String(row.task_id), rowId = String(row.id), before = states.get(taskId) ?? null;
+      const isCause = causes.get(taskId)?.has(rowId) ?? false;
+      if (row.request_id !== null) {
+        const event = taskEvent(row, before);
+        if (isCause || forRouting(event)) logs.get(taskId)!.push(event);
+        continue;
+      }
+      const text = String(row.entry);
+      if (!isCause && !isRoutingBoundaryId(rowId) && !mayAffectRouting(JSON.parse(text), rowId)) continue;
+      const event = decode(rowId, text);
+      states.set(taskId, stateAfter(event, before));
+      if (isCause || forRouting(event)) logs.get(taskId)!.push(event);
     }
   }
   if (causeOnlyIds.length) {

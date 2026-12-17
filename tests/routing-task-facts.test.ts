@@ -314,13 +314,25 @@ test('routing history keeps read-point consistency across commits, uncommitted w
 });
 
 test('routing history rejects malformed log rows and broken request references', t => {
-  const { root, project, relevant, causeOnly, relevantPlacement } = routingFixture(t);
+  const { root, project, relevant, causeOnly, relevantPlacement, causeOnlyPlacement } = routingFixture(t);
   const control = new ControlStore(root), at = new Date().toISOString();
   try {
     const uuidOf = (externalId: string) =>
       String(control.connection.prepare('SELECT id FROM tasks WHERE external_id=?').get(externalId)!.id);
     const relUuid = uuidOf(relevant.id), sibUuid = uuidOf(causeOnly.id);
     const relevantHash = new TaskRepository(root, control.connection).get(relevant.id).hash;
+    // Seed a valid request cause on the cause-only sibling so predecessor state validation is exercised.
+    control.write(db => {
+      const store = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
+      try {
+        store.write(tx => {
+          insertRequestLog(root, db, store, tx, causeOnly.id, causeOnlyPlacement, 'sib-cause-req', 300n, at);
+          db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+            VALUES (?,NULL,?,'work_changed',NULL,?,?)`).run('ret-sib-req', relevant.id, 'sib-cause-req', at);
+        });
+      } finally { store.close(); }
+    });
+
     const expectReject = (label: string, corrupt: (db: ControlStore['connection']) => void, pattern?: RegExp) => {
       control.connection.exec('BEGIN IMMEDIATE');
       try {
@@ -341,6 +353,14 @@ test('routing history rejects malformed log rows and broken request references',
       db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-stage', relUuid, 200,
         JSON.stringify({ id: 'bad-stage', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null, toState: null, stage: 'bad' }));
     });
+    expectReject('duplicate-key invalid toState on relevant stored row', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-dup-tostate', relUuid, 200,
+        `{"id":"bad-dup-tostate","kind":"reported","at":${JSON.stringify(at)},"actor":{"kind":"human"},"title":null,"description":"bad","fromState":null,"toState":null,"toState":"bogus_state"}`);
+    });
+    expectReject('duplicate-key invalid stage on relevant stored row', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-dup-stage', relUuid, 200,
+        `{"id":"bad-dup-stage","kind":"reported","at":${JSON.stringify(at)},"actor":{"kind":"human"},"title":null,"description":"bad","fromState":null,"toState":null,"stage":{},"stage":"bad"}`);
+    });
     expectReject('request reference without admitted Run', db => {
       db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
         VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
@@ -353,6 +373,66 @@ test('routing history rejects malformed log rows and broken request references',
         JSON.stringify({ id: 'bad-sib-cause', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null }));
       db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
         VALUES (?,NULL,?,'work_changed',NULL,?,?)`).run('ret-sib-bad', relevant.id, 'bad-sib-cause', at);
+    });
+    expectReject('invalid preceding toState before request cause on cause-only task', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-sib-prev-state', sibUuid, 250,
+        JSON.stringify({ id: 'bad-sib-prev-state', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null, toState: 'bogus_state' }));
+    });
+    expectReject('invalid preceding stage before request cause on cause-only task', db => {
+      db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)').run('bad-sib-prev-stage', sibUuid, 250,
+        JSON.stringify({ id: 'bad-sib-prev-stage', kind: 'reported', at, actor: { kind: 'human' }, title: null, description: 'bad', fromState: null, toState: null, stage: 'bad' }));
+    });
+  } finally { control.close(); }
+});
+
+test('routing history matches JS JSON.parse semantics on duplicate JSON keys across transitions, stage, kind and cause-only state', t => {
+  const { root, project, relevant, causeOnly, relevantPlacement, causeOnlyPlacement } = routingFixture(t);
+  const control = new ControlStore(root), at = Date.now();
+  const iso = (offsetMs: number) => new Date(at + offsetMs).toISOString();
+  try {
+    control.write(db => {
+      const store = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
+      try {
+        store.write(tx => {
+          const uuidOf = (externalId: string) => String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(externalId)!.id);
+          const relUuid = uuidOf(relevant.id), sibUuid = uuidOf(causeOnly.id);
+          const insert = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)');
+
+          // Duplicate keys where SQLite json_extract picks the first key while JS JSON.parse picks the last key.
+          insert.run('dup-done', relUuid, 100,
+            `{"id":"dup-done","kind":"reported","at":${JSON.stringify(iso(100))},"actor":{"kind":"human"},"title":null,"description":"done","fromState":null,"toState":null,"toState":"done"}`);
+          insert.run('dup-stage-boundary', relUuid, 101,
+            `{"id":"dup-stage-boundary","kind":"linked","at":${JSON.stringify(iso(200))},"actor":{"kind":"human"},"title":null,"description":null,"fromState":null,"toState":null,"stage":{},"stage":{"version":1,"baseState":"doing","hold":false,"policyVersion":"v1","ruleId":"r","boundary":"accepted_start","action":"link"}}`);
+          insert.run('dup-kind-asked', relUuid, 102,
+            `{"id":"dup-kind-asked","kind":"reported","kind":"asked","at":${JSON.stringify(iso(300))},"actor":{"kind":"placement","placementId":${JSON.stringify(relevantPlacement.id)}},"title":null,"description":"q","fromState":null,"toState":null,"askedTo":${JSON.stringify(project)},"decide":[{"question":"Pick?"}]}`);
+
+          // Cause-only sibling with duplicate-key state transitions before a request cause.
+          insert.run('sib-dup-done', sibUuid, 100,
+            `{"id":"sib-dup-done","kind":"reported","at":${JSON.stringify(iso(100))},"actor":{"kind":"human"},"title":null,"description":"done","fromState":null,"toState":null,"toState":"done"}`);
+          insert.run('sib-dup-stage', sibUuid, 101,
+            `{"id":"sib-dup-stage","kind":"reported","at":${JSON.stringify(iso(200))},"actor":{"kind":"human"},"title":null,"description":"hold","fromState":null,"toState":null,"toState":"held","stage":{"version":1,"baseState":"doing","hold":false,"hold":true,"policyVersion":"v1","ruleId":"hold","action":"hold"}}`);
+          insertRequestLog(root, db, store, tx, causeOnly.id, causeOnlyPlacement, 'sib-dup-req', 102n, iso(300));
+          db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at)
+            VALUES (?,NULL,?,'work_changed',NULL,?,?)`).run('ret-sib-dup', relevant.id, 'sib-dup-req', iso(300));
+        });
+      } finally { store.close(); }
+    });
+
+    control.read(db => {
+      const ids = [project, relevant.id, causeOnly.id];
+      const full = new TaskRepository(root, db).getMany(ids);
+      const narrow = readRoutingTasks(db, ids, [relevant.id], root);
+      const relNarrow = narrow.find(item => item.id === relevant.id)!.meta.log;
+      const relFull = full.find(item => item.id === relevant.id)!.meta.log;
+      assert.deepEqual(relNarrow, relFull, 'duplicate-key completion, stage boundary, and asked kind are never dropped');
+      assert.equal(relNarrow.find(e => e.id === 'dup-done')?.toState, 'done');
+      assert.equal(relNarrow.find(e => e.id === 'dup-stage-boundary')?.stage?.boundary, 'accepted_start');
+      assert.equal(relNarrow.find(e => e.id === 'dup-kind-asked')?.kind, 'asked');
+
+      const sibNarrow = narrow.find(item => item.id === causeOnly.id)!.meta.log;
+      const sibFullReq = full.find(item => item.id === causeOnly.id)!.meta.log.find(e => e.id === 'sib-dup-req');
+      assert.deepEqual(sibNarrow, [sibFullReq], 'cause-only request fromState matches full history under duplicate JSON keys');
+      assert.equal(sibNarrow[0]?.fromState, 'held');
     });
   } finally { control.close(); }
 });
