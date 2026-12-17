@@ -506,6 +506,13 @@
     },
     "newBadge": "New",
     "tabs": {
+      "closeTab": "Close",
+      "rightLabel": "Right tabs",
+      "splitDown": "Split below",
+      "splitUp": "Split above",
+      "joinSlot": "Join these tabs",
+      "mergeSplit": "Merge split",
+      "resizeSplit": "Resize split",
       "moveCenter": "Move to center",
       "moveRight": "Move to right",
       "resetLayout": "Reset tab layout",

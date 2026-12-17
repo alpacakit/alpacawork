@@ -493,6 +493,13 @@
     },
     "newBadge": "新着",
     "tabs": {
+      "closeTab": "閉じる",
+      "rightLabel": "右のタブ",
+      "splitDown": "同じ列の下に分けて置く",
+      "splitUp": "同じ列の上に分けて置く",
+      "joinSlot": "ここのタブにする",
+      "mergeSplit": "上下の分割を戻す",
+      "resizeSplit": "上下の高さを変える",
       "moveCenter": "中央の列へ移す",
       "moveRight": "右の列へ移す",
       "resetLayout": "並びを既定に戻す",

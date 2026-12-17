@@ -360,11 +360,20 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: intent((taskId, path) => {
     const opening = fileOpening(taskId, path);
-    if (opening.view && readerShows(get())) { set({ view: opening.view }); return; }
+    if (opening.view && readerShows(get())) {
+      const state = get();
+      const deskFile = state.selected === taskId && !state.analysis && !state.automations
+        && !matchMedia(NARROW_QUERY).matches && state.reader.pane === "files";
+      set(deskFile ? { ...readerPaneTransition(state, "task"), view: opening.view } : { view: opening.view });
+      return;
+    }
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
       filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
   }),
-  setFilePath: intent((taskId, path) => set({ filePath: { taskId, path } }), true),
+  setFilePath: intent((taskId, path) => set((state) => ({
+    ...(state.reader.pane !== "files" ? readerPaneTransition(state, "files") : {}),
+    filePath: { taskId, path },
+  })), true),
   automations: null,
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.

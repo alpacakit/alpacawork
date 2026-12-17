@@ -7,6 +7,7 @@ import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
+import { defaultLayout } from "../src/features/inbox/desk-layout";
 import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace,at,dto,homeFixture,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
@@ -248,7 +249,9 @@ test("a saved narrow desktop list column draws stacked rows on its first pass wi
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
   try {
     for (const [saved, paneWidth, stacked] of [[360, 344, true], [500, 484, false]] as const) {
-      localStorage.setItem("alpacawork.inbox.leftWidth", String(saved));
+      const layout = defaultLayout();
+      layout.width.left = saved;
+      localStorage.setItem("alpacawork.inbox.deskLayout", JSON.stringify(layout));
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
         { width: paneWidth, height: 600, top: 0, left: 0, right: paneWidth, bottom: 600, x: 0, y: 0, toJSON() {} } as DOMRect,
       );

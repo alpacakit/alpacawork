@@ -7,6 +7,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
 import { NARROW_QUERY, useViewStore } from "@/state/view-store";
 
+import { reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -129,6 +130,7 @@ function openItem(taskId: string | null | undefined, tab: InboxTab, source: { it
   }
   const { pane, view } = tabAddress(taskId ?? "", tab);
   const reader = useViewStore.getState();
+  if (taskId && !isNarrowViewport() && reader.reader.pane === pane && reader.view === view) reopenDeskTab(taskId, tab.id);
   if (view) reader.setView(view, pane);
   else reader.setReaderPane(pane);
 }

@@ -331,7 +331,7 @@ export function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "files") {
-    return detail ? <FilesPane key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+    return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "page") {
@@ -353,9 +353,10 @@ export function OpenTaskTabBody({
 }
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
-function FilesPane({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
+function FilesPane({ task, savedPath }: { task: NonNullable<OpenTaskData["detail"]>; savedPath?: string }) {
   const filePath = useViewStore((state) => state.filePath);
-  const path = filePath?.taskId === task.id ? filePath.path : "";
+  const ownsView = useViewStore((state) => state.reader.pane === "files");
+  const path = ownsView && filePath?.taskId === task.id ? filePath.path : savedPath ?? "";
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "files", path, task.id, true, fixedHeader, fixedHeader, placing);
@@ -372,7 +373,7 @@ function FilesPane({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
           </div>
         </div>
       </div>
-      <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />
+      {ownsView && <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />}
     </div>
   );
 }

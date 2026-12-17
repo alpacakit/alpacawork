@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { defaultLayout, emptyTabs, openTab, placeFor, shownAt, switchTask, trimSplits } from "@/features/inbox/desk-layout";
+import { defaultLayout, emptyTabs, moveTab, openTab, placeFor, shownAt, switchTask, tabsAt, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 
 const deliverable = { kind: "deliverable", deliverableId: "D1" } as const;
 const file = { kind: "file", path: "notes.md" } as const;
@@ -35,4 +35,23 @@ test("an unused split disappears while a saved home keeps a split available", ()
   const withHome = { ...layout, home: { ...layout.home, file: "right.bottom" as const } };
   expect(trimSplits(withHome, {}).split.right).toBe(0.5);
   expect(placeFor(withHome, emptyTabs, file, { rightVisible: true })).toBe("right.bottom");
+});
+
+test("moving a fourth item into a slot keeps the moved item and removes the least recently used item", () => {
+  const layout = defaultLayout();
+  let tabs = emptyTabs;
+  for (const id of [1, 2, 3]) {
+    tabs = openTab(layout, tabs, { ...deliverable, deliverableId: `D${id}` }, { from: "center.top", rightVisible: true, now: id });
+  }
+  tabs = openTab(layout, tabs, file, { from: "right.top", rightVisible: true, now: 4 });
+  const moved = moveTab(layout, { T1: tabs }, "T1", "file:notes.md", { at: "right.top" });
+  expect(tabsAt(moved.layout, moved.tasks.T1!, "right.top").map((entry) => entry.id))
+    .toEqual(["overview", "deliverable:D2", "deliverable:D3", "file:notes.md"]);
+});
+
+test("the only occupied column stays visible when there is no room for a second one", () => {
+  const layout = defaultLayout();
+  layout.home.history = "right.top";
+  expect(visibleSlots(layout, emptyTabs, false)).toEqual(["right.top"]);
+  expect(placeFor(layout, emptyTabs, file, { from: "right.top", rightVisible: false })).toBe("right.top");
 });

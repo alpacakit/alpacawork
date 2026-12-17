@@ -39,19 +39,20 @@ export function useStageCanDock(ref: RefObject<HTMLElement | null>, present = tr
 export type RightPlacement = "pinned" | "strip" | "compact";
 
 /** Grid and panel share one placement. Narrowing the window leaves the saved pin and widths alone. */
-export function useColumnWidths(main: RefObject<HTMLElement | null>, includeCenter: boolean) {
+export function useColumnWidths(main: RefObject<HTMLElement | null>, includeCenter: boolean, includeRight: boolean) {
   const canDock = useStageCanDock(main);
   const { rightFolded, width: { left, right } } = useDeviceValue(deskLayout);
   const placement: RightPlacement = canDock ? (rightFolded ? "strip" : "pinned") : "compact";
   const style = useMemo<CSSProperties>(() => {
     const vars: Record<string, string> = {
-      "--inbox-mid-min": `${includeCenter ? minWidth.center : 0}px`,
-      "--inbox-side-min": placement === "pinned" ? "var(--inbox-right-min)" : "var(--inbox-strip-w)",
+      "--inbox-mid-min": `${includeCenter || placement !== "pinned" ? minWidth.center : 0}px`,
+      "--inbox-side-min": !includeRight || (!includeCenter && placement !== "pinned")
+        ? "0px" : placement === "pinned" ? "var(--inbox-right-min)" : "var(--inbox-strip-w)",
     };
     if (left !== null) vars[VARIABLE.left] = `${left}px`;
     if (right !== null) vars[VARIABLE.right] = `${right}px`;
     return vars as CSSProperties;
-  }, [includeCenter, placement, left, right]);
+  }, [includeCenter, includeRight, placement, left, right]);
   return { placement, style };
 }
 

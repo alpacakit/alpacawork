@@ -15,10 +15,11 @@ import { useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useSideTaskData } from "./side-shared";
 import { OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape } from "./TaskTabs";
+import { DeskColumn } from "./DeskColumn";
 import { useDeskTabControls } from "./DeskTabControls";
 import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
-import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, type DeskLayout, type Entry, type TaskTabs } from "./desk-layout";
+import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { activateDeskTab, closeDeskTab, useDeskNavigation, useDeskTabs } from "./desk-tabs";
 import { tabFromView, type InboxTab, type Slot } from "./tab-kinds";
@@ -77,9 +78,10 @@ export const InboxDesk = memo(function InboxDesk({
   const pane = useViewStore((state) => state.reader.pane);
   const view = useViewStore((state) => state.view);
   const event = useViewStore((state) => state.event);
+  const path = useViewStore((state) => state.filePath?.taskId === taskId ? state.filePath?.path : undefined);
   const catalogOpen = useCheckCatalog((state) => !!taskId && state.place?.task === taskId);
   const rightVisible = placement === "pinned";
-  const back = useDeskNavigation(true, rightVisible, taskId, pane, view, event);
+  const back = useDeskNavigation(true, rightVisible, taskId, pane, view, event, path);
   const history = useSurface("data-desk-history");
   const overview = useSurface("data-desk-overview");
   const [sourceByPath, setSourceByPath] = useState(EMPTY_SOURCE);
@@ -87,21 +89,23 @@ export const InboxDesk = memo(function InboxDesk({
   const visible = useMemo(() => visibleSlots(layout, tabs, true), [layout, tabs]);
   const centerSlots = visible.filter((at) => columnOf(at) === "center");
   const rightSlots = visible.filter((at) => columnOf(at) === "right");
+  const rightInMain = !center && right && !rightVisible;
+  const mainSlots = rightInMain ? rightSlots : centerSlots;
+  const mainColumn = rightInMain ? "right" : "center";
   const rightTabs = rightSlots.flatMap((at) => tabsAt(layout, tabs, at));
-  const controls = useDeskTabControls(taskId, [...centerSlots.flatMap((at) => tabsAt(layout, tabs, at)), ...rightTabs], center, right);
-  const focused = typeof document === "undefined" ? null : document.activeElement?.closest<HTMLElement>("[data-desk-slot]")?.dataset.deskSlot as Slot | undefined;
-  const urlTab = tabFromView(taskId ?? undefined, pane, view);
+  const controls = useDeskTabControls(taskId, [...centerSlots.flatMap((at) => tabsAt(layout, tabs, at)), ...rightTabs], center, right, layout, tabs);
+  const urlTab = tabFromView(taskId ?? undefined, pane, view, path);
   const urlEntry = tabs.open.find((entry) => entry.id === urlTab?.id);
-  const escapeAt = focused || urlEntry?.at;
-  const escapeEntry = escapeAt ? shownAt(layout, tabs, escapeAt) : undefined;
-  useInboxTabEscape(!!escapeEntry && escapeEntry.ref.kind !== "history" && escapeEntry.ref.kind !== "overview", () => {
-    if (escapeEntry) back(escapeEntry);
+  useInboxTabEscape(!!urlEntry && shownAt(layout, tabs, urlEntry.at)?.id === urlEntry.id, () => {
+    if (urlEntry) back(urlEntry);
   });
   usePageFlag("data-page-inbox-tabbar", !!taskId);
-  const historyHasNew = useHistoryArrival(taskId, layout, tabs, rightVisible);
+  const historyHasNew = useHistoryArrival(taskId, history.shown);
   const paintSlot = (at: Slot, pin?: ReactNode) => {
     const active = shownAt(layout, tabs, at);
-    if (!active || !data.task) return null;
+    if (!active) return null;
+    if (!data.task) return active.ref.kind === "history"
+      ? <div data-desk-slot={at} key={at} className={columnClass} ref={history.place} /> : null;
     return <DeskSlot
       key={at}
       at={at}
@@ -122,15 +126,16 @@ export const InboxDesk = memo(function InboxDesk({
   return <>
     {(!readerOpen || center || !rightVisible || !right) && <div data-inbox-col className={columnClass}>
       <div className="contents" inert={catalogOpen}>
-        {data.task && centerSlots.length
-          ? centerSlots.map((at) => paintSlot(at))
+        {mainSlots.length
+          ? <DeskColumn column={mainColumn} slots={mainSlots} ratio={layout.split[mainColumn]} paint={paintSlot} />
           : <section data-inbox-center-pane data-empty={!readerOpen || undefined} className={columnClass}
               ref={!readerOpen || !taskId ? history.place : undefined} />}
       </div>
       {taskId && <CheckCatalogLayer task={taskId} />}
     </div>}
     {readerOpen && <InboxRightPanel placement={placement} desk={{
-      visible: right,
+      visible: right && !rightInMain,
+      resize: center,
       overviewHost: overview.element,
       overviewShown: overview.shown,
       overviewInRight: columnOf(layout.home.overview) === "right",
@@ -140,7 +145,7 @@ export const InboxDesk = memo(function InboxDesk({
       },
       render: (pin, expanded) => expanded && <div className={columnClass}>
         <div className="contents" inert={catalogOpen}>
-          {rightSlots.map((at, index) => paintSlot(at, index === 0 ? pin : undefined))}
+          <DeskColumn column="right" slots={rightSlots} ratio={layout.split.right} paint={paintSlot} pin={pin} />
         </div>
         {!center && rightVisible && taskId && <CheckCatalogLayer task={taskId} />}
       </div>,
@@ -154,14 +159,12 @@ export const InboxDesk = memo(function InboxDesk({
   </>;
 });
 
-function useHistoryArrival(task: string | null, layout: DeskLayout, tabs: TaskTabs, rightVisible: boolean) {
+function useHistoryArrival(task: string | null, reading: boolean) {
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task ?? "");
   const seen = useInboxStore((state) => task ? state.historySeen[task] : undefined);
   const current = history.data?.pages[0];
   const signature = current && `${current.events.length}:${current.events[0] ? historyCursor(current.events[0]) : ""}:${current.checklist ?? ""}`;
-  const at = layout.home.history;
-  const reading = (rightVisible || columnOf(at) === "center") && shownAt(layout, tabs, at)?.id === "history";
   useEffect(() => {
     if (task && signature !== undefined && (seen === undefined || reading)) useInboxStore.getState().markHistorySeen(task, signature);
   }, [task, seen, signature, reading]);
@@ -188,8 +191,9 @@ const DeskSlot = memo(function DeskSlot({
   if (!task) return null;
   const item = active.ref.kind !== "history" && active.ref.kind !== "overview";
   const question = task.question || detail?.questions.find((q) => q.state === "open")?.title;
-  return <section data-desk-slot={at} data-inbox-center-pane className={`${columnClass} overflow-hidden`} aria-label={t("inbox.tabs.label")}>
-    <div data-inbox-tabbar role="tablist" aria-label={t("inbox.tabs.label")} className="relative flex flex-none select-none" {...tabBar}>
+  const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
+  return <section data-desk-slot={at} data-inbox-center-pane className={`${columnClass} overflow-hidden`} aria-label={label}>
+    <div data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
       <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs
         task={task} tabs={[]} checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities} activeTab={null}
@@ -199,9 +203,9 @@ const DeskSlot = memo(function DeskSlot({
       {pin && <div className="ms-auto flex-none">{pin}</div>}
     </div>
     {item && <div data-inbox-context-strip className="flex flex-none items-center gap-(--inbox-sp-2)">
-      <BackButton data-inbox-back="" label={t("reader:readerHeader.back")} onClick={() => onBack(active)}
+      <BackButton data-reader-back="" label={t("reader:readerHeader.back")} onClick={() => onBack(active)}
         className="-ms-1.5 h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) text-xs" />
-      <TaskId data-reader-task-id id={task.id} className="flex-none font-medium tabular-nums text-muted" />
+      <TaskId id={task.id} className="flex-none font-medium tabular-nums text-muted" />
       <span aria-hidden className="text-soft">·</span>
       {question ? <span className="flex min-w-0 flex-1 gap-(--inbox-sp-1)">
         <span className="flex-none font-medium text-turn">{t("inbox.tabs.waitingQuestion")}</span>

@@ -85,7 +85,7 @@ export function DeliverableFrame(props: Props) {
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
   const selected = useViewStore((state) => state.selected);
-  const showing = useShowingTab(selected, tabId({ kind: "deliverable", deliverableId: id }));
+  const showing = useShowingTab(props.galleryReportKey ? selected : undefined, tabId({ kind: "deliverable", deliverableId: id }));
   const frameKey = props.mediaKey !== undefined && props.occurrence !== undefined
     ? deliverableFrameKey(props.mediaKey, props.occurrence)
     : null;

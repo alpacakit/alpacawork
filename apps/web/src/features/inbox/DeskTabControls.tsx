@@ -2,17 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { columnOf, opposite, topOf, type Entry, type MoveTarget } from "./desk-layout";
+import { canSplit, columnOf, MIN_SLOT_HEIGHT, opposite, tabsAt, topOf, type DeskLayout, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { closeDeskTab, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds, type Column, type Slot } from "./tab-kinds";
 
 type Drag = {
   id: string; pointer: number; label: string; x: number; y: number; active: boolean; abort: AbortController;
 };
-type Drop = { target: MoveTarget; box: DOMRect; label?: string };
+type Drop = { target: MoveTarget; box: DOMRect; label?: "splitUp" | "splitDown" | "joinSlot" };
 const dragThreshold = 6;
 
-function hit(x: number, y: number): Drop | undefined {
+function hit(x: number, y: number, id: string, layout: DeskLayout, tabs: TaskTabs): Drop | undefined {
   const element = document.elementFromPoint(x, y);
   const edge = element?.closest<HTMLElement>("[data-desk-drop-edge]");
   if (edge) return { target: { at: topOf(edge.dataset.deskDropEdge as Column) }, box: edge.getBoundingClientRect() };
@@ -37,14 +37,27 @@ function hit(x: number, y: number): Drop | undefined {
     return { target: { at, before: next?.dataset.deskTab }, box: new DOMRect(next ? leading : trailing, last.top, 2, last.height) };
   }
   const box = slot.getBoundingClientRect();
-  return { target: { at }, box: new DOMRect(box.left + 6, box.top + 6, box.width - 12, box.height - 12) };
+  const body = slot.querySelector("[data-desk-body]")?.getBoundingClientRect();
+  const column = columnOf(at);
+  if (body && box.height >= MIN_SLOT_HEIGHT * 2 && canSplit(layout, tabs, id, column)) {
+    const height = box.height / 2;
+    const ratio = (y - body.top) / body.height;
+    if (ratio >= 0 && ratio < 0.25) return {
+      target: { column, split: "top" }, box: new DOMRect(box.left + 6, box.top + 6, box.width - 12, height - 6), label: "splitUp",
+    };
+    if (ratio > 0.5) return {
+      target: { column, split: "bottom" }, box: new DOMRect(box.left + 6, box.top + height, box.width - 12, height - 6), label: "splitDown",
+    };
+  }
+  if (tabsAt(layout, tabs, at).some((tab) => tab.id === id)) return undefined;
+  return { target: { at }, box: new DOMRect(box.left + 6, box.top + 6, box.width - 12, box.height - 12), label: "joinSlot" };
 }
 
 type Menu = { entry: Entry; x: number; y: number };
 type MenuAction = { label: string; run: () => void; disabled?: boolean };
 const tabButton = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLButtonElement>('[data-desk-tab] [role="tab"]') : null;
 
-export function useDeskTabControls(task: string | null, entries: Entry[], center: boolean, right: boolean) {
+export function useDeskTabControls(task: string | null, entries: Entry[], center: boolean, right: boolean, layout: DeskLayout, tabs: TaskTabs) {
   const { t } = useTranslation("ui");
   const [menu, setMenu] = useState<Menu | null>(null);
   const [active, setActive] = useState(false);
@@ -89,7 +102,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
         ghost.current.textContent = operation.label;
         ghost.current.style.transform = `translate(${x + 12}px, ${y + 12}px)`;
       }
-      const drop = hit(x, y);
+      const drop = hit(x, y, operation.id, layout, tabs);
       target = drop?.target;
       const mark = zone.current;
       if (mark) {
@@ -98,7 +111,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
           const { left, top, width, height } = drop.box;
           Object.assign(mark.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
           mark.dataset.caret = width === 2 ? "" : "false";
-          mark.textContent = drop.label ?? "";
+          mark.textContent = drop.label ? t(`inbox.tabs.${drop.label}`) : "";
         }
       }
     }, options);
@@ -106,7 +119,7 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
       if (up.pointerId !== operation.pointer) return;
       if (operation.active) {
         lastClick.current = performance.now();
-        target = hit(up.clientX, up.clientY)?.target;
+        target = hit(up.clientX, up.clientY, operation.id, layout, tabs)?.target;
         if (target) moveDeskTab(task, operation.id, target);
       }
       cleanup();
@@ -170,13 +183,19 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
   const menuItems: MenuAction[] = [];
   if (task && menu) {
     const { entry } = menu;
-    const other = opposite(columnOf(entry.at));
+    const column = columnOf(entry.at);
+    const other = opposite(column);
     const target = entries.find((tab) => columnOf(tab.at) === other)?.at ?? topOf(other);
     menuItems.push(
       { label: t(other === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), run: () => moveDeskTab(task, entry.id, { at: target }) },
-      { label: t("inbox.tabs.resetLayout"), run: () => resetDeskLayout(entry.id) },
+      { label: t("inbox.tabs.splitDown"), disabled: !canSplit(layout, tabs, entry.id, column),
+        run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) },
     );
-    if (!kinds[entry.ref.kind].fixed) menuItems.push({ label: t("inbox.tabs.close", { name: "" }).trim(), run: () => closeDeskTab(task, entry) });
+    if (layout.split[column] !== null) menuItems.push({
+      label: t("inbox.tabs.mergeSplit"), run: () => moveDeskTab(task, entry.id, { column, merge: true }),
+    });
+    menuItems.push({ label: t("inbox.tabs.resetLayout"), run: () => resetDeskLayout(entry.id) });
+    if (!kinds[entry.ref.kind].fixed) menuItems.push({ label: t("inbox.tabs.closeTab"), run: () => closeDeskTab(task, entry) });
   }
 
   let feedback: ReactNode;
@@ -184,11 +203,11 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
     {!center && <div data-desk-drop-edge="center">{t("inbox.tabs.moveCenter")}</div>}
     {!right && <div data-desk-drop-edge="right">{t("inbox.tabs.moveRight")}</div>}
     <div ref={zone} data-desk-drop-zone hidden />
-    <div ref={ghost} data-desk-drag-ghost />
+    <div ref={ghost} data-desk-drag-ghost className="shadow-float" />
   </>, document.body);
 
   const popup = menu && createPortal(
-    <div ref={menuNode} data-desk-menu role="menu" aria-label={t("inbox.tabs.label")}
+    <div ref={menuNode} data-desk-menu role="menu" className="shadow-float" aria-label={t("inbox.tabs.label")}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss(false); }}
       onKeyDown={(event) => {
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled")];

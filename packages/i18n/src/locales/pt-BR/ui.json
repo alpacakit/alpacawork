@@ -519,6 +519,13 @@
     },
     "newBadge": "Novo",
     "tabs": {
+      "closeTab": "Fechar",
+      "rightLabel": "Abas da direita",
+      "splitDown": "Dividir abaixo",
+      "splitUp": "Dividir acima",
+      "joinSlot": "Adicionar a estas abas",
+      "mergeSplit": "Unir painéis",
+      "resizeSplit": "Ajustar a altura",
       "moveCenter": "Mover para o centro",
       "moveRight": "Mover para a direita",
       "resetLayout": "Restaurar a disposição",

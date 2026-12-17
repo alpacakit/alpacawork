@@ -35,9 +35,10 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const urlOpensDetail = urlOpensTask || Boolean(urlValue("automation"));
   const task = useViewStore((state) => state.reader.open ? state.selected : null);
   const desk = useDeskShape(task);
-  const { placement, style: columnWidths } = useColumnWidths(mainRef, face !== "use" || !readerOpen || desk.center || !desk.right);
+  const { placement, style: columnWidths } = useColumnWidths(mainRef, face !== "use" || !readerOpen || desk.center || !desk.right, regionReady ? face === "use" && desk.right : urlOpensTask);
   const showSide = regionReady ? face === "use" && readerOpen && desk.right : urlOpensTask;
-  const sideMode = showSide ? (placement === "pinned" ? "pinned" : "strip") : undefined;
+  const sideMode = showSide && (placement === "pinned" || desk.center || !regionReady)
+    ? (placement === "pinned" ? "pinned" : "strip") : undefined;
   usePageFlag("data-page-inbox-tabbar", !regionReady && urlOpensDetail);
   const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;

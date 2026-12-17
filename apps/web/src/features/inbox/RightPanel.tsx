@@ -518,6 +518,7 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
 
 type DeskRight = {
   visible: boolean;
+  resize: boolean;
   overviewHost: HTMLElement | null;
   overviewShown: boolean;
   render: (pin: ReactNode, expanded: boolean) => ReactNode;
@@ -627,7 +628,8 @@ function RightPanel({
   children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
 }) {
   const { t } = useTranslation("ui");
-  const interaction = useRightPeek(placement === "pinned");
+  const request = useDeskTabs((state) => desk ? state.peekRequest : undefined);
+  const interaction = useRightPeek(placement === "pinned", request, desk?.visible ?? true);
   const { mode, pinned, peek, instant } = interaction;
   const arrivals = useArrivals(arrivalsTask, widgets, desk ? desk.overviewShown : pinned || peek);
   const label = t("inbox.side");
@@ -685,7 +687,7 @@ function RightPanel({
   const sideMode = pinned ? "pinned" : "strip";
   return <>
     <div data-inbox-col data-inbox-side={sideMode} className="flex min-h-0 min-w-0 flex-col">
-      {pinned && <ColumnEdge column="right" />}
+      {pinned && desk.resize && <ColumnEdge column="right" />}
       {panel}
     </div>
     {portal}

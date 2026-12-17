@@ -519,6 +519,13 @@
     },
     "newBadge": "Nuevo",
     "tabs": {
+      "closeTab": "Cerrar",
+      "rightLabel": "Pestañas de la derecha",
+      "splitDown": "Dividir debajo",
+      "splitUp": "Dividir arriba",
+      "joinSlot": "Añadir a estas pestañas",
+      "mergeSplit": "Unir paneles",
+      "resizeSplit": "Ajustar la altura",
       "moveCenter": "Mover al centro",
       "moveRight": "Mover a la derecha",
       "resetLayout": "Restablecer la disposición",

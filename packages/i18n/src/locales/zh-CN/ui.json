@@ -493,6 +493,13 @@
     },
     "newBadge": "新内容",
     "tabs": {
+      "closeTab": "关闭",
+      "rightLabel": "右侧标签",
+      "splitDown": "在同列下方拆分",
+      "splitUp": "在同列上方拆分",
+      "joinSlot": "加入此标签组",
+      "mergeSplit": "合并上下分栏",
+      "resizeSplit": "调整上下分栏高度",
       "moveCenter": "移到中央列",
       "moveRight": "移到右侧列",
       "resetLayout": "恢复默认布局",

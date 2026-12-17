@@ -205,6 +205,12 @@ export async function revealReaderHeader(reader: Locator) {
  * A task named in a text, followed as a person does: where the pointer can hover, its press goes to the
  * task; where it cannot, its press shows the task's card and only the card's Open goes to the task. `tap` presses with a finger.
  */
+export function saveInboxWidths({ left = null, right = null }: { left?: number | null; right?: number | null }) {
+  localStorage.setItem("alpacawork.inbox.deskLayout", JSON.stringify({
+    home: {}, fixedOrder: [], split: { center: null, right: null }, width: { left, right }, rightFolded: false,
+  }));
+}
+
 export async function openReference(reference: Locator, { tap = false }: { tap?: boolean } = {}) {
   if (tap) await reference.tap(); else await reference.click();
   if (await reference.page().evaluate(() => matchMedia("(hover: hover)").matches)) return;

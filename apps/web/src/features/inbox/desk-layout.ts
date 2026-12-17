@@ -35,7 +35,7 @@ export const MIN_SLOT_HEIGHT = 140;
 export const minWidth = { center: 360, right: 280 } as const;
 
 export function tabsAt(layout: DeskLayout, task: TaskTabs, at: Slot): Entry[] {
-  const open = task.open.filter((tab) => tab.at === at);
+  const open = task.open.filter((tab) => tab.at === at && (!kinds[tab.ref.kind].fixed || layout.home[tab.ref.kind] === at));
   for (const kind of [...layout.fixedOrder].reverse()) {
     if (fixedSlot(layout, kind) !== at) continue;
     const existing = open.find((tab) => tab.id === kind);
@@ -50,7 +50,9 @@ export function shownAt(layout: DeskLayout, task: TaskTabs, at: Slot): Entry | u
 }
 
 export function visibleSlots(layout: DeskLayout, task: TaskTabs, rightVisible: boolean): Slot[] {
-  return slots.filter((at) => (rightVisible || columnOf(at) === "center") && tabsAt(layout, task, at).length);
+  const occupied = slots.filter((at) => tabsAt(layout, task, at).length);
+  const center = occupied.filter((at) => columnOf(at) === "center");
+  return rightVisible || !center.length ? occupied : center;
 }
 
 /** The only destination rule for open intents, including items named by the URL. */
@@ -103,7 +105,8 @@ export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options
 export function restoreSlot(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?: string): TaskTabs {
   const choices = tabsAt(layout, task, at).filter((tab) => tab.id !== leaving);
   const next = choices.find((tab) => tab.id === task.previous[at]) ?? choices[0];
-  return { ...task, shown: { ...task.shown, [at]: next?.id }, previous: { ...task.previous, [at]: undefined } };
+  const open = !next && leaving ? task.open.filter((tab) => tab.id !== leaving || kinds[tab.ref.kind].fixed) : task.open;
+  return { open, shown: { ...task.shown, [at]: next?.id }, previous: { ...task.previous, [at]: undefined } };
 }
 
 export function closeTab(layout: DeskLayout, task: TaskTabs, id: string): TaskTabs {
@@ -116,16 +119,24 @@ export function closeTab(layout: DeskLayout, task: TaskTabs, id: string): TaskTa
 /** Carry task-wide faces across; return from an item to its origin if that origin is still in the slot. */
 export function switchTask(layout: DeskLayout, before: TaskTabs, next: TaskTabs): TaskTabs {
   const shown = { ...next.shown };
+  let open = [...next.open];
   for (const at of slots) {
     const last = shownAt(layout, before, at);
     if (!last) continue;
+    const face = kinds[last.ref.kind].scope === "task";
     const available = tabsAt(layout, next, at);
-    const wanted = kinds[last.ref.kind].scope === "task" ? last.id : last.from;
+    if (face && !kinds[last.ref.kind].fixed && !open.some((tab) => tab.id === last.id)) {
+      const ref = last.ref.kind === "files" ? { kind: "files" } as const : last.ref;
+      open = capItems([...open, { ...last, ref, from: undefined }], at, last.id);
+      shown[at] = last.id;
+      continue;
+    }
+    const wanted = face ? last.id : last.from;
     shown[at] = available.find((tab) => tab.id === wanted)?.id
       ?? available.find((tab) => kinds[tab.ref.kind].scope === "task")?.id
       ?? shown[at];
   }
-  return { ...next, shown };
+  return { ...next, open, shown };
 }
 
 export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>): DeskLayout {
@@ -138,22 +149,58 @@ export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>):
   return columns.every((column) => split[column] === layout.split[column]) ? layout : { ...layout, split };
 }
 
-export type MoveTarget = { at: Slot; before?: string };
+type TabBarTarget = { at: Slot; before?: string };
+export type MoveTarget = TabBarTarget | { column: Column; split: "top" | "bottom" } | { column: Column; merge: true };
 type DeskChange = { layout: DeskLayout; tasks: Record<string, TaskTabs> };
 
 function rowsOf(layout: DeskLayout, task: TaskTabs): Entry[] {
   return slots.flatMap((at) => tabsAt(layout, task, at));
 }
 
-function insert(entries: Entry[], entry: Entry, target: MoveTarget): Entry[] {
+function insert(entries: Entry[], entry: Entry, target: TabBarTarget): Entry[] {
   const open = entries.filter((other) => other.id !== entry.id);
   const at = open.findIndex((other) => other.at === target.at && other.id === target.before);
   open.splice(at < 0 ? open.length : at, 0, { ...entry, at: target.at });
   return open;
 }
 
+function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column: Column, from: Slot, to: Slot, ratio: number | null): DeskChange {
+  const home = { ...layout.home };
+  for (const kind of kindNames) if (home[kind] === from) home[kind] = to;
+  const nextTasks: Record<string, TaskTabs> = {};
+  for (const [task, tabs] of Object.entries(tasks)) {
+    const source = shownAt(layout, tabs, from);
+    const destination = shownAt(layout, tabs, to);
+    const shown = { ...tabs.shown, [from]: undefined, [to]: destination?.id ?? source?.id };
+    const previous = { ...tabs.previous, [from]: undefined, [to]: tabs.previous[to] ?? tabs.previous[from] };
+    const moved = rowsOf(layout, tabs).map((tab) => tab.at === from ? { ...tab, at: to } : tab);
+    const open = ratio === null ? capItems(moved, to, shown[to] ?? "") : moved;
+    nextTasks[task] = { open, shown, previous };
+  }
+  return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio } }, tasks: nextTasks };
+}
+
+export function canSplit(layout: DeskLayout, task: TaskTabs, id: string, column: Column) {
+  const visible = visibleSlots(layout, task, true).filter((slot) => columnOf(slot) === column);
+  if (visible.length !== 1) return false;
+  return tabsAt(layout, task, visible[0]!).some((tab) => tab.id !== id);
+}
+
 /** A pointer drop and its keyboard equivalent apply the same placement and ordering change. */
 export function moveTab(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: string, id: string, target: MoveTarget): DeskChange {
+  if ("at" in target) return moveToSlot(layout, tasks, task, id, target);
+  const { column } = target;
+  const top = topOf(column);
+  const bottom = `${column}.bottom` as const;
+  if ("merge" in target) return remapColumn(layout, tasks, column, bottom, top, null);
+  if (!canSplit(layout, tasks[task] ?? emptyTabs, id, column)) return { layout, tasks };
+  const dest = target.split === "top" ? top : bottom;
+  const other = dest === top ? bottom : top;
+  const split = remapColumn(layout, tasks, column, dest, other, layout.split[column] ?? 0.5);
+  return moveToSlot(split.layout, split.tasks, task, id, { at: dest });
+}
+
+function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: string, id: string, target: TabBarTarget): DeskChange {
   const tabs = tasks[task] ?? emptyTabs;
   const entry = rowsOf(layout, tabs).find((tab) => tab.id === id);
   if (!entry || target.before === id) return { layout, tasks };
@@ -168,7 +215,7 @@ export function moveTab(layout: DeskLayout, tasks: Record<string, TaskTabs>, tas
     if (!moving) continue;
     const remainder = moving.at !== target.at && shownAt(layout, current, moving.at)?.id === id
       ? restoreSlot(layout, current, moving.at, id) : current;
-    const open = insert(entries, moving, target);
+    const open = capItems(insert(entries, moving, target), target.at, id);
     nextTasks[key] = {
       ...remainder,
       open,

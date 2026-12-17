@@ -7,7 +7,7 @@ import { patchTask, taskFolder } from "./fixture/task-state.ts";
 /**
  * The reader's one Back: every step inside the open reader (another task, a folder, the files) keeps the place it left
  * and where the reader was in it, and Back (as the browser's Back) lands there as it was: the same row open, at the
- * same scroll. Context links open in a center tab on desktop and in the viewer over the phone sheet.
+ * same scroll. Context links open in the other desktop slot and in the viewer over the phone sheet.
  */
 test.use({ isolated: true });
 
@@ -22,19 +22,19 @@ function prepare(root: string) {
 }
 
 const reader = (page: Page) => page.locator("aside[data-reader-mode]:visible");
-const content = (page: Page) => page.locator("[data-reader-content]:visible");
-const scroll = (page: Page) => content(page).evaluate(element => Math.round(element.scrollTop));
+const contextBody = (page: Page, phone: boolean) => page.locator(phone ? "[data-reader-content]:visible" : '[data-widget-page="context"][data-reader-content]:visible');
+const scroll = (area: Locator) => area.evaluate(element => Math.round(element.scrollTop));
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);
 const inView = (target: Locator) => target.evaluate(element => {
   const box = element.getBoundingClientRect(), area = element.closest("[data-reader-content]")!.getBoundingClientRect();
   return box.top >= area.top && box.bottom <= area.bottom;
 });
 /** Back as a person presses it: on a phone the head may have folded away while reading down, so they read up a little first. */
-async function pressBack(page: Page, phone: boolean) {
+async function pressBack(page: Page, phone: boolean, item = false) {
   if (phone) {
     await revealReaderHeader(reader(page));
   }
-  await page.locator("[data-reader-back]:visible").click();
+  await (item ? page.locator("[data-desk-slot] [data-reader-back]:visible") : reader(page).locator("[data-reader-back]")).click();
   // Back's replacement can put a parent reference under the stationary pointer. Leave that hover before the next
   // press: its card covers Context, and a locator click jumps onto the card and keeps it open instead of leaving it.
   if (!phone) {
@@ -43,10 +43,10 @@ async function pressBack(page: Page, phone: boolean) {
   }
 }
 /** Read down to `target` in the middle, and say where the reader stands. */
-async function readTo(page: Page, target: Locator) {
+async function readTo(page: Page, target: Locator, area: Locator) {
   await target.evaluate(element => element.scrollIntoView({ block: "center" }));
   await page.waitForTimeout(300);
-  return scroll(page);
+  return scroll(area);
 }
 
 for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }, false], ["phone", { width: 390, height: 844 }, true]] as const) {
@@ -59,9 +59,10 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       await page.goto(`${runtime.origin}/?task=T113&agent=1&tab=about`);
       await expect(taskId).toHaveText("T113");
       await expect.poll(() => param(page, "tab")).toBe("about");
-      const link = content(page).getByRole("link", { name: "Pinned version steps" }).first();
+      const context = contextBody(page, phone);
+      const link = context.getByRole("link", { name: "Pinned version steps" }).first();
       // Context is short here, so its place may be the top: what matters is that Back finds the same place.
-      const before = await readTo(page, link);
+      const before = await readTo(page, link, context);
 
       await link.click();
       await expect.poll(() => param(page, "view")).toBe("T113/docs/steps.md");
@@ -73,7 +74,7 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       await expect.poll(() => param(page, "view")).toBeNull();
       await expect(viewer).toHaveCount(0);
       await expect.poll(() => param(page, "tab")).toBe("about");
-      await expect.poll(() => scroll(page)).toBe(before);
+      await expect.poll(() => scroll(context)).toBe(before);
       expect(await inView(link)).toBe(true);
       // On desktop, Context offers header Back to History; on a phone sheet, the tab row returns to History while header Back is reserved for cross-task steps.
       if (phone) {
@@ -83,19 +84,19 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
         await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
       }
 
-      const reference = content(page).locator('[data-task-reference="T114"]').first();
-      const atReference = await readTo(page, reference);
+      const reference = context.locator('[data-task-reference="T114"]').first();
+      const atReference = await readTo(page, reference, context);
       await openReference(reference);
       await expect(taskId).toHaveText("T114");
       await pressBack(page, phone);
       await expect(taskId).toHaveText("T113");
-      await expect.poll(() => scroll(page)).toBe(atReference);
+      await expect.poll(() => scroll(context)).toBe(atReference);
       // The browser's Forward and Back are the same steps.
       await page.goForward();
       await expect(taskId).toHaveText("T114");
       await page.goBack();
       await expect(taskId).toHaveText("T113");
-      await expect.poll(() => scroll(page)).toBe(atReference);
+      await expect.poll(() => scroll(context)).toBe(atReference);
       expect(await inView(reference)).toBe(true);
     });
 
@@ -107,7 +108,7 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       expect([param(page, "path"), param(page, "view")]).toEqual(["docs/", "T113/docs/steps.md"]);
       await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
       const length = await page.evaluate(() => history.length);
-      await pressBack(page, false);
+      await pressBack(page, false, true);
       await expect.poll(() => param(page, "tab")).toBeNull();
       expect(param(page, "view")).toBeNull();
       expect(await page.evaluate(() => history.length)).toBe(length);
@@ -115,7 +116,7 @@ for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }
       // Follow a Context link, switch to History, then close the whole reader.
       await page.locator("[data-inbox-right]").hover();
       await page.locator("[data-inbox-widget=context]").click();
-      await content(page).getByRole("link", { name: "Pinned version steps" }).first().click();
+      await contextBody(page, false).getByRole("link", { name: "Pinned version steps" }).first().click();
       await expect.poll(() => param(page, "view")).toBe("T113/docs/steps.md");
       await page.locator("[data-inbox-tab=history]").click();
       await reader(page).locator("header").getByRole("button", { name: "Close details" }).click();
