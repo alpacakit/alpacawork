@@ -330,6 +330,44 @@ for (const locale of ['en-US', 'es-ES']) checklistTest.describe(locale, () => {
   });
 });
 
+const turnChecklistTest = readOnlyTest(root => {
+  projectRows(root, ['T111']);
+  seedReportRange(root);
+  seedInstruction(root);
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
+      appendChecklistEvent(db, String(id), { kind: 'added', item: 1, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
+        detail: { text: 'Check the saved file', pass: 'The file opens', how: 'self', path: null, source: { kind: 'none' } } });
+    });
+  } finally { control.close(); }
+});
+
+turnChecklistTest('a desktop checklist turn reveals its checks in History with one click', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
+  const link = index.locator('[data-turn-index-row]').first();
+  await expect(link).toBeVisible();
+  const key = await link.getAttribute('data-turn-index-row');
+  const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
+  const toggle = turn.locator('[data-turn-check-toggle]');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const history = page.locator('[data-inbox-center-pane] [data-reader-content]');
+  await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(toggle).not.toBeInViewport();
+  const check = turn.getByRole('button', { name: /Check the saved file/ });
+  await link.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(check).toBeInViewport();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await link.click();
+  await expect(check).toBeInViewport();
+  await keepShot(page, 'desktop-turn-checks-revealed');
+});
+
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
 
 const checklistPlaceTest = readOnlyTest(root => {

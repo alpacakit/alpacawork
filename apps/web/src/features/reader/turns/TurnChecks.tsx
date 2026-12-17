@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
 import { useNarrow } from "@/state/view-store";
+import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
 import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
@@ -298,6 +299,7 @@ function TurnHeader({
   done = false,
   className = "",
   dataToggle,
+  turnKey,
 }: {
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
@@ -309,12 +311,14 @@ function TurnHeader({
   showProgress?: boolean;
   done?: boolean;
   className?: string;
-  dataToggle?: string;
+  dataToggle: string;
+  turnKey: string | null;
 }) {
   return (
     <button
       type="button"
       data-turn-check-toggle={dataToggle}
+      data-turn-check-for={turnKey ?? undefined}
       aria-expanded={open}
       onClick={onToggle}
       className={`flex w-full min-w-0 flex-col justify-center gap-1.5 rounded-sm text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}
@@ -392,15 +396,31 @@ function useFreshChecks(checks: TurnChecks | null): ReadonlyMap<string, number> 
   return fresh;
 }
 
+function useTurnCheckFold(defaultOpen: boolean, workingKey?: string | null) {
+  const sectionKey = useContext(FeedTurnKey);
+  const turnKey = workingKey === undefined ? sectionKey : workingKey;
+  const store = useFeedChosenStore();
+  const open = useSyncExternalStore(store.subscribe,
+    () => (turnKey ? store.turnChecksOpen(turnKey) : undefined) ?? defaultOpen);
+  const onToggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (!turnKey) return;
+    keepPressedRow(event.currentTarget);
+    store.setTurnChecksOpen(turnKey, !open);
+  };
+  return { open, onToggle, turnKey };
+}
+
 /**
  * The checks of the live working turn: expanded on a computer, folded on a phone with up to two NG checks shown
  * right below the band. Hidden when the turn has no active checks.
  */
 export function WorkingTurnChecks({
+  turnKey,
   from,
   to = null,
   onSelectItem,
 }: {
+  turnKey: string | null;
   from: string | null;
   to?: string | null;
   onSelectItem: (itemId: string) => void;
@@ -408,22 +428,16 @@ export function WorkingTurnChecks({
   const narrow = useNarrow();
   const { checks } = useTurnChecks(from ? turnHeadSpan({ from, to }) : null);
   const fresh = useFreshChecks(checks);
-  const [openState, setOpenState] = useState<{ from: string | null; open: boolean }>(() => ({ from, open: !narrow }));
-  if (openState.from !== from) setOpenState({ from, open: !narrow });
-  const open = openState.open;
+  const fold = useTurnCheckFold(!narrow, turnKey);
+  const { open } = fold;
   const { t } = useTurnWords();
   if (!checks || checks.total === 0) return null;
   const counts = countsOf(checks);
   const ngPreview = !open ? checks.ng.slice(0, 2) : [];
-  const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpenState(state => ({ from: state.from, open: !state.open }));
-  };
   return (
     <div data-working-turn-checks className="border-t border-rule px-4 py-2 narrow:px-3">
       <TurnHeader
-        open={open}
-        onToggle={toggle}
+        {...fold}
         title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
         counts={counts}
         origin={originSummary(checks, t)}
@@ -452,21 +466,17 @@ export function WorkingTurnChecks({
 export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChecks; onSelectItem: (itemId: string) => void }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
-  const [open, setOpen] = useState(true);
+  const fold = useTurnCheckFold(true);
+  const { open } = fold;
   if (checks.total === 0) return null;
   const counts = countsOf(checks);
-  const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpen(value => !value);
-  };
   return (
     <div
       data-review-turn-checks
       className="mt-2 rounded-lg border border-verdict-ok-line bg-verdict-ok-wash px-2.5 py-2 narrow:mt-1.5 narrow:px-2 narrow:py-1.5"
     >
       <TurnHeader
-        open={open}
-        onToggle={toggle}
+        {...fold}
         title={<><VerdictSquare kind="ok" size="sm" />{t("turns.checklist.turnView.okThisTurn", { n: counts.ok })}</>}
         counts={counts}
         origin={doneOriginSummary(checks, t)}
@@ -489,19 +499,15 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem }: { checks: TurnChe
 export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnChecks; onSelectItem: (itemId: string) => void }) {
   const narrow = useNarrow();
   const { t } = useTurnWords();
-  const [open, setOpen] = useState(false);
+  const fold = useTurnCheckFold(false);
+  const { open } = fold;
   if (checks.total === 0) return null;
   const counts = countsOf(checks);
-  const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpen(value => !value);
-  };
   return (
     <div data-question-turn-checks className="mt-2 overflow-hidden rounded-lg border border-line bg-well">
       <div className="px-2.5 py-1.5 narrow:px-2">
         <TurnHeader
-          open={open}
-          onToggle={toggle}
+          {...fold}
           title={t("turns.checklist.turnView.thisTurn", { n: checks.total })}
           counts={counts}
           origin={originSummary(checks, t)}
@@ -532,19 +538,15 @@ export function PastTurnCheckFooter({
   onSelectItem: (itemId: string) => void;
 }) {
   const { t, clock } = useTurnWords();
-  const [open, setOpen] = useState(false);
+  const fold = useTurnCheckFold(false);
+  const { open } = fold;
   if (checks.total === 0) return null;
   const counts = countsOf(checks);
-  const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpen(value => !value);
-  };
   return (
     <div data-turn-check-footer className="border-t border-rule">
       <div className="py-1.5">
         <TurnHeader
-          open={open}
-          onToggle={toggle}
+          {...fold}
           title={turnHeading({ number: turnNumber, from: checks.from }, checks.total, t, clock)}
           counts={counts}
           origin={originSummary(checks, t)}
