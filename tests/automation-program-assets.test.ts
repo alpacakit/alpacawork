@@ -295,6 +295,88 @@ test('a literal purpose that breaks the input rule is refused when saved, naming
   }
 });
 
+test('typed writes, type-only declarations, duplicate declarations, and non-string literal purposes are checked at save time', () => {
+  const long = 'x'.repeat(41);
+  const run = (body: string[], preamble: string[] = []) => [
+    ...preamble,
+    "export const config = { on: { event: 'signal' }, limits: { perDay: 5, tasksPerRun: 1 } };",
+    '/** Run an automation step. */',
+    'export const run = async (event: any, aw: any) => {',
+    ...body,
+    '};',
+  ].join('\n');
+  const noUses = { named: {}, default: [] };
+  const cases: { name: string; source: string; outcome: { aiUses?: unknown; directFetch?: boolean; error?: { path: string; line: number } } }[] = [
+    ...['aw! = {};', '(aw as any) = {};', 'aw!++;', 'for (aw! of []) {}'].map(body => ({
+      name: `a typed write (${body})`,
+      source: run([body, `await aw.agent.run({ purpose: ${JSON.stringify(long)} });`]),
+      outcome: { aiUses: noUses },
+    })),
+    {
+      name: 'a typed eval call',
+      source: run([`(eval as any)('aw = {}');`, `await aw.agent.run({ purpose: ${JSON.stringify(long)} });`]),
+      outcome: { aiUses: noUses },
+    },
+    {
+      name: 'a type-only import named undefined does not hide the default AI',
+      source: run(["await aw.agent.run({ ai: undefined, prompt: 'Check' });"], [
+        "import type { Marker as undefined } from 'alpacawork';",
+      ]),
+      outcome: { aiUses: { named: {}, default: [{ use: 'run.agent.run', purpose: null }] } },
+    },
+    {
+      name: 'a type-only import named fetch does not hide the global fetch',
+      source: run(["fetch('/');"], ["import type { fetch } from 'alpacawork';"]),
+      outcome: { directFetch: true },
+    },
+    {
+      name: 'a declared const named fetch does not hide the global fetch',
+      source: run(["fetch('/');"], ['declare const fetch: unknown;']),
+      outcome: { directFetch: true },
+    },
+    {
+      name: 'a duplicate parameter declaration is reported as a syntax error',
+      source: run(['  const aw = 1;']),
+      outcome: { error: { path: 'main.ts:source', line: 3 } },
+    },
+    {
+      name: 'a duplicate const declaration is reported as a syntax error',
+      source: run(['  const x = 1;', '  const x = 2;']),
+      outcome: { error: { path: 'main.ts:source', line: 5 } },
+    },
+    {
+      name: 'a numeric literal purpose is refused',
+      source: run(['await aw.agent.run({ purpose: 42 });']),
+      outcome: { error: { path: 'main.ts:purpose', line: 4 } },
+    },
+    {
+      name: 'a null purpose is refused',
+      source: run(['await aw.agent.run({ purpose: null });']),
+      outcome: { error: { path: 'main.ts:purpose', line: 4 } },
+    },
+  ];
+
+  for (const { name, source, outcome } of cases) {
+    if (outcome.error) {
+      assert.throws(
+        () => prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false),
+        (error: unknown) => {
+          assert.ok(error instanceof Problem, name);
+          assert.equal(error.code, PROBLEM_CODE.invalidInput, name);
+          const issue = error.issues?.find(item => item.path === outcome.error!.path);
+          assert.ok(issue, `${name}: ${JSON.stringify(error.issues)}`);
+          assert.equal(issue.params?.line, outcome.error!.line, name);
+          return true;
+        },
+      );
+    } else {
+      const saved = prepareAutomationVersion('/unused', [{ path: 'main.ts', source }], new Date('2026-12-13T00:00:00Z'), false);
+      if ('aiUses' in outcome) assert.deepEqual(saved.aiUses, outcome.aiUses, name);
+      if ('directFetch' in outcome) assert.equal(saved.directFetch, outcome.directFetch, name);
+    }
+  }
+});
+
 test('automation calls use the local binding: nested parameters, blocks, and writes to the context', () => {
   const long = 'x'.repeat(41);
   const program = (body: string[]) => [
