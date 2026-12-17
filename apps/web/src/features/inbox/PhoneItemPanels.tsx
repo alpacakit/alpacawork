@@ -28,7 +28,7 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
   const selected = tabs.findIndex((item) => item.id === tab?.id);
   const bar = useRef<HTMLDivElement>(null);
   const id = useId();
-  const describe = useTabPresentation(checklist, data.deliverables, data.deliverableEntities);
+  const describe = useTabPresentation(task, checklist, data.deliverables, data.deliverableEntities);
   const [sources, setSources] = useState<Record<string, boolean>>({});
   const tabDomId = (index: number) => `${id}-tab-${index}`;
 
@@ -89,12 +89,16 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
       <div data-phone-panel-footer>
         <BackButton data-phone-panel-back label={rootTitle} labelClassName="truncate"
           aria-label={`${t("reader:readerHeader.back")} · ${rootTitle}`} onClick={closePhonePanel} />
-        <div ref={bar} data-phone-panel-tabs role="tablist" aria-label={t("inbox.tabs.label")} onKeyDown={onKeys}>
-          {tabs.map((item, index) => (
-            <PresentedItemTab key={item.id} refOfTab={item} describe={describe} active={index === selected}
-              tabProps={{ id: tabDomId(index), tabIndex: index === selected ? 0 : -1, "aria-controls": index === selected ? `${id}-content` : undefined }}
-              onPick={() => activatePhoneTab(task, item.id)} onClose={() => dismiss(item.id)} />
-          ))}
+        <div data-phone-tab-rail>
+          <div ref={bar} data-phone-panel-tabs role="tablist" aria-label={t("inbox.tabs.label")} onKeyDown={onKeys}>
+            {tabs.map((item, index) => (
+              <PresentedItemTab key={item.id} refOfTab={item} describe={describe} active={index === selected}
+                tabProps={{ id: tabDomId(index), tabIndex: index === selected ? 0 : -1, "aria-controls": index === selected ? `${id}-content` : undefined }}
+                onPick={() => activatePhoneTab(task, item.id)} onClose={() => dismiss(item.id)} />
+            ))}
+          </div>
+          <Icon name="left" data-phone-tab-more="start" aria-hidden="true" />
+          <Icon name="right" data-phone-tab-more="end" aria-hidden="true" />
         </div>
       </div>
     </> : null}
@@ -114,14 +118,14 @@ function KeptTabsButton({ task: taskId, tab, count }: { task: string; tab: Inbox
   const root = useWorkspaceInfo(info => info.root);
   const history = useTaskHistory(root, tab.kind === "checklist" ? taskId : "");
   const checklist = useChecklistRead(taskId, history.data?.pages[0]?.checklist).data?.checklist;
-  const describe = useTabPresentation(checklist, deliverables, deliverableEntities);
+  const describe = useTabPresentation(taskId, checklist, deliverables, deliverableEntities);
   const { name, icon } = usePresentedTab(tab, describe);
   const label = t("inbox.tabs.reopen", { name, count });
   return <button type="button" data-phone-tabs-reopen data-coordinator-pill aria-label={label} title={label}
     onClick={() => activatePhoneTab(taskId, tab.id)}>
     <Icon name={icon} aria-hidden="true" />
     <span data-phone-tabs-reopen-name>{name}</span>
-    <span aria-hidden="true">{new Intl.NumberFormat(i18n.language).format(count)}</span>
+    <span data-phone-tabs-count aria-hidden="true">{new Intl.NumberFormat(i18n.language).format(count)}</span>
   </button>;
 }
 

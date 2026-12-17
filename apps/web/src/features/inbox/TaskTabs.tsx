@@ -55,8 +55,9 @@ export function useInboxTabEscape(active: boolean, onReturn: () => void = showIn
 }
 
 export function OpenItemTabs({
-  checklist, deliverables, deliverableEntities, entries, selected, activate, close, historyHasNew,
+  task, checklist, deliverables, deliverableEntities, entries, selected, activate, close, historyHasNew,
 }: Pick<OpenTaskData, "deliverables" | "deliverableEntities"> & {
+  task: string;
   checklist: TaskChecklistView | undefined;
   entries: Entry[];
   selected: string;
@@ -64,7 +65,7 @@ export function OpenItemTabs({
   close: (entry: Entry) => void;
   historyHasNew: boolean;
 }) {
-  const describe = useTabPresentation(checklist, deliverables, deliverableEntities);
+  const describe = useTabPresentation(task, checklist, deliverables, deliverableEntities);
   return entries.map((entry) => (
     <PresentedItemTab
       key={entry.id}
@@ -80,6 +81,7 @@ export function OpenItemTabs({
 }
 
 export function useTabPresentation(
+  task: string,
   checklist: TaskChecklistView | undefined,
   deliverables: OpenTaskData["deliverables"],
   deliverableEntities: readonly DeliverableSummary[],
@@ -112,6 +114,7 @@ export function useTabPresentation(
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
   return (shown: TabRef) => {
+    const otherTask = "owner" in shown && shown.owner !== task ? shown.owner : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";
@@ -126,7 +129,7 @@ export function useTabPresentation(
         icon = "info";
         break;
       case "file":
-        name = labelForFile(shown.owner ? [] : deliverables, shown.path);
+        name = labelForFile(otherTask ? [] : deliverables, shown.path);
         icon = iconForFile(shown.path);
         break;
       case "deliverable": {
@@ -152,16 +155,18 @@ export function useTabPresentation(
         icon = "folder";
         break;
       case "checklist": {
-        const check = shown.owner ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
+        const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
         const status = check?.status ?? "unchecked";
-        name = check?.text ?? [shown.owner, t("inbox.tabs.checklistTab")].filter(Boolean).join(" ");
+        name = check?.text ?? t("inbox.tabs.checklistTab");
         icon = CHECK_MARK[status];
         tone = CHECK_TONE[status];
         if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
         break;
       }
     }
-    return { name, icon, tone, mark, tip: shown.kind === "file" ? shown.path : name };
+    const prefix = otherTask ? `${otherTask} · ` : "";
+    const tip = shown.kind === "file" ? shown.path : name;
+    return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };
 }
 

@@ -238,7 +238,7 @@ const DeskSlot = memo(function DeskSlot({
     <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
       <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs
-        checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities}
+        task={task.id} checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities}
         entries={entries} selected={active.id} historyHasNew={historyHasNew}
         activate={(entry) => activateDeskTab(task.id, entry)} close={(entry) => closeDeskTab(task.id, entry)}
       />
@@ -272,7 +272,7 @@ function DeskStrip({ task, entries, data, open, expanded }: {
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task);
   const checklist = useChecklistRead(task, history.data?.pages[0]?.checklist).data?.checklist;
-  const describe = useTabPresentation(checklist, data.deliverables, data.deliverableEntities);
+  const describe = useTabPresentation(task, checklist, data.deliverables, data.deliverableEntities);
   return entries.map((entry) => <DeskStripTab key={entry.id} task={task} entry={entry} describe={describe} open={open} expanded={expanded} />);
 }
 
