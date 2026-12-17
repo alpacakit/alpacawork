@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
+import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, openServerWriter, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
@@ -687,6 +687,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
       assert.equal((await reader.usage(params, actor)).counts.value.launches, 4);
       await t.test('the finished marks ignore Run boundaries and advance on acceptance or calendar rollover', async t => {
+        t.after(openServerWriter(root));
         const projection = new ProjectionOwner({ root, generation: 'finished-marks-test', log: journal, locations: () => ({}),
           personal: async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
             presence: { state: 'away', until: null }, host: null, coordinatorWork: null }), published: () => {} });
