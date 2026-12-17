@@ -525,16 +525,18 @@ export function QuestionTurnChecks({ checks, onSelectItem }: { checks: TurnCheck
 }
 
 /**
- * A past turn's checks footer, placed beside the record's header button (never inside it) so its own press opens
+ * A turn's checks footer, placed beside the record's header button (never inside it) so its own press opens
  * the turn's checks without nesting buttons. Hidden when the turn has no active checks.
  */
 export function TurnCheckFooter({
   checks,
   turnNumber = null,
+  live,
   onSelectItem,
 }: {
   checks: TurnChecks;
   turnNumber?: number | null;
+  live?: boolean;
   onSelectItem: (itemId: string) => void;
 }) {
   const { t, clock } = useTurnWords();
