@@ -206,14 +206,22 @@ function useCodeFile(target: FileViewerTarget, enabled: boolean): Read {
 export function PhoneViewerSheet({
   children,
   escapeLayer = ESCAPE_LAYER.dialog,
+  active = true,
+  onDismiss = closeView,
+  onBack = onDismiss,
+  onSwipe = onDismiss,
   className,
   ...contentProps
 }: Omit<React.ComponentProps<typeof DialogContent>, "aria-describedby"> & {
   escapeLayer?: number;
+  active?: boolean;
+  onDismiss?: () => void;
+  onBack?: () => void;
+  onSwipe?: () => void;
 }) {
-  useEscapeLayer(true, escapeLayer, () => closeView());
-  const inside = useSlideAway();
-  return <DialogPrimitive.Root open onOpenChange={next => { if (!next) closeView(); }}>
+  useEscapeLayer(active, escapeLayer, onBack);
+  const inside = useSlideAway(onSwipe, onDismiss === closeView);
+  return <DialogPrimitive.Root open onOpenChange={next => { if (!next && active) onDismiss(); }}>
     <DialogContent aria-describedby={undefined}
       // It covers the whole screen at once: rising over a dimmed page would show the page's words through it for a moment.
       // Held by a finger, it has a sheet's top edge and shadow (SHEET_SURFACE), so it parts from what it uncovers; the
@@ -247,7 +255,9 @@ function ViewerDialog({ target, reading, address }: { target: FileViewerTarget; 
  * ×, Esc or Back it goes down too; replaced by another file, or by a computer's viewer as the screen widens, it does
  * not. Returns the ref of a box inside the viewer's surface (the dialog's content, which keeps its own ref).
  */
-function useSlideAway() {
+function useSlideAway(onSwipe: () => void, slideOnDismiss: boolean) {
+  const swipe = useRef(onSwipe);
+  swipe.current = onSwipe;
   const [inside, setInside] = useState<HTMLElement | null>(null);
   const sent = useRef<number | undefined>(undefined);
   const surface = inside?.closest<HTMLElement>('[data-slot="dialog-content"]') ?? null;
@@ -257,14 +267,16 @@ function useSlideAway() {
     // Back at rest it takes the screen's height again as it changes (h-dvh), not the height it was let go at.
     const whole = () => { surface.style.height = ""; };
     const hand = sheetHand(motion, { pull: true, stand: () => innerHeight, rests: () => null, rested: whole,
-      land: (landing, speed) => { if (landing.to === "away") { sent.current = speed; closeView(); } else motion.settle(innerHeight, whole, () => innerHeight, speed); } });
+      land: (landing, speed) => { if (landing.to === "away") { sent.current = speed; swipe.current(); } else motion.settle(innerHeight, whole, () => innerHeight, speed); } });
     const stop = listenSheetPress(surface, (event, target) => !target.closest("[data-image-slider-modal]") && pullsFrom(event, target, surface) ? hand : null);
     return () => {
       // It goes down from where it is drawn now (a finger's hand still holding it there), before it is put back.
-      if (!useViewStore.getState().view && matchMedia(NARROW_QUERY).matches) leaveSheet(surface, sent.current);
+      if ((sent.current !== undefined || slideOnDismiss && !useViewStore.getState().view) && matchMedia(NARROW_QUERY).matches) {
+        leaveSheet(surface, sent.current);
+      }
       stop(); motion.stop(); whole();
     };
-  }, [surface]);
+  }, [surface, slideOnDismiss]);
   return setInside;
 }
 

@@ -1,13 +1,13 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
 import { currentStepIndex, currentStepKey, navigate } from "@/lib/history";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
-import { closeTab, emptyTabs, MAX_ITEMS, moveTab, openTab, placeUnplaced, recordUnplaced, resetLayout, restoreSlot, showingTab, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type MoveTarget, type OpenTab, type TaskTabs } from "./desk-layout";
+import { closeTab, emptyTabs, moveTab, openTab, resetLayout, restoreSlot, showingTab, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
-import { tabAddress, tabFromView, tabId, type Column, type InboxTab, type Slot, type TabRef } from "./tab-kinds";
+import { tabAddress, tabFromView, tabId, type Column, type Slot, type TabRef } from "./tab-kinds";
 
 type DeskState = { tasks: Record<string, TaskTabs>; rightVisible: boolean; rightPeek: boolean; peekRequest?: object };
 export const useDeskTabs = create<DeskState>(() => ({ tasks: {}, rightVisible: false, rightPeek: false }));
@@ -32,31 +32,6 @@ function focusSlot(at: Slot | undefined) {
 
 type DeskPlace = { task: string; pane: ReaderPane; view: string | null; event: string | null; path?: string; index?: number };
 type DeskStep = { task: string; id: string; from?: Slot; opener?: HTMLElement };
-function itemTabs(open: OpenTab[] | undefined): InboxTab[] {
-  const items = (open ?? []).flatMap(({ ref, id, lastUsed }) =>
-    ref.kind === "history" || ref.kind === "overview" ? [] : [{ ...ref, id, lastUsed }]);
-  if (items.length <= MAX_ITEMS) return items;
-  const recent = new Set([...items].sort((a, b) => b.lastUsed - a.lastUsed).slice(0, MAX_ITEMS));
-  return items.filter((item) => recent.has(item));
-}
-
-export function phoneTabs(task: string): InboxTab[] {
-  return itemTabs(useDeskTabs.getState().tasks[task]?.open);
-}
-
-export function usePhoneTabs(task: string | undefined): InboxTab[] {
-  const open = useDeskTabs((state) => task ? state.tasks[task]?.open : undefined);
-  return useMemo(() => itemTabs(open), [open]);
-}
-
-export function recordPhoneTab(task: string, tab: InboxTab) {
-  setTask(task, recordUnplaced(useDeskTabs.getState().tasks[task] ?? emptyTabs, tab, ++tick));
-}
-
-export function removePhoneTab(task: string, id: string) {
-  applyLayout(closeTab(deskLayout.get(), useDeskTabs.getState().tasks, task, id));
-}
-
 function addressTab(task: string, tab: { ref: TabRef } | undefined) {
   const { pane, view, path } = tab ? tabAddress(task, tab.ref) : { pane: "task", view: null, path: undefined } as const;
   const reader = useViewStore.getState();
@@ -212,7 +187,7 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
     let allTabs = state.tasks;
     const saved = deskLayout.get();
     let layout = previous ? saved : trimSplits(saved, allTabs);
-    let tabs = placeUnplaced(layout, allTabs[task] ?? emptyTabs, rightVisible);
+    let tabs = allTabs[task] ?? emptyTabs;
     const sameTask = previous?.task === task;
     if (previous && !sameTask) tabs = switchTask(layout, allTabs[previous.task] ?? emptyTabs, tabs);
     const ref = tabFromView(task, pane, view, path);

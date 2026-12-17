@@ -8,7 +8,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
 import { faceOf, NARROW_QUERY, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { phoneTabs, recordPhoneTab, removePhoneTab, reopenDeskTab } from "./desk-tabs";
+import { reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -81,7 +81,6 @@ function openItem(taskId: string | null | undefined, tab: InboxTab, source: { it
   const narrow = isNarrowViewport();
   if (taskId) {
     useInboxStore.getState().setSourceCheck(taskId, source);
-    if (narrow) recordPhoneTab(taskId, tab);
   }
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
@@ -125,12 +124,10 @@ export function openInboxAutomationRun(taskId: string, automationId: string, run
     return;
   }
   openItem(taskId, itemTab({ kind: "automation", automationId, runNumber }));
-  expandMobileSheetIfNarrow();
 }
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
   openItem(taskId, itemTab({ kind: "checklist", itemId, seq }));
-  expandMobileSheetIfNarrow();
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {
@@ -143,22 +140,6 @@ export function openInboxFiles(taskId: string) {
 
 export function showInboxHistory() {
   useViewStore.getState().setReaderPane("task");
-}
-
-export function activateInboxTab(taskId: string, tab: InboxTab) {
-  openItem(taskId, tab);
-  if (tab.kind === "checklist" || tab.kind === "automation") expandMobileSheetIfNarrow();
-}
-
-export function closeInboxTab(taskId: string, tabId: string, activeTabId: string | null) {
-  const tabs = phoneTabs(taskId);
-  const idx = tabs.findIndex((entry) => entry.id === tabId);
-  removePhoneTab(taskId, tabId);
-  if (activeTabId === tabId) {
-    const neighbor = idx > 0 ? tabs[idx - 1] : tabs[idx + 1];
-    if (neighbor) activateInboxTab(taskId, neighbor);
-    else showInboxHistory();
-  }
 }
 
 export function pickInboxTarget(target: InboxNavTarget) {

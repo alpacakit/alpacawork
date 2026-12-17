@@ -1,4 +1,5 @@
-import { fixedKinds, kindNames, kinds, tabId, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import type { ReaderPane } from "@/state/view-store";
+import { fixedKinds, kindNames, kinds, tabFromView, tabId, type Column, type ItemKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -19,10 +20,9 @@ export const defaultLayout = (): DeskLayout => ({
   split: { center: null, right: null },
 });
 
-export type OpenTab = { ref: TabRef; id: string; at: Slot | null; from?: string; lastUsed: number };
-export type Entry = OpenTab & { at: Slot };
+export type Entry = { ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number };
 export type TaskTabs = {
-  open: OpenTab[];
+  open: Entry[];
   shown: Partial<Record<Slot, string>>;
   previous: Partial<Record<Slot, string>>;
 };
@@ -36,7 +36,7 @@ const fixedEntry = Object.fromEntries(slots.map((at) => [
 ])) as Record<Slot, Record<FixedKind, Entry>>;
 
 export function tabsAt(layout: DeskLayout, task: TaskTabs, at: Slot): Entry[] {
-  const open = task.open.filter((tab): tab is Entry => tab.at === at && (!kinds[tab.ref.kind].fixed || layout.home[tab.ref.kind] === at));
+  const open = task.open.filter((tab) => tab.at === at && (!kinds[tab.ref.kind].fixed || layout.home[tab.ref.kind] === at));
   for (const kind of [...layout.fixedOrder].reverse()) {
     if (fixedSlot(layout, kind) !== at) continue;
     const existing = open.find((tab) => tab.id === kind);
@@ -63,10 +63,14 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
   return undefined;
 }
 
+type DeskDestination = { from?: Slot; rightVisible: boolean };
+
 /** The only destination rule for open intents, including items named by the URL. */
-export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: {
-  from?: Slot; rightVisible: boolean;
-}): Slot {
+export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot;
+export function placeFor(device: "phone", ref: TabRef<ItemKind>): "panel";
+export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination] | ["phone", TabRef<ItemKind>]): Slot | "panel" {
+  if (args[0] === "phone") return "panel";
+  const [layout, task, ref, options] = args;
   const { from, rightVisible } = options;
   const home = layout.home[ref.kind];
   if (kinds[ref.kind].fixed) return home;
@@ -88,7 +92,12 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   return rightVisible ? topOf(opposite(columnOf(source))) : source;
 }
 
-function capItems(open: OpenTab[], at: Slot | null, keep?: string): OpenTab[] {
+export function phonePanelFor(task: string | undefined, pane: ReaderPane, view: string | null, path?: string) {
+  const tab = tabFromView(task, pane, view, path);
+  return tab && placeFor("phone", tab) === "panel" ? tab : null;
+}
+
+function capItems(open: Entry[], at: Slot, keep?: string): Entry[] {
   const items = open.filter((tab) => tab.at === at && !kinds[tab.ref.kind].fixed);
   if (items.length <= MAX_ITEMS) return open;
   const ordered = items.filter((tab) => tab.id !== keep).sort((a, b) => a.lastUsed - b.lastUsed);
@@ -96,30 +105,14 @@ function capItems(open: OpenTab[], at: Slot | null, keep?: string): OpenTab[] {
   return open.filter((tab) => !evicted.has(tab));
 }
 
-function capSlots(open: OpenTab[]): OpenTab[] {
-  return slots.reduce<OpenTab[]>((entries, at) => capItems(entries, at), open);
+function capSlots(open: Entry[]): Entry[] {
+  return slots.reduce<Entry[]>((entries, at) => capItems(entries, at), open);
 }
 
-function upsert(open: OpenTab[], entry: OpenTab): OpenTab[] {
+function upsert(open: Entry[], entry: Entry): Entry[] {
   return open.some((tab) => tab.id === entry.id)
     ? open.map((tab) => tab.id === entry.id ? entry : tab)
     : [...open, entry];
-}
-
-export function recordUnplaced(task: TaskTabs, ref: TabRef, now: number): TaskTabs {
-  const id = tabId(ref);
-  const entry = task.open.find((tab) => tab.id === id);
-  return { ...task, open: capItems(upsert(task.open, { ...entry, ref, id, at: entry?.at ?? null, lastUsed: now }), null, id) };
-}
-
-export function placeUnplaced(layout: DeskLayout, task: TaskTabs, rightVisible: boolean): TaskTabs {
-  let tabs = task;
-  for (const entry of task.open) {
-    if (entry.at !== null) continue;
-    const at = placeFor(layout, tabs, entry.ref, { rightVisible });
-    tabs = { ...tabs, open: capItems(upsert(tabs.open, { ...entry, at }), at) };
-  }
-  return tabs;
 }
 
 export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: {
@@ -206,11 +199,11 @@ type TabBarTarget = { at: Slot; before?: string };
 export type MoveTarget = TabBarTarget | { column: Column; split: "top" | "bottom" } | { column: Column; merge: true };
 type DeskChange = { layout: DeskLayout; tasks: Record<string, TaskTabs> };
 
-function rowsOf(layout: DeskLayout, task: TaskTabs): OpenTab[] {
-  return [...slots.flatMap((at) => tabsAt(layout, task, at)), ...task.open.filter((tab) => tab.at === null)];
+function rowsOf(layout: DeskLayout, task: TaskTabs): Entry[] {
+  return slots.flatMap((at) => tabsAt(layout, task, at));
 }
 
-function insert(entries: OpenTab[], entry: OpenTab, target: TabBarTarget): OpenTab[] {
+function insert(entries: Entry[], entry: Entry, target: TabBarTarget): Entry[] {
   const open = entries.filter((other) => other.id !== entry.id);
   const at = open.findIndex((other) => other.at === target.at && other.id === target.before);
   open.splice(at < 0 ? open.length : at, 0, { ...entry, at: target.at });

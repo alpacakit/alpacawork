@@ -41,7 +41,7 @@ type DeliverableStageProps = {
   onFollow?: (taskId: string) => void;
 } & (
   | { presentation: "sheet"; onClose: () => void }
-  | { presentation?: "pane"; onClose?: undefined }
+  | { presentation?: "pane" | "panel"; onClose?: undefined }
 );
 
 /** Top row for the full-screen phone sheet header, shared across loading, error, and loaded states. */
@@ -339,10 +339,11 @@ export function DeliverableStage(props: DeliverableStageProps) {
         ) : (
           <>
             <div className="flex min-h-8 flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-2)">
-              {/* Keep room for the title while allowing desktop center columns to sit title and controls on one clean row. */}
-              <h2 className="m-0 min-w-[min(8rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
-                {data.deliverable.name}
-              </h2>
+              {props.presentation !== "panel" && (
+                <h2 className="m-0 min-w-[min(8rem,100%)] flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
+                  {data.deliverable.name}
+                </h2>
+              )}
               <div className="flex shrink-0 flex-wrap items-center gap-(--inbox-sp-1)">
                 <DeliverableModeToggle
                   availableModes={availableModes}

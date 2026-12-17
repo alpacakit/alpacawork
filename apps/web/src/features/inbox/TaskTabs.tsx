@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -7,9 +7,8 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
-import { activateInboxTab, closeInboxTab, showInboxHistory, type InboxTab } from "./state";
+import { showInboxHistory, type InboxTab } from "./state";
 import { kinds, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
@@ -46,16 +45,6 @@ type OpenTask = NonNullable<OpenTaskData["task"]>;
 /** The opened item shown, among a row's item tabs: what the row's TabMarker stands under. */
 export const SHOWN_ITEM_TAB = '[data-inbox-tab]:has([aria-selected="true"])';
 
-/** Count of item tabs rendered in the bar, including a URL-active tab not yet recorded in the store. */
-export function countOpenTabs(tabs: readonly InboxTab[], activeTab: InboxTab | null): number {
-  return activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? tabs.length + 1 : tabs.length;
-}
-
-/** Tabs whose body the phone's sheet draws itself; the reader draws History, Files and the pages. */
-export function showsInlineItemBody(tab: InboxTab | null): boolean {
-  return tab?.kind === "file" || tab?.kind === "deliverable" || tab?.kind === "automation" || tab?.kind === "checklist";
-}
-
 /** Return from any non-History tab back to History on Escape, below the coordinator sheet and ignoring the composer. */
 export function useInboxTabEscape(active: boolean, onReturn: () => void = showInboxHistory) {
   useEscapeLayer(active, ESCAPE_LAYER.coordinator - 5, (event) => {
@@ -65,100 +54,29 @@ export function useInboxTabEscape(active: boolean, onReturn: () => void = showIn
   });
 }
 
-/** Restore focus along one shared path when an item tab closes via × or when Escape/Back returns to History. */
-export function useInboxTabFocus(
-  tabbarRef: RefObject<HTMLElement | null>,
-  taskId: string,
-  activeKey: string | null,
-  tabCount: number,
-) {
-  const prevRef = useRef({ taskId, activeKey, tabCount });
-  const openerRef = useRef<Element[]>([]);
-
-  useLayoutEffect(() => {
-    const prev = prevRef.current;
-    prevRef.current = { taskId, activeKey, tabCount };
-
-    if (prev.taskId !== taskId) {
-      openerRef.current = [];
-      return;
-    }
-
-    const tabBarTargets = () => {
-      const { selected, reader } = useViewStore.getState();
-      if (!reader.open || selected !== taskId) return [];
-      const bar = tabbarRef.current;
-      if (!bar) return [];
-      const active = bar.querySelector<HTMLElement>(
-        '[data-inbox-tab][data-active] [role="tab"], button[data-inbox-tab][data-active]',
-      );
-      const historyBtn = bar.querySelector<HTMLElement>('button[data-inbox-tab="history"]');
-      return [active, historyBtn].filter((el): el is HTMLElement => !!el);
-    };
-
-    const closedTab = tabCount < prev.tabCount;
-    const returnedToHistory = prev.activeKey !== null && activeKey === null;
-
-    if (activeKey !== null && activeKey !== prev.activeKey && !closedTab) {
-      openerRef.current = openerChain(document.activeElement);
-    }
-
-    if (closedTab || returnedToHistory) {
-      const activeDismissed = activeKey !== prev.activeKey;
-      const opener = activeDismissed ? openerRef.current : [];
-      if (activeDismissed) openerRef.current = [];
-      giveFocusBackLater(() => {
-        const targets = tabBarTargets();
-        return targets.length ? [...opener, ...targets] : [];
-      });
-    }
-  }, [tabbarRef, taskId, activeKey, tabCount]);
-}
-
 export function OpenItemTabs({
-  task,
-  tabs,
-  checklist,
-  deliverables,
-  deliverableEntities = [],
-  activeTab,
-  desktop,
-}: Pick<OpenTaskData, "deliverables"> & {
-  task: OpenTask;
-  tabs: InboxTab[];
+  checklist, deliverables, deliverableEntities, entries, selected, activate, close, historyHasNew,
+}: Pick<OpenTaskData, "deliverables" | "deliverableEntities"> & {
   checklist: TaskChecklistView | undefined;
-  deliverableEntities?: readonly DeliverableSummary[];
-  activeTab: InboxTab | null;
-  desktop?: { entries: Entry[]; selected: string; activate: (entry: Entry) => void; close: (entry: Entry) => void; historyHasNew: boolean };
+  entries: Entry[];
+  selected: string;
+  activate: (entry: Entry) => void;
+  close: (entry: Entry) => void;
+  historyHasNew: boolean;
 }) {
   const describe = useTabPresentation(checklist, deliverables, deliverableEntities);
-  const shownTabs = useMemo(
-    () => (activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? [...tabs, activeTab] : tabs),
-    [tabs, activeTab],
-  );
-
-  const entries = desktop?.entries ?? shownTabs.map((tab) => ({ id: tab.id, ref: tab }));
-  return <>
-    {entries.map((entry) => {
-      const isActive = (desktop?.selected ?? activeTab?.id) === entry.id;
-      const shown = !desktop && isActive && activeTab ? activeTab : entry.ref;
-      const deskEntry = desktop ? entry as Entry : undefined;
-      return (
-        <PresentedItemTab
-          key={entry.id}
-          refOfTab={shown}
-          describe={describe}
-          desktopId={deskEntry?.id}
-          fresh={shown.kind === "history" && desktop?.historyHasNew}
-          active={isActive}
-          onPick={deskEntry && desktop ? () => desktop.activate(deskEntry) : () => activateInboxTab(task.id, shown as InboxTab)}
-          onClose={kinds[shown.kind].fixed ? undefined
-            : deskEntry && desktop ? () => desktop.close(deskEntry)
-            : () => closeInboxTab(task.id, entry.id, activeTab?.id ?? null)}
-        />
-      );
-    })}
-  </>;
+  return entries.map((entry) => (
+    <PresentedItemTab
+      key={entry.id}
+      refOfTab={entry.ref}
+      describe={describe}
+      desktopId={entry.id}
+      fresh={entry.ref.kind === "history" && historyHasNew}
+      active={selected === entry.id}
+      onPick={() => activate(entry)}
+      onClose={kinds[entry.ref.kind].fixed ? undefined : () => close(entry)}
+    />
+  ));
 }
 
 export function useTabPresentation(
@@ -311,13 +229,16 @@ export function OpenTaskTabBody({
   activeTab,
   sourceByPath,
   onShowSource,
+  panelViewer,
 }: Pick<OpenTaskData, "detail" | "deliverables"> & {
   task: OpenTask;
   activeTab: InboxTab;
   sourceByPath: Record<string, boolean>;
   onShowSource: (path: string, next: boolean) => void;
+  panelViewer?: string | null;
 }) {
-  const fileEntry = useViewerEntry();
+  const addressed = useViewerEntry();
+  const fileEntry = panelViewer === undefined ? addressed : panelViewer;
   if (activeTab.kind === "file") {
     return (
       <ViewerEntryId key={`${fileEntry ?? ""}:${task.id}:${activeTab.path}`} value={fileEntry}>
@@ -338,6 +259,7 @@ export function OpenTaskTabBody({
         key={activeTab.deliverableId}
         target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
+        presentation={panelViewer === undefined ? "pane" : "panel"}
       />
     );
   }
@@ -354,7 +276,7 @@ export function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "files") {
-    return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} /> : <RegionSkeleton shape="reports" />;
+    return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} inPanel={panelViewer !== undefined} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "context") {
@@ -377,7 +299,7 @@ export function OpenTaskTabBody({
 }
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
-function FilesPane({ task, savedPath }: { task: NonNullable<OpenTaskData["detail"]>; savedPath?: string }) {
+function FilesPane({ task, savedPath, inPanel }: { task: NonNullable<OpenTaskData["detail"]>; savedPath?: string; inPanel: boolean }) {
   const filePath = useViewStore((state) => state.filePath);
   const ownsView = useViewStore((state) => state.reader.pane === "files");
   const path = ownsView && filePath?.taskId === task.id ? filePath.path : savedPath ?? "";
@@ -397,7 +319,7 @@ function FilesPane({ task, savedPath }: { task: NonNullable<OpenTaskData["detail
           </div>
         </div>
       </div>
-      {ownsView && <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />}
+      {ownsView && !inPanel && <UrlViewer task={task} renderProse={renderProse} onFollow={openTaskLink} />}
     </div>
   );
 }

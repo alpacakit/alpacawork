@@ -1,0 +1,290 @@
+import { easing, reducedMotion } from "@/lib/motion";
+import { canSplit, columnOf, MIN_SLOT_HEIGHT, tabsAt, topOf, type DeskLayout, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { moveDeskTab } from "./desk-tabs";
+import type { Column, Slot } from "./tab-kinds";
+
+type Caption = "dropHere" | "dropUp" | "dropDown" | "dropRight" | "dropCenter";
+type Gap = { bar: HTMLElement; before?: HTMLElement; tabs: HTMLElement[] };
+type Drop = { target: MoveTarget; caption: Caption } & (
+  | { gap: Gap }
+  | { box: DOMRect; edge?: number }
+);
+type Desk = { task: string; center: boolean; right: boolean; layout: DeskLayout; tabs: TaskTabs };
+const inset = (box: DOMRect) => new DOMRect(box.left + 6, box.top + 6, box.width - 12, box.height - 12);
+const place = (left: number, top: number) => `translate(${left}px, ${top}px)`;
+
+function edgeDrop(x: number, y: number, column: Column, main: HTMLElement): Drop | undefined {
+  const bounds = main.getBoundingClientRect();
+  const list = main.querySelector("[data-inbox-left]")?.getBoundingClientRect();
+  const rtl = getComputedStyle(main).direction === "rtl";
+  const fromLeft = column === "center" !== rtl;
+  const boundary = column === "center" && list ? (rtl ? list.left : list.right) : fromLeft ? bounds.left : bounds.right;
+  if (y < bounds.top || y >= bounds.bottom || Math.abs(x - boundary) > 160 || (fromLeft ? x < boundary : x > boundary)) return;
+  const width = column === "right" ? Math.min(360, Math.max(280, innerWidth * 0.22)) : 360;
+  const box = new DOMRect(fromLeft ? boundary : boundary - width, bounds.top, width, bounds.height);
+  return { target: { at: topOf(column) }, box: inset(box), edge: fromLeft ? -120 : 120, caption: column === "right" ? "dropRight" : "dropCenter" };
+}
+
+function hit(x: number, y: number, id: string, main: HTMLElement, desk: Desk): Drop | undefined {
+  const { center, right, layout, tabs } = desk;
+  const element = document.elementFromPoint(x, y);
+  if (!element || !main.contains(element)) return;
+  const edge = (!right && edgeDrop(x, y, "right", main)) || (!center && edgeDrop(x, y, "center", main));
+  const bar = element.closest<HTMLElement>("[data-inbox-tabbar]");
+  // A tab strip stays a precise insertion target even inside the edge's wider hit area.
+  if (edge && !bar) return edge;
+  const strip = element.closest("[data-inbox-right-strip]");
+  if (strip) return { target: { at: "right.top" }, box: inset(strip.getBoundingClientRect()), caption: "dropRight" };
+  const slot = element.closest<HTMLElement>("[data-desk-slot]");
+  if (!slot) return;
+  const at = slot.dataset.deskSlot as Slot;
+  const column = columnOf(at);
+  if (bar) {
+    const rtl = getComputedStyle(bar).direction === "rtl";
+    const children = [...bar.querySelectorAll<HTMLElement>("[data-desk-tab]")];
+    const sourceIndex = children.findIndex((tab) => tab.dataset.deskTab === id);
+    const others = children.filter((tab) => tab.dataset.deskTab !== id);
+    const left = bar.getBoundingClientRect().left - bar.scrollLeft;
+    // offsetLeft stays at the unshifted position while the gap eases open.
+    const before = others.find((tab) => {
+      const middle = left + tab.offsetLeft + tab.offsetWidth / 2;
+      return rtl ? x > middle : x < middle;
+    });
+    const noChange = sourceIndex !== -1 && nextIndex(others, before) === sourceIndex;
+    const gap = noChange ? { bar, tabs: [] } : { bar, before, tabs: others };
+    return { target: { at, before: before?.dataset.deskTab }, gap, caption: "dropHere" };
+  }
+  const box = slot.getBoundingClientRect();
+  const body = slot.querySelector("[data-desk-body]")?.getBoundingClientRect();
+  if (body && box.height >= MIN_SLOT_HEIGHT * 2 && canSplit(layout, tabs, id, column)) {
+    const ratio = (y - body.top) / body.height;
+    const barBottom = slot.querySelector("[data-inbox-tabbar]")?.getBoundingClientRect().bottom ?? body.top;
+    // Keep the middle of another pane available for joining it.
+    const split = y >= barBottom + 24 && ratio >= 0 && ratio < 0.15 ? "top" : ratio > 0.5 ? "bottom" : null;
+    if (split) return {
+      target: { column, split },
+      box: inset(new DOMRect(box.left, box.top + (split === "bottom" ? box.height / 2 : 0), box.width, box.height / 2)),
+      caption: split === "top" ? "dropUp" : "dropDown",
+    };
+  }
+  if (tabsAt(layout, tabs, at).some((tab) => tab.id === id)) return;
+  return { target: { at }, box: inset(box), caption: column === "right" ? "dropRight" : "dropCenter" };
+}
+
+const nextIndex = (tabs: HTMLElement[], before?: HTMLElement) => before ? tabs.indexOf(before) : tabs.length;
+
+function drawGap(gap: Gap, node: HTMLElement, chip: DOMRect) {
+  const { bar, before, tabs } = gap;
+  const last = tabs.at(-1);
+  if (!last) return;
+  const style = getComputedStyle(bar);
+  const rtl = style.direction === "rtl";
+  const space = Number.parseFloat(style.columnGap) || 0;
+  const anchor = before ?? last;
+  const left = before
+    ? before.offsetLeft + (rtl ? before.offsetWidth - chip.width : 0)
+    : rtl ? last.offsetLeft - space - chip.width : last.offsetLeft + last.offsetWidth + space;
+  node.style.cssText = `left:${left}px;top:${anchor.offsetTop}px;width:${chip.width}px;height:${chip.height}px`;
+  bar.append(node);
+  const shift = (rtl ? -1 : 1) * chip.width;
+  for (const tab of tabs.slice(nextIndex(tabs, before))) tab.style.setProperty("--desk-gap-shift", `${shift}px`);
+}
+
+export function startDeskDrag(
+  event: PointerEvent,
+  source: HTMLElement,
+  desk: Desk,
+  translate: (caption: Caption) => string,
+  onActive: (active: boolean) => void,
+  suppressClick: () => void,
+) {
+  const main = source.closest("main");
+  const id = source.dataset.deskTab;
+  if (!main || !id) return;
+  const origin = source.getBoundingClientRect();
+  const grabX = event.clientX - origin.left, grabY = event.clientY - origin.top;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const layer = document.createElement("div");
+  layer.dataset.inbox = "columns";
+  layer.dataset.deskDragLayer = "";
+  layer.setAttribute("aria-hidden", "true");
+  layer.inert = true;
+  const preview = document.createElement("div");
+  preview.dataset.deskDropZone = "";
+  const ghost = document.createElement("div");
+  ghost.dataset.deskDragGhost = "";
+  const chip = source.cloneNode(true) as HTMLElement;
+  delete chip.dataset.deskTab;
+  chip.dataset.active = "";
+  chip.dataset.deskGhostChip = "";
+  chip.classList.add("shadow-float");
+  const iconOnly = source.hasAttribute("data-desk-fixed") && !!source.closest("[data-desk-compact]");
+  if (!iconOnly) chip.style.width = `${origin.width}px`;
+  chip.style.height = `${origin.height}px`;
+  const captions = document.createElement("div");
+  captions.dataset.deskCaption = "";
+  ghost.append(chip, captions);
+  layer.append(preview, ghost);
+  const placeholder = document.createElement("div");
+  placeholder.dataset.deskGap = "";
+
+  let active = false;
+  let settling = false;
+  let chipWidth = origin.width;
+  let anchorX = grabX;
+  let left = origin.left, top = origin.top;
+  let drop: Drop | undefined;
+  let lastCaption: Caption | undefined;
+  let lastPreview: { box: DOMRect; edge?: number } | undefined;
+  let previewMotion: Animation | undefined;
+
+  function clearGap() {
+    if (drop && "gap" in drop) {
+      for (const tab of drop.gap.tabs) tab.style.removeProperty("--desk-gap-shift");
+      placeholder.remove();
+    }
+  }
+
+  function drawPreview(next: Drop | undefined) {
+    const shape = next && "box" in next ? next : undefined;
+    if (!shape) {
+      if (!lastPreview) return;
+      previewMotion?.cancel();
+      preview.style.opacity = "0";
+      if (lastPreview.edge && !reducedMotion()) preview.style.transform = place(lastPreview.edge, 0);
+      lastPreview = undefined;
+      return;
+    }
+    const { box, edge } = shape;
+    const previous = lastPreview?.box;
+    if (lastPreview?.edge === edge && previous?.x === box.x && previous.y === box.y
+      && previous.width === box.width && previous.height === box.height) return;
+    const old = lastPreview ? preview.getBoundingClientRect() : null;
+    previewMotion?.cancel();
+    Object.assign(preview.style, {
+      left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`,
+      opacity: "1", transform: "none",
+    });
+    if (!reducedMotion() && (old || edge)) {
+      const start = old
+        ? `${place(old.left - box.left, old.top - box.top)} scale(${old.width / box.width}, ${old.height / box.height})`
+        : place(edge ?? 0, 0);
+      previewMotion = preview.animate([{ transform: start }, { transform: "none" }], { duration: 180, easing: easing("out") });
+    }
+    lastPreview = shape;
+  }
+
+  function caption(next: Caption | undefined) {
+    if (lastCaption === next) return;
+    const previous = captions.lastElementChild;
+    for (const older of [...captions.children]) if (older !== previous) older.remove();
+    if (previous) {
+      const opacity = getComputedStyle(previous).opacity;
+      previous.animate([{ opacity }, { opacity: 0 }], { duration: 120, fill: "forwards" })
+        .addEventListener("finish", () => previous.remove(), { once: true });
+    }
+    if (next) {
+      const text = document.createElement("span");
+      text.textContent = translate(next);
+      captions.append(text);
+      text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
+    }
+    lastCaption = next;
+  }
+
+  function dispose() {
+    controller.abort();
+    clearGap();
+    source.removeAttribute("data-desk-dragging");
+    if (active && !settling) document.documentElement.removeAttribute("data-desk-grabbing");
+    layer.remove();
+    onActive(false);
+  }
+
+  function finish(target?: MoveTarget) {
+    if (!active || settling) { if (!settling) dispose(); return; }
+    settling = true;
+    suppressClick();
+    controller.abort();
+    clearGap();
+    document.documentElement.removeAttribute("data-desk-grabbing");
+    drawPreview(undefined);
+    caption(undefined);
+    if (target) {
+      source.removeAttribute("data-desk-dragging");
+      moveDeskTab(desk.task, id!, target);
+    }
+    requestAnimationFrame(() => {
+      if (!layer.isConnected) return;
+      const landed = [...main!.querySelectorAll<HTMLElement>(`[data-desk-tab="${CSS.escape(id!)}"], [data-desk-strip-tab="${CSS.escape(id!)}"]`)]
+        .find((tab) => tab.getClientRects().length);
+      const end = landed?.getBoundingClientRect() ?? origin;
+      const reduce = reducedMotion();
+      const endPose = `${place(end.left, end.top)} scale(${end.width / chipWidth}, ${end.height / origin.height})`;
+      chip.style.scale = "1";
+      if (target && landed) {
+        landed.dataset.deskLanding = "";
+        if ("split" in target) {
+          const row = landed.closest("[data-desk-row]");
+          row?.animate(reduce ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+            { duration: reduce ? 120 : 200, easing: easing("out") });
+        }
+      }
+      ghost.animate([
+        { transform: place(left, top), opacity: 1 },
+        { transform: reduce ? place(left, top) : endPose, opacity: target && !reduce ? 1 : 0 },
+      ], { duration: reduce ? 120 : 200, easing: easing("out"), fill: "forwards" }).addEventListener("finish", () => {
+        source.removeAttribute("data-desk-dragging");
+        layer.remove();
+        onActive(false);
+        if (target && landed) {
+          landed.dataset.deskLanding = "wash";
+          setTimeout(() => landed.removeAttribute("data-desk-landing"), 600);
+        }
+      }, { once: true });
+    });
+  }
+
+  document.addEventListener("dragstart", (move) => move.preventDefault(), { signal });
+  document.addEventListener("pointermove", (move) => {
+    if (event.pointerId !== move.pointerId) return;
+    if (!active) {
+      if (Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) < 6) return;
+      active = true;
+      source.dataset.deskDragging = "";
+      document.documentElement.dataset.deskGrabbing = "";
+      document.body.append(layer);
+      chipWidth = chip.offsetWidth;
+      ghost.style.width = `${chipWidth}px`;
+      if (iconOnly && getComputedStyle(source).direction === "rtl") anchorX += chipWidth - origin.width;
+      if (!reducedMotion()) {
+        chip.style.transformOrigin = `${anchorX}px ${grabY}px`;
+        chip.animate([{ scale: 1 }, { scale: 1.03 }], { duration: 120, easing: easing("out") });
+        chip.style.scale = "1.03";
+      }
+      onActive(true);
+    }
+    left = move.clientX - anchorX;
+    top = move.clientY - grabY;
+    ghost.style.transform = place(left, top);
+    const next = hit(move.clientX, move.clientY, id, main, desk);
+    const prevGap = drop && "gap" in drop ? drop.gap : undefined;
+    const nextGap = next && "gap" in next ? next.gap : undefined;
+    if (prevGap?.bar !== nextGap?.bar || prevGap?.before !== nextGap?.before || prevGap?.tabs.length !== nextGap?.tabs.length) {
+      clearGap();
+      if (nextGap) drawGap(nextGap, placeholder, new DOMRect(0, 0, chipWidth, origin.height));
+    }
+    drawPreview(next);
+    caption(next?.caption);
+    drop = next;
+  }, { signal });
+  document.addEventListener("pointerup", (up) => {
+    if (event.pointerId === up.pointerId) finish(active ? hit(up.clientX, up.clientY, id, main, desk)?.target : undefined);
+  }, { signal });
+  document.addEventListener("pointercancel", (cancelled) => {
+    if (event.pointerId === cancelled.pointerId) finish();
+  }, { signal });
+  window.addEventListener("blur", () => finish(), { signal });
+  return { cancel: () => finish(), dispose };
+}

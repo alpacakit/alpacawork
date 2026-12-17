@@ -39,7 +39,7 @@
   border-bottom: var(--inbox-hair) solid var(--inbox-line);
 }
 
-/* Unified single-row tab strip: History and Task details stay anchored at 12px; only opened item tabs scroll. */
+/* The History and Overview controls share the summary row. */
 [data-phone-details] [data-phone-tabbar] {
   position: relative;
   display: flex;
@@ -71,97 +71,13 @@
 
 /* Keep a 44px touch target inside the 44px bar while drawing a 32px pill matching header controls. */
 [data-phone-details] [data-phone-tab]::after,
-[data-phone-details] [data-widget-tabs] [data-inbox-tab]::after,
-[data-phone-item-tabs] [data-inbox-tab] [role="tab"]::after,
-[data-phone-item-tabs] [data-inbox-tab-close]::after {
+[data-phone-details] [data-widget-tabs] [data-inbox-tab]::after {
   content: "";
   position: absolute;
   inset-block: calc((var(--inbox-sp-8) - var(--inbox-bar-h)) / 2);
   inset-inline: 0;
 }
 
-[data-phone-tab-sep] {
-  flex: none;
-  width: var(--inbox-hair);
-  height: var(--inbox-sp-4);
-  margin-inline: var(--inbox-sp-1);
-  background: var(--inbox-line);
-}
-
-[data-phone-item-strip] {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  min-width: 0;
-  min-height: var(--inbox-bar-h);
-  margin-inline-end: calc(-1 * var(--inbox-sp-3));
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-[data-phone-item-tabs] {
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--inbox-gap-seg);
-  min-height: var(--inbox-bar-h);
-  padding-inline-end: var(--inbox-sp-3);
-}
-
-[data-phone-item-tabs][data-count="one"] {
-  width: 100%;
-  min-width: 0;
-}
-
-[data-phone-item-tabs][data-count="many"] {
-  width: max-content;
-  min-width: 100%;
-}
-
-[data-phone-details] [data-phone-item-tabs] [data-inbox-tab] {
-  padding-inline: 0;
-}
-
-[data-phone-item-tabs][data-count="one"] [data-inbox-tab] {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-inline-size: 100%;
-}
-
-[data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
-  flex: none;
-  max-inline-size: 9.25rem;
-}
-
-[data-phone-item-tabs] [data-inbox-tab] [role="tab"] {
-  position: relative;
-  height: 100%;
-  padding-inline: var(--inbox-sp-2) var(--inbox-sp-1);
-  white-space: nowrap;
-}
-
-[data-phone-item-tabs] [data-inbox-tab] [role="tab"] > svg {
-  flex: none;
-}
-
-/* Keep the close button at a 32x32 visual box (32x44 touch target via ::after) inside the 32px tab pill. */
-[data-phone-details] [data-phone-item-tabs] [data-inbox-tab] [data-inbox-tab-close] {
-  position: relative;
-  z-index: 1;
-  width: var(--inbox-sp-8);
-  height: 100%;
-  border-radius: var(--inbox-r-row);
-}
-
-[data-phone-item-tabs] [data-inbox-tab-close] svg {
-  width: var(--inbox-sp-3);
-  height: var(--inbox-sp-3);
-}
-
-/* Tappable labelled summary at the right of the tab bar when viewing History with no open item tabs. */
 [data-phone-summary] {
   display: inline-flex;
   align-items: center;
@@ -467,63 +383,89 @@
   cursor: pointer;
 }
 
-/* Opened item body (file preview or checklist detail) */
-[data-phone-item] {
-  --inbox-pad-read: var(--inbox-sp-3);
-  margin-inline: calc(-1 * var(--inbox-pad-read));
+[data-phone-panel-viewport] {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  isolation: isolate;
+  overflow: hidden;
 }
+[data-phone-panel] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--inbox-here, var(--lit));
+  color: var(--ink);
+  transition: transform 240ms var(--ease-out), opacity 150ms var(--ease-out);
+}
+[data-phone-panel-state="behind"] {
+  transform: translateX(-25%);
+}
+[data-phone-panel]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in oklch, var(--inbox-ground) 24%, transparent);
+  opacity: 0;
+  transition: opacity 160ms var(--ease-out);
+}
+[data-phone-panel-state="behind"]::after { opacity: 1; }
+[data-phone-panel-state="leaving"] {
+  transform: translateX(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+@starting-style {
+  [data-phone-panel-state="front"] {
+    transform: translateX(100%);
+    opacity: .75;
+  }
+}
+[data-phone-panel-header] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(2.75rem, 1fr);
+  align-items: center;
+  flex: none;
+  min-height: var(--inbox-bar-h);
+  padding-inline: var(--inbox-sp-3);
+  border-bottom: var(--inbox-hair) solid var(--inbox-line);
+}
+[data-phone-panel-close] { justify-self: end; }
+[data-phone-panel] [data-stage-title] { display: none; }
 
-[data-phone-item] [data-inbox-subbar] {
-  --item-tool-size: var(--inbox-ctrl-h);
-  --item-tool-reach: calc(var(--item-tool-size) + var(--inbox-sp-3));
-  min-height: var(--item-tool-reach);
-  padding-inline: var(--inbox-pad-read);
+[data-phone-panel] [data-inbox-subbar] {
+  min-height: var(--inbox-bar-h);
+  padding-inline: var(--inbox-sp-3);
   border-block-end: var(--inbox-hair) solid var(--inbox-line);
-  font-size: var(--inbox-fs-body);
-  line-height: var(--inbox-lh-body);
+  font-size: var(--inbox-fs-meta);
 }
-
-/* Leave room between controls for the 44px tap targets. */
-[data-phone-item] [data-inbox-subbar] > div:last-child,
-[data-phone-item] [data-inbox-subbar] [role="group"] {
-  gap: var(--inbox-sp-2);
-}
-
-[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
+[data-phone-panel] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--item-tool-size);
-  height: var(--item-tool-size);
-  min-height: var(--item-tool-size);
+  width: var(--inbox-ctrl-h);
+  height: var(--inbox-ctrl-h);
+  min-height: var(--inbox-ctrl-h);
   padding: 0;
 }
-
-[data-phone-item] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) svg {
-  width: var(--inbox-list-icon);
-  height: var(--inbox-list-icon);
-}
-
-[data-phone-item] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
+[data-phone-panel] [data-inbox-subbar] :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
   content: "";
   position: absolute;
-  inset-block: calc((var(--item-tool-size) - var(--item-tool-reach)) / 2);
-  inset-inline: calc(-1 * var(--inbox-sp-1));
+  inset: -6px -3px;
+}
+[data-phone-panel] [data-inbox-subbar] > div:last-child,
+[data-phone-panel] [data-inbox-subbar] [role="group"] { gap: var(--inbox-sp-2); }
+@media (prefers-reduced-motion: reduce) {
+  [data-phone-panel] { transform: none !important; transition-property: opacity; }
 }
 
-/* The phone reader owns the inset; the page only adds room above the contents. */
-[data-inbox="sheet"] [data-widget-page] {
-  padding-top: var(--inbox-sp-1);
-}
-
-/* Compact phones (360px and below): keep both fixed tabs and active item tab readable without clipping. */
 @media (width < 375px) {
   [data-phone-details] [data-phone-tab] {
     padding-inline: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
-  }
-  [data-phone-item-tabs][data-count="many"] [data-inbox-tab] {
-    max-inline-size: 7.75rem;
   }
 }

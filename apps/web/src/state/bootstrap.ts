@@ -1,3 +1,4 @@
+import { phonePanelFor } from "@/features/inbox/desk-layout";
 import { readQuery, taskReadState } from '@/data/read-model';
 import { isMarkdownMediumId } from "@/domain/markdown";
 import { useEffect, useRef } from "react";
@@ -304,7 +305,15 @@ export function useUrlBootstrap() {
         // A phone opened straight on a task (a shared link, a notice) has a step for each surface of the stack, from
         // the list up, as if they were opened here one by one: Back and × take them away one at a time.
         writeStep(false, stepEntry(), writeNavigation(new URL(url), belowSurface(navigation, 0)));
-        for (let open = 1; open < depth; open++) writeStep(true, stepEntry(), writeNavigation(new URL(url), belowSurface(navigation, open)));
+        const panel = phonePanelFor(navigation.task ?? undefined, navigation.pane, navigation.view, navigation.path ?? undefined);
+        for (let open = 1; open < depth; open++) {
+          const below = belowSurface(navigation, open);
+          const sheet = panel && below.task && !below.view ? { ...below, pane: "task" as const, path: null } : below;
+          writeStep(true, stepEntry(), writeNavigation(new URL(url), sheet));
+        }
+        if (panel && !navigation.view) {
+          writeStep(true, stepEntry(), writeNavigation(new URL(url), { ...navigation, pane: "task", path: null }));
+        }
         writeStep(true, entry, canonical);
       } else if (canonical.href !== url.href || !prior) writeStep(false, entry, canonical);
       landing = false;

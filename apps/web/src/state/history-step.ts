@@ -1,5 +1,7 @@
-import { currentStepKey, navigate, previousStep, pushStep, replaceStep, traverse } from "@/lib/history";
-import { gathering, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
+import { currentStepKey, goBack, navigate, previousStep, pushStep, replaceStep, traverse } from "@/lib/history";
+import { phonePanelFor } from "@/features/inbox/desk-layout";
+import type { InboxTab } from "@/features/inbox/tab-kinds";
+import { NARROW_QUERY, gathering, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 
@@ -28,15 +30,23 @@ export type ReaderBehind = ReaderPlace | "list" | null;
  * (`behind`): the reader's Back goes back to it. An opening from the list records that as its place.
  */
 export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checks?: Record<string, number | null> };
+export type PhonePanel = { key: string; tab: InboxTab; viewer: string | null };
+type PhonePanels = {
+  task: string;
+  base: string | null;
+  steps: number;
+  frames: PhonePanel[];
+};
+
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; behind?: ReaderBehind; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
-  turnSequence?: boolean; opened?: Opened[] };
+  turnSequence?: boolean; opened?: Opened[]; phonePanels?: PhonePanels };
 /** The step the browser stands on, when this page wrote it. */
 export function currentEntry(): HistoryEntry | null {
   const entry = history.state as Partial<HistoryEntry> | null;
   return entry?.[HISTORY_KEY] === 1 ? entry as HistoryEntry : null;
 }
-export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
+export const stepEntry = (fields: Omit<HistoryEntry, typeof HISTORY_KEY | "opened" | "phonePanels"> = {}): HistoryEntry => ({ [HISTORY_KEY]: 1, ...fields });
 export const isTurnSequenceNavigation = () => currentEntry()?.turnSequence === true;
 export const samePlace = (a: ReaderPlace, b: ReaderPlace) => a.task === b.task && a.pane === b.pane && (a.path ?? null) === (b.path ?? null);
 
@@ -126,6 +136,57 @@ export function subscribeStep(notify: () => void) {
   return () => { window.removeEventListener(STEP_WRITTEN, notify); window.removeEventListener("popstate", notify); };
 }
 
+export const phonePanelStack = () => currentEntry()?.phonePanels;
+
+function phoneTabAt(url: URLSearchParams) {
+  if (typeof matchMedia !== "function" || !matchMedia(NARROW_QUERY).matches) return null;
+  const pane = url.get("tab");
+  return phonePanelFor(url.get("task") ?? undefined,
+    pane === "files" || pane === "stats" || pane === "about" ? pane : "task",
+    url.get("view"), url.get("path") ?? undefined);
+}
+
+/** Item panels use the same history entries as the addresses that opened them. */
+function writePhonePanels(push: boolean, after: URLSearchParams, previous: PhonePanels | undefined, viewer: string | null): PhonePanels | undefined {
+  const task = after.get("task");
+  const tab = phoneTabAt(after);
+  if (!task || !tab) return;
+  const stack = previous?.task === task ? previous : undefined;
+  const last = stack?.frames.at(-1);
+  const frame = { key: !push && last ? last.key : crypto.randomUUID(), tab, viewer };
+  return {
+    task,
+    base: stack ? stack.base : currentStepKey(),
+    steps: (stack?.steps ?? 0) + Number(push),
+    frames: [...(stack ? (push ? stack.frames : stack.frames.slice(0, -1)) : []), frame],
+  };
+}
+
+function clearPhonePanel() {
+  const reader = useViewStore.getState();
+  if (reader.reader.pane === "task") reader.setView(null);
+  else reader.setReaderPane("task");
+}
+
+/** Back closes one panel; the header's close and the sheet gesture return to the shared base. */
+function closePhonePanel(all: boolean) {
+  const stack = phonePanelStack();
+  navigate(() => {
+    if (!stack || stack.steps === 0) { clearPhonePanel(); return; }
+    if (phonePanelStack()?.frames.at(-1)?.key !== stack.frames.at(-1)?.key) return;
+    const key = all ? stack.base : previousStep()?.key;
+    const back = () => goBack(all ? stack.steps : 1);
+    const afterClose = all ? () => {
+      if (phoneTabAt(new URLSearchParams(location.search))) clearPhonePanel();
+    } : undefined;
+    if (key) traverse(key, afterClose, back);
+    else back();
+  }, { bound: true });
+}
+
+export const backPhonePanel = () => closePhonePanel(false);
+export const closePhonePanels = () => closePhonePanel(true);
+
 /** The viewer can go one step back while the same frame stays open. Its opening belongs to the frame's close. */
 export function viewerBackStep(): string | null {
   const current = new URL(location.href);
@@ -177,8 +238,9 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     if (standing && prior[depth]) return prior[depth]!;
     return push ? { key: here, here: true } : { key: here, here: false };
   });
-  if (push) pushStep({ ...entry, opened, viewer }, url);
-  else replaceStep({ ...entry, opened, viewer }, url);
+  const phonePanels = writePhonePanels(push, after, previous?.phonePanels, viewer?.id ?? null);
+  if (push) pushStep({ ...entry, opened, viewer, phonePanels }, url);
+  else replaceStep({ ...entry, opened, viewer, phonePanels }, url);
   window.dispatchEvent(new Event(STEP_WRITTEN));
 }
 

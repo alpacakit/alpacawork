@@ -83,7 +83,9 @@ export type ReaderChrome = "full" | "history" | "background";
 export type ReaderInline = {
   /** Non-null while an inline details or opened-item view replaces History inside the reader. */
   place: string | null;
-  /** True while the active inline item renders the URL's view target in place of UrlViewer. */
+  /** Pane shown under an item panel. */
+  pane?: ReaderPane;
+  /** True while the item panel renders the URL's view target in place of UrlViewer. */
   handlesUrlView: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
@@ -117,7 +119,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const readerOpen = useViewStore((state) => state.reader.open);
   const whole = useViewStore((state) => state.reader.whole === true);
   const turnSequence = useViewStore((state) => state.reader.turnSequence);
-  const pane = useViewStore((state) => (surfaceShown && !deskHistory ? state.reader.pane : "task"));
+  const pane = useViewStore((state) => (surfaceShown && !deskHistory ? inline?.pane ?? state.reader.pane : "task"));
   const filePath = useViewStore((state) => (surfaceShown && state.reader.pane === "files" ? state.filePath : null));
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);

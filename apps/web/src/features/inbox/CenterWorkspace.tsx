@@ -149,7 +149,6 @@ export const InboxDesk = memo(function InboxDesk({
       </div>,
       strip: (open, expanded) => taskId && <DeskStrip task={taskId} entries={rightTabs} data={data} expanded={expanded} open={open} />,
     }} />}
-    {controls.feedback}
     {controls.popup}
     <div hidden ref={history.parked} />
     <div hidden ref={overview.parked} />
@@ -238,9 +237,9 @@ const DeskSlot = memo(function DeskSlot({
     <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
       <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs
-        task={task} tabs={[]} checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities} activeTab={null}
-        desktop={{ entries, selected: active.id, historyHasNew,
-          activate: (entry) => activateDeskTab(task.id, entry), close: (entry) => closeDeskTab(task.id, entry) }}
+        checklist={checklist} deliverables={deliverables} deliverableEntities={deliverableEntities}
+        entries={entries} selected={active.id} historyHasNew={historyHasNew}
+        activate={(entry) => activateDeskTab(task.id, entry)} close={(entry) => closeDeskTab(task.id, entry)}
       />
       {pin && <div data-desk-tab-pin className="ms-auto flex-none">{pin}</div>}
     </div>
