@@ -9,7 +9,6 @@ import { compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type 
 import { assignedSession, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { deliveredMessages } from '../coordinator/messages.js';
 import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
-import { unavailableResumeReason } from '../control/conversation-context.js';
 import { queuedStart } from './execution-control.js';
 import { appliedSessionValues, isConversationAgent } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
@@ -104,9 +103,8 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
       resumes = prepared.resumes;
       const session = resumes ? predecessor.session : assignedSession(launch, agent);
       const resumeFrom = resumes ? run.resumes : null;
-      // With the same agent, only unavailable previous launch choices make launchIfResumable decline the resume.
-      const newConversation = resumes ? run.newConversation :
-        { because: sameAgent ? unavailableResumeReason('choices_unavailable') : 'another_ai' as const };
+      // A declined resume means the launch choice changed, which this record names as another AI.
+      const newConversation = resumes ? run.newConversation : { because: 'another_ai' as const };
       const opened = newConversation ? { newConversation } : {};
       updated = { ...run, agent, launch, resumes: resumeFrom, session, ...opened };
       changed.set(run.id, { agent, values: launch.values, session, adapter: launch.adapter,

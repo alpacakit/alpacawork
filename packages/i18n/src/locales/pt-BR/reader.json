@@ -527,7 +527,6 @@
       "askedBy": " (pedido de {{who}})",
       "directory_gone": " (o trabalho anterior foi encerrado)",
       "handoff": " (mudança de etapa)",
-      "settings_changed": " (as configurações de IA mudaram)",
       "unresumable": " (a anterior não podia continuar)"
     },
     "checklist": {

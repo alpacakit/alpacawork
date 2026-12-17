@@ -325,9 +325,9 @@ export type RunCompaction = z.infer<typeof runCompactionSchema>;
 /**
  * Why a Run started its conversation anew where its placement had one, as the request that made it decided: the
  * responsible's report prepared it (`report`: that report's log entry), the sender asked for a new one, another AI took
- * the work, the previous work directory is gone, launch settings changed, or the last conversation could not be resumed.
+ * the work, the previous work directory is gone, or the last conversation could not be resumed.
  */
-export const NEW_CONVERSATION_REASONS = ['handoff', 'asked', 'another_ai', 'directory_gone', 'settings_changed', 'unresumable'] as const;
+export const NEW_CONVERSATION_REASONS = ['handoff', 'asked', 'another_ai', 'directory_gone', 'unresumable'] as const;
 export const newConversationSchema = z.object({ because: z.enum(NEW_CONVERSATION_REASONS), report: z.string().min(1).optional() }).strict();
 export type NewConversation = z.infer<typeof newConversationSchema>;
 /** A Task's Run (its owner's or a worker's, at a placement of the Task), apart from its checks so a coordinator Run extends it. */

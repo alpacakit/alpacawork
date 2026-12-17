@@ -492,7 +492,6 @@
       "askedBy": "（由{{who}}指定）",
       "directory_gone": "（之前的工作已收尾）",
       "handoff": "（工作的节点）",
-      "settings_changed": "（AI 设置已更改）",
       "unresumable": "（上一个对话无法继续）"
     },
     "checklist": {
