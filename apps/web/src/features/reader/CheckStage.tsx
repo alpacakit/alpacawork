@@ -93,6 +93,9 @@ export function CheckStage({
   const activeEntry = pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
   const shownStatus = pointStanding?.status ?? now?.status;
   const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
+  // While another point of this check is read, the last read still fills the header and history; its point is not
+  // what the address names, so the body waits for the new read.
+  const switching = historyRead.isPlaceholderData;
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
@@ -318,7 +321,7 @@ export function CheckStage({
 
         <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
-            {isPastVerdict && (
+            {!switching && isPastVerdict && (
               <div
                 data-past-verdict-banner=""
                 className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
@@ -346,7 +349,9 @@ export function CheckStage({
               </div>
             )}
 
-            {activeEntry ? (
+            {switching ? (
+              <RegionSkeleton shape="text" />
+            ) : activeEntry ? (
               <>
                 {/* Active verdict header */}
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
