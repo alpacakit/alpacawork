@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
@@ -7,7 +7,7 @@ import { closeDeskTab, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk
 import { kinds, type Column, type Slot } from "./tab-kinds";
 
 type Drag = {
-  id: string; pointer: number; label: string; x: number; y: number; active: boolean; abort: AbortController;
+  id: string; pointer: number; label: string; source: HTMLButtonElement; x: number; y: number; active: boolean; abort: AbortController;
 };
 type Drop = { target: MoveTarget; box: DOMRect; label?: "splitUp" | "splitDown" | "joinSlot" };
 const dragThreshold = 6;
@@ -42,7 +42,8 @@ function hit(x: number, y: number, id: string, layout: DeskLayout, tabs: TaskTab
   if (body && box.height >= MIN_SLOT_HEIGHT * 2 && canSplit(layout, tabs, id, column)) {
     const height = box.height / 2;
     const ratio = (y - body.top) / body.height;
-    if (ratio >= 0 && ratio < 0.25) return {
+    const barBottom = slot.querySelector("[data-inbox-tabbar]")?.getBoundingClientRect().bottom ?? body.top;
+    if (y >= barBottom + 24 && ratio >= 0 && ratio < 0.15) return {
       target: { column, split: "top" }, box: new DOMRect(box.left + 6, box.top + 6, box.width - 12, height - 6), label: "splitUp",
     };
     if (ratio > 0.5) return {
@@ -65,17 +66,24 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
   const ghost = useRef<HTMLDivElement>(null);
   const zone = useRef<HTMLDivElement>(null);
   const menuNode = useRef<HTMLDivElement>(null);
-  const lastClick = useRef(0);
+  const suppressClick = useRef(false);
+  const markLabel = useRef<HTMLSpanElement>(null);
+  const [centerEdge, setCenterEdge] = useState<CSSProperties>();
+  const live = useRef<{ start: (event: PointerEvent) => void; showMenu: (event: MouseEvent | KeyboardEvent) => void }>(null);
+  live.current = { start, showMenu };
   const cleanup = () => {
     drag.current?.abort.abort();
+    drag.current?.source.removeAttribute("data-desk-dragging");
     drag.current = null;
     setActive(false);
   };
-  useEffect(() => () => { drag.current?.abort.abort(); }, []);
-  useEffect(() => {
+  useEffect(() => () => {
     drag.current?.abort.abort();
+    drag.current?.source.removeAttribute("data-desk-dragging");
     drag.current = null;
-    setActive(false);
+  }, []);
+  useEffect(() => {
+    cleanup();
     setMenu(null);
   }, [task]);
 
@@ -84,26 +92,31 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
     const id = button?.closest<HTMLElement>("[data-desk-tab]")?.dataset.deskTab;
     if (!task || !button || !id || event.button !== 0 || !event.isPrimary || drag.current) return;
     const operation: Drag = {
-      id, pointer: event.pointerId, label: button.textContent ?? "",
+      id, pointer: event.pointerId, label: button.getAttribute("aria-label") ?? "", source: button,
       x: event.clientX, y: event.clientY, active: false, abort: new AbortController(),
     };
     drag.current = operation;
     const options = { signal: operation.abort.signal };
-    let target: MoveTarget | undefined;
+    let ghostWidth = 0;
     document.addEventListener("pointermove", (move) => {
       if (move.pointerId !== operation.pointer) return;
       const { clientX: x, clientY: y } = move;
       if (!operation.active) {
         if (Math.hypot(x - operation.x, y - operation.y) < dragThreshold) return;
         operation.active = true;
+        button.setAttribute("data-desk-dragging", "");
+        const list = button.closest("main")?.querySelector("[data-inbox-left]");
+        const box = list?.getBoundingClientRect();
+        const rtl = list && getComputedStyle(list).direction === "rtl";
+        setCenterEdge(box ? (rtl ? { right: innerWidth - box.left + 4 } : { left: box.right + 4 }) : undefined);
         setActive(true);
       }
       if (ghost.current) {
-        ghost.current.textContent = operation.label;
-        ghost.current.style.transform = `translate(${x + 12}px, ${y + 12}px)`;
+        ghostWidth ||= ghost.current.offsetWidth;
+        const left = Math.max(4, Math.min(x + 12, innerWidth - ghostWidth - 4));
+        ghost.current.style.transform = `translate(${left}px, ${y + 12}px)`;
       }
       const drop = hit(x, y, operation.id, layout, tabs);
-      target = drop?.target;
       const mark = zone.current;
       if (mark) {
         mark.hidden = !drop;
@@ -111,15 +124,15 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
           const { left, top, width, height } = drop.box;
           Object.assign(mark.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
           mark.dataset.caret = width === 2 ? "" : "false";
-          mark.textContent = drop.label ? t(`inbox.tabs.${drop.label}`) : "";
+          if (markLabel.current) markLabel.current.textContent = drop.label ? t(`inbox.tabs.${drop.label}`) : "";
         }
       }
     }, options);
     document.addEventListener("pointerup", (up) => {
       if (up.pointerId !== operation.pointer) return;
       if (operation.active) {
-        lastClick.current = performance.now();
-        target = hit(up.clientX, up.clientY, operation.id, layout, tabs)?.target;
+        suppressClick.current = true;
+        const target = hit(up.clientX, up.clientY, operation.id, layout, tabs)?.target;
         if (target) moveDeskTab(task, operation.id, target);
       }
       cleanup();
@@ -165,20 +178,23 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
     if (menu) dismiss(true);
   });
 
-  const tabBar = {
-    onPointerDown: start,
+  const tabBar = useMemo(() => ({
+    onPointerDown: (event: PointerEvent) => {
+      suppressClick.current = false;
+      live.current?.start(event);
+    },
     onClickCapture: (event: MouseEvent) => {
-      if (lastClick.current && performance.now() - lastClick.current < 100 && event.detail) {
+      if (suppressClick.current && event.detail) {
         event.preventDefault();
         event.stopPropagation();
-        lastClick.current = 0;
+        suppressClick.current = false;
       }
     },
-    onContextMenu: showMenu,
+    onContextMenu: (event: MouseEvent) => live.current?.showMenu(event),
     onKeyDown: (event: KeyboardEvent) => {
-      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) showMenu(event);
+      if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) live.current?.showMenu(event);
     },
-  };
+  }), []);
 
   const menuItems: MenuAction[] = [];
   if (task && menu) {
@@ -200,14 +216,14 @@ export function useDeskTabControls(task: string | null, entries: Entry[], center
 
   let feedback: ReactNode;
   if (active) feedback = createPortal(<>
-    {!center && <div data-desk-drop-edge="center">{t("inbox.tabs.moveCenter")}</div>}
+    {!center && <div data-desk-drop-edge="center" style={centerEdge}>{t("inbox.tabs.moveCenter")}</div>}
     {!right && <div data-desk-drop-edge="right">{t("inbox.tabs.moveRight")}</div>}
-    <div ref={zone} data-desk-drop-zone hidden />
-    <div ref={ghost} data-desk-drag-ghost className="shadow-float" />
+    <div ref={zone} data-desk-drop-zone hidden><span ref={markLabel} /></div>
+    <div ref={ghost} data-desk-drag-ghost className="shadow-float">{drag.current?.label}</div>
   </>, document.body);
 
   const popup = menu && createPortal(
-    <div ref={menuNode} data-desk-menu role="menu" className="shadow-float" aria-label={t("inbox.tabs.label")}
+    <div ref={menuNode} data-desk-menu role="menu" className="shadow-float" aria-label={t(columnOf(menu.entry.at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label")}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) dismiss(false); }}
       onKeyDown={(event) => {
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled")];

@@ -43,6 +43,7 @@ type Props = {
   mediaKey?: string;
   /** Report key forwarded to media triggers for DOM inspection. */
   galleryReportKey?: string;
+  inHistory?: boolean;
   /** Occurrence index of this embed in `markdownDocument(text).media`. */
   occurrence?: number;
 };
@@ -85,7 +86,7 @@ export function DeliverableFrame(props: Props) {
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
   const selected = useViewStore((state) => state.selected);
-  const showing = useShowingTab(props.galleryReportKey ? selected : undefined, tabId({ kind: "deliverable", deliverableId: id }));
+  const showing = useShowingTab(props.inHistory ? selected : undefined, tabId({ kind: "deliverable", deliverableId: id }));
   const frameKey = props.mediaKey !== undefined && props.occurrence !== undefined
     ? deliverableFrameKey(props.mediaKey, props.occurrence)
     : null;

@@ -92,7 +92,10 @@ test("a work file can be opened from the right column with just one deliverable"
     home: homeFixture([{ taskId: "T1", section: "doing" }]),
   })));
 
-  fireEvent.click(await screen.findByRole("button", { name: "Deliverables 1" }));
+  const strip = await screen.findByRole("button", { name: "Deliverables 1" });
+  expect(strip.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(strip);
+  expect(strip.getAttribute("aria-expanded")).toBe("true");
   const artifacts = within(await screen.findByRole("region", { name: "Deliverables" }));
   fireEvent.click(artifacts.getByRole("button", { name: "1 more" }));
   fireEvent.click(artifacts.getByRole("button", { name: /^Work files\s*1$/ }));

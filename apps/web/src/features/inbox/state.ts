@@ -7,7 +7,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
 import { NARROW_QUERY, useViewStore } from "@/state/view-store";
 
-import { reopenDeskTab } from "./desk-tabs";
+import { phoneTabs, recordPhoneTab, removePhoneTab, reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -23,33 +23,11 @@ export type InboxListMode = "inbox" | "other";
 export type InboxNavTarget = "inbox" | "analysis" | "automations";
 /** Right-column sections in the order the user judges a task. */
 export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
-/** The phone keeps one row of tabs in its sheet. */
-const MAX_EXTRA_TABS = 3;
 const deliverableTab = (deliverableId: string, view: DeliverableView = {}) =>
   itemTab({ kind: "deliverable", deliverableId, ...deliverableViewOf(view) });
 
 function itemTab(ref: TabRef<ItemKind>): InboxTab {
   return { ...ref, id: tabId(ref), lastUsed: 0 };
-}
-
-const EMPTY_TABS: InboxTab[] = [];
-
-let clockSeq = 1;
-const nextTick = () => ++clockSeq;
-
-function evictOldestIfFull(tabs: InboxTab[]): InboxTab[] {
-  if (tabs.length < MAX_EXTRA_TABS) return tabs;
-  let victimIdx = -1;
-  let oldest = Infinity;
-  for (let i = 0; i < tabs.length; i++) {
-    const tab = tabs[i]!;
-    if (tab.lastUsed < oldest) {
-      oldest = tab.lastUsed;
-      victimIdx = i;
-    }
-  }
-  if (victimIdx < 0) victimIdx = 0;
-  return tabs.filter((_, idx) => idx !== victimIdx);
 }
 
 type InboxState = {
@@ -61,10 +39,6 @@ type InboxState = {
   /** Per task, the last History signature seen while History tab was active, so background arrivals light up the History tab dot. */
   historySeen: Record<string, string>;
   markHistorySeen: (task: string, signature: string) => void;
-  /** Per task, recently opened tabs sitting beside History in the center tab bar (the active tab itself lives in the URL). */
-  tabsByTask: Record<string, InboxTab[]>;
-  recordTab: (taskId: string, tab: InboxTab) => void;
-  removeTab: (taskId: string, tabId: string) => void;
   /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
   sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
   setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
@@ -90,23 +64,6 @@ export const useInboxStore = create<InboxState>((set) => ({
         ? state
         : { historySeen: { ...state.historySeen, [task]: signature } },
     ),
-  tabsByTask: {},
-  recordTab: (taskId, tab) =>
-    set((state) => {
-      const tabs = state.tabsByTask[taskId] ?? EMPTY_TABS;
-      const existing = tabs.some((entry) => entry.id === tab.id);
-      const stamped = { ...tab, lastUsed: nextTick() };
-      const nextTabs = existing
-        ? tabs.map((entry) => (entry.id === tab.id ? stamped : entry))
-        : [...evictOldestIfFull(tabs), stamped];
-      return { tabsByTask: { ...state.tabsByTask, [taskId]: nextTabs } };
-    }),
-  removeTab: (taskId, tabId) =>
-    set((state) => {
-      const tabs = state.tabsByTask[taskId] ?? EMPTY_TABS;
-      if (!tabs.some((entry) => entry.id === tabId)) return state;
-      return { tabsByTask: { ...state.tabsByTask, [taskId]: tabs.filter((entry) => entry.id !== tabId) } };
-    }),
   sourceCheckByTask: {},
   setSourceCheck: (taskId, source) =>
     set((state) => ({
@@ -119,14 +76,10 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
 }));
 
-export function useTaskTabs(taskId: string | undefined): InboxTab[] {
-  return useInboxStore((state) => (taskId ? state.tabsByTask[taskId] ?? EMPTY_TABS : EMPTY_TABS));
-}
-
 function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null) {
   if (taskId) {
     useInboxStore.getState().setSourceCheck(taskId, source);
-    if (isNarrowViewport()) useInboxStore.getState().recordTab(taskId, tab);
+    if (isNarrowViewport()) recordPhoneTab(taskId, tab);
   }
   const { pane, view } = tabAddress(taskId ?? "", tab);
   const reader = useViewStore.getState();
@@ -180,9 +133,9 @@ export function activateInboxTab(taskId: string, tab: InboxTab) {
 }
 
 export function closeInboxTab(taskId: string, tabId: string, activeTabId: string | null) {
-  const tabs = useInboxStore.getState().tabsByTask[taskId] ?? EMPTY_TABS;
+  const tabs = phoneTabs(taskId);
   const idx = tabs.findIndex((entry) => entry.id === tabId);
-  useInboxStore.getState().removeTab(taskId, tabId);
+  removePhoneTab(taskId, tabId);
   if (activeTabId === tabId) {
     const neighbor = idx > 0 ? tabs[idx - 1] : tabs[idx + 1];
     if (neighbor) activateInboxTab(taskId, neighbor);

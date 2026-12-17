@@ -56,6 +56,11 @@
     visibility 0s;
 }
 
+/* Leave the desk strip reachable while a pointer hover opens its preview. */
+[data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  inset-inline-end: var(--inbox-strip-w);
+}
+
 [data-inbox] [data-inbox-right-panel][data-instant] {
   transition: none;
 }

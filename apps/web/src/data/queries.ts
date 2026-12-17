@@ -540,7 +540,7 @@ export const useIsTaskRead = (id: string) => useWorkspaceSelector(data => data.r
 
 /** Shape adapter only: the normal History Query owns data, status, errors and execution. */
 export function useTaskHistory(root: string, id: string) {
-  const client = useQueryClient(), result = useQuery(resources.history(root, id));
+  const client = useQueryClient(), result = useQuery({ ...resources.history(root, id), enabled: !!id });
   const query = readQuery(client, resources.history(root, id).queryKey);
   const fetchNextPage = useCallback(async () => {
     if (query) await requestOlder(query);

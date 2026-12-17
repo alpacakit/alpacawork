@@ -32,7 +32,7 @@ import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
-import { useNarrow, useViewStore } from "@/state/view-store";
+import { useViewStore } from "@/state/view-store";
 import { iconForFile } from "./side-preview";
 import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "./side-shared";
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, countChecks } from "@/features/reader/turns/Checklist";
@@ -638,13 +638,14 @@ function RightPanel({
   togglePin.current = interaction.togglePin;
   const pin = useCallback(() => togglePin.current(), []);
   const onPin = placement === "compact" ? undefined : pin;
-  const pinButton = onPin && <PinButton pinned={pinned} onClick={onPin} />;
+  const pinButton = useMemo(() => onPin && <PinButton pinned={pinned} onClick={onPin} />, [onPin, pinned]);
   const overview = <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
   const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
   if (desk && !desk.visible) return portal;
   const panel = (
     <div
       data-inbox-right={mode}
+      data-desk-right={desk ? "" : undefined}
       ref={interaction.rootRef}
       onPointerEnter={interaction.onPointerEnter}
       onPointerLeave={interaction.onPointerLeave}
@@ -659,8 +660,7 @@ function RightPanel({
           busy={busy}
           onPin={onPin}
           onOpen={(key, event) => {
-            desk?.showOverview();
-            interaction.openSection(key, event);
+            interaction.openSection(key, event, desk?.showOverview);
           }}
         />
       )}
@@ -843,22 +843,14 @@ function useActiveTabKey(taskId: string, kind: "file" | "deliverable" | "checkli
   });
 }
 
-/** Open tab keys for one kind as a stable Set; opening a tab of another kind keeps the serialized selector value identical. */
+/** The signature changes only when this kind's open items change. */
 function useOpenTabKeys(taskId: string, kind: "file" | "deliverable" | "checklist"): ReadonlySet<string> {
-  const narrow = useNarrow();
-  const phone = useInboxStore((state) => state.tabsByTask[taskId]);
-  const desktop = useDeskTabs((state) => state.tasks[taskId]?.open);
-  const tabs = narrow ? phone : desktop?.map((entry) => entry.ref);
-  return useMemo(() => {
-    if (!tabs?.length) return EMPTY_STRING_SET;
-    const keys = new Set<string>();
-    for (const tab of tabs) {
-      if (tab.kind !== kind) continue;
-      const key = tab.kind === "file" ? tab.path : tab.kind === "deliverable" ? tab.deliverableId : tab.itemId;
-      if (key) keys.add(key);
-    }
-    return keys;
-  }, [tabs, kind]);
+  const signature = useDeskTabs((state) => JSON.stringify(state.tasks[taskId]?.open.flatMap(({ ref }) => {
+    if (ref.kind !== kind) return [];
+    const key = ref.kind === "file" ? ref.path : ref.kind === "deliverable" ? ref.deliverableId : ref.itemId;
+    return key ? [key] : [];
+  }) ?? []));
+  return useMemo(() => signature === "[]" ? EMPTY_STRING_SET : new Set<string>(JSON.parse(signature)), [signature]);
 }
 
 /** Keyed by task so expanded lists fold back when another task opens. */

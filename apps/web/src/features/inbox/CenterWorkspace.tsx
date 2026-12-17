@@ -1,9 +1,10 @@
+import { useShallow } from "zustand/react/shallow";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
 import { BackButton } from "@/components/ui/back-button";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
@@ -14,12 +15,12 @@ import { useOwnElement } from "@/features/reader/reader-panel-place";
 import { useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useSideTaskData } from "./side-shared";
-import { OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape } from "./TaskTabs";
+import { OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { DeskColumn } from "./DeskColumn";
 import { useDeskTabControls } from "./DeskTabControls";
 import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
-import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, type Entry } from "./desk-layout";
+import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { activateDeskTab, closeDeskTab, useDeskNavigation, useDeskTabs } from "./desk-tabs";
 import { tabFromView, type InboxTab, type Slot } from "./tab-kinds";
@@ -29,11 +30,6 @@ import { inboxTip } from "./ui/tooltip";
 import type { RightPlacement } from "./column-width";
 
 const columnClass = "relative flex min-h-0 min-w-0 flex-1 flex-col";
-const tabIcons = {
-  history: "history", overview: "info", file: "file", deliverable: "file",
-  automation: "reload", checklist: "check", page: "activity", files: "folder",
-} as const satisfies Record<Entry["ref"]["kind"], IconName>;
-
 export function useDeskShape(task: string | null) {
   const layout = useDeviceValue(deskLayout);
   const tabs = useDeskTabs((state) => task ? state.tasks[task] ?? emptyTabs : emptyTabs);
@@ -66,13 +62,14 @@ function useSurface(mark: string) {
   return { element, parked, place, shown };
 }
 
-type TaskData = ReturnType<typeof useSideTaskData>;
+type TaskData = Pick<ReturnType<typeof useSideTaskData>, "task" | "detail" | "deliverables" | "deliverableEntities">;
 const EMPTY_SOURCE: Record<string, boolean> = {};
 
 export const InboxDesk = memo(function InboxDesk({
   placement, layout, tabs, center, right,
 }: { placement: RightPlacement } & ReturnType<typeof useDeskShape>) {
-  const data = useSideTaskData();
+  const { task, detail, deliverables, deliverableEntities } = useSideTaskData();
+  const data = useMemo(() => ({ task, detail, deliverables, deliverableEntities }), [task, detail, deliverables, deliverableEntities]);
   const readerOpen = useViewStore((state) => state.reader.open);
   const taskId = useViewStore((state) => state.reader.open ? state.selected : null);
   const pane = useViewStore((state) => state.reader.pane);
@@ -86,34 +83,35 @@ export const InboxDesk = memo(function InboxDesk({
   const overview = useSurface("data-desk-overview");
   const [sourceByPath, setSourceByPath] = useState(EMPTY_SOURCE);
   const setSource = useCallback((path: string, next: boolean) => setSourceByPath((prev) => ({ ...prev, [path]: next })), []);
-  const visible = useMemo(() => visibleSlots(layout, tabs, true), [layout, tabs]);
+  const entries = useMemo(() => Object.fromEntries(slots.map((at) => [at, tabsAt(layout, tabs, at)])) as Record<Slot, Entry[]>, [layout, tabs]);
+  const visible = slots.filter((at) => entries[at].length);
   const centerSlots = visible.filter((at) => columnOf(at) === "center");
   const rightSlots = visible.filter((at) => columnOf(at) === "right");
   const rightInMain = !center && right && !rightVisible;
   const mainSlots = rightInMain ? rightSlots : centerSlots;
   const mainColumn = rightInMain ? "right" : "center";
-  const rightTabs = rightSlots.flatMap((at) => tabsAt(layout, tabs, at));
-  const controls = useDeskTabControls(taskId, [...centerSlots.flatMap((at) => tabsAt(layout, tabs, at)), ...rightTabs], center, right, layout, tabs);
+  const rightTabs = visible.filter((at) => columnOf(at) === "right").flatMap((at) => entries[at]);
+  const controls = useDeskTabControls(taskId, visible.flatMap((at) => entries[at]), center, right, layout, tabs);
   const urlTab = tabFromView(taskId ?? undefined, pane, view, path);
   const urlEntry = tabs.open.find((entry) => entry.id === urlTab?.id);
-  useInboxTabEscape(!!urlEntry && shownAt(layout, tabs, urlEntry.at)?.id === urlEntry.id, () => {
-    if (urlEntry) back(urlEntry);
+  const urlSlot = urlEntry?.at;
+  useInboxTabEscape(!!urlSlot && shownAt(layout, tabs, urlSlot)?.id === urlEntry?.id, () => {
+    if (urlEntry && urlSlot) back({ ...urlEntry, at: urlSlot });
   });
   usePageFlag("data-page-inbox-tabbar", !!taskId);
   const historyHasNew = useHistoryArrival(taskId, history.shown);
   const paintSlot = (at: Slot, pin?: ReactNode) => {
-    const active = shownAt(layout, tabs, at);
+    const active = entries[at].find((entry) => entry.id === tabs.shown[at]) ?? entries[at][0];
     if (!active) return null;
     if (!data.task) return active.ref.kind === "history"
       ? <div data-desk-slot={at} key={at} className={columnClass} ref={history.place} /> : null;
     return <DeskSlot
       key={at}
       at={at}
-      active={active}
-      entries={tabsAt(layout, tabs, at)}
+      layout={layout}
       data={data}
       pin={pin}
-      historyHasNew={historyHasNew}
+      historyHasNew={historyHasNew && layout.home.history === at}
       placeHistory={history.place}
       placeOverview={overview.place}
       onBack={back}
@@ -172,9 +170,9 @@ function useHistoryArrival(task: string | null, reading: boolean) {
 }
 
 const DeskSlot = memo(function DeskSlot({
-  at, active, entries, data, pin, historyHasNew, placeHistory, placeOverview, onBack, tabBar, sourceByPath, onShowSource,
+  at, layout, data, pin, historyHasNew, placeHistory, placeOverview, onBack, tabBar, sourceByPath, onShowSource,
 }: {
-  at: Slot; active: Entry; entries: Entry[]; data: TaskData; pin?: ReactNode;
+  at: Slot; layout: ReturnType<typeof deskLayout.get>; data: TaskData; pin?: ReactNode;
   historyHasNew: boolean;
   placeHistory: (slot: HTMLElement | null) => void;
   placeOverview: (slot: HTMLElement | null) => void;
@@ -185,10 +183,14 @@ const DeskSlot = memo(function DeskSlot({
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const { task, detail, deliverables, deliverableEntities } = data;
+  const taskId = task?.id;
+  const entries = useDeskTabs(useShallow((state) => tabsAt(layout, taskId ? state.tasks[taskId] ?? emptyTabs : emptyTabs, at)));
+  const selected = useDeskTabs((state) => taskId ? state.tasks[taskId]?.shown[at] : undefined);
+  const active = entries.find((entry) => entry.id === selected) ?? entries[0];
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, task?.id ?? "");
   const checklist = useChecklistRead(task?.id ?? "", history.data?.pages[0]?.checklist).data?.checklist;
-  if (!task) return null;
+  if (!task || !active) return null;
   const item = active.ref.kind !== "history" && active.ref.kind !== "overview";
   const question = task.question || detail?.questions.find((q) => q.state === "open")?.title;
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
@@ -226,21 +228,21 @@ function DeskStrip({ task, entries, data, open, expanded }: {
   task: string; entries: Entry[]; data: TaskData; expanded: boolean;
   open: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const { t } = useTranslation(["ui", "reader"]);
-  return entries.map((entry) => {
-    const ref = entry.ref;
-    const label = ref.kind === "overview" ? t("inbox.side")
-      : ref.kind === "history" ? t("inbox.tabs.history")
-      : ref.kind === "file" ? ref.path
-      : ref.kind === "deliverable" ? data.deliverableEntities.find((item) => item.id === ref.deliverableId)?.name ?? ref.deliverableId
-      : ref.kind === "page" ? t(ref.page === "stats" ? "inbox.page.stats" : "inbox.page.context")
-      : ref.kind === "automation" ? ref.automationId
-      : ref.kind === "checklist" ? t("inbox.tabs.checklistTab")
-      : t("reader:entries.files");
-    return <button key={entry.id} type="button" data-inbox-icon-button data-inbox-right-icon-button data-desk-strip-tab={entry.id}
-      aria-label={label} aria-controls="inbox-right-panel" aria-expanded={expanded} tabIndex={expanded ? -1 : undefined}
-      {...inboxTip(label, "left")} onClick={(event) => { activateDeskTab(task, entry); open(event); }}>
-      <Icon name={tabIcons[ref.kind]} data-inbox-right-strip-icon />
-    </button>;
-  });
+  const root = useWorkspaceInfo((info) => info.root);
+  const history = useTaskHistory(root, task);
+  const checklist = useChecklistRead(task, history.data?.pages[0]?.checklist).data?.checklist;
+  const describe = useTabPresentation(checklist, data.deliverables, data.deliverableEntities);
+  return entries.map((entry) => <DeskStripTab key={entry.id} task={task} entry={entry} describe={describe} open={open} expanded={expanded} />);
+}
+
+function DeskStripTab({ task, entry, describe, open, expanded }: {
+  task: string; entry: Entry; describe: ReturnType<typeof useTabPresentation>; expanded: boolean;
+  open: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const { name, icon, tip } = usePresentedTab(entry.ref, describe);
+  return <button type="button" data-inbox-icon-button data-inbox-right-icon-button data-desk-strip-tab={entry.id}
+    aria-label={name} aria-controls="inbox-right-panel" aria-expanded={expanded} tabIndex={expanded ? -1 : undefined}
+    {...inboxTip(tip, "left")} onClick={(event) => { activateDeskTab(task, entry); open(event); }}>
+    <Icon name={icon} data-inbox-right-strip-icon />
+  </button>;
 }

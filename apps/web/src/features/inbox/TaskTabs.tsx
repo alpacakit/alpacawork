@@ -10,6 +10,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
 import { activateInboxTab, closeInboxTab, showInboxHistory, type InboxTab } from "./state";
+import { kinds, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
@@ -130,6 +131,41 @@ export function OpenItemTabs({
   activeTab: InboxTab | null;
   desktop?: { entries: Entry[]; selected: string; activate: (entry: Entry) => void; close: (entry: Entry) => void; historyHasNew: boolean };
 }) {
+  const describe = useTabPresentation(checklist, deliverables, deliverableEntities);
+  const shownTabs = useMemo(
+    () => (activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? [...tabs, activeTab] : tabs),
+    [tabs, activeTab],
+  );
+
+  const entries = desktop?.entries ?? shownTabs.map((tab) => ({ id: tab.id, ref: tab }));
+  return <>
+    {entries.map((entry) => {
+      const isActive = (desktop?.selected ?? activeTab?.id) === entry.id;
+      const shown = !desktop && isActive && activeTab ? activeTab : entry.ref;
+      const deskEntry = desktop ? entry as Entry : undefined;
+      return (
+        <PresentedItemTab
+          key={entry.id}
+          refOfTab={shown}
+          describe={describe}
+          desktopId={deskEntry?.id}
+          fresh={shown.kind === "history" && desktop?.historyHasNew}
+          active={isActive}
+          onPick={deskEntry && desktop ? () => desktop.activate(deskEntry) : () => activateInboxTab(task.id, shown as InboxTab)}
+          onClose={kinds[shown.kind].fixed ? undefined
+            : deskEntry && desktop ? () => desktop.close(deskEntry)
+            : () => closeInboxTab(task.id, entry.id, activeTab?.id ?? null)}
+        />
+      );
+    })}
+  </>;
+}
+
+export function useTabPresentation(
+  checklist: TaskChecklistView | undefined,
+  deliverables: OpenTaskData["deliverables"],
+  deliverableEntities: readonly DeliverableSummary[],
+) {
   const { t } = useTranslation(["ui", "reader"]);
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
@@ -150,91 +186,74 @@ export function OpenItemTabs({
   }, [deliverableEntities]);
 
   const cachedAutomations = useCachedAutomationList().data?.automations;
-  const activeAutomation = useAutomation(activeTab?.kind === "automation" ? activeTab.automationId : null).data;
   const automationNames = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of cachedAutomations ?? []) map.set(item.id, item.name);
-    if (activeAutomation) map.set(activeAutomation.id, activeAutomation.name);
     return map;
-  }, [cachedAutomations, activeAutomation]);
+  }, [cachedAutomations]);
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
-  const shownTabs = useMemo(
-    () => (activeTab && !tabs.some((tab) => tab.id === activeTab.id) ? [...tabs, activeTab] : tabs),
-    [tabs, activeTab],
-  );
-
-  const entries = desktop?.entries ?? shownTabs.map((tab) => ({ id: tab.id, ref: tab }));
-  return <>
-    {entries.map((entry) => {
-      const isActive = (desktop?.selected ?? activeTab?.id) === entry.id;
-      const shown = !desktop && isActive && activeTab ? activeTab : entry.ref;
-      const deskEntry = desktop ? entry as Entry : undefined;
-      let name: string;
-      let icon: IconName;
-      let tone = "text-muted";
-      let mark: ReactNode | undefined;
-      switch (shown.kind) {
-        case "history":
-          name = t("inbox.tabs.history");
-          icon = "history";
-          break;
-        case "overview":
-          name = t("inbox.side");
-          icon = "info";
-          break;
-        case "file":
-          name = labelForFile(deliverables, shown.path);
-          icon = iconForFile(shown.path);
-          break;
-        case "deliverable": {
-          const entity = entityById.get(shown.deliverableId);
-          name = entity?.name ?? shown.deliverableId;
-          icon = entity?.thumbnail ? "image" : "file";
-          break;
-        }
-        case "automation":
-          name = automationNames.get(shown.automationId) ?? shown.automationId;
-          icon = "reload";
-          break;
-        case "page":
-          name = shown.page === "stats" ? t("inbox.page.stats") : t("inbox.page.context");
-          icon = shown.page === "stats" ? "activity" : "file";
-          break;
-        case "files":
-          name = t("reader:entries.files");
-          icon = "folder";
-          break;
-        case "checklist": {
-          const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
-          const status = check?.status ?? "unchecked";
-          name = check?.text ?? t("inbox.tabs.checklistTab");
-          icon = CHECK_MARK[status];
-          tone = CHECK_TONE[status];
-          if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
-          break;
-        }
+  return (shown: TabRef) => {
+    let name: string;
+    let icon: IconName;
+    let tone = "text-muted";
+    let mark: ReactNode | undefined;
+    switch (shown.kind) {
+      case "history":
+        name = t("inbox.tabs.history");
+        icon = "history";
+        break;
+      case "overview":
+        name = t("inbox.side");
+        icon = "info";
+        break;
+      case "file":
+        name = labelForFile(deliverables, shown.path);
+        icon = iconForFile(shown.path);
+        break;
+      case "deliverable": {
+        const entity = entityById.get(shown.deliverableId);
+        name = entity?.name ?? shown.deliverableId;
+        icon = entity?.thumbnail ? "image" : "file";
+        break;
       }
-      return (
-        <ItemTab
-          key={entry.id}
-          desktopId={deskEntry?.id}
-          fresh={shown.kind === "history" && desktop?.historyHasNew}
-          kind={shown.kind}
-          icon={icon}
-          tone={tone}
-          mark={mark}
-          name={name}
-          tip={shown.kind === "file" ? shown.path : name}
-          active={isActive}
-          onPick={deskEntry && desktop ? () => desktop.activate(deskEntry) : () => activateInboxTab(task.id, shown as InboxTab)}
-          onClose={shown.kind === "history" || shown.kind === "overview" ? undefined
-            : deskEntry && desktop ? () => desktop.close(deskEntry)
-            : () => closeInboxTab(task.id, entry.id, activeTab?.id ?? null)}
-        />
-      );
-    })}
-  </>;
+      case "automation":
+        name = automationNames.get(shown.automationId) ?? shown.automationId;
+        icon = "reload";
+        break;
+      case "page":
+        name = shown.page === "stats" ? t("inbox.page.stats") : t("inbox.page.context");
+        icon = shown.page === "stats" ? "activity" : "file";
+        break;
+      case "files":
+        name = t("reader:entries.files");
+        icon = "folder";
+        break;
+      case "checklist": {
+        const check = (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
+        const status = check?.status ?? "unchecked";
+        name = check?.text ?? t("inbox.tabs.checklistTab");
+        icon = CHECK_MARK[status];
+        tone = CHECK_TONE[status];
+        if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
+        break;
+      }
+    }
+    return { name, icon, tone, mark, tip: shown.kind === "file" ? shown.path : name };
+  };
+}
+
+export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
+  const automation = useAutomation(ref.kind === "automation" ? ref.automationId : null).data;
+  const presentation = describe(ref);
+  return automation ? { ...presentation, name: automation.name, tip: automation.name } : presentation;
+}
+
+function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Parameters<typeof ItemTab>[0], "kind" | "icon" | "name"> & {
+  refOfTab: TabRef; describe: ReturnType<typeof useTabPresentation>;
+}) {
+  const presentation = usePresentedTab(refOfTab, describe);
+  return <ItemTab {...props} {...presentation} kind={refOfTab.kind} />;
 }
 
 /** One opened item's tab: its face shows the item, its × closes it. */
@@ -254,17 +273,18 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   const { t } = useTranslation("ui");
   const closeLabel = t("inbox.tabs.close", { name });
   return (
-    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-active={active || undefined} className="relative flex min-w-0 items-center">
+    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && (kind === "history" || kind === "overview") ? "" : undefined} data-active={active || undefined} className="relative flex min-w-0 items-center">
       <button
         type="button"
         role="tab"
         aria-selected={active}
+        aria-label={name}
         onClick={onPick}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"
         {...inboxTip(tip)}
       >
         {mark ?? <Icon name={icon} className={cn("size-(--inbox-list-icon)", tone)} />}
-        <span className="min-w-0 truncate">{name}</span>
+        <span data-inbox-tab-name className="min-w-0 truncate">{name}</span>
         {fresh && <span data-inbox-new-dot aria-label={t("inbox.tabs.historyUpdated")} />}
       </button>
       {onClose && <button

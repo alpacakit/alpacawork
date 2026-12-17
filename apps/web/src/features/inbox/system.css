@@ -459,7 +459,7 @@ body {
   --inbox-peek-w: var(--inbox-right-track);
   z-index: var(--layer-inbox-peek);
   overflow: visible;
-  clip-path: inset(0 0 0 calc(-1 * var(--inbox-peek-w) - var(--inbox-sp-8)) round 0 var(--inbox-r-sheet) var(--inbox-r-sheet) 0);
+  clip-path: inset(0 0 0 calc(-1 * (var(--inbox-peek-w) + var(--inbox-strip-w) + var(--inbox-sp-8))) round 0 var(--inbox-r-sheet) var(--inbox-r-sheet) 0);
 }
 @media (forced-colors: active) {
   [data-inbox] :is([data-inbox-left], [data-inbox-col]) {

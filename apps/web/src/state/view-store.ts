@@ -361,10 +361,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   openTaskFile: intent((taskId, path) => {
     const opening = fileOpening(taskId, path);
     if (opening.view && readerShows(get())) {
-      const state = get();
-      const deskFile = state.selected === taskId && !state.analysis && !state.automations
-        && !matchMedia(NARROW_QUERY).matches && state.reader.pane === "files";
-      set(deskFile ? { ...readerPaneTransition(state, "task"), view: opening.view } : { view: opening.view });
+      set({ view: opening.view });
       return;
     }
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,

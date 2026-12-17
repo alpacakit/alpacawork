@@ -256,7 +256,7 @@ test("a column border that cannot move keeps no width; one that moves keeps the 
     const asked = parseFloat(main.style.getPropertyValue("--inbox-left-w"));
     return new DOMRect(0, 0, Math.min(most, Number.isNaN(asked) ? 276 : asked), 0);
   };
-  const kept = () => JSON.parse(localStorage.getItem("alpacawork.inbox.deskLayout") ?? "{}").width?.left ?? null;
+  const kept = () => JSON.parse(localStorage.getItem("alpacawork.inbox.leftWidth") ?? "null");
 
   fireEvent.keyDown(edge, { key: "ArrowRight" });
   expect(kept()).toBeNull();

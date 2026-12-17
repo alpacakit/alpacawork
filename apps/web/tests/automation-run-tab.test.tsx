@@ -1,3 +1,4 @@
+import { phoneTabs } from "../src/features/inbox/desk-tabs";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -10,7 +11,7 @@ import { openAutomations } from "../src/features/automations/open";
 import { AutomationRunStage } from "../src/features/automations/AutomationRunStage";
 import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation, RunDetail } from "../src/features/automations/shape";
-import { openInboxAutomationRun, tabFromView, useInboxStore } from "../src/features/inbox/state";
+import { openInboxAutomationRun, tabFromView } from "../src/features/inbox/state";
 import { showsInlineItemBody } from "../src/features/inbox/TaskTabs";
 import { useViewStore } from "../src/state/view-store";
 
@@ -19,7 +20,6 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   useViewStore.setState(useViewStore.getInitialState());
-  useInboxStore.setState(useInboxStore.getInitialState());
 });
 
 test("automation addresses parse and round-trip", () => {
@@ -43,14 +43,14 @@ test("an automation run opens as one item tab per automation on the phone", () =
   act(() => openInboxAutomationRun("T1", "A1", 42));
   expect(useViewStore.getState().view).toBe("automation:A1/42");
   expect(useViewStore.getState().reader.pane).toBe("task");
-  expect(useInboxStore.getState().tabsByTask.T1).toMatchObject([
+  expect(phoneTabs("T1")).toMatchObject([
     { id: "automation:A1", kind: "automation", automationId: "A1", runNumber: 42 },
   ]);
 
   act(() => openInboxAutomationRun("T1", "A1", 43));
   expect(useViewStore.getState().view).toBe("automation:A1/43");
-  expect(useInboxStore.getState().tabsByTask.T1).toHaveLength(1);
-  expect(useInboxStore.getState().tabsByTask.T1?.[0]).toMatchObject({ id: "automation:A1", runNumber: 43 });
+  expect(phoneTabs("T1")).toHaveLength(1);
+  expect(phoneTabs("T1")?.[0]).toMatchObject({ id: "automation:A1", runNumber: 43 });
 });
 
 const taskEventVersion = () => {

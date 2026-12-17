@@ -10,8 +10,8 @@ import { MarkdownBody, type ReadGallery, type MarkdownFile, type MarkdownTask } 
 const NO_FILES: MarkdownTask["files"] = [];
 
 /** The same complete report body is read in the column and in a time note. */
-export function ReportBody({ text, sourceTaskId, parentTask, gallery, galleryReportKey, onFollow, variant, files }: {
-  text: string; sourceTaskId: string; parentTask?: MarkdownTask; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void; variant?: "note";
+export function ReportBody({ text, sourceTaskId, parentTask, gallery, galleryReportKey, onFollow, variant, files, inHistory }: {
+  text: string; sourceTaskId: string; parentTask?: MarkdownTask; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void; variant?: "note"; inHistory?: boolean;
   /** Published copies of the local files the text links to (a coordinator answer's), drawn in their place. */
   files?: MarkdownFile[];
 }) {
@@ -30,5 +30,5 @@ export function ReportBody({ text, sourceTaskId, parentTask, gallery, galleryRep
   if (!task && failed) return <ReadFailure error={failed.error} what={t("turns.unread")} retry={() => { void query.refetch(); if (naming) void listed.refetch(); }} />;
   if (!task) return <div className="py-2 text-xs text-muted">…</div>;
   return <MarkdownBody text={text} task={task} onFollow={onFollow} report variant={variant}
-    gallery={gallery} galleryReportKey={galleryReportKey} files={files} />;
+    gallery={gallery} galleryReportKey={galleryReportKey} files={files} inHistory={inHistory} />;
 }

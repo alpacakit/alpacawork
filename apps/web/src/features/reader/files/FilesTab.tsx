@@ -22,7 +22,7 @@ import { textClip, writeClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { closeView } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
-import { openView } from "../viewer/Viewer";
+import { openReaderFile } from "../../inbox/desk-tabs";
 import { SummaryCounts, useDiffNaming } from "../diff/DiffPages";
 import { DiffTitle } from "../diff/commits";
 import { UrlImageSlider, useOpenUrlImage } from "../ImageSlider";
@@ -190,7 +190,7 @@ function DocumentRow({ task, file, name }: { task: TaskDetail; file: TaskFile; n
   const shown = useViewStore(state => state.view) === viewerAddress(task.id, file.name);
   return <Button variant="ghost" size="touch" aria-current={shown || undefined} data-file-row={file.name}
     className={cn("flex w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
-    onClick={() => shown ? closeView() : openView(task.id, file.name)}>
+    onClick={() => shown ? closeView() : openReaderFile(task.id, file.name)}>
     <Icon name="file" className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}
     <span className="text-sm text-muted"><FileMeta file={file} /></span>

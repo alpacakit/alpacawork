@@ -36,7 +36,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   familyTreeRenders = 0;
-  useInboxStore.setState({ seen: {}, historySeen: {}, tabsByTask: {}, sourceCheckByTask: {} });
+  useInboxStore.setState({ seen: {}, historySeen: {}, sourceCheckByTask: {} });
   useViewStore.setState((state) => ({ selected: null, view: "", reader: { ...state.reader, open: false, pane: "task" } }));
 });
 

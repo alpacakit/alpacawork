@@ -1,3 +1,4 @@
+import { openReaderFile } from "../inbox/desk-tabs";
 import { deliverableReference } from "@alpacawork/contract/report-media";
 import { DeliverableFrame, DeliverableLink } from "./DeliverableFrame";
 import { openView } from "./viewer/Viewer";
@@ -25,7 +26,6 @@ import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
 import { openScreenLink } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
 import { followReference } from "@/state/reader-position";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { useSurfaceDocument } from "@/lib/surface";
@@ -192,10 +192,10 @@ const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 /** A cell's words as they read (the line's one tree, inlineNodes): its marks and tags left out, a link's and an image's label kept. */
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
 
-export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files }: {
+export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files, inHistory }: {
   text: string; task: MarkdownTask | null; onFollow: (id: string, href?: string) => void;
   /** Shown under the task's title (the reader's header): a first heading that only repeats the title is left out. */
-  underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; files?: MarkdownFile[];
+  underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; inHistory?: boolean; files?: MarkdownFile[];
 }) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
@@ -253,7 +253,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
     return true;
   }, [gallery, readBodyImages, openUrl, openViewer]);
   const galleryValue = useMemo(() => ({ open, overrides }), [open, overrides]);
-  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
+  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown inHistory={inHistory} content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
   const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
     const Tag = block.ordered ? "ol" : "ul";
@@ -451,11 +451,12 @@ const TASK_ID = new RegExp(
  * code, or bare) go through `localTarget`: a Task-folder path opens as it opens (fileOpening: a file in the viewer), any other place
  * shows its whole path with a copy button. Other code stays literal.
  */
-const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey, endsBody }: {
+const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey, endsBody, inHistory }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
   content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; codeRoots: readonly string[]; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
   /** These words close the body: a frame they end with keeps no space after it. */
   endsBody?: boolean;
+  inHistory?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const { task, files, origin } = scope;
@@ -514,7 +515,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
         // Every managed path in a file viewer is resolved here, including paths without a gallery occurrence.
         const slide = scope.sourceFile && fileMediaSlide(href, from.textContent || path, taskMediaSource(owner, path, file));
         if (slide && gallery?.open(from, slide)) return;
-        useViewStore.getState().openTaskFile(owner, path);
+        openReaderFile(owner, path);
       }}>{name}</a>;
   };
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
@@ -563,7 +564,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       const flow = FLOW[variant ?? "page"];
       return image
         ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline"
-            mediaKey={mediaKey} galleryReportKey={galleryReportKey}
+            mediaKey={mediaKey} galleryReportKey={galleryReportKey} inHistory={inHistory}
             occurrence={medium?.kind === "file" ? medium.occurrence : undefined}
             className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />
         : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;

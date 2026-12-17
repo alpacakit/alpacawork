@@ -18,7 +18,8 @@ import { TurnWordsScope } from "../reader/turns/task-facts";
 import { countOpenTabs, OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, showsInlineItemBody, useInboxTabEscape, useInboxTabFocus } from "./TaskTabs";
 import { cardLabel, hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
 import { useSideTaskData } from "./side-shared";
-import { expandMobileSheetIfNarrow, showInboxHistory, tabFromView, useInboxStore, useTaskTabs, type InboxTab } from "./state";
+import { recordPhoneTab, usePhoneTabs } from "./desk-tabs";
+import { expandMobileSheetIfNarrow, showInboxHistory, tabFromView, type InboxTab } from "./state";
 import "./phone-details.css";
 
 const neverArrived = () => false;
@@ -75,7 +76,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
   const data = { ...useSideTaskData(), task };
   const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
   const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
-  const tabs = useTaskTabs(task.id);
+  const tabs = usePhoneTabs(task.id);
   const [sourceByKey, setSourceByKey] = useState<Record<string, boolean>>({});
   const [itemStrip, setItemStrip] = useState<HTMLDivElement | null>(null);
   const tabbarRef = useRef<HTMLDivElement>(null);
@@ -87,7 +88,7 @@ export function PhoneDetails({ task, pane, open, activeTab, onChange, foldFlow }
     if (open && visitedFor !== task.id) setVisitedFor(task.id);
   }, [open, task.id, visitedFor]);
   useEffect(() => {
-    if (activeTab) useInboxStore.getState().recordTab(task.id, activeTab);
+    if (activeTab) recordPhoneTab(task.id, activeTab);
   }, [activeTab, task.id]);
   const sheetDeliverable = isPhoneSheetTab(activeTab) ? activeTab : null;
   const inlineTab = activeTab && !sheetDeliverable && showsInlineItemBody(activeTab) ? activeTab : null;

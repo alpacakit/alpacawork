@@ -1,4 +1,4 @@
-import { deskLayout } from "./desk-preferences";
+import { rightPin } from "./preferences";
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
@@ -197,9 +197,10 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     open(event.currentTarget, event.detail !== 0 && pointerType.current !== "touch");
   }
 
-  function openSection(key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) {
+  function openSection(key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>, selectOverview?: () => void) {
     const byKeyboard = event.detail === 0;
     openTab(event);
+    selectOverview?.();
     afterLayout((root) => {
       const scroll = root.querySelector<HTMLElement>(`${PANEL} [data-widget-right]`);
       const section = scroll?.querySelector<HTMLElement>(`[data-inbox-widget="${key}"]`);
@@ -215,8 +216,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
 
   function togglePin() {
     hover.current.waitForLeave = pinned && hover.current.inside;
-    const layout = deskLayout.get();
-    deskLayout.set({ ...layout, rightFolded: pinned });
+    rightPin.set(!pinned);
     afterLayout((root) => root.querySelector<HTMLButtonElement>(PIN)?.focus({ preventScroll: true }));
   }
 
