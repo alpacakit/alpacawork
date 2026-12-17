@@ -254,7 +254,7 @@ function ReaderSurface({
   readArea: RefObject<HTMLDivElement | null>;
   content: RefObject<HTMLDivElement | null>;
 }) {
-  const { detail, assessment, fetching, viewSettled, presentation } = detailRead;
+  const { detail, assessment, fetching, viewSettled } = detailRead;
   useAnswerCueLifetime(task.id, pane);
   // The reports do not wait for the opened view: a held History is drawn with the row, and what only the view says
   // (its questions, its review band, its images) joins it when the view arrives.
