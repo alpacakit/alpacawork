@@ -44,7 +44,7 @@ cat "$reply" >&2
 exit 1
 ```
 
-`curl --fail-with-body` だけでは、`204`（自動化が無効）や `receipt.status: "skipped"` の `200`・`202` でも終了コード `0` になるため、この例のようにステータスコードと `receipt.status` の両方を確認します。成功時は受付結果の JSON（`receipt.id` を含む）が標準出力に出るため、そのまま回の照合に使えます（応答の形式と対応する実行回の探し方は [受付結果と対応する回の追跡](external-calls.md#受付結果と対応する回の追跡) にあります）。
+`curl --fail-with-body` だけでは、`204`（自動化が無効）や `receipt.status: "skipped"` の `200`・`202` でも終了コード `0` になるため、この例のようにステータスコードと `receipt.status` の両方を確認します。成功時は受付結果の JSON（`receipt.id`・`receipt.runNumber` を含む）が標準出力に出るため、そのまま `receipt.runNumber` で実行回を追跡できます（応答の形式と追跡手順は [受付結果と対応する回の追跡](external-calls.md#受付結果と対応する回の追跡) にあります）。
 
 ## リクエスト仕様
 

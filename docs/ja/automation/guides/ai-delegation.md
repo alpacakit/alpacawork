@@ -80,7 +80,7 @@ if (task.state !== 'done' && task.waitingFor !== 'review') {
 let reply = task.report?.description ?? '';
 if (reply === '' && task.lastRun !== null) {
   const { run } = await aw.runs.get({ runId: task.lastRun.id });
-  if (run.replyStatus === 'present' && run.reply !== null) reply = run.reply;
+  if (run.replyStatus === 'present') reply = run.reply;
 }
 return { summary: `Finished ${task.id}.`, report: reply };
 ```

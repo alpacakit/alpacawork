@@ -37,7 +37,7 @@ const reply = JSON.parse(execFileSync('alpacawork', [
   '--key', 'node-build-42', '--data', JSON.stringify({ status: 'failed' }),
 ], { encoding: 'utf8' }));
 
-console.log(reply.receipt.status);
+console.log(reply.receipt.status, reply.receipt.runNumber);
 ```
 
 ### 今すぐ 1 回実行する（`automation run now`）
