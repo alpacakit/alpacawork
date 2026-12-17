@@ -250,8 +250,10 @@ export class RequestService {
           const automaticReset = context.purpose === 'return_continuation' && plan.returnsToConfiguredValues &&
             preferred.mode === 'continue';
           const preparedResume = automaticReset ? launchIfResumable(() => snapshotLaunch('continue')) : undefined;
+          const plannedStart = automaticReset && !preparedResume ? snapshotLaunch('new') : undefined;
           const { mode, rotationFrom, unsentNew, newConversation } = automaticReset && !preparedResume
-            ? conversationForRequest({ ...facts, resume: 'choices_unavailable' }) : preferred;
+            ? conversationForRequest({ ...facts, resume: 'choices_unavailable',
+              next: plannedStart?.ok === true ? { agent: profile, values: plannedStart.launch.values } : undefined }) : preferred;
           // A compaction continues the same conversation, as the sender asked or as the seat's last report prepared it.
           // Asked for, it follows the rules of a new conversation: it is no reservation for after a Run ends.
           if (input.compact && mode !== 'continue')
@@ -299,7 +301,7 @@ export class RequestService {
             { kind: 'request_would_exceed_allowed_child_run_depth_continue_existing_run_or_simplify_delegation_chain' });
           if (limit) refuse(limit, 'This parent has reached its total child-run limit; completed children still count toward this limit.',
             { kind: 'parent_has_reached_total_child_run_limit_completed_children_still_count_toward_limit' });
-          const launch = preparedResume ?? snapshotLaunch(mode);
+          const launch = preparedResume ?? plannedStart ?? snapshotLaunch(mode);
           if (launch.ok === false) refuse(launch.code === 'not_resumable' ? PROBLEM_CODE.notResumable : PROBLEM_CODE.responsibleMissing, 'Responsible profile cannot launch this request', { kind: 'responsible_profile_cannot_launch_request' });
           const session = mode === 'continue' ? head!.session : assignedSession(launch.launch, profile);
           const deliveryState = admittedDelivery(mode === 'continue', session, runs);

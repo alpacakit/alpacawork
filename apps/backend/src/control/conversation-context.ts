@@ -8,7 +8,7 @@ import { isUnfinished } from '@alpacawork/runs';
 import { endedOwnWork } from './return-rules.js';
 import type { ControlTx } from './task-transition.js';
 import { assertCompactable } from '../runs/compactions.js';
-import { isConversationAgent } from '../runs/session-continuation.js';
+import { isConversationAgent, unresumableLaunchReason, type ConversationLaunch } from '../runs/session-continuation.js';
 
 /** The checkpoint's mark of a Task's values (kept as `bodyHash`): the digest of their canonical JSON. */
 export const valuesHash = (values: TaskValues) => digest(Buffer.from(canonicalValues(values)));
@@ -142,11 +142,12 @@ export function continuationSessionUnavailable(head: Pick<RunRecord, 'state' | '
 }
 export type ResumeAvailability = 'available' | 'profile_unavailable' | 'choices_unavailable' | 'directory_gone' | 'directory_unusable';
 /** Why a request that would otherwise continue needs a new conversation, from the same facts that decide it. */
-function unresumableReason(facts: { head: RunRecord | null; direct: boolean; resume: ResumeAvailability }):
+function unresumableReason(facts: { head: RunRecord | null; direct: boolean; resume: ResumeAvailability; next?: ConversationLaunch }):
   NewConversation['because'] | undefined {
   const { head, direct, resume } = facts;
   if (!head) return undefined;
-  if (resume === 'choices_unavailable') return 'another_ai';
+  if (resume === 'choices_unavailable')
+    return facts.next ? unresumableLaunchReason({ agent: head.agent, values: head.launch.values }, facts.next) : 'unresumable';
   if (resume === 'directory_gone') return 'directory_gone';
   if (resume === 'directory_unusable') return 'unresumable';
   // A Run already in progress can still deliver a session, but it cannot make an incompatible launch choice resumable.
@@ -156,7 +157,7 @@ function unresumableReason(facts: { head: RunRecord | null; direct: boolean; res
 }
 export function conversationForRequest(facts: { rotation: Rotation | null; handoff: Handoff | null; resolvesUnknown: boolean;
   agent: string; explicit: 'new' | 'continue' | undefined; head: RunRecord | null; direct: boolean;
-  resume: ResumeAvailability }):
+  resume: ResumeAvailability; next?: ConversationLaunch }):
   { mode: 'new' | 'continue'; rotationFrom: string | undefined; unsentNew: boolean; newConversation: NewConversation | undefined } {
   const { rotation, handoff, head } = facts;
   const unsentNew = rotation?.receipt === 'not_sent', rotates = !!handoff?.rotate && !rotation?.unknown;

@@ -10,7 +10,7 @@ import { assignedSession, launchIfResumable, launchSnapshot, readAgentsSettings,
 import { deliveredMessages } from '../coordinator/messages.js';
 import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
 import { queuedStart } from './execution-control.js';
-import { appliedSessionValues, isConversationAgent } from './session-continuation.js';
+import { appliedSessionValues, isConversationAgent, unresumableLaunchReason } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
 import { aiHolds, heldAi, holdFor, laterRows, startableAis, type AiHold } from './ai-holds.js';
 
@@ -94,6 +94,7 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
     const sameAgent = isConversationAgent(predecessor, agent);
     let updated: RunRecord;
     let resumes: boolean;
+    let newConversation: RunRecord['newConversation'];
     try {
       const path = run.launch.path;
       const prepared = taskBindingLaunch(config, path, { agent, values }, sameAgent ? predecessor : undefined);
@@ -103,8 +104,8 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
       resumes = prepared.resumes;
       const session = resumes ? predecessor.session : assignedSession(launch, agent);
       const resumeFrom = resumes ? run.resumes : null;
-      // A declined resume means the launch choice changed, which this record names as another AI.
-      const newConversation = resumes ? run.newConversation : { because: 'another_ai' as const };
+      newConversation = resumes ? run.newConversation :
+        { because: unresumableLaunchReason({ agent: predecessor.agent, values: predecessor.values }, { agent, values: launch.values }) };
       const opened = newConversation ? { newConversation } : {};
       updated = { ...run, agent, launch, resumes: resumeFrom, session, ...opened };
       changed.set(run.id, { agent, values: launch.values, session, adapter: launch.adapter,
@@ -116,7 +117,9 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
     // Its conversation stays behind: it is given the earlier one, and where to read what came of the request before it.
     // One too long to carry even that cannot move, as a replacement whose prompt does not fit cannot.
     const prompt = !resumes && typeof row.prompt === 'string' ? withEarlierConversation(db, run, runNumber(run.id), [
-      'This request starts a new conversation, because the request before it moved to another AI.',
+      newConversation?.because === 'another_ai'
+        ? 'This request starts a new conversation, because the request before it moved to another AI.'
+        : 'This request starts a new conversation, because the previous conversation could not be resumed with the requested launch choices.',
       `Read what came of that request with alpacawork run get --run ${run.resumes}, and current task records with alpacawork task get --task ${run.task}.`,
     ].join('\n'), newConversationText(row.prompt)) : undefined;
     if (!resumes && prompt === undefined) return undefined;
