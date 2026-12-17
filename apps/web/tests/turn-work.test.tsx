@@ -267,7 +267,7 @@ test("the timeline heading and the seat summary use the mark of the agent that r
   expect(flow.querySelector('[data-lane-mark-of="o"] [data-agent-mark]')?.getAttribute("data-agent-mark")).toBe("codex");
   cleanup();
   read.work.mockImplementation(async () => ({ ...work([job("1", 1)]), seats }));
-  const { container } = render(page(client(), <TurnWork hang turnKey="t" head={head("1", 2)} records={records} open="@all" rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
+  const { container } = render(page(client(), <TurnWork embedded turnKey="t" head={head("1", 2)} records={records} open="@all" rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={vi.fn()} task={task} onFollow={none} />));
   await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
   const mark = (key: string) => container.querySelector(`[data-turn-seat="${key}"] [data-turn-seat-model]`);
   expect(mark("o")?.querySelector("[data-agent-mark]")?.getAttribute("data-agent-mark")).toBe("codex");
@@ -368,7 +368,7 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
     tokens: 7200, seats: [seat("o", "owner"), ...members.map(key => ({ ...seat(key, "member"), ms: 60_000, tokens: 1200 }))] }));
-  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork hang turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
+  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork embedded turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
   const { container, rerender } = render(ui(null));
   // Folded under its result, its head line is what a press opens, and it opens with everyone's work in it.
   await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
@@ -401,15 +401,16 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   const flow = container.querySelector("[data-turn-flow-all]")!;
   expect(flow.previousElementSibling?.hasAttribute("data-turn-seats")).toBe(true);
   expect(flow.querySelectorAll("[data-turn-job]").length).toBeGreaterThan(0);
-  // Open, its head line closes it, and only that line is lit when pointed at.
-  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
+  // Embedded in a result card, its head line opens and closes it, and lights when pointed at.
+  expect(container.querySelector("[data-turn-work-head]")?.className).toContain("hover:bg-(--card-hover)");
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenLastCalledWith("t", null);
-  // Where no result has come to hang it under, it is folded the same until a press opens it.
+  // Where no result has come to embed it in, it stands on its own and folds the same until a press opens it.
   const loose = render(page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={null} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
-  // With no record under which its time stands, its folded head line says it; hung under its result it does not.
+  expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
+  // With no record under which its time stands, its folded head line says it; embedded in its result it does not.
   expect(loose.container.querySelector("[data-turn-work-head]")?.textContent).toContain("turns.untilResult");
 });
 
