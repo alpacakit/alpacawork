@@ -232,6 +232,9 @@ function jsonText(value: unknown, operation: string, what: string, maxDepth = js
     if (prototype !== Object.prototype && prototype !== null) {
       throw new AlpacaworkError('invalid', operation, `${what} must contain only plain objects and JSON values.`);
     }
+    if (Object.getOwnPropertySymbols(object).length > 0) {
+      throw new AlpacaworkError('invalid', operation, `${what} must not contain symbol keys.`);
+    }
     const entries = Object.entries(object).filter(([, entry]) => entry !== undefined);
     stack.push({ kind: 'raw', text: '}' });
     for (let index = entries.length - 1; index >= 0; index--) {

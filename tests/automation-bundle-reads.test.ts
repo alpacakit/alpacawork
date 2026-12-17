@@ -74,9 +74,13 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   const { root, write, create } = await fixture(t);
   const error = { code: null, message: 'Synthetic failure', file: 'main.ts', line: 4 };
   const report = 'Synthetic report';
-  const input = { name: 'alerts', body: 'Synthetic payload' };
-  const deep = (() => { let value: unknown = 0; for (let index = 0; index < 65; index++) value = [value]; return value; })();
-  const result = { status: 503, body: 'Synthetic response', detail: deep };
+  const nested = (depth: number) => {
+    let value: unknown = 0;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const input = { to: 'alerts', method: 'POST', body: nested(64) };
+  const result = { status: 503, body: 'Synthetic response', detail: nested(65) };
   const { id, number } = await write(db => {
     const draft = create(db, 'Synthetic delivery');
     updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
@@ -105,6 +109,7 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   assert.equal(run.report, report);
   assert.equal(event?.ref, 'failure');
   assert.deepEqual(run.operations.map(item => [item.input, item.result]), [[input, result]]);
+  assert.deepEqual(run.operations[0]?.input, input);
 });
 
 test('shared automation reads show only execution evidence from the caller’s project', async t => {

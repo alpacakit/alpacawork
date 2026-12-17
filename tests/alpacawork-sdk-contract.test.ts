@@ -256,12 +256,21 @@ test('contract JSON values bound user values but not wrappers and records', () =
   cycle.self = cycle;
   assert.equal(jsonValue.safeParse(cycle).success, false);
   assert.equal(jsonRecord.safeParse(cycle).success, false);
+  const symbolKey = { [Symbol('key')]: 1 };
+  assert.equal(jsonValue.safeParse(symbolKey).success, false);
+  assert.equal(jsonRecord.safeParse(symbolKey).success, false);
   const taskRequest = automationOperations['tasks.request'].input;
+  const comparativeRequest = automationOperations['tasks.createAndRequest'].input;
   const coordinatorRun = automationOperations['coordinator.run'].input;
+  const sendDestination = automationOperations['destinations.send'].input;
   assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: atLimit }).success, true);
   assert.equal(taskRequest.safeParse({ taskId: 'T1', instruction: 'Run', data: overLimit }).success, false);
+  assert.equal(comparativeRequest.safeParse({ title: 'Task', instruction: 'Run', data: atLimit }).success, true);
+  assert.equal(comparativeRequest.safeParse({ title: 'Task', instruction: 'Run', data: overLimit }).success, false);
   assert.equal(coordinatorRun.safeParse({ prompt: 'Plan', data: atLimit }).success, true);
   assert.equal(coordinatorRun.safeParse({ prompt: 'Plan', data: overLimit }).success, false);
+  assert.equal(sendDestination.safeParse({ to: 'alerts', body: atLimit }).success, true);
+  assert.equal(sendDestination.safeParse({ to: 'alerts', body: overLimit }).success, false);
   const operate = automationProgramInputs.operate;
   assert.equal(operate.safeParse({
     operation: 'tasks.request', input: { taskId: 'T1', instruction: 'Run', data: atLimit },

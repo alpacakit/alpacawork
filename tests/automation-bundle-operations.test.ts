@@ -347,6 +347,28 @@ export async function run(_event, context) {
       messages: [{ at: messageAt, text: 'Private preview message' }],
       truncated: false,
     });
+
+    const nested = (depth: number) => {
+      let value: unknown = 0;
+      for (let index = 0; index < depth; index++) value = [value];
+      return value;
+    };
+    const body = nested(64);
+    const destinationPreview = automationProgramPreviewResultSchema.parse(await f.json(f.post('preview', {
+      under: f.project,
+      run: true,
+      files: [{
+        path: 'main.ts',
+        source: `export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 10 }, uses: { destinations: ['slow'] } })};
+/** Send a payload at the JSON value limit. */
+export async function run(_event, context) {
+  return { summary: JSON.stringify(await context.destinations.send({ to: 'slow', body: ${JSON.stringify(body)} })) };
+}
+`,
+      }],
+    })));
+    assert.equal(destinationPreview.preview?.outcome.state, 'done');
+    assert.deepEqual(destinationPreview.preview?.operations[0]?.input, { to: 'slow', method: 'POST', body });
   } finally { await f.close(); }
 });
 

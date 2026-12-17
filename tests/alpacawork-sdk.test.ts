@@ -721,6 +721,11 @@ export async function run(_event, context) {
           error.operation === 'tasks.createAndRequest',
       );
 
+      const nested = (depth: number) => {
+        let value: unknown = 0;
+        for (let index = 0; index < depth; index++) value = [value];
+        return value;
+      };
       await withEnv({ ALPACAWORK_PROGRAM_TOKEN: credential.token, ALPACAWORK_PROGRAM_RESTORE_ID: credential.restoreId }, async () => {
         // Inside an automation, passing an external { agent } object throws invalid.
         await assert.rejects(
@@ -731,13 +736,17 @@ export async function run(_event, context) {
             error.operation === 'tasks.createAndRequest',
         );
 
-        // Write operation with declared AI alias succeeds through automation/operate.
+        // Write operation with declared AI alias and data at the JSON value limit succeeds through automation/operate.
         const created = await client.tasks.createAndRequest({
-          projectId: f.project, title: 'Created via program token', instruction: 'Check it', ai: 'worker' as never,
+          projectId: f.project, title: 'Created via program token', instruction: 'Check it', ai: 'worker' as never, data: nested(64) as never,
         });
         assert.equal(created.preview, false);
         assert.match(created.taskId, /^T[1-9][0-9]*$/);
         assert.match(created.runId, /^R[1-9][0-9]*$/);
+        await assert.rejects(client.tasks.createAndRequest({
+          projectId: f.project, title: 'Too deep via program token', instruction: 'No', ai: 'worker' as never, data: nested(65) as never,
+        }), (error: unknown) => error instanceof AlpacaworkError && error.code === 'invalid' &&
+          error.operation === 'tasks.createAndRequest' && error.opId === null);
 
         // Read operations (tasks.list and tasks.get) succeed through automation/operate.
         const listed = await client.tasks.list({ projectId: f.project });
@@ -1168,8 +1177,12 @@ test('write data is validated as JSON before any request is sent', async t => {
     for (let index = 0; index < depth; index++) value = [value];
     return value;
   };
+  const symbolKey = { [Symbol('key')]: 1 };
   const invalidCases: Array<[string, () => Promise<unknown>]> = [
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Number.NaN } })],
+    ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: symbolKey })],
+    ['automations.signal', () => client.automations.signal({ automationId: 'A1', data: symbolKey })],
+    ['sendHook', () => sendHook({ url, key: 'k', data: symbolKey }, { fetch })],
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: Infinity } })],
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { score: 1n } as never })],
     ['tasks.request', () => client.tasks.request({ taskId: 'T1', instruction: 'Run', data: { fn: () => 1 } as never })],
