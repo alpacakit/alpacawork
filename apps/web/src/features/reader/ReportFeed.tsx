@@ -1453,7 +1453,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     {hasFooter && (framed ? (
       <div data-turn-footer-tray data-fold-surface="" className="-mx-(--card-px) rounded-b-[5px] border-t border-history-tray-line bg-history-tray-ground px-(--card-px)">
         {footerChecks}
-        {embeddedWork && <TurnWork {...embeddedWork} inTray hasAbove={!!footerChecks} figures={workFigures} />}
+        {embeddedWork && <TurnWork {...embeddedWork} inTray figures={workFigures} />}
       </div>
     ) : (
       <>

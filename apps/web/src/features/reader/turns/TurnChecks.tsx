@@ -277,9 +277,6 @@ export function TurnCheckList({
 }
 
 const TURN_HEADER_BASE = "flex w-full min-w-0 flex-col justify-center gap-1.5 rounded-sm text-left";
-/** Shared horizontal and vertical rhythm for footer-tray check rows so their edges and chevrons align with TurnWork. */
-const TRAY_HEADER_WRAP = "-mx-1 py-1";
-const TRAY_HEADER_BUTTON = "min-h-8 rounded-sm px-1 py-1 narrow:min-h-11";
 
 function TurnHeader({
   open,
@@ -289,10 +286,10 @@ function TurnHeader({
   origin,
   progressThin,
   progressInline = false,
+  tray = false,
   showCounts = true,
   showProgress = true,
   done = false,
-  className = "",
   dataToggle,
   turnKey,
 }: {
@@ -303,21 +300,24 @@ function TurnHeader({
   origin?: string;
   progressThin?: boolean;
   progressInline?: boolean;
+  tray?: boolean;
   showCounts?: boolean;
   showProgress?: boolean;
   done?: boolean;
-  className?: string;
   dataToggle: string;
   turnKey: string | null;
 }) {
   const { t } = useTurnWords();
   const empty = counts.ok + counts.ng + counts.unchecked === 0;
   const inlineProgress = showProgress && progressInline && !empty;
+  const heading = tray
+    ? <span data-done={done || undefined} className="history-tray-title">{title}</span>
+    : <span className={`text-xs font-semibold ${done ? "inline-flex items-center gap-1 text-done" : "text-ink"}`}>{title}</span>;
   const content = (
     <>
       <span className="flex w-full min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={`text-xs font-semibold ${done ? "inline-flex items-center gap-1 text-done" : "text-ink"}`}>{title}</span>
+          {heading}
           {empty ? (
             <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
           ) : (
@@ -337,12 +337,13 @@ function TurnHeader({
       {showProgress && !progressInline && <TurnProgress counts={counts} thin={progressThin} />}
     </>
   );
+  const baseClass = tray ? "history-tray-head" : TURN_HEADER_BASE;
   if (!onToggle) {
     return (
       <div
         data-turn-check-static={dataToggle}
         data-turn-check-for={turnKey ?? undefined}
-        className={`${TURN_HEADER_BASE} ${className}`}
+        className={baseClass}
       >
         {content}
       </div>
@@ -355,7 +356,7 @@ function TurnHeader({
       data-turn-check-for={turnKey ?? undefined}
       aria-expanded={open}
       onClick={onToggle}
-      className={`${TURN_HEADER_BASE} hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11 ${className}`}
+      className={`${baseClass} hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}
     >
       {content}
     </button>
@@ -449,11 +450,10 @@ function TurnCheckDisclosure({
   origin,
   progressThin,
   progressInline,
+  tray = false,
   showCounts = true,
   showProgress = true,
   done = false,
-  headerClassName = "",
-  headerWrapperClassName,
   dataToggle,
   beforeBody,
   children,
@@ -466,11 +466,10 @@ function TurnCheckDisclosure({
   origin?: string;
   progressThin?: boolean;
   progressInline?: boolean;
+  tray?: boolean;
   showCounts?: boolean;
   showProgress?: boolean;
   done?: boolean;
-  headerClassName?: string;
-  headerWrapperClassName?: string;
   dataToggle: string;
   beforeBody?: ReactNode;
   children: ReactNode;
@@ -486,16 +485,16 @@ function TurnCheckDisclosure({
       origin={origin}
       progressThin={progressThin}
       progressInline={progressInline}
+      tray={tray}
       showCounts={showCounts}
       showProgress={showProgress}
       done={done}
-      className={headerClassName}
       dataToggle={dataToggle}
     />
   );
   return (
     <>
-      {headerWrapperClassName ? <div className={headerWrapperClassName}>{header}</div> : header}
+      {tray ? <div className="history-tray-band">{header}</div> : header}
       {!empty && beforeBody}
       {!empty && <DisclosureBody open={open}>{children}</DisclosureBody>}
     </>
@@ -572,11 +571,10 @@ export function ReviewDoneTurnChecks({ checks, turnNumber, onSelectItem, inTray 
           : turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressInline
+        tray
         showCounts={!allOk}
         showProgress={!empty}
         done={allOk}
-        headerWrapperClassName={TRAY_HEADER_WRAP}
-        headerClassName={TRAY_HEADER_BUTTON}
         dataToggle="review"
       >
         <div className="-mx-1.5 pb-1.5">
@@ -600,8 +598,7 @@ export function QuestionTurnChecks({ checks, turnNumber, onSelectItem, inTray = 
         title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressInline
-        headerWrapperClassName={TRAY_HEADER_WRAP}
-        headerClassName={TRAY_HEADER_BUTTON}
+        tray
         dataToggle="question"
       >
         <div className="-mx-1.5 pb-1.5">
@@ -639,8 +636,7 @@ export function PastTurnCheckFooter({
         title={turnHeading(turnNumber, checks.total, t)}
         origin={originSummary(checks, t)}
         progressInline
-        headerWrapperClassName={TRAY_HEADER_WRAP}
-        headerClassName={TRAY_HEADER_BUTTON}
+        tray
         dataToggle="past"
       >
         {inTray ? (
@@ -929,7 +925,9 @@ function useHeldCount() {
 
 /** The line while the checklist is read, opened: a pale block where the count will stand. */
 export function HeldCheckFold({ inTray = false }: { inTray?: boolean }) {
-  return <div data-turn-check-held className={inTray ? "py-1" : "mt-3"}><p className="m-0 flex min-h-8 w-full items-center text-xs narrow:min-h-11"><HeldWords words={useHeldCount()} shown /></p></div>;
+  return inTray
+    ? <div data-turn-check-held className="history-tray-band"><p className="history-tray-head m-0"><HeldWords words={useHeldCount()} shown /></p></div>
+    : <div data-turn-check-held className="mt-3"><p className="m-0 flex min-h-8 w-full items-center text-xs narrow:min-h-11"><HeldWords words={useHeldCount()} shown /></p></div>;
 }
 
 /** The count's room beside the figures while the checklist is read: unseen, so the line breaks where it will. */

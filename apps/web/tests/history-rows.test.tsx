@@ -3,7 +3,8 @@ import { i18n, startI18n } from '@alpacawork/i18n';
 beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 import type { OpenTask } from '../src/domain/flow';
 import { answerLine, historyRows, rowGround, rowTargets } from '../src/domain/history-rows';
-import type { ReportEvent } from '../src/domain/report-events';
+import { reportEvent, type ReportEvent } from '../src/domain/report-events';
+import { historyFixture } from './fixtures';
 
 const tasks: Record<string, { parentId: string | null; title: string }> = {
   T0: { parentId: null, title: '上' }, T1: { parentId: 'T0', title: '親の題' }, T2: { parentId: 'T1', title: '開いた題' },
@@ -242,6 +243,16 @@ test('turn cards share a two-tier ground: waiting reviews and user questions sta
   expect(waiting.outcome).toMatchObject({ kind: 'waiting', on: 'you' });
   expect(rowGround(waiting)).toBe('turn-waiting');
   expect(rowGround(asked({ askedTo: 'T1', pinned: true }))).toBe('plain');
+  // Through reportEvent, every open question receives `report.question`: only user-addressed ones take `turn-waiting`,
+  // while open questions addressed to another AI task stay plain so opening and answering never change their frame.
+  const [openToAi, openToUser] = historyFixture([
+    { id: 'Q_AI', taskId: 'T2', kind: 'question', author: owner, askedTo: 'T1', open: true, title: 'Ask parent' },
+    { id: 'Q_USER', taskId: 'T2', kind: 'question', author: owner, askedTo: 'user', open: true, title: 'Ask user' },
+  ]).map(event => reportEvent(event, () => null));
+  expect(openToAi!.question).toBe('Q_AI');
+  expect(openToUser!.question).toBe('Q_USER');
+  expect(rowGround(rows(openToAi!)[0]!)).toBe('plain');
+  expect(rowGround(rows(openToUser!)[0]!)).toBe('turn-waiting');
   // One closed without an answer (withdrawn here, and expired or replaced the same way) takes none, as does one that
   // never had an answer.
   const answerTo = (question: ReportEvent) => rows(row({ kind: 'answer', author: { kind: 'main' }, by: 'main',

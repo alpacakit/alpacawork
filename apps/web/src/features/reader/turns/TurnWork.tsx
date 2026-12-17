@@ -49,7 +49,7 @@ const reveal = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
   }
 });
 
-export type TurnWorkProps = { /** Embedded inside the result card that the turn produced (framed turn outcome or plain row). */ embedded?: boolean; /** Inside a framed card's unified footer tray: keeps the tray ground open and closed. */ inTray?: boolean; /** Whether another tray section (turn checks) sits directly above this work row. */ hasAbove?: boolean; /** Turn duration and token figures shown right-aligned on the folded embedded header. */ figures?: ReactNode; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
+export type TurnWorkProps = { /** Embedded inside the result card that the turn produced (framed turn outcome or plain row). */ embedded?: boolean; /** Inside a framed card's unified footer tray: keeps the tray ground open and closed. */ inTray?: boolean; /** Turn duration and token figures shown right-aligned on the folded embedded header. */ figures?: ReactNode; turnKey: string; /** The address of what the turn ended on, shown right above its work. */ result?: string; head: TurnHead; /** Live detail delivered with History while this turn still has an active or queued Run. */ liveWork?: TurnWorkDTO | null; records: readonly HistoryRow[]; open: WorkOpen; /** True when the user explicitly folded this turn's work, preventing open detail rows from reopening it. */ explicitClosed?: boolean; /** Explicit per-row open/closed states inside this turn's work, owned by the caller. */ rowStates: ReadonlyMap<string, boolean>; /** Live person rows opened in the working card for this turn, carried over into their latest reports on handoff. */ openPeople?: ReadonlySet<string>; onRowOpenChange: (turnKey: string, rowKey: string, open: boolean) => void; /** A record of it the URL names, opened with its words. */ named: string | null; setOpen: (turn: string, open: WorkOpen) => void; task: MarkdownTask; onFollow: (id: string) => void };
 
 /**
  * That a turn's work is still going on and for how long since it was asked: shown on a resultless WorkRow's head or
@@ -189,7 +189,7 @@ const viewFor = (prev: FlowView, turnKey: string): FlowView => prev.turnKey === 
  * from the messages: they neither wait for it nor are drawn again by it. Until it is read it keeps about its room.
  */
 export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
-  const { embedded, inTray = false, hasAbove = false, figures, turnKey, open, explicitClosed, setOpen } = props;
+  const { embedded, inTray = false, figures, turnKey, open, explicitClosed, setOpen } = props;
   const { t, length } = useTurnWords();
   const box = useRef<HTMLDivElement>(null);
   const { read, head: effectiveHead, work, gone, worked, near, flow, hasOpenDetail } = useTurnWork(props, box, false, props.liveWork), offline = useOfflineShown(), waitFrom = useWaitFrom();
@@ -202,25 +202,44 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // it is its head line alone too.
   const oneLine = head.live && head.seats === 1 || !shown;
   // Standalone (resultless turn): a box on --work-frame under WorkRow's head. Embedded inside a framed footer tray:
-  // shares the tray ground open and closed with a top hairline only when checks sit above it.
-  const divider = inTray ? (hasAbove ? "border-t border-history-tray-line" : "") : "border-t border-rule";
+  // shares the tray ground open and closed; the enclosing tray owns dividers between non-empty bands.
+  const divider = inTray ? "" : "border-t border-rule";
   const frame = embedded ? `${divider} text-xs` : "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
   const openSurface = inTray ? "border-t border-history-tray-line" : "bg-work-frame";
+  const embeddedHead = (content: ReactNode, onClick?: () => void) => (
+    <div className="history-tray-band">
+      {onClick ? (
+        <button type="button" data-turn-work-head aria-expanded={shown} onClick={onClick}
+          className="history-tray-head flex-wrap hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">
+          {content}
+        </button>
+      ) : (
+        <div className="history-tray-head flex-wrap">{content}</div>
+      )}
+    </div>
+  );
+  const embeddedFallback = (notice: ReactNode) => (
+    <div className="py-2">
+      {notice}
+      {figures && <div className="mt-1">{figures}</div>}
+    </div>
+  );
   if (!work) return <div ref={box} data-turn-work={turnKey} data-turn-work-wait data-row-cut={embedded || undefined} className={`@container ${frame}`}>
-    {read.isError ? <div className={embedded ? "py-2" : "px-(--history-inset) py-3"}><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>
-      : gone ? <p className={embedded ? "m-0 py-2 text-soft" : "m-0 px-(--history-inset) py-3 text-soft"}>{t("turns.nothing")}</p>
-      : offline ? <div className={embedded ? "py-2" : "px-(--history-inset) py-3"}><ReadNote kind="absent" /></div>
+    {read.isError ? (embedded ? embeddedFallback(<ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} />)
+        : <div className="px-(--history-inset) py-3"><ReadFailure error={read.error} what={t("turns.workUnread")} retry={() => read.refetch()} /></div>)
+      : gone ? (embedded ? embeddedFallback(<p className="m-0 text-soft">{t("turns.nothing")}</p>)
+        : <p className="m-0 px-(--history-inset) py-3 text-soft">{t("turns.nothing")}</p>)
+      : offline ? (embedded ? embeddedFallback(<ReadNote kind="absent" />)
+        : <div className="px-(--history-inset) py-3"><ReadNote kind="absent" /></div>)
       // Embedded folded rows already have the turn's head figures before detail loads, so render them in-place to avoid pop-in.
-      : embedded && oneLine && figures ? (
-        <div className="-mx-1 py-1">
-          <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-0.5 px-1 py-1 narrow:min-h-11">
-            <span className="shrink-0 whitespace-nowrap font-medium text-muted">{t("turns.work")}</span>
-            <span className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2">
-              {figures}
-              <span aria-hidden className="flex w-3.5 flex-none justify-end opacity-40"><DisclosureChevron open={false} /></span>
-            </span>
-          </div>
-        </div>
+      : embedded && oneLine && figures ? embeddedHead(
+        <>
+          <span className="history-tray-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
+          <span className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2">
+            {figures}
+            <span aria-hidden className="flex w-3.5 flex-none justify-end opacity-40"><DisclosureChevron open={false} /></span>
+          </span>
+        </>,
       )
       // Far from the screen it keeps the room alone: blocks that pulse out of sight are work for nothing.
       : !near ? (oneLine ? <div className={workLineRoom(!!embedded)} /> : embedded ? <div className={`-ml-(--card-px) -mr-(--card-px) rounded-b-[5px] ${openSurface}`}><div {...turnWorkRoom(head.seats)} /></div> : <div {...turnWorkRoom(head.seats)} />)
@@ -248,9 +267,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const told = !embedded && !quiet, summed = told && !shown;
   const columns = said && <span aria-hidden className={FIGURES}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span>;
   const line = embedded
-    ? <span className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-0.5 px-1 py-1 narrow:min-h-11">
+    ? <>
         <span className="flex min-w-0 items-baseline gap-x-2">
-          <span className="shrink-0 whitespace-nowrap font-medium text-muted">{t("turns.work")}</span>
+          <span className="history-tray-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
           {head.live && <span className="text-soft"><WorkingSince from={head.from} /></span>}
         </span>
         {tallies && <span inert={shown || undefined}
@@ -261,7 +280,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
           {columns}
           <span className="flex w-3.5 flex-none justify-end"><DisclosureChevron open={shown} /></span>
         </span>
-      </span>
+      </>
     : <span className={`flex gap-x-3 px-(--history-inset) pt-3 pb-2.5 narrow:flex-wrap ${shown ? "items-end" : "items-center"} ${tallies ? "flex-wrap gap-y-0.5" : ""}`}>
         <span className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 ${told ? "narrow:basis-full" : ""} ${tallies ? "basis-full" : ""}`}><span className="font-semibold text-ink">{t("turns.work")}</span>
           {told && <span className="whitespace-nowrap text-soft">{t(work.toResult ? "turns.untilResult" : "turns.untilLast", { time: length(work.ms) })}</span>}
@@ -280,9 +299,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     <div ref={box} data-turn-work={turnKey} data-fold-surface={embedded ? undefined : ""} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={embedded || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     {embedded
       ? <>
-          <div className="-mx-1 py-1">
-            <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full rounded-sm text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
-          </div>
+          {embeddedHead(line, fold)}
           <DisclosureBody release open={shown} swap={rowKeys(rows)} className="-ml-(--card-px) -mr-(--card-px) overflow-clip rounded-b-[5px] pr-0"><div className={openSurface}>{details}</div></DisclosureBody>
         </>
       : <>

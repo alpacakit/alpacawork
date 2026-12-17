@@ -399,7 +399,7 @@ export function glideFlowAround(
  * clip down to the bottom corners, and a cap with the bottom corners that rides the edge. Content is not clipped; what
  * the surface holds below the edge is the folding body, which clips itself, and the rows gliding up with the edge.
  * A move that takes over a running one starts where that one draws the edge now. The ground is drawn as a flat fill and
- * a uniform border without shadow, inside the surface's border box (a surface that clips its overflow would cut a
+ * per-side borders without shadow, inside the surface's border box (a surface that clips its overflow would cut a
  * border drawn there): what every fold surface has.
  */
 function glideSurfaceEdge(

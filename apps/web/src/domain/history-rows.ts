@@ -208,10 +208,9 @@ export type RowGround = 'plain' | 'yours' | 'turn-past' | 'turn-waiting';
 export function rowGround({ report, flow, outcome }: Pick<HistoryRow, 'report' | 'flow' | 'outcome'>): RowGround {
   if (flow.from.party === 'you') return 'yours';
   if (report.kind === 'question') {
-    if (report.question || report.userQuestion || (report.askedTo === 'user' && outcome?.kind === 'waiting' && outcome.on === 'you')) {
-      return 'turn-waiting';
-    }
+    if (report.userQuestion) return 'turn-waiting';
     if (report.askedTo !== 'user') return 'plain';
+    if (outcome?.kind === 'waiting' && outcome.on === 'you') return 'turn-waiting';
     return outcome?.kind === 'answered' ? 'turn-past' : 'plain';
   }
   if ((report.kind === 'review' || (report.kind === 'report' && report.set !== 'doing'))
