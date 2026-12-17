@@ -541,7 +541,9 @@ export function PastTurnCheckFooter({
   };
   return (
     <div data-turn-check-footer className="border-t border-rule">
-      <div className="py-1.5">
+      {/* The header's hover ground bleeds 4px past the row's words; the bleed is this wrapper's, since the header's own
+          width is its container's, so its ⌄ and progress line end where every History row's ⌄ does. */}
+      <div className="-mx-1 py-1.5">
         <TurnHeader
           open={open}
           onToggle={toggle}
@@ -549,7 +551,7 @@ export function PastTurnCheckFooter({
           counts={counts}
           origin={originSummary(checks, t)}
           progressThin
-          className="rounded-sm px-1 py-0.5 -mx-1"
+          className="rounded-sm px-1 py-0.5"
           dataToggle="past"
         />
       </div>
