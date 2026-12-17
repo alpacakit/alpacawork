@@ -478,6 +478,7 @@
     "continueHint": "{{id}} を入力欄に追加します。指示を送信すると、このタスクの続きから実行します"
   },
   "turns": {
+    "tag": "ターン {{n}}",
     "after": {
       "asked": "修正依頼",
       "label": "その後",
@@ -606,7 +607,7 @@
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
         "turnLabel": "ターン {{n}} · {{k}} 件",
-        "turnOkLabel_other": "ターン {{n}} · OK {{count}} 件",
+        "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
         "goToHistory": "履歴へ",
         "loadOlder": "さらに古いターンを読み込む",

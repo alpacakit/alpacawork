@@ -197,7 +197,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   // shares the tray ground open and closed; the enclosing tray owns dividers between non-empty bands.
   const divider = inTray ? "" : "border-t border-rule";
   const frame = embedded ? `${divider} text-xs` : "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
-  const openSurface = inTray ? "border-t border-history-tray-line" : "bg-work-frame";
+  const openSurface = inTray ? "border-t border-rule" : "bg-work-frame";
   const embeddedHead = (content: ReactNode, onClick?: () => void) => (
     <div className="history-footer-band">
       {onClick ? (

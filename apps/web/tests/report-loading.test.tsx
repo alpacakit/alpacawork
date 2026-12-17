@@ -63,7 +63,7 @@ test("returning to a report reuses the pinned deliverable already read", async (
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 3, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
-    version: { number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    version: { turn: null, number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [], preceding: 1, following: 3, verdicts: [], addresses: [], run: null,
   }));
   await view.findByText("Visitor guide");
@@ -81,7 +81,7 @@ test("an embed leads with the writer's caption while it is read and after, and i
   const part = (label: string) => ({ label, role: "whole", kind: "url", path: null, ref: `https://example.org/${label}` });
   await act(async () => calls[0]!.answer({
     latest: 2, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
-    version: { number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    version: { turn: null, number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [part("desktop"), part("phone")], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
   }));
   await view.findByText("Visitor guide");
@@ -111,7 +111,7 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 2, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
-    version: { number: 2, based_on: 1, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
+    version: { turn: null, number: 2, based_on: 1, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [part], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
   }));
   await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="compare"]')).not.toBeNull());
@@ -140,7 +140,7 @@ test.each(["whole", "change"])("a quoted %s pair overrides the base and closes t
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 5, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
-    version: { number: 4, based_on: 3, change: null, source: "person", created_at: at },
+    version: { turn: null, number: 4, based_on: 3, change: null, source: "person", created_at: at },
     parts: [link(4)], preceding: 3, following: 5,
     verdicts: [{ seq: 2, kind: "ng", role: "subject", final: true, inEffect: false }], addresses: [], run: null,
   }));
@@ -189,7 +189,7 @@ test("a comparison that cannot be read keeps the cited version in view", async (
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 4, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
-    version: { number: 4, based_on: 3, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
+    version: { turn: null, number: 4, based_on: 3, change: null, source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [link(4)], preceding: 3, following: null, verdicts: [], addresses: [], run: null,
   }));
   const request = (key: string) => calls.find(c => new URL(c.url, "https://example.org").searchParams.has(key));
@@ -221,7 +221,7 @@ test("an embedded deliverable with change parts opens on change mode and carries
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer({
     latest: 2, deliverable: { id: "D1", name: "Settings", note: "", task_id: "T1" },
-    version: { number: 2, based_on: 1, change: "Tightened spacing", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    version: { turn: null, number: 2, based_on: 1, change: "Tightened spacing", source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [whole, change], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
   }));
   await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="change"]')?.getAttribute("aria-current")).toBe("true"));

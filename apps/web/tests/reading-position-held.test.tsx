@@ -6,8 +6,25 @@ import { DisclosureBody } from "../src/components/ui/disclosure";
 import { forgetInnerScroll, heldReport, keepPressedRow, readInnerScroll, rememberInnerScroll, restoreClampedScroll, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { DetailBody } from "../src/features/reader/turns/TurnJob";
 import { scrollReport } from "../src/features/reader/scroll-report";
+import { layoutTop } from "../src/lib/reading-scroll";
 
 afterEach(() => { vi.restoreAllMocks(); });
+
+test("a bordered card becoming an offset parent does not shift the pressed row", () => {
+  const card = document.createElement("div");
+  const row = document.createElement("button");
+  card.append(row);
+  let positioned = false;
+  vi.spyOn(card, "offsetTop", "get").mockReturnValue(100);
+  vi.spyOn(card, "clientTop", "get").mockReturnValue(1);
+  vi.spyOn(row, "offsetParent", "get").mockImplementation(() => positioned ? card : null);
+  vi.spyOn(row, "offsetTop", "get").mockImplementation(() => positioned ? 20 : 121);
+
+  const before = layoutTop(row);
+  positioned = true;
+
+  expect(layoutTop(row)).toBe(before);
+});
 
 const rebase = () => {};
 /** Each row's own key leads the keys it moves by; a row taking others in names theirs after it ("reply b"). */
@@ -560,7 +577,6 @@ function installFoldHarness(getProgress: () => number = () => 0) {
   };
   const rowHeightOf = (row: HTMLElement) => 100 + bodyHeightOf(row.querySelector<HTMLElement>("[data-disclosure-body]"));
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-    if (this.classList.contains("flow-root")) return 200;
     if (this.matches("li")) return rowHeightOf(this);
     return 0;
   });
@@ -574,6 +590,7 @@ function installFoldHarness(getProgress: () => number = () => 0) {
     return top;
   });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("flow-root")) return new DOMRect(0, 0, 300, 200);
     const h = this.matches("[data-disclosure-body]") ? bodyHeightOf(this) : (this.matches("li") ? rowHeightOf(this) : 0);
     return { top: 0, bottom: h, height: h, left: 0, right: 300, width: 300 } as DOMRect;
   });

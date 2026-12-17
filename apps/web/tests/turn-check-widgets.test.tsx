@@ -142,15 +142,15 @@ test("review checks open by default in all-passed state, compacting to three row
     [added(t(10)), sent(at % 2 ? "ng" : "ok", t(20)), sent("ok", t(30))]));
   const list = checklist(items);
   const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true })!;
-  const desktop = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={4} onSelectItem={() => {}} />));
+  const desktop = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
   expect(desktop.container.querySelector("[data-review-turn-checks]")?.hasAttribute("data-turn-check-all-ok")).toBe(true);
-  expect(desktop.container.querySelector("[data-turn-check-toggle]")?.textContent).toContain("turns.checklist.turnView.turnOkLabel 4/5");
+  expect(desktop.container.querySelector("[data-turn-check-toggle]")?.textContent).toContain("turns.checklist.turnView.checksLabel 5");
   expect(desktop.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(5);
   cleanup();
 
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === "(max-width: 700px)" }));
-  const phone = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={4} onSelectItem={() => {}} />));
+  const phone = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
   expect(phone.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(3);
   expect(phone.container.querySelector("[data-turn-check-more]")).not.toBeNull();
   expect(phone.container.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true");
@@ -160,10 +160,10 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   const list = checklist([item("C1", "One", [added(t(10)), sent("ng", t(15))])]);
   const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true });
   const selected: string[] = [];
-  const { container } = render(wrap(<QuestionTurnChecks checks={checks} turnNumber={2} onSelectItem={id => selected.push(id)} />));
+  const { container } = render(wrap(<QuestionTurnChecks checks={checks} onSelectItem={id => selected.push(id)} />));
   const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(toggle.textContent).toContain("turns.checklist.turnView.turnLabel 2/1");
+  expect(toggle.textContent).toContain("turns.checklist.turnView.checksLabel 1");
   expect(container.querySelector("[data-turn-check-row]")).toBeNull();
   toggle.click();
   await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
@@ -185,21 +185,21 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
   cleanup();
 
   // Embedded inside a result row (framed card or unframed AI-addressed question), the heading uses the quiet footer style.
-  const embeddedPast = render(wrap(<PastTurnCheckFooter checks={empty} turnNumber={1} onSelectItem={() => {}} embedded />));
-  expect(embeddedPast.container.querySelector(".history-footer-title")?.textContent).toContain("turns.checklist.turnView.turnLabel 1/0");
+  const embeddedPast = render(wrap(<PastTurnCheckFooter checks={empty} onSelectItem={() => {}} embedded />));
+  expect(embeddedPast.container.querySelector(".history-footer-title")?.textContent).toContain("turns.checklist.turnView.checksLabel 0");
   cleanup();
 
-  const question = render(wrap(<QuestionTurnChecks checks={empty} turnNumber={2} onSelectItem={() => {}} />));
+  const question = render(wrap(<QuestionTurnChecks checks={empty} onSelectItem={() => {}} />));
   expect(question.container.querySelector('[data-turn-check-static="question"]')).not.toBeNull();
-  expect(question.container.textContent).toContain("turns.checklist.turnView.turnLabel 2/0");
+  expect(question.container.textContent).toContain("turns.checklist.turnView.checksLabel 0");
   expect(question.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
   expect(question.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   cleanup();
 
-  const review = render(wrap(<ReviewDoneTurnChecks checks={empty} turnNumber={2} onSelectItem={() => {}} />));
+  const review = render(wrap(<ReviewDoneTurnChecks checks={empty} onSelectItem={() => {}} />));
   expect(review.container.querySelector("[data-review-turn-checks]")?.hasAttribute("data-turn-check-all-ok")).toBe(false);
   expect(review.container.querySelector('[data-turn-check-static="review"]')).not.toBeNull();
-  expect(review.container.textContent).toContain("turns.checklist.turnView.turnLabel 2/0");
+  expect(review.container.textContent).toContain("turns.checklist.turnView.checksLabel 0");
   expect(review.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
   expect(review.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   cleanup();
@@ -219,13 +219,12 @@ test("review checks fall back from the passed header to actual counts when NG or
     item("C2", "Added unchecked after report", [added(t(45))]),
   ]);
   const checks = turnChecks(list, { from: t(0) });
-  const { container } = render(wrap(<ReviewDoneTurnChecks checks={checks} turnNumber={5} onSelectItem={() => {}} />));
+  const { container } = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
   const box = container.querySelector<HTMLElement>("[data-review-turn-checks]")!;
   expect(box.hasAttribute("data-turn-check-all-ok")).toBe(false);
   const toggle = container.querySelector<HTMLButtonElement>('[data-turn-check-toggle="review"]')!;
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(toggle.textContent).toContain("turns.checklist.turnView.turnLabel 5/2");
-  expect(toggle.textContent).not.toContain("turns.checklist.turnView.turnOkLabel");
+  expect(toggle.textContent).toContain("turns.checklist.turnView.checksLabel 2");
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.ng 1");
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.unchecked 1");
   expect(toggle.querySelector("[data-turn-check-progress]")).not.toBeNull();
@@ -235,7 +234,6 @@ test("review checks fall back from the passed header to actual counts when NG or
   await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("false"));
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.ng 1");
   expect(toggle.querySelector("[data-turn-check-counts]")?.textContent).toContain("turns.checklist.unchecked 1");
-  expect(toggle.textContent).not.toContain("turns.checklist.turnView.turnOkLabel");
 });
 
 test("0-check turns remain listed in both overview modes, jumpable in index mode and static in accordion mode", () => {
