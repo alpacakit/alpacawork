@@ -4,7 +4,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { queryClient } from "@/data/query-client";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { followTask } from "@/features/coordinator/follow-task";
-import { tabFromView } from "@/features/inbox/tab-kinds";
+import { tabFromView, tabId } from "@/features/inbox/tab-kinds";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { rememberNavigation } from "@/state/resume";
@@ -48,8 +48,8 @@ afterEach(() => {
   rememberNavigation("/fixture", new URL(location.href), false);
 });
 
-function show(text: string, inside = false) {
-  const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: local }), project({ id: local })] }));
+function show(text: string, inside = false,
+  data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: local }), project({ id: local })] }))) {
   const onFollow = vi.fn(followTask);
   const task = data.tasks.find(task => task.id === "T1")!;
   if (inside) useViewStore.setState({ selected: task.id, reader: { ...useViewStore.getInitialState().reader, open: true } });
@@ -93,6 +93,7 @@ test("a mouse can inspect a comparison, move onto the card and open that compari
 test.each([
   { text: "D12", answer: deliverable(null, at), detail: "No versions yet", view: "deliverable:D12" },
   { text: "K6", answer: { check: check() }, detail: when, view: "check-catalog:P200/K6" },
+  { text: "K6", answer: { check: check(null) }, detail: when, view: "check-catalog:T1/K6?scope=global" },
 ])("a touch opens $text in the current task only after Open is pressed", async ({ text, answer, detail, view }) => {
   const phone = narrowScreen(true);
   try {
@@ -153,29 +154,37 @@ test.each([
   }
 });
 
-test("the catalog reached by a project check uses the owning project and focuses the referenced check", async () => {
+test.each([
+  { registration: "P100", catalog: "P100", owner: undefined, view: "check-catalog:T1/K6" },
+  { registration: "P300", catalog: "P100", owner: undefined, view: "check-catalog:T1/K6" },
+  { registration: local, catalog: local, owner: local, view: "check-catalog:P200/K6" },
+])("a check registered in $registration opens in the catalog for $catalog and focuses the check", async ({ registration, catalog, owner, view }) => {
   pointerCanHover();
-  const full = check();
+  const full = check(registration);
   const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
     const { pathname, searchParams } = urlOf(input);
     if (pathname.endsWith("/checklist/list")) {
       const under = searchParams.get("under");
       return Response.json({ projects: [], splitSuggested: false,
-        folders: under ? [] : [{ project: local, path: full.path, when, count: 1 }], checks: under ? [
+        folders: under ? [] : [{ project: registration, path: full.path, when, count: 1 }], checks: under ? [
         { id: full.id, project: full.project, path: full.path, text: full.text, when: full.when },
       ] : [] });
     }
     return Response.json({ check: full });
   });
-  const { data, task } = show("K6", true);
+  const data = screenData(tree({ tasks: [dto(), project({ parentId: "P300" }), project({ id: "P300" }), project({ id: local })] }));
+  const { task } = show("K6", true, data);
   fireEvent.click(reference("K6"));
-  await waitFor(() => expect(useViewStore.getState().view).toBe("check-catalog:P200/K6"));
+  await waitFor(() => expect(useViewStore.getState().view).toBe(view));
   const tab = tabFromView(task.id, "task", useViewStore.getState().view);
   if (tab?.kind !== "check-catalog") throw new Error("The catalog did not open");
+  expect(tab.owner).toBe(owner);
+  expect(tabId(tab)).toBe(owner ? `check-catalog:${owner}` : "check-catalog");
   const { findByText } = render(<TestWorkspace data={data}><CheckCatalog task={task} owner={tab.owner ?? task.id} view={tab} /></TestWorkspace>);
   expect(await findByText(full.pass)).toBeTruthy();
-  const list = fetcher.mock.calls.map(([input]) => urlOf(input)).find(url => url.pathname.endsWith("/checklist/list"));
-  expect(list?.searchParams.get("project")).toBe(local);
+  const requests = fetcher.mock.calls.map(([input]) => urlOf(input));
+  expect(requests.find(url => url.pathname.endsWith("/checklist/list"))?.searchParams.get("project")).toBe(catalog);
+  if (!owner) expect(requests.some(url => url.pathname.endsWith("/task/view"))).toBe(false);
 });
 
 test.each([false, true])("a missing reference shows an error with no retry or Open (mouse: %s)", async mouse => {

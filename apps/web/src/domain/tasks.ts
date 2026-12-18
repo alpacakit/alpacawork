@@ -68,10 +68,13 @@ type ProjectIndex = { byId: ReadonlyMap<string, Pick<Task, "projectId">>; projec
  * parents are not walked: its row says where it belongs.
  */
 export function withinProject(id: string, project: string | null, index: ProjectIndex): boolean {
-  if (project === null) return true;
-  const parentOf = (at: string) => index.projects.find((item) => item.id === at)?.parentId ?? null;
-  let at = index.byId.get(id)?.projectId ?? null;
-  while (at !== null && at !== project) at = parentOf(at);
+  return project === null || projectWithin(index.byId.get(id)?.projectId, project, index.projects);
+}
+
+/** The same project or one nested under the given ancestor. */
+export function projectWithin(project: string | undefined, ancestor: string, projects: ProjectIndex["projects"]): boolean {
+  let at = project ?? null;
+  while (at !== null && at !== ancestor) at = projects.find(item => item.id === at)?.parentId ?? null;
   return at !== null;
 }
 

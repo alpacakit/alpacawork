@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { referenceCheckOptions } from "@/data/checks";
 import { retryUnlessMissing } from "@/data/client";
-import { useWorkspaceInfo } from "@/data/queries";
+import { readerTask, taskIndex, useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import type { EntityReference as Reference } from "@/domain/entity-references";
+import { projectWithin } from "@/domain/tasks";
 import { checkCatalogAddress, deliverableAddress, type CheckCatalogView } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import { followReference } from "@/state/reader-position";
@@ -72,14 +73,20 @@ function CheckReference({ id, place, label }: { id: string; place: Place; label?
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const workspace = useWorkspaceStore();
+  const client = useQueryClient();
   const openCheck = (check: CatalogCheck) => {
-    const current = useViewStore.getState();
-    const owner = check.project ?? place.task ?? storedReaderTask(current) ?? current.project
-      ?? workspace.getState().info.projects[0]?.id ?? check.sourceTasks[0];
-    if (!owner) return undefined;
+    const { tasks, info } = workspace.getState();
+    const { task } = place;
     // A project may follow a global check under a different number. Open the global list for the original.
     const view: CheckCatalogView = { check: id, ...(check.project === null && { scope: "global" }) };
-    return place.task ? () => openInboxCheckCatalog(owner, view) : followView(place, owner, checkCatalogAddress(owner, view));
+    if (task !== null) {
+      const row = taskIndex(tasks).byId.get(task) ?? readerTask(client, root, task);
+      const owner = check.project === null || projectWithin(row?.projectId, check.project, info.projects) ? task : check.project;
+      return () => openInboxCheckCatalog(owner, view);
+    }
+    const current = useViewStore.getState();
+    const owner = check.project ?? storedReaderTask(current) ?? current.project ?? info.projects[0]?.id ?? check.sourceTasks[0];
+    return owner ? followView(place, owner, checkCatalogAddress(owner, view)) : undefined;
   };
   return <ReadReference kind="check" name={id} label={label} options={referenceCheckOptions(root, id)}
     destination={({ check }) => openCheck(check)}
