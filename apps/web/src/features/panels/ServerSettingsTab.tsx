@@ -312,11 +312,9 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
 export function AiSettingsTab() {
   const { t } = useTranslation("panels");
   const { ready, readFailure, actions, environmentFile } = useServerDraft();
-  const scope = <FieldHint className="mb-6">{t("settings.server.aiNote")}</FieldHint>;
-  if (!ready) return <>{scope}{readFailure ? <>{readFailure}<WorkspaceFolderLine /></>
+  if (!ready) return <>{readFailure ? <>{readFailure}<WorkspaceFolderLine /></>
     : <PendingRegion pending shape="settingsAi" />}</>;
   return <>
-    {scope}
     {readFailure}
     <EnvironmentFileProblems file={environmentFile} />
     <AiFields disabled={!actions.edit} environmentFile={environmentFile?.path} />

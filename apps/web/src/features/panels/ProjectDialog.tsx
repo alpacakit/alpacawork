@@ -90,7 +90,7 @@ function ProjectLayout({ project, asks, actions, children }: {
   const heading = project && <ProjectHeading project={project} />;
   return <>
     <Bar title={heading} />
-    <Body heading={heading} examples={asks ? "plain" : undefined}>{children}</Body>
+    <Body heading={heading} examples={asks ? "ruled" : undefined}>{children}</Body>
     {actions}
   </>;
 }

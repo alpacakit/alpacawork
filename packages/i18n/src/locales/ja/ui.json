@@ -304,7 +304,7 @@
     "noMatches": "一致する候補がありません",
     "openProject": "一覧で見る",
     "openTask": "開く",
-    "placeholder": "タスクの管理も作業の依頼も、すべてここで",
+    "placeholder": "作業の依頼も設定の変更も、すべてここで",
     "placeholderAutomation": "{{id}} の変更や質問を入力（例：実行時刻を8時半に変えて）",
     "placeholderAutomations": "自動化の作成・変更を指示（例：毎朝9時に確認待ちのタスクをまとめて報告する自動化を作成して）",
     "placeholderContinue": "指示で続きから進みます",

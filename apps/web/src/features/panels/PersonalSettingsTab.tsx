@@ -200,11 +200,9 @@ function DesktopConnectionRow() {
  * dialog adds (`children`, its Advanced options) closes the list.
  */
 export function GeneralSettingsTab({ definitions = personalSettings, children }: { definitions?: readonly SettingDefinition[]; children?: ReactNode }) {
-  const { t } = useTranslation('panels');
   const loading = usePersonalLoading();
   return <>
     <DesktopConnectionRow />
-    <FieldHint className="mb-6">{t('settings.scope.server')}</FieldHint>
     <div className="border-b border-line">
       <PersonalReadState />
       {loading ? <RegionSkeleton shape="settingRows" rows={3} />
@@ -230,7 +228,6 @@ export function NotificationSettingsTab({ definitions = personalSettings }: {
   const hasQuietHours = definitions.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
   return <div>
-    <FieldHint className="mb-6">{t('settings.personal.pushScope')}</FieldHint>
     <PersonalReadState />
     <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
       <PushSection />

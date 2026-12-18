@@ -118,16 +118,18 @@ function FaceBody({ children, heading, description, examples, version, ...props 
     className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 [scrollbar-gutter:stable_both-edges]", props.className)}>
     <div className={cn(COLUMN.body, "py-6")}>
       {heading && <h2 className="m-0 text-lg font-semibold text-ink">{heading}</h2>}
-      {examples && <SettingsPromptChips ruled={examples === "ruled"} />}
-      {description && <p className="mt-0 mb-5 text-sm text-muted">{description}</p>}
+      {description && <p className={cn("m-0 text-sm text-muted", heading ? "mt-2" : "mt-0", !examples && "mb-5")}>{description}</p>}
+      {examples && <SettingsPromptChips ruled={examples === "ruled"} className={heading || description ? "mt-3" : "mt-0"} />}
       {version ? <div className="mt-4">{children}</div> : children}
       {version && <div className="mt-8 border-t border-line pt-3 [&>p]:mt-0">{version}</div>}
     </div>
   </ScrollEdgeBox>;
 }
 
-function ModalBody({ children, heading: _heading, description: _description, examples: _examples, version, ...props }: BodyProps) {
+function ModalBody({ children, heading: _heading, description, examples: _examples, version, ...props }: BodyProps) {
+  const { kind } = useContext(Surface);
   return <DialogBody {...props} className={cn(version && "flex flex-col border-t-0 pt-5", props.className)}>
+    {kind === "settings" && description && <p className="mt-0 mb-5 text-sm text-muted">{description}</p>}
     {children}
     {version && <div className="mt-auto">{version}</div>}
   </DialogBody>;

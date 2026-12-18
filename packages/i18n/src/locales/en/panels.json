@@ -382,54 +382,79 @@
   },
   "settings": {
     "ask": {
-      "label": "Ask in the input",
+      "label": "Examples",
+      "placeholder": "Ask about or change any setting here anytime",
       "ai": {
-        "placeholder": "Ask to change AI (e.g. Use Codex)",
-        "tasks": "Set the task execution AI to Codex",
-        "coordinator": "Set the coordinator AI to Claude",
-        "fallback": "Add Claude as a task execution fallback"
+        "setup": {
+          "label": "Recommend AI setup",
+          "words": "I mostly do design discussions and code implementation. Suggest a coordinator and task-runner AI combination from what is available, explain why, and tell me how switching affects everyone on this server."
+        },
+        "fallback": {
+          "label": "Add fallback AI",
+          "words": "In case the task-runner AI hits its usage limit, suggest available fallback candidates and their order. Apply the change after I confirm."
+        },
+        "specialist": {
+          "label": "Add specialist agent",
+          "words": "I want to add an agent for quick research tasks. Recommend options from the available models, explain what each fits best, and how it affects existing AI priority."
+        }
       },
       "snippets": {
-        "placeholder": "Ask to add or edit a snippet here",
-        "add": "Make a review snippet that says “Check this change”"
-      },
-      "skills": {
-        "placeholder": "Ask about or set up skills here"
+        "review": {
+          "label": "Save review snippet",
+          "words": "Create a `review` snippet for review requests with placeholders for the target and focus areas, asking for location, impact, and a suggested fix. If that key already exists, show me the diff before saving."
+        }
       },
       "notifications": {
-        "placeholder": "Ask to change notifications (e.g. notify when done)",
-        "done": "Notify me when a task is done",
-        "review": "Turn off notifications when a task is awaiting review",
-        "quiet": "Set daily quiet hours from 10 pm to 8 am"
-      },
-      "projects": {
-        "placeholder": "Ask to create or edit a project here"
+        "actionOnly": {
+          "label": "Action-needed only",
+          "words": "Update my notification rules so I am only notified when a task asks a question, waits for review, or needs my reply."
+        },
+        "quiet": {
+          "label": "Quiet hours at night",
+          "words": "Pause notifications every night from 22:00 to 08:00 in my local time, and tell me what gets delivered in the morning."
+        },
+        "mobile": {
+          "label": "Phone notifications",
+          "words": "Notifications arrive on my computer but not on my phone. Check my registered devices and walk me through the steps needed on my phone."
+        }
       },
       "general": {
-        "placeholder": "Ask for settings (e.g. Light theme)",
-        "theme": "Switch to the light theme",
-        "language": "Show the interface in English",
-        "parallel": "Limit concurrent runs to three"
-      },
-      "apps": {
-        "placeholder": "Ask about the app or phone setup here"
+        "timeout": {
+          "label": "Review run time limit",
+          "words": "Longer research runs sometimes time out. Check recently stopped runs and the current time limit, then suggest a limit that fits both routine work and deep research."
+        }
       },
       "host": {
-        "placeholder": "Ask about load or run limits here"
-      },
-      "update": {
-        "placeholder": "Ask to check or discuss updates here"
+        "load": {
+          "label": "Load & concurrency",
+          "words": "My computer slows down when several tasks run at once. Check the load history and runs during those times, and tell me whether to lower concurrency or investigate something else first."
+        }
       },
       "project": {
-        "placeholder": "Ask for settings changes · {{project}}",
-        "rename": "Rename “{{project}}” to “Production”",
-        "color": "Make “{{project}}” blue"
+        "placeholder": "Ask to change · {{project}}",
+        "policy": {
+          "label": "Draft policy",
+          "words": "Review the goal and existing policy of \"{{project}}\" ({{id}}), ask me about anything missing, and draft a policy covering how work should proceed and which actions need confirmation."
+        },
+        "field": {
+          "label": "Add a task field",
+          "words": "I want to add a field for tasks in \"{{project}}\" ({{id}}) that is only filled when there is a deadline. Check existing fields and propose a name, writing guide, and placement."
+        },
+        "summary": {
+          "label": "Refine name & summary",
+          "words": "Look at recent tasks in \"{{project}}\" ({{id}}) and suggest a clearer name and one-sentence summary so someone new immediately understands what belongs here."
+        }
       },
       "create": {
-        "placeholder": "Describe the project you want to create",
-        "project": "Create a project named “Production”",
-        "child": "Create a “Materials” project under “Production”",
-        "color": "Create a blue project named “Planning”"
+        "placeholder": "Describe the project to create",
+        "fromGoal": {
+          "label": "Create from goal",
+          "words": "I want a project to organize customer interview planning, notes, and reviews. Check for overlap with existing projects and suggest a name, summary, and parent."
+        },
+        "child": {
+          "label": "Add sub-project",
+          "words": "Create a \"User Research\" project under \"Product Development\", inherit its working folder, and add initial tasks \"Pick participants\" and \"Draft interview guide\". Ask first if multiple parents share that name."
+        }
       }
     },
     "desktopConnection": {

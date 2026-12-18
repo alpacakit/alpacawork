@@ -18,6 +18,11 @@ import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } 
 import { useSettingsFrame } from "./SettingsFrame";
 
 const TABS = ["ai", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
+const TAB_DESCRIPTION = {
+  ai: "settings.server.aiNote",
+  notifications: "settings.personal.pushScope",
+  general: "settings.scope.server",
+} as const satisfies Partial<Record<SettingsTab, string>>;
 
 export function SettingsDialog() {
   const { Root } = useSettingsFrame();
@@ -112,7 +117,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         navigation.leave(() => setTab(destination), destination);
       }}>
       <Bar>{tabList}</Bar>
-      <Body ref={body} heading={t(`settings.tabs.${tab}`)} examples="ruled" version={<VersionLine />}>
+      <Body ref={body} description={tab in TAB_DESCRIPTION ? t(TAB_DESCRIPTION[tab as keyof typeof TAB_DESCRIPTION]) : undefined} examples="ruled" version={<VersionLine />}>
         {panels}
       </Body>
       {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
