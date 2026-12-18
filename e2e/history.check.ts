@@ -334,6 +334,8 @@ const turnChecklistTest = readOnlyTest(root => {
   projectRows(root, ['T111']);
   seedReportRange(root);
   seedInstruction(root);
+  patchTask(root, 'T111', { logs: [{ id: 'after-handoff', at: new Date(Date.now() + 1000).toISOString(), kind: 'reported',
+    actor: { kind: 'human' }, fromState: null, toState: null, title: 'Note after the handoff', description: null }] });
   const control = new ControlStore(root);
   try {
     control.write(db => {
@@ -344,6 +346,17 @@ const turnChecklistTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
+async function atHistoryTop(row: import('@playwright/test').Locator) {
+  await expect.poll(() => row.evaluate(element => {
+    const history = element.closest<HTMLElement>('[data-reader-content]');
+    if (!history) return Infinity;
+    const padding = parseFloat(getComputedStyle(history).scrollPaddingTop) || 0;
+    const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+    const top = history.getBoundingClientRect().top + history.clientTop + padding + margin;
+    return Math.abs(element.getBoundingClientRect().top - top);
+  })).toBeLessThanOrEqual(1);
+}
+
 turnChecklistTest('a desktop checklist turn reveals its checks in History with one click', async ({ page, browser, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
@@ -352,6 +365,9 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await expect(link).toBeVisible();
   const key = await link.getAttribute('data-turn-index-row');
   const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
+  const report = turn.locator('[data-report-key="log:T111:review-instruction-handoff"]');
+  // This note stands above the report inside the same turn, so jumping to the turn itself would also miss.
+  await expect(turn.locator('[data-report-key="log:T111:after-handoff"]')).toBeAttached();
   const toggle = turn.locator('[data-turn-check-toggle]');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   const history = page.locator('[data-inbox-center-pane] [data-reader-content]');
@@ -361,9 +377,13 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await link.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(check).toBeInViewport();
+  await atHistoryTop(report);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(report.locator('time')).not.toBeInViewport();
   await link.click();
+  await atHistoryTop(report);
   await expect(check).toBeInViewport();
   await keepShot(page, 'desktop-turn-checks-revealed');
 
@@ -416,7 +436,7 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
       }
       return { panelWidth: Math.round(panelRect.width), issues };
     });
-    expect(layoutIssues.panelWidth).toBeLessThanOrEqual(202);
+    expect(layoutIssues.panelWidth).toBe(280);
     expect(layoutIssues.issues).toEqual([]);
   } finally {
     await narrowCtx.close();
