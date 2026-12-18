@@ -1,4 +1,5 @@
 import { easing, reducedMotion } from "@/lib/motion";
+import { scheduleFrame } from "@/lib/scroll-hub";
 import { columnOf, emptyTabs, MIN_SLOT_HEIGHT, moveTab, opposite, planSplit, tabsAt, topOf, visibleSlots, type MoveTarget } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { moveDeskTab, useDeskTabs } from "./desk-tabs";
@@ -100,7 +101,7 @@ function hit(x: number, y: number, id: string, main: HTMLElement, task: string):
 
 const nextIndex = (tabs: HTMLElement[], before?: HTMLElement) => before ? tabs.indexOf(before) : tabs.length;
 
-function drawGap(gap: Gap, node: HTMLElement, chip: DOMRect) {
+function measureGap(gap: Gap, width: number) {
   const { bar, before, tabs } = gap;
   const last = tabs.at(-1);
   if (!last) return;
@@ -109,12 +110,9 @@ function drawGap(gap: Gap, node: HTMLElement, chip: DOMRect) {
   const space = Number.parseFloat(style.columnGap) || 0;
   const anchor = before ?? last;
   const left = before
-    ? before.offsetLeft + (rtl ? before.offsetWidth - chip.width : 0)
-    : rtl ? last.offsetLeft - space - chip.width : last.offsetLeft + last.offsetWidth + space;
-  node.style.cssText = `left:${left}px;top:${anchor.offsetTop}px;width:${chip.width}px;height:${chip.height}px`;
-  bar.append(node);
-  const shift = (rtl ? -1 : 1) * chip.width;
-  for (const tab of tabs.slice(nextIndex(tabs, before))) tab.style.setProperty("--desk-gap-shift", `${shift}px`);
+    ? before.offsetLeft + (rtl ? before.offsetWidth - width : 0)
+    : rtl ? last.offsetLeft - space - width : last.offsetLeft + last.offsetWidth + space;
+  return { bar, left, top: anchor.offsetTop, shift: (rtl ? -1 : 1) * width, tabs: tabs.slice(nextIndex(tabs, before)) };
 }
 
 export function startDeskDrag(
@@ -169,6 +167,17 @@ export function startDeskDrag(
   let lastCaption: Caption | undefined;
   let lastPreview: { box: DOMRect; edge?: number } | undefined;
   let previewMotion: Animation | undefined;
+  let cancelFrame: (() => void) | undefined;
+  let ghostHeight = 0;
+  let captionHeight = 0;
+  let captionWidths: Map<Caption, number>;
+  const moving = {};
+  const labels: readonly Caption[] = ["dropHere", "dropUp", "dropDown", "dropRight", "dropCenter"];
+  const captionText = (label: Caption) => {
+    const text = document.createElement("span");
+    text.textContent = translate(label);
+    return text;
+  };
 
   function clearGap() {
     if (drop && "gap" in drop) {
@@ -177,22 +186,26 @@ export function startDeskDrag(
     }
   }
 
-  function drawPreview(next: Drop | undefined) {
+  function previewChanged(next: Drop | undefined) {
     const shape = next && "box" in next ? next : undefined;
+    if (!shape || !lastPreview) return shape !== lastPreview;
+    const { box, edge } = shape;
+    const previous = lastPreview.box;
+    return edge !== lastPreview.edge || previous.x !== box.x || previous.y !== box.y
+      || previous.width !== box.width || previous.height !== box.height;
+  }
+
+  function drawPreview(next: Drop | undefined, old?: DOMRect) {
+    const shape = next && "box" in next ? next : undefined;
+    previewMotion?.cancel();
     if (!shape) {
       if (!lastPreview) return;
-      previewMotion?.cancel();
       preview.style.opacity = "0";
       if (lastPreview.edge && !settling && !reducedMotion()) preview.style.transform = place(lastPreview.edge, 0);
       lastPreview = undefined;
       return;
     }
     const { box, edge } = shape;
-    const previous = lastPreview?.box;
-    if (lastPreview?.edge === edge && previous?.x === box.x && previous.y === box.y
-      && previous.width === box.width && previous.height === box.height) return;
-    const old = lastPreview ? preview.getBoundingClientRect() : null;
-    previewMotion?.cancel();
     Object.assign(preview.style, {
       left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`,
       opacity: "1", transform: "none",
@@ -206,26 +219,66 @@ export function startDeskDrag(
     lastPreview = shape;
   }
 
-  function caption(next: Caption | undefined) {
+  function caption(next: Caption | undefined, opacity: string) {
     if (lastCaption === next) return;
     const previous = captions.lastElementChild;
     for (const older of [...captions.children]) if (older !== previous) older.remove();
     if (previous) {
-      const opacity = getComputedStyle(previous).opacity;
       previous.animate([{ opacity }, { opacity: 0 }], { duration: 120, fill: "forwards" })
         .addEventListener("finish", () => previous.remove(), { once: true });
     }
     if (next) {
-      const text = document.createElement("span");
-      text.textContent = translate(next);
+      const text = captionText(next);
+      text.dataset.deskCaptionLabel = next;
       captions.append(text);
       text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
     }
     lastCaption = next;
   }
 
+  function moveFrame(x: number, y: number) {
+    const next = hit(x, y, id!, main!, task);
+    const prevGap = drop && "gap" in drop ? drop.gap : undefined;
+    const nextGap = next && "gap" in next ? next.gap : undefined;
+    const gapChanged = prevGap?.bar !== nextGap?.bar || prevGap?.before !== nextGap?.before || prevGap?.tabs.length !== nextGap?.tabs.length;
+    const gap = gapChanged && nextGap ? measureGap(nextGap, chipWidth) : undefined;
+    const changePreview = previewChanged(next);
+    const oldPreview = changePreview && lastPreview && next && "box" in next ? preview.getBoundingClientRect() : undefined;
+    const nextCaption = next?.caption;
+    const previousCaption = captions.lastElementChild as HTMLElement | null;
+    const opacity = nextCaption !== lastCaption && previousCaption ? getComputedStyle(previousCaption).opacity : "1";
+    const captionLabels = nextCaption === lastCaption
+      ? Array.from(captions.children, (child) => (child as HTMLElement).dataset.deskCaptionLabel as Caption)
+      : [previousCaption?.dataset.deskCaptionLabel as Caption | undefined, nextCaption];
+    const captionWidth = Math.max(0, ...captionLabels.map(label => label ? captionWidths.get(label) ?? 0 : 0));
+    const overhang = Math.max(0, (captionWidth - chipWidth) / 2);
+    const side = 8;
+    const minX = side + Math.max(overhang, anchorX * (lift - 1));
+    const maxX = innerWidth - side - chipWidth - Math.max(overhang, (chipWidth - anchorX) * (lift - 1));
+    left = Math.max(minX, Math.min(maxX, x - anchorX));
+    const height = ghostHeight + (captionLabels.some(Boolean) ? captionHeight : 0);
+    top = Math.max(side, Math.min(innerHeight - side - height, y - grabY));
+
+    cancelFrame = scheduleFrame(moving, "write", () => {
+      cancelFrame = undefined;
+      if (gapChanged) {
+        clearGap();
+        if (gap) {
+          placeholder.style.cssText = `left:${gap.left}px;top:${gap.top}px;width:${chipWidth}px;height:${origin.height}px`;
+          gap.bar.append(placeholder);
+          for (const tab of gap.tabs) tab.style.setProperty("--desk-gap-shift", `${gap.shift}px`);
+        }
+      }
+      if (changePreview) drawPreview(next, oldPreview);
+      caption(nextCaption, opacity);
+      ghost.style.transform = place(left, top);
+      drop = next;
+    });
+  }
+
   function dispose() {
     controller.abort();
+    cancelFrame?.();
     clearGap();
     source.removeAttribute("data-desk-dragging");
     if (active && !settling) document.documentElement.removeAttribute("data-desk-grabbing");
@@ -237,11 +290,14 @@ export function startDeskDrag(
     if (!active || settling) { if (!settling) dispose(); return; }
     settling = true;
     suppressClick();
+    const lastText = captions.lastElementChild;
+    const opacity = lastText ? getComputedStyle(lastText).opacity : "1";
     controller.abort();
+    cancelFrame?.();
     clearGap();
     document.documentElement.removeAttribute("data-desk-grabbing");
     drawPreview(undefined);
-    caption(undefined);
+    caption(undefined, opacity);
     if (target) {
       source.removeAttribute("data-desk-dragging");
       moveDeskTab(task, id!, target);
@@ -283,16 +339,28 @@ export function startDeskDrag(
     if (!active) {
       if (Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) < 6) return;
       active = true;
-      source.dataset.deskDragging = "";
-      document.documentElement.dataset.deskGrabbing = "";
-      document.body.append(layer);
       const bounds = main.getBoundingClientRect();
       const style = getComputedStyle(main);
-      previewFrame.style.clipPath = `inset(0 ${Math.max(0, innerWidth - bounds.right + parseFloat(style.paddingRight))}px 0 ${Math.max(0, bounds.left + parseFloat(style.paddingLeft))}px)`;
+      const clip = `inset(0 ${Math.max(0, innerWidth - bounds.right + parseFloat(style.paddingRight))}px 0 ${Math.max(0, bounds.left + parseFloat(style.paddingLeft))}px)`;
+      const rtl = iconOnly && getComputedStyle(source).direction === "rtl";
+      const samples = labels.map(label => [label, captionText(label)] as const);
+      const meter = captions.cloneNode() as HTMLDivElement;
+      Object.assign(meter.style, { position: "absolute", visibility: "hidden" });
+      meter.append(...samples.map(([, sample]) => sample));
+      layer.append(meter);
+      document.body.append(layer);
+      // The ghost and all captions share one measurement when the drag starts.
       chipWidth = chip.offsetWidth;
-      ghost.style.width = `${chipWidth}px`;
-      if (iconOnly && getComputedStyle(source).direction === "rtl") anchorX += chipWidth - origin.width;
+      ghostHeight = ghost.offsetHeight;
+      captionWidths = new Map(samples.map(([label, sample]) => [label, sample.offsetWidth]));
+      captionHeight = meter.offsetHeight;
+      if (rtl) anchorX += chipWidth - origin.width;
       anchorX = Math.max(0, Math.min(anchorX, chipWidth));
+      meter.remove();
+      previewFrame.style.clipPath = clip;
+      ghost.style.width = `${chipWidth}px`;
+      source.dataset.deskDragging = "";
+      document.documentElement.dataset.deskGrabbing = "";
       if (lift > 1) {
         chip.style.transformOrigin = `${anchorX}px ${grabY}px`;
         chip.animate([{ scale: 1 }, { scale: lift }], { duration: 120, easing: easing("out") });
@@ -300,24 +368,7 @@ export function startDeskDrag(
       }
       onActive(true);
     }
-    const next = hit(move.clientX, move.clientY, id, main, task);
-    const prevGap = drop && "gap" in drop ? drop.gap : undefined;
-    const nextGap = next && "gap" in next ? next.gap : undefined;
-    if (prevGap?.bar !== nextGap?.bar || prevGap?.before !== nextGap?.before || prevGap?.tabs.length !== nextGap?.tabs.length) {
-      clearGap();
-      if (nextGap) drawGap(nextGap, placeholder, new DOMRect(0, 0, chipWidth, origin.height));
-    }
-    drawPreview(next);
-    caption(next?.caption);
-    const captionWidth = Math.max(0, ...Array.from(captions.children, child => (child as HTMLElement).offsetWidth));
-    const overhang = Math.max(0, (captionWidth - chipWidth) / 2);
-    const side = 8;
-    const minX = side + Math.max(overhang, anchorX * (lift - 1));
-    const maxX = innerWidth - side - chipWidth - Math.max(overhang, (chipWidth - anchorX) * (lift - 1));
-    left = Math.max(minX, Math.min(maxX, move.clientX - anchorX));
-    top = Math.max(side, Math.min(innerHeight - side - ghost.offsetHeight, move.clientY - grabY));
-    ghost.style.transform = place(left, top);
-    drop = next;
+    cancelFrame = scheduleFrame(moving, "read", () => moveFrame(move.clientX, move.clientY));
   }, { signal });
   document.addEventListener("pointerup", (up) => {
     if (event.pointerId === up.pointerId) finish(active ? hit(up.clientX, up.clientY, id, main, task)?.target : undefined);

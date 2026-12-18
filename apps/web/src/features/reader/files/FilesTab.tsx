@@ -29,13 +29,15 @@ import { AudioTile, VideoPoster } from "../TaskMedia";
 import { fileMediaSlide, taskMediaSource } from "./file-media";
 import { useFileShelves, useShelfSheet } from "./file-shelves";
 
+export type FilesTask = Pick<TaskDetail, "id" | "title" | "files" | "deliverableCount">;
+
 /**
  * The Files tab as a review sheet. The task folder files (fileShelves) are on one page in the order a reviewer reads
  * them: documents, then images grouped into comparable sets with every version visible; each part newest first. Folders
  * holding task folder files are filters above the sheet, the work files the one filter set apart. The URL's `path`
  * is the folder. Files stay beside the list on the desk and use tabs in the phone resource panel.
  */
-export function FilesTab({ task, path }: { task: TaskDetail; path: string }) {
+export function FilesTab({ task, path }: { task: FilesTask; path: string }) {
   const setFilePath = useViewStore(state => state.setFilePath);
   return <Sheet key={task.id} task={task} folder={folderOf(path)} onOpen={next => setFilePath(task.id, next)} />;
 }
@@ -46,7 +48,7 @@ const copyLink = (taskId: string, path: string) => void writeClip(textClip(new U
 /** The media heading: one kind's own name, or the general one for a mix. */
 const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "files.images", video: "files.videos" };
 
-function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onOpen: (path: string) => void }) {
+function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
   const [filesPreference, setFilesPreference] = useState<boolean>();
   const hasDeliverables = task.deliverableCount > 0;
@@ -119,7 +121,7 @@ function Sheet({ task, folder, onOpen }: { task: TaskDetail; folder: string; onO
       <h4 className="m-0 mb-1 text-sm font-normal text-muted">{t("files.documents")}</h4>
       <ul className="m-0 flex list-none flex-col border-t border-rule p-0">
         {documents.slice(0, shown).map(file => <li key={file.name} className="border-b border-rule">
-          <DocumentRow task={task} file={file} name={<><span className="text-muted">{folderOf(relative(file.name))}</span>{baseName(file.name)}</>} />
+          <DocumentRow taskId={task.id} file={file} name={<><span className="text-muted">{folderOf(relative(file.name))}</span>{baseName(file.name)}</>} />
         </li>)}
       </ul>
       {documents.length > shown && <Button variant="quiet" className="mt-1" onClick={() => setShown(count => count + 100)}>
@@ -186,15 +188,15 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
  * told from the others (its file is named by a hash), or how much it changes where its file names no commit; its file's
  * name under it. The row of the document read now is lit, and pressed again closes it, as a report's diff row does.
  */
-function DocumentRow({ task, file, name }: { task: TaskDetail; file: TaskFile; name: ReactNode }) {
-  const naming = useDiffNaming(task.id, file);
+function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; name: ReactNode }) {
+  const naming = useDiffNaming(taskId, file);
   const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
-  const { value: shown, entry } = useVisibleTaskTab(task.id,
+  const { value: shown, entry } = useVisibleTaskTab(taskId,
     (ref) => ref.kind === "file" && ref.path === file.name ? true : undefined);
   const toggle = () => {
-    if (entry) closeDeskTab(task.id, entry);
+    if (entry) closeDeskTab(taskId, entry);
     else if (shown) closeView();
-    else openReaderFile(task.id, file.name, "files");
+    else openReaderFile(taskId, file.name, "files");
   };
   return <Button variant="ghost" size="touch" aria-current={shown || undefined} data-file-row={file.name}
     className={cn("flex w-full min-w-0 items-center justify-start gap-2.5 rounded-none px-1 text-left text-base active:bg-press", shown && "bg-hover")}
@@ -224,7 +226,7 @@ function WrittenAt({ at }: { at: string }) {
 }
 
 /** A picture of a file, or a quiet placeholder when it cannot be shown here. */
-export function Thumb({ task, file, className }: { task: TaskDetail; file: TaskFile; className?: string }) {
+export function Thumb({ task, file, className }: { task: Pick<FilesTask, "id">; file: TaskFile; className?: string }) {
   if (file.readable === false)
     return <span className={cn("grid place-items-center text-muted", className)}><Icon name="image" className="size-5" /></span>;
   const kind = mediaKind(file.name);

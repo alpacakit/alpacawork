@@ -1182,7 +1182,6 @@ function ArtifactsWidgetCard({
           item={item.item}
           inTab={openDeliverables.has(item.item.id)}
           fresh={isFresh}
-          onOpen={() => openInboxDeliverable(taskId, item.item.id)}
         />
       );
     }
@@ -1669,18 +1668,16 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
   );
 }
 
-function DeliverableEntityRow({
+const DeliverableEntityRow = memo(function DeliverableEntityRow({
   taskId,
   item,
   inTab,
   fresh,
-  onOpen,
 }: {
   taskId: string;
   item: DeliverableSummary;
   inTab: boolean;
   fresh: boolean;
-  onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation("reader");
   const active = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id);
@@ -1696,7 +1693,7 @@ function DeliverableEntityRow({
         data-deliverable-row={item.id}
         data-active={active || undefined}
         aria-current={active ? "true" : undefined}
-        onClick={onOpen}
+        onClick={() => openInboxDeliverable(taskId, item.id)}
         className="flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
       >
         <span className="grid h-7 w-9 flex-none place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-[var(--inbox-line)] bg-[var(--inbox-fill)] text-micro font-semibold text-muted">
@@ -1757,7 +1754,7 @@ function DeliverableEntityRow({
       </button>
     </li>
   );
-}
+});
 
 function CheckRow({
   item,

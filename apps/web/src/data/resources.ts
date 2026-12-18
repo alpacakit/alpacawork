@@ -534,6 +534,32 @@ export function cancelCapturedResourceRead(client: QueryClient, started: ReturnT
   const query = started.query;
   if (query && readQuery(client, started.key) === query && readStartedProof(query) === started.operation) cancelResourceRead(query);
 }
+function deliverableTask(key: QueryKey, data: unknown): string | undefined {
+  const owner = key[3] ?? (data as { deliverable?: { task_id?: string } } | undefined)?.deliverable?.task_id;
+  return typeof owner === "string" ? owner : undefined;
+}
+
+function requestDeliverableRead(query: Query, requiredPv: number | undefined) {
+  if (!liveReads.has(query)) liveReads.set(query, null);
+  requestRead(query, requiredPv);
+}
+
+/** The checked result can be displayed right away. Its owner's view marker can only ask for another read. */
+export async function readDeliverable<T>(client: QueryClient, key: QueryKey, signal: AbortSignal, fetch: () => Promise<T>): Promise<T> {
+  const query = readQuery(client, key);
+  const before = readIndex(client);
+  const value = await readResource(client, key, fetch);
+  signal.throwIfAborted();
+  // The feed queues demand for known owners. For an owner learned from this answer, recover the missed notice.
+  if (query && before && !deliverableTask(key, query.state.data)) {
+    const task = deliverableTask(key, value);
+    const after = readIndex(client);
+    if (task && after && before.requiredPv.view[task] !== after.requiredPv.view[task])
+      requestDeliverableRead(query, after.requiredPv.view[task]);
+  }
+  return value;
+}
+
 /**
  * Whether this device can take a held read as the latest. Only while the feed is live can the held list speak for the
  * server: a copy kept through a reconnect, or restored from disk, cannot vouch for the reads made against it. A read
@@ -711,10 +737,9 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
     if (before && read.queryKey[0] === 'deliverables') {
-      const snapshot = read.state.data as { deliverable?: { task_id?: string } } | undefined;
-      const task = read.queryKey[3] ?? snapshot?.deliverable?.task_id;
-      if (typeof task === 'string' && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
-        void client.invalidateQueries({ queryKey: read.queryKey, exact: true });
+      const task = deliverableTask(read.queryKey, read.state.data);
+      if (task && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
+        requestDeliverableRead(read, index.requiredPv.view[task]);
       }
       continue;
     }
@@ -732,8 +757,8 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
       const background = continuing && read.isActive() && read.state.status === 'success'
         && read.queryKey[0] === 'task-history' && !endedWorkingRun;
       if (background) {
-        if (!liveWindowReads.has(read)) liveWindowReads.set(read, null);
-      } else clearLiveWindowRead(read);
+        if (!liveReads.has(read)) liveReads.set(read, null);
+      } else clearLiveRead(read);
       // An in-flight read begun with this marker already serves this evidence.
       if (read.state.fetchStatus === 'idle' || readStartedProof(read)?.startedMarker !== marker) requestRead(read, requiredVersion(index, read.queryKey));
       if (!background && read.isActive()) void client.refetchQueries({ queryKey: read.queryKey, exact: true, type: 'active' }, { cancelRefetch: false });
@@ -858,13 +883,13 @@ function observeHistoryClosing(client: QueryClient) {
     if (event.type === 'observerRemoved' && event.query.queryKey[0] === 'task-history') queueMicrotask(() => trimClosedHistory(event.query));
   });
 }
-// A window that has just landed can absorb another burst of live evidence before it reads again.
-const LIVE_WINDOW_READ_GAP_MS = 350;
-const liveWindowReads = new WeakMap<Query, ReturnType<typeof setTimeout> | null>();
-function clearLiveWindowRead(query: Query) {
-  const timer = liveWindowReads.get(query);
+// Recently displayed reads can absorb another burst of live evidence before fetching again.
+const LIVE_READ_GAP_MS = 350;
+const liveReads = new WeakMap<Query, ReturnType<typeof setTimeout> | null>();
+function clearLiveRead(query: Query) {
+  const timer = liveReads.get(query);
   if (timer != null) clearTimeout(timer);
-  liveWindowReads.delete(query);
+  liveReads.delete(query);
 }
 const demandObservers = new WeakSet<QueryClient>();
 function observeLaterReadDemand(client: QueryClient) {
@@ -872,7 +897,7 @@ function observeLaterReadDemand(client: QueryClient) {
   demandObservers.add(client);
   client.getQueryCache().subscribe(event => {
     const query = event.query;
-    if (event.type === 'removed' || event.type === 'observerRemoved' && !query.isActive()) clearLiveWindowRead(query);
+    if (event.type === 'removed' || event.type === 'observerRemoved' && !query.isActive()) clearLiveRead(query);
     const success = event.type === 'updated' && event.action.type === 'success' && !event.action.manual;
     const laterRecovery = event.type === 'updated' && event.action.type === 'error' && (readRecoveryPending(query) || readDemandReady(query));
     const demanded = event.type === 'updated' && ['invalidate', 'setState'].includes(event.action.type);
@@ -880,24 +905,24 @@ function observeLaterReadDemand(client: QueryClient) {
     if (!success && !laterRecovery && !cancelled && !demanded && event.type !== 'observerAdded' && event.type !== 'observerOptionsUpdated') return;
     function drain() {
       if (client.getQueryCache().get(query.queryHash) !== query || !query.isActive()
-        || !admitsReadDemand(client, query.queryKey, query)) { clearLiveWindowRead(query); return; }
+        || !admitsReadDemand(client, query.queryKey, query)) { clearLiveRead(query); return; }
       if (query.state.fetchStatus !== 'idle') return;
       if (pendingReadPage(query) && query.queryKey[0] !== 'task-history' && !query.state.isInvalidated && assessRead(client, query).project) {
         void query.fetch(undefined, { cancelRefetch: false, meta: { fetchMore: { direction: 'forward' } } }).catch(() => {}); return;
       }
       const recovery = readRecoveryPending(query);
-      if (!readDemandReady(query) && !recovery) { clearLiveWindowRead(query); return; }
-      if (!recovery && !pendingReadPage(query) && liveWindowReads.has(query)) {
-        const delay = query.state.dataUpdatedAt + LIVE_WINDOW_READ_GAP_MS - Date.now();
+      if (!readDemandReady(query) && !recovery) { clearLiveRead(query); return; }
+      if (!recovery && !pendingReadPage(query) && liveReads.has(query)) {
+        const delay = query.state.dataUpdatedAt + LIVE_READ_GAP_MS - Date.now();
         if (delay > 0) {
-          if (liveWindowReads.get(query) === null) liveWindowReads.set(query, setTimeout(() => {
-            liveWindowReads.set(query, null);
+          if (liveReads.get(query) === null) liveReads.set(query, setTimeout(() => {
+            liveReads.set(query, null);
             drain();
           }, delay));
           return;
         }
       }
-      clearLiveWindowRead(query);
+      clearLiveRead(query);
       void query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
     }
     queueMicrotask(() => queueMicrotask(drain));

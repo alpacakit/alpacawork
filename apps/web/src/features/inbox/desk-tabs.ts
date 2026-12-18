@@ -1,10 +1,9 @@
-import { createContext, useContext, useLayoutEffect } from "react";
+import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
-import { useDeviceValue } from "@/lib/device-storage";
 import { faceOf, isNarrow, readerOn, useViewStore, type Navigation } from "@/state/view-store";
 import { closeTab, columnOf, deskFromStep, deskStepOf, emptyTabs, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
@@ -307,7 +306,6 @@ export function useDeskPeekVisibility(peek: boolean) {
 export function useVisibleTaskTab<T>(task: string | null | undefined, select: (ref: TabRef) => T | undefined) {
   const desk = useContext(DeskTabsContext);
   const current = useViewStore((state) => !!task && state.selected === task && state.reader.open);
-  const layout = useDeviceValue(deskLayout);
   const reader = useViewStore(useShallow((state): { value?: T; host?: "files" | "history" } => {
     if (!task || state.selected !== task) return {};
     const tab = tabFromView(task, state.reader.pane, state.view);
@@ -321,14 +319,19 @@ export function useVisibleTaskTab<T>(task: string | null | undefined, select: (r
     }
     return {};
   }));
-  const entry = useDeskTabs((state) => {
+  const shown = (matches: (ref: TabRef) => boolean) => {
     if (!desk || !current || !task) return undefined;
-    return showingTab(layout, state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, (ref) => select(ref) !== undefined);
-  });
-  const readerShown = useDeskTabs((state) => {
-    if (!desk) return true;
-    return !!(current && task && reader.host
-      && showingTab(layout, state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, (ref) => ref.kind === reader.host));
-  });
+    const state = useDeskTabs.getState();
+    return showingTab(deskLayout.get(), state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, matches);
+  };
+  const entry = useSyncExternalStore(subscribeDeskVisibility, () => shown((ref) => select(ref) !== undefined));
+  const readerShown = useSyncExternalStore(subscribeDeskVisibility,
+    () => !desk || !!(reader.host && shown((ref) => ref.kind === reader.host)));
   return { value: entry ? select(entry.ref) : readerShown ? reader.value : undefined, entry };
+}
+
+function subscribeDeskVisibility(notify: () => void) {
+  const tabs = useDeskTabs.subscribe(notify);
+  const layout = deskLayout.subscribe(notify);
+  return () => { tabs(); layout(); };
 }

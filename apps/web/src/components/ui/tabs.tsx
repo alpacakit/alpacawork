@@ -43,12 +43,15 @@ export const TabLabel = React.memo(function TabLabel({ children }: { children: s
  * (mid-way, if it was still sliding) and takes its width, over the motion step for a move within its place. Only its
  * transform moves. It is placed at once, not slid, the first time, when a tab's size changes, and under reduced motion.
  */
-export const TabMarker = React.memo(function TabMarker({ current }: { current: string }) {
+export const TabMarker = React.memo(function TabMarker({ current, scope }: { current: string; scope?: string }) {
   const marker = React.useRef<HTMLSpanElement>(null);
+  const requestPlacement = React.useRef<(() => void) | null>(null);
+  const scopeRef = React.useRef(scope);
   React.useLayoutEffect(() => {
     const self = marker.current, row = self?.parentElement;
     if (!self || !row) return;
     let shown: HTMLElement | null = null, at = { x: 0, y: 0, width: 0, height: 0 }, sliding: Animation | null = null;
+    let shownScope = scopeRef.current;
     let pendingSlide = false;
     let cancelRead: (() => void) | null = null;
     let cancelWrite: (() => void) | null = null;
@@ -71,6 +74,7 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
       }
       sliding?.cancel();
       sliding = null;
+      shownScope = scopeRef.current;
       shown = next; at = to;
       self.style.width = `${to.width}px`;
       self.style.height = `${to.height}px`;
@@ -100,8 +104,9 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
       }
       // The whole box: a tab that only grows taller (a row of larger tabs on a phone) or moves down a line is placed again.
       const to = { x: next.offsetLeft, y: next.offsetTop, width: next.offsetWidth, height: next.offsetHeight };
-      if (shown === next && to.x === at.x && to.y === at.y && to.width === at.width && to.height === at.height) return;
-      const from = shouldSlide && shown && shown !== next && !reducedMotion() ? drawn() : null;
+      const sameScope = shownScope === scopeRef.current;
+      if (sameScope && shown === next && to.x === at.x && to.y === at.y && to.width === at.width && to.height === at.height) return;
+      const from = sameScope && shouldSlide && shown && shown !== next && !reducedMotion() ? drawn() : null;
       if (immediate) apply(next, to, from);
       else cancelWrite = scheduleFrame(writeKey, "write", () => { cancelWrite = null; apply(next, to, from); });
     };
@@ -119,7 +124,11 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
     changed.observe(row, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current", "aria-selected"] });
     // The first resize observation already has a laid-out row, so initial measurement avoids a pre-layout rAF read.
     watch();
+    requestPlacement.current = () => {
+      cancelRead = scheduleFrame(readKey, "read", () => place(false));
+    };
     return () => {
+      requestPlacement.current = null;
       cancelRead?.();
       cancelWrite?.();
       changed.disconnect();
@@ -127,6 +136,11 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
       sliding?.cancel();
     };
   }, [current]);
+  React.useLayoutEffect(() => {
+    if (scopeRef.current === scope) return;
+    scopeRef.current = scope;
+    requestPlacement.current?.();
+  }, [scope]);
   return <span ref={marker} hidden aria-hidden data-tab-marker className="pointer-events-none absolute top-0 left-0 origin-left rounded-md bg-tab-shown" />;
 });
 

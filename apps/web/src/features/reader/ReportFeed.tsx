@@ -103,7 +103,7 @@ import { questionReports } from '@/domain/question-reports';
 import { reviewReports } from '@/domain/review-reports';
 import { AttachmentCards } from "./Attachments";
 import { splitAttachments } from "@/domain/attachments";
-import { TaskAbout } from "./TaskAbout";
+import { TaskAbout, type ContextTask } from "./TaskAbout";
 import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
@@ -2133,7 +2133,7 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
  * Context, the reader's page of the task itself: its context as its launches carry it, with a copy of that
  * same text. The entry under the title opens it (`ReaderEntries`); it has no time.
  */
-export function ContextPage({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
+export function ContextPage({ task, onFollow }: { task: ContextTask; onFollow: (id: string) => void }) {
   return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} />
     <BodyCopy text={() => reportCopy(taskCopy(task), task.values.context)} /></div>;
 }

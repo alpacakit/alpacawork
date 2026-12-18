@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { memo, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -8,8 +8,8 @@ import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } fro
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
-import { showInboxHistory, type InboxTab } from "./state";
-import { kinds, tabAddress, tabOwner, type TabRef } from "./tab-kinds";
+import { showInboxHistory } from "./state";
+import { kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
@@ -18,11 +18,12 @@ import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { FilesTab } from "@/features/reader/files/FilesTab";
+import { FilesTab, type FilesTask } from "@/features/reader/files/FilesTab";
 import { iconForFile, useTabFile } from "./side-preview";
 import { labelForFile, useSideTaskData, type DeliverableSummary } from "./side-shared";
 import { useReaderRestoration } from "@/features/reader/reading-restoration";
 import { ContextPage } from "@/features/reader/ReportFeed";
+import type { ContextTask } from "@/features/reader/TaskAbout";
 import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
@@ -41,7 +42,6 @@ function orderedCheckItems(list: TaskChecklistView) {
 }
 
 type OpenTaskData = ReturnType<typeof useSideTaskData>;
-type OpenTask = NonNullable<OpenTaskData["task"]>;
 
 /** The opened item shown, among a row's item tabs: what the row's TabMarker stands under. */
 export const SHOWN_ITEM_TAB = '[data-inbox-tab]:has([aria-selected="true"])';
@@ -55,7 +55,7 @@ export function useInboxTabEscape(active: boolean, onReturn: () => void = showIn
   });
 }
 
-export function OpenItemTabs({
+export const OpenItemTabs = memo(function OpenItemTabs({
   task, checklist, deliverables, deliverableEntities, entries, selected, activate, close, historyHasNew,
 }: Pick<OpenTaskData, "deliverables" | "deliverableEntities"> & {
   task: string;
@@ -79,7 +79,7 @@ export function OpenItemTabs({
       onClose={kinds[entry.ref.kind].fixed ? undefined : () => close(entry)}
     />
   ));
-}
+});
 
 export function useTabPresentation(
   task: string,
@@ -236,35 +236,41 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
 
 const renderFileProse = (words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />;
 
-export function OpenTaskTabBody({
+export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   task,
-  detail,
+  project,
+  files,
+  context,
   deliverables,
   activeTab,
-  sourceByTab,
+  showSource,
   onShowSource,
   inPanel = false,
-}: Pick<OpenTaskData, "detail" | "deliverables"> & {
-  task: OpenTask;
-  activeTab: InboxTab;
-  sourceByTab: Record<string, boolean>;
-  onShowSource: (id: string, next: boolean) => void;
+}: {
+  task: string;
+  project: string;
+  files?: FilesTask;
+  context?: ContextTask;
+  activeTab: TabRef<ItemKind>;
+  deliverables?: OpenTaskData["deliverables"];
+  showSource: boolean;
+  onShowSource: (next: boolean) => void;
   inPanel?: boolean;
 }) {
   const fileEntry = useViewerEntry();
   if (activeTab.kind === "file") {
-    const { view } = tabAddress(task.id, activeTab);
+    const { view } = tabAddress(task, activeTab);
     const target = view ? viewerTarget(view) : null;
     const { path } = activeTab;
-    const owner = tabOwner(task.id, activeTab);
+    const owner = tabOwner(task, activeTab);
     return (
-      <ViewerEntryId key={`${fileEntry ?? ""}:${activeTab.id}`} value={fileEntry}>
+      <ViewerEntryId key={`${fileEntry ?? ""}:${tabId(activeTab)}`} value={fileEntry}>
         {target?.kind === "file" && (target.where === "code" || target.reads === "diff")
           ? <DockedFileViewer target={target} renderProse={renderFileProse} onFollow={openTaskLink} />
           : <CenterFileViewer owner={owner} path={path}
-              tabLabel={labelForFile(owner === task.id ? deliverables : [], path)}
-              showSource={!!sourceByTab[activeTab.id]}
-              onShowSource={(next) => onShowSource(activeTab.id, next)} />}
+              tabLabel={labelForFile(owner === task ? deliverables ?? [] : [], path)}
+              showSource={showSource}
+              onShowSource={onShowSource} />}
       </ViewerEntryId>
     );
   }
@@ -284,7 +290,7 @@ export function OpenTaskTabBody({
     return (
       <AutomationRunStage
         key={`${activeTab.automationId}:${activeTab.runNumber ?? ""}`}
-        taskId={task.id}
+        taskId={task}
         automationId={activeTab.automationId}
         runNumber={activeTab.runNumber}
       />
@@ -292,11 +298,11 @@ export function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "files") {
-    return detail ? <FilesPane key={task.id} task={detail} savedPath={activeTab.path} inPanel={inPanel} /> : <RegionSkeleton shape="reports" />;
+    return files ? <FilesPane key={task} task={files} project={project} savedPath={activeTab.path} inPanel={inPanel} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "context") {
-    return detail ? <ContextTab key={task.id} task={detail} /> : <RegionSkeleton shape="reports" />;
+    return context ? <ContextTab key={task} task={context} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "stats") {
@@ -304,7 +310,7 @@ export function OpenTaskTabBody({
       <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
         <div data-reading-column="" className={COLUMN.body}>
           <TurnWordsScope>
-            <TaskStats taskId={task.id} />
+            <TaskStats taskId={task} />
           </TurnWordsScope>
         </div>
       </div>
@@ -312,15 +318,15 @@ export function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "check-catalog") {
-    return <CheckCatalog task={task} owner={tabOwner(task.id, activeTab)} view={activeTab} />;
+    return <CheckCatalog task={{ id: task, projectId: project }} owner={tabOwner(task, activeTab)} view={activeTab} />;
   }
 
-  const owner = tabOwner(task.id, activeTab);
-  return <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task.id} />;
-}
+  const owner = tabOwner(task, activeTab);
+  return <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
+});
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
-function FilesPane({ task, savedPath, inPanel }: { task: NonNullable<OpenTaskData["detail"]>; savedPath?: string; inPanel: boolean }) {
+function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {
   const filePath = useViewStore((state) => state.filePath);
   const ownsView = useViewStore((state) => state.reader.pane === "files");
   const path = ownsView && filePath?.taskId === task.id ? filePath.path : savedPath ?? "";
@@ -339,14 +345,14 @@ function FilesPane({ task, savedPath, inPanel }: { task: NonNullable<OpenTaskDat
           </div>
         </div>
       </div>
-      {ownsView && !inPanel && <UrlViewer task={task} renderProse={renderFileProse} onFollow={openTaskLink} />}
+      {ownsView && !inPanel && <UrlViewer task={{ id: task.id, projectId: project }} renderProse={renderFileProse} onFollow={openTaskLink} />}
     </div>
   );
 }
 
 // Context shares the reader's navigation step and reference restoration, with a fixed tab bar.
 const fixedHeader = () => {};
-function ContextTab({ task }: { task: NonNullable<OpenTaskData["detail"]> }) {
+function ContextTab({ task }: { task: ContextTask }) {
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "about", null, task.id, true, fixedHeader, fixedHeader, placing);

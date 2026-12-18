@@ -398,6 +398,11 @@
 }
 [data-desk-column] { row-gap: var(--desk-gutter); }
 [data-desk-row] { position: relative; }
+@property --desk-split-ratio {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.5;
+}
 [data-desk-column][data-desk-divided] {
   --desk-split-space: calc(100% - var(--desk-gutter));
   --desk-split-min: min(140px, var(--desk-split-space) / 2);

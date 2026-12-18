@@ -1,14 +1,16 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { historyCursor } from "@alpacawork/contract";
+import { historyCursor, projectionVersionSchema } from "@alpacawork/contract";
 import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
+import { useDeliverableReviews, useTaskDeliverables } from "../src/features/reader/deliverable-data";
 import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
+import { VersionJournal } from "../src/features/reader/VersionJournal";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { usePhoneReaderInline } from "../src/features/inbox/PhoneDetails";
 import { queryClient } from "../src/data/query-client";
-import { assessRead, indexKey, resources } from "../src/data/resources";
+import { applyReadEvidence, assessRead, indexKey, receiveFullIndex, recoverReads, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { viewerTarget } from "../src/domain/viewer-target";
@@ -71,6 +73,175 @@ test("returning to a report reuses the pinned deliverable already read", async (
   view.rerender(<TestWorkspace>{frame}</TestWorkspace>);
   await view.findByText("Updated entrance");
   expect(calls).toHaveLength(1);
+});
+
+test("reopening the latest deliverable shows an update received while its tab was closed", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const body = (name: string, number: number) => ({
+    latest: number, deliverable: { id: "D1", name, note: "", task_id: "T1" },
+    version: { turn: null, number, based_on: null, change: "", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [], preceding: null, following: null, verdicts: [], addresses: [], run: null,
+  });
+  const view = render(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  const reads = () => calls.filter(({ url }) => url.includes("deliverable/get?"));
+  await waitFor(() => expect(reads()).toHaveLength(1));
+  await act(async () => reads()[0]!.answer(body("Visitor guide", 1)));
+  await view.findByText("Visitor guide");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await view.findByText("Visitor guide");
+  expect(reads()).toHaveLength(1);
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  act(() => applyReadEvidence(queryClient, {
+    ...index, rev: index.rev + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) } },
+  }));
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await waitFor(() => expect(reads()).toHaveLength(2));
+  await act(async () => reads()[1]!.answer(body("Updated visitor guide", 2)));
+  await view.findByText("Updated visitor guide");
+});
+
+test("an update during the first read cannot leave a stale deliverable in a reopened tab", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const at = "2026-10-10T12:00:00Z";
+  const body = (name: string, number: number) => ({
+    latest: number, deliverable: { id: "D1", name, note: "", task_id: "T1" },
+    version: { turn: null, number, based_on: null, change: "", source: "person", created_at: at },
+    parts: [], preceding: null, following: null, verdicts: [], addresses: [], run: null,
+  });
+  const view = render(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  const updated = {
+    ...index, rev: index.rev + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) } },
+  };
+  act(() => applyReadEvidence(queryClient, updated));
+  await act(async () => calls[0]!.answer(body("Previous visitor guide", 1)));
+  await view.findByText("Previous visitor guide");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(2));
+  act(() => receiveFullIndex(queryClient, updated));
+  await act(async () => calls[1]!.answer(body("Updated visitor guide", 2)));
+  await view.findByText("Updated visitor guide");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await view.findByText("Updated visitor guide");
+  expect(calls).toHaveLength(2);
+});
+
+test("repeated task updates allow a deliverable to display and catch up with one read for each burst", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  const publish = (pv: number) => applyReadEvidence(queryClient, {
+    ...index, rev: index.rev + pv, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(pv) } },
+  });
+  const body = (name: string, number: number) => ({
+    latest: number, deliverable: { id: "D1", name, note: "", task_id: "T1" },
+    version: { turn: null, number, based_on: null, change: "", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [], preceding: null, following: null, verdicts: [], addresses: [], run: null,
+  });
+  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const view = render(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  act(() => { for (let pv = 1; pv <= 4; pv++) publish(pv); });
+  await act(async () => calls[0]!.answer(body("Visitor guide", 1)));
+  await view.findByText("Visitor guide");
+
+  await waitFor(() => expect(calls).toHaveLength(2));
+  act(() => { for (let pv = 5; pv <= 8; pv++) publish(pv); });
+  expect(calls).toHaveLength(2);
+  await act(async () => calls[1]!.answer(body("Visitor guide", 1)));
+  expect(view.getByText("Visitor guide")).toBeTruthy();
+  await waitFor(() => expect(calls).toHaveLength(3));
+  await act(async () => calls[2]!.answer(body("Updated visitor guide", 2)));
+  await view.findByText("Updated visitor guide");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await view.findByText("Updated visitor guide");
+  expect(calls).toHaveLength(3);
+});
+
+test("loading earlier deliverable versions keeps the latest update in both history filters", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  const view = render(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  for (const [i, filter] of (["all", "verdict"] as const).entries()) {
+    const versions = (latest: number) =>
+      Array.from({ length: latest }, (_, offset) => latest - offset).filter(version => filter === "all" || version !== 2);
+    const read = async (before: number | null, latest: number) => {
+      await waitFor(() => expect(calls, `Pending history read for ${filter}, before ${before}`).toHaveLength(1));
+      const call = calls.shift()!;
+      const params = new URL(call.url, location.origin).searchParams;
+      expect(params.get("before")).toBe(before === null ? null : String(before));
+      expect(params.get("only")).toBe(filter === "verdict" ? "verdict" : null);
+      await act(async () => call.answer(versions(before === null ? latest : before - 1).slice(0, 200).map(number => ({
+        number, created_at: "2026-10-10T12:00:00Z", thumbnail: null, source: "person",
+        run_id: null, change: null, turn: null, verdict_counts: { ok: 1, ng: 0 },
+      }))));
+    };
+    const latest = 201 + i;
+    view.rerender(<TestWorkspace data={data}><VersionJournal
+      id="D1" task="T1" selected={201} filter={filter} onFilterChange={() => {}} onSelect={() => {}}
+    /></TestWorkspace>);
+    await read(null, latest);
+    const older = await view.findByRole("button", { name: "Show earlier versions" });
+    const updated = {
+      ...index, rev: index.rev + i + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(i + 1) } },
+    };
+    act(() => {
+      if (filter === "all") applyReadEvidence(queryClient, updated);
+      else receiveFullIndex(queryClient, updated);
+      fireEvent.click(older);
+      if (filter === "verdict") void recoverReads(queryClient);
+    });
+    await read(latest - 199, latest);
+    await waitFor(() => expect(view.container.querySelector('[data-version-row="1"]')).not.toBeNull());
+    await read(null, latest + 1);
+    await read(latest - 198, latest + 1);
+    await waitFor(() => expect(Array.from(view.container.querySelectorAll("[data-version-row]"),
+      row => Number(row.getAttribute("data-version-row")))).toEqual(versions(latest + 1)));
+  }
+});
+
+test("the first deliverable list and review reads reflect a newer full index received while loading", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  function ReviewPanel() {
+    const list = useTaskDeliverables("T1");
+    const { review } = useDeliverableReviews("D1", 1, { task: "T1" });
+    return <><p>{list.data?.[0]?.name}</p><p>{review.ngVerdicts[0]?.text}</p></>;
+  }
+  const at = "2026-10-10T12:00:00Z";
+  const row = { id: "D1", name: "Updated list entry", note: "", updated_at: at, latest: 1, change: null,
+    thumbnail: null, for_item: null, dropped_at: null, drop_reason: null, labels: [], parts: [] };
+  const verdict = { seq: 2, kind: "ng", at, run_id: null, note: null, version: 1, preview: null,
+    evidence: [], addressedBy: [], final: true, inEffect: true };
+  const listCalls = () => calls.filter(({ url }) => url.includes("task=T1"));
+  const reviewCalls = () => calls.filter(({ url }) => url.includes("checks=true"));
+  const view = render(<TestWorkspace data={data}><ReviewPanel /></TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(2));
+  act(() => receiveFullIndex(queryClient, {
+    ...index, rev: index.rev + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) } },
+  }));
+  await act(async () => {
+    listCalls()[0]!.answer([]);
+    reviewCalls()[0]!.answer({ id: "D1", items: [] });
+  });
+  await waitFor(() => expect(calls).toHaveLength(4));
+  await act(async () => {
+    listCalls()[1]!.answer([row]);
+    reviewCalls()[1]!.answer({ id: "D1", items: [{ task: "T1", item: "C1", text: "Updated review", verdicts: [verdict] }] });
+  });
+  await view.findByText("Updated list entry");
+  await view.findByText("Updated review");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}><ReviewPanel /></TestWorkspace>);
+  await view.findByText("Updated review");
+  expect(calls).toHaveLength(4);
 });
 
 test("an embed leads with the writer's caption while it is read and after, and its title opens the part it shows", async () => {
