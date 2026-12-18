@@ -541,7 +541,8 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
   assert.equal(holder(), lender.id);
   assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
   // The lender lists it as sent, reached by key from its own seat, and a Request reaches its lender by key: the reads
-  // scan no table and read no wait cycle, so neither a seat's long history nor other seats' loans are walked, without
+  // scan no table and read no wait cycle, so only the seat's own ended loans and their Requests are read, not its
+  // wait history or other seats' loans, without
   // statistics, after ANALYZE, and with statistics where a few placements wrote many loans among many placements and
   // loans far outnumber the Requests they carried or the other way round. The wait check reads each open borrowed
   // Request's lender by its key too, not the handbacks of every closed loan.
