@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { commandPost } from './command-post.ts';
 import { seedReview } from './fixture/task-state.ts';
-import { test, expect, open, openCoordinator, settleMotion, writeCoordinator } from './fixtures.ts';
+import { test, expect, open, openCoordinator, saveInboxWidths, settleMotion, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 
 // Done here really finishes T112: every test has a workspace of its own.
@@ -32,7 +32,7 @@ test('the conversation foot words its tools where they fit', async ({ page, runt
   await open(page, runtime, '?agent=1');
   const { id } = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
   expect((await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: id, id: crypto.randomUUID(), text: 'markdown-answer number 1', attachments: [] } })).ok()).toBe(true);
-  await page.evaluate(() => localStorage.setItem('alpacawork.inbox.leftWidth', '640'));
+  await page.evaluate(saveInboxWidths, { left: 640 });
   await open(page, runtime, '?task=T112&agent=1');
   await openCoordinator(page);
   const foot = page.locator('[data-coordinator-end]'), state = foot.locator('[data-task-state]');
@@ -67,7 +67,7 @@ test('in its own window the foot words its tools while they fit, and narrowed th
 test('folded over the input, the tools are marks where their words do not fit and stay inside the row', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?agent=1');
-  const listWidth = (width: number) => page.evaluate(w => localStorage.setItem('alpacawork.inbox.leftWidth', String(w)), width);
+  const listWidth = (width: number) => page.evaluate(saveInboxWidths, { left: width });
   await listWidth(340);
   await open(page, runtime, '?task=T112&agent=1');
   const row = page.locator('[data-coordinator-fold-row]'), state = row.locator('[data-task-state]');

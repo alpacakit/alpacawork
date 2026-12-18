@@ -9,11 +9,11 @@ import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { cn } from "@/lib/utils";
 import { savedFileLink, taskFileUrl, type FileLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "../FileLinkAnchor";
-import { DELIMITED_MAX_BYTES, isDelimitedFile } from "@/domain/delimited-file";
+import { DELIMITED_MAX_BYTES, isDelimitedFile } from "@/domain/delimited-meta";
 import type { TaskFile } from "@/domain/task-files";
 import { DelimitedFile } from "../files/DelimitedFile";
 import { HtmlFrame, isHtml } from "../files/HtmlFrame";
-import { MarkdownFile } from "../files/MarkdownFile";
+import { MarkdownFile, markdownFileSurface } from "../files/MarkdownFile";
 import type { MarkdownTask } from "../MarkdownBody";
 import { COLUMN } from "../reading-column";
 import { FileLines, linesOf } from "./FileLines";
@@ -25,7 +25,12 @@ import type { ViewerDocument } from "./Viewer";
  * bytes are its Task's); a code location's file is read by its lines.
  */
 export function fileReading(path: string): "document" | "page" | "table" | "lines" {
-  return /\.md$/i.test(path) ? "document" : isHtml(path) ? "page" : isDelimitedFile(path) ? "table" : "lines";
+  return /\.(md|mdx|markdown)$/i.test(path) ? "document" : isHtml(path) ? "page" : isDelimitedFile(path) ? "table" : "lines";
+}
+
+/** Preloads a deferred file renderer in parallel with the file's text fetch. */
+export function preloadFileSurface(reading: ReturnType<typeof fileReading>) {
+  if (reading === "document" && !markdownFileSurface.loaded()) void markdownFileSurface.preload().catch(() => {});
 }
 
 /**
@@ -65,7 +70,7 @@ export function fileDocument(path: string, text: string | null, drawn?: DrawnFil
 function Drawn({ reading, drawn: { task, file, onFollow }, text }: { reading: "document" | "page" | "table"; drawn: DrawnFile; text: string }): ReactNode {
   if (reading === "document") return <div className="@container px-4 narrow:px-3"><div data-file-prose="" className={COLUMN.body}>
     <MarkdownFile text={text} task={task} sourceFile={file.name} onFollow={onFollow} /></div></div>;
-  return <div className="px-4 narrow:px-3">{reading === "page" ? <HtmlFrame taskId={task.id} file={file} />
+  return <div className="px-4 narrow:px-3">{reading === "page" ? <HtmlFrame url={taskFileUrl(task.id, file.name, file.revision)} name={file.name} />
     : <DelimitedFile taskId={task.id} file={file} url={taskFileUrl(task.id, file.name, file.revision)} />}</div>;
 }
 

@@ -1,8 +1,8 @@
 /** How the coordinator's input and conversation open and close, frame by frame, on the real app.
  * node --import ./e2e/guard-loader.mjs e2e/perf/open-close-motion.ts <output.json> [--throttle 4] [--rounds 3] [--video] [--film] [--profile] [--reduced]
  * Each width (1440×900, touch 390×900) gets its own isolated serve with the fake coordinator, a project of question
- * cards and the reader open on the first. Every press is measured over a fixed window that covers its motion: rAF
- * frame gaps, Long Animation Frames, CDP layout/style/script time, React commits, and which properties each
+ * cards and the reader open on the first. Every press is measured over a fixed window that covers its motion: the
+ * frames drawn, Long Animation Frames, CDP layout/style/script time, React commits, and which properties each
  * Element.animate drew. --video records the same presses, --film keeps every frame the compositor drew in each window
  * (<output>.film/<width>-<name>/<ms>.jpg), --profile the hottest functions; each costs CPU, so time them in a run of their own. Every serve and browser is
  * owned and closed here, with a hard expiry.

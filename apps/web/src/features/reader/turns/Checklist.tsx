@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
-import { HEAD_MARK } from "@/components/ui/button";
+import type { TFunction } from "i18next";
+import { Button, HEAD_MARK } from "@/components/ui/button";
 import { rememberOpener } from "@/lib/focus-return";
+import { cn } from "@/lib/utils";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -12,12 +14,19 @@ import { checklistAddress } from "@/domain/viewer-target";
 import { closeView } from "@/state/history-step";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useViewStore } from "@/state/view-store";
+import { useProjects } from "@/data/queries";
+import { checkRegistration, followingGlobal, registrationWords } from "@/features/checks/check-registration";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { ViewerEntryId, useViewerEntry, useViewerReading } from "../viewer/reading";
 import { scrollReport } from "../scroll-report";
-import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline, VerdictDisc } from "./ChecklistTimeline";
-import { asOf, ChecklistOf, resultRuns, standingAt, tries, useChecklistRead, type Try } from "./turn-checks";
+import { ChecklistActor, ChecklistTimeline, senderActor, timelineHasLead, useChecklistTimeline } from "./ChecklistTimeline";
+import { VerdictSquare } from "../VerdictSquare";
+import { ChecklistEventDeliverables, ChecklistVerdictVersions } from "./ChecklistDeliverableRefs";
+import { asOf, ChecklistOf, EMPTY_CHECKLIST, resultRuns, standingAt, tries, useChecklistRead, type Try, type TurnBoundary } from "./turn-checks";
+import { TurnCheckIndexList } from "./TurnChecks";
+import { ResultSkills } from "./ResultSkills";
+import { resultSkillNames } from "./checklist-timeline-rows";
 import { useTurnWords } from "./turn-words";
 
 type Group = TaskChecklistView["groups"][number];
@@ -44,6 +53,20 @@ export const WORDS_MARK = "mr-1 inline-flex h-lh items-center align-top";
 /** Under a line of checks, what it holds when unfolded: a well, so it reads as this line's and ends before the next line starts. */
 export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
 
+/**
+ * The list of reusable checks, opened from a checklist heading: a gear at the heading's end, as the other headings open
+ * what stands behind them (the coordinator's AI, the limits' order), named in its label and tooltip.
+ */
+export function CheckCatalogButton({ taskId, projectId, className }: { taskId: string; projectId: string; className?: string }) {
+  const { t } = useTurnWords();
+  const label = t("checkCatalog.open");
+  return <Button type="button" variant="ghost" size="icon" data-check-catalog-open aria-label={label} title={label}
+    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
+    className={cn(HEAD_MARK, "text-muted hover:text-ink", className)}>
+    <Icon name="settings" className="size-3.5" />
+  </Button>;
+}
+
 /** The task and project whose catalog a check opens. */
 const CatalogScope = createContext<{ task: string; project: string } | null>(null);
 function useCatalogScope() {
@@ -52,28 +75,36 @@ function useCatalogScope() {
 }
 
 /** What reading the checklist shows: its list, the failure that kept it (a list read before may stand behind it), or the wait. */
-export const checklistFace = (read: ReturnType<typeof useChecklistRead>) =>
-  read.data?.checklist ? "read" as const : read.errorUpdateCount ? "failed" as const : "wait" as const;
+export const checklistFace = (read: ReturnType<typeof useChecklistRead>, list?: TaskChecklistView | null) =>
+  list || read.data?.checklist ? "read" as const : read.errorUpdateCount ? "failed" as const : "wait" as const;
 
 /** The checklist at History's revision, also used by the reports that show checks as of their result. */
-export function TaskChecklist({ taskId, projectId, last, showBar = true, children }: {
-  taskId: string; projectId: string; last: string | undefined; showBar?: boolean; children?: ReactNode;
+export function TaskChecklist({ taskId, projectId, last, emptyReady = false, showBar = true, turns, hasOlderTurns, onLoadOlder, loadingOlder, children }: {
+  taskId: string; projectId: string; last: string | undefined; emptyReady?: boolean; showBar?: boolean;
+  children?: ReactNode | ((drawerOpen: boolean) => ReactNode);
+  turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const read = useChecklistRead(taskId, last);
-  const list = last === undefined ? undefined : read.data?.checklist ?? (read.isError ? undefined : null);
+  const list = last === undefined
+    ? (emptyReady ? EMPTY_CHECKLIST : undefined)
+    : read.data?.checklist ?? (read.isError ? undefined : null);
+  const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || !!turns?.length)) || (emptyReady && !!turns?.length));
+  const address = checklistAddress(taskId);
+  const open = useViewStore(state => state.view === address);
+  const drawerOpen = barVisible && open;
   return <ChecklistOf.Provider value={list}>
-    {showBar && last !== undefined && (!list || list.groups.length > 0) && <ChecklistBar taskId={taskId} list={list} read={read} last={last} projectId={projectId} />}
-    {children}
+    {barVisible && <ChecklistBar taskId={taskId} address={address} open={open} list={list} read={read} last={last} projectId={projectId}
+      turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />}
+    {typeof children === "function" ? children(drawerOpen) : children}
   </ChecklistOf.Provider>;
 }
 
-function ChecklistBar({ taskId, projectId, list, read, last }: {
-  taskId: string; projectId: string; list: TaskChecklistView | null | undefined;
-  read: ReturnType<typeof useChecklistRead>; last: string;
+function ChecklistBar({ taskId, projectId, address, open, list, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
+  taskId: string; projectId: string; address: string; open: boolean; list: TaskChecklistView | null | undefined;
+  read: ReturnType<typeof useChecklistRead>; last: string | undefined;
+  turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const { t } = useTurnWords();
-  const address = checklistAddress(taskId);
-  const open = useViewStore(state => state.view === address);
   const entry = useViewerEntry();
   const [shownEntry, setShownEntry] = useState(entry);
   // Leave the contents attached to the same history entry until the closing animation is over.
@@ -108,10 +139,10 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
       </span>
     </button>
     <div ref={contents} id={drawer}>
-      <DisclosureBody open={open} swap={checklistFace(read)} release>
+      <DisclosureBody open={open} swap={checklistFace(read, list)} release>
         <div data-checklist-drawer className="mt-1 rounded-md bg-well px-3 py-1">
           <ViewerEntryId key={shownEntry ?? address} value={shownEntry}>
-            <ChecklistBody taskId={taskId} projectId={projectId} read={read} last={last} />
+            <ChecklistBody taskId={taskId} projectId={projectId} list={list} read={read} last={last} turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />
           </ViewerEntryId>
         </div>
       </DisclosureBody>
@@ -119,22 +150,39 @@ function ChecklistBar({ taskId, projectId, list, read, last }: {
   </section>;
 }
 
-function ChecklistBody({ taskId, projectId, read, last }: {
-  taskId: string; projectId: string; read: ReturnType<typeof useChecklistRead>; last: string;
+function ChecklistBody({ taskId, projectId, list: providedList, read, last, turns, hasOlderTurns, onLoadOlder, loadingOlder }: {
+  taskId: string; projectId: string; list: TaskChecklistView | null | undefined; read: ReturnType<typeof useChecklistRead>; last: string | undefined;
+  turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   const { t } = useTurnWords();
-  const face = checklistFace(read), list = read.data?.checklist;
+  const list = providedList ?? read.data?.checklist;
+  const face = checklistFace(read, list);
+  const [focusedCheck, setFocusedCheck] = useState<{ id: string; nonce: number } | null>(null);
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
-  const behind = read.isError && read.data?.of !== last;
-  const catalog = <button type="button" data-check-catalog-open aria-label={t("checkCatalog.open")} title={t("checkCatalog.open")}
-    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
-    className={`${HEAD_MARK} ms-auto inline-flex items-center justify-center text-soft hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink`}>
-    <Icon name="checks" className="size-4" />
-  </button>;
+  const behind = last !== undefined && read.isError && read.data?.of !== last;
+  const catalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto -me-1.5" />;
   const reading = useViewerReading();
+  const turnMode = !!list && !!turns?.length;
   return <CatalogScope value={{ task: taskId, project: projectId }}>
     {face === "read" ? <>{behind && failure}
-      <ul className="m-0 list-none p-0"><Folders list={list!} inWell shown={item => ({ item, status: item.status })} counts={list!.groups.length > 1} headingAction={catalog} reading={reading} /></ul></>
+      {turnMode ? <>
+        <div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
+        <TurnCheckIndexList
+          checklist={list}
+          turns={turns!}
+          mode="accordion"
+          taskId={taskId}
+          hasOlderTurns={hasOlderTurns}
+          onLoadOlder={onLoadOlder}
+          loadingOlder={loadingOlder}
+          onSelectItem={itemId => setFocusedCheck(prev => ({ id: itemId, nonce: (prev?.nonce ?? 0) + 1 }))}
+        />
+        {focusedCheck && <ul className="m-0 mt-2 list-none border-t border-rule p-0">
+          <Folders list={list!} inWell shown={item => item.id === focusedCheck.id ? { item, status: item.status } : undefined} reading={reading}
+            openCheckId={focusedCheck.id} openCheckNonce={focusedCheck.nonce} />
+        </ul>}
+      </> : <ul className="m-0 list-none p-0"><Folders list={list!} inWell shown={item => ({ item, status: item.status })} counts={list!.groups.length > 1} headingAction={catalog} reading={reading} /></ul>}
+      </>
       : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
         {face === "failed" ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
   </CatalogScope>;
@@ -159,12 +207,15 @@ export function checkFolders(list: TaskChecklistView, shown: (item: Item) => Sho
  * folder's name. The folders holding something left to do come first, and in every folder what is left to do leads it.
  * `counts`: each folder says how many of its checks passed, as they are now; a record's list says that once, above it.
  */
-export function Folders({ list, shown, counts = false, inWell = false, headingAction, reading }: {
+export function Folders({ list, shown, counts = false, inWell = false, headingAction, reading, openCheckId, openCheckNonce }: {
   list: TaskChecklistView; shown: (item: Item) => Shown | undefined; counts?: boolean; inWell?: boolean; headingAction?: ReactNode; reading?: ReturnType<typeof useViewerReading>;
+  openCheckId?: string; openCheckNonce?: number;
 }) {
-  const tagged = madeMarked(list);
   const folders = checkFolders(list, shown);
-  return folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading} />);
+  return <ChecklistVerdictVersions.Provider value={list.verdictVersions}>
+    {folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading}
+      openCheckId={openCheckId} openCheckNonce={openCheckNonce} />)}
+  </ChecklistVerdictVersions.Provider>;
 }
 
 /** Keep results and outstanding states together when the tally takes two lines. */
@@ -183,20 +234,17 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
   </span>;
 }
 
-function Folder({ group, rows, count, senders, tagged, inWell, headingAction, reading }: {
-  group: Group; rows: Shown[]; count: boolean; senders: Senders; tagged: boolean; inWell: boolean; headingAction?: ReactNode; reading?: ReturnType<typeof useViewerReading>;
+function Folder({ group, rows, count, senders, inWell, headingAction, reading, openCheckId, openCheckNonce }: {
+  group: Group; rows: Shown[]; count: boolean; senders: Senders; inWell: boolean; headingAction?: ReactNode; reading?: ReturnType<typeof useViewerReading>;
+  openCheckId?: string; openCheckNonce?: number;
 }) {
   const { t } = useTurnWords();
   return <li className="border-t border-rule first:border-t-0">
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
       {count && <span className="flex-none whitespace-nowrap text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: countChecks(group.summary) })}</span>}{headingAction}</div>
-    <ul className="m-0 list-none p-0 pb-1 pl-3">{rows.map(row => <CheckRow key={row.item.id} {...row} senders={senders} tagged={tagged} inWell={inWell} reading={reading} />)}</ul></li>;
+    <ul className="m-0 list-none p-0 pb-1 pl-3">{rows.map(row => <CheckRow key={row.item.id} {...row} senders={senders} inWell={inWell} reading={reading} openCheckId={openCheckId} openCheckNonce={openCheckNonce} />)}</ul></li>;
 }
-
-/** Only where both kinds are on the list does marking the checks made in this task tell them apart. */
-const madeMarked = (list: TaskChecklistView) =>
-  new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog"))).size > 1;
 
 /**
  * Reveal the chosen result with its comment, or the standalone result above the timeline. Use the timeline heading
@@ -215,13 +263,15 @@ export function checklistOpening(well: HTMLElement) {
  * the rest of what it holds is the check as it is. Drawn in a well (`inWell`), what it holds sits on the panel's own
  * ground so it still stands apart.
  */
-function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown & {
-  senders: Senders; tagged: boolean; inWell: boolean; reading?: ReturnType<typeof useViewerReading>;
+function CheckRow({ item, status, at, senders, inWell, reading, openCheckId, openCheckNonce }: Shown & {
+  senders: Senders; inWell: boolean; reading?: ReturnType<typeof useViewerReading>;
+  openCheckId?: string; openCheckNonce?: number;
 }) {
   const { t } = useTurnWords();
   const saved = reading?.initial?.checks?.[item.id];
   const [open, setOpen] = useState(saved !== undefined);
   const reveal = useRef(false);
+  const focusRequest = openCheckId === item.id ? openCheckNonce : undefined;
   // Opened, it leads with what set its mark (now, or when the record ended), or with the result its reader picked until
   // it is closed again.
   const headRef = useRef<HTMLButtonElement>(null);
@@ -237,6 +287,11 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
     saveChoice(open, seq);
   };
   useEffect(() => {
+    if (focusRequest === undefined) return;
+    reveal.current = true;
+    setOpen(true);
+  }, [focusRequest, item.id]);
+  useEffect(() => {
     const head = headRef.current, well = wellRef.current;
     if (!open || !reveal.current || !head?.closest("[data-checklist-drawer]") || !well) return;
     reveal.current = false;
@@ -249,7 +304,7 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
   const swap = `${timelineRead.status}:${timelineRead.data?.entries.length ?? 0}:${timelineRead.isError ? 1 : 0}:${lead?.seq ?? ""}`;
   return <li>
     {/* Its results stay where they were as the line unfolds to its whole text (CHECK_LINE). */}
-    <button ref={headRef} type="button" aria-expanded={open} onClick={event => {
+    <button ref={headRef} type="button" data-check-item={item.id} aria-expanded={open} onClick={event => {
       keepPressedRow(event.currentTarget);
       reveal.current = !open;
       if (open) setPicked(null);
@@ -257,23 +312,23 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading }: Shown 
       saveChoice(!open, null);
     }} className={CHECK_LINE}>
       <CheckMark status={status} />
-      {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
-          words keep the line's width and the mark is read with them. */}
+      <CheckOrigin source={item.source} />
       {/* Its results stand beside its words, or on a phone under them, so the words keep the line's width; the current list
           puts them under the words, where the latest round at the end reads with the run it came from. */}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 items-start gap-2 narrow:flex-col narrow:gap-0.5">
-          <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
+          <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
           {!current && <Runs item={item} at={at} />}
         </span>
         {current && <ResultTrail results={all} status={status} />}
       </span>
       <span className="flex h-lh flex-none items-center"><DisclosureChevron open={open} /></span></button>
+    {state.standing && (state.standing.kind === "ok" || state.standing.kind === "ng") && <ChecklistEventDeliverables seq={state.standing.seq} compact />}
     {/* Unfolded, what the line holds sits in a well under it, its words in line with the line's own, so it reads as this
         line's and ends before the next line starts. A record first says the result that set its mark, whole; the current
         list says it in its timeline row. Then every result as a row to read any of them in its place, then what it asks
         and where it comes from. */}
-    <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
+    <DisclosureBody open={open} swap={swap} release className="mr-0 pr-0"><div ref={wellRef} data-fold-surface="" className={`${CHECK_WELL} ml-3 ${inWell ? "bg-raised" : "bg-well"}`}>
       <CheckDetailBody item={item} senders={senders} state={state} timelineRead={timelineRead} inWell={inWell}
         scope={scope} saidRef={saidRef} onPick={pick} />
     </div></DisclosureBody></li>;
@@ -303,16 +358,17 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
   const { t } = useTurnWords();
   const { all, until, chosen, lead, current, leadInTimeline, sayLead } = state;
   const global = globalCheck(item.source);
-  const reused = item.source.kind === "catalog" ? item.source.check : null;
+  const skillNames = useMemo(() => resultSkillNames(item, timelineRead.data), [item, timelineRead.data]);
+  const shownSkills = lead && (lead.kind === "ok" || lead.kind === "ng") ? skillNames.get(lead.seq) ?? [] : [];
   return <>
     {sayLead && lead && <Said variant={variant} saidRef={saidRef} event={lead} n={chosen?.n} after={Date.parse(lead.at) > until} senders={senders} />}
     <ChecklistTimeline taskId={scope?.task ?? null} item={item} timelineRead={timelineRead} senders={senders} inWell={inWell} saidRef={saidRef} all={all} until={until} shown={lead} pick={onPick}
       first={!sayLead} detailBody={current ? event => <ResultBody event={event} /> : undefined}
       leadPlacement={current ? (leadInTimeline ? "timeline" : "above") : "record"} />
-    {/* Moved from a done condition, the pass condition is the line itself: said once, on the line. */}
-    {(item.pass.trim() !== item.text.trim() || item.reason) && <div data-check-notes={variant} className="flex flex-col gap-3 border-t border-rule pt-3">
-      {item.pass.trim() !== item.text.trim() && <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>}
-      {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>}
+    {/* The pass condition stays readable whole under its own heading even when it matches the check's line. */}
+    <div data-check-notes={variant} className="flex flex-col gap-3 border-t border-rule pt-3">
+      <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.pass}</p></Part>
+      {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>
     {/* How it is checked and where it comes from, as small print under the rest: each named beside what it says. */}
     <dl data-check-meta={variant} className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
       {/* A check that follows a global one is checked its global way, and this project's own way under it. */}
@@ -321,15 +377,38 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
         {global && item.howText && <span data-check-meta-note className="whitespace-pre-wrap wrap-anywhere">{t("turns.checklist.howHere", { how: item.howText })}</span>}
         {global && item.command && <>{!item.howText && <span data-check-meta-note>{t("turns.checklist.howHereCommand")}</span>}
           <code data-check-code className="font-mono wrap-anywhere whitespace-pre-wrap">{item.command}</code></>}</dd>
-      {/* A reused one by its number, opening it in the list of checks, or what this task's own was made from. */}
-      <dt className="text-soft">{t("turns.checklist.sourceLabel")}</dt>
-      <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
+      <CheckSourceMeta item={item} scope={scope} t={t} labelClassName="text-soft" />
+    </dl>
+    <ResultSkills names={shownSkills} className="border-t border-rule pt-3" />
+  </>;
+}
+
+/**
+ * Where a check comes from, shown in every detail view: a reused check by its number opening the list at that check,
+ * the project it is registered in, or what made this task's own; then the global check it follows, when it is another.
+ */
+export function CheckSourceMeta({ item, scope, t, labelClassName }: {
+  item: Item; scope: { task: string; project: string } | null; t: TFunction<"reader">; labelClassName?: string;
+}) {
+  const projects = useProjects();
+  const reused = item.source.kind === "catalog" ? item.source.check : null;
+  // A project check's scope waits until the current project is known; never label it as an ancestor meanwhile.
+  const registration = item.source.kind === "catalog" && (item.source.project === null || scope)
+    ? checkRegistration(item.source.project, scope?.project ?? null, projects) : null;
+  const follows = item.source.kind === "catalog"
+    ? followingGlobal(item.source.project, item.source.check, item.source.global) : undefined;
+  return <>
+    <dt className={labelClassName}>{t("turns.checklist.sourceLabel")}</dt>
+    <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
+      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         {reused && scope
           ? <button type="button" data-check-source-btn onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
               className="-mx-1 cursor-pointer rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5">{sourceWords(item.source, t)}</button>
           : <span>{sourceWords(item.source, t)}</span>}
-        {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <span className="text-soft">{t("turns.checklist.follows", { check: global })}</span>}</dd>
-    </dl>
+        {registration && <span data-check-registration className="text-soft">{registrationWords(registration, t)}</span>}
+      </span>
+      {follows && <span className="text-soft">{t("turns.checklist.follows", { check: follows })}</span>}
+    </dd>
   </>;
 }
 
@@ -353,7 +432,7 @@ function Said({ event, n, after, senders, saidRef, variant = "well" }: {
     <p ref={saidRef} tabIndex={-1}
       data-check-said-head
       className="checklist-destination m-0 flex flex-wrap items-baseline gap-x-2 rounded-sm focus-visible:outline-2">
-      {variant === "page" && sent && <Icon data-check-said-icon name={CHECK_MARK[sent.kind]} className={CHECK_TONE[sent.kind]} />}
+      {variant === "page" && sent && <span data-check-said-icon className="inline-flex self-center"><VerdictSquare kind={sent.kind} /></span>}
       <span className={sent ? `font-semibold ${CHECK_TONE[sent.kind]}` : "text-ink"}>{sent && n ? t("turns.checklist.nth", { n, what }) : what}</span>
       <span className="text-xs text-soft tabular-nums">{clock(event.at)}</span>
       {(actor || event.run) && <span className="text-xs text-soft">{actor ? <ChecklistActor actor={actor} /> : event.run}</span>}
@@ -379,6 +458,7 @@ export function ResultBody({ event, via = true }: { event: Sent; via?: boolean }
       <span className={trial.dirty === true ? "font-semibold text-ink" : undefined}>{t(trial.dirty === null ? "turns.checklist.dirtyUnknown" : trial.dirty ? "turns.checklist.dirty" : "turns.checklist.clean")}</span></p>}
     {!trial && detail.exitCode !== undefined && <p className="m-0 text-xs text-soft">{t("turns.checklist.exit", { code: detail.exitCode })}</p>}
     {detail.note && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{detail.note}</p>}
+    <ChecklistEventDeliverables seq={event.seq} />
   </>;
 }
 
@@ -417,14 +497,14 @@ export function ResultTrail({ results, status }: { results: Try[]; status: Check
   return <span data-check-trail className="flex min-h-lh min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-xs whitespace-nowrap tabular-nums">
     {cut > 0 && <span aria-hidden className="text-muted">…</span>}
     {earlier.slice(cut).map(({ event, n }) => <span key={event.seq} className="flex flex-none items-center gap-1">
-      <VerdictDisc kind={event.kind} ground="ring-lit text-lit" />
+      <VerdictSquare kind={event.kind} size="sm" />
       <span className="sr-only">{t("turns.checklist.timeline.nthResult", { n, what: t(`turns.checklist.status.${event.kind}`) })}</span>
       {n !== latest.n - 1 && <span aria-hidden className="w-1 border-t border-line" />}
     </span>)}
     <span className="inline-flex flex-none items-center gap-1">
       <span aria-hidden className="text-muted">→</span>
       <span data-check-latest className={`inline-flex items-center gap-1 rounded-full border border-lit-line bg-well py-0.5 ps-1 pe-2 font-semibold ${CHECK_TONE[latest.event.kind]}`}>
-        <VerdictDisc kind={latest.event.kind} ground="ring-well text-well" />
+        <VerdictSquare kind={latest.event.kind} size="sm" />
         {t("turns.checklist.timeline.nthResult", { n: latest.n, what: t(`turns.checklist.status.${latest.event.kind}`) })}
       </span>
     </span>
@@ -434,21 +514,32 @@ export function ResultTrail({ results, status }: { results: Try[]; status: Check
 /** A check's state as every list of checks draws it: its mark on the first line of the words, and its state in words for a reader. */
 function CheckMark({ status }: { status: CheckStatus }) {
   const { t } = useTurnWords();
-  return <><span className={`flex h-lh flex-none items-center ${CHECK_TONE[status]}`}><Icon name={CHECK_MARK[status]} className="size-4" /></span>
+  return <><span className={`flex h-lh flex-none items-center ${CHECK_TONE[status]}`}>
+    {status === "ok" || status === "ng" ? <VerdictSquare kind={status} /> : <Icon name={CHECK_MARK[status]} className="size-4" />}
+  </span>
     <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span></>;
 }
 
-/** The mark of a check made only for this task, not taken from the list of checks, at the head of its words. */
-function MadeMark() {
+/**
+ * Where a check comes from at the head of its row: a reused check by its number in the list of checks, or a check made
+ * only for this task. The visible word stays short; a screen reader hears the full meaning.
+ */
+export function CheckOrigin({ source }: { source: Item["source"] }) {
   const { t } = useTurnWords();
-  return <span className={`${WORDS_MARK} text-soft`} title={t("turns.checklist.made")}><Icon name="madeHere" className="size-3.5" />
-    <span className="sr-only">{t("turns.checklist.made")}</span></span>;
+  if (source.kind === "catalog") return <span data-check-origin="catalog" className="flex h-lh flex-none items-center whitespace-nowrap">
+    <span aria-hidden className="font-mono text-xs text-working tabular-nums">{source.check}</span>
+    <span className="sr-only">{t("turns.checklist.source.catalog", { check: source.check })}</span>
+  </span>;
+  return <span data-check-origin="task" className="flex h-lh flex-none items-center whitespace-nowrap">
+    <span aria-hidden className="text-xs text-soft">{t("turns.checklist.taskOnly")}</span>
+    <span className="sr-only">{t("turns.checklist.made")}</span>
+  </span>;
 }
 
 /** Where a check comes from, in the words a reader knows: a reused check by its number, or made in this task and from what. */
-export function sourceWords(source: Item["source"], t: ReturnType<typeof useTurnWords>["t"]) {
+export function sourceWords(source: Item["source"], t: TFunction<"reader">) {
   switch (source.kind) {
-    case "catalog": return t(source.project === null ? "turns.checklist.source.global" : "turns.checklist.source.catalog", { check: source.check });
+    case "catalog": return t("turns.checklist.source.catalog", { check: source.check });
     case "none": return t("turns.checklist.source.none");
     default: return t(`turns.checklist.source.${source.kind}`);
   }

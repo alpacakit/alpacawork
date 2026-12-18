@@ -22,24 +22,24 @@
     "automationsAttention_one": "{{count}} automation needs attention",
     "automationsAttention_other": "{{count}} automations need attention",
     "label": "Screen",
-    "use": "Use"
+    "use": "Tasks"
   },
   "gathered": {
     "markAllRead": "Mark all read"
   },
   "howItWorks": {
-    "button": "How it works",
+    "button": "Roles",
     "child": "A subtask's owner returns its result to the parent task's owner, not to you.",
-    "coordinator": "The AI you chat with. It turns what you ask for into tasks and hands them to an owner.",
+    "coordinator": "The AI you interact with in the input box. Turns requests into tasks and assigns them to an owner.",
     "hide": "Hide this button",
     "hideHint": "Show it again from {{settings}} → {{tab}}, under “{{name}}”.",
-    "member": "A helper AI the owner calls when needed. It returns its results to the owner.",
-    "owner": "One AI per task. It does the work and sends you questions and reports. It splits large work into subtasks.",
-    "title": "Who does what"
+    "member": "A member called by the owner as needed. Returns its results to the owner.",
+    "owner": "The owner assigned to each task. Carries out the work, asks questions, reports results, and splits large work into subtasks.",
+    "title": "Agent roles"
   },
   "limits": {
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",
-    "barReset": "AI plan limits: {{agent}}'s limit has reset; new usage hasn't been read yet",
+    "barReset": "AI plan limits: {{agent}}'s limit has reset; new usage has not been read yet",
     "barStopped": "AI plan limits: {{agent}}: {{state}}",
     "barUnknown": "AI plan limits: {{agent}}'s limits could not be read",
     "barUnlimited": "AI plan limits: no limits apply to {{agent}} now",
@@ -62,7 +62,7 @@
       "compactMinutes_one": "in {{count}} min",
       "compactMinutes_other": "in {{count}} min",
       "compactWholeHours": "in {{hours}}h",
-      "done": "Reset · new usage hasn't been read yet",
+      "done": "Reset · new usage has not been read yet",
       "inHours": "Resets in {{hours}}h {{minutes}}m",
       "inMinutes_one": "Resets in {{count}} min",
       "inMinutes_other": "Resets in {{count}} min",
@@ -97,6 +97,12 @@
     "hostMinutes_other": "{{count}} min",
     "hostOpen": "View",
     "hostTight": "This machine is under heavy load",
+    "migrationOpen": "Start normal use",
+    "migrationOpenCancel": "Cancel",
+    "migrationOpenConfirmBody": "Writes, automations, and Runs will start again, and you will no longer be able to revert with `npx alpacawork@0.2.0 migrate back`.",
+    "migrationOpenConfirmTitle": "Start normal use of this workspace?",
+    "migrationVerifying": "Verifying migration",
+    "migrationVerifyingDetail": "Read-only while verifying. Check your tasks and deliverables before starting normal use. To revert if something is wrong, run `npx alpacawork@0.2.0 migrate back` in a terminal.",
     "previousBoth": "Using the previous settings and state.",
     "previousReads": "Showing the previous state.",
     "previousSettings": "Using the previous settings.",
@@ -111,14 +117,14 @@
     "unreadableOne": "Cannot read {{path}}"
   },
   "presence": {
-    "ariaAway": "Notifications: sent right away while away",
+    "ariaAway": "Notifications: sent immediately while away",
     "ariaMuted": "Notifications paused {{until}}",
     "ariaPresent": "Notifications: not sent while present",
     "away": "Away",
     "menuLabel": "Notification status",
     "mutedUntil": "until {{time}} today",
     "mutedUntilTomorrow": "until {{time}} tomorrow",
-    "notSent": "Don't notify",
+    "notSent": "Do not notify",
     "pausedUntil": "Notifications paused {{until}}",
     "pauseHour": "Pause for 1 hour",
     "pauseMorning": "Pause until {{time}} tomorrow",
@@ -127,7 +133,7 @@
     "present": "Present",
     "resume": "Resume",
     "saveFailed": "Could not save the change.",
-    "sentImmediately": "Notify right away",
+    "sentImmediately": "Notify immediately",
     "settings": "Notification settings…"
   },
   "projects": {

@@ -2,10 +2,15 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
+import { lazyModuleFailure } from "@/lib/lazy-module";
+import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
+import { RowLines, RowLineTitle } from "@/features/tree/RowLines";
+import { automationAttention } from "./attention";
 import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
-import { useAutomationsAttention } from "./data";
+import { useAutomationsAttention, useAutomationsInView } from "./home-data";
+import { automationsFaceSurface, automationWindowSurface } from "./lazy";
 import { openAutomation, openAutomationsList } from "./open";
 
 /**
@@ -14,10 +19,23 @@ import { openAutomation, openAutomationsList } from "./open";
  */
 export const useHomeAttention = () => (useAutomationsAttention().length > 0 ? 1 : 0);
 
-export function AutomationAttentionRows() {
+export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean } = {}) {
   const { t } = useTranslation("automations");
-  const items = useAutomationsAttention();
+  const { automations, failed: readError, retry } = useAutomationsInView();
   const open = useViewStore(state => state.automation?.id ?? null);
+  if (!automations) {
+    const lazyFailure = lazyModuleFailure(readError);
+    if (!lazyFailure) return null;
+    return <ul data-home-automations className="m-0 list-none p-0">
+      <li data-home-automations-error className="border-b border-rule px-3 py-2">
+        <LazyFailureView size="line" failure={lazyFailure} retry={retry} />
+      </li>
+    </ul>;
+  }
+  const items = automations.flatMap(automation => {
+    const attention = automationAttention(automation);
+    return attention ? [{ automation, attention }] : [];
+  });
   if (!items.length) return null;
 
   // When exactly one automation asks for attention, open it directly over the home list.
@@ -30,15 +48,24 @@ export function AutomationAttentionRows() {
     const builtin = automation.builtin && <BuiltinMark />;
     const status = showingAttention && <AttentionLabel attention={attention} />;
     return <ul data-home-automations className="m-0 list-none p-0">
-      <li data-home-automation={automation.id} className="border-b border-rule">
-        <div className={cn("relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 pr-2 pl-list-text",
-          current ? "bg-row-picked" : "bg-bg hover:bg-row-hover")}>
-          <button type="button" aria-current={current ? "true" : undefined} onClick={() => openAutomation(automation.id)}
+      <li data-home-automation={automation.id} className={cn("relative border-b border-rule",
+        current ? "bg-row-picked" : "bg-bg hover:bg-row-hover", stacked && "py-1")}>
+        {stacked ? <RowLines
+          title={(content, layout, describedBy) => <button type="button" aria-current={current ? "true" : undefined} aria-describedby={describedBy}
+            {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
+            className={cn(layout, ROW_COVER)}>
+            {content}
+          </button>}
+          name={<RowLineTitle>{automation.name}</RowLineTitle>}
+        >
+          {id}{builtin}{mark}{status && <span className="ms-auto min-w-0 truncate text-xs text-muted">{status}</span>}
+        </RowLines> : <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-1.5 pr-2 pl-list-text">
+          <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomation(automation.id)}
             className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>
           </button>
           {builtin}{mark}{status && <span className="ms-auto min-w-0 truncate text-sm text-muted">{status}</span>}
-        </div>
+        </div>}
       </li>
     </ul>;
   }
@@ -55,8 +82,8 @@ export function AutomationAttentionRows() {
 
   return <ul data-home-automations className="m-0 list-none p-0">
     <li data-home-automation-summary className="border-b border-rule">
-      <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-2 bg-bg pr-2 pl-list-text hover:bg-row-hover">
-        <button type="button" data-home-automations-open onClick={openAutomationsList}
+      <div className="relative flex h-(--inbox-row-h) w-full min-w-0 items-center gap-2 bg-bg pr-2 pl-list-text hover:bg-row-hover narrow:h-auto narrow:min-h-11 narrow:py-2 narrow:pr-3">
+        <button type="button" data-home-automations-open {...preloadOnIntent(automationsFaceSurface)} onClick={openAutomationsList}
           className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
           <span className="truncate text-base">{t("list.title")}</span>
         </button>

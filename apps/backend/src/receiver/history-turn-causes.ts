@@ -1,26 +1,26 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ReadRunRecord, RunId } from '@alpacawork/contract';
 import { carrierOf, compareRunIds } from '@alpacawork/contract/run';
-import type { StoredRequest } from '@alpacawork/runs';
-import type { RecordsReader, TaskBundle } from './projection-contract.js';
+import type { StoredRequestFacts } from '@alpacawork/runs';
+import type { RecordsReader } from './projection-contract.js';
 import { rememberRequestRun } from './history-request-run.js';
 import { finishRecords } from './record-work.js';
 
-export function listedTurnBundle(records: RecordsReader, id: string) {
-  const bundle = records.bundle(id);
-  return bundle && records.shelf().of(records.projectOf(id)).listed ? bundle : undefined;
-}
+import { historyBundle, type HistoryBundle } from './workspace-records.js';
 
-export function turnFamily(records: RecordsReader, id: string): TaskBundle[] {
-  const root = records.bundle(id);
+export function* turnFamilySteps<T>(records: RecordsReader, id: string,
+  read: (records: RecordsReader, id: string) => T | undefined) {
+  const root = read(records, id);
   if (!root) return [];
   const family = [root], pending = [...records.children(id)], seen = new Set([id]);
   while (pending.length) {
+    yield;
     const task = pending.pop()!;
     if (seen.has(task)) continue;
     seen.add(task);
-    const bundle = records.bundle(task);
-    if (!bundle || bundle.task.meta.kind === 'project') continue;
+    if (records.summary(task)?.kind !== 'task') continue;
+    const bundle = read(records, task);
+    if (!bundle) continue;
     family.push(bundle);
     pending.push(...records.children(task));
   }
@@ -39,8 +39,8 @@ export function turnCauses(records: RecordsReader, id: string) {
 }
 
 export function* turnCauseSteps(records: RecordsReader, id: string) {
-  const family = turnFamily(records, id);
-  const requests = new Map<string, StoredRequest>(), runs = new Map<RunId, ReadRunRecord>();
+  const family = yield* turnFamilySteps(records, id, historyBundle);
+  const requests = new Map<string, StoredRequestFacts>(), runs = new Map<RunId, ReadRunRecord>();
   const byPlacement = new Map<string, ReadRunRecord[]>();
   for (const bundle of family) {
     for (const request of bundle.requests) { requests.set(request.id, request); yield; }
@@ -65,8 +65,8 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
     }
   }
   /** Requests and returns admitted to an execution, newest first. A joined Run is only an admission record. */
-  const took = new Map<RunId, StoredRequest[]>();
-  const carrier = (request: StoredRequest) => {
+  const took = new Map<RunId, StoredRequestFacts[]>();
+  const carrier = (request: StoredRequestFacts) => {
     const run = request.runId ? runs.get(request.runId) : undefined;
     return run && carrierOf(run, key => runs.get(key));
   };
@@ -80,12 +80,12 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
     took.set(admitted.id, list);
   }
   for (const list of took.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
-  const continues = (request: StoredRequest | undefined) => request?.purpose === 'return_continuation';
+  const continues = (request: StoredRequestFacts | undefined) => request?.purpose === 'return_continuation';
   /** Causal context when a Run wrote a record, independent of the list of instructions its work displays. */
   const requestOf = (run: RunId, at?: string): string | undefined =>
     took.get(run)?.find(request => !continues(request) && (at === undefined || sameInstant(request.submittedAt, at) <= 0))?.id ?? instruction.get(run);
   return { family, requests, runs, creator, requestOf,
-    instructions(run: RunId): StoredRequest[] {
+    instructions(run: RunId): StoredRequestFacts[] {
       return (took.get(run) ?? []).filter(request => !continues(request)).reverse();
     },
     /** For the Task's own owner: each thing a Run had been given by a time, and when — a request, or whatever was asked last when returns woke it. */
@@ -105,23 +105,23 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
 }
 export type TurnCauses = ReturnType<typeof turnCauses>;
 
-function sameTurnRequests(before: readonly StoredRequest[], after: readonly StoredRequest[]) {
+function sameTurnRequests(before: readonly StoredRequestFacts[], after: readonly StoredRequestFacts[]) {
   return before === after || before.length === after.length && after.every((request, i) => {
     const old = before[i]!;
     return old === request || request.id === old.id && request.taskId === old.taskId && request.runId === old.runId &&
       request.placementId === old.placementId && request.submittedAt === old.submittedAt && request.purpose === old.purpose &&
       request.answersQuestion === old.answersQuestion &&
-      (request.deliveryState === 'aborted') === (old.deliveryState === 'aborted') && request.body === old.body &&
+      (request.deliveryState === 'aborted') === (old.deliveryState === 'aborted') &&
       isDeepStrictEqual(request.author, old.author) && isDeepStrictEqual(request.reason, old.reason);
   });
 }
 
-export type TurnRunChanges = ReadonlyMap<string, { bundle: TaskBundle; runs: ReadRunRecord[] }>;
+export type TurnRunChanges = ReadonlyMap<string, { bundle: HistoryBundle; runs: ReadRunRecord[] }>;
 /** The Runs that started, went on or ended since, when that is all that changed under a Task; null when anything that says which request was whose did. */
-export function turnRunChanges(held: ReadonlyMap<string, TaskBundle>, records: RecordsReader, id: string): TurnRunChanges | null {
-  const family = turnFamily(records, id);
+export function* turnRunChangeSteps(held: ReadonlyMap<string, HistoryBundle>, records: RecordsReader, id: string): Generator<void, TurnRunChanges | null> {
+  const family = yield* turnFamilySteps(records, id, historyBundle);
   if (family.length !== held.size) return null;
-  const changed = new Map<string, { bundle: TaskBundle; runs: ReadRunRecord[] }>();
+  const changed = new Map<string, { bundle: HistoryBundle; runs: ReadRunRecord[] }>();
   for (const bundle of family) {
     const task = bundle.task.id, previous = held.get(task);
     if (bundle === previous) continue;

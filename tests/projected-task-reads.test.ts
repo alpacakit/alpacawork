@@ -140,6 +140,26 @@ test('History merges only a changed child source and refreshes existing events a
   assert.equal(window.sourcePv, 2);
 });
 
+test('History that failed reading a child body shows the parent arrival when the same version is read again', () => {
+  const ask = (id: string, n: number) => ({ id, taskId: 'T2', placementId: 'member', placementRevision: 1, taskHash: '1'.repeat(64),
+    waitCycleId: null, headRunId: null, aboutRunId: null, mode: 'continue' as const, purpose: 'instruction' as const, body: `Ask ${id}`,
+    author: { kind: 'human' as const }, submittedAt: at(n), deliveryState: 'queued' as const, runId: null });
+  const parent = bundle('T1', 'P1', [entry('Lp', 1)]), child = { ...bundle('T2', 'T1'), requests: [ask('q1', 2)] };
+  const reads = new ProjectedHistory();
+  reads.events(frame(new FakeRecords([bundle('P1'), parent, child])), 'T1');
+  let failures = 1;
+  class Failing extends FakeRecords {
+    override requestBodies(ids: readonly string[]) {
+      if (ids.includes('q2') && failures-- > 0) throw new Error('database is locked');
+      return super.requestBodies(ids);
+    }
+  }
+  const next = frame(new Failing([bundle('P1'), bundle('T1', 'P1', [entry('Lp', 1), entry('Lnew', 3)]),
+    { ...child, requests: [ask('q1', 2), ask('q2', 4)] }], pv(2)));
+  assert.throws(() => reads.events(next, 'T1'), /database is locked/);
+  assert.ok(reads.events(next, 'T1').some(event => event.id === 'Lnew'));
+});
+
 test('member requests name the work in History, and the execution reports once for all its inputs', async () => {
   const own = bundle('T1');
   const placed = { id: 'member', taskId: 'T1', agentId: 'agent', profileKey: 'codex', responsible: false,

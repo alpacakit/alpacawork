@@ -1,12 +1,15 @@
 import { useTranslation } from "react-i18next";
 import { TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
+import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { faceOf, readerShows, useViewStore, type FaceName } from "@/state/view-store";
 import { closeAnalysisLayer } from "@/state/history-step";
+import { analysisViewSurface } from "@/features/analysis/lazy";
 import { openAnalysis } from "@/features/analysis/open";
 import { analysisSurfaces } from "@/features/analysis/place";
+import { automationsFaceSurface } from "@/features/automations/lazy";
 import { openAutomations } from "@/features/automations/open";
-import { useAutomationsAttention } from "@/features/automations/data";
+import { useAutomationsAttention } from "@/features/automations/home-data";
 
 /**
  * The bar's faces, beside the project's name: the list of tasks to work with (Use), what the records count (Analysis),
@@ -34,11 +37,11 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
     <TabMarker current='[aria-current="true"]' />
     <button type="button" data-face="use" aria-current={face === "use" ? "true" : undefined} onClick={() => press("use")}
       className={item}><TabLabel>{t("face.use")}</TabLabel></button>
-    <button type="button" data-face="analysis" aria-current={face === "analysis" ? "true" : undefined} onClick={() => press("analysis")}
+    <button type="button" data-face="analysis" aria-current={face === "analysis" ? "true" : undefined} {...preloadOnIntent(analysisViewSurface)} onClick={() => press("analysis")}
       className={item}><TabLabel>{t("face.analysis")}</TabLabel></button>
     <button type="button" data-face="automations" aria-current={face === "automations" ? "true" : undefined}
       // Pointed at, it says what its dot means, as a screen reader hears it.
-      aria-label={automationsTip} title={automationsTip} onClick={() => press("automations")} className={item}>
+      aria-label={automationsTip} title={automationsTip} {...preloadOnIntent(automationsFaceSurface)} onClick={() => press("automations")} className={item}>
       <TabLabel>{t("face.automations")}</TabLabel>
       {attention > 0 && <span data-automations-attention aria-hidden="true" className="size-2 flex-none rounded-full bg-warn" />}
     </button>

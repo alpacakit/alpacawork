@@ -56,8 +56,9 @@ function raise(client: QueryClient, view: Record<string, number>) {
   const index = client.getQueryData<ProjectedIndexDTO>(indexKey)!, pv = Math.max(index.sourcePv + 1, ...Object.values(view));
   const patch = { rev: index.rev + 1, generation: index.generation, sourcePv: pv, tasks: { upsert: [], remove: [] },
     placements: { upsert: [], remove: [] }, runs: { upsert: [], remove: [] }, home: { upsert: [], remove: [] },
+    liveTurnStarts: emptyKeyed,
     counts: { closed: emptyKeyed, home: emptyKeyed, tasks: emptyKeyed, children: emptyKeyed },
-    requiredPv: { view: { upsert: view, remove: [] }, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, timeline: emptyKeyed, search: emptyKeyed }, meta: {} };
+    requiredPv: { view: { upsert: view, remove: [] }, files: emptyKeyed, history: emptyKeyed, page: emptyKeyed, search: emptyKeyed }, meta: {} };
   expect(receivePatch(client, patch as unknown as IndexPatchDTO)).not.toBeNull();
 }
 
@@ -154,9 +155,10 @@ test('an unread review list issues no detail reads until a task is opened', asyn
 });
 
 test('opening a task on History prefetches newest worked turns in one batch while History is the selected pane', async () => {
-  const headAt = (minute: number, seats: number, version = `v${minute}`): TurnHead => ({
+  const headAt = (minute: number, seats: number, version = `v${minute}`, number = minute): TurnHead => ({
+    number,
     from: `2026-12-09T10:${String(minute).padStart(2, '0')}:00.000Z`,
-    to: null, seats, version, live: false, reasons: [],
+    to: null, seats, tokens: null, version, live: false, reasons: [],
   });
   const t1Turns: Record<string, TurnHead> = {
     'turn-empty': headAt(50, 0),

@@ -2,7 +2,7 @@
   "aspect": {
     "behavior": "Wrong behavior",
     "look_feel": "Look and feel",
-    "presentation": "How it was shown",
+    "presentation": "Presentation",
     "scope": "Added scope",
     "speed": "Speed",
     "wording": "Wording"
@@ -25,20 +25,20 @@
   },
   "card": {
     "copy": "Copy",
-    "copyFailed": "Couldn't copy. Save the image instead",
+    "copyFailed": "Could not copy. Save the image instead",
     "dark": "Dark",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
-    "drawFailed": "Couldn't make the image",
+    "drawFailed": "Could not generate the image",
     "grass": "Activity grid",
-    "hero": "Lead number",
-    "kicker": "Work handed to AI",
+    "hero": "Primary metric",
+    "kicker": "AI task summary",
     "light": "Light",
     "make": "Share",
     "model": "Most-used model",
     "more": "Other apps",
-    "numbers": "Numbers shown (up to {{limit}})",
-    "passed": "Done without rework",
+    "numbers": "Metrics shown (up to {{limit}})",
+    "passed": "Done without fixes",
     "postCancel": "Cancel",
     "postClose": "OK",
     "postCopied": "Image copied to your clipboard. Paste it into your post on {{name}}",
@@ -52,10 +52,10 @@
     "postOpenNow": "Open now",
     "postOpensIn_one": "Opening {{name}} in {{count}} second",
     "postOpensIn_other": "Opening {{name}} in {{count}} seconds",
-    "postPreparing": "Getting the image ready…",
+    "postPreparing": "Generating image…",
     "postSave": "Image saved. Attach it to your post on {{name}}",
-    "postShare": "In the last {{days}} days, {{value}} of the work I handed AI was done without rework",
-    "postShareAll": "So far, {{value}} of the work I handed AI has been done without rework",
+    "postShare": "In the last {{days}} days, {{value}} of the work I handed AI finished without fixes",
+    "postShareAll": "So far, {{value}} of the work I handed AI has finished without fixes",
     "postTo": "Post to {{name}}",
     "postTokens": "In the last {{days}} days, I handed AI {{value}} tokens of work",
     "postTokensAll": "So far, I've handed AI {{value}} tokens of work",
@@ -64,8 +64,8 @@
     "runMs": "AI run time",
     "save": "Save",
     "saved": "Image saved",
-    "shareFailed": "Couldn't share",
-    "theme": "Color"
+    "shareFailed": "Could not share",
+    "theme": "Theme"
   },
   "cause": {
     "external": "External factor",
@@ -80,16 +80,16 @@
     "choice": "Answered with a choice",
     "firstRound": "First round",
     "firstRoundTip": "Tokens used up to each task's first review and its answer",
-    "laterRound": "Rounds after the first review",
+    "laterRound": "Fix rounds",
     "laterRoundTip": "Tokens used after each task's first review: the work redone",
     "laterTime": "Of the {{total}}, the rounds after the first review took {{time}} ({{share}})",
     "laterTip": "The work redone and waited on after each task's first review",
-    "meant": "As intended",
+    "meant": "Fix causes",
     "noFixes": "No fixes were categorized in this period.",
     "none": "Nothing to show for this period.",
     "noQuestions": "Accepted with no questions",
-    "ofFixes_one": "Of the {{count}} fix you asked for, by kind",
-    "ofFixes_other": "Of the {{count}} fixes you asked for, by kind",
+    "ofFixes_one": "Breakdown of {{count}} requested fix",
+    "ofFixes_other": "Breakdown of {{count}} requested fixes",
     "ofItems_one": "Of {{count}} answered item",
     "ofItems_other": "Of {{count}} answered items",
     "ofQuestions_one": "Of {{count}} question to you",
@@ -100,7 +100,7 @@
     "ofTasks_other": "Of {{count}} tasks with no question besides review",
     "ofTime": "Of the {{time}} from request to acceptance",
     "ofTokens": "Of the {{tokens}} tokens used by accepted tasks",
-    "recommended": "Took the recommended choice",
+    "recommended": "Selected recommended choice",
     "replaced": "Withdrawn by an instruction instead of an answer",
     "time": "Time",
     "title": "Main causes",
@@ -110,7 +110,7 @@
     "added": "{{what}} {{name}} added",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
-    "failed": "Couldn't load",
+    "failed": "Could not load",
     "fromTo": "{{what}} {{from}} → {{to}}",
     "instruction-file": "Instruction file",
     "legend": "Days the AI environment changed",
@@ -169,8 +169,8 @@
     "perFinishedText": "Amount in the interval ÷ tasks finished in it. Work on unfinished tasks is included, so it swings by day",
     "perTaskName": "Per task",
     "perTaskText": "Interval total ÷ tasks accepted in it. Hollow points: fewer than 10",
-    "prName": "Related PRs",
-    "prText": "PRs that appear in the accepted tasks; the same PR counts once",
+    "prName": "Deliverable PRs",
+    "prText": "PRs linked to deliverables of the accepted tasks; the same PR counts once",
     "questionsText": "Questions the AI asked you between the request and the end, withdrawn ones included",
     "runName": "Run time",
     "runText": "Total time the AI ran, with runs at the same time each added",
@@ -179,7 +179,7 @@
     "sinceText": "Skills, tools and MCP count only launches started on or after {{date}}",
     "skillName": "Skills",
     "skillText": "Launches that called the skill or read its documents, each launch counted once per skill",
-    "stopsText": "Times you stopped a task or put it on hold. Taking a task off hold is not counted",
+    "stopsText": "Times you stopped a task or put it on hold. Removing a hold is not counted",
     "submitsText": "Times the task was sent for your review before acceptance",
     "three": "No instructions after acceptance (receiving one later excludes it)",
     "tokensName": "Tokens",
@@ -200,7 +200,7 @@
     "analysis": "Analysis",
     "empty": "Nothing recorded yet. Once you ask for a task, finished tasks and AI usage show here from that day on.",
     "label": "Screen",
-    "use": "Use"
+    "use": "Tasks"
   },
   "history": {
     "accepted": "Accepted",
@@ -258,7 +258,7 @@
   "part": {
     "child-working": "Only subtasks working",
     "held": "On hold",
-    "idle": "Nothing going on",
+    "idle": "Idle",
     "member-working": "Only members working",
     "owner-working": "Owner working",
     "queued": "Waiting to start",
@@ -289,7 +289,7 @@
   "rule": {
     "failed-run": "Failed run",
     "fan-out": "Repeated calls instead of one",
-    "idle": "Nothing going on",
+    "idle": "Idle",
     "large-output": "Large tool result",
     "limit-hit": "Stopped at the time limit",
     "long-step": "Long step",
@@ -337,19 +337,19 @@
     "grassMany": "More",
     "grassTip_one": "{{day}}  {{count}} task finished",
     "grassTip_other": "{{day}}  {{count}} tasks finished",
-    "howCounted": "How we count",
-    "noAgent": "Not given to an AI",
+    "howCounted": "Counting rules",
+    "noAgent": "No AI used",
     "passed": "No fixes",
     "reworked": "Needed fixes",
     "stopped": "Stopped"
   },
   "time": {
-    "ai": "AI at work",
+    "ai": "AI active",
     "answer": "Awaiting your answer",
-    "other": "AI stopped",
+    "other": "AI idle",
     "review": "Awaiting your review",
     "total": "Total time taken",
-    "you": "Your turn"
+    "you": "Awaiting you"
   },
   "unit": {
     "conversations_one": "conversation",
@@ -375,9 +375,9 @@
     "tokenWords": "no"
   },
   "until": {
+    "deliverablePrs": "Deliverable PRs",
+    "deliverablePrsList": "With deliverable PRs",
     "lead": "Time taken (median)",
-    "prs": "Related PRs",
-    "prsList": "With related PRs",
     "questions": "Questions to you",
     "questionsList": "With questions",
     "submits": "Reviews"
@@ -438,16 +438,16 @@
     "under1Day": "Under 1 day"
   },
   "waitingForUser": {
-    "title": "Tasks waiting for you"
+    "title": "Tasks awaiting action"
   },
   "waits": {
     "away": "Away",
     "awayTip": "Waits while you were inactive everywhere for 30 minutes or more",
     "otherTasks": "On other tasks",
     "otherTasksTip": "Waits while you were answering or instructing other tasks",
-    "thisTask": "Here, free",
-    "thisTaskTip": "Waits while you were here and doing nothing else",
-    "title": "Your turn, by where you were"
+    "thisTask": "Present (idle)",
+    "thisTaskTip": "Waits while you were present with no other activity",
+    "title": "Wait time breakdown"
   },
   "window": {
     "accepted_one": "{{count}} accepted",
@@ -467,7 +467,7 @@
     "fewer": "Show fewer",
     "more_one": "{{count}} more",
     "more_other": "{{count}} more",
-    "title": "Investigating or improving",
+    "title": "Investigating & improving",
     "yourTurn": "Your turn"
   }
 }

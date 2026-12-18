@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { AUTOMATION_SIGNAL_DATA_BYTES } from '@alpacawork/contract/automation';
-import { automationJson } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_HOOK_KEY_HEADER, AUTOMATION_HOOK_KEY_MAX, AUTOMATION_HOOK_STATUS, AUTOMATION_HOOK_WEBHOOK_ID_HEADER }
+  from '@alpacawork/contract/automation-hook';
+import { jsonValue } from '@alpacawork/contract/automation-program';
 import { errorBody, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { hookAddress, missingHook, readHookTarget, receiveHook } from '../automations/hooks.js';
 import { assertSignalDepth, type AutomationIngress } from '../automations/signals.js';
@@ -12,10 +14,11 @@ export const hookHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no
 
 async function readHookDelivery(req: IncomingMessage) {
   const headers = req.headersDistinct;
-  const values = headers['idempotency-key'] ?? headers['webhook-id'];
+  const values = headers[AUTOMATION_HOOK_KEY_HEADER.toLowerCase()] ?? headers[AUTOMATION_HOOK_WEBHOOK_ID_HEADER.toLowerCase()];
   const supplied = values?.[0]?.trim();
-  if (values && (values.length !== 1 || !supplied || supplied.length > 512))
-    throw new Problem(PROBLEM_CODE.invalidInput, 'Expected one delivery identifier of at most 512 characters');
+  if (values && (values.length !== 1 || !supplied || supplied.length > AUTOMATION_HOOK_KEY_MAX))
+    throw new Problem(PROBLEM_CODE.invalidInput,
+      `Expected one delivery identifier of at most ${AUTOMATION_HOOK_KEY_MAX} characters`);
   const key = supplied ?? randomUUID();
   if (req.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json')
     throw new Problem(PROBLEM_CODE.invalidInput, 'Content-Type must be application/json');
@@ -36,7 +39,7 @@ async function readHookDelivery(req: IncomingMessage) {
     throw new Problem(PROBLEM_CODE.invalidInput, 'Expected JSON');
   }
   assertSignalDepth(parsed);
-  const data = automationJson.safeParse(parsed);
+  const data = jsonValue.safeParse(parsed);
   if (!data.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected JSON');
   return { key, publicKey: supplied ?? null, data: data.data };
 }
@@ -56,7 +59,7 @@ export async function handleHook(req: IncomingMessage, res: ServerResponse, path
     const token = hookAddress(pathname);
     const automation = admission.read(db => readHookTarget(db, token, admission.generation()));
     if (!automation.enabled) {
-      res.writeHead(204, hookHeaders).end();
+      res.writeHead(AUTOMATION_HOOK_STATUS.disabled, hookHeaders).end();
       return;
     }
     admission.admit();
@@ -80,9 +83,10 @@ export async function handleHook(req: IncomingMessage, res: ServerResponse, path
       admission.admit();
       return receiveHook(db, token, delivery, admission.generation(), new Date());
     });
-    if (!receipt) res.writeHead(204, hookHeaders).end();
+    if (!receipt) res.writeHead(AUTOMATION_HOOK_STATUS.disabled, hookHeaders).end();
     else {
-      res.writeHead(receipt.duplicate ? 200 : 202, { ...jsonHeaders, ...hookHeaders });
+      res.writeHead(receipt.duplicate ? AUTOMATION_HOOK_STATUS.duplicate : AUTOMATION_HOOK_STATUS.received,
+        { ...jsonHeaders, ...hookHeaders });
       res.end(JSON.stringify(receipt));
     }
   } catch (error) {

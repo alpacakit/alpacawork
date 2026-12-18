@@ -43,7 +43,7 @@ for (const phone of [true]) test.describe(phone ? 'phone' : 'pc', () => {
     expect(JSON.parse((await card.locator('[data-coordinator-turn]').last().locator('[data-ask-answer]').textContent())!).args).toEqual(['opus', 'low']);
     if (phone) await shown.tap(); else await shown.click();
     await page.locator('[data-coordinator-settings]').click();
-    const heading = page.getByRole('heading', { name: 'AI for the input box (coordinator)' });
+    const heading = page.getByRole('heading', { name: 'Coordinator AI' });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
   });
@@ -67,6 +67,13 @@ test('the pinned coordinator card sends, resumes, attaches an image and starts o
     await expect(card.locator('[data-ask-answer]')).toHaveCount(1);
     const first = JSON.parse((await card.locator('[data-ask-answer]').first().textContent())!);
     expect(first.mode).toBe('start'); expect(first.imageBytes).toBe(PNG.length);
+    // Your words keep a ground of their own on the conversation's surface.
+    const [own, under] = await card.locator('[data-coordinator-origin]').first().evaluate(said => {
+      let at = said.parentElement;
+      while (at && getComputedStyle(at).backgroundColor === 'rgba(0, 0, 0, 0)') at = at.parentElement;
+      return [getComputedStyle(said).backgroundColor, at && getComputedStyle(at).backgroundColor];
+    });
+    expect(own).not.toBe(under);
     await input.fill('Follow-up question');
     const followUp = coordinatorMessage(page);
     await card.locator('[data-ask-send]').click();
@@ -110,6 +117,7 @@ test('the coordinator moves into its own window and back, keeping its draft, and
   const card = page.locator('[data-coordinator-card], [data-coordinator-panel]');
   await expect(card.getByRole('button', { name: 'Attach', exact: true })).toBeEnabled();
   await card.getByRole('textbox', { name: 'Message the coordinator' }).fill('Continue in another window');
+  const before = (await page.locator('[data-coordinator-card]').boundingBox())!;
   const opened = page.context().waitForEvent('page');
   await card.getByRole('button', { name: 'Open in a separate window' }).click();
   const own = await opened;
@@ -142,13 +150,23 @@ test('the coordinator moves into its own window and back, keeping its draft, and
   await input.press('Meta+Enter');
   await expect(moved.locator('[data-ask-answer]')).toHaveCount(1);
   expect(JSON.parse((await moved.locator('[data-ask-answer]').textContent())!).imageBytes).toBe(PNG.length);
-  // Made lower by hand, its window keeps the conversation's end in sight on the frames it draws then, not some time later.
+  // Made lower by hand, its window settles to the last thing said (followTop) on the frames it draws then, not some time later.
   await moved.locator('[data-card-scroll]').evaluate(area => { area.scrollTop = area.scrollHeight; });
   await own.setViewportSize({ width: 480, height: 260 });
-  expect(await own.evaluate(() => new Promise<number>(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const settled = await own.evaluate(() => new Promise<{ scrollTop: number; saidOffset: number; answerVisible: boolean }>(done => requestAnimationFrame(() => requestAnimationFrame(() => {
     const area = document.querySelector('[data-card-scroll]')!;
-    done(area.scrollHeight - area.clientHeight - area.scrollTop);
-  }))))).toBeLessThan(2);
+    const said = area.querySelector('[data-coordinator-said]')!;
+    const answer = area.querySelector('[data-ask-answer]')!;
+    const areaBox = area.getBoundingClientRect();
+    done({
+      scrollTop: area.scrollTop,
+      saidOffset: said.getBoundingClientRect().top - areaBox.top,
+      answerVisible: answer.getBoundingClientRect().top < areaBox.bottom,
+    });
+  }))));
+  expect(settled.scrollTop).toBeGreaterThan(0);
+  expect(Math.abs(settled.saidOffset - 8)).toBeLessThan(2);
+  expect(settled.answerVisible).toBe(true);
   await input.fill('Send after returning');
 
   // Closing its window puts the card back on the screen, with the conversation and the draft.
@@ -157,9 +175,9 @@ test('the coordinator moves into its own window and back, keeping its draft, and
   await expect(card.locator('[data-ask-answer]')).toHaveCount(1);
   await expect(card.getByRole('textbox', { name: 'Message the coordinator' })).toHaveText('Send after returning');
   await expect(card.getByRole('button', { name: 'Open in a separate window' })).toBeVisible();
-  // Back on the screen it stands at the screen's foot again, as its input does (no head line to move it by).
+  // Back on the screen it stands at the column's foot again, where its input stood before popping out.
   const back = (await page.locator('[data-coordinator-card]').boundingBox())!;
-  expect(Math.round(back.y + back.height)).toBe(page.viewportSize()!.height - 12);
+  expect(Math.round(back.y + back.height)).toBe(Math.round(before.y + before.height));
 
   // Its window closed, it is back on the screen; folded, its input stands at the foot again.
   const again = page.context().waitForEvent('page');

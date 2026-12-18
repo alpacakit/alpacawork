@@ -1,89 +1,82 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
-import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
-import { canFitDock, fitReaderWidth, MIN_WORKSPACE_WIDTH, readerWidth } from "@/state/screen-settings";
+import { MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth, urlValue } from "@/state/screen-settings";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
-import { InboxCenterWorkspace } from "./CenterWorkspace";
-import { useChatMaximize } from "./chat-height";
+import { InboxDesk, useDeskShape } from "./CenterWorkspace";
+import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
-import { InboxRightPanel } from "./RightPanel";
-import { ColumnEdge, FaceWindowEdge, useColumnWidths, useStageWidth } from "./column-width";
-import { TenantRail } from "./TenantRail";
+import { RightPanelSkeleton } from "./RightPanel";
+import { FaceWindowEdge, useColumnWidths, useStageCanDock } from "./column-width";
+import { TenantRail, TenantRailSkeleton } from "./TenantRail";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
 export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
   const readerOpen = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
-  const analysis = useViewStore((state) => state.analysis);
-  const analysisLayerOpen = !readerOpen && !!analysis && analysisSurfaces(analysis).length > 0;
+  const analysisLayerOpen = useViewStore(
+    (state) => !state.reader.open && !!state.analysis && analysisSurfaces(state.analysis).length > 0,
+  );
   const windowOpen = readerOpen || automationOpen || analysisLayerOpen;
   const face = useViewStore(faceOf);
   const railPinned = useDeviceValue(railPin);
   const savedReaderWidth = useDeviceValue(readerWidth);
-  const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const leftRef = useRef<HTMLDivElement>(null);
-  const inputSlotRef = useRef<HTMLDivElement>(null);
-  const chatSlotRef = useRef<HTMLDivElement>(null);
   const faceStageRef = useRef<HTMLDivElement>(null);
   const [faceWindowEl, setFaceWindowEl] = useState<HTMLDivElement | null>(null);
-  const chatMaximize = useChatMaximize(regionReady, { column: leftRef, slot: chatSlotRef });
-  const coordinatorColumn = useMemo<CoordinatorColumn>(
-    () => ({ host: pageRef, main: mainRef, input: inputSlotRef, chat: chatSlotRef, ready: regionReady, maximize: chatMaximize }),
-    [regionReady, chatMaximize],
-  );
-  const { placement, style: columnWidths } = useColumnWidths(mainRef);
-  const faceStageWidth = useStageWidth(faceStageRef, regionReady && face !== "use");
-  const faceSplit = canFitDock(faceStageWidth);
+  const railMode = railPinned ? "pinned" : "hover";
+  useInboxPage("columns");
+  usePageFlag("data-page-inbox-rail-hover", railMode === "hover");
+  const urlOpensTask = Boolean(urlValue("task"));
+  const urlOpensDetail = urlOpensTask || Boolean(urlValue("automation"));
+  const task = useViewStore((state) => state.reader.open ? state.selected : null);
+  const desk = useDeskShape(task);
+  const { placement, style: columnWidths } = useColumnWidths(mainRef, face !== "use" || !readerOpen || desk.center || !desk.right, regionReady ? face === "use" && desk.right : urlOpensTask);
+  const showSide = regionReady ? face === "use" && readerOpen && desk.right : urlOpensTask;
+  const sideMode = showSide && (placement === "pinned" || desk.center || !regionReady)
+    ? (placement === "pinned" ? "pinned" : "strip") : undefined;
+  usePageFlag("data-page-inbox-tabbar", !regionReady && urlOpensDetail);
+  const faceSplit = useStageCanDock(faceStageRef, regionReady && face !== "use");
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
-  const faceWindowWidth = fitReaderWidth(savedReaderWidth, faceStageWidth);
-  const faceStageStyle = useMemo<CSSProperties>(
-    () => ({
+  const faceStageStyle = useMemo<CSSProperties>(() => {
+    const vars: Record<string, string> = {
       "--face-list-min": `${MIN_WORKSPACE_WIDTH}px`,
-      "--face-window-w": `${faceWindowWidth}px`,
-    }) as CSSProperties,
-    [faceWindowWidth],
-  );
+      "--face-window-min": `${READER_MIN_WIDTH}px`,
+    };
+    if (savedReaderWidth !== null) vars["--face-window-w"] = `${savedReaderWidth}px`;
+    return vars as CSSProperties;
+  }, [savedReaderWidth]);
 
   return (
     <div
-      ref={pageRef}
       data-page
       data-inbox="columns"
-      data-inbox-rail-mode={railPinned ? "pinned" : "hover"}
+      data-inbox-rail-mode={railMode}
       className="flex h-dvh overflow-hidden"
     >
       {progress}
 
-      {ready && <TenantRail />}
+      {ready ? <TenantRail /> : <TenantRailSkeleton />}
 
       <main
         ref={mainRef}
         id="main"
+        data-inbox-desk={regionReady && face === "use" || undefined}
+        data-inbox-side-mode={sideMode}
+        data-desk-right-only={regionReady && showSide && !desk.center && placement === "pinned" || undefined}
         style={columnWidths}
         className="grid min-h-0 min-w-0 flex-1"
       >
-        <LeftColumn ready={regionReady} columnRef={leftRef} inputSlotRef={inputSlotRef} chatSlotRef={chatSlotRef} />
+        <LeftColumn ready={regionReady} coordinatorReady={ready} />
         {regionReady ? (
           <>
             {face === "use" ? (
-              <>
-                <div data-inbox-col className="flex min-h-0 min-w-0 flex-col">
-                  <InboxCenterWorkspace />
-                </div>
-                {readerOpen && (
-                  <div data-inbox-col data-inbox-side={placement === "pinned" ? "pinned" : "strip"} className="flex min-h-0 min-w-0 flex-col">
-                    {placement === "pinned" && <ColumnEdge column="right" />}
-                    <InboxRightPanel placement={placement} />
-                  </div>
-                )}
-              </>
+              <InboxDesk placement={placement} {...desk} />
             ) : (
               <div
                 ref={faceStageRef}
@@ -107,7 +100,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
                     data-inbox-face-pane
                     className={faceStageMode === "split" ? "relative flex min-h-0 min-w-0 flex-col" : "flex min-h-0 min-w-0 flex-col"}
                   >
-                    {faceStageMode === "split" && <FaceWindowEdge room={faceStageWidth} />}
+                    {faceStageMode === "split" && <FaceWindowEdge />}
                     {(readerOpen || automationOpen) && <InboxReader keepTabs />}
                   </div>
                 )}
@@ -115,12 +108,27 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
             )}
           </>
         ) : (
-          <RegionSkeleton shape="reader" />
+          <>
+            <div data-inbox-col className="flex min-h-0 min-w-0 flex-col">
+              <RegionSkeleton
+                shape={urlOpensDetail ? "reader" : "readerEmpty"}
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+              />
+            </div>
+            {urlOpensTask && (
+              <div
+                data-inbox-col
+                data-inbox-side={sideMode}
+                className="flex min-h-0 min-w-0 flex-col"
+              >
+                <RightPanelSkeleton placement={placement} />
+              </div>
+            )}
+          </>
         )}
       </main>
 
       {dialogs}
-      {ready && <CoordinatorCard column={coordinatorColumn} />}
       {guide}
     </div>
   );

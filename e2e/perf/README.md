@@ -25,16 +25,12 @@ node --import ./e2e/guard-loader.mjs e2e/perf/reader-switch.ts /abs/switch-t1.js
 node --import ./e2e/guard-loader.mjs e2e/perf/reader-switch.ts /abs/switch-t4.json --rounds 3 --throttle 4
 ```
 
-Both scripts measure rAF / LoAF / CDP layout/style/script / React commit / Element.animate with the shared `motion-probe.ts`.
+Both scripts measure frames / LoAF / CDP layout/style/script / React commit / Element.animate with the shared `motion-probe.ts`.
 reader-motion also captures the keyframes/timing of CSS transitions/animations when they start. There are also `--reduced`, `--widths 390`,
 `--film` (composited frames of each window), `--slow 1500` and `--stall` (main thread stopped for 500ms, 40ms after the last operation).
 film, stall and slow are kept separate from timing. `--counts` adds per-component render counts in a profiling build.
 reader-switch's `--profile` gives per-function CPU samples. Render counts/CPU profiles are also kept separate from normal timing.
 The scripts have a 20-minute limit, and finally/keeper stops serve and the browser. Timing fluctuations are not used for test pass/fail.
-
-Opening and closing reports (`grid-template-rows` at the time, `height` now) and the date sticky's `top` trigger layout every frame.
-Their cost was measured under the same conditions before and after and compared with the cost of a structural change that keeps the nesting, rules, reading position and sticky boundaries,
-and the parent decided to keep these two places as explicit exceptions. They are not treated as having become composite-only.
 
 ## Phone operation measurement results
 
@@ -88,9 +84,31 @@ The task is in the working section of the list. Each round records how many upda
 `quiet` holds the same screen with no writes, as the floor. Width 1440×900, CPU 4× by default. For before/after, run the same script alternately, switching `--release`.
 `--counts` (with a `--mode profiling` build) adds per-component renders, the components each update woke (`origins`), which of their hooks changed (`hooks`)
 and what each waking cost with all it drew below (`cost`); `--profile` adds the hottest functions. Read times from a run without them.
+`--comment-on <task>` also writes your comment on that other task through serve every `--comment-every` ms (default 1400) in each `live` window, so its own row changes too:
+that shows what one task's update redraws elsewhere, which the Runs' writes alone never change.
 
 ```sh
-node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/watch.json [--rounds 3] [--throttle 4] [--counts] [--profile]
+node --import ./e2e/guard-loader.mjs e2e/perf/live-watch.ts --release <built checkout> --out /abs/watch.json [--rounds 3] [--throttle 4] [--counts] [--profile] [--comment-on T12 [--comment-every 1400]]
+```
+
+## The three-column screen's everyday operations
+
+`ui-survey.ts` walks the three-column screen's everyday operations once per round on a fresh copy of the common synthetic dummy (perf): loading the list from the start address (`load`),
+opening the other tasks, folding and opening a section, scrolling the list, opening and switching tasks from rows (desktop) and with next and previous,
+scrolling History and opening an entry and the work under it, the right column's tree and context (desktop) or the phone's tabs, the state and project menus, search,
+the chat, typing 18 characters, a record arriving on another task, resizing across the layout's step (1440 to 1100 and back) and within it (`resize-sweep`: 80px down and back
+in 4px steps 50ms apart) and pinning the rail twice (desktop) or turning the phone to landscape and back (`rotate`), and coming back to a page frozen for `--hidden-ms`
+while records arrived (`hidden-return`, then `after-return-next`, which checks that a press still works). Opening the phone's detail sheet from a row is not in it.
+Every window is measured with `motion-probe.ts` and records the CSS transitions/animations that started and the element count; a step that fails is recorded in `errors` and the rest go on; so is every response of 500 or more, with its address.
+Before the first window it waits until serve has gone idle (`untilServeIdle` in `packaged-server.ts`): a fresh serve works at full CPU for tens of seconds and a reload waits on it.
+CDP counters reset on navigation, so read `load` from its frames and LoAF only. `--counts` adds per-component renders (names in a profiling build), MOTION_TRACE=1 keeps a trace per window,
+and `--only` keeps the windows whose names start with the given prefixes. For before/after, run the same script alternately, switching `--release`, and compare the medians of 3 rounds
+at 1440 CPU 1× and 390 CPU 4×; `ui-survey-summary.ts` prints them as one table per file.
+
+```sh
+node --import ./e2e/guard-loader.mjs e2e/perf/ui-survey.ts --release <built checkout> --out /abs/survey-pc-t1.json --widths 1440 --throttle 1 [--rounds 3] [--counts] [--hidden-ms 15000] [--only next-task,state-menu]
+node --import ./e2e/guard-loader.mjs e2e/perf/ui-survey.ts --release <built checkout> --out /abs/survey-phone-t4.json --widths 390 --throttle 4
+node e2e/perf/ui-survey-summary.ts /abs/survey-pc-t1.json /abs/survey-phone-t4.json
 ```
 
 ## Making a copy in the current format
@@ -162,7 +180,7 @@ other browsers. For guarantees about motion and focus, also use the correspondin
 
 `open-close-motion.ts`, for each width, starts an isolated serve with a fake coordinator and a time limit, creates a project of question cards,
 opens the reader on the first card, and measures in each round: input open/close, conversation open/close, send and fold, send while pinned (no folding), and swipe to the next card
-(1440×900, touch 390×900). In each operation's window it records rAF intervals (dropped frames), Long Animation Frames,
+(1440×900, touch 390×900). In each operation's window it records drawn frames (dropped frames), Long Animation Frames,
 CDP layout/style/script, React commit counts, and the property names animated by Element.animate.
 Rounds where the card did not fly off (the send was not accepted) are marked `valid: false` and excluded from aggregation.
 
@@ -177,8 +195,9 @@ to inspect their shape. There are also `--profile` (function names remain in a `
 Saving and measuring themselves use CPU, so run them separately from the runs that compare time. Put the same script in the version before the change too, and
 run before and after in sequence (not in parallel).
 
-The measurement itself (rAF intervals, Long Animation Frames, CDP, React commits, animated property names, --film/--profile) is
+The measurement itself (drawn frames, Long Animation Frames, CDP, React commits, animated property names, --film/--profile) is
 gathered in `motion-probe.ts`; with `MOTION_TRACE=1` it also keeps a Chrome trace for each window (`<出力>.<幅>-<操作>.trace.json`).
+`frames` comes from each window's trace, not a rAF loop (one would make Chrome restyle every running CSS animation each frame): a frame's length is the vsync ticks from when the compositor first wanted it to when it drew it, so `missed`, `late` and `max` count only frames that waited, a main-thread stall under a compositor-only animation is no longer counted, idle stretches with nothing to draw count for nothing, and `count` is the frames drawn; compare them only with runs of this version.
 Layout entries in the trace that carry a script stack are forced layouts, and the same function lined up many times within one task is a read/write round trip.
 Function names remain with `vite build --minify false` (keep these runs separate from timing runs). `diff-motion.ts` (open a report's diff, open a file inside it, close) and `surface-motion.ts` (open and fold the conversation queue, maximize and restore the conversation) use the same thing.
 The conversation in `surface-motion.ts` is a fixed 12 turns with 3 queued items (only the contents of a real snapshot are replaced).
@@ -236,10 +255,6 @@ Servers and browsers are ended by finally and keeper, which leave their PIDs and
 In this Chromium, moving/scaling the SVG itself involves layout on the main thread, so only the HTML layer that keeps the coordinates and buttons is moved.
 `compositor-block.ts <dir>` is an auxiliary experiment that captures a simple background color/transform/height during a 500ms main-thread block, to check whether compositing moves forward.
 Property names alone are not taken as proof that something can be composited. Moving an ancestor that contains a native select leaves a separate cause of layout.
-
-`list-mark-motion.ts <out.json> <1|4>` is a supplementary measurement of the new-arrival mark alone. To avoid the case where the normal list's hold group folds the second and later items,
-it opens a new Task's scope each time before adding a report. A run is valid only if the scale was actually observed once.
-The move in the normal list measures the whole row move, and is distinct from a guarantee that the new-arrival mark appears in every repetition.
 
 ### Opening and closing the days before
 

@@ -32,25 +32,30 @@ export function toPreview(preview: AutomationTrialPreview): Preview {
   return { ...preview, intents: preview.intents.map(({ request, ...intent }) => ({ ...toIntent(intent), request })) };
 }
 
-function toAiUsage(uses: readonly string[] | null): { use?: "ask" | "task"; stage?: "condition" | "run" | "both" } {
+function toAiUsage(uses: readonly string[] | null): { use?: "agent" | "coordinator" | "task"; stage?: "condition" | "run" | "both" } {
   if (!uses?.length) return {};
-  const hasAsk = uses.some(u => u === "ai.ask" || u === "trigger.ai.ask" || u === "run.ai.ask");
-  const hasTask = uses.includes("tasks.create");
-  const hasTrigger = uses.includes("trigger.ai.ask");
-  const hasRun = uses.includes("run.ai.ask") || hasTask;
-  const use = hasAsk && !hasTask ? "ask" as const : hasTask && !hasAsk ? "task" as const : undefined;
-  const stage = hasTrigger && hasRun ? "both" as const : hasTrigger ? "condition" as const : hasRun ? "run" as const : undefined;
+  const hasAgent = uses.some(u => u === "agent.run" || u === "condition.agent.run" || u === "run.agent.run");
+  const hasCoordinator = uses.includes("coordinator.run");
+  const hasTask = uses.some(u => u === "tasks.request" || u === "tasks.createAndRequest");
+  const hasCondition = uses.includes("condition.agent.run");
+  const hasRun = uses.includes("run.agent.run") || hasCoordinator || hasTask;
+  const kinds = [hasAgent, hasCoordinator, hasTask].filter(Boolean).length;
+  const use = kinds !== 1 ? undefined : hasAgent ? "agent" as const : hasCoordinator ? "coordinator" as const : "task" as const;
+  const stage = hasCondition && hasRun ? "both" as const : hasCondition ? "condition" as const : hasRun ? "run" as const : undefined;
   return { ...use ? { use } : {}, ...stage ? { stage } : {} };
 }
 
 /**
- * The facts of a version. An AI row is said as a short judgement or as whom a task is given to only when the server
- * read it used one way alone; used both ways, or not read, it is said by its name.
+ * The facts of a version. An AI row is said by the call it records (its purpose and use) and the AI it resolves to.
+ * When `tasks.request` omits `ai`, the run target can be the task's current owner instead of the default model.
  */
 function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
   return { ...facts, when: { ...facts.when, where: record(facts.when.where) },
-    ai: facts.ai.map(row => ({ name: row.name, agent: row.agent, model: row.model, effort: row.effort, costHint: row.costHint,
-      ...toAiUsage(row.uses) })) };
+    ai: facts.ai.map(row => {
+      const ownerOrDefault = row.name === null && row.uses?.length === 1 && row.uses[0] === "tasks.request";
+      return { name: row.name, agent: row.agent, model: row.model, effort: row.effort, purpose: row.purpose, costHint: row.costHint,
+        ...toAiUsage(row.uses), ...ownerOrDefault ? { ownerOrDefault: true } : {} };
+    }) };
 }
 
 export function toVersion(version: AutomationVersion): Version {
@@ -66,10 +71,12 @@ function toIntent({ httpStatus, target, ...intent }: NonNullable<AutomationVersi
 }
 
 function toOperation(operation: { name: string; target: unknown; input: unknown; replaced: boolean; result: unknown; code: string | null;
-  usage: { model: string | null; costUsd: number | null } | null; durationMs?: number | null; outcome?: string }): Operation {
+  usage: { model: string | null; costUsd: number | null } | null; durationMs?: number | null; outcome?: string; at?: string }): Operation {
   const result = operation.durationMs != null && record(operation.result) === operation.result ? { ...record(operation.result), durationMs: operation.durationMs } : operation.result;
   return { name: operation.name, target: targetWords(operation.target), input: operation.input, replaced: operation.replaced,
-    result: result ?? null, code: operation.code, failed: operation.outcome === "failed" || operation.code !== null, usage: operation.usage ? { model: operation.usage.model ?? "", costUsd: operation.usage.costUsd } : null };
+    result: result ?? null, code: operation.code, failed: operation.outcome === "failed" || operation.code !== null,
+    usage: operation.usage ? { model: operation.usage.model ?? "", costUsd: operation.usage.costUsd } : null,
+    ...(operation.at ? { at: operation.at } : {}) };
 }
 
 /**
@@ -88,29 +95,35 @@ function targetWords(target: unknown): string | null {
 /** An event's line and what arrived with it, by its kind: a task's title or a signal's newest data. */
 export function toEvent(event: ProgramAutomationEvent): RunEvent {
   const { kind, ref, manual, at } = event;
-  return { kind, ref, manual, at, ...automationEventDisplay(event) };
+  return { kind, ref, manual, at, ...automationEventDisplay(event),
+    ...("description" in event && typeof event.description === "string" ? { description: event.description } : {}) };
 }
 
 /** A run, with the tasks it made (from its operations) and the skipped runs folded into it. */
 export function toRun(automationId: string, run: ServerRun): Run {
+  const seen = new Set<string>();
   const tasks = run.operations.flatMap(operation => {
+    if ((operation.name !== "tasks.create" && operation.name !== "tasks.createAndRequest" && operation.name !== "tasks.request") || operation.replaced) return [];
     const result = record(operation.result), input = record(operation.input);
-    return operation.name === "tasks.create" && !operation.replaced && typeof result.id === "string"
-      ? [{ id: result.id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }] : [];
+    const id = typeof result.taskId === "string" ? result.taskId : null;
+    if (!id || seen.has(id)) return [];
+    seen.add(id);
+    return [{ id, title: typeof input.title === "string" ? input.title : "", state: operation.taskState }];
   });
   return toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) });
 }
 
 export function toRunSummary(automationId: string, run: AutomationRunSummary): Run {
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
-    event: run.event, digest: run.digest, trigger: run.trigger, summary: run.summary, notify: run.notify,
-    reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt, tasks: run.tasks, httpStatus: run.httpStatus,
+    event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify,
+    reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt,
+    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
 }
 
 /** The status a destination answered with on the last send or read that did not go through (none when none answered). */
 function answeredStatus(operations: readonly { name: string; outcome: string; result: unknown }[]): number | null {
-  const failed = operations.filter(operation => (operation.name === "send" || operation.name === "fetch") && operation.outcome === "failed").at(-1);
+  const failed = operations.filter(operation => (operation.name === "destinations.send" || operation.name === "destinations.get") && operation.outcome === "failed").at(-1);
   const status = record(failed?.result).status;
   return typeof status === "number" ? status : null;
 }
@@ -137,8 +150,8 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 export function toAutomation(view: AutomationProgramView): Automation {
   const lastRun = view.lastRun;
   return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
-    latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, awaitingEnable: view.awaitingEnable,
-    everEnabled: view.everEnabled, hook: view.hook, pendingSignal: view.pendingSignal,
+    latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, lastEnabledDigest: view.lastEnabledDigest, awaitingEnable: view.awaitingEnable,
+    everEnabled: view.everEnabled, needsBeforeEnable: view.needsBeforeEnable, hook: view.hook, pendingSignal: view.pendingSignal,
     lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), day: view.day, week: toWeek(view.week), stats: view.stats };
 }
 
@@ -154,16 +167,16 @@ function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): L
 
 /** Use the returned detail immediately when a person changes the automation in its window. */
 export function listRowFromAutomation(automation: Automation): ListedAutomation {
-  const { latest, live, lastRun, week, day, ...item } = automation;
+  const { latest, live, lastEnabledDigest: _, lastRun, week, day, ...item } = automation;
   const version = (saved: Version): ListedVersion => ({
     when: saved.facts.when, timezone: saved.facts.limits.timezone,
     hasTasks: saved.facts.limits.tasksPerRun > 0, hasAi: saved.facts.ai.length > 0,
-    hasDestinations: saved.facts.outside.length > 0, hasCondition: !!saved.docs.trigger,
+    hasDestinations: saved.facts.outside.length > 0, hasCondition: !!saved.docs.condition,
   });
   return { ...item, latest: version(latest), live: live && version(live), lastRun: lastRun ? {
-    number: lastRun.number, state: lastRun.state, at: lastRun.at, lastAt: lastRun.lastAt ?? lastRun.at,
-    tasks: lastRun.tasks.map(({ id, title }) => ({ id, title })), httpStatus: lastRun.httpStatus ?? null,
-  } : null, week: { operations: week?.operations ?? [] }, day: day ?? { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 } };
+    number: lastRun.number, state: lastRun.state, at: lastRun.at, lastAt: lastRun.lastAt,
+    tasks: lastRun.tasks.map(({ id, title }) => ({ id, title })), httpStatus: lastRun.httpStatus,
+  } : null, week: { operations: week.operations }, day };
 }
 
 export function toList(list: z.infer<typeof automationProgramListResultSchema>, previous?: AutomationList): AutomationList {

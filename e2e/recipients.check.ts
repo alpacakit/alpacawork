@@ -63,7 +63,7 @@ async function answered(runtime: Runtime, count: number) {
 async function shot(page: Page, name: string) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
-  await settleMotion(page);
+  await settleMotion(page, undefined, true);
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
@@ -78,7 +78,7 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
     page.on('request', (request: Request) => { if (new URL(request.url()).pathname === '/api/coordinator/messages' && request.method() === 'POST') posts.push(request.postDataJSON()); });
     const fold = () => foldConversation(page);
     // Opens `id` in the panel the way a person does: its row on a wide screen; back to the list and its row on a phone.
-    const openInPanel = async (id: string, title: string) => {
+    const openInPanel = async (id: string, title: string, list: 'inbox' | 'other') => {
       await fold();
       if (device === 'phone') {
         const header = reader(page).locator('[data-reader-header]');
@@ -89,13 +89,15 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
           await touch(page, [[point], [{ x: point.x, y: point.y + 50 }], [{ x: point.x, y: point.y + 100 }], [{ x: point.x, y: point.y + 150 }]]);
         }
         await expect(header).toHaveAttribute('data-reader-header', 'shown');
-        await settleMotion(page);
+        await settleMotion(page, undefined, true);
         await reader(page).locator('header').getByRole('button', { name: '詳細を閉じる', exact: true }).first().click();
-        await settleMotion(page);
+        await settleMotion(page, undefined, true);
       }
+      // The left column starts on inbox (showing `asking`) and switches deterministically between inbox and other.
+      await page.locator(list === 'other' ? '[data-inbox-open-other]' : '[data-inbox-back-inbox]').click();
       await page.getByRole('button', { name: new RegExp(device === 'phone' ? title : `^${id} ${title}`) }).first().click();
       await expect(reader(page).locator('header [data-reader-task-id]')).toHaveText(id);
-      await settleMotion(page);
+      await settleMotion(page, undefined, true);
     };
     const send = async (count: number) => { await page.locator('[data-coordinator-card] [data-ask-send]').click(); await answered(runtime, count); };
 
@@ -108,18 +110,19 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
     // A choice makes the draft the person's; another Task opened in the panel changes nothing in it.
     await fold();
     await reader(page).locator('[data-question="1"]').getByRole('button', { name: /Option1/ }).click();
-    await settleMotion(page);
-    await openInPanel(other, 'Recipient other');
+    await settleMotion(page, undefined, true);
+    await openInPanel(other, 'Recipient other', 'other');
     await openCoordinator(page);
     await expect.poll(() => labels(page)).toEqual([asking]);
     await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveCount(1);
     await shot(page, `${device}-2-choice-then-other-panel`);
-    // Sent while the other Task is open: no History shows it until its Tasks are set. The label stays for the next draft.
+    // Sent while the other Task is open: only the Task the answer wrote to is linked (not the open panel), and
+    // coordinator message set keeps the link. The label stays for the next draft.
     await field(page).press('End'); await page.keyboard.insertText(' この案で');
     await send(1);
     baseExpect(posts[0]).not.toHaveProperty('context');
     baseExpect(posts[0]!.answers).toEqual([expect.objectContaining({ task: asking })]);
-    baseExpect(linked(runtime)).toEqual([]);
+    baseExpect(linked(runtime)).toEqual([asking]);
     await post(runtime, 'commands/coordinator/message/set', { message: posts[0]!.id as string, tasks: [asking] });
     await expect.poll(() => linked(runtime)).toEqual([asking]);
     await expect.poll(() => history(runtime, asking)).toBe(1);
@@ -137,7 +140,7 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
     await expect(labelLayer(field(page)).locator('[data-label=task]')).toHaveCount(0);
     await shot(page, `${device}-4-general-no-label`);
     // A newly opened Task seeds the untouched next draft; reload keeps it as it is.
-    await openInPanel(asking, 'Recipient question');
+    await openInPanel(asking, 'Recipient question', 'inbox');
     await openCoordinator(page);
     await expect.poll(() => labels(page)).toEqual([asking]);
     await shot(page, `${device}-5-new-task-seeds`);
@@ -217,8 +220,11 @@ test.describe('project in view', () => {
     await field(page).press('End'); await page.keyboard.type('#');
     await page.locator(`[data-project-row] [title="${project}"]`).click();
     await expect.poll(() => written(page)).toBe(`[${project}] `);
+    await foldConversation(page);
+    await page.locator('[data-inbox-open-other]').click();
     await page.getByRole('button', { name: new RegExp(`^${task} Recipient in project`) }).first().click();
     await expect(reader(page).locator('header [data-reader-task-id]')).toHaveText(task);
+    await openCoordinator(page);
     await expect.poll(() => written(page)).toBe(`[${project}] `);
     // Words written keep the draft whatever project is chosen.
     await field(page).press('End'); await page.keyboard.insertText('調べて');

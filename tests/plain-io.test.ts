@@ -1,3 +1,4 @@
+import { installationPath } from '@alpacawork/core/installation-path';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 /** Ordinary permissions, logical installation identity and concurrent immutable publication. Synthetic inputs only. */
@@ -8,7 +9,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rm
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { initializeInstallation, registerInstallation, inspectInstallationService, recordInstallationService, readInstallationService } from '@alpacawork/backend/test-dist/installation/setup.js';
-import { InstallationStore, installationPath, workspaceIdentity } from '@alpacawork/backend/test-dist/installation/store.js';
+import { InstallationStore, workspaceIdentity } from '@alpacawork/backend/test-dist/installation/store.js';
 import { cleanCliEnv } from './helpers/http-cli.ts';
 
 for (const mode of [0o750, 0o775]) test(`umask 002 and HOME ${mode.toString(8)} accept existing product permissions and the same DB identity on a new inode`, async t => {

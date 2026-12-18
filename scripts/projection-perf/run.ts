@@ -197,7 +197,7 @@ function prepareReview(root: string) {
       UPDATE tasks SET base_state='done',hold=0 WHERE id IN (SELECT id FROM below) AND external_id<>'T2' AND kind='task'`).run();
     // Give the synthetic sender a closed result for every ended child Request. No unfinished business masks a review.
     db.prepare(`INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,created_at)
-      SELECT 'perf-close-'||q.id,q.id,'T2','succeeded','R'||r.id,'2026-11-15T00:00:00Z'
+      SELECT 'perf-close-'||q.id,q.id,'T2','succeeded',r.id,'2026-11-15T00:00:00Z'
       FROM requests q JOIN runs r ON r.request_id=q.id
       WHERE json_extract(q.author,'$.placementId')='fixture-placement-2' AND NOT EXISTS(SELECT 1 FROM returns x WHERE x.request_id=q.id)`).run();
     db.prepare(`INSERT OR IGNORE INTO return_resolutions(return_id,reason,at)

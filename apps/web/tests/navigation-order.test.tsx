@@ -16,7 +16,6 @@ import { closeImage,closeReaderStep } from "../src/state/history-step";
 import { followReference,readerBack } from "../src/state/reader-position";
 import { useCloseOnBack } from "../src/lib/close-on-back";
 import { navigate,readerNow } from "../src/lib/history";
-import { useEveryTaskIndex } from "../src/data/queries";
 import { awaitedTask,useViewStore } from "../src/state/view-store";
 import { useHistoryEvent } from "../src/state/history-event";
 import { queryClient } from "../src/data/query-client";
@@ -33,7 +32,7 @@ import { fakeNavigation,sessionHistory } from "./navigation-fake";
 let transientOpen = false;
 let setTransient: (open: boolean) => void;
 function Bootstrap() {
-  useUrlBootstrap(useEveryTaskIndex());
+  useUrlBootstrap();
   const [open, setOpen] = useState(false); transientOpen = open; setTransient = setOpen;
   useCloseOnBack(open, () => setOpen(false));
   return null;

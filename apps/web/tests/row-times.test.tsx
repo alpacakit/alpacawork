@@ -4,7 +4,6 @@ import { i18n } from "@alpacawork/i18n";
 import { useConnection } from "../src/data/connection";
 import { OFFLINE_SHOWN_AFTER_MS } from "../src/data/reach";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
-import { advanceNow } from "../src/state/clock";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace,dto,homeFixture,logEntry,narrowScreen,decideItem,questionFixture,run,taskFixture,tree,userBall } from "./fixtures";
 import { canonical,created,fixture,iso,minute,now,report,served,setupRows } from "./row-fixture";
@@ -18,7 +17,7 @@ test.each([false, true])("only a running Run's minutes use the working colour, o
   const phone = narrowScreen(narrow);
   try {
     const data = fixture();
-    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     const running = row("T2").querySelector<HTMLElement>("[data-row-status]")!;
     const waiting = row("T1").querySelector<HTMLElement>("[data-row-status]")!;
     expect(running.textContent).toBe("20m");
@@ -42,7 +41,7 @@ test.each([false, true])("only a running Run's minutes use the working colour, o
       expect(offline.classList.contains("text-muted")).toBe(true);
       expect(offline.classList.contains("text-working")).toBe(false);
       // Drawn again while out of reach (a section folded and opened), the row says the same at once.
-      const { container } = render(<TestWorkspace data={fixture()}><HomeTaskList mode="inbox" /></TestWorkspace>);
+      const { container } = render(<TestWorkspace data={fixture()}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
       const again = container.querySelector<HTMLElement>('[data-row="T2"] [data-row-status]')!;
       expect(again.textContent).toBe("15m");
       expect(again.classList.contains("text-muted")).toBe(true);
@@ -57,12 +56,13 @@ test.each([false, true])("only a running Run's minutes use the working colour, o
 });
 
 test("a stopped turn says its elapsed time, and a running Run with no start time stays muted", () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
   const placement = { ...canonical.placements[0]!, taskId: "T2",
     runtime: { ...canonical.placements[0]!.runtime, displayState: "running" as const, since: null } };
   const data = served(tree({ tasks: [taskFixture({ id: "T1", state: "doing", ball:userBall("limit","Llimit",iso(now-3*minute),{count:1}) }), dto({ id: "T2", state: "doing" })],
     // T1 is listed for a stop its parent cannot mend while its state is still Working: it says it is not running.
     placements: [placement], home: homeFixture([{ taskId: "T1", section: "error" }, { taskId: "T2", section: "doing" }]) }));
-  render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+  render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const still = row("T1").querySelector<HTMLElement>("[data-row-status]")!;
   const running = row("T2").querySelector<HTMLElement>("[data-row-status]")!;
   expect(still.textContent).toBe("3m");
@@ -73,7 +73,7 @@ test("a stopped turn says its elapsed time, and a running Run with no start time
   expect(running.classList.contains("text-working")).toBe(false);
   fireEvent.click(still);
   expect(document.querySelector("[data-time-tip]")?.textContent).toContain("3m");
-  act(() => { vi.setSystemTime(now + minute); advanceNow(); });
+  act(() => vi.advanceTimersByTime(minute));
   expect(still.textContent).toBe("4m");
   expect(document.querySelector("[data-time-tip]")?.textContent).toContain("4m");
 });
@@ -84,7 +84,7 @@ test.each([
 ])("pressing $selector opens its meaning without opening the task, on a phone: $narrow", ({ narrow, selector, heading, explanation }) => {
   const phone = narrowScreen(narrow);
   try {
-    render(<TestWorkspace data={fixture()}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={fixture()}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     const press = row("T2").querySelector<HTMLElement>("[data-read]")!;
     const time = row("T2").querySelector<HTMLElement>(selector)!;
     expect(time.tagName).toBe("BUTTON");
@@ -130,17 +130,17 @@ test("a running row says how long agents worked on it and under it, and its pres
     const completed = { runs: 2, runMs: 90 * minute, tokens: null, tokensUnknown: 2 };
     render(<TestWorkspace data={served(tree({ tasks, placements, runs, usage: { T1: { usage: completed, usageBelow: completed } },
       home: homeFixture([{ taskId: "T1", section: "doing" }]) }))}>
-      <HomeTaskList mode="inbox" /></TestWorkspace>);
+      <HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     const time = row("T1").querySelector<HTMLElement>("[data-row-status]")!;
     // 60 + 30 + 10 own, 60 + 30 under it: 3 hours 10 minutes, said in whole hours.
     expect(time.textContent).toBe("3時間");
     expect(time.classList.contains("text-working")).toBe(true);
     fireEvent.click(time);
     const tip = document.querySelector("[data-time-tip]")!;
-    expect(tip.querySelector("p")?.textContent).toBe("エージェントが動いた時間の合計");
-    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含めて3時間10分");
-    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクだけ1時間40分");
-    expect(time.getAttribute("aria-label")).toBe("エージェントが動いた時間の合計: 配下のタスクも含めて 3時間10分、このタスクだけ 1時間40分");
+    expect(tip.querySelector("p")?.textContent).toBe("エージェント総稼働時間");
+    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下を含む3時間10分");
+    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクのみ1時間40分");
+    expect(time.getAttribute("aria-label")).toBe("エージェント総稼働時間: 配下を含む 3時間10分、このタスクのみ 1時間40分");
     fireEvent.keyDown(tip, { key: "Escape" });
     // The running Run's time follows the clock.
     act(() => { vi.advanceTimersByTime(60 * minute); });
@@ -148,8 +148,8 @@ test("a running row says how long agents worked on it and under it, and its pres
     // Past an hour the minutes take two digits, so the two lines' figures stand under each other.
     act(() => { vi.advanceTimersByTime(53 * minute); });
     fireEvent.click(time);
-    expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下のタスクも含めて5時間03分");
-    expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("このタスクだけ3時間33分");
+    expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下を含む5時間03分");
+    expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("このタスクのみ3時間33分");
   } finally { phone.restore(); await i18n.changeLanguage("en"); }
 });
 
@@ -162,7 +162,7 @@ test.each([false,true])('a Working parent whose own Run does not run uses descen
       usage:{T1:{usage:{runs:1,runMs:5*minute,tokens:null,tokensUnknown:1},usageBelow:{runs:1,runMs:7*minute,tokens:null,tokensUnknown:1},runsBelow: [["R909", now-20*minute]]}},
       children:{T1:{live:1,finished:0,states:{todo:0,doing:1,error:0,waiting:0,held:0,done:0,stopped:0},runningBelow:1,below:1}},
       home:homeFixture([{taskId:'T1',section:'doing'}])}));
-    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     const parentRow=row('T1');
     expect(parentRow.querySelector('[data-row-status]')?.textContent).toBe('32分');
     expect(parentRow.querySelector('[data-row-status]')?.className).toContain('text-working');
@@ -183,7 +183,7 @@ test.each([false, true])('a queued child keeps its grouped parent working, with 
       home: homeFixture([{ taskId: 'T1', section: 'doing' }]) }));
     expect(data.tasks.find(t => t.id === 'T1')!.rowFacts.status?.kind).toBeUndefined();
     expect(data.tasks.find(t => t.id === 'T2')!.rowFacts.status?.kind).toBe('queued');
-    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     const parent = row('T1'), time = parent.querySelector<HTMLElement>('[data-row-status]')!;
     expect(time.dataset.rowStatus).toBe('queued');
     expect(time.textContent).toBe(i18n.t('tree:status.queued'));
@@ -201,7 +201,7 @@ test.each([false, true])('a grouped parent with elapsed work uses that time whil
       usage: { T1: { usage: {runs:1,runMs:5*minute,tokens:null,tokensUnknown:1}, usageBelow:{runs:1,runMs:7*minute,tokens:null,tokensUnknown:1} } },
       home:homeFixture([{taskId:'T1',section:'doing'}]) }));
     expect(data.tasks.find(t=>t.id==='T1')!.rowFacts.status?.kind).toBeUndefined();
-    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     expect(row('T1').querySelector('[data-row-status]')?.textContent).toBe('12分');
     expect(row('T1').textContent).not.toContain('動いていない');
   } finally { phone.restore(); }
@@ -217,7 +217,7 @@ test.each([false, true])('a Working row with no Run of its own or below running 
       placements: [unknown], home:homeFixture(['T1','T2','T3'].map(taskId => ({taskId,section:'doing' as const}))) }));
     // Work below never takes precedence over an unknown own execution state.
     data.tasks.find(t=>t.id==='T3')!.rowFacts = {...data.tasks.find(t=>t.id==='T3')!.rowFacts, status:{kind:'unclear'}, childrenRunning:1};
-    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     for (const [id, kind] of [['T1','queued'],['T2','unclear'],['T3','unclear']] as const) {
       const status = row(id).querySelector<HTMLElement>('[data-row-status]')!;
       expect(status.dataset.rowStatus).toBe(kind);
@@ -234,7 +234,7 @@ test.each([false,true])('a Working row says how many agents run, in grey beside 
   await i18n.changeLanguage('ja');
   const phone=narrowScreen(narrow);
   try {
-    render(<TestWorkspace data={runningRow('doing',2)}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={runningRow('doing',2)}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     const mark=row('T1').querySelector<HTMLElement>('[data-row-running-runs]')!;
     expect(mark.dataset.rowRunningRuns).toBe('2');
     // The working colour is the time's alone on the row.
@@ -248,7 +248,7 @@ test.each([false,true])('a Working row says how many agents run, in grey beside 
 test.each([['doing',0],['review',2],['awaited',2]] as const)('a row in %s with %i running says no count',async(section,count)=>{
   const phone=narrowScreen(false);
   try {
-    render(<TestWorkspace data={runningRow(section,count)}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={runningRow(section,count)}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     expect(document.querySelector('[data-row-running-runs]')).toBeNull();
   } finally {phone.restore();}
 });
@@ -271,7 +271,7 @@ test.each([false, true])('no row counts the children at work under it; each keep
       { taskId: 'T3', section: 'todo' }, { taskId: 'T4', section: 'error' }]) }));
     for (const language of ['ja', 'en']) {
       await i18n.changeLanguage(language);
-      const { unmount, rerender } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+      const { unmount, rerender } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
       for (const id of ['T1', 'T2', 'T4']) {
         expect(row(id).querySelector('[data-row-note]')).toBeNull();
         expect(row(id).textContent).not.toMatch(/子 ?\d+件|\bchild(ren)? working/);
@@ -279,7 +279,7 @@ test.each([false, true])('no row counts the children at work under it; each keep
       expect(row('T1').querySelector<HTMLElement>('[data-row-status]')!.dataset.rowStatus).toBe('running');
       expect(row('T2').querySelector<HTMLElement>('[data-row-status]')!.dataset.rowStatus).toBe('running');
       expect(row('T4').querySelector<HTMLElement>('[data-row-status]')?.dataset.rowStatus).toBe('since');
-      rerender(<TestWorkspace data={data}><HomeTaskList mode="other" /></TestWorkspace>);
+      rerender(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
       expect(row("T3").querySelector("[data-row-status], [data-row-note]")).toBeNull();
       unmount();
     }
@@ -296,7 +296,7 @@ test.each([false,true])('represented running work with no clock says Running, in
       children:{T1:{live:1,finished:0,states:{todo:0,doing:1,error:0,waiting:0,held:0,done:0,stopped:0},runningBelow:1,below:1}},
       home:homeFixture([{taskId:'T1',section:'doing'}])}));
     expect(data.tasks.find(t=>t.id==='T1')!.rowFacts.status).toBeNull();
-    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
     const status=row('T1').querySelector<HTMLElement>('[data-row-status]')!;
     expect(status.dataset.rowStatus).toBe('running');
     expect(status.textContent).toBe(i18n.t('tree:status.running'));
@@ -307,10 +307,6 @@ test.each([false,true])('represented running work with no clock says Running, in
 
 test.each([false, true])('stopped rows state the cause before progress and elapsed time; failed questions keep their question mark (narrow list=%s)', async narrow => {
   const phone=narrowScreen(narrow);
-  const bounds=Element.prototype.getBoundingClientRect;
-  const measure=vi.spyOn(Element.prototype,'getBoundingClientRect').mockImplementation(function(this: Element) {
-    return this.hasAttribute('data-inbox-task-list') ? new DOMRect(0,0,narrow ? 366 : 520,800) : bounds.call(this);
-  });
   try {
     const at=iso(now-180*minute), errorAt=iso(now-minute);
     const tasks=[taskFixture({id:'T1',state:'doing',ball:userBall('limit','Lreturn',at,{count:1}),log:[created(now-300*minute)]}),
@@ -321,7 +317,7 @@ test.each([false, true])('stopped rows state the cause before progress and elaps
       home:homeFixture([{taskId:'T1',section:'error',summary:{done:0,total:1}},{taskId:'T2',section:'review'}])}));
     for(const language of ['ja','en']) {
       await i18n.changeLanguage(language);
-      const {unmount}=render(<TestWorkspace data={data}><HomeTaskList mode="inbox" /></TestWorkspace>);
+      const {unmount}=render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier={narrow ? "stacked" : "wide"} /></TestWorkspace>);
       const stopped=row('T1'), asked=row('T2');
       const line=stopped.querySelector(narrow ? '[data-row-meta]' : '[data-row-end]')!;
       expect(line.textContent).not.toContain('動いていない');
@@ -341,5 +337,5 @@ test.each([false, true])('stopped rows state the cause before progress and elaps
       fireEvent.keyDown(tip,{key:'Escape'});
       unmount();
     }
-  }finally{measure.mockRestore(); phone.restore();}
+  }finally{phone.restore();}
 });

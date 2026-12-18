@@ -69,7 +69,7 @@ describe('one read evaluation for rendering, projection and persistence', () => 
     expect(evaluateRead(changed, { ...view, data: undefined }).display).toBe(false);
     expect(evaluateRead(changed, history)).toMatchObject({ state: 'current', display: true });
   });
-  test('codec rejects old request/runs formats and wrong Task ID; no timeline persistence', () => {
+  test('codec rejects old request/runs formats and wrong Task ID', () => {
     expect(readCodec(['request-body', '/fixture', 'T11', 'Q1'])).toBeUndefined();
     expect(readCodec(['task', '/fixture', 'T12'])!.safeParse(viewOf()).success).toBe(false);
     expect(readCodec(['task-history', '/fixture', 'T11'])!.safeParse({ pages: [{ log: [], requests: [], runs: [], nextBefore: null }], pageParams: [null] }).success).toBe(false);

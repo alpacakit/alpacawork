@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, ControlStore, touch } from '@alpacawork/db';
+import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, openServerWriter, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
@@ -36,10 +36,11 @@ const instant = (second: number) => new Date(Date.UTC(2026, 8, 25, 0, 0, second)
 const tallySince = instant(0);
 const emptyEvidence = () => ({ outputs: noOutputs(), produced: noProduced(), basis: [] });
 const link = 'https://github.com/fictional/app/pull/1';
+const deliverableLink = 'https://github.com/fictional/app/pull/2';
 const longAnswer = 'Check the synthetic record and '.repeat(12) + 'write the result.\n\nKeep this second paragraph.';
 
 function setup(root: string) {
-  const db = new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true });
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true }));
   try {
     db.exec('BEGIN');
     const insert = db.prepare("INSERT INTO task_log(id,task_id,ordinal,entry) SELECT ?,?,coalesce(max(ordinal),-1)+1,? FROM task_log WHERE task_id=?");
@@ -74,6 +75,14 @@ function setup(root: string) {
       insert.run(id, row.id, JSON.stringify({ id, kind: 'review_approved', at: acceptedAt, title: null, description: null,
         actor, fromState: 'waiting', toState: 'done' }), row.id);
       db.prepare("UPDATE task_values SET value=? WHERE task_id=? AND field_id='notes'").run(JSON.stringify(link), row.id);
+      const deliverableId = Number(db.prepare('INSERT INTO deliverables(task_id,name,note,created_at) VALUES(?,?,?,?)')
+        .run(row.id, `Deliverable ${n}`, '', instant(10)).lastInsertRowid);
+      const versionId = Number(db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id) VALUES(?,1,NULL,?,'person',NULL)")
+        .run(deliverableId, instant(11)).lastInsertRowid);
+      const partId = Number(db.prepare("INSERT INTO deliverable_parts(kind,ref) VALUES('pr',?)")
+        .run(deliverableLink).lastInsertRowid);
+      db.prepare("INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,'whole','pr',0,?)")
+        .run(versionId, partId);
     }
     // The first unit waits continuously from review into a child's question; the other starts its own review later.
     const transition = (id: string, at: string, fromState: string, toState: string) =>
@@ -178,7 +187,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const base = { period: 'all', timeZone: 'UTC' }, trend = { ...base, bucket: 'week' };
       const tasks = await read<AnalysisTasksView>('tasks', { ...trend, by: 'project' });
       assert.deepEqual(tasks.counts.value, { passed: 2, reworked: 0, stopped: 0, doneUnaccepted: 0, accepted: 2, finished: 2, share: null });
-      assert.equal(tasks.accepted.value.prs, 1);
+      assert.equal(tasks.accepted.value.deliverablePrs, 1);
       assert.equal(tasks.accepted.value.questions, 1);
       assert.equal(tasks.accepted.value.submits, 1);
       const { submits, questions, time } = tasks.accepted.value;
@@ -204,25 +213,25 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(accepted.reduce((sum, point) => sum + point[key], 0), daily.accepted.value[key]);
       for (const key of ['review', 'answer', 'ai', 'other'] as const)
         assert.equal(accepted.reduce((sum, point) => sum + point.time[key], 0), daily.accepted.value.time[key]);
-      await t.test('related PR lists add up to the period total and each trend bucket', async () => {
-        assert.deepEqual(accepted.map(point => point.prs), [1, 0]);
+      await t.test('deliverable PR lists add up to the period total and each trend bucket', async () => {
+        assert.deepEqual(accepted.map(point => point.deliverablePrs), [1, 0]);
         const prList = ({ from, to }: { from: string; to: string }) => read<AnalysisUnitList>('list', {
-          from, to, timeZone: acceptanceRange.timeZone, set: 'accepted', value: 'prs',
+          from, to, timeZone: acceptanceRange.timeZone, set: 'accepted', value: 'deliverablePrs',
         });
         const total = (list: AnalysisUnitList) => list.rows.reduce((sum, row) => sum + row.value!, 0);
-        assert.equal(total(await prList(acceptanceRange)), daily.accepted.value.prs);
+        assert.equal(total(await prList(acceptanceRange)), daily.accepted.value.deliverablePrs);
         for (const [index, point] of points.entries()) {
           const list = await prList(point);
-          assert.equal(total(list), point.accepted.prs, point.from);
+          assert.equal(total(list), point.accepted.deliverablePrs, point.from);
           assert.deepEqual(list.rows.map(row => [row.id, row.value]), index === 0 ? [[rowId(2), 1]] : []);
         }
         const laterRange = { ...acceptanceRange, from: acceptanceRange.to };
         const later = await read<AnalysisTasksView>('tasks', laterRange);
-        assert.equal(later.accepted.value.prs, 0);
-        assert.equal(later.accepted.previous?.prs, 1);
-        assert.equal(later.ever?.accepted.prs, 1);
+        assert.equal(later.accepted.value.deliverablePrs, 0);
+        assert.equal(later.accepted.previous?.deliverablePrs, 1);
+        assert.equal(later.ever?.accepted.deliverablePrs, 1);
         const detail = await read<AnalysisUnitValues>('task', { task: rowId(3), timeZone: 'UTC' });
-        assert.deepEqual(detail.prs, [link]);
+        assert.deepEqual(detail.deliverablePrs, [deliverableLink]);
       });
       const lead = await read<AnalysisUnitList>('list', { from: acceptanceRange.from, to: acceptanceRange.to,
         timeZone: 'UTC', set: 'accepted', value: 'lead' });
@@ -230,7 +239,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.deepEqual(medians, [rowId(2), rowId(3)].map(id => lead.rows.find(row => row.id === id)!.value));
       assert.equal(daily.accepted.value.leadMedianMs, (medians[0]! + medians[1]!) / 2);
       assert.deepEqual(daily.series!.points.find(point => point.from === '2026-09-24')?.accepted,
-        { leadMedianMs: null, submits: 0, questions: 0, prs: 0, time: { review: 0, answer: 0, ai: 0, other: 0 },
+        { leadMedianMs: null, submits: 0, questions: 0, deliverablePrs: 0, time: { review: 0, answer: 0, ai: 0, other: 0 },
           waits: { away: 0, otherTasks: 0, thisTask: 0 }, answerItems: { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 }, decisions: { total: 0, unclassifiedInstructions: 0, taken: [], causes: [], aspects: [], by: { user: { taken: [], causes: [], aspects: [] }, ai: { taken: [], causes: [], aspects: [] } } }, questionsReplaced: 0, noQuestions: 0, passedNoQuestions: 0,
           rounds: { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } } });
       assert.equal(tasks.grass!.finished.reduce((a, b) => a + b, 0), 2);
@@ -242,20 +251,20 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.ok(projectRows.cursor);
       const projectPage = await read<AnalysisUnitList>('list', { ...base, set: 'passed', by: 'project', key: project, cursor: projectRows.cursor!, limit: '1' });
       assert.notEqual(projectPage.rows[0]!.id, projectRows.rows[0]!.id);
-      const links = await read<AnalysisUnitList>('list', { ...base, set: 'accepted', value: 'prs' });
-      assert.deepEqual(links.rows.map(r => [r.id, r.value]), [[rowId(2), 1]]);
+      const deliverableLinks = await read<AnalysisUnitList>('list', { ...base, set: 'accepted', value: 'deliverablePrs' });
+      assert.deepEqual(deliverableLinks.rows.map(r => [r.id, r.value]), [[rowId(2), 1]]);
       const detail = await read<AnalysisUnitValues>('task', { task: rowId(4), timeZone: 'UTC' });
       assert.equal(detail.unit.id, rowId(2));
       assert.equal(detail.unit.asked, rowId(4));
-      assert.deepEqual(detail.prs, [link]);
+      assert.deepEqual(detail.deliverablePrs, [deliverableLink]);
       assert.equal(detail.questions, 1);
       assert.equal(detail.answers, 1);
       assert.equal(detail.time.ai, 10_000);
       assert.equal(detail.workers, 1);
       assert.ok(detail.children > 0);
       await t.test('the finished row and analysis detail include a deleted child’s elapsed time and tokens', async () => {
-        const projection = await readWorkspaceProjection(root);
-        const row = projection.finished(null, project).rows.find(candidate => candidate.id === detail.unit.id);
+        const row = await readWorkspaceProjection(root, projection =>
+          projection.finished(null, project).rows.find(candidate => candidate.id === detail.unit.id));
         assert.ok(row?.usage?.tokens && row.usageBelow);
         const { usage: own, usageBelow: below } = row;
         assert.equal(detail.usage.launches, 3);
@@ -678,6 +687,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 1);
       assert.equal((await reader.usage(params, actor)).counts.value.launches, 4);
       await t.test('the finished marks ignore Run boundaries and advance on acceptance or calendar rollover', async t => {
+        t.after(openServerWriter(root));
         const projection = new ProjectionOwner({ root, generation: 'finished-marks-test', log: journal, locations: () => ({}),
           personal: async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
             presence: { state: 'away', until: null }, host: null, coordinatorWork: null }), published: () => {} });
@@ -785,13 +795,16 @@ test('analysis commands share selection, contribution and tally rules over a sma
       // Writes while reads are under way: each answer is the whole answer of one moment, and the reads after them are
       // what reading everything again gives. Every point a read may give the loop back does (a slice of 0), and the
       // writes come after more and more of those points.
-      const reRun = (run: number, session: string, output: number) => {
+      const updateRun = (run: number, session: { provider: string | null; id: string } | null, changes: { adapter?: string; output?: number } = {}) => {
         const record = JSON.parse(String(store.connection.prepare('SELECT record FROM runs WHERE id=?').get(run)!.record));
-        record.session = { provider: 'fixture', id: session };
-        record.usage = { ...record.usage, run: { ...record.usage.run, output } };
+        record.session = session;
+        if (changes.adapter !== undefined) record.launch.adapter = changes.adapter;
+        if (changes.output !== undefined) record.usage = { ...record.usage, run: { ...record.usage.run, output: changes.output } };
         store.connection.prepare('UPDATE runs SET record=? WHERE id=?').run(JSON.stringify(record), run);
         touch(store.connection, { kind: 'run', id: 'R' + run });
       };
+      const reRun = (run: number, session: string | null, output: number) =>
+        updateRun(run, session === null ? null : { provider: 'fixture', id: session }, { output });
       // A Run's session and its output tokens changed at once, and two Runs changed by two writes.
       const states = [
         [() => store.write(() => reRun(4, 'synthetic-session-1', 4 + 12_345))],
@@ -805,6 +818,15 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const fresh = new AnalysisReader(root, Date.parse(tallySince));
         try { return await read(fresh); } finally { fresh.close(); }
       };
+      await t.test('when a conversation loses its first Run, the next Run starts it', async () => {
+        store.write(() => reRun(1, 'synthetic-session-4', 1));
+        const shared = (await counted(reader)).counts.value.newConversations;
+        store.write(() => reRun(1, null, 1));
+        const remaining = await counted(reader);
+        assert.equal(remaining.counts.value.newConversations, shared);
+        assert.deepEqual(remaining, await wholly(counted));
+        store.write(() => reRun(1, 'synthetic-session-1', 1));
+      });
       const turns = (count: number) => (async () => { for (let i = 0; i < count; i++) await new Promise(resolve => setImmediate(resolve)); })();
       const seen = { counted: new Set<number>(), listed: new Set<number>() };
       let during = 0;
@@ -837,6 +859,18 @@ test('analysis commands share selection, contribution and tally rules over a sma
       } finally { setAnalysisSlice(); }
       // Writes came while reads were under way, and a read waiting its turn answered as of a later moment.
       assert.ok(during > 0 && seen.listed.size > 1, JSON.stringify({ during, counted: [...seen.counted], listed: [...seen.listed] }));
+
+      await t.test('conversation counts distinguish separators in adapter names and session IDs', async () => {
+        store.write(() => {
+          updateRun(1, { provider: 'claude', id: 'x\u0000y' }, { adapter: 'claude' });
+          updateRun(3, null);
+          updateRun(4, null, { adapter: 'claude\u0000x' });
+        });
+        assert.equal((await counted(reader)).counts.value.newConversations, 2);
+        store.write(() => updateRun(4, { provider: null, id: 'y' }));
+        assert.deepEqual([(await counted(reader)).counts.value.newConversations,
+          (await wholly<AnalysisUsageView>(counted)).counts.value.newConversations], [3, 3]);
+      });
     } finally { store.close(); reader.close(); tables(); changes.close(); }
   } finally {
     if (original) {

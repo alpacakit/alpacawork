@@ -16,12 +16,14 @@ import { useViewStore } from '../src/state/view-store';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { setAutoSwipe,useSitting } from '../src/features/reader/next-question';
 import { queryClient } from '../src/data/query-client';
-import { TestWorkspace,dto,homeFixture,screenData,taskFixture,tree,narrowScreen,logEntry,at,userBall,decideItem,questionFixture,viewsOf,openReference } from './fixtures';
+import { TestWorkspace,dto,homeFixture,screenData,taskFixture,tree,narrowScreen,logEntry,at,userBall,decideItem,questionFixture,viewsOf,openReference,historyFixture } from './fixtures';
 import { api } from '../src/data/resources';
 import { choiceAnswer,toggleAnswer } from '../src/features/coordinator/editor/document';
 import { decideOf } from '../src/domain/questions';
 import { fakeNavigation,sessionHistory } from './navigation-fake';
 import { closeReaderStep,closeImage } from '../src/state/history-step';
+import { markdownMediumId } from '../src/domain/markdown';
+import { activateEditor } from './editor-helper';
 const asked = [decideItem('Proceed?', [['Yes', 'Proceed']])];
 const question = decideOf(asked)[0]!;
 const flush = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
@@ -45,6 +47,9 @@ for (const delivery of ['running','queued then running'] as const) for (const me
       ball:userBall('question','Q'+id,`2026-09-24T09:${minute}:00Z`,{questionId:'Q'+id}) });
     const served=tree({ tasks:[waits('T1','01'),dto({id:'T2'}),waits('T3','03')],
       home:homeFixture([{taskId:'T1',section:'review'},{taskId:'T3',section:'review'}]),
+      history: meanwhile === 'image close before receipt'
+        ? { T1: historyFixture([{id:'Lmedia',kind:'comment',title:'Screenshot',summary:'![Screenshot](shot.png)'}]) }
+        : {},
       questions: ['T1','T3'].map(taskId => questionFixture({ id:'Q'+taskId,taskId,decide:asked })) });
     const data=screenData(served);
     const view=viewsOf(served).find(view => view.task.id === 'T1')!;
@@ -66,9 +71,9 @@ for (const delivery of ['running','queued then running'] as const) for (const me
     if(meanwhile.includes('unresolved')){act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
     else if(meanwhile.includes('person Back')) {act(()=>useViewStore.getState().openTask('T2',{reader:true}));await flush();act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
     await waitFor(()=>expect(document.querySelector('[data-one-input]')).toBeTruthy());
-    const input=document.querySelector('[data-one-input]') as HTMLElement & {editor:any};
+    const input = await activateEditor();
     await waitFor(()=>expect(input.getAttribute('contenteditable')).toBe('true'));
-    act(()=>{const doc=input.editor.getJSON();doc.content.push({type:'paragraph',content:[{type:'text',text:'Please proceed with this task'}]});input.editor.commands.setContent(toggleAnswer(doc,data.tasks.find(task=>task.id==='T1')!,choiceAnswer(answerTask('T1'),'QT1',question,question.choices[0]!)));});
+    act(()=>{const doc=input.editor.getJSON() as any;doc.content.push({type:'paragraph',content:[{type:'text',text:'Please proceed with this task'}]});input.editor.commands.setContent(toggleAnswer(doc,data.tasks.find(task=>task.id==='T1')!,choiceAnswer(answerTask('T1'),'QT1',question,question.choices[0]!)));});
     fireEvent.click(document.querySelector('[data-ask-send]')!);
     await waitFor(()=>expect(requested?.text).toContain('T1'));
     await waitFor(()=>expect(useViewStore.getState().selected).toBe('T3'));
@@ -81,7 +86,12 @@ for (const delivery of ['running','queued then running'] as const) for (const me
     if(meanwhile==='reader')act(()=>useViewStore.getState().openTask('T2',{reader:true}));
     if(meanwhile.startsWith('reference')){
       act(()=>useViewStore.getState().setReaderPane('about'));await flush();
-      openReference(document.querySelector('[data-reader-mode] [data-task-reference="T2"]')!);await flush();
+      const reference = await waitFor(() => {
+        const target = document.querySelector('[data-phone-panel="context"] [data-task-reference="T2"]');
+        expect(target).toBeTruthy();
+        return target!;
+      });
+      openReference(reference);await flush();
       expect(useViewStore.getState().selected).toBe('T2');
       expect(new URL(location.href).searchParams.get('task')).toBe('T2');
     }
@@ -90,7 +100,12 @@ for (const delivery of ['running','queued then running'] as const) for (const me
       expect(useViewStore.getState().selected).toBe('T1');
     }
 
-    if(meanwhile==='image close before receipt') {act(()=>useViewStore.getState().openTaskFile('T1','shot.png'));await flush();act(()=>closeImage());}
+    if(meanwhile==='image close before receipt') {
+      const image = markdownMediumId('log:T1:Lmedia',{kind:'file',occurrence:0,path:'shot.png',alt:'Screenshot'});
+      act(()=>useViewStore.getState().setImage(image));await flush();
+      expect(new URLSearchParams(location.search).get('image')).toBe(image);
+      act(()=>closeImage());
+    }
     else if(meanwhile.startsWith('close')||meanwhile==='closed before receipt') {act(()=>closeReaderStep());}
     if(meanwhile==='person Back before receipt'||meanwhile.startsWith('person Back unresolved')) {
       await act(async()=>{const done=new Promise<void>(resolve=>addEventListener('popstate',()=>resolve(),{once:true}));history.back();await done;});await flush();
@@ -106,7 +121,7 @@ release();await flush();await flush();
     if(meanwhile==='close then receipt then person Back') {await act(async()=>{const done=new Promise<void>(resolve=>addEventListener('popstate',()=>resolve(),{once:true}));history.back();await done;});await flush();act(()=>nav.abortPending());await flush();expect(useViewStore.getState().selected).toBe('T2');expect(useViewStore.getState().reader.turnSequence).not.toBe(true);}
     else if(meanwhile==='close before receipt'||meanwhile==='image close before receipt'){
       expect(useViewStore.getState().selected).toBe('T1'); await act(()=>nav.arrive(nav.moves[0]!));await flush();
-      if(meanwhile==='image close before receipt'){expect(useViewStore.getState().selected).toBe('T1');expect(useViewStore.getState().reader.turnSequence).not.toBe(true);}else{expect(useViewStore.getState().reader.open).toBe(false);expect(new URL(location.href).searchParams.get('task')).toBeNull();}
+      if(meanwhile==='image close before receipt'){expect(useViewStore.getState().selected).toBe('T1');expect(useViewStore.getState().image).toBeNull();expect(useViewStore.getState().reader.turnSequence).not.toBe(true);}else{expect(useViewStore.getState().reader.open).toBe(false);expect(new URL(location.href).searchParams.get('task')).toBeNull();}
     }
     else if(meanwhile==='person Back before receipt') {expect(useViewStore.getState().selected).toBe('T2');expect(useViewStore.getState().reader.turnSequence).not.toBe(true);}
     else if(meanwhile.includes('unresolved')) {expect(new URL(location.href).searchParams.get('task')).toBe(meanwhile==='x unresolved task before receipt'?null:'T999');expect(useViewStore.getState().selected).toBeNull();expect(useSitting.getState().card).toBeNull();expect(useViewStore.getState().reader.turnSequence).not.toBe(true);}

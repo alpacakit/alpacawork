@@ -13,6 +13,7 @@
  * delta, and never subtract from a possibly wrong cached total; corrupt parent edges or contributions are the records'
  * and the derivation's to repair first.
  */
+import { isDeepStrictEqual } from 'node:util';
 import { HOME_SECTIONS, childWorkProgress, homeRowAt, placeHome, type HomeSection, type UsageTotal } from '@alpacawork/contract';
 import { isFinished } from '@alpacawork/contract/branch';
 import { closedPageScope, type ControlIndexDTO } from '@alpacawork/contract/control';
@@ -48,13 +49,43 @@ function addRun(runs: ReturnType<typeof runIndex>, key: RunKey, delta: number): 
   const count = (runs.get(key) ?? 0) + delta; return count ? runs.set(key, count) : runs.delete(key);
 }
 const states = (): ChildCounts['states'] => ({ todo: 0, doing: 0, error: 0, waiting: 0, held: 0, done: 0, stopped: 0 });
-const emptyUsage = (): Usage => ({ runs: 0, runMs: 0, tokens: null, tokensUnknown: 0, knownGroups: 0 });
+interface MutableUsage {
+  runs: number; runMs: number;
+  tokens: { input: number; cacheRead: number; cacheWrite: number; output: number } | null;
+  tokensUnknown: number; knownGroups: number;
+}
+const emptyUsage = (): MutableUsage => ({ runs: 0, runMs: 0, tokens: null, tokensUnknown: 0, knownGroups: 0 });
+const cloneUsage = (u: Usage): MutableUsage => ({
+  runs: u.runs, runMs: u.runMs, tokens: u.tokens ? { ...u.tokens } : null, tokensUnknown: u.tokensUnknown, knownGroups: u.knownGroups,
+});
 const ownUsage = (own?: AggregateContribution): Usage => ({ ...(own?.usage ?? emptyUsage()), knownGroups: own?.usage.tokens === null || !own ? 0 : 1 });
+function addUsageInto(target: MutableUsage, b: Usage, sign: number): void {
+  target.runs += sign * b.runs;
+  target.runMs += sign * b.runMs;
+  target.tokensUnknown += sign * b.tokensUnknown;
+  target.knownGroups += sign * b.knownGroups;
+  if (!target.knownGroups) {
+    target.tokens = null;
+  } else {
+    if (!target.tokens) target.tokens = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+    if (b.tokens) {
+      target.tokens.input += sign * b.tokens.input;
+      target.tokens.cacheRead += sign * b.tokens.cacheRead;
+      target.tokens.cacheWrite += sign * b.tokens.cacheWrite;
+      target.tokens.output += sign * b.tokens.output;
+    }
+  }
+}
 function addUsage(a: Usage, b: Usage, sign: number): Usage {
-  const knownGroups = a.knownGroups + sign * b.knownGroups;
-  const counter = (key: 'input' | 'cacheRead' | 'cacheWrite' | 'output') => (a.tokens?.[key] ?? 0) + sign * (b.tokens?.[key] ?? 0);
-  return { runs: a.runs + sign * b.runs, runMs: a.runMs + sign * b.runMs, tokensUnknown: a.tokensUnknown + sign * b.tokensUnknown,
-    knownGroups, tokens: knownGroups ? { input: counter('input'), cacheRead: counter('cacheRead'), cacheWrite: counter('cacheWrite'), output: counter('output') } : null };
+  const out = cloneUsage(a);
+  addUsageInto(out, b, sign);
+  return out;
+}
+function sameUsage(a: Usage, b: Usage): boolean {
+  return a.runs === b.runs && a.runMs === b.runMs && a.tokensUnknown === b.tokensUnknown && a.knownGroups === b.knownGroups
+    && (a.tokens === null ? b.tokens === null : b.tokens !== null
+      && a.tokens.input === b.tokens.input && a.tokens.cacheRead === b.tokens.cacheRead
+      && a.tokens.cacheWrite === b.tokens.cacheWrite && a.tokens.output === b.tokens.output);
 }
 const publicUsage = ({ knownGroups: _, ...usage }: Usage): UsageTotal => ({ ...usage, tokens: usage.tokens && { ...usage.tokens } });
 interface ParentValue {
@@ -91,33 +122,46 @@ function replaceOwn(node: Node, own: AggregateContribution | undefined): Node {
   for (const [id, at] of own?.openRuns ?? []) runs = addRun(runs, { id, at }, 1);
   return { ...node, own, runs };
 }
+interface ChildSums {
+  direct: { live: number; finished: number; states: ChildCounts['states'] };
+  belowActive: number; belowRunning: number; belowWorking: number;
+  childLive: number; childHome: number; belowUsage: MutableUsage;
+}
+/** Single rule for how one child contributes to its parent's direct and subtree sums (shared by rebuild and verify). */
+function addChildShare(sums: ChildSums, value: ParentValue, sign: number): void {
+  if (value.own?.lifecycle === 'active') {
+    sums.direct[isFinished(value.own.state) ? 'finished' : 'live'] += sign;
+    sums.direct.states[value.own.state] += sign;
+  }
+  sums.belowActive += sign * value.active;
+  sums.belowRunning += sign * value.running;
+  sums.belowWorking += sign * value.working;
+  sums.childLive += sign * value.live;
+  sums.childHome += sign * Number(value.homeWork);
+  addUsageInto(sums.belowUsage, value.usage, sign);
+}
 function replaceChild(node: Node, id: string, child: Node | undefined): Node {
   const before = node.children.get(id);
   if (before === child) return node;
-  let { belowActive, belowRunning, belowWorking, childLive, childHome, belowUsage, childMoved, runs } = node;
-  const direct = { ...node.direct, states: { ...node.direct.states } };
-  for (const [value, sign] of [[before, -1], [child, 1]] as const) {
-    if (!value) continue;
-    if (value.own?.lifecycle === 'active') {
-      direct[isFinished(value.own.state) ? 'finished' : 'live'] += sign;
-      direct.states[value.own.state] += sign;
-    }
-    belowActive += sign * value.active; belowRunning += sign * value.running; belowWorking += sign * value.working;
-    childLive += sign * value.live; childHome += sign * Number(value.homeWork); belowUsage = addUsage(belowUsage, value.usage, sign);
-    childMoved = sign < 0 ? childMoved.delete(moveKey(id, value.moved)) : childMoved.set(moveKey(id, value.moved), id);
-  }
+  let { childMoved, runs } = node;
+  const sums: ChildSums = {
+    direct: { ...node.direct, states: { ...node.direct.states } },
+    belowActive: node.belowActive, belowRunning: node.belowRunning, belowWorking: node.belowWorking,
+    childLive: node.childLive, childHome: node.childHome, belowUsage: cloneUsage(node.belowUsage),
+  };
+  if (before) { addChildShare(sums, before, -1); childMoved = childMoved.delete(moveKey(id, before.moved)); }
+  if (child) { addChildShare(sums, child, 1); childMoved = childMoved.set(moveKey(id, child.moved), id); }
   (before?.runs ?? runIndex()).changes(child?.runs ?? runIndex(), (key, before, after) => { runs = addRun(runs, key, (after ?? 0) - (before ?? 0)); });
   return { ...node, children: child ? node.children.set(id, {
     own: child.own && { lifecycle: child.own.lifecycle, state: child.own.state }, active: child.active, running: child.running, working: child.working,
     live: child.live, homeWork: child.homeWork, usage: child.usage, moved: child.moved, runs: child.runs,
-  }) : node.children.delete(id), direct,
-    belowActive, belowRunning, belowWorking, childLive, childHome, belowUsage, childMoved, runs };
+  }) : node.children.delete(id), ...sums, childMoved, runs };
 }
 /** Only fields a parent consumes; changed descendant caches alone do not propagate. */
 function sameParentValue(a: ParentValue, b: ParentValue): boolean {
   return a.own?.lifecycle === b.own?.lifecycle && a.own?.state === b.own?.state && a.active === b.active && a.running === b.running
     && a.working === b.working && a.live === b.live && a.homeWork === b.homeWork && a.moved === b.moved
-    && JSON.stringify(a.usage) === JSON.stringify(b.usage) && sameRuns(a.runs, b.runs);
+    && sameUsage(a.usage, b.usage) && sameRuns(a.runs, b.runs);
 }
 function sameRuns(a: Node['runs'], b: Node['runs']): boolean {
   let same = true; a.changes(b, () => { same = false; }); return same;
@@ -239,12 +283,11 @@ export function closedPagesOf(own: Pick<AggregateContribution, 'lifecycle' | 'st
   return [...(closed === 'finished' && own.parentId !== null && own.parentId !== own.projectId ? [closedPageScope(closed, own.parentId, null)] : []),
     ...(closed === 'shelved' || homeSection === 'done' ? scopes.map(scope => closedPageScope(closed, null, scope === 'root' ? null : scope)) : [])];
 }
-function membership(frame: Frame, id: string): Membership | undefined {
+function membership(frame: Frame, id: string, facts: AggregateFacts | undefined): Membership | undefined {
   const node = frame.nodes.get(id), own = node?.own; if (!own) return undefined;
   // A node already holds the result of propagating work through its children.
   const { row: home, position, listsWork } = homePlaceOf(own, ancestorsOf(frame.nodes, own), node.homeWork,
     childWorkProgress(node.direct));
-  const facts = frame.facts.get(id);
   // Explicit scopes are authoritative (including shelves and unlisted project boundaries).
   const scopes = [...new Set(facts?.scopes ?? defaultScopes(frame, own.projectId))];
   const closed = own.lifecycle !== 'active' ? 'shelved' : isFinished(own.state) ? 'finished' : null;
@@ -278,6 +321,152 @@ export const aggregate: AggregateUpdate = (previous, changes) => updateScreenAgg
 export function updateScreenAggregate(previous: ScreenAggregate, changes: ReadonlyMap<TaskId, Change>,
   factChanges: ReadonlyMap<TaskId, AggregateFacts | undefined> = new Map()): { next: AggregateSnapshot; changed: AggregateChanges } {
   return update(asFrame(previous), changes, factChanges, []);
+}
+function sameOrder(a: Order | undefined, b: Order | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && a.id === b.id && a.at === b.at && a.section === b.section);
+}
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+function sameMembership(a: Membership | undefined, b: Membership | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.position === b.position && a.task === b.task && a.running === b.running && a.closed === b.closed
+    && sameOrder(a.order, b.order) && sameOrder(a.pageOrder, b.pageOrder)
+    && sameStrings(a.pages, b.pages) && sameStrings(a.scopes, b.scopes)
+    && isDeepStrictEqual(a.home, b.home);
+}
+/**
+ * Read-only fixed-point check of the published aggregate for `targets` and their ancestor chains.
+ * Returning `true` guarantees that `repairScreenAggregate` would produce identical totals, membership,
+ * order neighbours and scope counts for every target and its ancestors, without allocating rebuilt trees.
+ */
+export function verifyScreenAggregate(
+  previous: ScreenAggregate,
+  targets: readonly TaskId[],
+  contributions: ReadonlyMap<TaskId, AggregateContribution | undefined>,
+  facts: ReadonlyMap<TaskId, AggregateFacts | undefined>,
+): boolean {
+  const frame = asFrame(previous);
+  const targetSet = new Set<string>(targets);
+  const forced = new Set<string>();
+  for (let i = 0; i < targets.length; i++) {
+    const id = targets[i]!;
+    const node = frame.nodes.get(id);
+    const expectedOwn = contributions.get(id);
+    if (!isDeepStrictEqual(node?.own, expectedOwn)) return false;
+    if (!expectedOwn) {
+      if (frame.members.get(id) !== undefined || frame.facts.get(id) !== undefined) return false;
+      if (node !== undefined) forced.add(id);
+      continue;
+    }
+    let cursor: string | null = id;
+    const seen = new Set<string>();
+    while (cursor !== null) {
+      if (seen.has(cursor)) return false;
+      seen.add(cursor);
+      const current = frame.nodes.get(cursor);
+      if (!current) return false;
+      if (forced.has(cursor)) break;
+      forced.add(cursor);
+      cursor = current.own?.parentId ?? null;
+    }
+  }
+  const probe = { id: '', at: 0 };
+  for (const id of forced) {
+    const node = frame.nodes.get(id)!;
+    const parentId = node.own?.parentId;
+    if (parentId !== null && parentId !== undefined) {
+      const parent = frame.nodes.get(parentId);
+      const cached = parent?.children.get(id);
+      if (!cached || !sameParentValue(cached, node)) return false;
+    }
+    // 1. Children sums and childMoved max (shared rule via addChildShare)
+    const sums: ChildSums = {
+      direct: { live: 0, finished: 0, states: states() },
+      belowActive: 0, belowRunning: 0, belowWorking: 0,
+      childLive: 0, childHome: 0, belowUsage: emptyUsage(),
+    };
+    let maxChildMoved = -Infinity;
+    let childrenOk = true;
+    node.children.forEach(childId => {
+      if (!childrenOk) return;
+      const current = frame.nodes.get(childId);
+      if (current?.own?.parentId !== id) { childrenOk = false; return; }
+      addChildShare(sums, current, 1);
+      if (current.moved > maxChildMoved) maxChildMoved = current.moved;
+    });
+    if (!childrenOk) return false;
+    if (sums.direct.live !== node.direct.live || sums.direct.finished !== node.direct.finished
+      || sums.direct.states.todo !== node.direct.states.todo || sums.direct.states.doing !== node.direct.states.doing
+      || sums.direct.states.error !== node.direct.states.error || sums.direct.states.waiting !== node.direct.states.waiting
+      || sums.direct.states.held !== node.direct.states.held || sums.direct.states.done !== node.direct.states.done
+      || sums.direct.states.stopped !== node.direct.states.stopped
+      || sums.belowActive !== node.belowActive || sums.belowRunning !== node.belowRunning
+      || sums.belowWorking !== node.belowWorking || sums.childLive !== node.childLive
+      || sums.childHome !== node.childHome || !sameUsage(sums.belowUsage, node.belowUsage)) return false;
+    if ((node.childMoved.first()?.[0].at ?? -Infinity) !== maxChildMoved) return false;
+    // 2. Own recalculated fields
+    const recalc = recalculate(node);
+    if (recalc.active !== node.active || recalc.running !== node.running || recalc.working !== node.working
+      || recalc.live !== node.live || recalc.homeWork !== node.homeWork || recalc.moved !== node.moved
+      || !sameUsage(recalc.usage, node.usage)) return false;
+    // 3. Open run counts equality: every stored count equals own + children, and every own/child key is stored
+    const ownRuns = node.own?.openRuns;
+    if (ownRuns) {
+      for (let i = 0; i < ownRuns.length; i++) {
+        probe.id = ownRuns[i]![0]; probe.at = ownRuns[i]![1];
+        if (node.runs.get(probe) === undefined) return false;
+      }
+    }
+    const missingChildRun = node.children.some(childId => {
+      const childRuns = frame.nodes.get(childId)!.runs;
+      return childRuns.size > 0 && childRuns.some(key => node.runs.get(key) === undefined);
+    });
+    if (missingChildRun) return false;
+    if (node.runs.size > 0) {
+      const badRunCount = node.runs.some((key, count) => {
+        if (count <= 0) return true;
+        let expected = 0;
+        if (ownRuns) {
+          for (let i = 0; i < ownRuns.length; i++) {
+            if (ownRuns[i]![0] === key.id && ownRuns[i]![1] === key.at) expected++;
+          }
+        }
+        node.children.forEach(childId => {
+          const childCount = frame.nodes.get(childId)!.runs.get(key);
+          if (childCount !== undefined) expected += childCount;
+        });
+        return expected !== count;
+      });
+      if (badRunCount) return false;
+    }
+    // 4. Membership with the facts the rebuild would install (facts themselves are not compared)
+    const storedMember = frame.members.get(id);
+    const expectedMember = membership(frame, id, targetSet.has(id) ? facts.get(id) : frame.facts.get(id));
+    if (!sameMembership(storedMember, expectedMember)) return false;
+    if ((storedMember?.listsWork ?? false) !== (expectedMember?.listsWork ?? false)
+      && node.children.some(childId => frame.nodes.get(childId)?.homeWork === true)) return false;
+    // 5. Order indexes (homeOrder and closed pages) + 6. Scope count trie paths
+    if (storedMember) {
+      if (storedMember.order && frame.homeOrder.get(storedMember.order) !== id) return false;
+      for (let i = 0; i < storedMember.pages.length; i++) {
+        if (frame.pages.get(storedMember.pages[i]!)?.get(storedMember.pageOrder) !== id) return false;
+      }
+      const contrib = countContribution(storedMember);
+      for (let i = 0; i < storedMember.scopes.length; i++) {
+        const totals = frame.scopes.get(storedMember.scopes[i]!);
+        if (!totals || !totals.verifyPath(id, contrib)) return false;
+      }
+    }
+    if (node.own?.kind === 'project') {
+      const hasScope = frame.scopes.get(id) !== undefined;
+      if (node.own.lifecycle === 'active' ? !hasScope : hasScope) return false;
+    }
+  }
+  return true;
 }
 /** Repair is deliberately a rebuild, even when the current contribution equals the stored one. Call after deriving
  * fresh contributions in the current catch-up; repairs are never applied to an older published frame. */
@@ -362,7 +551,7 @@ function update(previous: Frame, changes: ReadonlyMap<string, Change>, factChang
     for (const scope of member.scopes) scopes = scopes.set(scope, (scopes.get(scope) ?? new AggregateTotals()).set(id, remove ? undefined : countContribution(member)));
   };
   for (const id of candidates) {
-    const old = previous.members.get(id), next = membership(frame, id), repair = forced.has(id);
+    const old = previous.members.get(id), next = membership(frame, id, frame.facts.get(id)), repair = forced.has(id);
     // A working child's row reads whether a row above lists its work; only a change to that reaches the children (the
     // Set's iteration visits them), and work propagates upward, so the ones it reaches are the working children.
     if ((old?.listsWork ?? false) !== (next?.listsWork ?? false))

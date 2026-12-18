@@ -104,7 +104,7 @@ for (const screen of [
     await settleMotion(page);
     await follow(context);
     await expect(page.locator('[data-task-about]')).toBeVisible();
-    await expect(page.locator('[data-inbox-tab="page"][data-active]')).toBeVisible();
+    await expect(page.locator('[data-inbox-tab="context"][data-active]')).toBeVisible();
     if (screen.phone) {
       await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
       expect(Math.abs((await panel(page).boundingBox())!.y - screen.height / 2)).toBeLessThanOrEqual(1);
@@ -125,7 +125,7 @@ for (const screen of [
     await page.goForward();
     await expect(reader(page).locator('[data-reader-task-id]')).toHaveText('T11');
     await expect(page.locator('[data-task-about]')).toBeVisible();
-    await expect(page.locator('[data-inbox-tab="page"][data-active]')).toBeVisible();
+    await expect(page.locator('[data-inbox-tab="context"][data-active]')).toBeVisible();
 
     if (screen.phone) {
       // On a phone sheet opened directly from the list, Close details closes the reader (header Back is reserved for cross-task steps).

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { onFoldSettled } from "@/components/ui/disclosure";
 import { noteViewerPosition, subscribeStep, viewerEntryId, viewerPosition, type ViewerPosition } from "@/state/history-step";
 import { onReadingMove } from "../reading-move";
 
@@ -7,16 +8,23 @@ export function useViewerEntry() {
 }
 
 export const ViewerEntryId = createContext<string | null>(null);
+export const ViewerReadingScope = createContext<{
+  read: () => ViewerPosition | undefined;
+  note: (change: Partial<ViewerPosition>) => void;
+} | null>(null);
 
 export function useViewerReading() {
+  const scope = useContext(ViewerReadingScope);
   const id = useContext(ViewerEntryId);
-  const [initial] = useState(() => id ? viewerPosition(id) : undefined);
+  const read = useCallback(() => scope ? scope.read() : id ? viewerPosition(id) : undefined, [scope, id]);
+  const [initial] = useState(read);
   const note = useCallback((change: Partial<ViewerPosition>) => {
-    if (id) noteViewerPosition(id, change);
-  }, [id]);
+    if (scope) scope.note(change);
+    else if (id) noteViewerPosition(id, change);
+  }, [scope, id]);
   const noteChecks = (item: string, open: boolean, seq: number | null) => {
-    if (!id) return;
-    const checks = { ...viewerPosition(id)?.checks };
+    if (!scope && !id) return;
+    const checks = { ...read()?.checks };
     if (open) checks[item] = seq; else delete checks[item];
     note({ checks });
   };
@@ -33,11 +41,13 @@ export function useViewerScroll({ initial, note }: ReturnType<typeof useViewerRe
     const scroll = () => { if (!placing) note({ scroll: area.scrollTop }); };
     const growth = new MutationObserver(restore);
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
+    let stopFolds: (() => void) | null = null;
     function settle() {
       placing = false;
       growth.disconnect();
       sizes?.disconnect();
-      area?.removeEventListener("transitionend", restore);
+      stopFolds?.();
+      stopFolds = null;
     }
     function restore() {
       if (!area || !placing) return;
@@ -48,7 +58,7 @@ export function useViewerScroll({ initial, note }: ReturnType<typeof useViewerRe
     if (placing) {
       growth.observe(area, { childList: true, subtree: true, attributes: true });
       sizes?.observe(area);
-      area.addEventListener("transitionend", restore);
+      stopFolds = onFoldSettled(area, restore);
       restore();
     }
     const stop = onReadingMove(area, () => { if (placing) { settle(); scroll(); } });

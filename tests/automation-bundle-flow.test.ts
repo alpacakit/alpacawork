@@ -14,7 +14,8 @@ import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/aut
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-history.js';
 import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/receiver/server.js';
-import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
+import { fixtureAgentSetting } from './helpers/agent-stub.ts';
+import { installAutomationAiStub, type AutomationAiStubOptions } from './helpers/automation-ai-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { taskFlow } from './task-flow.fixture.ts';
 
@@ -42,7 +43,7 @@ async function eventually<T>(read: () => T | Promise<T>, ready: (value: T) => bo
   }
 }
 
-async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOptions, 'verifyAutomationHttp'>) {
+async function fixture(t: TestContext, ai = false, options?: Partial<Pick<ServerOptions, 'verifyAutomationHttp'>> & Pick<AutomationAiStubOptions, 'review'>) {
   const environment = new Map(['PATH', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'ALPACAWORK_MANAGED_RELEASES']
     .map(name => [name, process.env[name]]));
   const cleanups: (() => void)[] = [];
@@ -73,32 +74,26 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
   process.env.XDG_STATE_HOME = join(flow.root, 'state');
   process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
   delete process.env.ALPACAWORK_MANAGED_RELEASES;
-  const prompts: string[] = [];
+  const stub = installAutomationAiStub(flow.root, { reply: 'Yes', logPrompts: true, ...(options?.review ? { review: options.review } : {}) });
+  process.env.PATH = stub.path;
   if (ai) {
     const fake = fixtureAgentSetting('claude');
     fake.params = Object.fromEntries(Object.keys(fake.params).map(key => [key, []]));
     writeFileSync(join(flow.root, 'config.yaml'), stringify({ agents: { fake, review: fixtureAgentSetting('claude') } }));
-    const versionStub = join(flow.root, 'claude-version.mjs');
-    writeFileSync(versionStub, `if (process.argv[2] === '--version') console.log('2.1.330 (Claude Code)'); else process.exit(1);\n`);
-    process.env.PATH = installAgentStub(flow.root, 'claude', [process.execPath, versionStub]);
   }
-  const answer: NonNullable<ServerOptions['automationJudge']> = async (_executable, input) => {
-    const material = JSON.parse(input);
-    if (typeof material.prompt === 'string') prompts.push(material.prompt);
-    return { kind: 'answer', model: 'claude-sonnet-fixture',
-      text: Array.isArray(material.files) ? '{"state":"ok","findings":[],"summary":"Reviewed"}' : 'Yes',
-      usage: { costUsd: typeof material.prompt === 'string' ? 0.02 : null, inputTokens: null, outputTokens: null } };
-  };
   async function start() {
-    server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, automationJudge: answer, ...destination });
+    server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, ...(options?.verifyAutomationHttp ? { verifyAutomationHttp: options.verifyAutomationHttp } : {}) });
   }
   await start();
-  function send(command: string, input?: object, query: Record<string, string> = {}): Promise<Response> {
+  function sendRaw(command: string, body: string | undefined, query: Record<string, string> = {}): Promise<Response> {
     const url = new URL('/api/commands/automation/' + command, server!.url);
     url.search = new URLSearchParams(query).toString();
-    return commandFetch(url, input && {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+    return commandFetch(url, body && {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body,
     });
+  }
+  function send(command: string, input?: object, query: Record<string, string> = {}): Promise<Response> {
+    return sendRaw(command, input && JSON.stringify(input), query);
   }
   async function request(command: string, input?: object, query?: Record<string, string>): Promise<unknown> {
     const response = await send(command, input, query);
@@ -134,7 +129,7 @@ async function fixture(t: TestContext, ai = false, destination?: Pick<ServerOpti
     await server!.close();
     await start();
   }
-  return { ...flow, send, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, prompts };
+  return { ...flow, send, sendRaw, request, create, enable, edit, save, runs, runNow, complete, waitForEvents, restart, get prompts() { return stub.readPrompts(); } };
 }
 
 test('trigger commands share the receipt limit and replay saved operations at capacity', async t => {
@@ -234,12 +229,12 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
     import { setTimeout as delay } from 'node:timers/promises';
     appendFileSync(${JSON.stringify(marker)}, 'loaded\\n');
     /** Ask about the task. */
-    export async function trigger({ sdk }) {
+    export async function condition(_event, context) {
       for (let attempt = 0; attempt < 400; attempt++) {
         if (await access(${JSON.stringify(release)}).then(() => true, () => false)) break;
         await delay(25);
       }
-      const reply = await sdk.ai.ask({ ai: 'checker', prompt: 'Did the fixture finish?' });
+      const { reply } = await context.agent.run({ ai: 'checker', prompt: 'Did the fixture finish?' });
       return { run: reply === 'Yes', reason: 'Checked the task' };
     }
     /** Report the selected task. */
@@ -255,7 +250,7 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
   await f.report(miss, 'done');
   f.end(miss);
   await eventually(() => existsSync(marker), Boolean);
-  await f.complete('Another task finished while the first trigger was running');
+  await f.complete('Another task finished while the first condition was running');
   await f.waitForEvents(active.id);
   writeFileSync(release, '');
   const rows = await eventually(() => f.runs(active.id), entries => entries[0]?.state === 'skipped');
@@ -266,7 +261,7 @@ test('static misses and daily-limit skips start neither the program nor AI', { t
   assert.equal(readFileSync(marker, 'utf8'), 'loaded\n');
   assert.deepEqual(f.prompts, ['Did the fixture finish?']);
   const updated = await f.request('get', undefined, { automation: active.id }) as { automation: AutomationProgramView };
-  assert.deepEqual(updated.automation.latest.facts.ai[0]?.costHint, { perCallUsd: 0.02 });
+  assert.equal(updated.automation.latest.facts.ai[0]?.costHint, null);
 });
 
 test('a state-change event is dispatched once across save, off and on, and restart', { timeout: 25_000 }, async t => {
@@ -348,9 +343,9 @@ test('a graceful restart records an interrupted automation and exposes its failu
     import { writeFile } from 'node:fs/promises';
     import { setTimeout as delay } from 'node:timers/promises';
     /** Wait for the server to close. */
-    export async function run({ signal }) {
+    export async function run(_event, context) {
       await writeFile(${JSON.stringify(started)}, '');
-      await delay(60_000, undefined, { signal });
+      await delay(60_000, undefined, { signal: context.abortSignal });
       return { summary: 'Completed' };
     }
   `)));
@@ -386,8 +381,8 @@ test('run history separates a program message from an unavailable AI and its fai
     uses: { ai: { reviewer: { agent: 'review', model: 'sonnet', effort: 'high' } } },
   }, `
     /** Ask an AI to review the backup. */
-    export async function run({ sdk }) {
-      await sdk.tasks.create({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
+    export async function run(_event, context) {
+      await context.tasks.createAndRequest({ title: 'Review the backup', ai: 'reviewer', instruction: 'Check the backup size.' });
       return { summary: 'The review was requested' };
     }
   `)));
@@ -409,7 +404,7 @@ test('run history separates a program message from an unavailable AI and its fai
   const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined,
     { automation: unavailable.id, number: String(withCode!.number) }));
   assert.deepEqual(detail.run.operations.map(({ name, code, outcome, result }) => ({ name, code, outcome, result })),
-    [{ name: 'tasks.create', code: 'ai_unavailable', outcome: 'failed', result: null }]);
+    [{ name: 'tasks.createAndRequest', code: 'ai_unavailable', outcome: 'failed', result: null }]);
 });
 
 test('turning an automation off after three failures keeps the last failure in its attention', { timeout: 20_000 }, async t => {
@@ -434,7 +429,7 @@ test('trial candidates send one example and previews show only the chosen input'
   const f = await fixture(t);
   const signal = await f.create('Signal check', bundle({ ...schedule, on: { event: 'signal' } }, `
     /** Explain whether to act on the supplied signal. */
-    export async function trigger({ event }) {
+    export async function condition(event) {
       const service = event.items.at(-1)?.data.service;
       return { run: service !== 'ignore', reason: service ?? 'no service' };
     }
@@ -469,15 +464,35 @@ test('trial candidates send one example and previews show only the chosen input'
   const hashes: string[] = [];
   for (const [at, service] of ['second', 'first'].entries()) {
     const selected = await inspect({ event: opened.candidates[at]!.ref });
-    assert.equal(selected.preview?.trigger?.reason, service);
+    assert.equal(selected.preview?.condition?.reason, service);
     assert.equal(selected.preview?.outcome.summary, 'Received');
     assert.equal(Object.hasOwn(selected.preview!.outcome, 'report'), false);
     hashes.push(selected.preview!.hash);
   }
   const syntheticEvent = automationWrittenEvent('signal', new Date().toISOString(), { service: 'ignore' });
   const manual = await inspect({ syntheticEvent });
-  assert.equal(manual.preview?.trigger?.run, false);
-  assert.equal(manual.preview?.trigger?.reason, 'ignore');
+  assert.equal(manual.preview?.condition?.run, false);
+  assert.equal(manual.preview?.condition?.reason, 'ignore');
+  const nested = (depth: number) => {
+    let value: unknown = 1;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const atLimit = automationWrittenEvent('signal', new Date().toISOString(), nested(64));
+  const limited = await inspect({ syntheticEvent: atLimit });
+  assert.equal(limited.preview?.condition?.run, true);
+  assert.equal(limited.preview?.condition?.reason, 'no service');
+  const overLimit = await f.send('preview', {
+    ...input, syntheticEvent: automationWrittenEvent('signal', new Date().toISOString(), nested(65)),
+  });
+  assert.equal(overLimit.status, 400);
+  assert.equal((await overLimit.json()).error.code, 'invalid_input');
+  const veryDeep = automationWrittenEvent('signal', new Date().toISOString(), '__DEEP__');
+  const rawVeryDeep = JSON.stringify({ ...input, syntheticEvent: veryDeep })
+    .replace('"__DEEP__"', '['.repeat(5000) + '1' + ']'.repeat(5000));
+  const tooDeep = await f.sendRaw('preview', rawVeryDeep);
+  assert.equal(tooDeep.status, 400);
+  assert.equal((await tooDeep.json()).error.code, 'invalid_input');
   assert.equal((await f.send('try', { automation: signal.id, previewHash: manual.preview!.hash })).status, 409);
   assert.equal((await f.send('preview', { ...input, event: 'nonexistent' })).status, 404);
   bundleNowWrite(f.root, db => {
@@ -488,7 +503,7 @@ test('trial candidates send one example and previews show only the chosen input'
   assert.equal(expired.status, 409);
   assert.deepEqual((await expired.json()).error.detail, { kind: 'automation_preview_expired' });
   const refreshed = await inspect({ event: opened.candidates[0]!.ref });
-  assert.equal(refreshed.preview?.trigger?.reason, 'second');
+  assert.equal(refreshed.preview?.condition?.reason, 'second');
   assert.notEqual(refreshed.preview?.hash, hashes[0]);
   const action = { automation: signal.id, previewHash: refreshed.preview!.hash, receipt: 'start', opId: randomUUID() };
   const receipt = automationTrialReceiptSchema.parse(await f.request('try', action));
@@ -517,13 +532,13 @@ test('two-stage previews substitute task creation and follow the exact inspected
     const files = bundle({ ...schedule, limits: { ...schedule.limits, tasksPerRun: 1 },
       uses: { ai: { checker: { agent: 'review', model: 'sonnet', effort: 'high' } } } }, `
       /** Select one example. */
-      export async function trigger() { return { run: true, reason: 'Selected the example' }; }
+      export async function condition() { return { run: true, reason: 'Selected the example' }; }
       /** Create a follow-up task. */
-      export async function run({ sdk }) {
-        await sdk.tasks.list({ limit: 1 });
-        const task = await sdk.tasks.create({ title: 'Preview-only task', instruction: 'Check the report.', request: false });
-        await sdk.ai.ask({ ai: 'checker', prompt: 'Check the synthetic trial' });
-        return { summary: task.preview ? 'Would create ' + task.id : 'Created a task', report: 'Synthetic preview report' };
+      export async function run(_event, context) {
+        await context.tasks.list({ limit: 1 });
+        const task = await context.tasks.create({ title: 'Preview-only task' });
+        await context.agent.run({ ai: 'checker', prompt: 'Check the synthetic trial' });
+        return { summary: task.preview ? 'Would create ' + task.taskId : 'Created a task', report: 'Synthetic preview report' };
       }
     `);
     const taskCount = () => bundleNowRead(f.root, db => db.prepare('SELECT count(*) AS count FROM tasks').get()!.count);
@@ -531,22 +546,27 @@ test('two-stage previews substitute task creation and follow the exact inspected
     const inspect = async (run: boolean) => automationProgramPreviewResultSchema.parse(await f.request('preview', {
       under: f.project, files, run,
     })).preview;
-    const triggerOnly = await inspect(false);
-    assert.equal(triggerOnly?.trigger?.reason, 'Selected the example');
-    assert.deepEqual(triggerOnly?.operations, []);
+    const conditionOnly = await inspect(false);
+    assert.equal(conditionOnly?.condition?.reason, 'Selected the example');
+    assert.deepEqual(conditionOnly?.operations, []);
     const full = await inspect(true);
     assert.ok(full);
     assert.equal(full.outcome.summary, 'Would create Preview-only task');
     assert.equal(full.outcome.report, 'Synthetic preview report');
     const [list, create, ask] = full.operations;
     assert.deepEqual([list?.name, list?.replaced], ['tasks.list', false]);
-    assert.deepEqual([create?.name, create?.replaced, create?.result], ['tasks.create', true, { id: 'preview-1', preview: true }]);
-    assert.deepEqual([ask?.name, ask?.input, ask?.result], ['ai.ask', { ai: 'checker' }, null]);
+    assert.deepEqual([create?.name, create?.replaced, create?.result], ['tasks.create', true, { taskId: 'preview-1', preview: true }]);
+    assert.deepEqual([ask?.name, ask?.input, ask?.result], ['agent.run', { ai: 'checker' }, null]);
     assert.equal(taskCount(), before);
+
+    const globalPreview = automationProgramPreviewResultSchema.parse(await f.request('preview', { files, run: true })).preview;
+    assert.equal(globalPreview?.outcome.state, 'failed');
+    const globalCreate = globalPreview?.operations.find(operation => operation.name === 'tasks.create');
+    assert.deepEqual([globalCreate?.outcome, globalCreate?.code], ['failed', 'invalid']);
 
     const saved = await f.create('Previewed follow-up', files);
     const intent = { name: 'tasks.create', code: null, outcome: 'done', target: null,
-      input: { title: 'Preview-only task', instruction: 'Check the report.', ai: null }, httpStatus: null };
+      input: { title: 'Preview-only task', instruction: null, ai: null }, httpStatus: null };
     assert.deepEqual(saved.latest.preview, { intents: [intent] });
     assert.equal(taskCount(), before);
 
@@ -556,9 +576,9 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.ok(judgment && typeof judgment.durationMs === 'number');
     assert.deepEqual(trial, {
       trial: { dailyLimit: false, directEffects: false },
-      preview: { hash: trial.preview.hash, ran: true, trigger: { run: true, reason: 'Selected the example' },
+      preview: { hash: trial.preview.hash, ran: true, condition: { run: true, reason: 'Selected the example' },
         intents: [{ ...intent, request: false }],
-        judgments: [{ result: null, usage: { model: 'claude-sonnet-fixture', costUsd: 0.02 }, durationMs: judgment.durationMs }],
+        judgments: [{ result: null, usage: { model: 'sonnet', costUsd: null }, durationMs: judgment.durationMs }],
         outcome: { state: 'done', summary: 'Would create Preview-only task', error: null } },
     });
     assert.equal(taskCount(), before);
@@ -568,10 +588,98 @@ test('two-stage previews substitute task creation and follow the exact inspected
     assert.equal(rows[0]?.mode, 'trial');
     const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: saved.id, number: '1' }));
     assert.equal(detail.run.report, 'Synthetic preview report');
-    assert.deepEqual(detail.run.operations.map(operation => operation.name), ['tasks.list', 'tasks.create', 'ai.ask']);
+    assert.deepEqual(detail.run.operations.map(operation => operation.name), ['tasks.list', 'tasks.create', 'agent.run']);
     const result = await f.request('get', undefined, { automation: saved.id }) as { automation: unknown };
     const after = automationProgramViewSchema.parse(result.automation);
     assert.deepEqual(after.latest.preview, { intents: [intent] });
     assert.equal(after.lastRun, null);
     assert.equal(taskCount(), Number(before) + 1);
   });
+
+test('preview and trial reject versions saved with an older SDK contract', async t => {
+  const f = await fixture(t);
+  const saved = await f.create('Outdated SDK', summaryBundle(schedule, 'Ran'));
+  const trial = automationTrialPreviewResultSchema.parse(await f.request('preview', {
+    automation: saved.id, trial: true, version: saved.latest.digest,
+  }));
+  assert.ok(trial.preview);
+  bundleNowWrite(f.root, db => {
+    db.prepare('UPDATE automation_bundles SET contract_version=1 WHERE digest=?').run(saved.latest.digest);
+  });
+  for (const [command, input] of [
+    ['preview', { automation: saved.id, run: true }],
+    ['preview', { automation: saved.id, trial: true, version: saved.latest.digest }],
+    ['try', { automation: saved.id, previewHash: trial.preview.hash }],
+  ] as const) {
+    const response = await f.send(command, input);
+    assert.equal(response.status, 409, `${command} should reject an older SDK version`);
+    assert.match(await response.text(), /Save with the current SDK/);
+  }
+
+  const direct = await f.create('Outdated SDK with direct fetch', bundle(schedule, `
+    /** Call fetch directly. */
+    export async function run() {
+      await fetch('https://example.invalid');
+      return { summary: 'Ran' };
+    }
+  `));
+  bundleNowWrite(f.root, db => {
+    db.prepare('UPDATE automation_bundles SET contract_version=1 WHERE digest=?').run(direct.latest.digest);
+  });
+  const directTrial = await f.send('preview', { automation: direct.id, trial: true, version: direct.latest.digest });
+  assert.equal(directTrial.status, 409);
+  assert.match(await directTrial.text(), /Save with the current SDK/);
+});
+
+test('needsBeforeEnable and typed review refusal stay consistent across list and detail through pause, resume, and new versions', async t => {
+  const f = await fixture(t, false, { review: { state: 'fix', summary: 'Check before enabling', findings: [] } });
+  const listEntry = async (id: string) => {
+    const listed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
+    return listed.automations.find(entry => entry.id === id);
+  };
+  const draft = await f.create('Toggleable report', summaryBundle(schedule, 'Ran'));
+  assert.equal(draft.latest.review.state, 'fix');
+  assert.equal(draft.needsBeforeEnable, true);
+  assert.equal((await listEntry(draft.id))?.needsBeforeEnable, true);
+  const rejected = await f.send('enable', { automation: draft.id, expectedHash: draft.hash });
+  assert.equal(rejected.status, 409);
+  const rejectedBody = await rejected.json() as { error?: { reason?: { kind?: string } } };
+  assert.equal(rejectedBody.error?.reason?.kind, 'automation_review_unacknowledged');
+
+  const enabled = await f.enable(draft);
+  assert.equal(enabled.enabled, true);
+  assert.equal(enabled.needsBeforeEnable, false);
+  assert.ok(enabled.latest.review.acknowledged);
+
+  const disabled = await f.edit('disable', { automation: enabled.id });
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.needsBeforeEnable, false);
+  assert.equal((await listEntry(disabled.id))?.needsBeforeEnable, false);
+
+  const reenabled = await f.edit('enable', { automation: disabled.id, expectedHash: disabled.hash });
+  assert.equal(reenabled.enabled, true);
+  assert.deepEqual(reenabled.latest.review.acknowledged, enabled.latest.review.acknowledged);
+
+  const updated = await f.save(reenabled, summaryBundle(schedule, 'Ran v2'));
+  assert.equal(updated.needsBeforeEnable, true);
+  assert.equal((await listEntry(updated.id))?.needsBeforeEnable, true);
+  const rejectedUpdate = await f.send('enable', { automation: updated.id, expectedHash: updated.hash });
+  assert.equal(rejectedUpdate.status, 409);
+
+  // Even when a newer version has an ok review, pausing and re-enabling still requires confirmation before switching to the never-enabled version.
+  const okFixture = await fixture(t);
+  const v1 = await okFixture.enable(await okFixture.create('Ok versioned report', summaryBundle(schedule, 'v1')));
+  const v2Saved = await okFixture.save(v1, summaryBundle(schedule, 'v2'));
+  const pausedWithNewer = await okFixture.edit('disable', { automation: v2Saved.id });
+  assert.equal(pausedWithNewer.needsBeforeEnable, true);
+  assert.equal(pausedWithNewer.awaitingEnable, true);
+  assert.equal(pausedWithNewer.lastEnabledDigest, v1.latest.digest);
+  assert.equal(pausedWithNewer.attention.some(item => item.kind === 'awaiting_enable'), false);
+  const okListed = await okFixture.request('list', undefined, { under: okFixture.project }) as {
+    automations: Array<{ id: string; needsBeforeEnable: boolean; awaitingEnable: boolean; attention: Array<{ kind: string }> }>;
+  };
+  const listedPaused = okListed.automations.find(entry => entry.id === pausedWithNewer.id);
+  assert.equal(listedPaused?.needsBeforeEnable, true);
+  assert.equal(listedPaused?.awaitingEnable, true);
+  assert.equal(listedPaused?.attention.some(item => item.kind === 'awaiting_enable'), false);
+});

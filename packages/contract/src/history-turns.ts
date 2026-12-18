@@ -1,8 +1,8 @@
 /**
- * Browser-safe: a Task's History by turns. A turn is what the Task was asked (the user's words, a request or an answer)
- * and everything until it is next asked. The server alone decides where a turn starts and which part of it each History
- * event is; the screen only draws them. A turn's work (who was asked what, what came back and how it was taken) is read
- * apart from the events, for the turns on screen alone.
+ * Browser-safe: a Task's History by turns. A turn is what the Task was asked (a request or an answer, or the user's words
+ * a record passed on to the Task) and everything until it is next asked. The server alone decides where a turn starts and
+ * which part of it each History event is; the screen only draws them. A turn's work (who was asked what, what came back
+ * and how it was taken) is read apart from the events, for the turns on screen alone.
  */
 import { z } from 'zod';
 import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSchema, settlesResult } from '@alpacawork/raw/reasons';
@@ -19,7 +19,7 @@ export const turnKeySchema = z.string().min(1).max(160);
 /**
  * Which part of its turn an event is: what was asked (`ask`), the request the Coordinator wrote from words shown as the
  * ask (`covered`), what it ended with (`result`: the last question, review or report of the Task to whom it answers),
- * what the user did with it or noted afterwards (`after`), what nobody may miss whatever its place
+ * what the user did with it or noted afterwards, including words to the Coordinator not passed on to the Task (`after`), what nobody may miss whatever its place
  * (`notice`: a failure, an urgent report, a change of the Task), a record of the work between (`work`), or one the
  * turn's work says itself as a job (`told`: a request to a member, what a child reported), which a History window carries as its place alone (no words) and does not count among its events.
  */
@@ -30,11 +30,15 @@ export const eventTurnSchema = z.object({ key: turnKeySchema, part: turnPartSche
 export const turnReasonSchema = z.string().regex(/^(?:decision|placed|trigger):[a-z_]+$/);
 /** What a History window says of each turn its events are of, from the records it already holds. */
 export const turnHeadSchema = z.object({
+  /** 1-based canonical turn number across the entire Task history (oldest = 1). */
+  number: z.number().int().positive(),
   from: instant,
   /** When the next turn starts; null for the newest. */
   to: instant.nullable(),
   /** The rows its work lists (its seats), so the screen keeps their room before the work is read. 0: nobody worked in it. */
   seats: count,
+  /** The tokens its Runs used in all, as its work says them (null: none recorded): its figures are said with the History. */
+  tokens: count.nullable(),
   /** Changes whenever what `task/turns` answers for it may have: a reader that holds this version reads nothing again. */
   version: z.string().min(1),
   /** A Run of it is still going. */
@@ -112,7 +116,7 @@ const turnJobRequestSchema = z.strictObject({
 /** One piece of work: what was asked of a seat, and what came back. */
 export const turnJobSchema = z.object({
   id: z.string().min(1),
-  /** For a usage-only job, the Run's start time. The tally records counts, without times of individual calls. */
+  /** The Run's start time, on a job with no request, report or ending to say when it was. The tally records counts, without times of individual calls. */
   at: instant.optional(),
   seat: seatKey, asker: seatKey.nullable(), askerPlacement: z.string().min(1).optional(),
   /** Whose work it is, of those on the seat. */
@@ -162,6 +166,8 @@ export const taskTurnsInput = z.object({ task: taskIdSchema,
   turns: z.string().transform(value => value.split(',').filter(Boolean)).pipe(z.array(turnKeySchema).min(1).max(TURNS_READ_MAX)) }).strict();
 /** A turn asked for that is no longer there is absent. */
 export const taskTurnsSchema = z.object({ turns: z.record(turnKeySchema, turnWorkSchema) }).strict();
+/** Full request text of one turn job (`task/turns?job=...`, shared with `analysis/turns`). */
+export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string().nullable() });
 
 /** The Task's figures over all its ended Runs, its own alone or with every Task under it. */
 export const taskRunStatsInput = z.object({ task: taskIdSchema, scope: z.enum(['self', 'subtree']) }).strict();

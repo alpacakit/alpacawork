@@ -45,7 +45,8 @@ export function ReviewApprove({ task, look }: { task: Task; look: ActionLook }) 
   const card = useReaderCard();
   const report = useTaskReport(task, people, card);
   const ready = report.completeReady && doneReady;
-  const steady = useSteadyControl(!ready, useShownTaskVersion(task.id));
+  const version = useShownTaskVersion(task.id);
+  const steady = useSteadyControl(!ready, () => version);
   const tool = useRowTool();
   const inThread = useTaskActionSlot(state => state.inThread);
   const sending = report.completion === 'pending';

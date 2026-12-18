@@ -1,8 +1,9 @@
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { Bar } from "@/components/ui/skeleton";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { usePresenceActivity } from "@/data/presence";
@@ -12,11 +13,13 @@ import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWork
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
+import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
+import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { PinIcon } from "./ui/pin-icon";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /**
  * Far-left tenant rail:
@@ -28,7 +31,7 @@ import { IconTip } from "./ui/tooltip";
  * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in it and while its
  * menu is open, and the list and the conversation keep its width. Showing and hiding is left.css's; nothing renders.
  */
-export function TenantRail() {
+export const TenantRail = memo(function TenantRail() {
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
   const projects = useProjects();
@@ -54,7 +57,7 @@ export function TenantRail() {
     >
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
       {/* Top: workspace / project tiles */}
-      <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-sp-2) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
+      <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
         {multi && (
           <RailTileButton
             active={currentProject === null}
@@ -93,17 +96,17 @@ export function TenantRail() {
           );
         })}
 
-        <IconTip label={tc("projects.new")} side="right">
-          <button
-            type="button"
-            data-inbox-rail-add
-            aria-label={tc("projects.new")}
-            onClick={() => useDialogStore.getState().openProject()}
-            className="flex size-(--inbox-ctrl-h) flex-none cursor-pointer items-center justify-center text-muted"
-          >
-            <Icon name="plus" className="size-(--inbox-sp-4)" />
-          </button>
-        </IconTip>
+        <button
+          type="button"
+          data-inbox-rail-add
+          aria-label={tc("projects.new")}
+          {...preloadOnIntent(projectDialogSurface)}
+          onClick={() => useDialogStore.getState().openProject()}
+          className="flex size-(--inbox-ctrl-h) flex-none cursor-pointer items-center justify-center text-muted"
+          {...inboxTip(tc("projects.new"), "right")}
+        >
+          <Icon name="plus" className="size-(--inbox-sp-4)" />
+        </button>
       </div>
 
       {/* Bottom: Settings + Notification presence anchor */}
@@ -114,7 +117,40 @@ export function TenantRail() {
       </div>
     </nav>
   );
-}
+});
+
+/** Placeholder rail rendered before the first snapshot so pinned and hover modes reserve the exact track. */
+export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      data-inbox-rail
+      data-inbox-rail-skeleton
+      className="animate-placeholder select-none"
+    >
+      <div data-inbox-rail-body className="flex h-full flex-col items-center">
+        <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="relative flex w-full items-center justify-center">
+              <Bar className="size-(--inbox-ctrl-h) rounded-sm" />
+            </div>
+          ))}
+          <div className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+          </div>
+        </div>
+        <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
+          <div data-inbox-rail-pin className="flex size-(--inbox-ctrl-h) items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+          </div>
+          <div className="flex size-(--inbox-ctrl-h) items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-full" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
 
 /** Keeps the rail beside the list, or lets it step aside until the pointer reaches the window's edge. */
 function RailPin() {
@@ -122,18 +158,17 @@ function RailPin() {
   const pinned = useDeviceValue(railPin);
   const label = t(pinned ? "inbox.railPin.unpin" : "inbox.railPin.pin");
   return (
-    <IconTip label={label} side="right">
-      <button
-        type="button"
-        data-inbox-rail-pin
-        aria-label={label}
-        aria-pressed={pinned}
-        onClick={() => railPin.set(!pinned)}
-        className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
-      >
-        <PinIcon />
-      </button>
-    </IconTip>
+    <button
+      type="button"
+      data-inbox-rail-pin
+      aria-label={label}
+      aria-pressed={pinned}
+      onClick={() => railPin.set(!pinned)}
+      className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+      {...inboxTip(label, "right")}
+    >
+      <PinIcon />
+    </button>
   );
 }
 
@@ -162,32 +197,31 @@ function RailTileButton({
           className="rounded-r-full bg-ink"
         />
       )}
-      <IconTip label={label} side="right">
-        <button
-          type="button"
-          {...rest}
-          aria-label={label}
-          aria-pressed={active}
-          onClick={onClick}
-          className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
-        >
-          {children}
-          {!active && turnCount > 0 && (
-            <span
-              aria-hidden="true"
-              data-inbox-rail-dot
-              className="rounded-full bg-turn"
-            />
-          )}
-          {!active && turnCount === 0 && runningCount > 0 && (
-            <span
-              aria-hidden="true"
-              data-inbox-rail-dot
-              className="rounded-full bg-working"
-            />
-          )}
-        </button>
-      </IconTip>
+      <button
+        type="button"
+        {...rest}
+        aria-label={label}
+        aria-pressed={active}
+        onClick={onClick}
+        className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
+        {...inboxTip(label, "right")}
+      >
+        {children}
+        {!active && turnCount > 0 && (
+          <span
+            aria-hidden="true"
+            data-inbox-rail-dot
+            className="rounded-full bg-turn"
+          />
+        )}
+        {!active && turnCount === 0 && runningCount > 0 && (
+          <span
+            aria-hidden="true"
+            data-inbox-rail-dot
+            className="rounded-full bg-working"
+          />
+        )}
+      </button>
     </div>
   );
 }
@@ -223,30 +257,29 @@ export function RailSettingsControl() {
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <IconTip label={`${gear} · ${short}`} side="right">
-          <PopoverTrigger asChild>
-            <button
-              ref={anchorRef}
-              type="button"
-              data-inbox-settings
-              data-guide-part="settings"
-              data-inbox-rail-hold={open || howOpen || undefined}
-              aria-label={`${gear} (${title})`}
-              aria-expanded={open}
-              className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
-            >
-              <span className="relative inline-flex"><Icon name="settings" className="size-(--inbox-sp-4)" /><UpdateMark /></span>
-              <span
-                aria-hidden="true"
-                data-inbox-presence-dot={presence.state}
-                className={cn(
-                  "rounded-full",
-                  presenceDot,
-                )}
-              />
-            </button>
-          </PopoverTrigger>
-        </IconTip>
+        <PopoverTrigger asChild>
+          <button
+            ref={anchorRef}
+            type="button"
+            data-inbox-settings
+            data-guide-part="settings"
+            data-inbox-rail-hold={open || howOpen || undefined}
+            aria-label={`${gear} (${title})`}
+            aria-expanded={open}
+            className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+            {...inboxTip(`${gear} · ${short}`, "right")}
+          >
+            <span className="relative inline-flex"><Icon name="settings" className="size-(--inbox-sp-4)" /><UpdateMark /></span>
+            <span
+              aria-hidden="true"
+              data-inbox-presence-dot={presence.state}
+              className={cn(
+                "rounded-full",
+                presenceDot,
+              )}
+            />
+          </button>
+        </PopoverTrigger>
         <PopoverContent
           side="right"
           align="end"
@@ -311,6 +344,7 @@ export function RailSettingsControl() {
             <MenuItem
               icon={<Icon name="settings" className="size-(--inbox-sp-4) text-muted" />}
               label={t("inbox.notifySettings")}
+              intent={preloadOnIntent(settingsDialogSurface)}
               onClick={() => {
                 setOpen(false);
                 useDialogStore.getState().open("settings", { tab: "notifications", focus: "notifications" });
@@ -320,6 +354,7 @@ export function RailSettingsControl() {
               <MenuItem
                 icon={<Icon name="folder" className="size-(--inbox-sp-4) text-muted" />}
                 label={t("inbox.projectSettings")}
+                intent={preloadOnIntent(projectDialogSurface)}
                 onClick={() => {
                   setOpen(false);
                   const targetId = currentProject ?? (projects.length === 1 ? projects[0]!.id : null);
@@ -340,6 +375,7 @@ export function RailSettingsControl() {
             <MenuItem
               icon={<Icon name="settings" className="size-(--inbox-sp-4) text-muted" />}
               label={t("inbox.allSettings")}
+              intent={preloadOnIntent(settingsDialogSurface)}
               onClick={() => {
                 setOpen(false);
                 openSettings();
@@ -360,6 +396,7 @@ function MenuItem({
   hint,
   active,
   disabled,
+  intent,
   onClick,
 }: {
   icon: React.ReactNode;
@@ -367,6 +404,7 @@ function MenuItem({
   hint?: string;
   active?: boolean;
   disabled?: boolean;
+  intent?: ReturnType<typeof preloadOnIntent>;
   onClick: () => void;
 }) {
   return (
@@ -374,6 +412,7 @@ function MenuItem({
       type="button"
       aria-pressed={active}
       disabled={disabled}
+      {...intent}
       onClick={onClick}
       className={cn(
         "flex h-(--inbox-row-h) w-full cursor-pointer items-center gap-(--inbox-sp-2) rounded-sm px-(--inbox-sp-2) text-left text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-ink transition-colors disabled:opacity-50",

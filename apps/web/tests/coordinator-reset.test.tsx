@@ -119,9 +119,9 @@ test("reset waits for the answer at work; clearing still takes a second press", 
   fireEvent.click(document.querySelector("[data-coordinator-status]")!);
   const button = document.querySelector<HTMLButtonElement>("[data-coordinator-reset]")!;
   expect(button.disabled).toBe(true);
-  expect(button.textContent).toContain("返事の後にリセットできます");
+  expect(button.textContent).toContain("応答の完了後にリセットできます");
   fireEvent.click(document.querySelector("[data-coordinator-clear]")!);
-  expect(document.querySelector("[data-coordinator-clear]")?.textContent).toContain("もう一度で消去");
+  expect(document.querySelector("[data-coordinator-clear]")?.textContent).toContain("もう一度押して消去");
   expect(fetcher.mock.calls.filter(([url]) => String(url).startsWith("/api/coordinator/clear"))).toHaveLength(0);
 });
 

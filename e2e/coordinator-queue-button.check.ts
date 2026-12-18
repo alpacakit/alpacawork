@@ -193,7 +193,7 @@ for (const occupied of [true]) test(`a clear during send admission recovers word
     await expect(field).toContainText('Recover these words after clearing');
     const current = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.id;
     const drafts = await page.evaluate(({ root, current }) => {
-      const state = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v10')!);
+      const state = JSON.parse(sessionStorage.getItem('alpacawork-input-drafts-v11')!);
       return state.entries[JSON.stringify([root, 'coordinator', current])];
     }, { root: runtime.root, current });
     expect(drafts.values.doc).toContain('Recover these words after clearing');

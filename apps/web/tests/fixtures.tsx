@@ -6,7 +6,7 @@ import { captureReadProof,recordReadProof } from '../src/data/read-model';
 import { useConnection } from '../src/data/connection';
 import { taskActionsOf,TASK_POLICY } from '@alpacawork/contract/task-policy';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
-import { projectRowFacts } from '../../backend/src/receiver/row-facts';
+import { projectRowFacts, rowPresentation } from '../../backend/src/receiver/row-facts';
 import { useLayoutEffect,useState,type ReactNode } from "react";
 import { act,fireEvent } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -140,6 +140,7 @@ export const fixtureHistory = new WeakMap<PeopleIndex, Record<string, HistoryEve
 export const served0 = { generation: "a", sourcePv: 0 } as { generation: string; sourcePv: ProjectedIndexDTO["sourcePv"] };
 /** What the server projects of a tree and sends with it, as a test states it: the fixture derives none of it. */
 export type Projection = {
+  deliverableCounts: Record<string, number>;
   /** The project a task's row names, where the test gave one (taskFixture); see owningProject. */
   projectIds: Record<string, string>;
   /** The home list (homeFixture). */
@@ -157,6 +158,8 @@ export type Projection = {
   usage: Record<string, Pick<TaskRowDTO, "usage" | "usageBelow"> & Partial<Pick<TaskRowDTO, "runsBelow">>>;
   /** The server's count of Runs running on a Task and below it; the row only says it. */
   runningRuns: Record<string, number>;
+  /** Active turn start per working Task as projected onto the SSE index. */
+  liveTurnStarts: ProjectedIndexDTO["liveTurnStarts"];
 };
 export type FixtureTree = ControlTreeDTO & Projection;
 /** A tree the fixture answers from: one `tree` made, or a bare control tree, of which nothing is projected. */
@@ -164,7 +167,7 @@ type Served = ControlTreeDTO & Partial<Projection>;
 export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements"> & {
   tasks?: (ControlTaskDTO | TaskFixture)[]; placements?: TaskProjectedViewDTO["placements"];
 } = {}): FixtureTree => {
-  const { placements = [], projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, tasks: given = [dto()], ...read } = overrides;
+  const { placements = [], deliverableCounts = {}, projectIds = {}, home = [], questions = [], userQuestions = {}, userReviews = {}, history = {}, children = {}, usage = {}, runningRuns = {}, liveTurnStarts = {}, tasks: given = [dto()], ...read } = overrides;
   const fixtures = given.map((item): TaskFixture => "task" in item ? item : { task: item });
   const listed = fixtures.map(({ task }) => ({ ...task, parentId: parentOf(task) }));
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
@@ -182,7 +185,7 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements
     runs: read.runs ?? [], requests: read.requests ?? [], replies: read.replies ?? {},
     balls: { ...read.balls, ...Object.fromEntries(fixtures.flatMap(({ task, ball }) => ball ? [[task.id, ball]] : [])) },
   }), projectIds: { ...projectIds, ...Object.fromEntries(fixtures.flatMap(({ task, projectId }) => projectId ? [[task.id, projectId]] : [])) },
-  home, questions, userQuestions, userReviews, history, children, usage, runningRuns };
+  deliverableCounts, home, questions, userQuestions, userReviews, history, children, usage, runningRuns, liveTurnStarts };
 };
 
 /**
@@ -228,8 +231,9 @@ export function rowOf(task: ControlTaskDTO, value: Served = tree()): TaskRowDTO 
       ? requests.some(request => request.id === entry.id && request.recipientRole === "owner") : true } : entry) });
   const ball = value.balls[task.id] ?? null;
   const question = questionsOf(task.id, value)[0]?.title ?? "";
-  const rowFacts = projectRowFacts({ ...fields, ball, question }, value.placements,
-    value.runs.filter(run => run.taskId === task.id), value.children?.[task.id]?.runningBelow ?? 0, value.children?.[task.id]?.runningBelow ?? 0, value.runningRuns?.[task.id] ?? 0);
+  const row = { ...fields, ball, question };
+  const rowFacts = projectRowFacts(row, rowPresentation(row, value.placements, value.runs.filter(run => run.taskId === task.id)),
+    value.children?.[task.id]?.runningBelow ?? 0, value.children?.[task.id]?.runningBelow ?? 0, value.runningRuns?.[task.id] ?? 0);
   const tasks = [...value.tasks.filter(each => each.id !== task.id), task];
   // Its position, by the server's own rule: work is a queued, running or needs-review Run (screen-derive's homeWorking).
   const homeWorking = new Set(value.runs.filter(run => run.state === "queued" || run.state === "running" || run.state === "needs_review").map(run => run.taskId));
@@ -279,7 +283,7 @@ export const viewsOf = (value: Served, sourcePv = 0): TaskProjectedViewDTO[] => 
     ancestors.unshift({ id: found.id, title: found.title, parentId: found.parentId, kind: found.kind, lifecycle: found.lifecycle });
     parent = found.parentId;
   }
-  return taskProjectedViewSchema.parse({ ...view, generation: "a", sourcePv, row, ancestors });
+  return taskProjectedViewSchema.parse({ ...view, deliverableCount: value.deliverableCounts?.[task.id] ?? 0, generation: "a", sourcePv, row, ancestors });
 });
 export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDTO> = {}): ProjectedIndexDTO {
   const rows = value.tasks.map((task) => rowOf(task, value));
@@ -298,12 +302,13 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
   const menu = (scope: string) => ({ turn: listing(scope, "review"),
     running: rows.filter(row => running.has(row.id) && within(scope, row.id)).length });
   return projectedIndexSchema.parse({ restoreId: "initial", generation: "a", rev, sourcePv: Math.max(0, ...Object.values(requiredPv).flatMap(Object.values)),
-    requiredPv: { view: {}, files: {}, history: {}, page: {}, timeline: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
+    requiredPv: { view: {}, files: {}, history: {}, page: {}, search: {}, ...requiredPv }, root: value.root, tasks: rows,
     placements: value.placements.map(livePlacementOf), runs: value.runs.map(liveRunOf), home: home.filter((row) => row.section !== "done"),
+    liveTurnStarts: value.liveTurnStarts ?? {},
     projectShelfVersion: "a".repeat(64), automationsVersion: "0",
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
-    errors: value.errors, writable: value.writable, staleIds: [],
+    errors: value.errors, writable: value.writable, migrationVerify: false, staleIds: [],
     person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     finishedMarksPv: rev,
     counts: { children: value.children ?? {},
@@ -360,7 +365,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     // that marks the connection out of reach itself does so after a receipt, so `fresh` tells the two apart.
     const openingLive = connection.state === 'connecting' && !connection.fresh && navigator.onLine !== false;
     const heldIndex = queryClient.getQueryData<ProjectedIndexDTO>(['index']);
-    const nextIndex = { ...(heldIndex?.root === index.root ? heldIndex : index), tasks: index.tasks, placements: index.placements, runs: index.runs, projects: index.projects, projectShelfVersion: index.projectShelfVersion, writable: index.writable };
+    const nextIndex = { ...(heldIndex?.root === index.root ? heldIndex : index), tasks: index.tasks, placements: index.placements, runs: index.runs, liveTurnStarts: index.liveTurnStarts, projects: index.projects, projectShelfVersion: index.projectShelfVersion, writable: index.writable };
     if (JSON.stringify(heldIndex) !== JSON.stringify(nextIndex)) queryClient.setQueryData(['index'], nextIndex);
     const live = liveRead(queryClient);
     if (!live || live.root !== nextIndex.root || live.generation !== nextIndex.generation) receiveFullIndex(queryClient, nextIndex);
@@ -413,9 +418,9 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
   fixtureHistory.set(people, Object.fromEntries(value.tasks.map(task => [task.id, value.history?.[task.id] ?? recordHistory(task.id, task.log)])));
   return { ...mapped, tasks: mapped.tasks.map(opened),
     shelved: mapped.shelved.map((item) => ({ ...item, task: opened(item.task) })),
-    people, seed, drawing: { root: value.root, restoredAt: null as number | null },
+    people, liveTurnStarts: index.liveTurnStarts, seed, drawing: { root: value.root, restoredAt: null as number | null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, writable: value.writable,
+    info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, writable: value.writable, migrationVerify: index.migrationVerify,
       errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };
 }

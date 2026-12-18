@@ -1,12 +1,26 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView,
+  automationEventKindSchema, automationEvents, automationProgramRunCursorSchema, automationProgramRunSchema, automationRunSummarySchema, isAutomationAiCallOperation, type AutomationListEntry, type AutomationRunSummary, type AutomationEventKind, type AutomationProgramRun, type ProgramAutomationEvent, type AutomationConfig, type AutomationProgramView, type AutomationOperationRecordCode,
 } from '@alpacawork/contract/automation-program';
+import { problemSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import { addAutomationStats, touch } from '@alpacawork/db';
-import { automationLocalDay, bundleLifecycle, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
-import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
+import { readFilePublication } from '../control/file-journal.js';
+import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
+import { operationErrorCode } from './bundle-ipc.js';
+import { automationLocalDay, bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
+import {
+  AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
+  AUTOMATION_DESTINATION_OPERATIONS_SQL, AUTOMATION_TASK_CREATE_OPERATIONS_SQL,
+  AUTOMATION_TASK_WRITE_OPERATIONS_SQL, bundleRunScope, bundleTaskProject,
+  isDestinationOperation, isTaskCreateOperation,
+} from './bundle-run-scope.js';
+import {
+  automationRunHasActiveTaskSql,
+  automationRunListTasks,
+  automationRunRequestedTaskIds,
+} from './automation-task-records.js';
 
 const WEEK_MS = 7 * 86_400_000;
 const THIRTY_DAYS_MS = 30 * 86_400_000;
@@ -19,14 +33,48 @@ export type BundleRefusal = { kind: string; reason: string };
 const text = (value: SQLOutputValue | undefined) => typeof value === 'string' ? value : null;
 const json = <T>(value: SQLOutputValue | undefined, fallback: T): T => typeof value === 'string' ? JSON.parse(value) : fallback;
 
-export function bundleDailyLimitReached(db: DatabaseSync, uuid: string, config: { timezone: string; limits: Pick<AutomationConfig['limits'], 'perDay'> }, now: Date): boolean {
-  const day = automationLocalDay(config.timezone, now);
-  const rows = db.prepare(`SELECT run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
-    AND run_started_at IS NOT NULL AND run_started_at>=?`).iterate(uuid, new Date(now.getTime() - 25 * 60 * 60_000).toISOString());
+function dailyRunStarts(
+  db: DatabaseSync,
+  uuid: string,
+  timezone: string,
+  now: Date,
+  read: RunScope = bundleRunScope(null),
+): number {
+  const day = automationLocalDay(timezone, now);
+  const rows = db.prepare(`SELECT r.run_started_at FROM automation_runs r
+    WHERE r.automation_id=$uuid AND r.mode='live' AND r.run_started_at IS NOT NULL
+      AND r.run_started_at>=$since AND ${read.owned('r')}`)
+    .iterate({ ...read.params, uuid, since: new Date(now.getTime() - 25 * 60 * 60_000).toISOString() });
   let starts = 0;
-  for (const row of rows) if (automationLocalDay(config.timezone, new Date(String(row.run_started_at))) === day
-    && ++starts >= config.limits.perDay) return true;
-  return false;
+  for (const row of rows) if (automationLocalDay(timezone, new Date(String(row.run_started_at))) === day) starts++;
+  return starts;
+}
+
+export function bundleDailyLimitReached(db: DatabaseSync, uuid: string, config: { timezone: string; limits: Pick<AutomationConfig['limits'], 'perDay'> }, now: Date): boolean {
+  return dailyRunStarts(db, uuid, config.timezone, now) >= config.limits.perDay;
+}
+
+export function bundleDailyUsage(
+  db: DatabaseSync,
+  uuid: string | null,
+  project: string | null,
+  timezone: string,
+  now: Date,
+  readScope: string | null = null,
+) {
+  const day = automationLocalDay(timezone, now);
+  const read = bundleRunScope(readScope);
+  const { tasksCreated, aiCalls } = db.prepare(`SELECT
+    count(*) FILTER(WHERE o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL}) AND o.outcome='done' AND o.project_task_id IS $project) AS tasksCreated,
+    count(o.call_id) FILTER(WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL})) AS aiCalls
+    FROM automation_operations o
+    WHERE o.automation_id=$uuid AND o.local_day=$day AND o.preview_id IS NULL AND o.trial=0 AND ${read.evidence('o')}`)
+    .get({ ...read.params, project, uuid, day })!;
+  return {
+    runs: uuid === null ? 0 : dailyRunStarts(db, uuid, timezone, now, read),
+    tasksCreated: Number(tasksCreated),
+    aiCalls: Number(aiCalls),
+  };
 }
 
 export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, config: AutomationConfig & { timezone: string }, now: Date): BundleRefusal | null {
@@ -42,10 +90,13 @@ export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, conf
   if (now.getTime() - Date.parse(String(previous.run_started_at)) < (limits.cooldownMinutes ?? 0) * 60_000)
     return { kind: 'cooldown', reason: 'The minimum time between runs has not elapsed' };
   if (limits.waitForPrevious === false) return null;
-  const unfinished = db.prepare(`SELECT t.base_state AS state FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
-    WHERE o.automation_id=? AND o.run_number=? AND o.name='tasks.create' AND o.request_id IS NOT NULL
-    AND t.lifecycle='active' AND (t.hold=1 OR t.base_state IN ('todo','doing','error'))
-    ORDER BY (t.base_state='error') DESC LIMIT 1`).get(automation.uuid, Number(previous.number));
+  const requested = [...automationRunRequestedTaskIds(db, automation.id, Number(previous.number))];
+  if (!requested.length) return null;
+  const placeholders = requested.map(() => '?').join(',');
+  const unfinished = db.prepare(`SELECT base_state AS state FROM tasks
+    WHERE external_id IN (${placeholders})
+      AND lifecycle='active' AND (hold=1 OR base_state IN ('todo','doing','error'))
+    ORDER BY (base_state='error') DESC LIMIT 1`).get(...requested);
   return unfinished ? unfinished.state === 'error' ? { kind: 'previous_task_failed', reason: 'A task from the previous run is still failed' }
     : { kind: 'previous_task_active', reason: 'A task from the previous run is still in progress' } : null;
 }
@@ -69,46 +120,73 @@ function nextRunNumber(db: DatabaseSync, automation: BundleAutomation): number {
     .get(automation.uuid)!.next_run_number) - 1;
 }
 
+/** Resolves a folded run number to the run that holds its history. */
+export function resolveBundleRunNumber(db: DatabaseSync, automationId: string, number: number): number {
+  let current = number;
+  const seen = new Set<number>();
+  while (!seen.has(current)) {
+    seen.add(current);
+    const fold = db.prepare('SELECT into_number FROM automation_run_folds WHERE automation_id=? AND number=?')
+      .get(automationId, current);
+    if (!fold) return current;
+    current = Number(fold.into_number);
+  }
+  throw new Error(`Automation run fold cycle for ${automationId}`);
+}
+
 export function bundleRunRow(db: DatabaseSync, key: RunKey) {
-  return db.prepare('SELECT * FROM automation_runs WHERE automation_id=? AND number=?').get(key.uuid, key.number);
+  const number = resolveBundleRunNumber(db, key.uuid, key.number);
+  return db.prepare('SELECT * FROM automation_runs WHERE automation_id=? AND number=?').get(key.uuid, number);
 }
 
 export function readBundleEvent(db: DatabaseSync, key: RunKey): ProgramAutomationEvent | null {
+  const number = resolveBundleRunNumber(db, key.uuid, key.number);
   const row = db.prepare(`SELECT r.trigger_kind,r.trigger_ref,r.at,r.last_at,r.count,d.event
     FROM automation_runs r LEFT JOIN automation_run_data d ON d.automation_id=r.automation_id AND d.run_number=r.number
-    WHERE r.automation_id=? AND r.number=?`).get(key.uuid, key.number);
+    WHERE r.automation_id=? AND r.number=?`).get(key.uuid, number);
   if (!row) return null;
   const event = json<ProgramAutomationEvent | null>(row.event, null);
-  if (event) return event;
+  if (event) {
+    const { folderSnapshot: _snapshot, ...publicEvent } = event as ProgramAutomationEvent & { folderSnapshot?: FolderSnapshot };
+    return publicEvent;
+  }
   const kind = automationEventKindSchema.safeParse(row.trigger_kind);
   if (!kind.success || !automationEvents[kind.data].coalesce) return null;
   const items = db.prepare('SELECT item FROM automation_signal_items WHERE automation_id=? AND run_number=? ORDER BY sequence DESC')
-    .all(key.uuid, key.number).map(row => JSON.parse(String(row.item)));
+    .all(key.uuid, number).map(row => JSON.parse(String(row.item)));
   return items.length ? automationEvents[kind.data].event.parse({
     kind: kind.data, ref: String(row.trigger_ref), at: String(row.last_at), manual: false, count: Number(row.count),
     firstAt: String(row.at), lastAt: String(row.last_at), items,
   }) : null;
 }
 
-function persistEvent(db: DatabaseSync, key: RunKey, event: ProgramAutomationEvent, at: string): void {
-  // Signal members are stored individually. Keeping both would double the size of the reference data.
-  if (automationEvents[event.kind].coalesce && !event.manual) return;
-  db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at) VALUES (?,?,?,?)
-    ON CONFLICT(automation_id,run_number) DO UPDATE SET event=excluded.event,saved_at=excluded.saved_at`)
-    .run(key.uuid, key.number, JSON.stringify(event), at);
+export function readTrialFolderSnapshot(db: DatabaseSync, key: RunKey): FolderSnapshot | null {
+  const number = resolveBundleRunNumber(db, key.uuid, key.number);
+  const row = db.prepare("SELECT json_extract(event,'$.folderSnapshot') AS snapshot FROM automation_run_data WHERE automation_id=? AND run_number=?")
+    .get(key.uuid, number);
+  const raw = json<unknown>(row?.snapshot, null);
+  return raw === null ? null : folderSnapshotSchema.parse(raw);
 }
 
-function runProject(db: DatabaseSync, automation: BundleAutomation, event: ProgramAutomationEvent) {
+function persistEvent(db: DatabaseSync, key: RunKey, event: ProgramAutomationEvent, at: string, folderSnapshot: FolderSnapshot | null): void {
+  // Signal members are stored individually. Keeping both would double the size of the reference data.
+  if (automationEvents[event.kind].coalesce && !event.manual && !folderSnapshot) return;
+  db.prepare(`INSERT INTO automation_run_data(automation_id,run_number,event,saved_at) VALUES (?,?,?,?)
+    ON CONFLICT(automation_id,run_number) DO UPDATE SET event=excluded.event,saved_at=excluded.saved_at`)
+    .run(key.uuid, key.number, JSON.stringify(folderSnapshot ? { ...event, folderSnapshot } : event), at);
+}
+
+export function runProject(db: DatabaseSync, automation: BundleAutomation, event: ProgramAutomationEvent) {
   return automation.projectUuid ?? ('task' in event ? bundleTaskProject(db, event.task.id)?.uuid ?? null : null);
 }
 
 export function enqueueBundleRun(db: DatabaseSync, automation: BundleAutomation, digest: string, event: ProgramAutomationEvent,
-  mode: BundleMode, now: Date, refusal?: BundleRefusal | null) {
+  mode: BundleMode, now: Date, refusal?: BundleRefusal | null, folderSnapshot: FolderSnapshot | null = null) {
   const number = nextRunNumber(db, automation), at = now.toISOString();
   const row = db.prepare(`INSERT INTO automation_runs(automation_id,number,digest,activation_revision,activation_epoch,mode,trigger_kind,trigger_ref,task_id,manual,state,phase,at,last_at,project_task_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,'running','trigger',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
+    VALUES (?,?,?,?,?,?,?,?,?,?,'running','condition',?,?,?) RETURNING version`).get(automation.uuid, number, digest, automation.activationRevision, automation.activationEpoch,
     mode, event.kind, event.ref, 'task' in event ? event.task.id : null, +event.manual, at, at, runProject(db, automation, event))!;
-  persistEvent(db, { uuid: automation.uuid, number }, event, at);
+  persistEvent(db, { uuid: automation.uuid, number }, event, at, folderSnapshot);
   if (refusal) {
     const settled = settleBundleRun(db, automation, number, now, { state: 'skipped', ...refusal });
     return { ...settled, folded: settled.number !== number };
@@ -144,15 +222,15 @@ export function appendBundleSignal(db: DatabaseSync, automation: BundleAutomatio
 
 export type BundleSettlement = {
   state: 'done' | 'skipped' | 'failed' | 'stopped';
-  kind?: string; reason?: string; trigger?: AutomationProgramRun['trigger']; summary?: string; report?: string; notify?: true;
-  error?: AutomationProgramRun['error']; output?: AutomationProgramRun['output']; failedPhase?: 'trigger' | 'run'; resolveTrigger?: boolean;
+  kind?: string; reason?: string; condition?: AutomationProgramRun['condition']; summary?: string; report?: string; notify?: boolean;
+  error?: AutomationProgramRun['error']; output?: AutomationProgramRun['output']; failedPhase?: 'condition' | 'run'; resolveCondition?: boolean;
 };
 
 export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlement {
   return {
     ...outcome,
     reason: outcome.reason && redactSecrets(outcome.reason),
-    trigger: outcome.trigger && { ...outcome.trigger, reason: redactSecrets(outcome.trigger.reason) },
+    condition: outcome.condition && { ...outcome.condition, reason: redactSecrets(outcome.condition.reason) },
     error: outcome.error && { ...outcome.error,
       message: outcome.error.message === null ? null : redactSecrets(outcome.error.message).slice(0, 1024) },
     summary: outcome.summary && redactSecrets(outcome.summary),
@@ -161,18 +239,24 @@ export function safeBundleSettlement(outcome: BundleSettlement): BundleSettlemen
   };
 }
 
-export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, now: Date,
+export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, requestedNumber: number, now: Date,
   result: BundleSettlement, root?: string) {
-  const key = { uuid: automation.uuid, number }, row = bundleRunRow(db, key);
+  let number = requestedNumber;
+  let row = bundleRunRow(db, { uuid: automation.uuid, number });
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
+  number = Number(row.number);
+  const key = { uuid: automation.uuid, number };
   if (row.finished_at !== null) return { number, version: Number(row.version) };
   const at = now.toISOString(), live = row.mode === 'live';
   const outcome = safeBundleSettlement(result);
-  const reason = outcome.reason || null, trigger = outcome.trigger ?? null, error = outcome.error ?? null;
-  const day = outcome.state === 'skipped' && live
+  const reason = outcome.reason || null, condition = outcome.condition ?? null, error = outcome.error ?? null;
+  failRunningOperations(db, key);
+  const wroteFolder = db.prepare("SELECT name FROM automation_operations WHERE automation_id=? AND run_number=? AND outcome IN ('running','done')")
+    .all(key.uuid, key.number).some(row => isFolderWrite(String(row.name)));
+  const day = outcome.state === 'skipped' && live && !wroteFolder
     ? automationLocalDay(bundleVersion(db, automation.uuid, String(row.digest)).config.timezone, now) : null;
   if (live && automation.activationEpoch === row.activation_epoch) {
-    for (const phase of [...(outcome.resolveTrigger ? ['trigger'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
+    for (const phase of [...(outcome.resolveCondition ? ['condition'] : []), ...(outcome.state === 'done' ? ['run'] : [])]) {
       const resolved = db.prepare(`UPDATE automation_runs SET resolved_at=?,version=version+1 WHERE automation_id=? AND activation_epoch=?
         AND failed_phase=? AND resolved_at IS NULL AND project_task_id IS ? RETURNING number`)
         .all(at, automation.uuid, automation.activationEpoch, phase, row.project_task_id!);
@@ -187,16 +271,21 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   if (grouped) {
     // Minute buckets retain calendar-day boundaries even when a later version uses another timezone.
     const matchedMinute = '$."' + String(row.at).slice(0, 16) + ':00.000Z"';
-    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,trigger_result=?,
+    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,count=count+?,last_at=?,finished_at=?,reason=?,condition_result=?,
       folded_matches=json_set(folded_matches,?,coalesce(json_extract(folded_matches,?),0)+1)
-      WHERE automation_id=? AND number=? RETURNING version`).get(Number(row.count), String(row.last_at), at, reason, trigger && JSON.stringify(trigger),
+      WHERE automation_id=? AND number=? RETURNING version`).get(Number(row.count), String(row.last_at), at, reason, condition && JSON.stringify(condition),
       matchedMinute, matchedMinute, automation.uuid, savedNumber)!.version);
+    db.prepare('UPDATE automation_run_folds SET into_number=? WHERE automation_id=? AND into_number=?')
+      .run(savedNumber, automation.uuid, number);
+    db.prepare(`INSERT INTO automation_run_folds(automation_id,number,into_number) VALUES (?,?,?)
+      ON CONFLICT(automation_id,number) DO UPDATE SET into_number=excluded.into_number`)
+      .run(automation.uuid, number, savedNumber);
     db.prepare('DELETE FROM automation_runs WHERE automation_id=? AND number=?').run(automation.uuid, number);
     touchBundleRun(db, automation, number);
   } else {
-    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,trigger_result=?,
+    version = Number(db.prepare(`UPDATE automation_runs SET version=version+1,state=?,phase=NULL,finished_at=?,reason_kind=?,reason=?,condition_result=?,
       summary=?,notify=?,error=?,failed_phase=?,skip_day=?,expires_at=NULL,attempt=NULL WHERE automation_id=? AND number=? RETURNING version`)
-      .get(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, trigger && JSON.stringify(trigger),
+      .get(outcome.state, at, outcome.kind ?? (outcome.state === 'skipped' ? 'skipped' : null), reason, condition && JSON.stringify(condition),
         outcome.summary || null, +(live && !!outcome.notify), error && JSON.stringify(error),
         outcome.failedPhase ?? null, day, automation.uuid, number)!.version);
     if (outcome.report !== undefined || outcome.output?.length) {
@@ -210,8 +299,7 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
     const durationMs = Number.isFinite(startedAt) ? Math.max(0, Math.round(now.getTime() - startedAt)) : 0;
     addAutomationStats(db, { uuid: automation.uuid }, { calls: Number(row.count), durationMs });
   }
-  failRunningOperations(db, key);
-  settleBundleSignalReceipts(db, key, at, savedNumber);
+  settleBundleSignalReceipts(db, key, at);
   touchBundleRun(db, automation, savedNumber);
   if (live && root && outcome.state === 'failed' && automation.activationEpoch === row.activation_epoch && automation.enabled) {
     const recent = db.prepare(`SELECT state,resolved_at FROM automation_runs WHERE automation_id=? AND activation_epoch=?
@@ -223,17 +311,51 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
   return { number: savedNumber, version };
 }
 
-export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: string, savedNumber = key.number): void {
-  db.prepare('UPDATE automation_signal_receipts SET settled_at=?,run_number=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
-    .run(at, savedNumber, key.uuid, key.number);
+export function settleBundleSignalReceipts(db: DatabaseSync, key: RunKey, at: string): void {
+  db.prepare('UPDATE automation_signal_receipts SET settled_at=? WHERE automation_id=? AND run_number=? AND settled_at IS NULL')
+    .run(at, key.uuid, key.number);
 }
 
 export function failRunningOperations(db: DatabaseSync, key?: RunKey | { previewId: string }): void {
   const [condition, values] = !key ? ['', []] : 'previewId' in key
     ? [' AND preview_id=?', [key.previewId]] : [' AND automation_id=? AND run_number=?', [key.uuid, key.number]];
-  db.prepare(`UPDATE automation_operations SET outcome='failed',
-    code=CASE WHEN name='send' THEN 'unknown_result' ELSE 'temporary' END
-    WHERE outcome='running'${condition}`).run(...values);
+  for (const operation of db.prepare(`SELECT id,name FROM automation_operations WHERE outcome='running'${condition}`).all(...values)) {
+    const name = String(operation.name);
+    if (isFolderWrite(name)) settleFolderWrite(db, String(operation.id), name);
+    else db.prepare("UPDATE automation_operations SET outcome='failed',code=? WHERE id=?")
+      .run(operation.name === 'destinations.send' ? 'unknown_result' : 'temporary', operation.id!);
+  }
+}
+
+/** Invocation errors, run settlement and recovery all follow the journal's publication state. */
+export function settleFolderWrite(db: DatabaseSync, id: string, name: FolderWriteOperation,
+  failure?: AutomationOperationRecordCode): FolderWrite | null {
+  const publication = readFilePublication(db, id);
+  const callerCode = failure === 'temporary' ? null : failure ?? null;
+  if (publication?.state === 'pending') {
+    // A later recovery can settle the write after the caller's error has been returned.
+    if (callerCode) db.prepare("UPDATE automation_operations SET code=? WHERE id=? AND outcome='running'").run(callerCode, id);
+    return null;
+  }
+  const saved = publication?.state === 'committed' && publication.status < 400 ? publication.body as FolderWrite : null;
+  const receiptError = publication?.state === 'committed' && publication.status >= 400 ? problemSchema.safeParse(publication.body) : null;
+  const receiptCode = receiptError?.success ? operationErrorCode(name, receiptError.data.error.code) : null;
+  db.prepare(`UPDATE automation_operations SET outcome=?,code=CASE WHEN ? THEN NULL ELSE coalesce(?,code,?,'temporary') END,
+    duration_ms=coalesce(duration_ms,max(0,CAST(round((julianday('now')-julianday(at))*86400000) AS INTEGER)))
+    WHERE id=? AND outcome='running'`)
+    .run(saved ? 'done' : 'failed', +!!saved, callerCode, receiptCode, id);
+  if (saved) db.prepare("UPDATE automation_operation_data SET data=json_set(data,'$.result',json(?)) WHERE operation_id=?")
+    .run(JSON.stringify({ ...saved, path: redactSecrets(saved.path) }), id);
+  return saved;
+}
+
+export function settleRecoveredFolderWrites(db: DatabaseSync): void {
+  const rows = db.prepare(`SELECT o.id,o.name FROM automation_operations o JOIN file_operations f ON f.op_id=o.id
+    WHERE o.outcome='running'`).all();
+  for (const row of rows) {
+    const name = String(row.name);
+    if (isFolderWrite(name)) settleFolderWrite(db, String(row.id), name);
+  }
 }
 
 export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
@@ -265,12 +387,13 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
   const values = 'previewId' in key ? [key.previewId] : [key.uuid, key.number] as const;
   return db.prepare(`SELECT o.*,d.data,t.base_state AS task_state,t.hold AS task_hold
     FROM automation_operations o LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'
+    LEFT JOIN tasks t ON o.name IN (${AUTOMATION_TASK_WRITE_OPERATIONS_SQL})
+      AND t.external_id=coalesce(o.requested_task_id, json_extract(o.target,'$.task')) AND t.lifecycle<>'deleted'
     WHERE ${condition} ORDER BY o.ordinal,o.id`).all(...values).map(row => {
     const data = json<{ input?: unknown; result?: unknown; replaced?: boolean }>(row.data, {});
     return { name: String(row.name), ordinal: Number(row.ordinal), at: String(row.at), target: json(row.target, null),
       input: data.input ?? null, result: data.result ?? null, replaced: !!data.replaced, code: text(row.code), outcome: row.outcome,
-      usage: row.name === 'ai.ask' ? { model: text(row.model), costUsd: row.cost_usd as number | null,
+      usage: isAutomationAiCallOperation(String(row.name)) ? { model: text(row.model), costUsd: row.cost_usd as number | null,
         inputTokens: row.input_tokens as number | null, outputTokens: row.output_tokens as number | null } : null,
       durationMs: row.duration_ms as number | null,
       taskState: row.task_state === null ? null
@@ -279,7 +402,8 @@ export function operationViews(db: DatabaseSync, key: RunKey | { previewId: stri
 }
 
 export function readBundleRun(db: DatabaseSync, automation: BundleAutomation, number: number, readProject: string | null = null): AutomationProgramRun {
-  const key = { uuid: automation.uuid, number }, scope = bundleRunScope(readProject);
+  const resolved = resolveBundleRunNumber(db, automation.uuid, number);
+  const key = { uuid: automation.uuid, number: resolved }, scope = bundleRunScope(readProject);
   const row = db.prepare(`SELECT r.* FROM automation_runs r WHERE r.automation_id=? AND r.number=? AND ${scope.owned('r')}`)
     .get(scope.params, key.uuid, key.number);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation run does not exist');
@@ -300,7 +424,7 @@ function runFields(row: DbRow) {
     event: { kind: row.trigger_kind, ref: row.trigger_ref, manual: Boolean(row.manual) },
     state: row.state, phase: row.phase, at: row.at, lastAt: row.last_at, count: row.count,
     startedAt: row.started_at, phaseStartedAt: row.phase_started_at, runStartedAt: row.run_started_at, finishedAt: row.finished_at,
-    reasonKind: row.reason_kind, reason: row.reason, trigger: json(row.trigger_result, null), summary: row.summary,
+    reasonKind: row.reason_kind, reason: row.reason, condition: json(row.condition_result, null), summary: row.summary,
     notify: Boolean(row.notify), error: json(row.error, null),
   };
 }
@@ -324,29 +448,42 @@ function runListDetails(db: DatabaseSync, page: ReadonlyArray<readonly [SQLOutpu
       SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
     )
     SELECT o.automation_id,o.run_number,o.name,o.code,o.requested_task_id AS task_id,
-      CASE WHEN o.name='tasks.create' THEN json_extract(d.data,'$.input.title') END AS title,
-      CASE WHEN o.name IN ('send','fetch') THEN json_extract(d.data,'$.result.status') END AS status,
-      ${forView === 'overview' ? "CASE WHEN o.code='ai_unavailable' THEN json_extract(d.data,'$.input.ai') END AS ai_alias," : ''}
-      ${forView === 'history' ? 't.base_state,t.hold' : 'NULL AS base_state,NULL AS hold'}
+      CASE WHEN o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL}) THEN json_extract(d.data,'$.input.title') END AS fallback_title,
+      CASE WHEN o.name IN (${AUTOMATION_DESTINATION_OPERATIONS_SQL}) THEN json_extract(d.data,'$.result.status') END AS status
+      ${forView === 'overview' ? ",CASE WHEN o.code='ai_unavailable' THEN d.data -> '$.input.ai' END AS ai_alias" : ''}
     FROM page JOIN automation_operations o ON o.automation_id=page.automation_id AND o.run_number=page.number
     LEFT JOIN automation_operation_data d ON d.operation_id=o.id
-    ${forView === 'history' ? "LEFT JOIN tasks t ON o.name='tasks.create' AND t.external_id=o.requested_task_id AND t.lifecycle<>'deleted'" : ''}
-    WHERE (o.name='tasks.create' AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
-      (o.outcome='failed' AND (o.name IN ('send','fetch')
-        ${forView === 'overview' ? "OR (o.name IN ('ai.ask','tasks.create') AND o.code='ai_unavailable')" : ''}))
+    WHERE (o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL}) AND o.requested_task_id IS NOT NULL AND d.operation_id IS NOT NULL) OR
+      (o.outcome='failed' AND (o.name IN (${AUTOMATION_DESTINATION_OPERATIONS_SQL})
+        ${forView === 'overview' ? `OR (o.name IN (${AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL}) AND o.code='ai_unavailable')` : ''}))
     ORDER BY o.automation_id,o.run_number,o.ordinal,o.id`).all(JSON.stringify(page));
+  const fallbackTitles = new Map<string, string>();
   for (const row of rows) {
     const key = runKey(row.automation_id, row.run_number);
     const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
-    if (row.name === 'tasks.create' && row.task_id !== null) {
-      item.tasks.push({ id: String(row.task_id), title: text(row.title) ?? '', state: row.base_state === null ? null
-        : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }) });
-    } else if (row.name === 'send' || row.name === 'fetch') {
+    const opName = String(row.name);
+    if (isTaskCreateOperation(opName) && row.task_id !== null) {
+      const title = text(row.fallback_title);
+      if (title) fallbackTitles.set(`${key}\0${String(row.task_id)}`, title);
+    } else if (isDestinationOperation(opName)) {
       item.destinationFailed = true;
       item.httpStatus = typeof row.status === 'number' ? row.status : null;
     }
-    if (forView === 'overview' && row.code === 'ai_unavailable')
-      item.aiAlias = text(row.ai_alias);
+    if (forView === 'overview' && row.code === 'ai_unavailable') {
+      const parsed = json<string | string[] | null>(row.ai_alias, null);
+      item.aiAlias = Array.isArray(parsed) ? parsed.join(', ') : typeof parsed === 'string' ? parsed : null;
+    }
+    details.set(key, item);
+  }
+  for (const row of automationRunListTasks(db, page, forView === 'history')) {
+    const key = runKey(row.automation_id, row.run_number);
+    const item = details.get(key) ?? { tasks: [], httpStatus: null, destinationFailed: false, aiAlias: null };
+    item.tasks.push({
+      id: row.task_id,
+      title: text(row.title) ?? fallbackTitles.get(`${key}\0${row.task_id}`) ?? '',
+      state: row.base_state === null ? null
+        : effectiveTaskState({ baseState: row.base_state as TaskBaseState, hold: Boolean(row.hold) }),
+    });
     details.set(key, item);
   }
   return details;
@@ -412,7 +549,7 @@ export function bundleRunsPage(db: DatabaseSync, { automation, task, scope, unde
   }
   const rows = db.prepare(`${prefix} SELECT r.automation_id,r.number,r.digest,r.version,r.activation_revision,r.mode,r.trigger_kind,r.trigger_ref,r.manual,
     r.state,r.phase,r.at,r.last_at,r.count,r.started_at,r.phase_started_at,r.run_started_at,r.finished_at,r.reason_kind,r.reason,
-    r.trigger_result,r.summary,r.notify,r.error,a.external_id AS automation_external_id,a.number AS automation_number
+    r.condition_result,r.summary,r.notify,r.error,a.external_id AS automation_external_id,a.number AS automation_number
     FROM ${from} ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`).all(read.params, ...args);
   const page = rows.slice(0, limit), last = page.at(-1);
   const details = runListDetails(db, page.map(row => [row.automation_id!, row.number!]), 'history');
@@ -522,7 +659,7 @@ function recentBundleDays(db: DatabaseSync, uuids: string, now: Date, read: RunS
   SELECT selected.id,counts.done,counts.failed,counts.skipped,
     (SELECT count(*) FROM automation_signal_receipts s WHERE s.automation_id=selected.id AND s.at BETWEEN $since AND $end
       AND ${read.evidence('s')}) AS arrivals,
-    (SELECT count(*) FROM automation_operations o WHERE o.automation_id=selected.id AND o.name='tasks.create'
+    (SELECT count(*) FROM automation_operations o WHERE o.automation_id=selected.id AND o.name IN (${AUTOMATION_TASK_CREATE_OPERATIONS_SQL})
       AND o.preview_id IS NULL AND o.trial=0 AND o.outcome='done' AND o.at BETWEEN $since AND $end AND ${read.evidence('o')}) AS tasks
     FROM selected LEFT JOIN counts ON counts.automation_id=selected.id`).all({ ...read.params, since, end, ids: uuids });
   return new Map(rows.map(row => [String(row.id), {
@@ -540,6 +677,8 @@ function bundleReadStates(db: DatabaseSync, uuids: string, read: RunScope) {
       AND (r.activation_epoch=a.activation_epoch OR a.disabled_reason='consecutive_failures') AND ${read.owned('r')}
       ORDER BY r.finished_at DESC,r.number DESC LIMIT 1) AS failure,
     EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled') AS ever_enabled,
+    EXISTS(SELECT 1 FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' AND c.digest=a.latest_digest) AS latest_ever_enabled,
+    (SELECT c.digest FROM automation_changes c WHERE c.automation_id=a.id AND c.kind='enabled' ORDER BY c.revision DESC LIMIT 1) AS last_enabled_digest,
     (SELECT r.at FROM automation_runs r WHERE r.automation_id=a.id AND r.state='running' AND r.phase='stopping'
       AND ${read.owned('r')} ORDER BY r.at LIMIT 1) AS stopped,
     (SELECT c.at FROM automation_changes c WHERE c.automation_id=a.id AND c.revision=a.revision) AS changed,
@@ -559,8 +698,8 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string, read: 
   const disabledReason = !read.workspaceTotals(a.project) && a.disabledReason === 'consecutive_failures' ? null : a.disabledReason;
   if ((disabledReason === 'consecutive_failures' || disabledReason === 'program_contract_changed') && row.changed)
     attention.push({ kind: 'disabled', at: String(row.changed) });
-  const awaitingEnable = a.enabled && a.latest !== a.live;
-  if (awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
+  const awaitingEnable = a.enabled ? a.latest !== a.live : Boolean(row.ever_enabled) && !Boolean(row.latest_ever_enabled);
+  if (a.enabled && awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
   if (row.stopped) attention.push({ kind: 'stopping', at: String(row.stopped) });
   return {
     id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason,
@@ -600,6 +739,12 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const failure = details.get(runKey(a.uuid, failedNumber));
   return {
     ...base, latest, live,
+    lastEnabledDigest: typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null,
+    needsBeforeEnable: bundleNeedsBeforeEnable({
+      latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
+      review: latest.review,
+      missingDestinations: latest.missingDestinations,
+    }),
     day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
     lastRun: run ? { ...lastRunSummary(run, details), event: { kind: run.trigger_kind as AutomationRunSummary['event']['kind'],
       ref: String(run.trigger_ref), manual: Boolean(run.manual) } } : null,
@@ -609,7 +754,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   };
 }
 
-export function bundleListEntries(db: DatabaseSync, automations: BundleAutomation[], now: Date, readScope: string | null = null): AutomationListEntry[] {
+export function bundleListEntries(db: DatabaseSync, root: string, automations: BundleAutomation[], now: Date, readScope: string | null = null): AutomationListEntry[] {
   if (!automations.length) return [];
   const ids = JSON.stringify(automations.map(a => a.uuid));
   const read = bundleRunScope(readScope);
@@ -627,7 +772,13 @@ export function bundleListEntries(db: DatabaseSync, automations: BundleAutomatio
     const day = days.get(a.uuid)!;
     const state = states.get(a.uuid)!;
     const run = byOwner.get(a.uuid);
+    const missingDestinations = bundleMissingDestinations(db, root, a.projectUuid, latest.destinations);
     return { ...bundleBaseView(a, state, latest.savedAt, read), latest: latest.view, live,
+      needsBeforeEnable: bundleNeedsBeforeEnable({
+        latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
+        review: latest.review,
+        missingDestinations,
+      }),
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
       lastRun: run ? lastRunSummary(run, details) : null,
@@ -656,9 +807,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     WHERE c.op_id=r.op_id AND c.committed_at<?
   )`).run(week);
   mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)
-    AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT EXISTS(
-      SELECT 1 FROM automation_operations o JOIN tasks t ON t.external_id=o.requested_task_id
-      WHERE o.automation_id=r.automation_id AND o.run_number=r.number AND t.lifecycle='active' AND t.base_state NOT IN ('done','stopped'))))
+    AND ((r.state='skipped' AND r.finished_at<?) OR (r.finished_at<? AND NOT ${automationRunHasActiveTaskSql('r.automation_id', 'r.number')}))
     RETURNING automation_id,number`).all(month, quarter), 'run');
   mark(db.prepare(`DELETE FROM automation_runs WHERE (automation_id,number) IN (SELECT automation_id,number FROM (
     SELECT automation_id,number,row_number() OVER (PARTITION BY automation_id ORDER BY finished_at DESC,number DESC) AS ordinal
@@ -677,7 +826,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
   mark(db.prepare(`DELETE FROM automation_signal_items AS i WHERE EXISTS(
     SELECT 1 FROM automation_runs r WHERE r.automation_id=i.automation_id AND r.number=i.run_number AND r.finished_at<?)
     RETURNING automation_id,run_number`).all(month), 'run');
-  mark(db.prepare('DELETE FROM automation_task_inputs WHERE saved_at<? RETURNING task_id').all(month), 'task');
+  mark(db.prepare('UPDATE automation_task_inputs SET data = NULL WHERE saved_at<? AND data IS NOT NULL RETURNING task_id').all(month), 'task');
   const largeRows = db.prepare(`WITH payloads(kind,row_id,saved,bytes,finished) AS (
     SELECT 'run',d.rowid,d.saved_at,
       coalesce(length(CAST(d.event AS BLOB)),0)+coalesce(length(CAST(d.report AS BLOB)),0)+coalesce(length(CAST(d.output AS BLOB)),0),
@@ -693,7 +842,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     SELECT 'preview',rowid,at,length(CAST(event AS BLOB))+coalesce(length(CAST(result AS BLOB)),0),attempt IS NULL
       FROM automation_previews
     UNION ALL
-    SELECT 'task',rowid,saved_at,length(CAST(data AS BLOB)),1 FROM automation_task_inputs
+    SELECT 'task',rowid,saved_at,length(CAST(data AS BLOB)),1 FROM automation_task_inputs WHERE data IS NOT NULL
   ), ranked AS (
     SELECT kind,row_id,bytes,finished,sum(bytes) OVER () AS total,
       coalesce(sum(CASE WHEN finished THEN bytes ELSE 0 END)
@@ -711,7 +860,7 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     mark(operations, 'run');
     mark(db.prepare('DELETE FROM automation_previews WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING automation_id')
       .all(rowsFor('preview')), 'preview');
-    mark(db.prepare('DELETE FROM automation_task_inputs WHERE rowid IN (SELECT value FROM json_each(?)) RETURNING task_id')
+    mark(db.prepare('UPDATE automation_task_inputs SET data = NULL WHERE rowid IN (SELECT value FROM json_each(?)) AND data IS NOT NULL RETURNING task_id')
       .all(rowsFor('task')), 'task');
   }
 }

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import type { Hono } from 'hono';
 import { z } from 'zod';
+import { jsonInput } from '@alpacawork/contract';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
 import { byteInputFromMcp, byteRequest, commandCatalog, type Command } from '@alpacawork/contract/commands';
 import {
@@ -15,8 +16,8 @@ import { restoreId } from '../release/journal.js';
 import { commandOrigin } from './command-links.js';
 import { claimOf, jsonHeaders } from './request-scope.js';
 
-const commands = new Map(commandCatalog.commands.map(command => [command.words.join(' '), command]));
-const inputSchema = z.record(z.string(), z.json());
+const commands = new Map(commandCatalog.mcpCommands.map(command => [command.words.join(' '), command]));
+const inputSchema = z.record(z.string(), jsonInput);
 const callSchema = z.object({ name: z.enum([mcpReadTool, mcpWriteTool]), arguments: z.unknown().optional() }).strict();
 const selection = { command: z.string(), input: inputSchema.optional() };
 const writeArgs = z.object({ ...selection, restoreId: restoreIdSchema, opId: z.string().min(1).max(256).refine(value => /^[!-~]+$/.test(value), 'Use visible ASCII characters').optional() }).strict();

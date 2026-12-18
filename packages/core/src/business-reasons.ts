@@ -5,9 +5,10 @@ import { selectionRequiredReasonSchema } from './selection.js';
 export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_file', 'not_executable']);
 export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
-export const businessReasonOptions = [
-  z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable']) }).strict(),
+const buildBusinessReasonOptions = () => [
+  z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable','automation_review_unacknowledged']) }).strict(),
   z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
+  z.object({ kind: z.literal('automation_tasks_per_run_limit'), limit: z.number().int().nonnegative() }).strict(),
   z.object({ kind: z.literal('http_destination_blocked') }).strict(),
   z.object({ kind: z.literal('http_destination_certificate') }).strict(),
   z.object({ kind: z.literal('http_destination_invalid') }).strict(),
@@ -267,7 +268,6 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('page_changed_read_from_first_page') }).strict(),
   z.object({ kind: z.literal('project_does_not_exist') }).strict(),
   z.object({ kind: z.literal('parent_task_does_not_exist') }).strict(),
-  z.object({ kind: z.literal('invalid_visible_task_ids') }).strict(),
   z.object({ kind: z.literal('invalid_search_cursor') }).strict(),
   z.object({ kind: z.literal('search_changed_read_from_first_page') }).strict(),
   z.object({ kind: z.literal('request_exceeds_kib'), limit: z.string() }).strict(),
@@ -492,6 +492,14 @@ export const businessReasonOptions = [
   z.object({ kind: z.literal('orphan_sqlite_sidecar_blocks_database_access') }).strict(),
   z.object({ kind: z.literal('file_name_not_allowed_on_host'), path: z.string() }).strict(),
   z.object({ kind: z.literal('workspace_root_permissions_failed'), path: z.string() }).strict(),
+  z.object({ kind: z.literal('migration_verifying') }).strict(),
 ] as const;
 
-export const businessReasonSchema = z.discriminatedUnion('kind', businessReasonOptions);
+let builtBusinessReasonOptions: ReturnType<typeof buildBusinessReasonOptions> | undefined;
+export const getBusinessReasonOptions = () => (builtBusinessReasonOptions ??= buildBusinessReasonOptions());
+
+export type BusinessReason = z.infer<ReturnType<typeof buildBusinessReasonOptions>[number]>;
+let builtBusinessReasonSchema: z.ZodType<BusinessReason> | undefined;
+export const businessReasonSchema: z.ZodType<BusinessReason> = z.lazy(
+  () => (builtBusinessReasonSchema ??= z.discriminatedUnion('kind', getBusinessReasonOptions())),
+);

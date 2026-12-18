@@ -5,7 +5,7 @@ import { readFileSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Problem } from '@alpacawork/core';
-import { packagedMigrations } from '@alpacawork/db';
+import { packagedMigrations, prepareControlConnection } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
 import { deliverable } from '@alpacawork/backend/test-dist/control/wake.js';
@@ -16,15 +16,14 @@ import { ballSchema } from '@alpacawork/contract';
 test('real admission refusal survives hold, DB read and wake projection without creating Runs', t => {
   const root = mkdtempSync(join(tmpdir(), 'stage3b-hold-')); mkdirSync(join(root, '.alpacawork'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const db = new DatabaseSync(':memory:');
-  for (const item of packagedMigrations('control').filter(m => m.name < '20261106020000_agent_settings'))
+  const db = prepareControlConnection(new DatabaseSync(':memory:'));
+  for (const item of packagedMigrations('control'))
     db.exec(readFileSync(`packages/db/drizzle/control/${item.name}/migration.sql`, 'utf8'));
   const at = '2026-01-01T00:00:00Z';
   db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,revision,created_at,updated_at)
     VALUES('p','project',1,NULL,NULL,'Synthetic','active','todo',0,1,?,?),('t','task',2,'p','p','Synthetic','active','doing',0,1,?,?)`).run(at, at, at, at);
   db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry) VALUES(?,?,1,?)').run('notice', 't', JSON.stringify({ id: 'notice', kind: 'comment', at, urgentReason: 'synthetic' }));
   db.prepare("INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES('held','T2','urgent','notice',?)").run(at);
-  db.exec(readFileSync('packages/db/drizzle/control/20261106020001_return_hold/migration.sql', 'utf8'));
   const store = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
   try {
     const config = parseAgentsSettings(AGENTS_TEMPLATE);

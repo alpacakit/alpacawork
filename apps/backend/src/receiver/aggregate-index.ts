@@ -101,6 +101,16 @@ export class AggregateIndex<K, V> {
       node = stack.pop()!; yield [node.key, node.value]; node = node.right;
     }
   }
+  forEach(visit: (key: K, value: V) => void): void { walkForEach(this.root, visit); }
+  some(predicate: (key: K, value: V) => boolean): boolean { return walkSome(this.root, predicate); }
+}
+function walkForEach<K, V>(node: Branch<K, V> | undefined, visit: (key: K, value: V) => void): void {
+  if (!node) return;
+  walkForEach(node.left, visit); visit(node.key, node.value); walkForEach(node.right, visit);
+}
+function walkSome<K, V>(node: Branch<K, V> | undefined, predicate: (key: K, value: V) => boolean): boolean {
+  if (!node) return false;
+  return walkSome(node.left, predicate) || predicate(node.key, node.value) || walkSome(node.right, predicate);
 }
 export const compareKey = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 export const keyedIndex = <V>() => new AggregateIndex<string, V>(compareKey);

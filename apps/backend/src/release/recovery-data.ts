@@ -7,8 +7,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { platform } from '@alpacawork/core';
 
-import { DATABASES, checkDatabaseFiles, certifySnapshot, controlRecoveryEvidence, fileHash, holdControlWriter, assertControlQuiescent, snapshotDatabase, openMaintenanceStage, replaceDatabase, raiseRecoverySequences, type RecoveryEvidence } from '@alpacawork/db';
+import { DATABASES, checkDatabaseFiles, certifySnapshot, controlRecoveryEvidence, fileHash, holdControlWriter, assertControlQuiescent, prepareControlConnection, snapshotDatabase, openMaintenanceStage, replaceDatabase, raiseRecoverySequences, type RecoveryEvidence } from '@alpacawork/db';
 import { atomicJson } from './atomic-json.js';
+import { blobDirectory, copySnapshotBlobs } from '../control/deliverable-blobs.js';
 import { FileJournal } from '../control/file-journal.js';
 export { DATABASES } from '@alpacawork/db';
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -91,7 +92,10 @@ async function snapshotLockedGroup(root: string, folder: string, files: readonly
     }
     const control = new DatabaseSync(join(folder,'control.sqlite'),{readOnly:true});
     let evidence: RecoveryEvidence;
-    try { evidence = controlRecoveryEvidence(control); } finally { control.close(); }
+    try {
+      evidence = controlRecoveryEvidence(control);
+      copySnapshotBlobs(control, blobDirectory(root), join(folder, 'blobs'));
+    } finally { control.close(); }
     const paths = pathEvidence(root,evidence);
     const fileState = files.map(path => {
       const file = join(root,path);
@@ -109,6 +113,10 @@ async function snapshotLockedGroup(root: string, folder: string, files: readonly
 export function restoreGroupMember(root: string, folder: string, name: string): void {
   const group = readGroup(folder,root), db = group.databases.find(db => db.name===name);
   if (!db) throw new Error('Unknown backup group member');
+  if (name === 'control') {
+    const frozen = new DatabaseSync(join(folder,'control.sqlite'), { readOnly: true });
+    try { copySnapshotBlobs(frozen, join(folder, 'blobs'), blobDirectory(root)); } finally { frozen.close(); }
+  }
   replaceDatabase(join(root,db.path),db.digest===null?null:join(folder,db.name+'.sqlite'),db.digest);
 }
 export function restoreGroupFiles(root: string, folder: string): void {
@@ -122,7 +130,7 @@ export function applyRecoveryFloor(root: string, backup: string, failure: string
   const before=readGroup(backup,root), failed=readGroup(failure,root), evidence={...failed.evidence};
   for (const key of ['taskNext','runNext','taskMax','runMax'] as const) evidence[key]=Math.max(evidence[key],before.evidence[key]);
   pathEvidence(root,evidence);
-  const db=new DatabaseSync(join(root,DATABASES[0].path),{timeout:1000});
+  const db=prepareControlConnection(new DatabaseSync(join(root,DATABASES[0].path),{timeout:1000}));
   try { certifySnapshot(db,'control'); raiseRecoverySequences(db,evidence); } finally { db.close(); }
   return evidence;
 }

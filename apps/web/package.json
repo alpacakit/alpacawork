@@ -13,6 +13,7 @@
     "@alpacawork/i18n": "workspace:*",
     "@alpacawork/runs": "workspace:*",
     "@tanstack/react-query": "5.103.1",
+    "aria-hidden": "1.2.6",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "diff": "9.0.0",

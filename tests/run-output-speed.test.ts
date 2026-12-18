@@ -163,6 +163,22 @@ test('a small count over a long span leaves no gap for older output to fill', t 
   assert.equal(runOutputSpeed([readRunActivity(folder)?.output], 114)?.rate, 1);
 });
 
+test('a count said again under its ID with a new span moves there instead of counting twice', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-output-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stdout = join(folder, RUN_FILES.stdout);
+  writeFileSync(stdout, '');
+  const reader = new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.codex, () => 115_000);
+  const output = (id: string, tokens: number, from: number, to: number) => JSON.stringify({ type: 'model.output', tokens, id,
+    span: { startedAt: new Date(from * 1000).toISOString(), endedAt: new Date(to * 1000).toISOString() } }) + '\n';
+  appendFileSync(stdout, JSON.stringify({ type: 'turn.started' }) + '\n' + output('a', 110, 100, 110));
+  reader.poll(folder);
+  appendFileSync(stdout, output('a', 110, 95, 105) + output('b', 50, 106, 115));
+  reader.poll(folder);
+  const buckets = new Map(readRunActivity(folder)?.output?.buckets);
+  assert.deepEqual([95, 105, 106, 110, 115].map(second => buckets.get(second)), [10, 10, 5, 5, 5]);
+});
+
 test('display sums Runs, holds the latest 5 seconds of output, steps bars with the clock, and ages out a minute', () => {
   const speed = (buckets: [number, number][], now: number, lastActivityAt = buckets.at(-1)![0]) =>
     runOutputSpeed([{ buckets, lastActivityAt }], now);

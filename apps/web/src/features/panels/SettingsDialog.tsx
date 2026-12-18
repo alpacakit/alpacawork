@@ -15,6 +15,7 @@ import { ProjectsSettingsTab } from "./ProjectsSettingsTab";
 import { SnippetsTab } from "@/features/snippets/SnippetsTab";
 import { SettingsDraftNavigation, useSettingsLeave } from "./settings-leave";
 import { SkillsSettingsTab } from "./SkillsSettingsTab";
+import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } from "@/features/update/UpdateView";
@@ -47,6 +48,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
   const { t } = useTranslation("panels");
+  const tabTitle = (tab: SettingsTab) => t(`settings.tabs.${tab}`);
   const coarsePointer = useCoarsePointer();
   const narrow = useNarrow();
   const updateMarked = useUpdateMarked();
@@ -66,22 +68,23 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
   }
   // The gear reopens the usual tab this one was last on.
   useEffect(() => useDialogStore.getState().rememberSettingsTab(tab), [tab]);
-  const list = useRef<HTMLDivElement>(null);
+  const [list, setList] = useState<HTMLDivElement | null>(null);
+  const tabsMore = useScrollMore(narrow ? list : null);
   // Each tab is read from its top: the place scrolled to in one tab means nothing in the next.
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab]);
   useEffect(() => {
     if (focusNotifications) document.getElementById("settings-notifications")?.focus();
   }, [focusNotifications]);
-  // On narrow screens the row scrolls sideways and keeps the chosen tab in view.
+  // On narrow screens the row scrolls sideways and keeps the chosen tab clear of the scroll-more-x edge fade.
   // Only the row scrolls, so the dialog keeps the place Notifications was focused at.
   useEffect(() => {
-    const row = list.current, active = row?.querySelector('[data-state="active"]');
+    const row = list, active = row?.querySelector('[data-state="active"]');
     if (!row || !active) return;
-    const bounds = row.getBoundingClientRect(), chosen = active.getBoundingClientRect();
-    if (chosen.left < bounds.left) row.scrollLeft -= bounds.left - chosen.left;
-    else if (chosen.right > bounds.right) row.scrollLeft += chosen.right - bounds.right;
-  }, [tab]);
+    const fade = parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0;
+    const clear = Math.min(fade, Math.max(0, (row.clientWidth - active.getBoundingClientRect().width) / 2));
+    bringIntoRow(row, active, clear);
+  }, [list, tab]);
   return (
     <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>
     <Tabs value={tab} orientation={narrow ? "horizontal" : "vertical"} activationMode="manual"
@@ -96,12 +99,12 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
         {!narrow && <div className={cn(HEAD_ROW, "px-2")}>{inDialog ? <DialogTitle className="font-semibold">{t("settings.title")}</DialogTitle>
           : <h2 className="m-0 text-lg font-semibold">{t("settings.title")}</h2>}</div>}
         <div className={cn("border-b border-line", !narrow && "border-b-0 pt-1")}>
-          <TabsList ref={list} className={cn("-mx-1 border-b-0", !narrow && "mx-0 flex-col items-stretch gap-0.5 overflow-visible py-0")}>
+          <TabsList ref={setList} data-more={narrow ? tabsMore : undefined} className={cn("-mx-1 border-b-0", narrow && "scroll-more-x", !narrow && "mx-0 flex-col items-stretch gap-0.5 overflow-visible py-0")}>
             {/* Mapped over TABS itself: i18n:extract reads each `settings.tabs.*` key from this constant list, not a filtered copy. */}
             {TABS.map((value) => availableTabs.includes(value) && <TabsTrigger key={value} value={value} className={cn(!narrow && "h-8 justify-start",
               // Update carries the gear's mark while something there waits for the person.
               value === "update" && updateMarked && "pe-5 before:absolute before:end-2 before:top-1/2 before:size-2 before:-translate-y-1/2 before:rounded-full before:bg-new")}>
-              {t(`settings.tabs.${value}`)}
+              {tabTitle(value)}
             </TabsTrigger>)}
           </TabsList>
         </div>
@@ -112,7 +115,7 @@ function SettingsTabs({ initialTab = "ai", request, focus, inDialog = false }: S
       {!narrow && <div className={cn(HEAD_ROW, "gap-1 px-8 pe-5")}>
         {/* Opened from another dialog, Back leads to it, as every dialog's head does. */}
         {inDialog && back && <BackButton data-dialog-back label={tt("dialog.back")} onClick={back} className="-ms-2 me-1" />}
-        <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{t(`settings.tabs.${tab}`)}</h3>{inDialog && <DialogCloseButton />}</div>}
+        <h3 className="m-0 me-auto min-w-0 text-lg font-semibold">{tabTitle(tab)}</h3>{inDialog && <DialogCloseButton />}</div>}
       <DialogBody ref={body} className={cn("flex flex-col border-t-0 pt-5", !narrow && "pt-1")}>
       {/* The two tabs showing the draft stay mounted while hidden, so a refused save can take the eye into either. */}
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>

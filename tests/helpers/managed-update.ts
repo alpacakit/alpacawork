@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { createOriginal, copyWorkspace, removeWorkspace } from '../../scripts/dev-fixtures/fixture.ts';
 import { assembleFixtureDistribution,fixtureSource } from './distribution-fixture.ts';
 
-export async function managedUpdateFixture(t: TestContext, options:{prepare?:(built:string)=>void; repo?:string}={}) {
+export async function managedUpdateFixture(t: TestContext, options:{prepare?:(built:string)=>void; repo?:string; automatic?:boolean}={}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'managed-update-'))), repo = options.repo ?? resolve('.');
   const sha = fixtureSource(repo);
   const built = join(root, 'build'), releases = join(root, 'releases'), release = join(releases, sha), workspace = join(root, 'workspace'), home = join(root, 'home');
@@ -33,8 +33,12 @@ export async function managedUpdateFixture(t: TestContext, options:{prepare?:(bu
   const { ordinaryFiles, internalLinks } = assembleFixtureDistribution(repo,built,release,sha,built=>{prepareUpdateFixtureRuntime(built,root);options.prepare?.(built);});
   symlinkSync(sha, join(releases, 'current'));
   const journal = { version: 4, skillsWriteStarted: false, opId: randomUUID(), workspace, old: null as string | null, target: release, previous: null,
-    phase: 'committed', schema: 16 };
+    phase: 'committed', schema: 17 };
   const saveJournal = () => writeFileSync(join(releases, 'switch.json'), JSON.stringify(journal), { mode: 0o600 }); saveJournal();
+  if (!options.automatic) {
+    mkdirSync(join(releases, '.updates'));
+    writeFileSync(join(releases, '.updates/settings.json'), JSON.stringify({ version: 1, policy: 'default-off' }));
+  }
   const writer={root:join(home,'.agents/skills')},skills=writer.root,control=join(skills,'.alpacawork');
   const installationEnvironment={HOME:home,XDG_CONFIG_HOME:join(home,'.config'),XDG_DATA_HOME:join(home,'.local/share'),XDG_STATE_HOME:join(home,'.local/state'),XDG_CACHE_HOME:join(home,'.cache'),PATH:dirname(process.execPath)+':/usr/bin:/bin'};
   const library=join(root,'unit-library'),output=backendUnitLibrary(repo,library,release);
@@ -65,7 +69,7 @@ export async function managedUpdateFixture(t: TestContext, options:{prepare?:(bu
   const configureUpdate=(patch:Partial<UpdateRuntime>&{failRestart?:string[];faults?:{enospc?:string[];killInstall?:string[];partialSkill?:string[]}})=>{Object.assign(runtime,patch);writeFileSync(runtimeFile,JSON.stringify({...runtime,installationEnvironment,definition}));};configureUpdate({});
   cleanup.push(()=>stopUpdateFixtureProcesses(root));
   copyFileSync(join(output,'release/update-runtime.js'),join(output,'release/update-runtime-owner.js'));
-  writeFileSync(join(output,'release/update-runtime.js'),`import {readFileSync} from 'node:fs';import{updateRuntime as owner}from'./update-runtime-owner.js';export function updateRuntime(workspace){const f=JSON.parse(readFileSync(${JSON.stringify(runtimeFile)},'utf8'));const runtime=owner(workspace,f.installationEnvironment);return runtime?{...runtime,registry:f.registry}:null;}export function resolveUpdateRuntime(workspace){const runtime=updateRuntime(workspace);if(!runtime)throw new Error('Fixture requires managed update');return runtime;}`);
+  writeFileSync(join(output,'release/update-runtime.js'),`import {readFileSync} from 'node:fs';import{updateRuntime as owner}from'./update-runtime-owner.js';export function updateRuntime(workspace){const f=JSON.parse(readFileSync(${JSON.stringify(runtimeFile)},'utf8'));const runtime=owner(workspace,f.installationEnvironment);return runtime ? Object.create(runtime, {registry:{value:f.registry}}) : null;}export function resolveUpdateRuntime(workspace){const runtime=updateRuntime(workspace);if(!runtime)throw new Error('Fixture requires managed update');return runtime;}`);
   const imageRuntime = await import(pathToFileURL(join(output, 'release/location.js')).href);
   assert.equal(imageRuntime.thisRelease(), release);
   const operation = await import(pathToFileURL(join(output, 'release/update-operation.js')).href) as typeof import('../../apps/backend/src/release/update-operation.ts');

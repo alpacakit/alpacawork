@@ -1,7 +1,7 @@
 import { Problem } from '@alpacawork/core';
-import { matchUiLocale } from '@alpacawork/core/ui-language';
+import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { ControlStore } from '@alpacawork/db';
-import { savedHistoryLocale, savedReplyLanguage } from '../../receiver/person-state.js';
+import { savedLanguage } from '../../receiver/person-state.js';
 import { automationBundleDigest, bundleLifecycle, createBundleAutomation, readBuiltinAutomation,
   prepareAutomationVersion, saveBundleAutomation, type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
@@ -10,8 +10,7 @@ const key = 'instruction-lessons';
 const system = { kind: 'system' } as const;
 
 function builtinSource(root: string) {
-  const reply = savedReplyLanguage(root);
-  const locale = (reply ? matchUiLocale([reply]) : savedHistoryLocale(root)) === 'ja' ? 'ja' : 'en';
+  const locale = savedLanguage(root) ?? defaultUiLocale;
   return instructionLessons(locale);
 }
 
@@ -20,16 +19,15 @@ export function installBuiltins(root: string, now = new Date()) {
   try {
     const control = new ControlStore(root);
     try {
-      const db = control.connection;
       const { name, files } = builtinSource(root);
       const digest = automationBundleDigest(files);
       // Restoring a system version opts back into updates.
       const needsInstall = (current: ReturnType<typeof readBuiltinAutomation>) =>
         !current || current.systemVersion && (current.latest !== digest || current.name !== name);
-      const candidate = readBuiltinAutomation(db, null, key);
+      const candidate = control.read(db => readBuiltinAutomation(db, null, key));
       if (!needsInstall(candidate) && !(candidate?.systemVersion && candidate.enabled)) return;
       const at = now.toISOString();
-      control.write(() => {
+      control.write(db => {
         const current = readBuiltinAutomation(db, null, key);
         if (current && !current.systemVersion) return;
         let automation: BundleAutomation;

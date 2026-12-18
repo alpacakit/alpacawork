@@ -7,12 +7,12 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { currentReview, isTaskReview, reviewTarget } from '@alpacawork/contract';
 import type { RunId } from '@alpacawork/contract/fields';
 import { openQuestions, type ControlTask, type TaskLifecycle, type TaskState } from '@alpacawork/raw';
-import type { StoredRequest } from '@alpacawork/runs';
+import type { StoredRequestFacts } from '@alpacawork/runs';
 import { failureRequester, requesterOf, taskFailure } from './return-rules.js';
 import { seatFactsOf, wakeBlock, type SeatSource, type WakeBlock } from './wake.js';
 
-import type { BallFacts } from '@alpacawork/contract/task-policy';
-export { policyBall as ballOf, type BallFacts } from '@alpacawork/contract/task-policy';
+import type { BallCode, BallFacts } from '@alpacawork/contract/task-policy';
+export { policyBall as ballOf, type BallCode, type BallFacts } from '@alpacawork/contract/task-policy';
 
 /**
  * What ballFactsOf reads a Task's ball facts from: a seat's source (the ball reads the seat's block and open Requests
@@ -25,7 +25,7 @@ export interface BallSource extends SeatSource {
   moving(taskId: string): boolean;
   working(taskId: string): boolean;
   /** The Requests to a Task, out of `requests`: the ones requesterOf chooses the requester from. */
-  requestsTo(taskId: string): readonly StoredRequest[];
+  requestsTo(taskId: string): readonly StoredRequestFacts[];
 }
 
 /**

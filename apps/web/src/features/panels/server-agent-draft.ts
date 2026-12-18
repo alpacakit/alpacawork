@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { checkAgentsText, serverFormSchema } from '@alpacawork/contract';
+import { checkAgentsText, serverFormSchema } from '@alpacawork/contract/config-yaml';
 import { readAgentsDraft, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from './agent-settings-draft';
 import { stackIssues, type StackRowDraft } from './ai-stack-draft';
 

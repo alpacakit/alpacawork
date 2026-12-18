@@ -1,15 +1,16 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
-import { draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
-import { reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
-import { useReloadHolds } from "@/features/update/reload-holds";
+import { draftKey, draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
+import { desktopWorkAtRisk, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
+import { hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "@/features/update/reload-holds";
 import { useToasts } from "@/lib/notify";
+import { desktopBridge } from "./desktop-shell-fixture";
 
 afterEach(() => {
   cleanup();
   useReloadHolds.setState({ holds: new Set() });
-  useDraftStore.setState({ unavailable: false });
+  useDraftStore.setState({ entries: {}, unavailable: false });
   document.querySelector(`meta[name="${WEB_BUILD_META}"]`)?.remove();
   sessionStorage.clear();
   vi.useRealTimers();
@@ -41,7 +42,7 @@ const openOldBuild = (serverBuild: string | null = "new") => {
   page.content = "old";
   document.head.append(page);
   return renderHook(({ build }: { build: string | null }) =>
-    useReloadWhenUpdated({ serverBuild: build, status: { kind: "none" }, incompatible: false, held: false }),
+    useReloadWhenUpdated({ serverBuild: build, status: { kind: "unmanaged" }, incompatible: false, held: false }),
   { initialProps: { build: serverBuild } });
 };
 
@@ -103,7 +104,8 @@ test.each(["reconnection", "editing"])("%s between checks does not reset the bui
   expect(useToasts.getState().toasts.find(({ id }) => id === "browser-reload-required")).toBeDefined();
 });
 
-test("a manual reload checks current work at the moment it is requested", () => {
+test.each(["browser", "desktop"])("a manual reload in the %s checks current work at the moment it is requested", host => {
+  if (host === "desktop") vi.stubGlobal("alpacaworkDesktop", desktopBridge());
   const reload = vi.fn();
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   useReloadHolds.getState().hold("attachment", true);
@@ -117,4 +119,50 @@ test("a manual reload checks current work at the moment it is requested", () => 
   reloadByRequest(reload);
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(reload).toHaveBeenCalledTimes(2);
+});
+
+test("a stored draft survives reloading but triggers a warning before switching servers", () => {
+  const reload = vi.fn();
+  const confirm = vi.spyOn(window, "confirm");
+  expect(desktopWorkAtRisk("switch")).toBe(false);
+  useDraftStore.setState({
+    entries: {
+      [draftKey("/fixture", "project", null)]: { status: "editing", values: { name: "Project draft", cwd: "", parent: "" } },
+    },
+  });
+  expect(desktopWorkAtRisk("switch")).toBe(true);
+  expect(desktopWorkAtRisk("reload")).toBe(false);
+  reloadByRequest(reload);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test("an editable field protects recent typing for five seconds and ignores focus alone", () => {
+  vi.useFakeTimers();
+  renderHook(() => useHoldRecentInput());
+  const view = render(<input />);
+  const field = view.getByRole("textbox");
+  field.focus();
+  expect(hasWorkAtRisk()).toBe(false);
+  fireEvent.keyDown(field, { key: "a" });
+  expect(hasWorkAtRisk()).toBe(true);
+  act(() => { vi.advanceTimersByTime(4_999); });
+  expect(hasWorkAtRisk()).toBe(true);
+  act(() => { vi.advanceTimersByTime(1); });
+  expect(hasWorkAtRisk()).toBe(false);
+});
+
+test("composition keeps the editing hold until five seconds after it ends", () => {
+  vi.useFakeTimers();
+  renderHook(() => useHoldRecentInput());
+  const view = render(<textarea />);
+  const field = view.getByRole("textbox");
+  fireEvent.compositionStart(field);
+  act(() => { vi.advanceTimersByTime(30_000); });
+  expect(hasWorkAtRisk()).toBe(true);
+  fireEvent.compositionEnd(field);
+  act(() => { vi.advanceTimersByTime(4_999); });
+  expect(hasWorkAtRisk()).toBe(true);
+  act(() => { vi.advanceTimersByTime(1); });
+  expect(hasWorkAtRisk()).toBe(false);
 });

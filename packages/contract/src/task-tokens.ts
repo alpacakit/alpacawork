@@ -2,10 +2,10 @@ import { parseTaskId } from '@alpacawork/raw/task-id';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 
 /** Task and project numbers (any case), and automation numbers (capital A only: a lower-case `a1` is prose). */
-const taskNumber = /[TtＴｔPpＰｐAＡ][0-9０-９]+/;
+export const TASK_NUMBER_PATTERN = /[TtＴｔPpＰｐAＡ][0-9０-９]+/;
 /** A public number the words may name: a Task's or project's, or an automation's. An agent's internal `A`+UUID is not one. */
 const referenceId = (id: string) => !!parseTaskId(id) || automationIdSchema.safeParse(id).success;
-const leadingTaskNumber = new RegExp(`^${taskNumber.source}`);
+const leadingTaskNumber = new RegExp(`^${TASK_NUMBER_PATTERN.source}`);
 const whitespace = /\s/;
 const unsafePrefixCharacter = /[:?=#@]/;
 
@@ -47,8 +47,8 @@ export function firstTaskToken(text: string, lookup: (id: string) => { id: strin
 
 function scanTaskTokens(text: string, lookup: (id: string) => { id: string; title: string } | undefined, firstOnly: boolean) {
   const found: { id: string; title: string; from: number; to: number; text: string }[] = [];
-  if (!taskNumber.test(text)) return found;
-  const tokens = new RegExp(taskNumber.source, 'y');
+  if (!TASK_NUMBER_PATTERN.test(text)) return found;
+  const tokens = new RegExp(TASK_NUMBER_PATTERN.source, 'y');
   let cursor = 0, unsafePrefix = false;
   const skip = (end: number) => { cursor = end; unsafePrefix = false; };
   while (cursor < text.length) {

@@ -324,3 +324,34 @@ export function ExpandVideo({ onClick, className, buttonRef, triggerProps }: {
     <Icon name="expand" className="size-4" />
   </button>;
 }
+
+/** Native inline video paired with the optional slider expand button, shared by MarkdownMedia and DeliverablePartView. */
+export function ExpandableTaskVideo({
+  src,
+  label,
+  className,
+  onError,
+  onExpand,
+  triggerProps,
+}: {
+  src: string;
+  label: string;
+  className?: string;
+  onError?: () => void;
+  onExpand?: (from: HTMLElement | null) => void;
+  triggerProps?: Record<string, string | undefined>;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  return (
+    <span className="relative block w-fit max-w-full">
+      <TaskVideo src={src} aria-label={label} onError={onError} className={className} />
+      {onExpand && (
+        <ExpandVideo
+          buttonRef={buttonRef}
+          onClick={() => onExpand(buttonRef.current)}
+          triggerProps={triggerProps}
+        />
+      )}
+    </span>
+  );
+}

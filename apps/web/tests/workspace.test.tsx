@@ -1,3 +1,4 @@
+import type { UpdatePhase } from "@alpacawork/contract";
 import { withNoticeRead } from "@alpacawork/contract";
 import { Workbench } from "../src/features/shell/Workbench";
 import { readQuery } from '../src/data/read-model';
@@ -154,7 +155,7 @@ const searchCalls = (fetcher: ReturnType<typeof serveSettings>) => fetcher.mock.
 test("the update status read before the index still serves the ready screen", async () => {
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
   const isStatus = (url: unknown) => String(url) === "/api/update/status";
-  fetcher.mockImplementation((url, init) => isStatus(url) ? Promise.resolve(Response.json({ kind: "none" })) : respond(url, init));
+  fetcher.mockImplementation((url, init) => isStatus(url) ? Promise.resolve(Response.json({ kind: "unmanaged" })) : respond(url, init));
   mount();
   await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => isStatus(url))).toHaveLength(1));
   await feed();
@@ -380,11 +381,15 @@ test.each(["pending", "retry", "stopped"])("before the first snapshot the %s sta
   const phase = { pending: "loading", retry: "offline", stopped: "offline" }[mode];
   await waitFor(() => expect(document.querySelector("[data-progress-line]")?.getAttribute("data-progress-line")).toBe(phase), { timeout: 4000 });
   expect(document.querySelectorAll("header [data-offline-mark]")).toHaveLength(mode === "pending" ? 0 : 1);
-  await waitFor(() => expect(skeletons()).toEqual(["title", "rows", "reader"]));
+  await waitFor(() => expect(skeletons()).toEqual(["title", "inboxList", "readerEmpty"]));
   expect(screen.queryByRole("alert")).toBeNull();
   // The settings are read for the workspace the first snapshot names, so until then the name's place is its skeleton.
   await waitFor(() => expect(skeletons()).toContain("title"));
   expect(document.querySelector("[data-search-toggle]")).toBeTruthy();
+  expect(document.querySelector("[data-inbox-rail-skeleton]")).toBeTruthy();
+  expect(document.querySelector('[data-inbox-coordinator-skeleton="composer"]')).toBeTruthy();
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
+  expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(false);
   // The coordinator's input stands at the foot once the workspace it writes to is read; nothing stands for it before.
   expect(document.querySelector("[data-coordinator-card]")).toBeNull();
   expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
@@ -437,16 +442,45 @@ test("before the first snapshot, the offline mark's Reconnect after a refused op
   expect(document.querySelector("[data-offline-mark]")).toBeNull();
 });
 
-test("before the first snapshot a URL naming a task draws the detail panel's shape, and the list its rows", async () => {
+test("before the first snapshot a URL naming a task draws the 3-column detail/right skeleton and list", async () => {
   serveSettings();
   history.replaceState(null, "", "/?task=T1");
   mount();
   await waitFor(() => expect(document.querySelector('[data-skeleton="reader"]')).toBeTruthy());
-  expect(document.querySelector('[data-skeleton="rows"]')).toBeTruthy();
+  expect(document.querySelector('[data-skeleton="inboxList"]')).toBeTruthy();
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeTruthy();
+  expect(document.documentElement.hasAttribute("data-page-inbox-tabbar")).toBe(true);
   expect(screen.queryByRole("complementary")).toBeNull();
   await feed();
   await waitFor(() => expect(document.querySelector("[data-inbox-left] [data-skeleton], [data-inbox-center] [data-skeleton]")).toBeNull());
+  expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
   expect(document.querySelector("aside[data-reader-mode]")).toBeTruthy();
+});
+
+test("before the first snapshot on a phone width the stacked list, foot capsule and sheet skeleton appear", async () => {
+  const original = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes("700px"),
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  try {
+    serveSettings();
+    history.replaceState(null, "", "/?task=T1");
+    mount();
+    await waitFor(() => expect(document.querySelector('[data-skeleton="sheetReader"]')).toBeTruthy(), { timeout: 2000 });
+    expect(document.querySelector('[data-skeleton="inboxListStacked"]')).toBeTruthy();
+    expect(document.querySelector('[data-inbox-coordinator-skeleton="phone"]')).toBeTruthy();
+    expect(document.querySelector("[data-coordinator-card]")).toBeNull();
+    expect(document.querySelector("[data-inbox-task-list]")).toBeNull();
+  } finally {
+    window.matchMedia = original;
+  }
 });
 
 /** T1 is unread while its served row differs from what the reader last read (the server checkpoint and reads). */
@@ -951,10 +985,13 @@ test('one actual native recovery joins required settings/notices reads and conve
   for (const path of paths) expect(fetcher.mock.calls.filter(([url]) => String(url) === path).length - before[path]!, path).toBe(1);
 });
 
+const updateStatus = (phase: UpdatePhase) => ({ kind: "managed", automatic: true, phase, checkOverdue: false, completion: null } as const);
+const updateOp = "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11";
+
 // The feed stays live while an update holds the workspace; once it is put back, the refused reads are read again.
 test("a workspace held by an update comes back by itself once it can be read again, even while the status still asks for the person", async () => {
   let maintenance = true;
-  let status:any = {kind:"applying",opId:"4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11",version:"0.10.0"};
+  let status = updateStatus({ kind: "applying", version: "0.10.0" });
   const fetcher=serveSettings(), respond=fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (url,init) => {
     const path=String(url);
@@ -969,7 +1006,7 @@ test("a workspace held by an update comes back by itself once it can be read aga
   const before=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
   // Put back, the release may still say it needs the person (no reason told): the page asks again by itself.
   maintenance=false;
-  status={kind:"attention",opId:status.opId,version:"0.10.0"};
+  status = updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" });
   await act(async()=>{queryClient.setQueryData(["update-status"],status);});
   await new Promise(resolve=>setTimeout(resolve,10_500));
   const after=fetcher.mock.calls.filter(([url])=>["/api/commands/settings/get","/api/person/notices"].includes(String(url))).length;
@@ -983,7 +1020,7 @@ const heldConversationR3 = async () => {
   const refused=()=>Response.json({error:{code:"unavailable",message:"maintenance",retry:"later",reason:{kind:"release_maintenance_incomplete"}}},{status:503});
   const conversation=holdConversation(refused);
   let maintenance=true;
-  let status:any={kind:"applying",opId:"4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11",version:"0.10.0"};
+  let status = updateStatus({ kind: "applying", version: "0.10.0" });
   const fetcher=vi.mocked(globalThis.fetch),respond=fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async(url,init)=>{
     const path=String(url);
@@ -1002,7 +1039,7 @@ const heldConversationR3 = async () => {
   expect(useConnection.getState().state).toBe("live");
   return {...conversation, finish:async()=>{
     maintenance=false;
-    status={kind:"failed",candidateId:"c1",version:"0.10.0"};
+    status = updateStatus({ kind: "failed", candidateId: "c1", version: "0.10.0", category: "other" });
     await act(async()=>{queryClient.setQueryData(["update-status"],status);});
   }};
 };
@@ -1020,23 +1057,24 @@ test("once the update no longer holds the workspace, the conversation it refused
   await waitFor(()=>expect(useConversation.getState().error).toBeNull());
 });
 
-test("a page already showing the workspace turns into the held page when its reads are refused for an update", async () => {
+test("an update refusal adds a waiting surface without remounting a displayed workspace", async () => {
   let maintenance = false;
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
-    if (path === "/api/update/status") return Response.json({ kind: "attention", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
+    if (path === "/api/update/status") return Response.json(updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" }));
     if (maintenance && ["/api/commands/settings/get", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
   });
   mount(); await feed(); await listed();
   await waitFor(() => expect(usePersonalSettings.getState().status).toBe("ready"));
+  const original = await listed();
   maintenance = true;
   await act(async () => { await queryClient.refetchQueries({ type: "active" }); });
   await waitFor(() => expect(queryClient.getQueryState(["person-settings", "/fixture"])?.status).toBe("error"));
-  expect(document.querySelector("[data-update-state]"), "release refusal must show the full held page with Continue").not.toBeNull();
-  expect(screen.queryByText("Task one")).toBeNull();
+  await waitFor(() => expect(document.querySelector("[data-update-state]")).not.toBeNull());
+  expect(screen.getByText("Task one")).toBe(original);
 });
 
 test("the held page still says what it waits for while the update status cannot be read", async () => {
@@ -1060,7 +1098,7 @@ test("a held page that showed earlier values reads the refused settings again an
   const fetcher = serveSettings(), respond = fetcher.getMockImplementation()!;
   fetcher.mockImplementation(async (url, init) => {
     const path = String(url);
-    if (path === "/api/update/status") return Response.json({ kind: "attention", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
+    if (path === "/api/update/status") return Response.json(updateStatus({ kind: "attention", opId: updateOp, version: "0.10.0" }));
     if (maintenance && ["/api/commands/settings/get", "/api/person/notices"].includes(path))
       return Response.json({ error: { code: "unavailable", message: "maintenance", retry: "later", reason: { kind: "release_maintenance_incomplete" } } }, { status: 503 });
     return respond(url, init);
@@ -1133,11 +1171,11 @@ test("notices fetch churn and read-receipt confirmation do not commit Workspace,
   });
   expect(workspaceCommits).toBe(0);
 
-  // Release-hold errors on notices still transition Workspace into the held page.
+  // A refused notices read shows the waiting surface while retaining the displayed probe.
   holdNoticeGet = true;
   await act(async () => {
     await queryClient.refetchQueries({ queryKey: noticesKey, exact: true });
   });
-  await waitFor(() => expect(document.querySelector("[data-version-line]")).not.toBeNull());
-  expect(document.querySelector("[data-probe-read]")).toBeNull();
+  await screen.findByText("Waiting for the update to switch.");
+  expect(document.querySelector('[data-probe-read="true"]')).not.toBeNull();
 });

@@ -10,6 +10,7 @@ import type { WriteBasis } from '@/data/connection';
 import { notify, recordFailure } from "@/lib/notify";
 import { ownsReaderSend, reconcileReaderSends, dismissRecoveredReaderSends, closeReaderConversation, observeReaderConversation } from './reader-send';
 import { awaitsDrawing, isolateConflicts, outgoing, reconcileOutbox, rejectWithdrawal, beginWithdrawal, confirmStarted, cancelOutgoing, cancelBeforeSend, outgoingKey, isLive, resumeQueuedOutgoing, settleInterrupted, useOutbox } from './editor/outbox';
+import { receiveCoordinatorConversation } from './editor/coordinator-draft';
 import { draftKey, useDraftStore } from '@/features/forms/draft-store';
 import { withdrawalStarted } from './delivery-copy';
 import { clearingConversation } from './press';
@@ -514,6 +515,21 @@ export const useConversation = Object.assign(<T = View>(select: (view: View) => 
   getState: conversationView, getInitialState: useConversationUi.getInitialState,
   setState: useConversationUi.setState, subscribe: subscribeConversation,
 });
+
+/**
+ * Fold the expanded coordinator conversation back into its input. On a phone (`releaseFocus`), let go of focus inside
+ * the conversation or its input as pulling the sheet down does (`PhoneSheet` handOver), so the keyboard goes down with
+ * it: a tap on a button there need not take focus (Safari's does not).
+ */
+export function foldConversation(releaseFocus = false) {
+  const conversation = useConversation.getState();
+  if (!conversation.expanded) return;
+  if (releaseFocus && document.activeElement instanceof HTMLElement
+    && document.activeElement.closest("[data-coordinator-card], [data-coordinator-panel]")) {
+    document.activeElement.blur();
+  }
+  conversation.setExpanded(false);
+}
 // Wait for reception without retaining a raw DTO or failure outside the Query owner.
 let latestRead: Promise<void> | undefined;
 let conversationObserver: QueryObserver<CoordinatorSnapshot, Error, CoordinatorSnapshot, CoordinatorSnapshot, readonly ['coordinator', string]> | undefined, observerRoot = '', stopObserver: (() => void) | undefined;
@@ -702,7 +718,12 @@ async function askAbsentSends(root: string, received: CoordinatorConversation) {
   }
 }
 useConversation.subscribe((next, before) => {
-  if (next.conversation && (next.root !== before.root || next.conversation !== before.conversation)) recoverOutbox(next.root);
+  if (next.conversation && (next.root !== before.root || next.conversation !== before.conversation)) {
+    recoverOutbox(next.root);
+    if (next.root !== before.root || next.conversation.id !== before.conversation?.id) {
+      receiveCoordinatorConversation(next.root, next.conversation.id);
+    }
+  }
 });
 useOutbox.subscribe((next, before) => {
   // A send attempted again (here, or a resend) can have reached serve since it was missing.

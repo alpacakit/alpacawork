@@ -40,7 +40,7 @@ function operationTask(tx: ControlTx, taskId: string, opId: string): { task: Con
 /** A Run's start or end as TaskTransition takes it, under the ID of the record it writes. */
 type Boundary = { id: string; at: string; run: RunRecord; action: 'run_started' | 'run_ended' };
 /** What a boundary's record is named by, with its Run's ID. */
-const BOUNDARY_LOG = { started: 'LSTART', ended: 'LEND' } as const;
+export const BOUNDARY_LOG = { started: 'LSTART', ended: 'LEND' } as const;
 /** The boundaries of owner Runs, oldest first, and a start before an end at the same time. */
 function boundariesOf(runs: readonly RunRecord[]): Boundary[] {
   return runs.flatMap(run => [
@@ -51,7 +51,7 @@ function boundariesOf(runs: readonly RunRecord[]): Boundary[] {
     (a.action === b.action ? 0 : a.action === 'run_started' ? -1 : 1));
 }
 /** What decides a Task's boundaries, read once per version of its log: the records written, and its latest state change. */
-const logFacts = (task: { meta: { log: readonly TaskLog[] } }) => {
+export const logFacts = (task: { meta: { log: readonly TaskLog[] } }) => {
   let latestChange = -Infinity;
   for (const entry of task.meta.log) if (entry.toState !== null) {
     const at = Date.parse(entry.causeAt ?? entry.at);
@@ -60,7 +60,7 @@ const logFacts = (task: { meta: { log: readonly TaskLog[] } }) => {
   return { ids: new Set(task.meta.log.map(entry => entry.id)), latestChange };
 };
 /** Whether a boundary is written already, or a state change of the Task caused after it decides instead. */
-const boundarySettled = (facts: ReturnType<typeof logFacts>, boundary: Pick<Boundary, 'id' | 'at'>) =>
+export const boundarySettled = (facts: ReturnType<typeof logFacts>, boundary: Pick<Boundary, 'id' | 'at'>) =>
   facts.ids.has(boundary.id) || facts.latestChange > Date.parse(boundary.at);
 /** Hands a boundary of the Task's owner Run to TaskTransition at its own time, unless it is settled; returns whether it was handed over. */
 function applyBoundary(tx: ControlTx, transition: TaskTransition, task: Pick<ControlTask, 'id' | 'meta'>, boundary: Boundary): boolean {

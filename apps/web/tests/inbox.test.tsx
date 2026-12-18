@@ -1,36 +1,46 @@
-import { createRef, Profiler } from "react";
+import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
-import { InboxCenterWorkspace } from "@/features/inbox/CenterWorkspace";
+import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { useDeskTabs } from "@/features/inbox/desk-tabs";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { fitReaderWidth, MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
+import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
-  closeInboxTab,
   openInboxCheck,
   openInboxFile,
+  openInboxFiles,
   openInboxPage,
   pickInboxTarget,
   useInboxStore,
 } from "@/features/inbox/state";
+import { useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { queryClient } from "@/data/query-client";
-import { act,fireEvent,render,within } from "@testing-library/react";
+import { resources } from "@/data/resources";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
-import type { CheckStatus,ChecklistSummary,TaskChecklistView } from "@alpacawork/contract";
+import type { CheckStatus,ChecklistSummary,TaskChecklistView,TaskHistoryDTO } from "@alpacawork/contract";
+import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { ChatHeightEdge, restorableHeight, useChatHeightStyle } from "@/features/inbox/chat-height";
 import { ColumnEdge } from "@/features/inbox/column-width";
 import { useRightPeek } from "@/features/inbox/right-peek";
-import { stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { EMPTY_CHECKLIST } from "@/features/reader/turns/turn-checks";
+import { filesBeyondRows,showsFilesEntry,stripButtonLabel,widgetsOf,type WidgetFacts } from "@/features/inbox/RightPanel";
+import { deliverablesOf } from "@/features/inbox/side-shared";
 import { titleTipPlace,TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, seedAutomations } from "./automation-fixture";
+import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
 import { dto, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+
+function TestInboxDesk() {
+  return <InboxDesk placement="strip" {...useDeskShape("T1")} />;
+}
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
 
@@ -69,7 +79,6 @@ function baseFacts(overrides: Partial<WidgetFacts> = {}): WidgetFacts {
     lists: null,
     checklist: undefined,
     deliverables: [],
-    agentRuns: [],
     automationRuns: undefined,
     automationNames: new Map(),
     hasStats: false,
@@ -87,21 +96,24 @@ test("widgetsOf derives checklist strip brief for all OK, some NG, none checked,
   const noneChecked = widgetsOf(baseFacts({ checklist: checklistView(["unchecked", "unchecked", "unchecked"]) }));
   expect(noneChecked.find((w) => w.key === "checklist")?.brief).toEqual({ value: "0/3" });
 
+  // A started task with 0 checks still shows its checklist card (without "done" tone); unstarted tasks and projects omit it.
+  const zeroWithTurns = widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: true }));
+  expect(zeroWithTurns.find((w) => w.key === "checklist")?.brief).toEqual({ value: "0/0" });
+  expect(zeroWithTurns.find((w) => w.key === "checklist")?.gist?.tally).toEqual({ ok: "0/0", ng: 0 });
+  expect(widgetsOf(baseFacts({ checklist: EMPTY_CHECKLIST, hasTurns: false })).some((w) => w.key === "checklist")).toBe(false);
+  const projectTask = screenData(tree({ tasks: [dto({ id: "P1", kind: "project" })] })).tasks[0]!;
+  expect(widgetsOf(baseFacts({ task: projectTask, checklist: EMPTY_CHECKLIST, hasTurns: true })).some((w) => w.key === "checklist")).toBe(false);
+
   const manyDeliverables = Array.from({ length: 100 }, (_, i) => ({
     file: { name: `f${i}.txt`, size: 10, revision: "1", at: "2026-12-12T00:00:00Z" },
     label: `f${i}.txt`,
   }));
   const over = widgetsOf(
     baseFacts({
-      agentRuns: [
-        { ...run("R1", { state: "running" }), activity: null },
-        { ...run("R2", { state: "queued" }), activity: null },
-      ],
       deliverables: manyDeliverables,
       hasStats: true,
     }),
   );
-  expect(over.find((w) => w.key === "running")?.brief).toEqual({ value: "2", tone: "working" });
   expect(over.find((w) => w.key === "artifacts")?.brief).toEqual({ value: "99+" });
   expect(over.find((w) => w.key === "stats")?.brief).toBeUndefined();
 });
@@ -134,9 +146,75 @@ test("the task tree's children figure is the server's count, and absent for a ta
   expect(widgetsOf(baseFacts()).some((w) => w.key === "family")).toBe(false);
 });
 
+test("a folded card names what needs attention first, two at most, or its newest record quietly when nothing does", () => {
+  const gistOf = (facts: Partial<WidgetFacts>, key: string) => widgetsOf(baseFacts(facts)).find((w) => w.key === key)!.gist!;
+  const named = (gist: ReturnType<typeof gistOf>) => gist.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`);
+
+  // Checks: how they divide, and the failed ones; with none failed the bar says it all.
+  const checks = gistOf({ checklist: checklistView(["ok", "ng", "unchecked", "ng", "ng", "excluded"]) }, "checklist");
+  expect(checks.tally).toEqual({ ok: "1/5", ng: 3 });
+  expect(checks.bar).toEqual([{ tone: "ok", share: 1 }, { tone: "ng", share: 3 }, { tone: "unchecked", share: 1 }]);
+  expect(named(checks)).toEqual(["c2", "c4"]);
+  expect(gistOf({ checklist: checklistView(["ok", "unchecked"]) }, "checklist").lines).toEqual([]);
+
+  // Deliverables: one with a failed verdict comes before a newer one; a dropped one's verdict asks for nothing.
+  const deliverable = (id: string, updated_at: string, extra: Partial<NonNullable<WidgetFacts["deliverableEntities"]>[number]> = {}) => ({
+    id, name: id, note: "", updated_at, latest: 1, change: null, thumbnail: null, for_item: null, dropped_at: null, drop_reason: null, labels: [], parts: [], ...extra,
+  }) as NonNullable<WidgetFacts["deliverableEntities"]>[number];
+  const sentBack = deliverable("D1", "2026-12-01T00:00:00Z", { verdict_summary: { ok: 0, ng: 2 } });
+  const newest = deliverable("D2", "2026-12-03T00:00:00Z");
+  const dropped = deliverable("D3", "2026-12-02T00:00:00Z", { verdict_summary: { ok: 0, ng: 1 }, dropped_at: "2026-12-02T01:00:00Z" });
+  expect(named(gistOf({ deliverableEntities: [newest, sentBack, dropped] }, "artifacts"))).toEqual(["D1"]);
+  expect(named(gistOf({ deliverableEntities: [newest, dropped] }, "artifacts"))).toEqual(["D2 quiet"]);
+
+  // Automations: a failed run is named before the latest one, and each run is one mark, oldest first.
+  const runs = [
+    automationRun(1, { at: "2026-12-01T00:00:00Z" }),
+    automationRun(2, { at: "2026-12-02T00:00:00Z", state: "failed" }),
+    automationRun(3, { at: "2026-12-03T00:00:00Z" }),
+  ];
+  const failedOnce = gistOf({ automationRuns: runs }, "automations");
+  expect(named(failedOnce)).toEqual(["A2:2"]);
+  expect(failedOnce.marks?.map((mark) => mark.failed)).toEqual([false, true, false]);
+  const calm = gistOf({ automationRuns: [runs[0]!] }, "automations");
+  expect(named(calm)).toEqual(["A2:1 quiet"]);
+  expect(calm.marks).toBeUndefined();
+});
+
+test("the folded task tree draws its children as one bar and names the ones that need attention, failed first", () => {
+  const at = "2026-12-01T00:00:00.000Z";
+  const count = (live: number, done: number) => ({ live, finished: done, below: live + done, states: { done } }) as NonNullable<TaskIndex["childCounts"]>[string];
+  const gistOf = (given: Parameters<typeof tree>[0], id: string, counts: TaskIndex["childCounts"]) => {
+    const index = indexTasks(screenData(tree(given)).tasks, counts);
+    const task = index.byId.get(id)!;
+    return widgetsOf(baseFacts({ task, index, lists: relatedListsOf(task, index) })).find((w) => w.key === "family")!.gist!;
+  };
+  const child = (id: string, state: ReturnType<typeof dto>["state"]) => dto({ id, parentId: "T1", state });
+
+  // Two finished (the server's count), then the ones going by their look (one that waits or has not started stays
+  // neutral); a stopped child is neither drawn nor named.
+  const mixed = gistOf({
+    tasks: [dto({ id: "T1" }), child("T2", "doing"), child("T3", "todo"), child("T4", "doing"), child("T5", "error"), child("T6", "stopped")],
+    balls: { T4: userBall("question", "L4", at, { questionId: "11111111-1111-4111-8111-111111111111" }) },
+  }, "T1", { T1: count(4, 2) });
+  expect(mixed.bar).toEqual([
+    { tone: "ok", share: 1 }, { tone: "ok", share: 1 },
+    { tone: "turn", share: 1 }, { tone: "error", share: 1 }, { tone: "unchecked", share: 1 }, { tone: "unchecked", share: 1 },
+  ]);
+  expect(mixed.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`)).toEqual(["T5", "T4"]);
+
+  // Past 24 children the bar has one part for each look, so no part gets too thin to see.
+  const many = gistOf({ tasks: [dto({ id: "T1" }), child("T2", "doing"), child("T3", "error")] }, "T1", { T1: count(2, 28) });
+  expect(many.bar).toEqual([{ tone: "ok", share: 28 }, { tone: "error", share: 1 }, { tone: "unchecked", share: 1 }]);
+
+  // A task without children says where it sits: its parent, quietly.
+  const leaf = gistOf({ tasks: [dto({ id: "T1" }), child("T2", "doing")] }, "T2", { T1: count(1, 0) });
+  expect(leaf.bar).toBeUndefined();
+  expect(leaf.lines.map((line) => `${line.item.key}${line.quiet ? " quiet" : ""}`)).toEqual(["T1 quiet"]);
+});
+
 test("stripButtonLabel reads figures from brief and words from i18n", () => {
   const dict: Record<string, string> = {
-    "inbox.widgets.card.running": "Running",
     "inbox.widgets.card.checklist": "Checks",
     "inbox.widgets.card.artifacts": "Deliverables",
     "inbox.widgets.card.stats": "Stats",
@@ -160,12 +238,10 @@ test("stripButtonLabel reads figures from brief and words from i18n", () => {
   }));
   const over = widgetsOf(
     baseFacts({
-      agentRuns: [{ ...run("R1", { state: "running" }), activity: null }],
       deliverables: manyDeliverables,
       hasStats: true,
     }),
   );
-  expect(stripButtonLabel(over.find((w) => w.key === "running")!, t)).toBe("Running 1");
   expect(stripButtonLabel(over.find((w) => w.key === "artifacts")!, t)).toBe("Deliverables 99+");
   expect(stripButtonLabel(over.find((w) => w.key === "stats")!, t)).toBe("Stats");
 });
@@ -183,7 +259,7 @@ test("a column border that cannot move keeps no width; one that moves keeps the 
     const asked = parseFloat(main.style.getPropertyValue("--inbox-left-w"));
     return new DOMRect(0, 0, Math.min(most, Number.isNaN(asked) ? 276 : asked), 0);
   };
-  const kept = () => localStorage.getItem("alpacawork.inbox.leftWidth");
+  const kept = () => JSON.parse(localStorage.getItem("alpacawork.inbox.leftWidth") ?? "null");
 
   fireEvent.keyDown(edge, { key: "ArrowRight" });
   expect(kept()).toBeNull();
@@ -191,7 +267,7 @@ test("a column border that cannot move keeps no width; one that moves keeps the 
 
   most = 285;
   fireEvent.keyDown(edge, { key: "ArrowRight" });
-  expect(kept()).toBe("285");
+  expect(kept()).toBe(285);
   expect(main.style.getPropertyValue("--inbox-left-w")).toBe("285px");
 });
 
@@ -205,22 +281,25 @@ test("restoring a maximized conversation skips heights that would still fill the
 
 test("double-clicking the conversation height edge returns it to the first height", () => {
   startI18n();
-  const column = createRef<HTMLDivElement>(), slot = createRef<HTMLDivElement>();
+  const column = createRef<HTMLDivElement>(), stage = createRef<HTMLDivElement>();
   const key = "alpacawork.inbox.chatHeight";
   const variable = "--inbox-chat-h";
+  let panelEl: HTMLDivElement | null = null;
   function ConversationColumn() {
     const style = useChatHeightStyle();
+    const [panel, setPanel] = useState<HTMLDivElement | null>(null);
     return <div ref={column} style={style}>
-      <div ref={slot} style={{ bottom: 100 }} />
-      <ChatHeightEdge columnRef={column} slotRef={slot} />
+      <div ref={stage} />
+      <div ref={(node) => { panelEl = node; setPanel(node); }} />
+      <ChatHeightEdge columnRef={column} stageRef={stage} panel={panel} />
     </div>;
   }
 
   localStorage.setItem(key, "420");
   const view = render(<ConversationColumn />);
   try {
-    column.current!.getBoundingClientRect = () => new DOMRect(0, 0, 300, 900);
-    slot.current!.getBoundingClientRect = () => new DOMRect(0, 380, 300, 420);
+    Object.defineProperty(stage.current!, "offsetHeight", { value: 800, configurable: true });
+    Object.defineProperty(panelEl!, "offsetHeight", { value: 420, configurable: true });
     expect(column.current!.style.getPropertyValue(variable)).toBe("420px");
 
     fireEvent.doubleClick(within(view.container).getByRole("separator"));
@@ -308,7 +387,7 @@ test("the reader can step into a task group only while it is open", async () => 
   const view = render(
     <TestWorkspace data={data}>
       <ListNavigationProvider>
-        <TooltipProvider><HomeTaskList mode="inbox" /></TooltipProvider>
+        <TooltipProvider><HomeTaskList mode="inbox" widthTier="wide" /></TooltipProvider>
         <ListPager id="T2" labels={{ previous: "Previous", next: "Next" }} />
       </ListNavigationProvider>
     </TestWorkspace>,
@@ -328,7 +407,7 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
-  const view = render(<TestWorkspace data={data}><TooltipProvider><InboxCenterWorkspace /></TooltipProvider></TestWorkspace>);
+  const view = render(<TestWorkspace data={data}><TooltipProvider><TestInboxDesk /></TooltipProvider></TestWorkspace>);
   try {
     act(() => useViewStore.getState().setView("T1/change.patch"));
     expect.soft(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
@@ -343,32 +422,91 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
   }
 });
 
-test("center tabs keep their address in the view store and clear cleanly back to History", () => {
+test("tabs keep their address in the view store and clear cleanly when closed", () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
-  const view = render(<TestWorkspace data={data}><TooltipProvider><InboxCenterWorkspace /></TooltipProvider></TestWorkspace>);
+  const view = render(<TestWorkspace data={data}><TooltipProvider><TestInboxDesk /></TooltipProvider></TestWorkspace>);
   try {
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
     expect(useViewStore.getState().view).toBe("T1/notes.md");
     expect(useViewStore.getState().reader.pane).toBe("task");
     expect(view.container.querySelector('[data-inbox-tab="file"][data-active]')).toBeTruthy();
 
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxPage("T1", "context"));
     expect(useViewStore.getState().reader.pane).toBe("about");
     expect(useViewStore.getState().view).toBeNull();
     expect(view.container.querySelector('[data-widget-page="context"]')).toBeTruthy();
 
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxCheck("T1", "C1"));
     expect(useViewStore.getState().reader.pane).toBe("task");
     expect(useViewStore.getState().view).toBe("checklist:T1/C1");
     expect(view.container.querySelector('[data-inbox-tab="checklist"][data-active]')).toBeTruthy();
 
-    act(() => closeInboxTab("T1", "checklist", "checklist"));
+    fireEvent.click(view.container.querySelector('[data-inbox-tab="checklist"] [data-inbox-tab-close]')!);
     expect(useViewStore.getState().view).toBeNull();
   } finally {
     view.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("Overview offers a jump to History while the URL still names a file on the desk", () => {
+  startI18n();
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+  const patch = { name: "change.patch", size: 10, revision: "r1", at: "2026-09-24T10:00:00Z" };
+  const note = { ...patch, name: "notes.md" };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", files: [patch, note] })] }));
+  seedAutomations(data, listOf([]));
+  useViewStore.getState().openTask("T1", { reader: true });
+  function PinnedDesk() {
+    return <InboxDesk placement="pinned" {...useDeskShape("T1")} />;
+  }
+  const view = render(<TestWorkspace data={data}><PinnedDesk /></TestWorkspace>);
+  try {
+    const page: TaskHistoryDTO = {
+      events: [], nextBefore: null, live: null,
+      turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [] } },
+    };
+    act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
+    act(() => openInboxFile("T1", "notes.md"));
+    const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
+    fireEvent.click(overview);
+    expect(useViewStore.getState().view).toBe("T1/notes.md");
+    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-index-row]");
+    expect(jump).not.toBeNull();
+    fireEvent.click(jump!);
+    expect(jump?.hasAttribute("data-turn-focused")).toBe(true);
+
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="right.top"]')!);
+    act(() => openInboxFiles("T1"));
+    const patchRow = view.container.querySelector<HTMLButtonElement>('[data-file-row="change.patch"]')!;
+    fireEvent.click(patchRow);
+    expect(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
+    expect(patchRow.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(patchRow);
+    expect(view.container.querySelector("[data-diff-viewer]")).toBeNull();
+
+    const noteRow = view.container.querySelector('[data-file-row="notes.md"]')!;
+    fireEvent.pointerDown(noteRow);
+    fireEvent.click(noteRow);
+    fireEvent.click(overview);
+    expect(overview.getAttribute("aria-selected")).toBe("true");
+    expect(useViewStore.getState().view).toBe("T1/notes.md");
+    fireEvent.pointerDown(noteRow);
+    fireEvent.click(noteRow);
+    const noteTab = view.container.querySelector('[data-desk-tab="file:notes.md"] [role="tab"]');
+    expect(noteTab?.getAttribute("aria-selected")).toBe("true");
+  } finally {
+    view.unmount();
+    useDeskTabs.setState(useDeskTabs.getInitialState());
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     queryClient.clear();
@@ -400,7 +538,7 @@ function renderDesktop(data: ReturnType<typeof screenData>) {
   );
 }
 
-test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", () => {
+test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", async () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
@@ -409,12 +547,12 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   const view = renderDesktop(data);
   try {
     expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
-    expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy());
     expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
 
     act(() => useViewStore.getState().openAutomation("A2"));
     expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
     expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
   } finally {
     view.unmount();
@@ -437,14 +575,14 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
     const stage = wide.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]');
     expect(stage).toBeTruthy();
     expect(stage?.style.getPropertyValue("--face-window-w")).toBe("600px");
-    expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy();
+    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
     expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
 
     const edge = wide.container.querySelector<HTMLElement>("[data-face-window-edge]");
     expect(edge).toBeTruthy();
     fireEvent.doubleClick(edge!);
     expect(readerWidth.get()).toBeNull();
-    expect(stage?.style.getPropertyValue("--face-window-w")).toBe(`${Math.round(fitReaderWidth(null, 1200))}px`);
+    expect(stage?.style.getPropertyValue("--face-window-w")).toBe("");
   } finally {
     rectSpy.mockRestore();
     readerWidth.remove();
@@ -456,7 +594,7 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   }
 });
 
-test("analysis windows follow the face stage canFitDock rule without covering the left column", () => {
+test("analysis windows follow the face stage canFitDock rule without covering the left column", async () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   useViewStore.setState({ navigationReady: true });
@@ -467,7 +605,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
     const base = useViewStore.getState().analysis!;
     act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
     expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
     expect(view.container.querySelector("[data-inbox-left]")).toBeTruthy();
     expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
 
@@ -483,7 +621,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
     // Share card uses the same face window rule.
     act(() => useViewStore.getState().showAnalysis({ ...base, list: null, card: { length: "7d", end: null } }));
     expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy();
+    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());
@@ -503,7 +641,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
     const base = useViewStore.getState().analysis!;
     act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
     expect(wide.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
-    expect(wide.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy();
+    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
     expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
   } finally {
     rectSpy.mockRestore();
@@ -582,17 +720,20 @@ test("clicking a left task from automations with a filter word clears the query 
   }
 });
 
-test("automations face keeps automation search in the filter row while the left search searches tasks", () => {
+test("automations face keeps automation search in the filter row while the left search searches tasks", async () => {
   startI18n();
-  vi.useFakeTimers();
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Alpha task" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
   useViewStore.setState({ navigationReady: true });
   pickInboxTarget("automations");
   const view = renderDesktop(data);
   try {
-    const autoSearch = view.container.querySelector<HTMLInputElement>('[data-automation-filters] [data-search-input][data-search-scope="automations"]');
-    expect(autoSearch).toBeTruthy();
+    const autoSearch = await waitFor(() => {
+      const input = view.container.querySelector<HTMLInputElement>('[data-automation-filters] [data-search-input][data-search-scope="automations"]');
+      expect(input).toBeTruthy();
+      return input!;
+    });
+    vi.useFakeTimers();
     expect(view.container.querySelector("[data-inbox-search]")).toBeNull();
 
     fireEvent.change(autoSearch!, { target: { value: "Morning" } });
@@ -636,7 +777,7 @@ test("switching tasks does not repaint the list frame but still reveals a folded
   const view = render(
     <TestWorkspace data={data}>
       <TooltipProvider>
-        <Profiler id="list" onRender={drawn}><HomeTaskList mode="inbox" /></Profiler>
+        <Profiler id="list" onRender={drawn}><HomeTaskList mode="inbox" widthTier="wide" /></Profiler>
       </TooltipProvider>
     </TestWorkspace>
   );
@@ -666,4 +807,119 @@ test("fitting the pinned column ends a temporary opening before the window narro
   view.rerender(<Panel pinned />);
   view.rerender(<Panel pinned={false} />);
   expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("tasks with no deliverable entities and only root logs/data omit the deliverables card and keep the Files entry", () => {
+  const mkFile = (name: string) => ({ name, size: 12, revision: "r1", at: "2026-12-12T00:00:00Z" });
+  const logOnly = [mkFile("run.log"), mkFile("result.json"), mkFile("retry.sh")];
+  const shelves = fileShelves({ files: logOnly });
+  // Only work/ belongs to work; root files stay on the folder shelf.
+  expect(shelves.work).toEqual([]);
+  expect(shelves.folder.map((f) => f.name)).toEqual(["run.log", "result.json", "retry.sh"]);
+  // Fallback deliverables exclude non-reader logs/data so the Files entry stands in for the missing card.
+  const fallback = deliverablesOf(shelves);
+  expect(fallback).toEqual([]);
+  const detail = { id: "T1", files: logOnly, values: {} } as unknown as NonNullable<WidgetFacts["detail"]>;
+  const widgets = widgetsOf(baseFacts({ detail, deliverables: fallback }));
+  expect(widgets.some((w) => w.key === "artifacts")).toBe(false);
+  expect(showsFilesEntry(widgets, detail)).toBe(true);
+
+  // Reader-facing documents and media outside work/ still appear in the fallback deliverables card.
+  const withReader = [...logOnly, mkFile("report.md"), mkFile("shot.png")];
+  const withReaderFallback = deliverablesOf(fileShelves({ files: withReader }));
+  expect(withReaderFallback.map((d) => d.file.name)).toEqual(["report.md", "shot.png"]);
+  const withReaderDetail = { id: "T1", files: withReader, values: {} } as unknown as NonNullable<WidgetFacts["detail"]>;
+  const withReaderWidgets = widgetsOf(baseFacts({ detail: withReaderDetail, deliverables: withReaderFallback }));
+  expect(withReaderWidgets.some((w) => w.key === "artifacts")).toBe(true);
+  expect(showsFilesEntry(withReaderWidgets, withReaderDetail)).toBe(false);
+  // The logs left off the card stay reachable through the card's "more" line.
+  const card = withReaderWidgets.find((w) => w.key === "artifacts")!;
+  expect(filesBeyondRows(card, fileShelves({ files: withReader }))).toBe(3);
+});
+
+test("leaving History suspends hidden live feed updates while keeping TaskActions, DOM, and scroll position on return", () => {
+  startI18n();
+  const at = "2026-12-12T00:01:00Z";
+  const makeData = (noteText: string) => {
+    const data = screenData(tree({
+      tasks: [dto({ id: "T1", title: "Task One", state: "doing" })],
+      placements: [{
+        id: "P1", taskId: "T1", agentId: "codex", profileKey: "codex", responsible: true,
+        active: true, revision: 1, startedAt: at, endedAt: null, headRunId: "R1",
+        runtime: {
+          displayState: "running", reason: null, sourceRunIds: ["R1"], runningCount: 1, queuedCount: 0, since: at,
+        },
+      }],
+      runs: [run("R1", {
+        taskId: "T1",
+        placementId: "P1",
+        state: "running",
+        endedAt: null,
+        activity: {
+          at,
+          kind: "tool_start",
+          toolName: "Bash",
+          doing: { at, toolName: "Bash", command: null },
+          note: { at, text: noteText },
+          context: null,
+          steps: [],
+          stepEvents: 1,
+          stepsStarted: 1,
+        },
+      })],
+    }));
+    seedAutomations(data, listOf([]));
+    return data;
+  };
+  const slot = document.createElement("div");
+  document.body.appendChild(slot);
+  useTaskActionSlot.setState({ element: slot, page: document });
+  useViewStore.setState({
+    selected: "T1",
+    reader: { ...useViewStore.getState().reader, open: true, pane: "task", entry: "navigation" },
+  });
+  const view = render(
+    <TestWorkspace data={makeData("step-initial")}>
+      <TooltipProvider><TestInboxDesk /></TooltipProvider>
+    </TestWorkspace>,
+  );
+  try {
+    const content = view.container.querySelector<HTMLElement>("[data-reader-content]");
+    const feed = view.container.querySelector<HTMLElement>("[data-report-feed]");
+    expect(content).toBeTruthy();
+    expect(feed?.textContent).toContain("step-initial");
+    content!.scrollTop = 240;
+
+    // Switch to Context: TaskActions stay in the coordinator slot while History is hidden.
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
+    act(() => openInboxPage("T1", "context"));
+    expect(slot.querySelectorAll("button").length).toBeGreaterThan(0);
+
+    // Live activity and non-History tab switches do not repaint the hidden History feed.
+    act(() => {
+      view.rerender(
+        <TestWorkspace data={makeData("step-while-hidden")}>
+          <TooltipProvider><TestInboxDesk /></TooltipProvider>
+        </TestWorkspace>,
+      );
+    });
+    fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
+    act(() => openInboxFile("T1", "notes.md"));
+    expect(feed?.textContent).toContain("step-initial");
+    expect(feed?.textContent).not.toContain("step-while-hidden");
+
+    // Returning to History keeps the same DOM node and scroll position, and catches up to the latest live note.
+    fireEvent.click(view.container.querySelector('[data-inbox-tab="history"] [role="tab"]')!);
+    const restoredContent = view.container.querySelector<HTMLElement>("[data-reader-content]");
+    expect(restoredContent).toBe(content);
+    expect(restoredContent!.scrollTop).toBe(240);
+    expect(view.container.querySelector("[data-report-feed]")?.textContent).toContain("step-while-hidden");
+  } finally {
+    view.unmount();
+    slot.remove();
+    useTaskActionSlot.setState(useTaskActionSlot.getInitialState());
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    queryClient.clear();
+  }
 });

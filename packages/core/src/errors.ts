@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { faultReasonSchema, type FaultReason, type ProblemReason } from './reasons.js';
 import { EntryInputError } from '@alpacakit/channels';
 import { config, ZodError, type ZodType, type output } from 'zod';
@@ -97,44 +98,27 @@ export function errorBody(error: unknown) {
     ...(issues ? { issues: [...issues] } : {}), ...(e.detail ? { detail: e.detail } : {}) } };
 }
 
-// Keep each native weak hash table small: resizing one process-wide table can block the event loop.
-// Immutable record IDs distribute the long-lived records; other values use a bounded recent memo.
-const frozenBuckets = Array.from({ length: 256 }, () => ({ recent: new WeakSet<object>(), previous: new WeakSet<object>(), count: 0 }));
-function frozenBucket(value: object) {
-  const id: unknown = Object.getOwnPropertyDescriptor(value, 'id')?.value;
-  let hash = 0;
-  if (typeof id === 'string') for (let index = 0; index < id.length; index++) hash = Math.imul(hash, 31) + id.charCodeAt(index) | 0;
-  else if (typeof id === 'number') hash = id | 0;
-  return frozenBuckets[hash & 255]!;
-}
-/** Freezes a value and all it holds. A frozen parent does not prove its children are frozen. */
-export function deepFreeze<T>(value: T, seen?: WeakSet<object>): T {
-  if (value === null || typeof value !== 'object') return value;
-  const memo = frozenBucket(value);
-  if (memo.recent.has(value) || memo.previous.has(value) || seen?.has(value)) return value;
-  seen ??= new WeakSet<object>();
-  seen.add(value);
-  for (const child of Object.values(value)) deepFreeze(child, seen);
-  Object.freeze(value);
-  if (memo.count >= 2048) { memo.previous = memo.recent; memo.recent = new WeakSet<object>(); memo.count = 0; }
-  memo.recent.add(value); memo.count++;
-  seen.delete(value);
-  return value;
-}
+export { deepFreeze } from './freeze.js';
 
+/** The digest a long-lived reader remembers a stored text by, in place of the text itself. */
+export const storedTextDigest = (text: string): string => createHash('sha256').update(text).digest('base64url');
 /**
  * A stored JSON text decoded with its schema, for a server that reads the same rows again and again. A schema's verdict
  * on a text never changes, so once it has passed a text and given back just what the text says, reading that text again
  * needs only JSON.parse: the result is as fresh and as mutable as ever. A schema that changes what it reads is simply
- * applied each time. Texts are compared whole, against what was last seen under the same key.
+ * applied each time. What was last passed under a key is remembered by `remembered(text)`: by default its SHA-256 digest,
+ * so the server does not keep a second copy of every stored text; any other text under the key is checked again. A reader
+ * whose key is the text itself remembers the text, which is already held as the key.
  */
-export function storedJsonDecoder<T>(schema: { parse(value: unknown): T }): (key: unknown, text: string) => T {
+export function storedJsonDecoder<T>(schema: { parse(value: unknown): T },
+  remembered: (text: string) => string = storedTextDigest): (key: unknown, text: string) => T {
   const passed = new Map<unknown, string>();
   return (key, text) => {
-    if (passed.get(key) === text) return JSON.parse(text) as T;
+    const mark = remembered(text);
+    if (passed.get(key) === mark) return JSON.parse(text) as T;
     const value = schema.parse(JSON.parse(text));
     // Compared as text: a row stored in another key order is read in the schema's order, the same every time.
-    if (JSON.stringify(value) === JSON.stringify(JSON.parse(text))) passed.set(key, text);
+    if (JSON.stringify(value) === JSON.stringify(JSON.parse(text))) passed.set(key, mark);
     else passed.delete(key);
     return value;
   };

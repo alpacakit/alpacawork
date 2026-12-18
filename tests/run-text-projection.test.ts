@@ -2,6 +2,7 @@ import { managerScript } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { prepareControlConnection } from '@alpacawork/db';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -112,7 +113,7 @@ test('execution inspection retains ended pending or diagnosed users and excludes
 
 test('execution inspection reads the selected launch at the same read point as its eligibility facts', async t => {
   const h = await handlingFixture(t), record = run(h, 'prompt'), launch = attempt(h, record);
-  const writer = new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite'));
+  const writer = prepareControlConnection(new DatabaseSync(join(h.root, '.alpacawork/alpacawork.sqlite')));
   const prepare = DatabaseSync.prototype.prepare;
   let changed = false;
   const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {

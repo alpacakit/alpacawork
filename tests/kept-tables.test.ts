@@ -8,7 +8,7 @@ import { copyFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { ControlStore, keepControlTables, controlDatabasePath } from '@alpacawork/db';
+import { ControlStore, keepControlTables, pruneKeptTasks, controlDatabasePath } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import type { TaskLog } from '@alpacawork/raw';
 import { comment } from '@alpacawork/backend/test-dist/control/task-questions.js';
@@ -275,4 +275,26 @@ test('a decision shares a Run record only while its row reads the same', t => {
     }), /rolled back/);
     assert.equal(store.write(tx => tx.returnRuns(project)[0]!.state), 'queued', 'and not what it rolled back');
   } finally { store.close(); }
+});
+
+test('releasing a Task’s records drops its shared history even after a whole-project read', t => {
+  const { root, project, task } = fixture(t);
+  let resident = true;
+  const release = keepControlTables(root, id => id === task.id && resident);
+  t.after(release);
+  const projectLog = () => reader(root, db => tasks(root, db, project)).find(value => value.id === task.id)!.meta.log;
+  const kept = projectLog();
+  assert.equal(projectLog()[0], kept[0]);
+
+  resident = false;
+  pruneKeptTasks(root);
+  const fromStorage = projectLog();
+  assert.deepEqual(fromStorage, kept);
+  assert.notEqual(projectLog()[0], fromStorage[0]);
+
+  resident = true;
+  const reloaded = projectLog();
+  assert.deepEqual(reloaded, kept);
+  assert.notEqual(reloaded[0], kept[0]);
+  assert.equal(projectLog()[0], reloaded[0]);
 });

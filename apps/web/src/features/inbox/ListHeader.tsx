@@ -1,6 +1,5 @@
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useEffect, useRef, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { useOfflineShown } from "@/data/reach";
@@ -8,12 +7,12 @@ import { LimitsMenu } from "@/features/chrome/LimitsMenu";
 import { OfflineMark } from "@/features/chrome/OfflineMark";
 import { ProjectMenu } from "@/features/chrome/ProjectMenu";
 import { SearchField, type SearchScope } from "@/features/chrome/SearchField";
-import { dismissSearch, focusSearchInput } from "@/features/chrome/search-ref";
+import { dismissSearch, openSearchAndFocus } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
-export function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
+export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
   ready: boolean;
   lead?: ReactNode;
   trailing?: ReactNode;
@@ -29,14 +28,13 @@ export function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "task
   return (
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
       {lead}
-      {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" />}
+      {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />}
       {offline && <OfflineMark />}
       {ready && <LimitsMenu />}
-      <SearchButton />
-      {ready && trailing}
+      {trailing}
     </header>
   );
-}
+});
 
 function SearchLine({ scope }: { scope: SearchScope }) {
   const { t } = useTranslation("ui");
@@ -62,40 +60,36 @@ function SearchLine({ scope }: { scope: SearchScope }) {
       }}
     >
       <SearchField scope={scope} className="min-w-0 flex-1" />
-      <IconTip label={t("inbox.searchClose")}>
-        <button
-          type="button"
-          data-inbox-icon-button
-          onClick={close}
-          aria-label={t("inbox.searchClose")}
-          className="flex flex-none cursor-pointer items-center justify-center"
-        >
-          <Icon name="close" className="size-(--inbox-sp-4)" />
-        </button>
-      </IconTip>
+      <button
+        type="button"
+        data-inbox-icon-button
+        onClick={() => dismissSearch(scope, { restoreFocus: true })}
+        aria-label={t("inbox.searchClose")}
+        className="flex flex-none cursor-pointer items-center justify-center"
+        {...inboxTip(t("inbox.searchClose"))}
+      >
+        <Icon name="close" className="size-(--inbox-sp-4)" />
+      </button>
     </div>
   );
 }
 
-function SearchButton() {
+export function ListSearchButton() {
   const { t } = useTranslation("ui");
   return (
-    <IconTip label={t("inbox.searchOpen")}>
-      <button
-        type="button"
-        data-inbox-icon-button
-        data-search-toggle
-        onClick={() => {
-          countUse("search");
-          // Focus within the tap so iOS can bring up its keyboard.
-          flushSync(() => useViewStore.getState().openSearch());
-          focusSearchInput();
-        }}
-        aria-label={t("inbox.searchOpen")}
-        className="flex flex-none cursor-pointer items-center justify-center"
-      >
-        <Icon name="search" className="size-(--inbox-sp-4)" />
-      </button>
-    </IconTip>
+    <button
+      type="button"
+      data-inbox-icon-button
+      data-search-toggle
+      onClick={() => {
+        countUse("search");
+        openSearchAndFocus();
+      }}
+      aria-label={t("inbox.searchOpen")}
+      className="flex flex-none cursor-pointer items-center justify-center"
+      {...inboxTip(t("inbox.searchOpen"))}
+    >
+      <Icon name="search" className="size-(--inbox-sp-4)" />
+    </button>
   );
 }

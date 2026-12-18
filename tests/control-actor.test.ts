@@ -12,9 +12,11 @@ import { createFixtureRun } from './helpers/run-fixture.ts';
 import { reconcileLinks } from './return-handling.fixture.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { problemSchema } from '@alpacawork/contract';
 import { automationProgramListResultSchema, automationProgramSaveResultSchema } from '@alpacawork/contract/automation-program';
 import { ACTIONS } from '@alpacawork/backend/test-dist/control/authorize.js';
@@ -36,10 +38,11 @@ const SAID = 'Please proceed with that';
 /** A line of the project's policy, which the coordinator may quote too, though not as what the user said now. */
 const POLICY = 'Delegated scope: you may revise previews without asking';
 
-/** The Runs that call, by the Task they work on: F's is in another project. */
+/** The Runs that call, by the Task they work on: F's is in another project; AG is a running project-P automation agent.run. */
 const RUNS = ['A', 'C', 'W', 'S', 'H', 'R', 'F'] as const;
-type Who = (typeof RUNS)[number] | 'human' | 'coordinator' | 'policy' | 'utterance';
-const everyone: Who[] = [...RUNS, 'human', 'coordinator', 'policy', 'utterance'];
+const AUTOMATION_RUNS = ['AG'] as const;
+type Who = (typeof RUNS)[number] | (typeof AUTOMATION_RUNS)[number] | 'human' | 'coordinator' | 'policy' | 'utterance';
+const everyone: Who[] = [...RUNS, ...AUTOMATION_RUNS, 'human', 'coordinator', 'policy', 'utterance'];
 const coordinators: Who[] = ['coordinator', 'policy', 'utterance'];
 const proxies: Who[] = ['human', 'coordinator', 'policy', 'utterance'];
 
@@ -54,7 +57,16 @@ async function actors(t: TestContext) {
   let cleanup!: () => void;
   let close: (() => Promise<void>) | undefined;
   const f = await taskFlow({ after: fn => { cleanup = fn; } });
-  t.after(async () => { try { await close?.(); } finally { cleanup(); } });
+  // No Run is launched in this test (scheduler passes are paused), so mark the fixture agent command absent
+  // instead of creating queued pre-enable review Runs that wait for the paused scheduler.
+  const configPath = join(f.root, 'config.yaml');
+  const parsedConfig = parse(readFileSync(configPath, 'utf8')) as { agents: Record<string, { command?: string }> };
+  parsedConfig.agents.fake.command = join(f.root, 'missing-agent');
+  writeFileSync(configPath, stringify(parsedConfig), { mode: 0o600 });
+  t.after(async () => {
+    try { await close?.(); }
+    finally { cleanup(); }
+  });
   await f.commands.update({ id: f.project, values: { project_policy: `Development\n${POLICY}` },
     expectedTaskHash: (await f.get(f.project)).hash });
   const other = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
@@ -101,6 +113,24 @@ async function actors(t: TestContext) {
     session: null, caller: null, cwd: f.root, launch: { adapter: 'codex', env: [], argv: ['unused'],
        path: '/bin', values: {} } }, 'Never launched')).id);
   const stops = { C: queued(C.id, worker.id), A: queued(A.id, `P${randomUUID()}`) };
+  const agRunId = f.store(runs => runs.write(tx => {
+    const created = tx.createAutomationRun({
+      agent: 'fake',
+      session: null,
+      launch: { adapter: 'codex', env: [], argv: ['unused'], path: '/bin', values: {} },
+      automation: {
+        automationId: 'A1',
+        runNumber: 1,
+        previewId: null,
+        operationId: randomUUID(),
+        kind: 'agent',
+        projectId: f.project,
+        deadlineAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    }, 'Read-only automation agent run');
+    tx.update({ ...created, state: 'running', started_at: new Date().toISOString(), pids: { manager: 1, agent: 2 } });
+    return created.id;
+  }));
   // The server's passes run every second: off for these tests, so no Run is launched, settled or found lost.
   const interval = globalThis.setInterval;
   globalThis.setInterval = ((callback: Parameters<typeof setInterval>[0], ms?: number, ...args: unknown[]) =>
@@ -111,11 +141,14 @@ async function actors(t: TestContext) {
   }); } finally { globalThis.setInterval = interval; }
   close = () => server.close();
   const runs: Record<(typeof RUNS)[number], Seat> = { A: a, C: c, W: w, S: s, H: h, R: r, F: runF };
+  const runIds: Record<(typeof RUNS)[number] | (typeof AUTOMATION_RUNS)[number], string> = {
+    A: a.runId, C: c.runId, W: w.runId, S: s.runId, H: h.runId, R: r.runId, F: runF.runId, AG: agRunId,
+  };
   /** Who calls: a Run by its credential, the coordinator by its conversation, or a person. */
   const headers = (who: Who): Record<string, string> => who === 'human' ? {}
     : coordinators.includes(who) ? { 'x-alpacawork-provider': 'codex', 'x-alpacawork-conversation': CONVERSATION }
-    : { authorization: `Alpacawork-Run ${runs[who as (typeof RUNS)[number]].runId}:` +
-      issueRunCredential(f.root, runs[who as (typeof RUNS)[number]].runId) };
+    : { authorization: `Alpacawork-Run ${runIds[who as keyof typeof runIds]}:` +
+      issueRunCredential(f.root, runIds[who as keyof typeof runIds]) };
   /** One request as `who`; a body that takes the user's words carries them for the coordinator that quotes. */
   const call = async (who: Who, request: Call) => {
     const quote = !request.quotes ? undefined : who === 'policy' ? POLICY : who === 'utterance' ? SAID : undefined;
@@ -189,7 +222,8 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.hook.rotate', call: post('/api/commands/automation/hook/rotate', automationVersion), allow: ['human'] },
     { act: 'automation.hook.delete', call: post('/api/commands/automation/hook/delete', automationVersion), allow: ['human'] },
     { act: 'automation.hook.get', call: { ...get(`/api/automations/${automation}/hook`), allowed: [404] }, allow: ['human'] },
-    { act: 'automation.operate', call: post('/api/commands/automation/operate', { operation: 'disable', input: {} }), allow: [] },
+    { act: 'automation.operate', call: post('/api/commands/automation/operate', { operation: 'automation.disable', input: {} }), allow: [] },
+    { act: 'sdk.write', call: { ...post('/api/commands/sdk/task/create', { projectId: f.project, title: 'SDK actor check' }), allowed: [200] }, allow: ['human'] },
     { act: 'automation.run.stop', call: { ...post('/api/commands/automation/run/stop', {
       automation, number: 1, expectedRunVersion: 1,
     }), allowed: [404] }, allow: proxies },
@@ -199,7 +233,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.list', call: automationList, allow: everyone },
     { act: 'automation.calendar', call: get('/api/commands/automation/calendar?start=2026-12-01T00:00:00Z&end=2026-12-08T00:00:00Z'), allow: everyone },
     { act: 'automation.run.list', call: automationRuns, allow: everyone, notFound: 'F' },
-    { act: 'automation.preview', call: { ...post('/api/commands/automation/preview', { automation }), allowed: [200] }, allow: everyone, notFound: 'F' },
+    { act: 'automation.preview', call: { ...post('/api/commands/automation/preview', { automation }), allowed: [200] }, allow: everyone.filter(who => who !== 'AG'), notFound: 'F' },
     { act: 'automation.run.get', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
     { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: ['human'] },
     { act: 'automation.new', call: { ...post('/api/commands/automation/new', draft), allowed: [200] }, allow: proxies },
@@ -266,7 +300,7 @@ export function run() { return { summary: 'Reviewed' }; }
       note: 'below the parent Run\'s own Task' },
     { act: 'task.move', call: post('/api/commands/task/move', { ...task(C.id), parent: f.project }, true), allow: proxies,
       note: 'out from below the parent Run\'s own Task' },
-    { act: 'task.order', call: post('/api/commands/dependency/clear', task(C.id), true), allow: ['A', ...proxies],
+    { act: 'dependency.write', call: post('/api/commands/dependency/clear', task(C.id), true), allow: ['A', ...proxies],
       note: 'the start order of a child stays with its parent' },
     ...(['archive', 'delete', 'restore'] as const).map(action =>
       ({ act: `task.${action}`, call: post(`/api/commands/task/${action}`, task(C.id), true),
@@ -307,8 +341,8 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'task.report.held', call: report(R.id, { state: 'held' }), allow: proxies },
     { act: 'task.withdraw', call: report(C.id, { withdraw: h.askedA }), allow: ['C'] },
     { act: 'task.withdraw', call: report(H.id, { withdraw: h.held }), allow: ['H'], note: 'while held too' },
-    { act: 'task.comment', call: post('/api/commands/task/comment', { ...task(C.id), title: 'Note' }, true), allow: everyone.filter(who => who !== 'F') },
-    { act: 'task.comment', call: post('/api/commands/task/comment', { ...task(H.id), title: 'Note' }, true), allow: everyone.filter(who => who !== 'F'),
+    { act: 'task.comment', call: post('/api/commands/task/comment', { ...task(C.id), title: 'Note' }, true), allow: everyone.filter(who => who !== 'F' && who !== 'AG') },
+    { act: 'task.comment', call: post('/api/commands/task/comment', { ...task(H.id), title: 'Note' }, true), allow: everyone.filter(who => who !== 'F' && who !== 'AG'),
       note: 'records throughout the project, even while the Run own Task is held' },
     { act: 'task.comment.urgent', call: post('/api/commands/task/comment', { ...task(C.id), title: 'Note', urgent: 'Now' }, true),
       allow: ['C'] },
@@ -348,6 +382,8 @@ export function run() { return { summary: 'Reviewed' }; }
       expectedPlacementRevision: 1, expectedResponsibleRevision: 1 }, true), allow: ['C', ...proxies] },
     { act: 'agent.release.worker', call: post('/api/commands/agent/release', { ...task(H.id), agent: h.helper.id,
       expectedPlacementRevision: 1, expectedResponsibleRevision: 1 }, true), allow: proxies, note: 'the held Run does not manage placements; the user proxy does' },
+    { act: 'deliverable.write', call: { ...post('/api/commands/deliverable/declare', { task: C.id, name: 'Actor check deliverable' }), allowed: [200, 409] },
+      allow: ['C', 'W', ...proxies] },
     { act: 'file.write', call: { method: 'PUT', path: `/api/tasks/${C.id}/file?path=notes.txt`,
       headers: { 'x-alpacawork-content-digest': STALE }, allowed: [400] }, allow: ['C', 'W', 'human'],
     note: 'a content digest that differs is refused after authorize' },
@@ -362,6 +398,7 @@ export function run() { return { summary: 'Reviewed' }; }
       note: 'voice input, with no voice settings here' },
     { act: 'screen', call: get('/api/environment-file'), allow: ['human'], note: 'what the server read of its environment file is the settings screen\'s' },
     { act: 'coordinator.screen', call: get('/api/coordinator'), allow: ['human'] },
+    { act: 'coordinator.screen', call: get('/api/commands/coordinator/context/get'), allow: ['human'] },
     { act: 'config.inspect', call: { ...post('/api/commands/config/inspect', { adapter: 'codex', command: `${f.root}/missing-probe` }),
       execution: true, allowed: [200] }, allow: proxies },
     { act: 'config.set', call: post('/api/commands/config/set', { config: stringify({ limits: settings.limits }),
@@ -377,7 +414,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'snippet.list', call: get('/api/commands/snippet/list'), allow: everyone.filter(who => who !== 'H'), note: 'the person\'s own snippets' },
     { act: 'snippet.read', call: get('/api/commands/snippet/get'), allow: proxies, note: 'full snippet text' },
     { act: 'snippet.add', call: post('/api/commands/snippet/set', { key: 'k', text: 'x', expectedRevision: STALE }),
-      allow: everyone.filter(who => who !== 'H') },
+      allow: everyone.filter(who => who !== 'H' && who !== 'AG') },
     { act: 'snippet.set', call: post('/api/commands/snippet/set', { snippet: 's1', key: 'k', text: 'x', expectedRevision: STALE }),
       allow: proxies },
     { act: 'snippet.set', call: post('/api/commands/snippet/delete', { snippet: 's1', expectedRevision: STALE }), allow: proxies },
@@ -465,12 +502,15 @@ test('what a Run, the coordinator and a person write, and what a Run reads', asy
   // A Run reads its own project only: another project's Tasks are not in its list, and one of them is not read.
   const ids = async (who: Who) => (JSON.parse((await h.call(who, get('/api/commands/task/list?all=true'))).text)
     .tasks as { id: string }[]).map(task => task.id);
-  const [own, foreign, everything] = [await ids('C'), await ids('F'), await ids('human')];
+  const [own, agOwn, foreign, everything] = [await ids('C'), await ids('AG'), await ids('F'), await ids('human')];
   assert.ok(own.includes(C.id) && !own.includes(F.id), own.join());
+  assert.ok(agOwn.includes(C.id) && !agOwn.includes(F.id), agOwn.join());
   assert.ok(foreign.includes(F.id) && !foreign.includes(C.id) && !foreign.includes(A.id), foreign.join());
   assert.ok(everything.includes(C.id) && everything.includes(F.id));
   assert.equal((await h.call('F', get(`/api/commands/task/get?task=${C.id}`))).status, 403);
   assert.equal((await h.call('F', get(`/api/commands/task/get?task=${F.id}`))).status, 200);
+  assert.equal((await h.call('AG', get(`/api/commands/task/get?task=${F.id}`))).status, 403);
+  assert.equal((await h.call('AG', get(`/api/commands/task/get?task=${C.id}`))).status, 200);
 });
 
 test('a snippet or check an AI adds on its own judgment is marked for good; one the user asked for, or a person adds, is not', async t => {
@@ -531,7 +571,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   assert.equal((await fix('C', global.entry, 0)).status, 403);
   assert.equal((await fix('C', auto.entry, -1)).status, 200);
   assert.match((await h.f.get(h.C.id)).meta.log.at(-1)!.description ?? '',
-    /^[^\n]+: Holds → Holds everywhere\n[^\n]+: The working AI checks it itself → Another AI reviews it$/);
+    /^[^\n]+: Holds → Holds everywhere\n[^\n]+: Self-check by working AI → Review by another AI$/);
   // Long wording is cut to fit the record, and the check keeps the full wording it replaced.
   const long = (mark: string) => 'x'.repeat(700) + mark.repeat(200);
   for (const pass of [long('a'), long('b')]) assert.equal((await h.call('C', post('/api/commands/checklist/set', { project, check: auto.entry,

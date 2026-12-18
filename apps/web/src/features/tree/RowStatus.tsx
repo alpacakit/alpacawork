@@ -6,12 +6,13 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Tip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
-import { AgentCounts, RowTokenSpeed, TimeRoom } from "./token-speed";
+import { RowTokenSpeed, RunFigures, TimeRoom } from "./token-speed";
+import { MadeByMark } from "./MadeByMark";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { crewOf } from "@/domain/people";
 import { useConnection } from "@/data/connection";
-import { useEveryTaskIndex, usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
+import { usePeopleStatusFor, useTaskIndexFor } from "@/data/queries";
 import { awaitedReasons, type AwaitedReasons } from "@/domain/awaited-reason";
 import { asNamedItem } from "@/domain/start-order";
 import { TaskIcon } from "@/components/ui/state-label";
@@ -85,10 +86,7 @@ export function StatusTime({ task }: { task: Task }) {
  */
 function RunningRuns({ task, stacked }: { task: Task; stacked: boolean }) {
   if (!runningRunsSaid(task)) return null;
-  return <span data-row-running-runs={runningRunsSaid(task)} className="ml-1.5 flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap">
-    <AgentCounts tasks={[task]} />
-    {stacked && <RowTokenSpeed task={task} inline />}
-  </span>;
+  return <RunFigures data-row-running-runs={runningRunsSaid(task)} className="ml-1.5" tasks={[task]} speed={stacked && <RowTokenSpeed task={task} inline />} />;
 }
 
 /**
@@ -181,11 +179,14 @@ function TimeTip({ shown, mark, heading, long, body, className, data }: {
   </Tip>;
 }
 
-/** A warning beside the time, in ink, unless the status already says it. Cut before the title. */
+/** The warning a row says beside the time, unless the status already says it. */
+const rowWarning = (task: Task) => task.rowFacts.status?.kind !== "unclear" ? task.rowFacts.warning : undefined;
+
+/** A warning beside the time, in ink. Cut before the title. */
 function StatusNotes({ task, className }: { task: Task; className?: string }) {
   const { t } = useTranslation("tree");
-  const { status, warning } = task.rowFacts;
-  return warning && status?.kind !== "unclear"
+  const warning = rowWarning(task);
+  return warning
     ? <span data-row-note className={cn("min-w-0 truncate whitespace-nowrap text-ink", className)}>{warningWord(warning, t)}</span>
     : null;
 }
@@ -228,9 +229,8 @@ function ReportWords({ task, className }: { task: Task; className?: string }) {
  * On a row other tasks wait for, which ones, before its state notes; its press lists them by
  * title. Every section says it, the review's too: it is why finishing this row matters now.
  */
-export function WaitedNote({ task, className }: { task: Task; className?: string }) {
+export function WaitedNote({ waited, className }: { waited: ReturnType<typeof useWaitedWord>; className?: string }) {
   const { t } = useTranslation("tree");
-  const waited = useWaitedWord(task);
   if (!waited) return null;
   // It gives way, cut with "…", before the title and the times do: it is a reason to look, not the row's name.
   return <span className={cn("min-w-0 shrink-[50] overflow-hidden text-ellipsis whitespace-nowrap", className)}>
@@ -250,7 +250,7 @@ function AwaitedNote({ task }: { task: Task }) {
 }
 
 function AwaitedBadge({ task }: { task: Task }) {
-  const index = useEveryTaskIndex();
+  const index = useTaskIndexFor(task.id);
   const found = useMemo(() => awaitedReasons(task.id, index), [task.id, index]);
   return found ? <ReasonBadge found={found} /> : null;
 }
@@ -264,7 +264,7 @@ function ReasonBadge({ found }: { found: AwaitedReasons }) {
   const shown = found.count > 1 ? t("awaitedCount", { replace: { word, count: found.count } }) : word;
   // It stands before the counts and gives way last of the row's end: it is why the row is looked at. Its ground already
   // says it can be pressed, so a pointer on it, or its tip open, deepens the ground, with no underline.
-  return <span className="flex min-w-0 shrink-[0.0001] items-baseline">
+  return <span data-row-badge className="flex min-w-0 shrink-[0.0001] items-baseline">
     <TimeTip data={{ "data-row-awaited": found.reason }} shown={shown} heading={t("reader:order.tip")} long={shown}
       mark={<TextMark><TaskIcon task={first} className={cn("size-3", tone !== "error" && words)} /></TextMark>}
       body={close => <OrderTipBody items={found.tasks.map(each => asNamedItem(each.task))} onFollow={id => followOrder(close, id)} />}
@@ -286,20 +286,21 @@ export function RowEnd({ task, progress, id, timeApart, stacked }: {
   stacked: boolean;
 }) {
   const stopped = task.homeRow?.section === "error";
+  const waited = useWaitedWord(task);
   const words = <>
     {(stacked || stopped) && <RowKindWord task={task} />}
     <AwaitedNote task={task} />
     {progress && <RowChildren progress={progress} word={stopped} stacked={stacked} />}
-    <WaitedNote task={task} />
+    <WaitedNote waited={waited} />
     <StatusNotes task={task} className={stacked ? "shrink" : undefined} />
-    {stacked && <>
-      <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>
-      <ReportTime task={task} />
-    </>}
+    {stacked && <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>}
+    <MadeByMark task={task} />
+    {stacked && <ReportTime task={task} />}
     <RunningRuns task={task} stacked={stacked} />
     {!timeApart && <TimeSlot task={task}><StatusTime task={task} /></TimeSlot>}
   </>;
-  return stacked ? words : <span id={id} data-row-end className="flex min-w-0 shrink items-baseline gap-1.5 text-xs">{words}</span>;
+  return stacked ? words : <span id={id} data-row-end data-row-end-notes={waited || rowWarning(task) ? "" : undefined}
+    className="flex min-w-0 shrink items-baseline gap-1.5 text-xs">{words}</span>;
 }
 
 /**

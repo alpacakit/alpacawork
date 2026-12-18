@@ -1,5 +1,6 @@
+import { addVersionInput, declareInput, deliverableReceipt, deliverableReadResult, dropInput, exportInput, exportManifest, getDeliverableInput, updateInput } from './deliverables.js';
 import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
-  checklistGetInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
+  checklistGetInput, checklistLinkInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
   checklistTestInput, checkListResultSchema, checkGetResultSchema, checkWriteResultSchema,
   checklistReadResultSchema, checklistAddResultSchema, checklistPreviewSchema, checklistSubmissionSchema } from './checklists.js';
 import { verdictQuestionSchema } from './history-turns.js';
@@ -22,11 +23,12 @@ import { attachmentsPath, taskFilePath } from './task-file-route.js';
 import { parseInput } from '@alpacawork/core';
 import { commandPath, commandPrefix } from './command-path.js';
 import { errorEntrySchema, problemReasonSchema } from './problem.js';
+import type { JsonValue } from './json-value.js';
 import { personalSettingsResponseSchema } from './personal-settings.js';
 import { SNIPPET_LIMITS, SNIPPET_MARK, SNIPPET_PLACEHOLDER, snippetDeleteInput, snippetGetInput, snippetListInput,
   snippetListResponseSchema, snippetSetInput, snippetsResponseSchema } from './snippets.js';
 import { RESOLUTION_REASONS, RETURN_OUTCOMES } from './return-outcomes.js';
-import { agentNameSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
+import { agentNameSchema, automationRunListMetaSchema, runReasonSchema, runRoleSchema, runStateSchema, stopResponseSchema, runStepsPageSchema, runStepDetailSchema, runConditionsViewSchema } from './run-contract.js';
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
@@ -37,10 +39,11 @@ import {
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
-  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationJson, automationProgramInputs, automationProgramListResultSchema,
+  automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
-  AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema,
+  AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
+  sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
 import { z } from 'zod';
 import { COORDINATOR_MEMO_LIMIT, coordinatorMemoSchema, coordinatorMemoSetInputSchema, coordinatorMessageSetResultSchema, coordinatorReplyGetInput } from './coordinator-contract.js';
@@ -92,6 +95,7 @@ export function commandRuleHelp(command: Command, showFlags = false): string[] {
 }
 
 const groups: Readonly<Record<string, string>> = {
+  deliverable: 'Manage task deliverables and their versions',
   dependency: 'Task execution order',
   automation: 'Manage work that starts on a schedule or trigger',
   'automation run': 'Automation runs: list, read, stop, or run once now',
@@ -109,6 +113,7 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator reply': 'Answers referenced by the current Run’s messages',
   'coordinator message': 'The Tasks a message to the coordinator is shown under',
   'coordinator memo': 'Memo carried into the next coordinator session',
+  'coordinator context': 'Coordinator memo and subsequent user messages',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
@@ -117,6 +122,9 @@ const groups: Readonly<Record<string, string>> = {
   settings: 'Display, notification and reply-language settings (one set per server)',
   workspace: 'Workspace operations',
   operation: 'What a write saved, by its op-id',
+  sdk: 'External SDK task and run operations',
+  'sdk task': 'External SDK task operations',
+  'sdk run': 'External SDK run operations',
 };
 
 /** CLI write contract; server operation IDs remain mandatory. Offline stop-local has its own explicit UUID. */
@@ -153,7 +161,13 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
-const checkResultOptions = [checklistTask, checkItem, ...checkPin.map(option => ({ ...option, apiOnly: true as const })), checkCause,
+const localParts = (key: string, description: string): CommandOption =>
+  ({ key, description, kind: 'list', local: true, literalList: true, cliDetail: 'Repeatable.' });
+const deliverable = text('id', 'Deliverable ID');
+const deliveryNote = text('note', 'Short description');
+const checkResultOptions = [checklistTask, list('saw', 'Versions checked, such as D12@3'),
+  localParts('evidence', 'path=label[@D12@3#part:x,y,w,h][>D13]'),
+  { ...json('evidence', 'Evidence metadata in upload order'), apiOnly: true as const }, checkItem, ...checkPin.map(option => ({ ...option, apiOnly: true as const })), checkCause,
   text('note', 'What you found or what fails, then the evidence')];
 const checkExitCode = number('exitCode', 'Process exit code', { allowZero: true });
 const help = (...lines: string[]) => `\n${lines.join('\n')}`;
@@ -194,6 +208,7 @@ export type FileBinding = {
 };
 type CommandDetails<Output extends z.ZodType = z.ZodType> = {
   cli?: false;
+  mcp?: false;
   help?: string;
   cliHelp?: string;
   attachesDiffs?: 'description';
@@ -289,12 +304,13 @@ const projectAboveSchema = z.strictObject({
   errors: z.array(errorEntrySchema),
 });
 const taskViewResultSchema = z.looseObject({
+  deliverables: z.array(z.string()),
   checklist: checklistPreviewSchema.optional(), checklistSubmissions: z.record(z.string(), checklistSubmissionSchema).optional(),
   task: z.looseObject({
     id: taskIdSchema, kind: taskKindSchema, parentId: taskIdSchema.nullable(), projectId: taskIdSchema,
     title: z.string(), state: taskStateSchema, baseState: taskStateSchema, hold: z.boolean(),
     lifecycle: taskLifecycleSchema, hash: digestSchema, folder: z.string(),
-    values: z.record(z.string(), z.json()).optional(), origin: automationOriginSchema.optional(), analysisSubject: analysisSubjectSchema.optional(),
+    values: z.record(z.string(), jsonRecord).optional(), origin: automationOriginSchema.optional(), analysisSubject: analysisSubjectSchema.optional(),
   }),
   shelf: projectShelfInfoSchema,
   agents: z.array(taskGetPlacementSchema),
@@ -306,7 +322,7 @@ const taskViewResultSchema = z.looseObject({
 });
 const taskGetResultSchema = z.union([taskViewResultSchema, projectAboveSchema]);
 const operationResultSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('committed'), status: z.number().int(), body: z.json() }).strict(),
+  z.object({ state: z.literal('committed'), status: z.number().int(), body: jsonRecord }).strict(),
   z.object({ state: z.literal('committed_pending_delivery'), message: z.string() }).strict(),
   z.object({ state: z.enum(['not_found', 'needs_review', 'pending']) }).strict(),
   beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema,
@@ -359,6 +375,7 @@ const runListResultSchema = z.object({
     role: runRoleSchema, agent: agentNameSchema, state: runStateSchema, reason: runReasonSchema.nullable(),
     stopRequested: z.boolean(), createdAt: z.iso.datetime({ offset: true }), startedAt: z.iso.datetime({ offset: true }).nullable(),
     parentRun: runIdSchema.nullable(),
+    automation: automationRunListMetaSchema.nullable(),
   }).strict()),
   errors: z.array(errorEntrySchema), omitted: z.number().int().positive().optional(), cursor: z.string().optional(),
 }).strict();
@@ -479,7 +496,38 @@ const definitions = {
     'Each match shows one excerpt (about 80 characters), its source and other match count; ancestors have none.',
     'Unreadable sources appear in errors; extension/size exclusions are not errors.') }),
   'automation/operate': command('write', 'Use this run’s automation SDK grant', automationProgramInputs.operate,
-    [text('operation', 'SDK operation name'), json('input', 'Operation input as JSON')], { cli: false, output: automationJson }),
+    [text('operation', 'SDK operation name'), json('input', 'Operation input as JSON'),
+      number('timeoutMs', 'Optional operation timeout in milliseconds')], { cli: false, output: jsonRecord }),
+  'sdk/task/create': command('write', 'Create a task via the external SDK', sdkCommandInputs.taskCreate,
+    [text('projectId', 'Target project ID'), text('title', 'Task title'), boolean('awaitReview', 'Whether completion awaits review')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskCreate }),
+  'sdk/task/request': command('write', 'Request work on a task via the external SDK', sdkCommandInputs.taskRequest,
+    [text('taskId', 'Task ID'), text('instruction', 'Work instruction'), json('data', 'Optional JSON reference material'),
+      json('ai', 'Optional AI selection when placing an owner')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskRequest }),
+  'sdk/task/create-and-request': command('write', 'Atomically create a task and request work via the external SDK', sdkCommandInputs.taskCreateAndRequest,
+    [text('projectId', 'Target project ID'), text('title', 'Task title'), boolean('awaitReview', 'Whether completion awaits review'),
+      text('instruction', 'Work instruction'), json('data', 'Optional JSON reference material'),
+      json('ai', 'Optional AI selection when placing the owner')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskCreateAndRequest }),
+  'sdk/task/stop': command('write', 'Stop a task via the external SDK', sdkCommandInputs.taskStop,
+    [text('taskId', 'Task ID')], { cli: false, mcp: false, output: sdkCommandOutputs.taskStop }),
+  'sdk/task/comment': command('write', 'Record a comment on a task via the external SDK', sdkCommandInputs.taskComment,
+    [text('taskId', 'Task ID'), text('title', 'Comment title'), text('description', 'Comment description')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskComment }),
+  'sdk/task/answer': command('write', 'Answer an open user-addressed question via the external SDK', sdkCommandInputs.taskAnswer,
+    [text('questionId', 'Question ID'), text('answer', 'Answer text')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskAnswer }),
+  'sdk/task/get': command('read', 'Read one task in SDK shape', sdkCommandInputs.taskGet,
+    [text('taskId', 'Task ID')], { cli: false, mcp: false, output: sdkCommandOutputs.taskGet }),
+  'sdk/task/list': command('read', 'List active tasks in SDK shape', sdkCommandInputs.taskList,
+    [text('projectId', 'Optional project ID'), text('automationId', 'Optional creating automation ID'),
+      text('title', 'Optional exact task title'), list('state', 'Optional task base state filter'),
+      text('since', 'Optional lower bound ISO timestamp'), number('limit', 'Maximum rows per page (1-100)'),
+      text('cursor', 'Pagination cursor')],
+    { cli: false, mcp: false, output: sdkCommandOutputs.taskList }),
+  'sdk/run/get': command('read', 'Read one AI run in SDK shape', sdkCommandInputs.runGet,
+    [text('runId', 'Run ID')], { cli: false, mcp: false, output: sdkCommandOutputs.runGet }),
   'automation/types': command('read', 'Write SDK types and complete examples to a directory', emptyInput,
     [text('dir', 'Local destination directory', { local: true })], { output: z.strictObject({ declarations: automationDeclarationsSchema,
       examples: z.array(z.strictObject({ name: z.string(), files: automationBundleSchema })) }) }),
@@ -503,8 +551,8 @@ const definitions = {
   'automation/trial-candidate-detail': command('read', 'Read display fields for one retained signal', automationProgramInputs.trialCandidateDetail,
     [automationId, text('version', 'Saved version digest'), text('event', 'Retained signal reference')],
     { output: automationTrialCandidateDisplaySchema, cli: false }),
-  'automation/preview': command('write', 'Preview the trigger and optionally preview execution', automationProgramInputs.preview,
-    [automationId, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), boolean('run', 'Preview execution as well as the trigger'),
+  'automation/preview': command('write', 'Preview the condition and optionally preview execution', automationProgramInputs.preview,
+    [automationId, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), boolean('run', 'Preview execution as well as the condition'),
       text('event', 'Choose a recent event'), automationEventFile, { ...boolean('trial', 'Prepare a trial without publishing the preview'), apiOnly: true },
       { ...text('version', 'Saved version digest for a trial'), apiOnly: true }],
     { output: automationProgramPreviewResultSchema.or(automationTrialPreviewResultSchema) }),
@@ -513,9 +561,9 @@ const definitions = {
       automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
     { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
-    [automationName, automationUnder, json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
+    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), json('files', 'Source files in the bundle'), text('dir', 'Local source directory', { local: true }), sourceRequest],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest],
     { output: automationProgramSaveResultSchema }),
   'automation/pull': command('read', 'Read source files of an automation version', automationProgramInputs.pull,
     [automationId, text('version', 'Version digest, or latest when omitted'), text('dir', 'Local destination directory', { local: true })],
@@ -548,14 +596,15 @@ const definitions = {
   'automation/hook/delete': command('write', 'Remove an automation’s HTTP hook', automationProgramInputs.version,
     [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
   'automation/signal': command('write', 'Send a signal to an enabled automation', automationTargetInput.extend({
-    data: automationJson.optional(), key: z.string().min(1).max(512).optional(),
+    data: jsonValue.optional(), key: z.string().min(1).max(512).optional(),
   }),
-    [automationId, text('key', 'Retry key for this occurrence (up to 128 characters)'),
+    [automationId, text('key', 'Retry key for this occurrence (1 to 512 characters)'),
       json('data', 'JSON reference data (up to 64 KiB, depth 8)')],
     { output: automationSignalResultSchema }),
-  'automation/input': command('read', 'Read reference data for the automation run that created this task', automationInputInput,
-    [taskId], { output: automationInputResultSchema }),
-  'automation/run/stop': command('write', 'Stop an automation while its condition is pending or running', automationRunStopInput,
+  'automation/input': command('read', 'Read reference data attached to a request on this task', automationInputInput,
+    [taskId, text('request', 'Request ID whose reference data to read (optional for your own Run input or a task with only one input)')],
+    { output: automationInputResultSchema }),
+  'automation/run/stop': command('write', 'Stop a waiting or running run', automationRunStopInput,
     [automationId, number('number', 'Run number within the automation'), number('expectedRunVersion', 'Current run version')],
     { output: automationProgramRunReceiptSchema }),
   'automation/run/now': command('write', 'Run an enabled automation once within its limits', automationProgramInputs.runNow,
@@ -761,7 +810,7 @@ const definitions = {
       'A project policy change is a body_updated record of the project (task get --task <project> --log <count>).') }),
   'run/summary': command('read', 'Read a Run’s tools, skills, outputs, tests, produced records, basis and conversation changes',
     singleRunInput, [text('run', 'Run ID')], { output: runSummarySchema, help: help(
-      'The produced field lists commits, pull requests and files found in the Run. Analysis trace matches those records to Task deliverables.',
+      'The produced field lists commits, pull requests and files found in the Run.',
       'Tests and repeats come from retained output and the step journal. An observed revision comes from Git when the manager sees the shell step start.',
       'dirSource is tool for a directory reported by the tool, command for an absolute path in the command, relative-command for a relative path in the command, or cwd for the Run’s launch directory. A missing diff digest cannot identify dirty content.',
       'A pending summary has yet to be collected. Partial summaries cover only the records read. Older and unsupported Runs may have only conversation changes.',
@@ -841,7 +890,8 @@ const definitions = {
   ], { output: personalSettingsResponseSchema, help: help(settingsHelp,
     'The values the server keeps itself (push.mutedUntil, push.quietResumedUntil) are refused. The screen shows a saved change at once.') }),
   'checklist/list': command('read', 'List or search the checks a project can use: its own, its ancestors\' and the global ones', checkListInput,
-    [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text or "when", or a folder\'s path or "when"')], { output: checkListResultSchema }),
+    [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text or "when", or a folder\'s path or "when"'),
+      text('scope', 'Only checks registered in one scope: global or project')], { output: checkListResultSchema }),
   'checklist/get': command('read', 'Read one check', checkGetInput, [checkProject, checkKey], { output: checkGetResultSchema }),
   'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
   'checklist/set': command('write', 'Register a check in the project, or change one', checkSetInput,
@@ -862,6 +912,32 @@ const definitions = {
     { output: checkWriteResultSchema, help: help('Supply this project\'s revision from checklist list.') }),
   'checklist/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
     [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'deliverable/declare': command('write', 'Declare a task deliverable', declareInput,
+    [checklistTask, text('name', 'Deliverable name'), deliveryNote], { output: deliverableReceipt }),
+  'deliverable/add': command('write', 'Add a version or declare and add with --new', addVersionInput,
+    [deliverable, checklistTask, text('new', 'New deliverable name'), deliveryNote, text('basedOn', 'Base version, such as D12@3'),
+      text('change', 'What changed'), list('drop', 'Whole parts to remove'), list('addresses', 'Checklist items or NG event numbers'),
+      localParts('file', 'path[=label] or directory'), localParts('changeFile', 'path=label[@part:x,y,w,h]'),
+      localParts('commit', 'SHA[=label]'), localParts('pr', 'URL[=label]'), localParts('url', 'URL[=label]'),
+      { ...json('parts', 'Version parts in upload order'), apiOnly: true }], { output: deliverableReceipt,
+        help: help('HTTP uploads use multipart/form-data: send JSON in input and file parts as file0, file1, ... in parts order.') }),
+  'deliverable/update': command('write', 'Rename, describe or restore a deliverable', updateInput,
+    [deliverable, text('name', 'New name'), deliveryNote, boolean('restore', 'Restore a dropped deliverable')], { output: deliverableReceipt }),
+  'deliverable/drop': command('write', 'Drop a deliverable and keep its history', dropInput,
+    [deliverable, text('reason', 'Why it is no longer needed')], { output: deliverableReceipt }),
+  'deliverable/get': command('read', 'List task deliverables, inspect a version, browse history or compare versions', getDeliverableInput,
+    [deliverable, checklistTask, boolean('checks', 'Include checklist evidence'), text('check', 'Checklist item ID'),
+      { ...boolean('active', 'Omit dropped deliverables'), apiOnly: true }, number('version', 'Version number'),
+      boolean('versions', 'List versions'), number('before', 'Versions before this number'), number('limit', 'Page size'),
+      text('only', 'Filter: marked or verdict with --versions; changed with --from and --to'), number('selected', 'Selected version'),
+      number('from', 'Compare from version'), number('to', 'Compare to version'),
+      boolean('all', 'With --checks, include verdicts no longer in effect'),
+      { ...number('at', 'Read the check item as it stood after this checklist event'), apiOnly: true }], { output: deliverableReadResult,
+        help: help('--from and --to return each part\'s status (changed, unchanged, added, removed) and their counts in summary.') }),
+  'deliverable/export': command('read', 'Extract the whole files of a version', exportInput,
+    [text('id', 'Version such as D12@3'), text('to', 'New destination directory', { local: true })], { output: exportManifest }),
+  'task/checklist/link': command('write', 'Link a deliverable to a checklist item', checklistLinkInput,
+    [checklistTask, checkItem, text('deliverable', 'Deliverable ID'), boolean('remove', 'Remove the link')], { output: checklistReadResultSchema }),
   'task/checklist/get': command('read', 'Read a Task\'s checklist groups, or one item and its history', checklistGetInput, [checklistTask, checkItem], { output: checklistReadResultSchema }),
   'task/checklist/add': command('write', 'Add checks to a Task\'s checklist, or one check for this Task only', checklistAddInput,
     [checklistTask, list('checks', 'Check IDs from checklist list'), boolean('new', 'Add one check for this Task only'),
@@ -872,7 +948,8 @@ const definitions = {
   'task/checklist/exclude': command('write', 'Mark an item out of scope', checklistExcludeInput, [checklistTask, checkItem,
     text('reason', 'Why the check no longer applies'), text('trigger', `What prompted excluding the item: ${TRIGGERS.join(', ')} (left out: instruction when --because cites the user's approval, else found)`), checkCause], { output: checklistReadResultSchema }),
   'task/checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
-  'task/checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema }),
+  'task/checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema,
+    help: help('HTTP evidence uploads use multipart/form-data: send JSON in input and files as file0, file1, ... in evidence order.') }),
   'task/checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),
   'task/checklist/test': command('write', 'Run a test locally and record its result', checklistTestInput,
     [checklistTask, checkItem, checkCause, text('note', 'What you found or what fails, then the evidence'),
@@ -899,6 +976,8 @@ const definitions = {
   ], { output: snippetsResponseSchema, help: help('Answers the snippets left and the new revision.') }),
   'coordinator/memo/get': command('read', 'Read the current coordinator memo', emptyInput, [],
     { output: coordinatorMemoSchema }),
+  'coordinator/context/get': command('read', 'Read the coordinator memo and subsequent user messages', emptyInput, [],
+    { cli: false, mcp: false, output: coordinatorContextSchema }),
   'coordinator/memo/set': command('write', 'Save the memo carried into the next coordinator session', coordinatorMemoSetInputSchema,
     [file('text', COORDINATOR_MEMO_LIMIT * 4, 'Memo (up to 2,000 characters)')], { output: coordinatorMemoSchema }),
   'coordinator/message/set': command('write', 'Set the Tasks whose History shows a message to the coordinator and its reply', coordinatorMessageSetInput, [
@@ -948,7 +1027,7 @@ function parametersOf(command: Command): ParameterSet {
     const field = command.schema.shape[option.key];
     if (!field) throw new Error(`Missing field for ${command.id}: ${option.key}`);
     const codec = option.jsonFile || option.jsonScalar || option.nullable || option.kind === 'json'
-      ? codecs.json(z.json())
+      ? codecs.json(jsonInput)
       : option.kind === 'boolean' ? codecs.boolean()
       : option.kind === 'number' && !option.queryCount
         ? option.allowZero ? codecs.json(z.number().int().nonnegative()) : codecs.positiveInteger()
@@ -958,8 +1037,6 @@ function parametersOf(command: Command): ParameterSet {
       requirement: field.isOptional() ? optional() : required() };
   });
 }
-
-type JsonValue = z.infer<ReturnType<typeof z.json>>;
 
 type CommandEndpoint<Context> = EntryTreeEndpoint<ErasedEntryDefinition, CommandHandler<Context>,
   readonly EntryChannelBinding<'http', HttpEntryBinding>[]>;
@@ -984,22 +1061,12 @@ type BoundCommand<Context> = Command & {
 };
 export function commandTree<Context>(implement: (command: Command, verify: (value: unknown) => JsonValue) => CommandHandler<Context>):
   { tree: EntryTreeDefinition<CommandEndpoint<Context>>; cliRoot: ReturnType<typeof nodeFor<Context>>;
-    commands: readonly BoundCommand<Context>[]; cliCommands: readonly BoundCommand<Context>[] } {
+    commands: readonly BoundCommand<Context>[]; cliCommands: readonly BoundCommand<Context>[];
+    mcpCommands: readonly BoundCommand<Context>[] } {
   const root = group<Context>('alpacawork', 'Task tree and agent runs');
-  const commands = (Object.keys(definitions) as CommandName[]).map(compileCommand).map(command => {
-    const parse = (values: Record<string, unknown>) => parseInput(command.schema, values) as Record<string, unknown>;
-    const entry = defineEntry({
-      name: command.words.at(-1)!,
-      parameters: parametersOf(command),
-      project: ({ values }) => parse(values),
-      output: createOutputContract(command.output as z.ZodType<JsonValue>),
-    });
-    const handler = implement(command, value => verifyEntryOutput(entry, value as JsonValue));
-    const endpoint = defineEntryEndpoint(entry, {
-      handler,
-      channels: command.file ? [] : [bindHttpEntry({ method: command.method })],
-    });
-    let parent = root;
+  const cliTree = group<Context>('alpacawork', 'Task tree and agent runs');
+  const attach = (target: Group<Context>, command: Command, endpoint: CommandEndpoint<Context>) => {
+    let parent = target;
     const path: string[] = [];
     for (const word of command.words) {
       path.push(word);
@@ -1013,13 +1080,31 @@ export function commandTree<Context>(implement: (command: Command, verify: (valu
       parent = child;
     }
     parent.endpoints.push(endpoint);
+  };
+  const commands = (Object.keys(definitions) as CommandName[]).map(compileCommand).map(command => {
+    const parse = (values: Record<string, unknown>) => parseInput(command.schema, values) as Record<string, unknown>;
+    const entry = defineEntry({
+      name: command.words.at(-1)!,
+      parameters: parametersOf(command),
+      project: ({ values }) => parse(values),
+      output: createOutputContract(command.output as z.ZodType<JsonValue>),
+    });
+    const handler = implement(command, value => verifyEntryOutput(entry, value as JsonValue));
+    const endpoint = defineEntryEndpoint(entry, {
+      handler,
+      channels: command.file ? [] : [bindHttpEntry({ method: command.method })],
+    });
+    attach(root, command, endpoint);
+    if (command.cli !== false) attach(cliTree, command, endpoint);
     return { ...command, handler, parse };
   });
   const logical = nodeFor(root);
   const http = defineEntryNode({ name: 'alpacawork', description: logical.description, children: [
     nodeFor({ ...root, name: commandPrefix }),
   ] });
-  return { tree: defineEntryTree(http), cliRoot: logical, commands, cliCommands: commands.filter(command => command.cli !== false) };
+  return { tree: defineEntryTree(http), cliRoot: nodeFor(cliTree), commands,
+    cliCommands: commands.filter(command => command.cli !== false),
+    mcpCommands: commands.filter(command => command.mcp !== false) };
 }
 
 /** Metadata for callers that classify or construct command requests. */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ControlStore, controlDatabasePath, keepControlTables } from '@alpacawork/db';
+import { ControlStore, controlDatabasePath, keepControlTables, prepareControlConnection } from '@alpacawork/db';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { copyWorkspace, createOriginal, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
@@ -17,7 +17,7 @@ test('request history carries state through long admission sequences, cached app
     removeWorkspace(root); removeWorkspace(original.root);
     rmSync(temporary, { recursive: true, force: true });
   });
-  const db = new DatabaseSync(controlDatabasePath(root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root)));
   t.after(() => db.close());
   const task = String(db.prepare("SELECT id FROM tasks WHERE external_id='T2'").get()!.id);
   const request = db.prepare("SELECT * FROM requests WHERE task_id='T2' LIMIT 1").get()!;
@@ -50,10 +50,17 @@ test('request history carries state through long admission sequences, cached app
   const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = prepare.call(this, sql);
     if (sql.includes('SELECT l.task_id,') && sql.includes('FROM task_log l')) {
+      const record = (parameters: Parameters<typeof statement.all>) =>
+        plans.push(...prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all(...parameters).map(row => String(row.detail)));
       const all = statement.all.bind(statement);
       statement.all = (...parameters) => {
-        plans.push(...prepare.call(this, 'EXPLAIN QUERY PLAN ' + sql).all(...parameters).map(row => String(row.detail)));
+        record(parameters);
         return all(...parameters);
+      };
+      const iterate = statement.iterate.bind(statement);
+      statement.iterate = (...parameters) => {
+        record(parameters);
+        return iterate(...parameters);
       };
     }
     return statement;

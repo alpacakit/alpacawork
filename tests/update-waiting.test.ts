@@ -23,10 +23,10 @@ test('formal HTTP switches the same FORMAT and DB while an existing Run keeps wo
  const assigned=ok(await act('/api/commands/agent/assign',{task:task.id,role:'responsible',profile:'synthetic',expectedTaskHash:task.hash}));
  ok(await act('/api/commands/task/request',{task:task.id,instruction:'Wait for the local fixture gate',expectedTaskHash:assigned.task.hash,expectedPlacementRevision:assigned.agent.placement.revision}));
  await until(async()=>existsSync(started),Boolean);
- const status=async()=>ok(await f.call('/api/update/status')),available=await until(status,s=>s.kind==='available');
- const review=ok(await f.call('/api/update/review?candidateId='+available.candidateId)),input={opId:randomUUID(),candidateId:available.candidateId,reviewDigest:review.reviewDigest};
+ const status=async()=>ok(await f.call('/api/update/status')),available=await until(status,s=>s.phase.kind==='available');
+ const review=ok(await f.call('/api/update/review?candidateId='+available.phase.candidateId)),input={opId:randomUUID(),candidateId:available.phase.candidateId,reviewDigest:review.reviewDigest};
  ok(await f.call('/api/update/confirm',input));
- await until(status,s=>s.kind==='done');
+ await until(status,s=>s.completion?.opId);
  assert.equal(existsSync(gate),false,'update commits before the running Run is allowed to finish');
  assert.equal(JSON.parse(readFileSync(join(f.releases,'switch.json'),'utf8')).phase,'committed');
  assert.equal((await f.call('/api/runtime/readiness')).status,200);

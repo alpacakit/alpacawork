@@ -3,14 +3,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { aiStackSchema, type AiRow, type Selection } from '@alpacawork/contract';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
-import { runNumber, type CoordinatorRunRecord, type RuntimeRunRecord, type RunRecord } from '@alpacawork/contract/run';
+import { isAutomationRun, isCoordinatorRun, isTaskRun, runNumber, type CoordinatorRunRecord, type RuntimeRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
 import { compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { assignedSession, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { deliveredMessages } from '../coordinator/messages.js';
 import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
 import { queuedStart } from './execution-control.js';
-import { appliedSessionValues, isConversationAgent } from './session-continuation.js';
+import { appliedSessionValues, isConversationAgent, unresumableLaunchReason, type LaunchChangeReason } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
 import { aiHolds, heldAi, holdFor, laterRows, startableAis, type AiHold } from './ai-holds.js';
 
@@ -31,6 +31,21 @@ function priorContext(db: DatabaseSync, run: RunRecord, first: number) {
 const newConversationText = (prompt: string): string =>
   prompt.replace(/^(\[alpacawork\] Request for task [TP]\d+) \(continuing the same conversation\)\./, '$1.');
 
+/** The one wording for why a request starts a new conversation, shared by every rebound waiting request. */
+function newConversationInstruction(because: LaunchChangeReason, cause?: string): string {
+  const reason = because === 'another_ai'
+    ? 'a different AI or model from the previous one'
+    : 'the previous conversation could not be resumed';
+  return `This request starts a new conversation: ${cause ? `${cause}; ` : ''}${reason}.`;
+}
+
+/** The longest instruction this path can add, so prompt room never depends on which reason or candidate applies. */
+function longestNewConversationInstruction(cause?: string): string {
+  const reasons: readonly LaunchChangeReason[] = ['another_ai', 'unresumable'];
+  return reasons.map(reason => newConversationInstruction(reason, cause))
+    .reduce((longest, text) => Buffer.byteLength(text) > Buffer.byteLength(longest) ? text : longest);
+}
+
 function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | undefined {
   const first = db.prepare('SELECT id,prompt FROM runs WHERE request_id=? AND attempt=0').get(run.requestId);
   if (typeof first?.prompt !== 'string') return undefined;
@@ -46,12 +61,18 @@ function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | u
   return withEarlierConversation(db, run, Number(first.id), header, required);
 }
 
+function remainingPromptBytes(reservedHeader: string, required: string): number {
+  return PROTOCOL_LIMITS.prompt - Buffer.byteLength(reservedHeader + '\n\n' + required);
+}
+
 /**
  * `header`, the earlier conversation of the placement that the first Run of the Request went on from, and `required`,
  * within the prompt limit: what an AI starting the conversation anew is given in place of the conversation itself.
+ * `reservedHeader` is the longest header this path may add, whose length alone decides whether it fits.
  */
-function withEarlierConversation(db: DatabaseSync, run: RunRecord, first: number, header: string, required: string): string | undefined {
-  const remaining = PROTOCOL_LIMITS.prompt - Buffer.byteLength(header + '\n\n' + required);
+function withEarlierConversation(db: DatabaseSync, run: RunRecord, first: number, header: string, required: string,
+  reservedHeader = header): string | undefined {
+  const remaining = remainingPromptBytes(reservedHeader, required);
   if (remaining < 0) return undefined;
   let history = '';
   if (remaining > 64) for (const row of priorContext(db, run, first)) {
@@ -94,6 +115,8 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
     const sameAgent = isConversationAgent(predecessor, agent);
     let updated: RunRecord;
     let resumes: boolean;
+    let newConversation: RunRecord['newConversation'];
+    let changedReason: LaunchChangeReason | undefined;
     try {
       const path = run.launch.path;
       const prepared = taskBindingLaunch(config, path, { agent, values }, sameAgent ? predecessor : undefined);
@@ -103,8 +126,9 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
       resumes = prepared.resumes;
       const session = resumes ? predecessor.session : assignedSession(launch, agent);
       const resumeFrom = resumes ? run.resumes : null;
-      const newConversation = resumes ? run.newConversation :
-        { because: sameAgent ? 'unresumable' as const : 'another_ai' as const };
+      if (resumes) newConversation = run.newConversation;
+      else newConversation = { because: changedReason = unresumableLaunchReason({ agent: predecessor.agent,
+        values: predecessor.values }, { agent, values: launch.values }) };
       const opened = newConversation ? { newConversation } : {};
       updated = { ...run, agent, launch, resumes: resumeFrom, session, ...opened };
       changed.set(run.id, { agent, values: launch.values, session, adapter: launch.adapter,
@@ -115,10 +139,11 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
     }
     // Its conversation stays behind: it is given the earlier one, and where to read what came of the request before it.
     // One too long to carry even that cannot move, as a replacement whose prompt does not fit cannot.
-    const prompt = !resumes && typeof row.prompt === 'string' ? withEarlierConversation(db, run, runNumber(run.id), [
-      'This request starts a new conversation, because the request before it moved to another AI.',
-      `Read what came of that request with alpacawork run get --run ${run.resumes}, and current task records with alpacawork task get --task ${run.task}.`,
-    ].join('\n'), newConversationText(row.prompt)) : undefined;
+    const header = (instruction: string) => [instruction,
+      `Read what came of that request with alpacawork run get --run ${run.resumes}, and current task records with alpacawork task get --task ${run.task}.`].join('\n');
+    const prompt = !resumes && changedReason && typeof row.prompt === 'string'
+      ? withEarlierConversation(db, run, runNumber(run.id), header(newConversationInstruction(changedReason)),
+        newConversationText(row.prompt), header(longestNewConversationInstruction())) : undefined;
     if (!resumes && prompt === undefined) return undefined;
     bindings.push({ run: updated, rows: adoptsRow ? saved?.slice(position) : undefined, prompt });
   }
@@ -128,7 +153,7 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
 /** Called only by the importer, in the transaction that commits the previous Run's terminal result. */
 export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: RuntimeRunRecord,
   end: EndObservation, attemptId: string): RuntimeRunRecord['id'] | undefined {
-  if (!end.handoffSafe || run.stop_requested || run.state !== 'running' ||
+  if (isAutomationRun(run) || !end.handoffSafe || run.stop_requested || run.state !== 'running' ||
       end.finalResult.state === 'unreadable' || end.finalResult.state === 'too_large') return;
   const db = store.connection;
   const saved = db.prepare(`SELECT q.ai_stack,q.placement_revision,q.delivery_state,
@@ -142,7 +167,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   // This Run's own failure is already committed with this transaction's end, so it holds its AI here too.
   const holds = [...aiHolds(db, Date.now()), ...end.availability ? [holdFor({ agent: run.agent, values: run.launch.values }, end.availability, Infinity)] : []];
   const cause = end.availability?.cause ?? 'an error the AI reported';
-  if (run.role === 'coordinator')
+  if (isCoordinatorRun(run))
     return reserveCoordinatorFallback(store, tx, run, startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds)), cause);
   if (db.prepare('SELECT 1 FROM returns WHERE request_id=?').get(run.requestId)) return;
   const placement = tx.getPlacement(run.placementId);
@@ -196,26 +221,36 @@ function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: Co
  */
 export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: RunTransaction, config: AgentsSettings, run: Run,
   holds: readonly AiHold[]): Run {
-  if (run.state !== 'queued' || run.role === 'coordinator' && (run.attempt ?? 0) === 0 ||
-    !heldAi(holds, { agent: run.agent, values: run.launch.values })) return run;
+  const candidate: RuntimeRunRecord = run;
+  if (isAutomationRun(candidate) || candidate.state !== 'queued' || isCoordinatorRun(candidate) && (candidate.attempt ?? 0) === 0 ||
+    !heldAi(holds, { agent: candidate.agent, values: candidate.launch.values })) return run;
   const db = store.connection;
-  const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(run.id));
+  const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(candidate.id));
   if (typeof saved?.ai_stack !== 'string' || typeof saved.prompt !== 'string' ||
-    db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(run.id))) return run;
-  const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = run.attempt ?? 0;
-  // The conversation it would have gone on in stays with the held AI: the new one is given what was said there. A
-  // coordinator's replacement already starts anew.
-  const prompt = run.role !== 'coordinator' && run.resumes ? withEarlierConversation(db, run, runNumber(run.id),
-    'This request starts a new conversation on another AI, because the AI of the conversation it continued is at its limit.',
-    newConversationText(saved.prompt)) : undefined;
-  if (run.role !== 'coordinator' && run.resumes && prompt === undefined) return run;
-  const lane = run.role === 'coordinator' ? [] : tx.conversationRuns(run.placementId);
-  for (const { attempt, row, launch, session } of startableAis(config, run, laterRows(rows, own, holds, true))) {
-    const bindings = run.role === 'coordinator' ? [] :
-      rebindPending(db, config, lane, run, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) });
+    db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(candidate.id))) return run;
+  const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = candidate.attempt ?? 0;
+  const previous = isTaskRun(candidate) && candidate.resumes ? tx.get(candidate.resumes) : null;
+  const lane = isTaskRun(candidate) ? tx.conversationRuns(candidate.placementId) : [];
+  const limitCause = 'the planned AI hit its limit';
+  const reservedHeader = longestNewConversationInstruction(limitCause);
+  const required = newConversationText(saved.prompt);
+  if (isTaskRun(candidate) && candidate.resumes && remainingPromptBytes(reservedHeader, required) < 0) return run;
+  for (const { attempt, row, launch, session } of startableAis(config, candidate, laterRows(rows, own, holds, true))) {
+    // The conversation it would have gone on in stays with the held AI: the new one is given what was said there. A
+    // coordinator's replacement already starts anew.
+    const changedReason: LaunchChangeReason | undefined = isTaskRun(candidate) && candidate.resumes
+      ? previous ? unresumableLaunchReason({ agent: previous.agent, values: previous.launch.values },
+        { agent: row.agent, values: launch.values }) : 'another_ai'
+      : undefined;
+    const prompt = isTaskRun(candidate) && changedReason ? withEarlierConversation(db, candidate, runNumber(candidate.id),
+      newConversationInstruction(changedReason, limitCause), required, reservedHeader) : undefined;
+    if (changedReason && prompt === undefined) return run;
+    const bindings = isTaskRun(candidate)
+      ? rebindPending(db, config, lane, candidate, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) })
+      : [];
     if (!bindings) continue;
-    const bound: Run = { ...run, agent: row.agent, launch, session, resumes: null,
-      ...run.role !== 'coordinator' && run.resumes ? { newConversation: { because: 'another_ai' as const } } : {} };
+    const bound = { ...candidate, agent: row.agent, launch, session, resumes: null,
+      ...changedReason ? { newConversation: { because: changedReason } } : {} } as Run;
     tx.rebindQueued(bound, { aiStack: [...rows.slice(0, own), ...rows.slice(attempt)], prompt });
     for (const binding of bindings) tx.rebindQueued(binding.run, { aiStack: binding.rows, prompt: binding.prompt });
     return bound;

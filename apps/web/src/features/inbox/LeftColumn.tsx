@@ -1,94 +1,173 @@
-import type { RefObject } from "react";
+import { memo, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, type IconName } from "@/components/ui/icon";
-import { useAutomationsAttention } from "@/features/automations/data";
-import { useWaitingCount } from "@/features/tree/listed-tasks";
+import type { IconName } from "@/components/ui/icon";
+import { Bar } from "@/components/ui/skeleton";
+import { useAutomationsAttention } from "@/features/automations/home-data";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
-import { useConversation } from "@/features/coordinator/coordinator";
-import { ChatHeightEdge, useChatHeightStyle } from "./chat-height";
-import { ColumnEdge } from "./column-width";
-import { ListHeader } from "./ListHeader";
+import { COORDINATOR_COLUMN_SLOT, CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
+import { COMPOSER_FRAME_CLASS, COMPOSER_TOOLS_ROW } from "@/features/coordinator/CoordinatorInput";
+import { EDITOR_INPUT_CLASS } from "@/features/coordinator/editor/editor-surface";
+import { cn } from "@/lib/utils";
+import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
+import { ColumnEdge, savedLeftWidth } from "./column-width";
+import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
+import { InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
+import { ListHeader, ListSearchButton } from "./ListHeader";
 import { ListPane } from "./ListPane";
-import { pickInboxTarget, type InboxNavTarget } from "./state";
-import { IconTip } from "./ui/tooltip";
+import type { InboxNavTarget } from "./state";
 
-/** The inbox's left column: header (or search), persistent list pane, input, and the chat measuring box over the list. */
-export function LeftColumn({ ready, columnRef, inputSlotRef, chatSlotRef }: {
+/**
+ * The inbox's left column: header (or search), persistent list pane, and the in-flow coordinator surfaces. The list is
+ * laid out the same whether the conversation is open or not: that opens over it, and folds to give it back.
+ */
+export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: {
   ready: boolean;
-  columnRef: RefObject<HTMLDivElement | null>;
-  inputSlotRef: RefObject<HTMLDivElement | null>;
-  chatSlotRef: RefObject<HTMLDivElement | null>;
+  coordinatorReady: boolean;
 }) {
-  const talking = useConversation((state) => state.expanded);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const listTier = useListWidthTier(columnRef, { initialWidth: savedLeftWidth() ?? DEFAULT_LIST_WIDTH });
   const chatHeight = useChatHeightStyle();
 
   return (
     <div
       ref={columnRef}
       data-inbox-left
-      data-inbox-talking={talking || undefined}
-      className="flex min-h-0 min-w-0 flex-col"
+      className="grid min-h-0 min-w-0"
       style={chatHeight}
     >
-      <ListHeader ready={ready} trailing={<ListViewButtons />} />
-      {ready && <WorkspaceNotice />}
       <ColumnEdge column="left" />
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <ListPane ready={ready} />
-        <div aria-hidden="true" className="h-11 flex-none" />
-        <div ref={inputSlotRef} data-chat-slot="input" className="mt-(--inbox-sp-2) h-(--coordinator-slot-input-height,3rem) flex-none" />
+      <div ref={stageRef} data-inbox-left-stage className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">
+        <ListHeader ready={ready} trailing={ready ? DESKTOP_TRAILING_READY : DESKTOP_TRAILING_LOADING} />
+        {ready && <WorkspaceNotice />}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ListPane ready={ready} widthTier={listTier} />
+          <div aria-hidden="true" className="h-[calc(var(--inbox-ctrl-h)+var(--inbox-sp-2)*2)] flex-none" />
+        </div>
       </div>
 
-      <div ref={chatSlotRef} data-chat-slot="chat" className="min-h-0" />
-      {talking && <ChatHeightEdge columnRef={columnRef} slotRef={chatSlotRef} />}
+      {coordinatorReady ? <LeftColumnCoordinator ready={ready} columnRef={columnRef} stageRef={stageRef} /> : <LeftColumnCoordinatorSkeleton />}
     </div>
   );
-}
+});
 
-function ListViewButtons() {
+/** Owns the in-flow coordinator's panel/maximize wiring so chat open/close never re-renders the list stage. */
+const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, columnRef, stageRef }: {
+  ready: boolean;
+  columnRef: RefObject<HTMLDivElement | null>;
+  stageRef: RefObject<HTMLDivElement | null>;
+}) {
+  const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
+  const chatEdge = useMemo(
+    () => <ChatHeightEdge columnRef={columnRef} stageRef={stageRef} panel={panel} />,
+    [columnRef, stageRef, panel],
+  );
+  const coordinatorColumn = useMemo<CoordinatorColumn>(
+    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
+    [setPanel, chatEdge, maximized, toggle],
+  );
+  return <CoordinatorCard column={coordinatorColumn} />;
+});
+
+const ListViewButtons = memo(function ListViewButtons() {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
-  const waiting = useWaitingCount();
   const attention = useAutomationsAttention().length;
+  const automationsName = t("inbox.view.automations");
   const items: {
-    id: InboxNavTarget;
+    id: Exclude<InboxNavTarget, "inbox">;
     icon: IconName;
-    badge?: number;
+    label: string;
     pressed: boolean;
+    badge?: number;
   }[] = [
-    { id: "inbox", icon: "empty", badge: waiting, pressed: face === "use" },
-    { id: "analysis", icon: "activity", pressed: face === "analysis" },
-    { id: "automations", badge: attention, icon: "play", pressed: face === "automations" },
+    { id: "analysis", icon: "activity", label: t("inbox.view.analysis"), pressed: face === "analysis" },
+    {
+      id: "automations",
+      icon: "play",
+      label: attention ? `${automationsName} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : automationsName,
+      pressed: face === "automations",
+      badge: attention,
+    },
   ];
 
   return (
     <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
-      {items.map((item) => {
-        const name = t(`inbox.view.${item.id}`);
-        const label = item.id === "automations" && attention ? `${name} · ${t("face.automationsAttention", { ns: "chrome", count: attention })}` : name;
-        return (
-          <IconTip key={item.id} label={label}>
-            <button
-              type="button"
-              data-inbox-icon-button
-              aria-label={label}
-              data-face={item.id}
-              aria-pressed={item.pressed}
-              onClick={() => pickInboxTarget(item.id)}
-              className="relative flex cursor-pointer items-center justify-center"
-            >
-              <Icon name={item.icon} className="size-(--inbox-sp-4)" />
-              {!!item.badge && (
-                <span data-automations-attention={item.id === "automations" || undefined} data-inbox-view-count className="flex items-center justify-center tabular-nums">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          </IconTip>
-        );
-      })}
+      <InboxWaitingButton />
+      {items.map((item) => (
+        <InboxViewButton
+          key={item.id}
+          target={item.id}
+          icon={item.icon}
+          label={item.label}
+          pressed={item.pressed}
+          badge={item.badge}
+          automationsAttention={item.id === "automations"}
+        />
+      ))}
     </div>
   );
-}
+});
+
+/** Placeholder fold row and composer frame occupying LeftColumn's bottom slots before the workspace is ready. */
+const LeftColumnCoordinatorSkeleton = memo(function LeftColumnCoordinatorSkeleton() {
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        data-inbox-coordinator-skeleton="fold"
+        className="animate-placeholder pointer-events-none relative col-start-1 row-start-1 min-h-0 min-w-0"
+      >
+        <div data-coordinator-fold-row className="absolute inset-x-0 bottom-0 flex items-center gap-2">
+          <div className="flex h-(--inbox-ctrl-h) items-center gap-(--inbox-sp-2) pl-list-lead">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+            <Bar className="h-3.5 w-16" />
+          </div>
+        </div>
+      </div>
+      <div
+        aria-hidden="true"
+        data-inbox-coordinator-skeleton="composer"
+        className={cn("animate-placeholder pointer-events-none", COORDINATOR_COLUMN_SLOT)}
+      >
+        <div data-inbox-composer-skeleton className={COMPOSER_FRAME_CLASS}>
+          <div className={EDITOR_INPUT_CLASS}>
+            <div className="flex h-(--inbox-lh-body) items-center">
+              <Bar className="h-3.5 w-44 max-w-full" />
+            </div>
+          </div>
+          <div className={COMPOSER_TOOLS_ROW}>
+            {[0, 1, 2, 3].map((tool) => (
+              <span key={tool} className="flex size-8 flex-none items-center justify-center">
+                <Bar className="size-4 rounded-xs" />
+              </span>
+            ))}
+            <span className="ml-auto flex items-center gap-1">
+              <Bar className="h-3 w-16" />
+              <span className="flex size-8 flex-none items-center justify-center">
+                <Bar className="size-4 rounded-sm" />
+              </span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+});
+
+const DESKTOP_SEARCH_BUTTON = <ListSearchButton />;
+const LIST_VIEW_BUTTONS = <ListViewButtons />;
+const LIST_VIEW_BUTTONS_SKELETON = (
+  <div aria-hidden="true" data-inbox-views className="animate-placeholder flex flex-none items-center">
+    {[0, 1, 2].map((index) => (
+      <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+        <Bar className="size-(--inbox-sp-4) rounded-full" />
+      </span>
+    ))}
+  </div>
+);
+// Keep the same fragment shape before and after `ready` so ListSearchButton stays mounted and keeps focus.
+const DESKTOP_TRAILING_LOADING = <>{DESKTOP_SEARCH_BUTTON}{LIST_VIEW_BUTTONS_SKELETON}</>;
+const DESKTOP_TRAILING_READY = <>{DESKTOP_SEARCH_BUTTON}{LIST_VIEW_BUTTONS}</>;

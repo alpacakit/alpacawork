@@ -10,8 +10,8 @@
   "beta": "Beta",
   "coordinatorCard": {
     "ai": {
-      "label": "AI for the input box: {{ai}}.",
-      "none": "No AI is set for the input box, so nothing can be sent.",
+      "label": "Coordinator AI: {{ai}}.",
+      "none": "No coordinator AI is set, so nothing can be sent.",
       "settings": "Open the AI settings",
       "setUp": "Set up AI"
     },
@@ -24,15 +24,14 @@
     "automationResult": {
       "created": "Created <open>{{id}}</open>",
       "edited": "Updated <open>{{id}}</open>",
-      "notBadge": " (different from the selected {{id}})",
-      "notNew": " (updated an existing automation instead of creating a new one)"
+      "notBadge": " (different from the selected {{id}})"
     },
     "clear": "Clear conversation",
     "clearAbout": "Removes messages and memo. Cannot be undone",
     "clearConfirm": "Click again to clear",
     "clearFailed": "Could not clear the conversation.",
     "clearingHint": "Clearing the conversation",
-    "clearUnknown": "Couldn't confirm whether the conversation was cleared.",
+    "clearUnknown": "Could not confirm whether the conversation was cleared.",
     "complete": "Mark this task done",
     "completeHint": "Mark {{id}} as done",
     "conflict": "different content already arrived under the same ID",
@@ -44,7 +43,7 @@
       "waiting": "Shows after the next reply"
     },
     "conversationChanged": "The conversation changed",
-    "coordinatorAiChanged": "Not sent: the AI for the input box has changed. Check the skills, then send again.",
+    "coordinatorAiChanged": "Not sent: the coordinator AI changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Done",
@@ -52,9 +51,9 @@
     "earlierCount_one": "{{count}} earlier message",
     "earlierCount_other": "{{count}} earlier messages",
     "earlierFailed": "Could not load.",
-    "earlierLimit": "Can't load further back ({{limit}} messages max)",
+    "earlierLimit": "Cannot load further back ({{limit}} messages max)",
     "earlierLimitHelp": "About the message limit",
-    "earlierLimitNote": "Only the latest {{limit}} coordinator messages are kept. Earlier messages can't be viewed.",
+    "earlierLimitNote": "Only the latest {{limit}} coordinator messages are kept. Earlier messages cannot be viewed.",
     "earlierMore": "Load earlier",
     "earlierReading": "Loading…",
     "error": {
@@ -107,7 +106,7 @@
     "newAnswer": "New answer",
     "notCarriedOut": "Not carried out",
     "notReached": "the check could not reach the server",
-    "open": "Talk to the coordinator",
+    "open": "Open coordinator",
     "openExchange": "Expand the exchange at {{time}}",
     "popOut": "Open in a separate window",
     "popOutFailed": "Could not open a separate window",
@@ -116,12 +115,12 @@
     "queuedLocally": "Queued",
     "readerConfirmed": "Sent to “{{tasks}}”.",
     "readerTargetSeparator": ", ",
-    "readerUnconfirmed": "Couldn't confirm whether the message to “{{tasks}}” arrived. Please check.",
+    "readerUnconfirmed": "Could not confirm whether the message to “{{tasks}}” arrived. Please check.",
     "reattachFiles_one": "Reattach {{count}} attachment.",
     "reattachFiles_other": "Reattach {{count}} attachments.",
     "reattachNamedFiles": "Reattach {{names}}.",
     "refused": "Not sent ({{reason}})",
-    "refusedKept": "Not sent ({{reason}}). It's still in the chat.",
+    "refusedKept": "Not sent ({{reason}}). It is still in the chat.",
     "refusedRestored": "Not sent ({{reason}}). Moved back to the input box.",
     "removeContext": "Remove {{id}}",
     "removeTask": "Remove {{id}}",
@@ -152,7 +151,7 @@
         "recovered": "returned to the primary AI",
         "unresumable": "the previous conversation could not continue"
       },
-      "unknown": "Couldn't confirm whether the coordinator was reset."
+      "unknown": "Could not confirm whether the coordinator was reset."
     },
     "restore": "Restore the conversation size",
     "retry": "Send again",
@@ -163,8 +162,8 @@
     "sendFailed": "Could not send. Please try again.",
     "sendNow": "Send now",
     "sendNowFailed": "Could not send. The message remains queued.",
-    "sendNowHint": "Read at the next pause in the work (doesn't stop the work)",
-    "sendNowUnknown": "Couldn't confirm whether the message was sent.",
+    "sendNowHint": "Read at the next pause in the work (does not stop the work)",
+    "sendNowUnknown": "Could not confirm whether the message was sent.",
     "sendTo": "Message the coordinator",
     "sentDuringWork": "Sent during work",
     "serverRefused": "the server refused it",
@@ -196,11 +195,11 @@
     "takeBack": "Return to input",
     "takeBackHint": "Clear the input box to move it back",
     "takeBackParked": "Return to input · {{task}}",
-    "thinking": "Working on it…",
+    "thinking": "Working…",
     "title": "Coordinator",
     "toLatest": "Go to latest",
-    "unconfirmed": "Couldn't confirm whether it arrived.",
-    "unconfirmedToast": "Couldn't confirm whether it arrived. Resend or cancel it in the conversation.",
+    "unconfirmed": "Could not confirm whether it arrived.",
+    "unconfirmedToast": "Could not confirm whether it arrived. Resend or cancel it in the conversation.",
     "unknown": "Unknown cause",
     "viewImage": "Enlarge {{name}}",
     "waitingCount_one": "{{count}} waiting",
@@ -210,23 +209,19 @@
     "withdraw": "Cancel",
     "withdrawFailed": "Could not cancel the message.",
     "withdrawing": "Cancelling…",
-    "withdrawKeptUnknown": "You can move the input back from here. Couldn't confirm the result of the earlier run.",
+    "withdrawKeptUnknown": "You can move the input back from here. Could not confirm the result of the earlier run.",
     "withdrawn": "Cancelled.",
-    "withdrawRecoveredUnknown": "Moved the input back. Couldn't confirm the result of the earlier run.",
+    "withdrawRecoveredUnknown": "Moved the input back. Could not confirm the result of the earlier run.",
     "withdrawRestored": "Cancelled and moved back to the input box.",
-    "withdrawRestoredUnknown": "Moved back to the input box. Couldn't confirm the result of the earlier run.",
+    "withdrawRestoredUnknown": "Moved back to the input box. Could not confirm the result of the earlier run.",
     "withdrawStarted": "It had already started, so it could not be cancelled.",
-    "withdrawUnknown": "Couldn't confirm whether it was cancelled.",
+    "withdrawUnknown": "Could not confirm whether it was cancelled.",
     "working": "{{words}} {{seconds}}s",
     "you": "You"
   },
   "copied": "Copied",
   "copyFailed": "Could not copy. Select the text shown and copy it.",
   "defaultField": {
-    "artifact": {
-      "hint": "One per deliverable: `[name](location) — what it is, revision`. The location is a relative path inside the task folder, an absolute path for code, otherwise a URL or a branch and commit. Put the description of the contents in the linked file. Attach a diff as `![diff](changes.patch)` only when the user decides by reading the wording itself.",
-      "title": "Deliverables"
-    },
     "conclusion": {
       "hint": "What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.",
       "title": "Conclusion"
@@ -278,16 +273,12 @@
       "title": "Running processes"
     },
     "notes": {
-      "hint": "What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder, linked from the deliverables.",
+      "hint": "What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder.",
       "title": "Notes"
     },
     "policy": {
       "hint": "Key points of how this task is approached. History and reasons go in the notes. Do not copy the project policy.",
       "title": "Policy"
-    },
-    "pr": {
-      "hint": "Only when a PR (MR) was opened: one URL per PR.",
-      "title": "PR (MR)"
     },
     "project_policy": {
       "hint": "What you write here goes as is into the instructions of every piece of work in this project. For example: how you like work done (what may be left to agents and what to ask you about), and what must not be done.",
@@ -322,16 +313,14 @@
     "copyProject": "Copy {{id}}",
     "enterHint": "Enter to send · Shift+Enter for a new line (⌘/Ctrl+Enter also sends)",
     "expand": "Make input taller",
-    "newAutomation": "New automation",
     "noMatches": "No matching items",
     "openProject": "View in list",
     "openTask": "Open",
     "placeholder": "Manage tasks and request work, all from here",
-    "placeholderAutomation": "Instructions or questions about {{id}} (e.g. make it 8:30)",
-    "placeholderAutomations": "Create or edit automations in words (e.g., every morning at 9, report tasks awaiting review)",
-    "placeholderContinue": "Send instructions to continue from where it left off",
+    "placeholderAutomation": "Instructions or questions for {{id}} (e.g., change the schedule to 8:30)",
+    "placeholderAutomations": "Describe an automation to create or edit (e.g., create an automation to report tasks awaiting review every morning at 9)",
+    "placeholderContinue": "Send instructions to continue from where it stopped",
     "placeholderFolded": "Ask for anything here",
-    "placeholderNewAutomation": "Describe what to run and when (e.g., every morning at 9, report tasks awaiting review)",
     "placeholderProject": "Instructions or questions about this project",
     "placeholderTask": "Instructions or questions about {{id}}",
     "placeholderTasks": "Instructions or questions about {{id}} and others",
@@ -342,7 +331,7 @@
     "remove": "Remove",
     "shrink": "Make input shorter",
     "skillReasons": {
-      "launch": "Skill lists aren't supported for this launch profile",
+      "launch": "Skill lists are not supported for this launch profile",
       "limit": "The skill list exceeds the read limit",
       "managed": "Organization skill settings cannot be verified",
       "plugins": "Skills from enabled plugins cannot be verified",
@@ -363,7 +352,7 @@
     "snippetsManage": "Manage",
     "snippetsNew": "Insert a snippet (new ones added)",
     "snippetsUnread": "Could not load snippets",
-    "storageUnavailable": "Couldn't save the draft. Sending is paused to prevent duplicates. Copy your text before closing.",
+    "storageUnavailable": "Could not save the draft. Sending is paused to prevent duplicates. Copy your text before closing.",
     "tasks": "Insert a task or project",
     "touchEnterHint": "Enter for a new line · Use the button to send (⌘/Ctrl+Enter also sends)",
     "transcribing": "Transcribing…",
@@ -427,13 +416,13 @@
       "depth": "Request depth limit reached. Review the result and send a new instruction if needed",
       "failed": "The agent run stopped with an error or ended without a report. Choose to continue or stop",
       "failedNoStop": "The agent run stopped with an error or ended without a report. Choose how to continue",
-      "limit_one": "Automatic exchanges stopped at the limit ({{count}} waiting)",
-      "limit_other": "Automatic exchanges stopped at the limit ({{count}} waiting)",
+      "limit_one": "Automatic runs stopped at the limit ({{count}} waiting)",
+      "limit_other": "Automatic runs stopped at the limit ({{count}} waiting)",
       "noProfile": "There is no launch profile for this agent. Check the settings and send an instruction",
-      "notResumable": "The agent's previous conversation can't be continued. Send an instruction to start a new conversation",
+      "notResumable": "The agent's previous conversation cannot be continued. Send an instruction to start a new conversation",
       "refused": "The continuation request was refused. Check why and send a new instruction",
       "responsibleUnavailable": "Could not start the request to the owner. Check the owner assignment and launch profile, then resend the instruction",
-      "unconfirmed": "Couldn't confirm whether the reply reached the agent. Check the result and send an instruction if needed"
+      "unconfirmed": "Could not confirm whether the reply reached the agent. Check the result and send an instruction if needed"
     },
     "retry": "Continue with the same AI",
     "stop": "Stop",
@@ -460,7 +449,7 @@
       "responsibleUndone": "Owner replacement undone",
       "restore": "Restored {{task}}",
       "restoreUndone": "Restoration undone",
-      "unhold": "Took {{task}} off hold",
+      "unhold": "Removed hold on {{task}}",
       "unholdUndone": "Back on hold"
     }
   },
@@ -503,13 +492,13 @@
   "inbox": {
     "railLabel": "Projects and settings",
     "railPin": {
-      "pin": "Keep beside the list",
+      "pin": "Pin sidebar",
       "unpin": "Unpin"
     },
     "allProjects": "All projects",
     "notifySection": "Notifications",
     "notifySettings": "Notification settings…",
-    "howItWorks": "How it works",
+    "howItWorks": "Roles",
     "projectSettings": "Project settings…",
     "allSettings": "All settings…",
     "view": {
@@ -517,8 +506,6 @@
       "analysis": "Analysis",
       "automations": "Automations"
     },
-    "runningFolded": "Expand {{count}} running",
-    "others": "Other {{count}}",
     "backToInbox": "Back to inbox",
     "otherHeading": "Other tasks",
     "searchOpen": "Search",
@@ -529,15 +516,31 @@
     },
     "newBadge": "New",
     "tabs": {
+      "closeTab": "Close",
+      "rightLabel": "Right tabs",
+      "splitDown": "Split below",
+      "reopen_one": "Reopen {{name}} ({{count}} tab)",
+      "reopen_other": "Reopen {{name}} ({{count}} tabs)",
+      "showHidden_one": "{{count}} hidden tab. Scroll to the nearest tab",
+      "showHidden_other": "{{count}} hidden tabs. Scroll to the nearest tab",
+      "dropHere": "Place here",
+      "dropUp": "Split above",
+      "dropDown": "Split below",
+      "dropRight": "To the right column",
+      "dropCenter": "To the center column",
+      "mergeSplit": "Merge split",
+      "resizeSplit": "Resize split",
+      "moveCenter": "Move to center",
+      "moveRight": "Move to right",
+      "resetLayout": "Reset tab layout",
+      "showingCenter": "Showing in center",
+      "showingRight": "Showing on the right",
       "label": "Center tabs",
       "history": "History",
       "historyUpdated": "New in History",
       "close": "Close {{name}}",
       "waitingQuestion": "Question",
       "checklistTab": "Check detail",
-      "prevItem": "Previous check",
-      "nextItem": "Next check",
-      "itemIndex": "{{current}} / {{total}}",
       "emptyCheck": "Check item not found"
     },
     "page": {
@@ -545,22 +548,21 @@
       "context": "Context"
     },
     "rightPin": {
-      "pin": "Keep open",
+      "pin": "Pin panel",
       "unpin": "Unpin"
     },
-    "emptyHint": "Open a task from the list on the left. Use the input at bottom-left to message the coordinator anytime.",
+    "emptyHint": "Select a task from the list to open it. Use the input below to message the coordinator anytime.",
     "chatHeightEdge": "Resize the conversation's height",
     "columnEdge": {
       "left": "Resize the list",
-      "right": "Resize the details"
+      "right": "Resize the overview"
     },
     "widgets": {
       "card": {
-        "running": "Running",
         "checklist": "Checks",
         "artifacts": "Deliverables",
         "automations": "Automations",
-        "stats": "Figures",
+        "stats": "Stats",
         "context": "Context"
       },
       "more": "{{n}} more",
@@ -575,11 +577,14 @@
         "done": "Before"
       }
     },
-    "side": "Task details",
+    "side": "Overview",
     "history": "History",
     "nothingChosen": "No task selected",
     "none": "None",
     "emptyTitle": "Select a task to view its history",
-    "runningNoActivity": "Working on task"
+    "others_one": "Other {{count}}",
+    "others_other": "Other {{count}}",
+    "runningFolded_one": "Expand {{count}} running",
+    "runningFolded_other": "Expand {{count}} running"
   }
 }

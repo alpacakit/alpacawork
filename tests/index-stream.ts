@@ -38,12 +38,13 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   assert.ok(runs, 'every activity update has a Run in the resulting list');
   return { ...index, ...patch.meta, generation: patch.generation, sourcePv: patch.sourcePv, rev: patch.rev,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs, home,
+    liveTurnStarts: keyed(index.liveTurnStarts, patch.liveTurnStarts),
     counts: { closed: keyed(index.counts.closed, patch.counts.closed), home: keyed(index.counts.home, patch.counts.home),
       tasks: keyed(index.counts.tasks, patch.counts.tasks), children: keyed(index.counts.children, patch.counts.children),
       all: patch.counts.all ?? index.counts.all },
     requiredPv: { view: keyed(index.requiredPv.view, patch.requiredPv.view), files: keyed(index.requiredPv.files, patch.requiredPv.files),
       history: keyed(index.requiredPv.history, patch.requiredPv.history),
-      page: keyed(index.requiredPv.page, patch.requiredPv.page), timeline: keyed(index.requiredPv.timeline, patch.requiredPv.timeline),
+      page: keyed(index.requiredPv.page, patch.requiredPv.page),
       search: keyed(index.requiredPv.search, patch.requiredPv.search) } };
 }
 

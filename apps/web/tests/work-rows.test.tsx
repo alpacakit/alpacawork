@@ -1,7 +1,7 @@
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
 import { flowParticipants } from "../src/domain/flow-participants";
-import { capAt, flowSizes, layoutTurnFlow, placePinches, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
+import { capAt, flowSizes, layoutTurnFlow, placePinches, waitDots, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
 import { workItems } from "../src/domain/history-turns";
 import { historyRows, type HistoryRow } from "../src/domain/history-rows";
 import type { ReportEvent } from "../src/domain/report-events";
@@ -48,6 +48,12 @@ test("a report carries its settled result and follows the recorded request to an
   const outside = { ...verdict, actorTask: "T9" };
   expect(judgeSeat(asked, outside, work([], [...seats, seat("p", "parent", { task: "T9" })]))).toBe("p");
   expect(judgeSeat(asked, outside, work([], [...seats, seat("p", "parent", { task: "T9" }), seat("p2", "parent", { task: "T9", effort: "low" })]))).toBeNull();
+});
+
+test("work that says no time is no row, so every row has a time for the flow to place", () => {
+  const timeless = job("timeless", 1, "o1", { seat: "o1", request: null, requests: [], runs: ["R1" as never], skills: ["s"] });
+  const rows = rowsFor(work([timeless, job("asked", 2, "o1")], seats));
+  expect(rows.map(row => [row.key, row.at])).toEqual([["request:asked:asked", at(2)]]);
 });
 
 test("work that only used something is said under the first record its Run wrote, and stands as a note of its own where none is here", () => {
@@ -100,6 +106,10 @@ test("compactions keep their order, clear an expanded panel and group when space
     expect(marks.map(mark => mark.y)).toEqual([y(36), y(48)]);
     expect(marks.map(mark => mark.events.map(event => event.id))).toEqual([["1"], ["2", "3", "4"]]);
   }
+});
+
+test("wait dots sit whole on one grid in either direction, and a wait between grid points draws none", () => {
+  expect(waitDots([[7, 26], [40, 31], [13, 17]], 6)).toEqual([[12, 24], [36, 36]]);
 });
 
 test("a compaction leaves extra space for the live dot in either order", () => {
@@ -193,4 +203,28 @@ test("filtered exchanges keep their sender's compaction, omit hidden work and ke
     expect(child.live).toBe(false);
     expect((now.y - child.bars[0]!.to) * later).toBeGreaterThanOrEqual(8);
   }
+});
+
+test("an explicit staged slice lays out only its visible spans and does not invent edge waits when a row is unmeasured", () => {
+  const earlier = job("earlier", 1, "o", { runs: ["R1"], report: { at: at(2), run: "R1" as never, words: "done 1", more: false, failure: null } });
+  const laterJob = job("later", 5, "o", { runs: ["R2"], report: { at: at(6), run: "R2" as never, words: "done 2", more: false, failure: null } });
+  const source = work([earlier, laterJob], [seat("o", "owner"), seat("m", "member")]);
+  source.working = [
+    { seat: "m", run: "R1", from: at(1), to: at(2) },
+    { seat: "m", run: "R2", from: at(5), to: at(6) },
+    { seat: "m", run: "R3", from: at(7), to: null },
+  ];
+  const allRows = rowsFor(source);
+  const shownRows = allRows.slice(2); // only laterJob's request + report
+  const shownSpans = workingAmong(source.working, shownRows);
+  expect(shownSpans.map(span => span.run)).toEqual(["R2", "R3"]);
+
+  // Even if one row in shownRows has not been measured yet, layout stays bounded to measured rows without edge waits.
+  const measuredOnly = shownRows.slice(0, 1);
+  const positions = new Map<string, RowPosition>(measuredOnly.map(row => [row.key, { top: 40, y: 50, bottom: 60 }]));
+  const graph = layoutTurnFlow(shownRows, positions, ["o", "m"], shownSpans, new Map(), -1, flowSizes.wide, { at: Date.parse(at(8)), y: 15 }, 200);
+  const member = graph.get("m")!;
+  expect(member.live).toBe(true);
+  expect(member.bars).toHaveLength(2);
+  expect(member.waits).toEqual([]);
 });

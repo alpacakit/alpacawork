@@ -28,7 +28,6 @@ async function says(page: Page, scene: Times, over: boolean) {
     await expect(section(page, 'review').locator(`[data-row="${id}"]`)).toBeVisible();
     await expect(row(page, id).locator('[data-row-report]')).toHaveCount(0);
     await expect(row(page, id).locator('[data-row-status], [data-row-note]')).toHaveCount(0);
-    await expect(row(page, id).locator('[data-future-label], [data-overrun], [data-ahead]')).toHaveCount(0);
   }
   await expect(row(page, scene.working).locator('[data-row-status]')).toHaveAttribute('data-row-status', 'running');
   // Even two hours after its last output, a running row keeps its time without an output-age note.
@@ -39,7 +38,7 @@ async function says(page: Page, scene: Times, over: boolean) {
   await page.locator('[data-inbox-open-other]').click();
   const idle = section(page, 'awaited').locator(`[data-row="${scene.idle}"]`);
   await expect(idle).toBeVisible();
-  await expect(idle.locator('[data-row-report], [data-future-label], [data-overrun], [data-ahead]')).toHaveCount(0);
+  await expect(idle.locator('[data-row-report]')).toHaveCount(0);
 }
 
 for (const width of [1440]) times(`at ${width}px an Awaiting review row says no expected report and no run state; a task at work keeps both`, async ({ page, runtime, scene }) => {

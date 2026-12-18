@@ -14,7 +14,6 @@ import { openAutomation } from "../src/features/automations/open";
 import { openAnalysis } from "../src/features/analysis/open";
 import { analysisHome } from "../src/features/analysis/place";
 import { useCloseOnBack } from "../src/lib/close-on-back";
-import { useEveryTaskIndex } from "../src/data/queries";
 import { useViewStore } from "../src/state/view-store";
 import { useOpenFromNotification } from "../src/data/push";
 import { queryClient } from "../src/data/query-client";
@@ -24,8 +23,8 @@ import { fakeNavigation,sessionHistory } from "./navigation-fake";
 let transientOpen = false;
 let setTransient: (open: boolean) => void;
 function Bootstrap() {
-  useUrlBootstrap(useEveryTaskIndex());
-  useOpenFromNotification(useEveryTaskIndex());
+  useUrlBootstrap();
+  useOpenFromNotification();
   const [open, setOpen] = useState(false); transientOpen = open; setTransient = setOpen;
   useCloseOnBack(open, () => setOpen(false));
   return null;

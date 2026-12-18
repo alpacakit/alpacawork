@@ -46,6 +46,6 @@ test('an omitted surface is rejected using the read recorder evidence', async t 
   const fixture = await coreDriver(); t.after(() => fixture.close());
   const probes = await fixture.driver.write({ kind: 'title', target: 2, variant: 1, step: 1 });
   const active = probes.find(probe => JSON.stringify(probe.before) !== JSON.stringify(probe.after) && probe.target === 'T2')!;
-  assert.doesNotThrow(() => assertDependencies([{ ...active, withOldOwner: () => active.after, affectedByOwner: undefined, affected: { tasks: new Map(), scopes: { page: new Set(), timeline: new Set(), search: new Set() }, meta: false } }]), 'an unused field in a broadly read supplier does not create a dependency');
-  assert.throws(() => assertDependencies([{ ...active, affectedByOwner: undefined, affected: { tasks: new Map(), scopes: { page: new Set(), timeline: new Set(), search: new Set() }, meta: false } }]), /omitted that surface/);
+  assert.doesNotThrow(() => assertDependencies([{ ...active, withOldOwner: () => active.after, affectedByOwner: undefined, affected: { tasks: new Map(), scopes: { page: new Set(), search: new Set() }, meta: false } }]), 'an unused field in a broadly read supplier does not create a dependency');
+  assert.throws(() => assertDependencies([{ ...active, affectedByOwner: undefined, affected: { tasks: new Map(), scopes: { page: new Set(), search: new Set() }, meta: false } }]), /omitted that surface/);
 });

@@ -72,10 +72,18 @@ export function decisionEntries(log: readonly TaskLog[]): Decision[] {
 
 /** Match once from the saved subject, using a saved request only where its result Run is unknown. */
 export function recordedVerdicts(tasks: Iterable<{ id: string; log: readonly TaskLog[] }>, requestOf: (id: string) => Request | undefined) {
-  const onRequest = new Map<string, Decision>(), onRun = new Map<string, Decision>(), onReport = new Map<string, Decision>();
-  const approvals = new Map<string, Decision>();
-  const bySource = new Map<string, Decision>(), answers = new Map<string, Decision[]>(), latest = new Map<string | null, number>();
-  const decisions = [...tasks].flatMap(task => decisionEntries(task.log)).sort((a, b) => Date.parse(a.fact.at) - Date.parse(b.fact.at));
+  return indexVerdicts([...tasks].flatMap(task => decisionEntries(task.log)), requestOf);
+}
+
+export type VerdictSubject = Pick<ResultDecision, 'at' | 'actorTask' | 'origin' | 'source' | 'subjectLog' | 'subjectRun' | 'subjectRequest'>;
+
+export function indexVerdicts<D extends { fact: VerdictSubject; answer?: Pick<Answer, 'run'> }>(
+  decisions: D[], requestOf: (id: string) => Request | undefined,
+) {
+  const onRequest = new Map<string, D>(), onRun = new Map<string, D>(), onReport = new Map<string, D>();
+  const approvals = new Map<string, D>();
+  const bySource = new Map<string, D>(), answers = new Map<string, D[]>(), latest = new Map<string | null, number>();
+  decisions.sort((a, b) => Date.parse(a.fact.at) - Date.parse(b.fact.at));
   for (const decision of decisions) {
     const { fact, answer } = decision;
     const at = Date.parse(fact.at);
@@ -94,7 +102,7 @@ export function recordedVerdicts(tasks: Iterable<{ id: string; log: readonly Tas
   }
   return {
     latest, answers, bySource, onReport,
-    of(run: { id: string; request: string; supersededBy?: string | null }): Decision | undefined {
+    of(run: { id: string; request: string; supersededBy?: string | null }): D | undefined {
       if (run.supersededBy) return undefined;
       return approvals.get(run.id) ?? onRun.get(run.id) ?? (requestOf(run.request)?.resultRun ? undefined : onRequest.get(run.request));
     },

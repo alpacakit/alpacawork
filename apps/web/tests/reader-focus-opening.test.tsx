@@ -2,7 +2,6 @@ import { Fragment, StrictMode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Reader, type ReaderMode } from '../src/features/reader/Reader';
-import { useEveryTaskIndex } from '../src/data/queries';
 import { navigate } from '../src/lib/history';
 import { openScreenLink, useUrlBootstrap } from '../src/state/bootstrap';
 import { closeInput, openInput } from '../src/state/open-input';
@@ -13,7 +12,7 @@ import { fakeNavigation, sessionHistory } from './navigation-fake';
 
 setupForms();
 afterEach(() => vi.unstubAllGlobals());
-function Bootstrap() { useUrlBootstrap(useEveryTaskIndex()); return null; }
+function Bootstrap() { useUrlBootstrap(); return null; }
 function mount(mode: ReaderMode, search = '?agent=1', Wrapper: typeof StrictMode | typeof Fragment = Fragment, data = screenData(tree())) {
   localStorage.removeItem('alpacawork.navigation.v2');
   history.replaceState(null, '', `/${search}`); sessionHistory(); fakeNavigation();
@@ -135,6 +134,43 @@ test('only a fresh, open History entry without a selected event stages its body'
   expect(readerStartsWithHeading({ reader: { ...reader, entry: 'switch' }, event: null })).toBe(false);
   expect(readerStartsWithHeading({ reader: { ...reader, entry: 'navigation' }, event: null })).toBe(false);
   expect(readerStartsWithHeading({ reader: { ...reader, open: false }, event: null })).toBe(false);
+});
+
+test('toggling a History event after the body is shown does not redraw the surrounding reader surface', async () => {
+  const data = screenData(tree({ history: {
+    T1: historyFixture([{ id: 'L1', kind: 'comment', title: 'First history' }]),
+  } }));
+  for (const mode of ['embedded', 'sheet'] as const) {
+    const narrow = narrowScreen(mode === 'sheet');
+    let surfaceRenders = 0;
+    const inline = { place: null, handlesUrlView: false, render: () => { surfaceRenders++; return null; } };
+    localStorage.removeItem('alpacawork.navigation.v2');
+    history.replaceState(null, '', '/?agent=1'); sessionHistory(); fakeNavigation();
+    const view = render(<TestWorkspace data={data}><Bootstrap />
+      <button onClick={() => useViewStore.getState().openReader('T1')}>Open task</button>
+      <Reader mode={mode} inline={inline} />
+    </TestWorkspace>);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
+      if (mode === 'embedded') {
+        // Selecting an event during the initial heading paint reveals the body immediately.
+        expect(body()).toBeNull();
+        act(() => useViewStore.getState().setEvent('log:T1:L1'));
+        expect(body()).not.toBeNull();
+        act(() => useViewStore.getState().setEvent(null));
+      } else {
+        await waitFor(() => expect(body()).not.toBeNull());
+      }
+      surfaceRenders = 0;
+      act(() => useViewStore.getState().setEvent('log:T1:L1'));
+      act(() => useViewStore.getState().setEvent(null));
+      expect(surfaceRenders, `${mode}: event toggle redrew ReaderSurface`).toBe(0);
+    } finally {
+      view.unmount();
+      useViewStore.setState(useViewStore.getInitialState());
+      narrow.restore();
+    }
+  }
 });
 
 test('Back and Forward preserve input DOM, value and selection while using the active input focus rule', async () => {

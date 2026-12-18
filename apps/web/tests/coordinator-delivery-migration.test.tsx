@@ -19,6 +19,7 @@ import { useViewStore } from '../src/state/view-store';
 import { Toaster } from '../src/components/ui/toaster';
 import { notify, useToasts } from '../src/lib/notify';
 import { TestWorkspace } from './fixtures';
+import { activateEditor } from './editor-helper';
 
 const root = '/fixture', cid = 'migration-delivery', key = draftKey(root, 'coordinator', cid);
 const snapshot = (turns: any[] = [], busy = false) => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy, admitted: {}, cancelled: [], turns });
@@ -30,7 +31,7 @@ const NO_TURNS: never[] = [];
 function Surface() {
   const turns = useConversation(state => state.conversation?.turns ?? NO_TURNS);
   return <TestWorkspace><ShownConversationProvider>
-    <CoordinatorThread turns={turns} retry={() => {}} />
+    <CoordinatorThread turns={turns} retry={() => {}} empty={false} />
     <Toaster /><CoordinatorInput launch={{ next: { agent: 'claude', values: {} }, ready: false }} /></ShownConversationProvider></TestWorkspace>;
 }
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
@@ -56,7 +57,9 @@ async function mount(deliver: (body: any) => Promise<Response>, get: () => Retur
     return reply({ status: 'ready', profile: 'claude', skills: [{ name: 'alpacawork', invocation: '/', description: 'Distributed skill' }] });
   });
   await readConversationThroughOwner(get(), root);
-  return render(<Surface />);
+  const view = render(<Surface />);
+  await activateEditor();
+  return view;
 }
 
 test('event before the POST answer draws the turn once; the late reply leaves the real input usable', async () => {
@@ -162,6 +165,7 @@ test('version mismatch keeps words and skill labels in the input; updating never
     return reply({ status: 'ready', profile: 'claude', skills: [{ name: 'alpacawork', invocation: '/', description: 'Distributed skill' }] });
   });
   await readConversationThroughOwner(server, root); render(<Surface />);
+  await activateEditor();
   const doc = { type: 'doc', content: [{ type: 'paragraph', content: [
     { type: 'skillLabel', attrs: { name: 'alpacawork', invocation: '/' } }, { type: 'text', text: ' Keep this instruction' },
   ] }] };

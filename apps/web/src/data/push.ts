@@ -1,16 +1,18 @@
 import { workspaceWriteBasis } from './connection';
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { pushSubscribeResponseSchema, pushUnsubscribeResponseSchema, type PushDevice } from "@alpacawork/contract";
-import { taskAtAddress, type TaskIndex } from "@/domain/tasks";
+import { pushSubscriptionSchema, pushSubscribeResponseSchema, pushUnsubscribeResponseSchema, type NotificationSubscription, type PushDevice } from "@alpacawork/contract";
+import { taskAtAddress } from "@/domain/tasks";
 import { useDialogStore } from "@/state/dialog-store";
 import { readOpenAutomation } from "@/features/automations/place";
 import { urlValue, writeUrlValue } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
-import { api } from "./queries";
+import { api, taskIndex } from "./queries";
+import { useWorkspaceStore } from "./workspace-store";
 import { resources } from "./resources";
 import { ApiError } from "./client";
 import { i18n } from "@alpacawork/i18n";
+import { desktopShell } from "@/lib/desktop-shell";
 import { notify, recordFailure } from "@/lib/notify";
 
 /**
@@ -20,11 +22,12 @@ import { notify, recordFailure } from "@/lib/notify";
  * iPhone has them only as a Home Screen web app.
  */
 export const pushSupported = () =>
-  typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined" && "PushManager" in window && "Notification" in window;
+  !desktopShell() && typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof window !== "undefined" && "PushManager" in window && "Notification" in window;
 
 /** Registered once at start-up; nothing else depends on it, so a failure is only logged. */
 export function registerServiceWorker() {
-  if (!("serviceWorker" in navigator)) return;
+  // In the desktop app a failed page load hands recovery to its waiting screen.
+  if (desktopShell() || !("serviceWorker" in navigator)) return;
   navigator.serviceWorker.register("/sw.js").catch((error: unknown) => recordFailure(error, "service worker registration"));
 }
 
@@ -37,7 +40,8 @@ const openSettingsTab = (tab: unknown) => {
  * A tapped notification asks the open window to move to its task, its automation, or the settings tab it names
  * (sw.js `notificationclick`). A window the tap opened reads the same from its URL once.
  */
-export function useOpenFromNotification(index: TaskIndex) {
+export function useOpenFromNotification() {
+  const store = useWorkspaceStore();
   useEffect(() => {
     const tab = urlValue("settings");
     if (tab === null) return;
@@ -45,25 +49,30 @@ export function useOpenFromNotification(index: TaskIndex) {
     openSettingsTab(tab);
   }, []);
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-    const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: unknown; search?: unknown; settings?: unknown; task?: unknown } | null;
-      if (data?.type !== "open-task") return;
-      const automation = typeof data.search === "string" ? readOpenAutomation(new URLSearchParams(data.search)) : null;
+    const open = (taskAddress: unknown, settings: unknown, search: unknown) => {
+      const automation = typeof search === "string" ? readOpenAutomation(new URLSearchParams(search)) : null;
       if (automation) {
         useViewStore.getState().openAutomation(automation.id, automation.pane);
         return;
       }
-      openSettingsTab(data.settings);
-      // The notice names its task as the screen's URL does (its ID); opening it outside the project in view widens the
-      // list to every project (state/bootstrap.ts).
-      const address = data.task;
-      const task = typeof address === "string" ? taskAtAddress(address, index) : undefined;
+      openSettingsTab(settings);
+      // Open a task by its address even when it belongs to a different project than the one in view.
+      const task = typeof taskAddress === "string" ? taskAtAddress(taskAddress, taskIndex(store.getState().tasks)) : undefined;
       if (task) useViewStore.getState().openTask(task.id, { reader: true });
+    };
+    const desktop = desktopShell();
+    if (desktop) return desktop.notifications?.onOpen(path => {
+      const url = new URL(path, location.href);
+      if (url.origin === location.origin) open(url.searchParams.get("task"), url.searchParams.get("settings"), url.search);
+    });
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; search?: unknown; settings?: unknown; task?: unknown } | null;
+      if (data?.type === "open-task") open(data.task, data.settings, data.search);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
-  }, [index]);
+  }, [store]);
 }
 
 /** A short name for the device list, from the user agent: browser and platform. */
@@ -95,20 +104,27 @@ export const PUSH_CHANGE = ["push-change"] as const;
 /** Ask permission, subscribe with serve's key, and register the subscription. */
 export function useSubscribePush() {
   const client = useQueryClient();
-  // The browser's own refusal (its push service) is said as this device not being registered, not as a screen fault.
+  const register = async (subscription: NotificationSubscription, label: string) => {
+    await api.request("notify/subscribe", pushSubscribeResponseSchema, undefined, { subscription, label }, undefined, workspaceWriteBasis());
+    await client.invalidateQueries({ queryKey: resources.pushDevices().queryKey });
+  };
   return useMutation({ mutationKey: PUSH_CHANGE, meta: { errorToast: false },
     onError: error => notify.failure(error, { about: "push subscribe", text: error instanceof ApiError ? undefined : i18n.t("panels:push.subscribeFailed") }),
     mutationFn: async () => {
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") return { permission };
-    const registration = await navigator.serviceWorker.ready;
-    const { key } = await client.fetchQuery(resources.pushKey());
-    const subscription = (await registration.pushManager.getSubscription())
-      ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(key) });
-    await api.request("notify/subscribe", pushSubscribeResponseSchema, undefined, { subscription: subscription.toJSON(), label: deviceLabel() }, undefined, workspaceWriteBasis());
-    await client.invalidateQueries({ queryKey: resources.pushDevices().queryKey });
-    return { permission, endpoint: subscription.endpoint };
-  } });
+      const desktop = desktopShell()?.notifications;
+      if (desktop) {
+        await register({ kind: "desktop", token: desktop.token }, desktop.deviceName || i18n.t("panels:push.desktopDevice"));
+        return { permission: "granted" as const };
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") return { permission };
+      const registration = await navigator.serviceWorker.ready;
+      const { key } = await client.fetchQuery(resources.pushKey());
+      const subscription = (await registration.pushManager.getSubscription())
+        ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(key) });
+      await register(pushSubscriptionSchema.parse(subscription.toJSON()), deviceLabel());
+      return { permission, endpoint: subscription.endpoint };
+    } });
 }
 /** Remove a device from serve; for this browser, also drop its subscription. */
 export function useUnsubscribePush() {

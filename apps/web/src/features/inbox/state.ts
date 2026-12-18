@@ -1,66 +1,32 @@
 import { create } from "zustand";
-import { checklistAddress, viewerAddress, viewerTarget } from "@/domain/viewer-target";
+import { fileOpening } from "@/domain/task-files";
+import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
-import { openAutomations } from "@/features/automations/open";
-import { useViewStore, type ReaderPane } from "@/state/view-store";
+import { openAutomation, openAutomations } from "@/features/automations/open";
+import { foldConversation } from "@/features/coordinator/coordinator";
+import { scrollMotion } from "@/lib/motion";
+import { closeReaderStep } from "@/state/history-step";
+import { faceOf, isNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
+
+import { reopenDeskTab } from "./desk-tabs";
+import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
+export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
+
+export function expandMobileSheetIfNarrow() {
+  if (isNarrow() && !useViewStore.getState().reader.whole) {
+    useViewStore.getState().setReaderWhole(true);
+  }
+}
 
 export type InboxListMode = "inbox" | "other";
 export type InboxNavTarget = "inbox" | "analysis" | "automations";
 /** Right-column sections in the order the user judges a task. */
-export type InboxSectionKey = "running" | "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
-export type InboxPage = "stats" | "context";
+export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
+const deliverableTab = (deliverableId: string, view: DeliverableView = {}) =>
+  itemTab({ kind: "deliverable", deliverableId, ...deliverableViewOf(view) });
 
-export type InboxTab =
-  | { id: string; kind: "file"; path: string; lastUsed: number }
-  | { id: "checklist"; kind: "checklist"; itemId: string; lastUsed: number }
-  | { id: "page"; kind: "page"; page: InboxPage; lastUsed: number };
-
-/** History is always tab #1; up to 3 item tabs sit beside it so the bar never overflows or demands manual cleanup. */
-const MAX_EXTRA_TABS = 3;
-const CHECKLIST_TAB_ID = "checklist";
-const PAGE_TAB_ID = "page";
-const fileTabId = (path: string) => `file:${path}`;
-
-const EMPTY_TABS: InboxTab[] = [];
-
-let clockSeq = 1;
-const nextTick = () => ++clockSeq;
-
-function evictOldestIfFull(tabs: InboxTab[]): InboxTab[] {
-  if (tabs.length < MAX_EXTRA_TABS) return tabs;
-  let victimIdx = -1;
-  let oldest = Infinity;
-  for (let i = 0; i < tabs.length; i++) {
-    const tab = tabs[i]!;
-    if (tab.lastUsed < oldest) {
-      oldest = tab.lastUsed;
-      victimIdx = i;
-    }
-  }
-  if (victimIdx < 0) victimIdx = 0;
-  return tabs.filter((_, idx) => idx !== victimIdx);
-}
-
-/** Derive the active center tab from the URL-backed view store (`view` and `reader.pane`), or null for History. */
-export function tabFromView(taskId: string | undefined, pane: ReaderPane, view: string | null): InboxTab | null {
-  // A Files URL owns its folder and the viewer over it, including image slides.
-  if (!taskId || pane === "files") return null;
-  const target = view ? viewerTarget(view) : null;
-  if (target) {
-    if (target.kind === "file") {
-      if (target.reads === "file" && target.where === "task" && target.owner === taskId) {
-        return { id: fileTabId(target.path), kind: "file", path: target.path, lastUsed: 0 };
-      }
-      // Diffs, code files, and other tasks stay with the reader's UrlViewer.
-      return null;
-    }
-    if (target.kind === "checklist" && target.task === taskId) {
-      return { id: CHECKLIST_TAB_ID, kind: "checklist", itemId: target.item ?? "", lastUsed: 0 };
-    }
-  }
-  if (pane === "about") return { id: PAGE_TAB_ID, kind: "page", page: "context", lastUsed: 0 };
-  if (pane === "stats") return { id: PAGE_TAB_ID, kind: "page", page: "stats", lastUsed: 0 };
-  return null;
+function itemTab(ref: TabRef<ItemKind>): InboxTab {
+  return { ...ref, id: tabId(ref), lastUsed: 0 };
 }
 
 type InboxState = {
@@ -72,10 +38,12 @@ type InboxState = {
   /** Per task, the last History signature seen while History tab was active, so background arrivals light up the History tab dot. */
   historySeen: Record<string, string>;
   markHistorySeen: (task: string, signature: string) => void;
-  /** Per task, recently opened tabs sitting beside History in the center tab bar (the active tab itself lives in the URL). */
-  tabsByTask: Record<string, InboxTab[]>;
-  recordTab: (taskId: string, tab: InboxTab) => void;
-  removeTab: (taskId: string, tabId: string) => void;
+  /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
+  sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
+  setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
+  /** The latest overview turn jump into History's center column, as a fresh nonce for the same turn to light again. */
+  turnJump: { taskId: string; turnKey: string; nonce: number } | null;
+  jumpToTurn: (taskId: string, turnKey: string) => void;
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
@@ -95,71 +63,81 @@ export const useInboxStore = create<InboxState>((set) => ({
         ? state
         : { historySeen: { ...state.historySeen, [task]: signature } },
     ),
-  tabsByTask: {},
-  recordTab: (taskId, tab) =>
-    set((state) => {
-      const tabs = state.tabsByTask[taskId] ?? EMPTY_TABS;
-      const existing = tabs.some((entry) => entry.id === tab.id);
-      const stamped = { ...tab, lastUsed: nextTick() };
-      const nextTabs = existing
-        ? tabs.map((entry) => (entry.id === tab.id ? stamped : entry))
-        : [...evictOldestIfFull(tabs), stamped];
-      return { tabsByTask: { ...state.tabsByTask, [taskId]: nextTabs } };
-    }),
-  removeTab: (taskId, tabId) =>
-    set((state) => {
-      const tabs = state.tabsByTask[taskId] ?? EMPTY_TABS;
-      if (!tabs.some((entry) => entry.id === tabId)) return state;
-      return { tabsByTask: { ...state.tabsByTask, [taskId]: tabs.filter((entry) => entry.id !== tabId) } };
-    }),
+  sourceCheckByTask: {},
+  setSourceCheck: (taskId, source) =>
+    set((state) => ({
+      sourceCheckByTask: { ...state.sourceCheckByTask, [taskId]: source },
+    })),
+  turnJump: null,
+  jumpToTurn: (taskId, turnKey) =>
+    set((state) => ({
+      turnJump: { taskId, turnKey, nonce: (state.turnJump?.nonce ?? 0) + 1 },
+    })),
 }));
 
-export function useTaskTabs(taskId: string | undefined): InboxTab[] {
-  return useInboxStore((state) => (taskId ? state.tabsByTask[taskId] ?? EMPTY_TABS : EMPTY_TABS));
+function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null, paneOverride?: ReaderPane) {
+  const narrow = isNarrow();
+  if (taskId) {
+    useInboxStore.getState().setSourceCheck(taskId, source);
+  }
+  const address = tabAddress(taskId ?? "", tab);
+  const { view } = address;
+  const pane = paneOverride ?? address.pane;
+  const reader = useViewStore.getState();
+  if (taskId && !narrow && reader.reader.pane === pane && reader.view === view) reopenDeskTab(taskId, tab.id);
+  if (view) reader.setView(view, pane);
+  else reader.setReaderPane(pane);
 }
 
 export function openInboxFile(taskId: string, path: string) {
-  useInboxStore.getState().recordTab(taskId, { id: fileTabId(path), kind: "file", path, lastUsed: 0 });
-  useViewStore.getState().setView(viewerAddress(taskId, path), "task");
+  openItem(taskId, itemTab({ kind: "file", path }));
 }
 
-export function openInboxCheck(taskId: string, itemId: string) {
-  useInboxStore.getState().recordTab(taskId, { id: CHECKLIST_TAB_ID, kind: "checklist", itemId, lastUsed: 0 });
-  useViewStore.getState().setView(checklistAddress(taskId, itemId || undefined), "task");
+export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
+  const reader = useViewStore.getState();
+  if (!isNarrow() && reader.reader.open && reader.selected === taskId && faceOf(reader) === "use") {
+    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view);
+    if (tab?.kind === "file") {
+      const source = sourcePane ?? reader.reader.pane;
+      // The Files list stays in its own desk tab. Other panes remain part of the address for Back.
+      openItem(taskId, tab, null, source === "files" ? "task" : source);
+      return;
+    }
+  }
+  reader.openTaskFile(taskId, path);
+}
+
+export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView) {
+  openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options));
+}
+
+export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView) {
+  openItem(taskId, deliverableTab(deliverableId, options), { itemId, deliverableId });
+}
+
+export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
+  const { automations, analysis } = useViewStore.getState();
+  if (!isNarrow() && (automations !== null || analysis !== null)) {
+    openAutomation(automationId, "log", runNumber);
+    return;
+  }
+  openItem(taskId, itemTab({ kind: "automation", automationId, runNumber }));
+}
+
+export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
+  openItem(taskId, itemTab({ kind: "checklist", itemId, seq }));
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {
-  useInboxStore.getState().recordTab(taskId, { id: PAGE_TAB_ID, kind: "page", page, lastUsed: 0 });
-  useViewStore.getState().setReaderPane(page === "context" ? "about" : "stats");
+  openItem(taskId, itemTab({ kind: page }));
+}
+
+export function openInboxFiles(taskId: string) {
+  openItem(taskId, itemTab({ kind: "files" }));
 }
 
 export function showInboxHistory() {
   useViewStore.getState().setReaderPane("task");
-}
-
-export function activateInboxTab(taskId: string, tab: InboxTab) {
-  switch (tab.kind) {
-    case "file":
-      openInboxFile(taskId, tab.path);
-      return;
-    case "checklist":
-      openInboxCheck(taskId, tab.itemId);
-      return;
-    case "page":
-      openInboxPage(taskId, tab.page);
-      return;
-  }
-}
-
-export function closeInboxTab(taskId: string, tabId: string, activeTabId: string | null) {
-  const tabs = useInboxStore.getState().tabsByTask[taskId] ?? EMPTY_TABS;
-  const idx = tabs.findIndex((entry) => entry.id === tabId);
-  useInboxStore.getState().removeTab(taskId, tabId);
-  if (activeTabId === tabId) {
-    const neighbor = idx > 0 ? tabs[idx - 1] : tabs[idx + 1];
-    if (neighbor) activateInboxTab(taskId, neighbor);
-    else showInboxHistory();
-  }
 }
 
 export function pickInboxTarget(target: InboxNavTarget) {
@@ -172,6 +150,10 @@ export function pickInboxTarget(target: InboxNavTarget) {
     return;
   }
   const view = useViewStore.getState();
+  const narrow = isNarrow();
   if (view.automations || view.analysis) view.showAutomations(null);
-  useInboxStore.getState().setListMode(target);
+  else if (narrow && (view.reader.open || view.automation)) closeReaderStep();
+  useInboxStore.getState().setListMode("inbox");
+  foldConversation(narrow);
+  document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
 }

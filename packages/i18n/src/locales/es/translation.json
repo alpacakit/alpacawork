@@ -3,6 +3,11 @@
     "back": "Atrás",
     "close": "Cerrar"
   },
+  "lazy": {
+    "reloadAction": "Recargar página",
+    "reloadMessage": "No se pudo cargar esta vista. Recarga la página para volver a intentarlo.",
+    "retryMessage": "No se pudo cargar esta vista. Vuelve a intentarlo."
+  },
   "offline": {
     "acquired": "obtenido: {{time}}",
     "mark": "Sin conexión",
@@ -17,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "en la tarea desencadenante o en una tarea creada por esta automatización",
+        "automation_direct": "en una tarea creada directamente por esta automatización",
         "held": "mientras la tarea está en pausa",
         "project": "en un proyecto",
         "project_above": "para un proyecto superior al suyo",
@@ -31,6 +38,8 @@
       "required": "Solo {{grants}} puede ejecutar {{action}}",
       "seat": {
         "asked": "el destinatario de la pregunta",
+        "automation_ai": "una ejecución de IA de automatización",
+        "automation_coordinator": "una ejecución de coordinador de automatización",
         "human": "el usuario",
         "own": "la ejecución del responsable de la tarea",
         "parent": "la ejecución del responsable de la tarea superior",
@@ -41,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "Se actualizó el destino del archivo adjunto.",
-      "automatic_limit": "Los intercambios automáticos llegaron a su límite. Una instrucción de una persona o del $t(ui:role.coordinator) los reanuda.",
+      "automatic_limit": "Las ejecuciones automáticas alcanzaron su límite. Una instrucción de una persona o del $t(ui:role.coordinator) las reanuda.",
       "conflict": "Otro cambio entra en conflicto con este.",
       "finished_branch": "Una tarea terminada no puede tener debajo tareas sin terminar.",
       "forbidden": "No tienes permiso para esta operación.",
@@ -288,7 +297,6 @@
       "invalid_task_file_path": "Ruta de archivo de la tarea no válida",
       "invalid_task_file_path_2": "Ruta de archivo de la tarea no válida",
       "invalid_time_zone": "Zona horaria no válida",
-      "invalid_visible_task_ids": "ID de tareas visibles no válidos",
       "invalid_x_alpacawork_cwd": "X-Alpacawork-Cwd no válido",
       "keeps_responsible_while_it_has_children_or_work_under_way_hand_it_over_with_agent_handover_or_replace_it_with": "{{uncoveredTaskId}} tiene subtareas o trabajo en curso, así que necesita un responsable. Traspásala con agent handover o reemplaza al responsable con agent assign --replace",
       "launch_choices_come_with_instruction_or_send_back_field_left_out_keeps_conversation_s_value": "Envía las opciones de inicio junto con una instrucción o una devolución. Los campos que omitas conservan los valores actuales de la conversación",
@@ -559,6 +567,7 @@
       "workspace_location_synced_folder": "{{path}} está dentro de una carpeta sincronizada por OneDrive u otro almacenamiento en la nube. Elige una carpeta local que no esté sincronizada (por ejemplo, C:\\Users\\<nombre>\\alpacawork)",
       "workspace_location_unc": "{{path}} está en una ubicación de red (como una carpeta compartida o una unidad de red asignada). Elige una carpeta en una unidad local de este equipo",
       "workspace_location_unsupported_filesystem": "{{path}} está en una unidad cuyo formato no admite los archivos del espacio de trabajo de alpacawork. Elige una carpeta en una unidad NTFS, como la unidad donde está instalado Windows (normalmente C:)",
+      "migration_verifying": "La verificación de la migración está en curso. Las escrituras están deshabilitadas hasta que empieces a usar el espacio de trabajo migrado",
       "workspace_root_permissions_failed": "No se pudieron establecer permisos exclusivos para el propietario en {{path}}. Asegúrate de que sea una carpeta de tu propiedad cuyos permisos puedas cambiar, o elige una nueva carpeta vacía de tu propiedad",
       "workspace_has_no_active_project": "El espacio de trabajo no tiene ningún proyecto activo",
       "workspace_identity_history_required": "Para leer la identidad del espacio de trabajo hace falta un historial de migraciones conocido de la base de datos de control",
@@ -569,8 +578,10 @@
       "workspace_root_moved_during_initialization": "El directorio del espacio de trabajo inicializado se movió. No se creó ningún registro de instalación",
       "workspace_selection_changed": "El espacio de trabajo seleccionado cambió antes de la inicialización",
       "write_requires_operation_id": "Esta escritura requiere un ID de operación",
-      "automation_builtin_delete": "Las automatizaciones incluidas no se pueden eliminar. Puedes desactivarlas.",
-      "automation_builtin_ai_unavailable": "Para evaluar instrucciones se necesita Claude y una IA configurada para las tareas."
+      "automation_builtin_delete": "Las automatizaciones integradas no se pueden eliminar. Desactívalas.",
+      "automation_tasks_per_run_limit": "Esta ejecución de automatización alcanzó su límite de tareas ({{limit}}).",
+      "automation_builtin_ai_unavailable": "Se necesita una IA activada para extraer reglas de las instrucciones.",
+      "automation_review_unacknowledged": "Revisa y confirma los resultados de la revisión antes de activar esta automatización."
     },
     "retry": {
       "check": "Comprueba si el cambio se guardó.",

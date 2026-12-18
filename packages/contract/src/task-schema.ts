@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import type { FieldItem, FieldValue, TaskValues } from '@alpacawork/raw';
 import type { AnswerPart } from './questions.js';
+import { jsonInput, jsonRecord } from './json-value.js';
 
 export const FIELD_TYPES = ['text', 'schema'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -87,8 +88,6 @@ export const DEFAULT_FIELDS: readonly FieldDef[] = [
   text('conclusion', 'Conclusion', 120, 'What the parent and the list need to know, in 3 sentences: what was found, what was decided, the recommendation, and whether an answer is awaited. Screen details and numbers go in the notes or deliverables. Do not repeat what a question says.', null, true),
   text('remaining', 'Remaining work', 80, 'One per piece of work left: `<what> — <who / waiting for what>` (the condition to resume). Steps and commands go in files in the task folder. Remove what is done.', 5),
   text('left_running', 'Running processes', 100, 'One per thing running now: what, where, when it stops, and the one command that stops it. Write `none` if there is none. How to restart and clean up goes in files in the task folder.', 3, true),
-  text('artifact', 'Deliverables', 100, 'One per deliverable: `[name](location) — what it is, revision`. The location is a relative path inside the task folder, an absolute path for code, otherwise a URL or a branch and commit. Put the description of the contents in the linked file. Attach a diff as `![diff](changes.patch)` only when the user decides by reading the wording itself.', 8),
-  text('pr', 'PR (MR)', 100, 'Only when a PR (MR) was opened: one URL per PR.', 15),
   { id: 'decide', title: 'Questions', type: 'schema', many: true, required: false, direction: false, maxChars: null, maxItems: 7,
     members: ['decide_question', 'decide_choices', 'decide_note', 'decide_stop', 'decide_kind'],
     hint: 'Write only when something needs deciding. One question at a time: what to decide, the choices (name and description) and a note. Numbers follow the order. The first word of a choice’s name (up to its first space) becomes its answer button and answer word; do not repeat it within a question, and do not start a name with `stop` or `other`, which the app keeps. The answer arrives as `<number>-<first word of the name>` with any words added; `<number>-other` says none of the choices, with what to do instead. Clear it with null once answered.' },
@@ -104,7 +103,7 @@ export const DEFAULT_FIELDS: readonly FieldDef[] = [
   text(PROJECT_SUMMARY, 'Project summary', PROJECT_SUMMARY_SIZE, 'One sentence on what this project is for: the kind of work that belongs in it. It is listed beside the project’s name, where it is read to choose the project a new request goes under, and it goes above the project policy into the instructions of every piece of work in this project. How the work is done goes in the project policy.'),
   { id: PROJECT_POLICY, title: 'Project policy', type: 'text', many: false, required: false, direction: false, maxChars: null, maxItems: null, members: [],
     hint: 'What you write here goes as is into the instructions of every piece of work in this project. For example: how you like work done (what may be left to agents and what to ask you about), and what must not be done.' },
-  text('notes', 'Notes', 600, 'What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder, linked from the deliverables.'),
+  text('notes', 'Notes', 600, 'What the next agent needs to carry on: the decisions in effect and why, one line on how a decision changed (rejected options and why), unchecked points that could change a decision, and the next step and where. Commands, test counts and work steps go in files in the task folder.'),
 ];
 export const DEFAULT_DIRECTION_FIELDS = DEFAULT_FIELDS.filter(def => def.direction).map(def => def.id);
 /**
@@ -128,7 +127,7 @@ const howToWrite = (def: FieldDef, ...before: string[]) => [...before, sizeNote(
 const over = (size: number, unit: string) => `At most ${hardLimit(size)} ${unit} (aim for about ${size})`;
 /** The schema of a project that has none of its own and none above it. */
 export const DEFAULT_SCHEMA: readonly string[] = ['goal', 'policy', 'forbidden', 'user_instructions', 'conclusion', 'remaining',
-  'left_running', 'artifact', 'pr', 'decide', 'notes'];
+  'left_running', 'decide', 'notes'];
 const SHIPPED: ReadonlyMap<string, FieldDef> = new Map(DEFAULT_FIELDS.map(def => [def.id, def]));
 export const isDefaultField = (id: string) => SHIPPED.has(id);
 /** What of a shipped field's definition is the app's and never changes: everything but `required` and `direction`. */
@@ -390,7 +389,7 @@ export function renderContext(ids: readonly string[], values: TaskValues, catalo
 export const questionText = (decide: readonly FieldItem[]): string => renderItems(SHIPPED.get('decide')!, decide as FieldItem[], SHIPPED);
 
 /** A write's values as sent: field ID to value or null; each value is checked by the server against the Task's schema. */
-export const valuesInputSchema = z.record(fieldIdSchema, z.unknown());
+export const valuesInputSchema = z.record(fieldIdSchema, jsonInput);
 
 /**
  * field get: the fields a Task uses (`fields`, from project `from`, null for the default schema) and the JSON Schema
@@ -428,7 +427,7 @@ export const taskValuesAtSchema = z.object({ task: z.string(), at: z.string(), v
   reason: z.enum(['not-created', 'not-recorded']).optional(), recordedSince: z.string() }).strict();
 export const taskValuesChangeSchema = z.strictObject({
   task: z.string(), changeLog: z.string(), at: z.string(),
-  fields: z.array(z.strictObject({ id: fieldIdSchema, before: z.json(), after: z.json() })),
+  fields: z.array(z.strictObject({ id: fieldIdSchema, before: jsonRecord, after: jsonRecord })),
 });
 export type TaskValuesAt = z.infer<typeof taskValuesAtSchema>;
 

@@ -6,31 +6,35 @@
  * which Tasks and surfaces a batch of changed records reaches. Nothing here reads the database or files; the aggregates
  * (counts, movedAt, the home list's order) are screen-aggregate's.
  */
+import { finishRecords, type RecordWork } from './record-work.js';
 import { isDeepStrictEqual } from 'node:util';
-import { DELIVERY_STATE, controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
+import { controlReplySchema, taskViewRowSchema, type ControlRunDTO, type PlacementDTO, type TaskViewRunDTO, type TaskViewRowDTO } from '@alpacawork/contract/control';
 import { isRunEnded, runUsage, sumUsage, userTurn, PARENT_VISIBLE_EVENTS, eventOf, type Ball } from '@alpacawork/contract';
 import { taskRowFields } from '@alpacawork/contract/control';
-import { compareRunIds, hasContinuableSession, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
+import { compareRunIds, hasContinuableSession, isRunMoving, runFailureResolution, type ReadRunRecord } from '@alpacawork/contract/run';
+import { FACETS } from './projection-contract.js';
 import type { RunId } from '@alpacawork/contract/fields';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, speaksForUser, type ControlTask } from '@alpacawork/raw';
-import { automaticIndex, type AutomaticIndex, type StoredRequest } from '@alpacawork/runs';
+import { openQuestions, type ControlTask } from '@alpacawork/raw';
+import { automaticIndex, sameResetPosition, type AutomaticIndex, type ResetLookup, type ResetPosition, type StoredRequestFacts } from '@alpacawork/runs';
 import type { ChangeKey } from '@alpacawork/db';
 import { runView } from '../control/tree.js';
-import { ballFactsOf, ballOf, type BallSource } from '../control/ball.js';
+import { ballFactsOf, ballOf, type BallFacts, type BallSource } from '../control/ball.js';
 import { startOrderOf } from '../control/dependencies.js';
 import { questionReturnApplicableBy, type QuestionNode } from '../control/question-rules.js';
 import { openRequests, endedOwnWork, type ReturnFacts, type RunFacts, type TaskFacts } from '../control/return-rules.js';
 import { projectPlacementRuntimes } from '../control/runtime.js';
 import { controlTaskView } from '../control/task-dto.js';
-import { ownerHeadsOf } from '../control/wake.js';
+import { ownerHeadsOf, taskAncestry } from '../control/wake.js';
 import { holdingKeys } from './push.js';
-import { projectRowFacts } from './row-facts.js';
+import { projectRowFacts, rowPresentation } from './row-facts.js';
 import { closedPagesOf, homeRowOf } from './screen-aggregate.js';
 import { currentPlacementRunIds } from './task-reads.js';
 import { runRecordsAvailable } from './run-record-health.js';
-import type { AffectedSet, AggregateContribution, DeriveTask, Facet, RecordsChange, RecordsReader, TaskBundle,
-  TaskDerived, TaskId } from './projection-contract.js';
+import { resetPosition } from './task-summary.js';
+export { resetPosition };
+import type { AffectedSet, AggregateContribution, BallRecordsReader, DeriveTask, Facet, ProjectedTaskSummary, RecordsChange, RecordsReader, TaskBundle,
+  TaskDerived, TaskId, TaskSummary } from './projection-contract.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Recording reads (the dependency test's hook)
@@ -82,40 +86,49 @@ function refuse(what: string): never {
   throw new Error(`A one-Task source cannot read ${what} of every record`);
 }
 
-const responsibleOf = (bundle: TaskBundle | undefined) =>
+export const responsibleOf = (bundle: Pick<TaskBundle, 'placements'> | undefined) =>
   bundle?.placements.find(placement => placement.active && placement.responsible) ?? null;
-const questionNode = (task: ControlTask): QuestionNode =>
-  ({ id: task.id, parentId: task.meta.parentId, kind: task.meta.kind, lifecycle: task.meta.lifecycle, log: task.meta.log });
-/**
- * The Requests whose order the automatic limit reads: by submission time, then ID, compared as SQLite compares text
- * (the order the Run snapshot reads them in, `ORDER BY submitted_at, id`).
- */
-const byPosition = (a: StoredRequest, b: StoredRequest) =>
-  a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
+const seatLog = new Set(['taskLog'] as const);
+const seatPlacements = new Set(['placements'] as const);
+const seatRequests = new Set(['requests'] as const);
+const seatRuns = new Set(['runs'] as const);
+const seatHeads = new Set(['runs', 'requests'] as const);
+const seatInputs = new Set(['inputs'] as const);
+const seatReturns = new Set(['returns'] as const);
+
+/** Execution evidence for routing a failure to the requester; also compared by the invalidation ledger. */
+const hasMovingRun = (runs: readonly ReadRunRecord[]) => runs.some(run => isRunMoving(run.state));
 
 /**
  * The seat and ball source of the records: what ballFactsOf and seatFactsOf read, looked up when they ask. The seat's
  * own Task, its senders and targets, its ancestors and the Tasks its questions came from are read; no other.
  */
-export function recordsSource(records: RecordsReader): BallSource {
-  const bundle = (id: string) => records.bundle(id);
-  const ownerBundle = (placementId: string) => {
-    const owner = records.placementOwner(placementId);
-    return owner === undefined ? undefined : bundle(owner);
-  };
-  const runOwnerBundle = (id: RunId) => {
-    const owner = records.runOwner(id);
-    return owner === null ? undefined : bundle(owner);
-  };
+export function recordsSource(records: BallRecordsReader): BallSource {
+  const task = (id: string) => records.recordParts(id, seatLog)?.task;
   const heads = new Map<string, ReadonlyMap<string, ReadRunRecord>>();
-  const headsOf = (task: TaskBundle) => {
-    let found = heads.get(task.task.id);
-    if (!found) heads.set(task.task.id, found = ownerHeadsOf(task.runs, task.requests));
-    return found;
+  const head = (id: string) => {
+    const owner = records.placementOwner(id);
+    if (owner === undefined) return null;
+    let found = heads.get(owner);
+    if (!found) {
+      const parts = records.recordParts(owner, seatHeads);
+      if (!parts) return null;
+      heads.set(owner, found = ownerHeadsOf(parts.runs, parts.requests));
+    }
+    return found.get(id) ?? null;
   };
   const questions = lookupMap<string, QuestionNode>(id => {
-    const task = bundle(id)?.task;
-    return task && questionNode(task);
+    const summary = records.summary(id);
+    if (!summary) return undefined;
+    return {
+      id: summary.id,
+      parentId: summary.parentId,
+      kind: summary.kind,
+      lifecycle: summary.lifecycle,
+      // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
+      get log() { return records.recordParts(id, seatLog)?.task.meta.log ?? []; },
+    };
   });
   const facts: ReturnFacts = {
     runs: lookupMap<string, RunFacts>(id => records.run(id as RunId)),
@@ -124,47 +137,72 @@ export function recordsSource(records: RecordsReader): BallSource {
       return id === undefined ? undefined : records.run(id);
     }),
     tasks: lookupMap<string, TaskFacts>(id => {
-      const task = bundle(id);
-      return task && { ...task.task.meta, id: task.task.id, responsible: responsibleOf(task) !== null };
+      const summary = records.summary(id);
+      if (!summary) return undefined;
+      return {
+        id: summary.id,
+        kind: summary.kind,
+        parentId: summary.parentId,
+        lifecycle: summary.lifecycle,
+        userRequested: summary.userRequested,
+        // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
+        get closings() { return records.taskFact(id, 'closings') ?? []; },
+        // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
+        get responsible() { return responsibleOf(records.recordParts(id, seatPlacements)) !== null; },
+      };
     }),
     closedRequests: lookupSet<string>(request => records.closedRequest(request)),
   };
   const automatic: AutomaticIndex = {
-    count: (placementId, ancestry) => automaticIndex([...new Set([...ancestry, records.placementOwner(placementId)])]
-      .flatMap(id => id === undefined ? [] : bundle(id)?.requests ?? []).sort(byPosition)).count(placementId, ancestry),
+    count: (placementId, ancestry) => {
+      const owner = records.placementOwner(placementId);
+      const requests = owner === undefined ? [] : records.recordParts(owner, seatRequests)?.requests ?? [];
+      const lookup: ResetLookup = id => (id === owner ? null : records.taskFact(id, 'reset'));
+      return automaticIndex(requests, lookup).count(placementId, ancestry);
+    },
     reached: (placementId, ancestry, limit) => automatic.count(placementId, ancestry) >= limit,
   };
   const none: ReadonlySet<RunId> = new Set();
-  const settings = records.seatSettings();
   return {
-    task: id => bundle(id)?.task,
-    responsible: id => responsibleOf(bundle(id)),
-    head: placementId => {
-      const owner = ownerBundle(placementId);
-      return (owner && headsOf(owner).get(placementId)) ?? null;
-    },
+    task,
+    ancestry: taskId => taskAncestry(taskId, id => records.summary(id)?.parentId),
+    responsible: id => responsibleOf(records.recordParts(id, seatPlacements)),
+    head,
     run: id => records.run(id) ?? null,
-    uncertain: placementId => ownerBundle(placementId)?.inputs.uncertain.get(placementId) ?? none,
-    inputClosed: id => runOwnerBundle(id)?.inputs.closed.has(id) ?? false,
-    returnsTo: id => (bundle(id)?.returns ?? []).filter(row =>
+    uncertain: placement => {
+      const owner = records.placementOwner(placement);
+      return owner === undefined ? none : records.recordParts(owner, seatInputs)?.inputs.uncertain.get(placement) ?? none;
+    },
+    inputClosed: id => {
+      const owner = records.runOwner(id);
+      return owner !== null && (records.recordParts(owner, seatInputs)?.inputs.closed.has(id) ?? false);
+    },
+    returnsTo: id => (records.recordParts(id, seatReturns)?.returns ?? []).filter(row =>
       questionReturnApplicableBy(row, logId => records.logOwner(logId), questions)),
-    get requests(): readonly StoredRequest[] { return refuse('the Requests'); },
+    get requests(): readonly StoredRequestFacts[] { return refuse('the Requests'); },
     automatic, facts,
     openSent: id => openRequests(id, records.sentRequests(id), facts),
-    profiles: settings.profiles, automaticLimit: settings.automaticLimit,
+    // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
+    get profiles() { return records.seatSettings().profiles; },
+    // Lazy getter so the proof collector records settings only when read; an eager property would widen proof inputs.
+    get automaticLimit() { return records.seatSettings().automaticLimit; },
     get tasks(): readonly Pick<ControlTask, 'id' | 'meta'>[] { return refuse('the Tasks'); },
     // The question rules only look a Task up (questionApplicable); the source's type names the snapshot's Map.
     questions: questions as Map<string, QuestionNode>,
-    moving: id => (bundle(id)?.runs ?? []).some(run => !isRunEnded(run.state)),
-    working: id => (bundle(id)?.runs ?? []).some(run => run.state === 'queued' || run.state === 'running'),
-    requestsTo: id => bundle(id)?.requests ?? [],
+    moving: id => records.taskFact(id, 'unfinished') ?? false,
+    working: id => hasMovingRun(records.recordParts(id, seatRuns)?.runs ?? []),
+    requestsTo: id => records.recordParts(id, seatRequests)?.requests ?? [],
   };
+}
+
+function taskBallFacts(records: RecordsReader, task: TaskId): BallFacts | null {
+  return runRecordsAvailable(records) ? ballFactsOf(recordsSource(records), task) : null;
 }
 
 /** A Task's ball at the records' point (null when nobody's move is awaited). */
 export function ballOfTask(records: RecordsReader, task: TaskId): Ball | null {
-  if (!runRecordsAvailable(records)) return null;
-  return ballOf(ballFactsOf(recordsSource(records), task));
+  const facts = taskBallFacts(records, task);
+  return facts && ballOf(facts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -176,27 +214,32 @@ const pick = (row: Record<string, unknown>): TaskViewRowDTO =>
   Object.fromEntries(VIEW_ROW_KEYS.flatMap(key => key in row ? [[key, row[key]]] : [])) as TaskViewRowDTO;
 
 /** The start order of a Task from its own Runs and the Tasks it starts after (dependencyStatuses' rule). */
-function startOrder(records: RecordsReader, task: TaskBundle) {
+function startOrder(records: Pick<RecordsReader, 'summary' | 'taskFact'>, task: TaskBundle) {
   const started = task.runs.some(run => run.role === 'owner' && run.started_at !== null);
   const after = [...task.after].sort((a, b) => byTaskNumber({ id: a }, { id: b })).flatMap(id => {
-    const before = records.bundle(id);
+    const before = records.summary(id);
     if (!before) return [];
-    const { title, state, baseState, hold, lifecycle } = before.task.meta;
-    return [{ task: id, title, state, baseState, hold, lifecycle, unfinished: before.runs.some(run => !isRunEnded(run.state)) }];
+    const { title, state, baseState, hold, lifecycle } = before;
+    return [{ task: id, title, state, baseState, hold, lifecycle, unfinished: records.taskFact(id, 'unfinished') ?? false }];
   });
   const order = startOrderOf(started, after);
   return order.after.length ? order : null;
 }
 
 /**
- * Everything one Task's records decide, without what its descendants add: its row, ball, placements and Runs, the live
- * index's choice of them, its part of the aggregates and its push keys.
+ * Work that the home list can show and propagate to ancestors. A deliverable return counts as soon as it is saved,
+ * before routing creates its Run. The same wake block also informs the ball.
  */
-export const deriveTask: DeriveTask = (records, id) => {
-  const bundle = records.bundle(id);
-  if (!bundle) throw new Error(`Task ${id} is not in the records`);
+function hasRunnableWork(runs: readonly ReadRunRecord[], waitingForDependency: boolean, block: BallFacts['block']): boolean {
+  if (runs.some(run => run.state === 'running')) return true;
+  if (waitingForDependency || block?.human) return false;
+  return runs.some(run => run.state === 'queued') || block === null;
+}
+
+export function taskRunPresentation(records: RecordsReader,
+  bundle: Pick<TaskBundle, 'task' | 'placements' | 'runs' | 'runFiles' | 'headRunIds'>, view = controlTaskView(bundle.task)) {
+  const id = bundle.task.id;
   const runsAvailable = runRecordsAvailable(records);
-  const view = controlTaskView(bundle.task);
   const ordered = runsAvailable ? [...bundle.runs].sort(compareRunIds) : [];
   const runs = ordered.map(run => runView(run, bundle.runFiles?.get(run.id)));
   const runById = new Map(bundle.runs.map(run => [run.id, run]));
@@ -208,18 +251,33 @@ export const deriveTask: DeriveTask = (records, id) => {
     return { ...placement, responsible: placement.active && placement.responsible, runtime: runtimes.get(placement.id)!, headRunId,
       ...(!runsAvailable || headRunId && !head ? {} : { previousValues: head && hasContinuableSession(head) ? { ...head.launch.values } : null }) };
   });
-  const ball = ballOfTask(records, id);
+  return { placements, runs };
+}
+
+/**
+ * Everything one Task's records decide, without what its descendants add: its row, ball, placements and Runs, the live
+ * index's choice of them, its part of the aggregates and its push keys.
+ */
+export const deriveTask: DeriveTask = (records, id) => {
+  const bundle = records.bundle(id);
+  if (!bundle) throw new Error(`Task ${id} is not in the records`);
+  const view = controlTaskView(bundle.task);
+  const { placements, runs } = taskRunPresentation(records, bundle, view);
+  const ballFacts = taskBallFacts(records, id);
+  const ball = ballFacts && ballOf(ballFacts);
   const base = taskRowFields(view);
   const usage = sumUsage(runs, null);
+  const order = startOrder(records, bundle);
   const row = pick({ ...base, projectId: records.projectOf(id), ball, usage,
     notice: { ...base.notice, turnKey: userTurn(ball)?.key ?? null }, question: openQuestions(view.log)[0]?.title ?? '',
-    startOrder: startOrder(records, bundle) });
+    startOrder: order });
+  const presentation = rowPresentation(row, placements, runs);
   const contribution: AggregateContribution = {
     id, parentId: view.parentId, projectId: row.projectId, kind: view.kind, lifecycle: view.lifecycle,
     state: view.state, baseState: view.baseState, hold: view.hold, ball,
-    running: placements.some(placement => placement.active && placement.runtime.runningCount > 0),
-    working: placements.some(placement => placement.active && (placement.runtime.runningCount > 0 || placement.runtime.queuedCount > 0)),
-    homeWorking: bundle.runs.some(run => run.state === 'running'),
+    running: presentation.running,
+    working: presentation.running || presentation.queued,
+    homeWorking: ballFacts !== null && hasRunnableWork(bundle.runs, order?.waiting ?? false, ballFacts.block),
     usage,
     openRuns: runs.flatMap(run => {
       const usage = runUsage(run);
@@ -237,14 +295,19 @@ export const deriveTask: DeriveTask = (records, id) => {
   const latest = runs.reduce<ControlRunDTO | undefined>((at, run) => !at || run.createdAt.localeCompare(at.createdAt) > 0 ? run : at, undefined);
   const unresolved = runFailureResolution(runs).filter(failure => !failure.resolvedBy).map(failure => failure.run)
     .reduce<ControlRunDTO | undefined>((at, run) => !at || run.createdAt.localeCompare(at.createdAt) > 0 ? run : at, undefined);
-  const parent = view.parentId === null ? undefined : records.bundle(view.parentId);
-  const pushKeys = [...holdingKeys([view, ...(parent ? [controlTaskView(parent.task)] : [])], ball ? { [id]: ball } : {}).keys()]
-    .filter(key => key.startsWith(`${id}:`));
-  return { id, row, ball, placements, runs,
+  const pushKeys = [...holdingKeys([view], ball ? { [id]: ball } : {}, parent => records.summary(parent)).keys()];
+  return { id, row, ball, placements, runs, rowPresentation: presentation,
+    movingRun: runs.some(run => !run.endedAt && isRunMoving(run.state)),
     live: { placements: new Set(shown.map(placement => placement.id)),
       runs: new Set(runs.filter(run => current.has(run.id) || run === latest || run === unresolved).map(run => run.id)) },
     contribution, pushKeys };
 };
+
+/** The subset of the derived record retained for a frozen Task, used by publication and audit. */
+export function keptProjection(value: TaskDerived): TaskDerived {
+  return { ...value, placements: value.placements.filter(item => value.live.placements.has(item.id)),
+    runs: value.runs.filter(item => value.live.runs.has(item.id)) };
+}
 
 /** A Task's opened view omits Run activity and error causes, which reach the screen through the live index. */
 export function taskViewRun({ activity: _activity, errorCause: _errorCause, ...run }: ControlRunDTO): TaskViewRunDTO {
@@ -252,7 +315,7 @@ export function taskViewRun({ activity: _activity, errorCause: _errorCause, ...r
 }
 
 /** The Task's reply: its last owner Run that ended its own work, and that Run's result state. */
-export function replyOf(bundle: TaskBundle) {
+export function replyOf(bundle: Pick<TaskBundle, 'runs' | 'resultStates'>) {
   const run = [...bundle.runs].sort(compareRunIds).filter(item => item.role === 'owner' && item.supersededBy === undefined && endedOwnWork(item.state)).at(-1);
   if (!run) return null;
   const state = bundle.resultStates.get(run.id) ?? 'missing';
@@ -281,53 +344,47 @@ const sameMap = <K, V>(a: ReadonlyMap<K, V> | undefined, b: ReadonlyMap<K, V> | 
  */
 function durableRecords(bundle: TaskBundle | undefined) {
   if (!bundle) return undefined;
-  const { runFiles: _runFiles, files: _files, ...records } = bundle;
+  const { runFiles: _runFiles, fileVersion: _fileVersion, ...records } = bundle;
   return records;
 }
 
 /** What changed in one Task's records between two points, as the ledger's conditions ask. */
-function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined) {
+export type FrozenBefore = { summary: TaskSummary; logLength: number; responsible: string | null; reset: ResetPosition | null };
+function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined, frozen?: FrozenBefore) {
   const a = before?.task.meta, b = after?.task.meta;
-  const appeared = !before !== !after;
-  const meta = (key: keyof ControlTask['meta']) => appeared || a?.[key] !== b?.[key];
+  const appeared = !(before || frozen) !== !after;
+  const meta = (key: keyof TaskSummary & keyof ControlTask['meta']) => appeared || (frozen ? frozen.summary[key] : a?.[key]) !== b?.[key];
   const openUserQuestions = (bundle: TaskBundle | undefined) =>
     bundle ? openQuestions(bundle.task.meta.log).filter(q => q.askedTo === null).map(q => q.id).join() : '';
   const openAll = (bundle: TaskBundle | undefined) => bundle ? openQuestions(bundle.task.meta.log).map(q => q.id).join() : '';
   const unfinished = (bundle: TaskBundle | undefined) => !!bundle?.runs.some(run => !isRunEnded(run.state));
-  const working = (bundle: TaskBundle | undefined) => !!bundle?.runs.some(run => run.state === 'queued' || run.state === 'running');
   const responsible = (bundle: TaskBundle | undefined) => responsibleOf(bundle)?.id ?? null;
-  const resetPosition = (bundle: TaskBundle | undefined) => {
-    const resets = (bundle?.requests ?? []).filter(request => request.deliveryState !== DELIVERY_STATE.aborted &&
-      request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed && speaksForUser(request.author)).sort(byPosition);
-    const last = resets.at(-1);
-    return last ? `${last.submittedAt}|${last.id}` : '';
-  };
-  const added = (before?.task.meta.log.length ?? 0) < (after?.task.meta.log.length ?? 0)
-    ? after!.task.meta.log.slice(before?.task.meta.log.length ?? 0) : [];
-  const log = appeared || a?.log !== b?.log;
-  const runs = appeared || !same(before?.runs, after?.runs);
-  const placements = appeared || !same(before?.placements, after?.placements);
-  const requests = appeared || !same(before?.requests, after?.requests);
-  const returns = appeared || !same(before?.returns, after?.returns);
+  const added = after?.task.meta.log.slice(frozen?.logLength ?? before?.task.meta.log.length ?? 0) ?? [];
+  const unknown = appeared || !!frozen;
+  const log = unknown || a?.log !== b?.log;
+  const runs = unknown || !same(before?.runs, after?.runs);
+  const placements = unknown || !same(before?.placements, after?.placements);
+  const requests = unknown || !same(before?.requests, after?.requests);
+  const returns = unknown || !same(before?.returns, after?.returns);
   return {
-    any: !isDeepStrictEqual(durableRecords(before), durableRecords(after)),
+    any: !!frozen || !isDeepStrictEqual(durableRecords(before), durableRecords(after)),
     appeared, log, runs, placements, requests, returns,
     title: meta('title'), parent: meta('parentId'), kind: meta('kind'), lifecycle: meta('lifecycle'),
     state: meta('state') || meta('baseState') || meta('hold'),
-    settings: appeared || JSON.stringify(before?.task.settings ?? null) !== JSON.stringify(after?.task.settings ?? null),
-    values: appeared || before?.task.values !== after?.task.values,
-    files: appeared || before?.files !== after?.files,
-    checklist: appeared || before?.checklist !== after?.checklist,
-    after: appeared || !same(before?.after, after?.after),
-    dialogues: appeared || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
-    inputs: appeared || !sameMap(before?.inputs.uncertain, after?.inputs.uncertain) || before?.inputs.closed !== after?.inputs.closed,
-    heads: appeared || !sameMap(before?.headRunIds, after?.headRunIds) || !sameMap(before?.resultStates, after?.resultStates),
+    settings: unknown || JSON.stringify(before?.task.settings ?? null) !== JSON.stringify(after?.task.settings ?? null),
+    values: unknown || before?.task.values !== after?.task.values,
+    files: unknown || before?.fileVersion !== after?.fileVersion,
+    checklist: unknown || before?.checklist !== after?.checklist,
+    after: unknown || !same(before?.after, after?.after),
+    dialogues: unknown || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
+    inputs: unknown || !sameMap(before?.inputs.uncertain, after?.inputs.uncertain) || before?.inputs.closed !== after?.inputs.closed,
+    heads: unknown || !sameMap(before?.headRunIds, after?.headRunIds) || !sameMap(before?.resultStates, after?.resultStates),
     unfinished: appeared || unfinished(before) !== unfinished(after),
     openUserQuestions: appeared || openUserQuestions(before) !== openUserQuestions(after),
     openQuestions: appeared || openAll(before) !== openAll(after),
-    working: appeared || working(before) !== working(after),
-    responsible: appeared || responsible(before) !== responsible(after),
-    reset: appeared || resetPosition(before) !== resetPosition(after),
+    working: appeared || hasMovingRun(before?.runs ?? []) !== hasMovingRun(after?.runs ?? []),
+    responsible: appeared || (frozen ? frozen.responsible : responsible(before)) !== responsible(after),
+    reset: appeared || !sameResetPosition(frozen ? frozen.reset : resetPosition(before), resetPosition(after)),
     parentVisible: added.some(entry => {
       const kind = eventOf(entry);
       return kind !== null && PARENT_VISIBLE_EVENTS.has(kind);
@@ -341,7 +398,7 @@ class Gather {
   meta = false;
   constructor(readonly readers: readonly RecordsReader[]) {}
   add(task: TaskId | null | undefined, facets: readonly Facet[]): void {
-    if (task === null || task === undefined || !this.readers.some(reader => reader.bundle(task))) return;
+    if (task === null || task === undefined || !this.readers.some(reader => reader.summary(task))) return;
     const held = this.tasks.get(task) ?? new Set<Facet>();
     for (const facet of facets) held.add(facet);
     this.tasks.set(task, held);
@@ -349,7 +406,7 @@ class Gather {
   addAll(tasks: Iterable<TaskId>, facets: readonly Facet[]): void { for (const task of tasks) this.add(task, facets); }
   /** A Task's subtree at either point. */
   subtree(task: TaskId): Set<TaskId> {
-    return new Set(this.readers.flatMap(reader => reader.bundle(task) ? [...reader.subtree(task)] : []));
+    return new Set(this.readers.flatMap(reader => reader.summary(task) ? [...reader.subtree(task)] : []));
   }
   each<T>(read: (reader: RecordsReader) => readonly T[] | Iterable<T>): Set<T> {
     return new Set(this.readers.flatMap(reader => [...read(reader)]));
@@ -361,12 +418,12 @@ class Gather {
  * it): what a changed row of it reaches. Whether work runs below it does not matter here (it decides only the doing
  * section, never a closed page).
  */
-function pageScopes(reader: RecordsReader, derived: TaskDerived | undefined, task: TaskId): string[] {
+function pageScopes(reader: Pick<RecordsReader, 'summary' | 'scopes'>, derived: ProjectedTaskSummary | undefined, task: TaskId): string[] {
   const own = derived?.contribution;
   if (!own) return [];
-  const parent = own.parentId === null ? undefined : reader.bundle(own.parentId)?.task;
-  const home = homeRowOf(own, parent ? [{ id: parent.id, kind: parent.meta.kind, lifecycle: parent.meta.lifecycle,
-    baseState: parent.meta.baseState, hold: parent.meta.hold, working: false }] : [], false);
+  const parent = own.parentId === null ? undefined : reader.summary(own.parentId);
+  const home = homeRowOf(own, parent ? [{ id: parent.id, kind: parent.kind, lifecycle: parent.lifecycle,
+    baseState: parent.baseState, hold: parent.hold, working: false }] : [], false);
   return closedPagesOf(own, home?.section, reader.scopes(task));
 }
 
@@ -374,7 +431,7 @@ function pageScopes(reader: RecordsReader, derived: TaskDerived | undefined, tas
  * The searches whose answer carries a Task's row: a search lists its matches with their ancestors, so a Task is in the
  * searches of each scope it is in (`scopes`) and of each listed project below it.
  */
-export function searchScopes(reader: RecordsReader, task: TaskId): string[] {
+export function searchScopes(reader: Pick<RecordsReader, 'scopes' | 'shelf' | 'ancestors'>, task: TaskId): string[] {
   return [...reader.scopes(task), ...[...reader.shelf().listed].filter(project => reader.ancestors(project).includes(task))];
 }
 
@@ -390,96 +447,112 @@ export interface DerivedRows {
   before(task: TaskId): TaskDerived | undefined;
   after(task: TaskId): TaskDerived | undefined;
 }
-export const affected = (change: RecordsChange, rows?: DerivedRows): AffectedSet => {
+export const affected = (change: RecordsChange, rows?: DerivedRows, frozenBefore?: (id: TaskId) => FrozenBefore | undefined,
+  fault?: (task: TaskId, cause: unknown) => void): AffectedSet => finishRecords(affectedSteps(change, rows, frozenBefore, fault));
+
+export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozenBefore?: (id: TaskId) => FrozenBefore | undefined,
+  fault?: (task: TaskId, cause: unknown) => void): RecordWork<AffectedSet> {
   const { before, after } = change;
   const gather = new Gather([before, after]);
+  if (change.deliverableOwners) gather.addAll(change.deliverableOwners, ['view']);
   const owners = new Set<TaskId>(change.owners);
   const coordinatorRequests = new Set<string>(), coordinatorRuns = new Set<RunId>();
-  for (const key of change.keys) keyRelations(key, change, gather, owners, coordinatorRequests, coordinatorRuns);
+  for (const key of change.keys) {
+    yield;
+    keyRelations(key, change, gather, owners, coordinatorRequests, coordinatorRuns);
+  }
 
   // A coordinator's Request or Run belongs to no Task, and the records hold no Run of it (run() names Tasks' Runs): the
   // Tasks whose records name its message are among the owners (RecordsChange.owners). Each shows the coordinator in its
   // History (H5: the coordinator end of a record, the dialogue's answer), whether or not its own records moved.
   const coordinator = coordinatorRequests.size > 0 || coordinatorRuns.size > 0 || change.keys.some(key => key.kind === 'conversation');
   for (const y of owners) {
-    const was = before.bundle(y), is = after.bundle(y);
-    const c = changesOf(was, is);
-    if (coordinator) gather.add(y, ['history']);
-    // The folder's list is its own read: a file written under a working Task moves nothing else.
-    if (c.files) gather.add(y, ['files']);
-    if (!c.any) continue;
-    // The owner itself: its row, ball, view and seat read its own records.
-    gather.add(y, ALL_ROW);
-    if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
-    // The timeline also carries what no row does: the Task's History events, its Runs' spans and its placements.
-    if (c.log || c.runs || c.placements) gather.add(y, ['timeline']);
+    yield;
+    try {
+      if (coordinator) gather.add(y, ['history']);
+      const version = before.frozenVersion(y);
+      if (version && version === after.frozenVersion(y)) continue;
+      const frozen = frozenBefore?.(y);
+      const was = frozen ? undefined : before.bundle(y), is = after.bundle(y);
+      const c = changesOf(was, is, frozen);
+      // The folder's list is its own read: a file written under a working Task moves nothing else.
+      if (c.files) gather.add(y, ['files']);
+      if (!c.any) continue;
+      // The owner itself: its row, ball, view and seat read its own records.
+      gather.add(y, ALL_ROW);
+      if (c.log || c.requests || c.runs || c.returns || c.dialogues || c.placements || c.checklist) gather.add(y, ['history']);
 
-    // R14: the Tasks that start after Y (their rows, views, closed page rows and search rows carry the start order).
-    if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row', 'view']);
-    // R5, R6, R19, B9: a move, a kind change or a lifecycle change re-places and re-judges the whole subtree.
-    if (c.parent || c.kind || c.lifecycle) gather.addAll(gather.subtree(y), [...ALL_ROW, 'history']);
-    // R16: the ancestors' heads every view below shows; H8: the History events that name Y.
-    if (c.title || c.parent || c.kind || c.lifecycle) {
-      gather.addAll(gather.subtree(y), ['view']);
-      gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
+      // R14: Rebuild each dependent's row and home contribution from its start order. A changed view follows in finish.
+      if (c.title || c.state || c.lifecycle || c.unfinished) gather.addAll(gather.each(reader => reader.dependents(y)), ['row']);
+      // R5, R6, R19, B9: a move, a kind change or a lifecycle change re-places and re-judges the whole subtree.
+      if (c.parent || c.kind || c.lifecycle) gather.addAll(gather.subtree(y), [...ALL_ROW, 'history']);
+      // R16: the ancestors' heads every view below shows; H8: the History events that name Y.
+      if (c.title || c.parent || c.kind || c.lifecycle) {
+        gather.addAll(gather.subtree(y), ['view']);
+        gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
+      }
+      // R19, B9: the questions addressed to Y.
+      if (c.kind || c.lifecycle || c.parent) gather.addAll(gather.each(reader => reader.questionsByDestination(y)), [...BALL, 'view', 'history']);
+      // N2: the direct children's end notices read Y's kind and lifecycle.
+      if (c.kind || c.lifecycle) gather.addAll(gather.each(reader => reader.children(y)), ['push', 'membership']);
+      // B6, S3: the Tasks waiting on a Request to Y (closureOf reads Y's log, lifecycle, responsible and Runs, and
+      // whether a Request awaits closure reads its delivery state).
+      if (c.log || c.lifecycle || c.responsible || c.runs || c.requests) gather.addAll(gather.each(reader => reader.sendersTo(y)), BALL);
+      // B7: a failed Task whose requester is Y reads Y's open questions to the user and whether Y works.
+      if (c.openUserQuestions || c.working) {
+        const candidates = gather.each(reader => [...reader.targetsFromAll(y), ...reader.children(y)]);
+        gather.addAll([...candidates].filter(id => after.summary(id)?.baseState === 'error'), BALL);
+      }
+      // B4, S4: the returns caused by Y's questions read whether they are still open and applicable.
+      if (c.openQuestions || c.lifecycle || c.state) gather.addAll(gather.each(reader => reader.returnsByCauseTask(y)), BALL);
+      // B8: a reset of the automatic limit on Y reaches every seat below it.
+      if (c.reset) gather.addAll(gather.subtree(y), BALL);
+      // H1: a parent shows its children's parent-visible events and Requests, whether a child's question is still open,
+      // and the child's title; a move takes them from the old parent's History to the new one's.
+      if (c.parentVisible || c.openQuestions || c.parent || c.title || c.requests || c.runs) gather.addAll(gather.each(reader => {
+        const parent = reader.parent(y);
+        return parent === null ? [] : [parent];
+      }), ['history']);
+      // History turn details also use the grandchildren's Runs and the logs that judge their results.
+      if (c.log || c.runs || c.requests || c.placements || c.returns || c.parent || c.title || c.lifecycle)
+        gather.addAll(gather.each(reader => reader.ancestors(y)), ['history']);
+      // H8: the crew a History names reads Y's placements and Runs.
+      if (c.placements || c.runs) gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
+      // H2: History authors and recipients read the placements Y wrote with.
+      if (c.placements) for (const placement of gather.each(reader => reader === before && frozen ? [] : reader.bundle(y)?.placements ?? []))
+        gather.addAll(gather.each(reader => reader.placementWritesTo(placement.id)), ['history']);
+      // R11, B2, S2, H2: Runs elsewhere name Y's Runs (caller, resumes, into), and deliveries name the Requests they carried.
+      if (c.runs) for (const run of changedItems(was?.runs, is?.runs)) runRelations(run.id, run.requestId, gather);
+      // H2, S2: the returns to Y name the log they were caused by.
+      if (c.returns) for (const row of changedItems(was?.returns, is?.returns))
+        if (row.causeLogId !== null) for (const reader of gather.readers) gather.add(reader.logOwner(row.causeLogId), ['history']);
+      // A9: the projects the screen lists.
+      if (is?.task.meta.kind === 'project' || (was?.task.meta.kind ?? frozen?.summary.kind) === 'project')
+        if (c.title || c.settings || c.lifecycle || c.parent || c.appeared) gather.meta = true;
+    } catch (cause) {
+      if (!fault) throw cause;
+      fault(y, cause);
+      gather.add(y, FACETS);
     }
-    // R19, B9: the questions addressed to Y.
-    if (c.kind || c.lifecycle || c.parent) gather.addAll(gather.each(reader => reader.questionsByDestination(y)), [...BALL, 'view', 'history']);
-    // N2: the direct children's end notices read Y's kind and lifecycle.
-    if (c.kind || c.lifecycle) gather.addAll(gather.each(reader => reader.children(y)), ['push', 'membership']);
-    // B6, S3: the Tasks waiting on a Request to Y (closureOf reads Y's log, lifecycle, responsible and Runs, and
-    // whether a Request awaits closure reads its delivery state).
-    if (c.log || c.lifecycle || c.responsible || c.runs || c.requests) gather.addAll(gather.each(reader => reader.sendersTo(y)), BALL);
-    // B7: a failed Task whose requester is Y reads Y's open questions to the user and whether Y works.
-    if (c.openUserQuestions || c.working) {
-      const candidates = gather.each(reader => [...reader.targetsFromAll(y), ...reader.children(y)]);
-      gather.addAll([...candidates].filter(id => after.bundle(id)?.task.meta.baseState === 'error'), BALL);
-    }
-    // B4, S4: the returns caused by Y's questions read whether they are still open and applicable.
-    if (c.openQuestions || c.lifecycle || c.state) gather.addAll(gather.each(reader => reader.returnsByCauseTask(y)), BALL);
-    // B8: a reset of the automatic limit on Y reaches every seat below it.
-    if (c.reset) gather.addAll(gather.subtree(y), BALL);
-    // H1: a parent shows its children's parent-visible events and Requests, whether a child's question is still open,
-    // and the child's title; a move takes them from the old parent's History to the new one's.
-    if (c.parentVisible || c.openQuestions || c.parent || c.title || c.requests || c.runs) gather.addAll(gather.each(reader => {
-      const parent = reader.parent(y);
-      return parent === null ? [] : [parent];
-    }), ['history']);
-    // History turn details also use the grandchildren's Runs and the logs that judge their results.
-    if (c.log || c.runs || c.requests || c.placements || c.returns || c.parent || c.title || c.lifecycle)
-      gather.addAll(gather.each(reader => reader.ancestors(y)), ['history']);
-    // H8: the crew a History names reads Y's placements and Runs.
-    if (c.placements || c.runs) gather.addAll(gather.each(reader => reader.historyReferrers(y)), ['history']);
-    // H2: History authors and recipients read the placements Y wrote with.
-    if (c.placements) for (const placement of gather.each(reader => reader.bundle(y)?.placements ?? []))
-      gather.addAll(gather.each(reader => reader.placementWritesTo(placement.id)), ['history']);
-    // R11, B2, S2, H2: Runs elsewhere name Y's Runs (caller, resumes, into), and deliveries name the Requests they carried.
-    if (c.runs) for (const run of changedItems(was?.runs, is?.runs)) runRelations(run.id, run.requestId, gather);
-    // H2, S2: the returns to Y name the log they were caused by.
-    if (c.returns) for (const row of changedItems(was?.returns, is?.returns))
-      if (row.causeLogId !== null) for (const reader of gather.readers) gather.add(reader.logOwner(row.causeLogId), ['history']);
-    // A9: the projects the screen lists.
-    if (is?.task.meta.kind === 'project' || was?.task.meta.kind === 'project')
-      if (c.title || c.settings || c.lifecycle || c.parent || c.appeared) gather.meta = true;
   }
 
   // H4, H5: the coordinator's Requests and Runs reach the Tasks their messages and dialogues name.
   for (const request of coordinatorRequests) coordinatorRelations(request, gather);
   for (const run of coordinatorRuns) {
     for (const reader of [before, after]) {
-      const request = reader.coordinatorRequestOfRun?.(run);
+      const request = reader.coordinatorRequestOfRun(run);
       if (request) coordinatorRelations(request, gather);
       for (const message of reader.joinedMessages(run)) coordinatorRelations(message, gather);
     }
   }
-  return finish(gather, before, after, rows ?? derivedRows(before, after));
-};
+  return yield* finish(gather, before, after, rows ?? derivedRows(before, after));
+}
 /** The rows affected compares when its caller holds none: each derived once per point, only when asked. */
 function derivedRows(before: RecordsReader, after: RecordsReader): DerivedRows {
   const at = (records: RecordsReader) => {
     const made = new Map<TaskId, TaskDerived | undefined>();
     return (task: TaskId) => {
-      if (!made.has(task)) made.set(task, records.bundle(task) ? deriveTask(records, task) : undefined);
+      if (!made.has(task)) made.set(task, records.summary(task) ? deriveTask(records, task) : undefined);
       return made.get(task);
     };
   };
@@ -500,9 +573,8 @@ function runRelations(run: RunId, request: string | null, gather: Gather): void 
   for (const returnId of gather.each(reader => reader.deliveriesByWakeRequest(request))) {
     gather.addAll(gather.each(reader => [reader.returnOwner(returnId)].filter((id): id is string => id !== undefined)), [...BALL, 'history']);
     for (const reader of gather.readers) {
-      const owner = reader.returnOwner(returnId);
-      const row = owner === undefined ? undefined : reader.bundle(owner)?.returns.find(item => item.id === returnId);
-      const cause = row?.causeLogId == null ? undefined : reader.logOwner(row.causeLogId);
+      const log = reader.returnCauseLog(returnId);
+      const cause = log == null ? undefined : reader.logOwner(log);
       gather.add(cause, ['history']);
     }
   }
@@ -541,7 +613,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
         const owner = reader.runOwner(run);
         if (owner !== null) gather.addAll([owner, ...reader.ancestors(owner)], ['history']);
         else {
-          const request = reader.coordinatorRequestOfRun?.(run);
+          const request = reader.coordinatorRequestOfRun(run);
           if (request) coordinatorRelations(request, gather);
           for (const message of reader.joinedMessages(run)) coordinatorRelations(message, gather);
         }
@@ -550,13 +622,13 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
     }
     case 'activity': {
       const run = key.id as RunId;
-      // Only the list carries what activity shows: an opened view or the timeline does not read it again.
+      // Only the list carries what activity shows.
       const owners = gather.each(reader => [reader.runOwner(run)].filter((id): id is string => id !== null));
       gather.addAll(owners, ['row']);
       // History says a failed Run's cause from these folder facts, so a cause read later changes where that row is shown.
       const causeOf = (reader: RecordsReader) => {
         const owner = reader.runOwner(run);
-        return owner === null ? undefined : reader.bundle(owner)?.runFiles?.get(run)?.errorCause;
+        return owner === null ? undefined : reader.runErrorCause(owner, run);
       };
       if (causeOf(before)?.cause !== causeOf(after)?.cause) for (const owner of owners)
         gather.addAll([owner, ...gather.each(reader => [reader.parent(owner)].filter((id): id is string => id !== null)),
@@ -588,49 +660,39 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
 }
 
 /**
- * What of a Task's listed row (a closed page's, a search's or the timeline's) the Task itself decides: its derived row,
+ * What of a Task's listed row (a closed page's or a search's) the Task itself decides: its derived row,
  * the row facts its own placements and Runs give (as if nothing below it worked), and its own part of the aggregates
  * (its usage, open Runs and latest move). Without what activity shows, which none of those resources carries.
  */
-function listedRow(derived: TaskDerived | undefined): string {
+function listedRow(derived: ProjectedTaskSummary | undefined): string {
   if (!derived) return '';
   // Row facts read the placements' run counts and display state and the Runs' states, never their activity.
-  return JSON.stringify([derived.row, projectRowFacts(derived.row, derived.placements, derived.runs, 0, 0, 0), derived.contribution]);
+  return JSON.stringify([derived.row, projectRowFacts(derived.row, derived.rowPresentation, 0, 0, 0), derived.contribution]);
 }
 
 /** What a Task's view shows of its derived facts: its row (its ball too), placements and Runs, without activity. */
 const viewFacts = (derived: TaskDerived | undefined) => JSON.stringify(derived ? [derived.row, derived.placements, derived.runs.map(taskViewRun)] : null);
-/**
- * Whether rows' strips and axis read a Task: one that exists in a listed project and has derived facts. The strip reader
- * and the versions that say when a strip is old both ask here.
- */
-export function readsRow(reader: RecordsReader, task: TaskId, derived: TaskDerived | undefined): derived is TaskDerived {
-  return !!derived && !!reader.bundle(task) && reader.shelf().listed.has(reader.projectOf(task));
-}
-/**
- * What the strips and axis of the rows above a Task read of it (belowRuns, busy, earliest): its Runs' spans, whether it
- * is read at all (it exists in a listed project) and where it sits.
- */
-const readAbove = (reader: RecordsReader, derived: TaskDerived | undefined, task: TaskId) =>
-  !readsRow(reader, task, derived) ? null
-    : JSON.stringify([derived?.runs.map(run => [run.id, run.state, run.createdAt, run.startedAt, run.endedAt, run.processStarted]) ?? [], reader.ancestors(task)]);
 
 /**
  * The scopes of the resources that changed. Closed pages and search return a Task's row as it is: when an affected
  * Task's own row (what activity alone never moves) differs between the two points, every scope it is listed in at
- * either point changes. A row's time strip is made from its own row (without what descendants decide), History events,
- * log, Runs and placements, and from the spans of the Runs below it: a Task's own strip changes with its row, its
- * records (its timeline facet) and its History; its ancestors' strips change only when what they read of it
- * (readAbove) changes, at either point. What descendants decide of a row (counts, movedAt and the order) is the aggregate's
- * (aggregateResources), and no strip carries it. A Task whose row was reached has its view made old when its derived
- * facts moved.
+ * either point changes. The aggregate owns what descendants decide (counts, movedAt and the order).
  */
-function finish(gather: Gather, before: RecordsReader, after: RecordsReader, rows: DerivedRows): AffectedSet {
+function* finish(gather: Gather, before: RecordsReader, after: RecordsReader, rows: DerivedRows): RecordWork<AffectedSet> {
   // A view shows its Task's derived facts: whatever reached them made the view old when they moved.
-  for (const [task, facets] of gather.tasks)
-    if (facets.has('row') && !facets.has('view') && viewFacts(rows.before(task)) !== viewFacts(rows.after(task))) gather.add(task, ['view']);
-  return rescope({ tasks: gather.tasks, scopes: { page: new Set(), search: new Set(), timeline: new Set() }, meta: gather.meta },
+  for (const [task, facets] of gather.tasks) {
+    if (!facets.has('row') || facets.has('view')) continue;
+    yield;
+    if (viewFacts(rows.before(task)) !== viewFacts(rows.after(task))) gather.add(task, ['view']);
+  }
+  return yield* rescopeSteps({ tasks: gather.tasks, scopes: { page: new Set(), search: new Set() }, meta: gather.meta },
     gather.tasks.keys(), before, after, rows);
+}
+
+type ListScopesReader = Pick<RecordsReader, 'summary' | 'scopes' | 'shelf' | 'ancestors'>;
+interface ProjectedRows {
+  before(task: TaskId): ProjectedTaskSummary | undefined;
+  after(task: TaskId): ProjectedTaskSummary | undefined;
 }
 
 /**
@@ -638,25 +700,20 @@ function finish(gather: Gather, before: RecordsReader, after: RecordsReader, row
  * its own after `affected` (a records repair, a retried or failed derivation, run records becoming readable or not)
  * reaches their scopes through it too.
  */
-export function rescope(set: AffectedSet, tasks: Iterable<TaskId>, before: RecordsReader, after: RecordsReader, rows: DerivedRows): AffectedSet {
-  const page = new Set(set.scopes.page), search = new Set(set.scopes.search), timeline = new Set(set.scopes.timeline);
+export function* rescopeSteps(set: AffectedSet, tasks: Iterable<TaskId>, before: ListScopesReader, after: ListScopesReader,
+  rows: ProjectedRows): RecordWork<AffectedSet> {
+  const page = new Set(set.scopes.page), search = new Set(set.scopes.search);
   for (const task of tasks) {
-    const facets = set.tasks.get(task);
-    if (!facets) continue;
-    const rowChanged = facets.has('row') && listedRow(rows.before(task)) !== listedRow(rows.after(task));
-    const own = rowChanged || facets.has('timeline') || facets.has('history');
-    const below = readAbove(before, rows.before(task), task) !== readAbove(after, rows.after(task), task);
-    if (!rowChanged && !own && !below) continue;
-    for (const [reader, derived] of [[before, rows.before(task)], [after, rows.after(task)]] as const) {
-      if (!reader.bundle(task)) continue;
-      if (rowChanged) {
-        for (const scope of pageScopes(reader, derived, task)) page.add(scope);
-        for (const scope of searchScopes(reader, task)) search.add(scope);
-      }
-      if (own) timeline.add(task);
-      if (below) for (const lane of reader.ancestors(task)) timeline.add(lane);
+    if (!set.tasks.get(task)?.has('row')) continue;
+    yield;
+    const beforeRow = rows.before(task), afterRow = rows.after(task);
+    if (listedRow(beforeRow) === listedRow(afterRow)) continue;
+    for (const [reader, derived] of [[before, beforeRow], [after, afterRow]] as const) {
+      if (!reader.summary(task)) continue;
+      for (const scope of pageScopes(reader, derived, task)) page.add(scope);
+      for (const scope of searchScopes(reader, task)) search.add(scope);
     }
   }
-  return { ...set, scopes: { page, search, timeline } };
+  return { ...set, scopes: { page, search } };
 }
 

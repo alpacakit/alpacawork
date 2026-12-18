@@ -18,7 +18,7 @@ import { SkillOfferText } from "./SkillOfferRow";
  * approval; once every ticked skill is installed the setup goes on by itself. A skill that failed says why on its row
  * and stays ticked, so the same button tries it again, also when its files were already placed. Listing never contacts where a skill comes from.
  */
-export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: () => void }) {
   const { t } = useTranslation("setup");
   const skills = useSkills();
   const { install, start, follow } = useSkillInstall();
@@ -77,7 +77,7 @@ export function SkillsStep({ onBack, onNext }: { onBack: () => void; onNext: () 
     {!readFailed && <p className="mt-4 mb-0 min-h-[2lh] text-sm text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] narrow:min-h-[4lh]">
       {t("skills.where", { place: catalog?.place ?? loadingText })}
     </p>}
-    <StepButtons back={{ onClick: onBack, disabled: installing }}
+    <StepButtons back={onBack && { onClick: onBack, disabled: installing }}
       failure={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
         : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} /> : null}
       other={loading || toInstall.length > 0

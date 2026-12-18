@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
+import { automationFolderPath, automationSignalTitleKeys, type AutomationTrialCandidate } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { PendingRegion } from "@/components/ui/loadable";
@@ -50,21 +50,31 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const preview = choice ? read.data?.preview : null;
   const expired = !!preview && expiredHashes.has(preview.hash);
   const shown = !expired && !read.error ? preview ?? null : null;
-  const declined = shown?.trigger?.run === false;
+  const declined = shown?.condition?.run === false;
   const failed = shown?.outcome.state === "failed";
   const missing = latest.missingDestinations?.length || facts.outside.some(destination => !destination.ready);
   const directEffects = read.data?.trial.directEffects ?? candidates.data?.trial.directEffects;
   const blocked = missing || declined || failed || directEffects;
-  const asks = facts.ai.find(row => row.use === "ask");
-  const cost = asks?.costHint?.perCallUsd;
+  const agentRow = facts.ai.find(row => row.use === "agent");
+  const cost = agentRow?.costHint?.perCallUsd;
   const intents = shown?.intents ?? [];
-  const destinations = [...new Set(intents.filter(operation => operation.name === "send").flatMap(operation => operation.target ? [operation.target] : []))];
-  const tasks = intents.filter(operation => operation.name === "tasks.create");
+  const succeeded = intents.filter(operation => !operation.failed);
+  const destinations = [...new Set(succeeded.filter(operation => operation.name === "destinations.send").flatMap(operation => operation.target ? [operation.target] : []))];
+  const createdTasks = succeeded.filter(operation => operation.name === "tasks.create" || operation.name === "tasks.createAndRequest");
+  const createdWithRequest = createdTasks.some(operation => operation.name === "tasks.createAndRequest")
+    || succeeded.some(operation => operation.name === "tasks.request" && operation.target === null);
+  const existingTaskRequests = [...new Set(succeeded.filter(operation => operation.name === "tasks.request" && operation.target !== null).map(operation => operation.target!))];
+  const stoppedExisting = new Set(succeeded.filter(operation => operation.name === "tasks.stop" && operation.target !== null).map(operation => operation.target!));
+  const stoppedCount = stoppedExisting.size + succeeded.filter(operation => operation.name === "tasks.stop" && operation.target === null).length;
   const effects = [
     destinations.length ? t("try.willSend", { names: destinations.join(t("join")) }) : "",
-    tasks.length ? t(tasks.some(operation => operation.request !== false) ? "try.willAsk" : "try.willCreate", { number: tasks.length }) : "",
-    intents.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
-    intents.some(operation => operation.name === "disable") ? t("try.willDisable") : "",
+    createdTasks.length ? t(createdWithRequest ? "try.willAsk" : "try.willCreate", { number: createdTasks.length }) : "",
+    existingTaskRequests.length ? t("try.willRequest", { number: existingTaskRequests.length }) : "",
+    stoppedCount ? t("try.willStop", { number: stoppedCount }) : "",
+    succeeded.some(operation => operation.name === "tasks.comment") ? t("try.willComment") : "",
+    succeeded.some(operation => operation.name === "folder.put" || operation.name === "folder.edit")
+      ? t("try.willWriteFolder", { path: automationFolderPath(automation.id) }) : "",
+    succeeded.some(operation => operation.name === "automation.disable") ? t("try.willDisable") : "",
   ].filter(Boolean);
   const ready = shown?.ran && shown.outcome.state === "done" && !blocked;
   const candidateLoading = candidates.isPending && candidates.isFetching;
@@ -95,7 +105,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             aria-invalid={checked?.value === null} onChange={change => setWritten(change.target.value)} rows={6}
             className="w-full rounded-md border border-line bg-bg p-2 font-mono text-xs" />}
         </>}
-        {asks && !directEffects && <p className="m-0 mt-1 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
+        {agentRow && !directEffects && <p className="m-0 mt-1 text-xs text-muted">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
         {checked?.value === null && <p data-automation-try-input-error role="status" className="m-0 mt-1 text-sm text-error">{t("try.badData")}</p>}
         {(read.error || expired && !waiting) && <p role="status" className="m-0 mt-1 text-sm text-error">
           {t(expired ? "try.startFailed" : written !== null ? "try.badEvent" : "try.previewFailed")}{" "}
@@ -103,10 +113,10 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             onClick={() => void read.refetch()}>{t("translation:retry")}</Button>
         </p>}
         {waiting && <PendingRegion pending shape="rows" />}
-        {shown && <SummaryGrid data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm narrow:grid-cols-1 narrow:gap-y-0.5">
+        {shown && <SummaryGrid stackOnNarrow data-automation-try-result className="my-0 mt-3 border-t border-rule pt-3 text-sm">
           {!!input?.fields?.length && <Fact name={t("runs.arrived")}><Fields fields={input.fields} kind={input.kind} /></Fact>}
-          <Fact name={t("try.passes")}>{shown.trigger
-            ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.trigger.reason })
+          <Fact name={t("try.passes")}>{shown.condition
+            ? t(declined ? "runs.rejected" : "try.pass", { reason: shown.condition.reason })
             : failed ? t("try.previewFailed") : t("try.noCondition")}</Fact>
           <Fact name={t("try.intent")}>{declined ? t("try.nothing") : failed
             ? <span className="text-error">{previewFailure(t, shown)}</span>

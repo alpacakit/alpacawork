@@ -6,7 +6,8 @@ import { Problem, PROBLEM_CODE, ExecutableUnavailable, redactSecrets, faultReaso
 import { CONFIG_FILE } from '@alpacawork/raw';
 import type { AgentLaunch } from '@alpacawork/contract/agent-launch';
 import type { RunRecord } from '@alpacawork/contract/run';
-import { attachmentBytes, checkAgentsConfigText, DEFAULT_LIMITS, limitsShape,
+import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
+import { attachmentBytes, DEFAULT_LIMITS, limitsShape,
   compileAgentSetting, prepareAgentLaunch, prepareCoordinatorLaunch,
   aiStackSchema, agentChoices, SelectionRequired, InvalidAgentSelection, AgentUnavailable, ConversationAdapterMismatch,
   type AiRow, type AgentSetting, type ResolvedAgentSetting, type Selection, type LaunchAdmission } from '@alpacawork/contract';

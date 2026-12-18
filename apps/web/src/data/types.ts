@@ -72,6 +72,7 @@ export type TaskDetail = Task & {
   /** A project's own settings (its colour) as the same snapshot read them. */
   settings?: ControlTaskDTO["settings"];
   logs: TaskLog[];
+  deliverableCount: number;
   files: NonNullable<ControlTaskDTO["files"]>;
   requestHeads: RequestHeadDTO[];
   /** Status and Run ID of the latest final owner reply; History loads its text on opening. */
@@ -93,6 +94,8 @@ export type WorkspaceInfo = {
   root: string;
   rev: number;
   writable: boolean;
+  /** True while the server is in post-migration verification mode (reads only, until opened). */
+  migrationVerify: boolean;
   errors: ProjectedIndexDTO["errors"];
   /** Tasks kept from an earlier snapshot because the latest one could not read them. */
   staleIds: string[];

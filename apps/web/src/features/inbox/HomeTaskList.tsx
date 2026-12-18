@@ -5,34 +5,55 @@ import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { isDatedRead } from "@/data/read-model";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { type Listed, type HomeRow, openListedTask, useListedRow, PageTail, sectionTops, sectionName, TASK_SECTION_MARK, useListedTasks, useWaitingCount } from "@/features/tree/listed-tasks";
-import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type ComponentProps, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
+import { useTaskExists } from "@/data/queries";
 import type { Task } from "@/data/types";
-import { type TaskIndex } from "@/domain/tasks";
+import type { TaskIndex } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
-import { MadeByMark } from "@/features/tree/MadeByMark";
 import { ROW_CONTROLS } from "@/features/tree/row-press";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
 import { ReportTime, RowEnd, RowTime, RowTimeRoom } from "@/features/tree/RowStatus";
 import { SECTION_MARK, SectionHead } from "@/features/tree/SectionHead";
 import { useDayWords, type Day } from "@/features/tree/section-fold";
 import { SentArc, SentWord } from "@/features/tree/SentArc";
-import { HeadingAgents, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
+import { HeadingAgents, HeadingRunLine, HeadingSpeedUnit, HeadingTokenSpeed, RowTokenSpeed, SpeedLane } from "@/features/tree/token-speed";
 import { cn } from "@/lib/utils";
 import { useListMotion } from "@/lib/motion";
+import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
 import { useRunning } from "./use-running";
 import { type InboxListMode, useInboxStore } from "./state";
 import { TaskLine } from "./TaskLine";
-import { IconTip } from "./ui/tooltip";
+import { inboxTip } from "./ui/tooltip";
 
 /** A section's heading: main's SectionHead as one line. The space and the rule between sections are the stylesheet's. */
 function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "className" | "first">) {
   return <SectionHead {...props} first compact className="w-full" />;
+}
+
+/** Layout tier derived from the list's own width: row layout and speed-column room. */
+export type ListWidthTier = "stacked" | "compact" | "wide";
+
+export const DEFAULT_LIST_WIDTH = 520;
+
+export function listWidthTier(width: number): ListWidthTier {
+  return width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
+}
+
+/**
+ * Observe a column's content width via the shared width-bucket owner and map it to one ListWidthTier.
+ * Owned once per screen by the persistent column (LeftColumn on desktop, PhoneWorkbench on phone).
+ */
+export function useListWidthTier(
+  ref: RefObject<HTMLElement | null>,
+  { initialWidth = DEFAULT_LIST_WIDTH }: { initialWidth?: number } = {},
+): ListWidthTier {
+  return useWidthBucket(ref, listWidthTier, { initialWidth, ignoreZero: true });
 }
 
 /**
@@ -46,35 +67,26 @@ function InboxSectionHeading(props: Omit<ComponentProps<typeof SectionHead>, "cl
  * Every level is written one way: a section is its square, name and count, with its figures at the end of the line; a
  * day is its name and count, with its date at the end, in the column of the rows' times.
  */
-export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; overlaid?: boolean }) {
+export function HomeTaskList({ mode, overlaid = false, widthTier }: {
+  mode: InboxListMode;
+  overlaid?: boolean;
+  widthTier: ListWidthTier;
+}) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
   const setListMode = useInboxStore((state) => state.setListMode);
 
-  // The list's own width decides the row layout and how much room the speed column gets.
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(520);
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const width = el.getBoundingClientRect().width;
-    if (width) setContainerWidth(width);
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width;
-      if (w) setContainerWidth(w);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const stacked = containerWidth < 400;
-  const compactSpeed = containerWidth < 430;
+  const stacked = widthTier === "stacked";
+  const compactSpeed = widthTier !== "wide";
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
     useListedTasks(mode, setListMode);
   const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
+  // What the rows stand on inside the scroller: the pull moves it as a whole, so the rows' places are read against it.
+  const sheet = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (scrollRoot.current) scrollRoot.current.scrollTop = 0; }, [mode]);
   const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
 
@@ -95,7 +107,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, earlierDays]);
   useListNavigationSource(navigation);
-  useListMotion(scrollRoot, [navigation]);
+  useListMotion(sheet, [navigation]);
 
   const otherCount =
     home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished + closedCounts.shelved;
@@ -109,7 +121,6 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           task={task}
           row={row}
           dated={!row && dated}
-          index={index}
           stacked={stacked}
           timeApart={timeApart && !stacked}
           speedLaneWidth={speedLaneWidth}
@@ -182,7 +193,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           mark={doingCount > 0 ? TASK_SECTION_MARK.doing : SECTION_MARK.muted}
           {...(doingCount > 0 && { open: doingOpen, onToggle: () => toggleSection("doing") })}
           aside={
-            doingShown && workingTops.length > 0 && (
+            doingShown && workingTops.length > 0 && (stacked ? <HeadingRunLine tops={workingTops} /> :
               <>
                 <SpeedLane width={speedLaneWidth} className={cn(compactSpeed && "pr-(--inbox-sp-3)")}>
                   <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
@@ -193,13 +204,13 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
           }
         >
           {doingShown ? (
-            workingTops.length > 0 && (
+            workingTops.length > 0 && !stacked && (
               <span className="ml-auto flex min-w-0 shrink items-baseline">
                 <HeadingAgents tops={workingTops} />
               </span>
             )
           ) : (
-            <RunningMarks count={doingCount} onOpen={() => toggleSection("doing")} />
+            <RunningMarks tops={workingTops} index={index} count={doingCount} onOpen={() => toggleSection("doing")} />
           )}
         </InboxSectionHeading>
         {doingShown && rowsOf(bySection.doing, true)}
@@ -217,7 +228,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
         />
         {openSections.review && (
           <>
-            <AutomationAttentionRows />
+            <AutomationAttentionRows stacked={stacked} />
             {waitingCount === 0 ? (
               <p className="m-0 py-(--inbox-sp-3) pl-list-text text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">
                 {tt("home.turnNone")}
@@ -250,7 +261,7 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
         )}
       </section>
 
-      {/* The way to the tasks that wait for nothing from the person: the list's last line, kept in view. */}
+      {/* The way to the tasks that wait for nothing from the person: the list's last line, scrolling with its rows. */}
       <div data-inbox-other-footer className="flex">
         <button
           type="button"
@@ -265,58 +276,57 @@ export function HomeTaskList({ mode, overlaid = false }: { mode: InboxListMode; 
     </>
   );
   return (
-    <div ref={containerRef} data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
+    <div data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
       {!overlaid && back}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
-        className={cn(overlaid && "isolate me-0 overscroll-y-none pe-0", !overlaid && other && "pb-(--inbox-sp-4)")}>
-        {overlaid ? <PullableList scroll={scrollRoot}>{back}{content}</PullableList> : content}
+        className={overlaid ? "isolate me-0 overscroll-y-none pe-0" : "pb-(--inbox-sp-4)"}>
+        <div ref={sheet} className="relative">
+          {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
+          {overlaid && back}
+          {content}
+        </div>
       </ListScroll>
     </div>
   );
 }
 
-function PullableList({ scroll, children }: { scroll: RefObject<HTMLDivElement | null>; children: ReactNode }) {
-  const sheet = useRef<HTMLDivElement>(null);
+/** A phone's pull to read the list again: it draws `sheet` down inside `scroll`, and its mark in the room it opens. */
+function ListPull({ scroll, sheet }: { scroll: RefObject<HTMLDivElement | null>; sheet: RefObject<HTMLDivElement | null> }) {
   const mark = useRef<HTMLDivElement>(null);
   const offline = useOfflineShown();
   usePullToRefresh(scroll, sheet, mark, !offline, () => useConnection.getState().refresh());
-  return <div ref={sheet} className="relative">
-    <div className="relative h-0"><PullMark mark={mark} /></div>
-    {children}
-  </div>;
+  return <div className="relative h-0"><PullMark mark={mark} /></div>;
 }
 
 /**
- * The folded In progress heading's figure: one blue square per working agent, at the end of the line where the opened
- * heading has its totals. Pressing them opens the section, as its heading does; a square names its task in the tip.
+ * The folded In progress heading's figure: one blue square per agent working on the section's rows, at the end of the
+ * line where the opened heading has its totals. Pressing them opens the section, as its heading does; a square names
+ * its task in the tip.
  */
-function RunningMarks({ count, onOpen }: { count: number; onOpen: () => void }) {
+function RunningMarks({ tops, index, count, onOpen }: { tops: readonly Task[]; index: TaskIndex; count: number; onOpen: () => void }) {
   const { t } = useTranslation("ui");
-  const running = useRunning();
-  const [pointed, setPointed] = useState<string | null>(null);
+  const running = useRunning(tops, index);
   if (running.length === 0) return null;
   // Centred on the heading's capitals, as its own square is; not read out (the heading's count says how many).
-  const marks = (
+  return (
     <CapCentred
       aria-hidden="true"
       data-inbox-running-marks
-      onClick={count > 0 ? onOpen : undefined}
-      onPointerLeave={() => setPointed(null)}
-      className={cn("ml-auto", count > 0 && "cursor-pointer")}
+      onClick={onOpen}
+      {...inboxTip(t("inbox.runningFolded", { count }))}
+      className="ml-auto cursor-pointer"
     >
       {running.slice(0, 12).map(({ run, task }) => (
         <span
           key={run.id}
           data-inbox-running-mark={run.state === "queued" ? "queued" : "running"}
-          onPointerEnter={() => setPointed(`${run.taskId} ${task?.title ?? ""}`)}
+          {...inboxTip(`${run.taskId} ${task?.title ?? ""}`)}
           className={cn("flex-none", run.state !== "queued" && "motion-safe:animate-pulse")}
         />
       ))}
       {running.length > 12 && <span data-inbox-count className="tabular-nums">+{running.length - 12}</span>}
     </CapCentred>
   );
-  const tip = pointed ?? (count > 0 ? t("inbox.runningFolded", { count }) : null);
-  return tip ? <IconTip label={tip}>{marks}</IconTip> : marks;
 }
 
 /**
@@ -374,7 +384,6 @@ const TodayTaskRow = memo(function TodayTaskRow({
   task: rawTask,
   row,
   dated,
-  index,
   stacked,
   timeApart,
   speedLaneWidth,
@@ -383,13 +392,13 @@ const TodayTaskRow = memo(function TodayTaskRow({
   task: Task;
   row: HomeRow | null;
   dated: boolean;
-  index: TaskIndex;
   stacked: boolean;
   timeApart: boolean;
   speedLaneWidth: number;
   compactSpeed: boolean;
 }) {
-  const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated }, index);
+  const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
+  const parentInView = useTaskExists(stacked && !dated ? task.parent : null, true);
   const endId = useId();
   const timeId = useId();
   const titleRef = useRef<HTMLButtonElement>(null);
@@ -405,12 +414,12 @@ const TodayTaskRow = memo(function TodayTaskRow({
     <TaskLine
       task={task}
       over={<SentArc task={task} say={!stacked} />}
-      marks={<><RowProjectTile project={task.projectId} /><MadeByMark task={task} /></>}
+      marks={<RowProjectTile project={task.projectId} />}
       end={<RowEnd id={endId} task={task} progress={progress} stacked={stacked} timeApart={timeApart} />}
       stacked={stacked ? {
         unread,
         label: <SentWord task={task} />,
-        parent: !dated && task.parent && index.byId.has(task.parent) ? task.parent : null,
+        parent: parentInView ? task.parent : null,
       } : undefined}
       ref={titleRef}
       {...titleProps}
@@ -435,8 +444,7 @@ const TodayTaskRow = memo(function TodayTaskRow({
             openListedTask(task.id);
           }
         }}
-        className={cn("flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden",
-          stacked && selected && "ring-1 ring-muted ring-inset")}
+        className="flex min-w-0 flex-1 cursor-pointer items-stretch overflow-hidden"
       >
         {stacked ? line : (
           <div data-inbox-row-body className="relative flex min-w-0 flex-1 items-center gap-(--inbox-sp-1) pl-list-lead">

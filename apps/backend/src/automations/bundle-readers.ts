@@ -84,7 +84,7 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
       const event = readBundleEvent(db, { uuid: owner, number });
       if (!event) {
         settleBundleRun(db, automation, number, now, { state: 'failed', kind: 'signal_data_missing',
-          reason: 'The saved signal data is missing', failedPhase: 'trigger' });
+          reason: 'The saved signal data is missing', failedPhase: 'condition' });
         return;
       }
       if (!automationEventMatches(version.config.on, event)) {
@@ -98,7 +98,7 @@ const readers: Record<(typeof automationEvents)[ProgramAutomationOn['event']]['s
         return;
       }
       if (db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND state='running'").get(owner)) return;
-      db.prepare("UPDATE automation_runs SET state='running',phase='trigger',expires_at=NULL,version=version+1 WHERE automation_id=? AND number=?")
+      db.prepare("UPDATE automation_runs SET state='running',phase='condition',expires_at=NULL,version=version+1 WHERE automation_id=? AND number=?")
         .run(owner, number);
       // The slot timer starts when the coalesced signal can enter the queue.
       db.prepare("UPDATE automation_runs SET phase_started_at=? WHERE automation_id=? AND number=?").run(at, owner, number);

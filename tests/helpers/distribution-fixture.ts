@@ -38,10 +38,10 @@ export function distributionFixture(t: TestContext) {
   const built = join(root, 'built'), releases = join(root, 'releases'); mkdirSync(built); mkdirSync(releases);
   pkg('built', 'fixture', { engines: { node: '>=24.16.0' } });
   put('built/SOURCE', source + '\n'); put('built/FORMAT', 'a'.repeat(64) + '\n');
-  put('built/SCHEMA.json', '{"control":{"version":16,"migrations":[]},"host":[]}\n');
+  put('built/SCHEMA.json', '{"control":{"version":17,"migrations":[]},"host":[]}\n');
   cpSync(resolve('apps/backend/dist'), join(built, 'apps/backend/dist'), { recursive: true });
   put('built/apps/backend/dist/storage-format.js', `console.log(${'"' + 'a'.repeat(64) + '"'});`);
-  put('built/apps/backend/dist/schema-manifest.js', 'console.log(JSON.stringify({control:{version:16,migrations:[]},host:[]}));');
+  put('built/apps/backend/dist/schema-manifest.js', 'console.log(JSON.stringify({control:{version:17,migrations:[]},host:[]}));');
   put('built/apps/backend/dist/release/update-capabilities.js', 'console.log(' + JSON.stringify(JSON.stringify(updateCapabilities())) + ');');
   put('built/apps/backend/public/index.html', '<script type="module" src="/assets/app.js"></script>');
   put('built/apps/backend/public/assets/app.js', '// fixture'); put('built/apps/backend/public/assets/mermaid.js', '// fixture');
@@ -113,7 +113,7 @@ export function assembleFixtureDistribution(repo: string,built: string,release: 
 const copyImage = (from: string, to: string) => execFileSync('cp', ['-a', from, to]);
 function assembleOnce(repo: string,built: string,release: string,sha: string,prepare?: (built:string)=>void) {
   mkdirSync(built,{recursive:true});
-  for (const folder of ['apps/backend', 'apps/cli', 'apps/agent-cli', 'packages/core', 'packages/raw', 'packages/contract', 'packages/db', 'packages/runs', 'packages/cli-kit']) {
+  for (const folder of ['apps/backend', 'apps/cli', 'apps/agent-cli', 'packages/core', 'packages/raw', 'packages/contract', 'packages/db', 'packages/runs', 'packages/cli-kit', 'packages/i18n', 'packages/alpacawork-sdk']) {
     mkdirSync(join(built, folder), { recursive: true });
     cpSync(join(repo, folder, 'dist'), join(built, folder, 'dist'), { recursive: true });
     cpSync(join(repo, folder, 'package.json'), join(built, folder, 'package.json'));
@@ -123,7 +123,8 @@ function assembleOnce(repo: string,built: string,release: string,sha: string,pre
   if (!reused) cpSync(join(repo, 'node_modules'), join(built, 'node_modules'), { recursive: true, verbatimSymlinks: true });
   cpSync(join(repo, 'packages/db/drizzle'), join(built, 'packages/db/drizzle'), { recursive: true });
   cpSync(join(repo, 'package.json'), join(built, 'package.json'));
-  for (const folder of ['apps/web', 'packages/i18n']) { mkdirSync(join(built, folder), { recursive: true }); cpSync(join(repo, folder, 'package.json'), join(built, folder, 'package.json')); }
+  mkdirSync(join(built, 'apps/web'), { recursive: true });
+  cpSync(join(repo, 'apps/web/package.json'), join(built, 'apps/web/package.json'));
   const modules = join(built, 'node_modules');
   function audit(path: string, counts: SpareModules) {
     for (const name of readdirSync(path)) {

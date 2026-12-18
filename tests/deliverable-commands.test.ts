@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { closeSync, constants, mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { deliverablePartPath } from '@alpacawork/contract';
+import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
+import { tryLock } from '@alpacawork/core';
+import { cliRun } from './helpers/http-cli.ts';
+import { taskFlow } from './task-flow.fixture.ts';
+
+async function readPart(url: string, version: string, label: string) {
+  const [id, number] = version.split('@');
+  const response = await fetch(new URL(deliverablePartPath(id, Number(number), label), url));
+  assert.equal(response.status, 200);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+test('CLI links a deliverable, records the version checked and its evidence, and addresses the NG once', async t => {
+  const f = await taskFlow(t);
+  const { id: task, runId } = await f.work(await f.task('Review the export'));
+  // Keep the fixture owner running while the server reconciles its workspace.
+  const folder = runFolder(f.root, runId);
+  mkdirSync(folder, { recursive: true });
+  const lock = openSync(join(folder, RUN_FILES.managerLock), constants.O_RDWR | constants.O_CREAT, 0o600);
+  t.after(() => closeSync(lock));
+  assert.equal(tryLock(lock), true);
+  const env = { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(f.root, runId),
+    XDG_CONFIG_HOME: join(f.root, 'config'), XDG_STATE_HOME: join(f.root, 'state') };
+  const server = await startServer(f.root, 0);
+  const cli = async (...args: string[]) => {
+    const result = await cliRun(server.url, args, env);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const replay = async (...args: string[]) => {
+    const command = [...args, '--op-id', randomUUID()];
+    const receipt = await cli(...command);
+    assert.deepEqual(await cli(...command), receipt);
+    return receipt;
+  };
+  try {
+    const file = join(f.root, 'export.bin'), evidence = join(f.root, 'inspection.txt');
+    const draft = Buffer.from([0, 255, 13, 10]), fixed = Buffer.from([0, 255, 13, 10, 42]);
+    writeFileSync(file, draft);
+    const first = await replay('deliverable', 'add', '--new', 'Export', '--file', file + '=data');
+    assert.equal(first.version, first.id + '@1');
+    // The running turn has yet to return a reply.
+    assert.equal((await cli('deliverable', 'get', first.id, '--versions'))[0].turn, null);
+    assert.equal((await cli('deliverable', 'get', first.id)).version.turn, null);
+    const checks = await cli('task', 'checklist', 'add', '--new', '--text', 'Inspect the export',
+      '--pass', 'The final byte is present', '--how', 'self');
+    const item = checks.groups[0].items[0].id;
+    const linked = await cli('task', 'checklist', 'link', first.id, '--item', item);
+    assert.deepEqual(linked.deliverables, [first.id]);
+
+    writeFileSync(evidence, 'Missing final byte');
+    const ng = await cli('task', 'checklist', 'ng', item, '--note', 'Truncated export',
+      '--saw', first.version, '--evidence', evidence + '=inspection');
+    assert.equal(ng.item.status, 'ng');
+    const seq = ng.events.at(-1).seq;
+    const proof = ng.verdictVersions[1]?.version;
+    assert.match(proof, /^D\d+@1$/);
+    assert.deepEqual(ng.verdictVersions, [
+      { seq, role: 'subject', version: first.version }, { seq, role: 'evidence', version: proof },
+    ]);
+    assert.deepEqual(await readPart(server.url, proof, 'inspection'), Buffer.from('Missing final byte'));
+
+    writeFileSync(file, fixed);
+    const second = await replay('deliverable', 'add', first.id, '--based-on', first.version,
+      '--file', file + '=data', '--addresses', item);
+    assert.equal(second.version, first.id + '@2');
+    assert.deepEqual(second.addresses, [seq]);
+    assert.deepEqual(await readPart(server.url, first.version, 'data'), draft);
+    assert.deepEqual(await readPart(server.url, second.version, 'data'), fixed);
+    writeFileSync(evidence, 'All five bytes present');
+    const ok = await replay('task', 'checklist', 'ok', item, '--note', 'Complete export',
+      '--saw', second.version, '--evidence', evidence + '=inspection');
+    assert.equal(ok.item.status, 'ok');
+    const passed = ok.events.at(-1).seq;
+    assert.deepEqual(ok.verdictVersions.slice(2), [
+      { seq: passed, role: 'subject', version: second.version },
+      { seq: passed, role: 'evidence', version: proof.split('@')[0] + '@2' },
+    ]);
+    assert.deepEqual(await cli('task', 'checklist', 'get', item), ok);
+    const view = await cli('task', 'get', '--task', task);
+    assert.deepEqual(view.deliverables, [first.id + ' Export — @2 (data)']);
+  } finally { await server.close(); }
+});
+
+test('REST adds a version only when the multipart request carries its file bytes', async t => {
+  const f = await taskFlow(t);
+  const task = await f.plan('Publish a file');
+  const server = await startServer(f.root, 0);
+  try {
+    const body = new FormData();
+    body.set('input', JSON.stringify({ task, new: 'Export',
+      parts: [{ kind: 'file', role: 'whole', label: 'data', path: 'export.bin' }] }));
+    const add = () => fetch(new URL('/api/commands/deliverable/add', server.url), {
+      method: 'POST', headers: { 'X-Alpacawork-Op-Id': randomUUID() }, body,
+    });
+    const missing = await add();
+    assert.equal(missing.status, 400, await missing.text());
+    const bytes = new Uint8Array([0, 128, 255, 13, 10]);
+    body.set('file0', new Blob([bytes]), 'export.bin');
+    const response = await add();
+    const result = await response.text();
+    assert.equal(response.status, 200, result);
+    const { id, version } = JSON.parse(result);
+    assert.equal(version, id + '@1');
+    assert.deepEqual(await readPart(server.url, version, 'data'), Buffer.from(bytes));
+  } finally { await server.close(); }
+});
+
+test('CLI uploads a folder with colliding relative file labels as one version', async t => {
+  const f = await taskFlow(t);
+  const task = await f.plan('Publish a folder');
+  const folder = join(f.root, 'bundle=files');
+  const env = { XDG_CONFIG_HOME: join(f.root, 'config'), XDG_STATE_HOME: join(f.root, 'state') };
+  const folders = ['first copy', 'first-copy', 'second', ...Array.from({ length: 7 }, (_, index) => 'view' + index)];
+  for (const name of folders) {
+    mkdirSync(join(folder, name), { recursive: true });
+    writeFileSync(join(folder, name, 'view.txt'), name);
+  }
+  const server = await startServer(f.root, 0);
+  try {
+    const result = await cliRun(server.url, ['deliverable', 'add', '--task', task, '--new', 'Bundle', '--file', folder], env);
+    assert.equal(result.code, 0, result.stderr);
+    const { id, version, changed } = JSON.parse(result.stdout);
+    assert.equal(version, id + '@1');
+    assert.equal(changed.length, 10);
+    assert.deepEqual(changed.slice(0, 3), ['first-copy-view.txt', 'first-copy-view.txt-2', 'second-view.txt']);
+    const summary = await cliRun(server.url, ['task', 'get', '--task', task], env);
+    assert.equal(summary.code, 0, summary.stderr);
+    assert.deepEqual(JSON.parse(summary.stdout).deliverables, [id + ' Bundle — @1 (' + changed.slice(0, 8).join(', ') + ', and 2 more)']);
+    for (const [index, label] of changed.slice(0, 3).entries())
+      assert.deepEqual(await readPart(server.url, version, label), Buffer.from(folders[index]!));
+  } finally { await server.close(); }
+});

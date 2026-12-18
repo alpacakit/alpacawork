@@ -15,9 +15,10 @@ function source(version: number, fail?: 'row' | 'meta'): PatchSource {
     runs: id => id === 'T2' ? [{ id: version === 1 ? 'R2' : 'R3', revision: version }] as never : [],
     home: id => id === 'T2' && version === 1 ? { row: { taskId: id, section: 'work' }, after: null } as never : undefined,
     children: id => id === 'T2' && version === 1 ? { live: 1, finished: 0 } as never : undefined,
+    liveTurnStart: id => id === 'T2' && version === 1 ? { key: 'req-1', from: '2026-09-25T10:00:00.000Z' } : undefined,
     counts: { closed: { root: { finished: version } }, home: { root: { review: version } },
       tasks: { root: version }, all: { running: version } } as never,
-    requiredPv: { view: empty(), history: empty(), page: empty(), timeline: empty(), search: empty() },
+    requiredPv: { view: empty(), history: empty(), page: empty(), search: empty() },
     meta: { root: `/workspace/${version}`, attachmentBytes: version,
       host: fail === 'meta' ? { toJSON() { throw new Error('Synthetic metadata encoding failed'); } } : null } as never,
   };
@@ -33,6 +34,7 @@ test('a failed patch leaves every memo at the last successful publication for re
   assert.deepEqual(retried!.placements.remove, ['PL2']);
   assert.deepEqual(retried!.runs.remove, ['R2']);
   assert.deepEqual(retried!.home.remove, ['T2']);
+  assert.deepEqual(retried!.liveTurnStarts.remove, ['T2']);
 
   // This fault arrives after task, count-map, counts.all and earlier metadata writes.
   assert.throws(() => patcher.patch(source(3, 'meta')), /Synthetic metadata encoding failed/);

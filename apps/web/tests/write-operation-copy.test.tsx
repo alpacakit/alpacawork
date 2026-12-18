@@ -12,7 +12,7 @@ const cases = [
   ['retry', 'coordinator/messages', '送信しました', 'Sent', '送信を取り消しました', 'Message cancelled'],
   ['report:approve', 'task/report', 'T416 を完了にしました', 'Marked T416 as done', '完了を取り消しました', 'Completion undone'],
   ['report:hold', 'task/report', 'T416 を保留にしました', 'Put T416 on hold', '保留を取り消しました', 'Hold undone'],
-  ['report:unhold', 'task/report', 'T416 の保留を外しました', 'Took T416 off hold', '保留の解除を取り消しました', 'Back on hold'],
+  ['report:unhold', 'task/report', 'T416 の保留を外しました', 'Removed hold on T416', '保留の解除を取り消しました', 'Back on hold'],
   ['write', 'move', 'T416 を移動しました', 'Moved T416', '移動を取り消しました', 'Move undone'],
   ['write', 'responsible', 'T416 の責任者を替えました', 'Replaced the owner of T416', '責任者の交代を取り消しました', 'Owner replacement undone'],
   ['write', 'task/archive', 'T416 をアーカイブしました', 'Archived T416', 'アーカイブを取り消しました', 'Archive undone'],

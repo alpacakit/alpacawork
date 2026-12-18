@@ -22,4 +22,26 @@ export class AggregateTotals {
     };
     return new AggregateTotals(put(this.root, 0));
   }
+  /** Read-only path check matching `set(key, expected)` without allocating trie nodes or arrays. */
+  verifyPath(key: string, expected: readonly number[] | undefined): boolean {
+    const bits = key.length * 16;
+    let entry = this.root;
+    for (let bit = 0; bit <= bits; bit++) {
+      if (!entry) return expected === undefined;
+      const own = entry.own, zero = entry.zero, one = entry.one, total = entry.total;
+      const size = Math.max(own?.length ?? 0, zero?.total.length ?? 0, one?.total.length ?? 0);
+      if (total.length !== size) return false;
+      for (let i = 0; i < size; i++) {
+        if (total[i] !== (own?.[i] ?? 0) + (zero?.total[i] ?? 0) + (one?.total[i] ?? 0)) return false;
+      }
+      if (bit === bits) {
+        if (expected === undefined) return own === undefined;
+        if (!own || own.length !== expected.length) return false;
+        for (let i = 0; i < expected.length; i++) if (own[i] !== expected[i]) return false;
+        return true;
+      }
+      entry = ((key.charCodeAt(bit >>> 4) >>> (15 - (bit & 15))) & 1) ? one : zero;
+    }
+    return false;
+  }
 }

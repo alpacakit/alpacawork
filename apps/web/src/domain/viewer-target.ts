@@ -1,18 +1,62 @@
 import { fileKind, isAbsolutePath } from "@alpacawork/contract";
 
 /**
- * What the viewer reads, as the URL's `view` names it: `<Task ID>/<path>` (a project's ID too), a file of that Task's folder when the path is
- * relative, or a file of its projects' code locations when it is absolute (`T150//home/me/repo/src/a.ts`). The Task is
- * whose words named the file: the server reads a code file only inside that Task's code locations.
- *
- * How it is read follows from the file alone: a diff (`.diff`, `.patch`) as the diff it holds, any other as its text.
+ * What the viewer reads, as the URL's `view` names it:
+ * - `<Task ID>/<path>` (a project's ID too): a file of that Task's folder (relative) or code location (absolute).
+ * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
+ * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
+ * - `automation:<A#>[/<runNumber>]`: one automation run, or an automation's overview when no run is named.
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
-export type ViewerTarget = FileViewerTarget | { kind: "checklist"; task: string; item?: string };
+export type DeliverableMode = "whole" | "change" | "compare";
+/** How one deliverable is opened: which version, which of its parts, and whether it is compared (and against which version) or shown with its history. */
+export type DeliverableView = { version?: number; mode?: DeliverableMode; against?: number; history?: boolean; part?: string };
+export type DeliverableViewerTarget = { kind: "deliverable"; id: string } & DeliverableView;
+/** The view alone, out of a target or a tab that carries it among other fields. */
+export const deliverableViewOf = ({ version, mode, against, history, part }: DeliverableView): DeliverableView => ({ version, mode, against, history, part });
+export type ChecklistViewerTarget = {
+  kind: "checklist";
+  task: string;
+  item?: string;
+  seq?: number;
+};
+export type AutomationViewerTarget = {
+  kind: "automation";
+  automationId: string;
+  runNumber?: number;
+};
+export type ViewerTarget = FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | AutomationViewerTarget;
 
 export function viewerTarget(value: string): ViewerTarget | null {
-  const checklist = /^checklist:(T\d+)(?:\/(C\d+))?$/.exec(value);
-  if (checklist) return checklist[2] ? { kind: "checklist", task: checklist[1]!, item: checklist[2] } : { kind: "checklist", task: checklist[1]! };
+  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/([1-9]\d*))?$/.exec(value);
+  if (automation) {
+    const target: AutomationViewerTarget = { kind: "automation", automationId: automation[1]! };
+    if (automation[2]) target.runNumber = Number(automation[2]);
+    return target;
+  }
+  const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
+  if (deliverable) {
+    const target: DeliverableViewerTarget = { kind: "deliverable", id: deliverable[1]! };
+    if (deliverable[2]) target.version = Number(deliverable[2]);
+    if (deliverable[3]) {
+      const params = new URLSearchParams(deliverable[3]);
+      const mode = params.get("mode");
+      if (mode === "whole" || mode === "change" || mode === "compare") target.mode = mode;
+      const againstRaw = params.get("against");
+      if (againstRaw && /^[1-9]\d*$/.test(againstRaw)) target.against = Number(againstRaw);
+      if (params.get("history") === "1") target.history = true;
+      const part = params.get("part");
+      if (part) target.part = part;
+    }
+    return target;
+  }
+  const checklist = /^checklist:(T\d+)(?:\/(C\d+)(?:@([1-9]\d*))?)?$/.exec(value);
+  if (checklist) {
+    const target: ChecklistViewerTarget = { kind: "checklist", task: checklist[1]! };
+    if (checklist[2]) target.item = checklist[2];
+    if (checklist[3]) target.seq = Number(checklist[3]);
+    return target;
+  }
   const at = /^([TP]\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
@@ -21,7 +65,26 @@ export function viewerTarget(value: string): ViewerTarget | null {
 }
 
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
-export const checklistAddress = (task: string, item?: string) => item ? `checklist:${task}/${item}` : `checklist:${task}`;
+
+export function automationRunAddress(automationId: string, runNumber?: number): string {
+  return runNumber === undefined ? `automation:${automationId}` : `automation:${automationId}/${runNumber}`;
+}
+
+export function checklistAddress(task: string, item?: string, seq?: number): string {
+  if (!item) return `checklist:${task}`;
+  return seq ? `checklist:${task}/${item}@${seq}` : `checklist:${task}/${item}`;
+}
+
+export function deliverableAddress(id: string, options?: DeliverableView): string {
+  const base = options?.version ? `deliverable:${id}@${options.version}` : `deliverable:${id}`;
+  const params = new URLSearchParams();
+  if (options?.mode) params.set("mode", options.mode);
+  if (options?.against) params.set("against", String(options.against));
+  if (options?.history) params.set("history", "1");
+  if (options?.part) params.set("part", options.part);
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
+}
 
 /**
  * What copying the path of a file read whole in the viewer gives: a Task's file by its Task (`T151/samples/a.yml`, as a

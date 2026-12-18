@@ -2,11 +2,11 @@
 import type { AggregateContribution, RecordsReader } from './projection-contract.js';
 import type { AggregateFacts } from './screen-aggregate.js';
 
-export function structuralFallback(records: RecordsReader, id: string):
+export function structuralFallback(records: Pick<RecordsReader, 'summary' | 'projectOf' | 'scopes'>, id: string):
   { contribution: AggregateContribution; facts: AggregateFacts } | undefined {
-  const bundle = records.bundle(id);
-  if (!bundle) return undefined;
-  const { parentId, kind, lifecycle, state, baseState, hold } = bundle.task.meta;
+  const task = records.summary(id);
+  if (!task) return undefined;
+  const { parentId, kind, lifecycle, state, baseState, hold } = task;
   return {
     contribution: { id, parentId, projectId: records.projectOf(id), kind, lifecycle, state, baseState, hold,
       ball: null, running: false, working: false, homeWorking: false,

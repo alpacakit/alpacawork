@@ -5,6 +5,7 @@ import { TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
 import { compactionCut } from "@alpacawork/contract/run";
 import { contextFigure, type TaskConversations } from "@/domain/context";
 import { limitTone } from "@/domain/limits";
+import { ConversationMark } from "@/components/ui/conversation-mark";
 import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
@@ -71,7 +72,7 @@ export function ContextMeter({ context, press, conversations }: { context: Conte
     className={cn("inline-flex items-center gap-1 text-xs", !context && "invisible")}>{face}</span>;
   // The line under it opens and closes on a press: the meter's own press stops there. Its hover and touch room reach
   // past its face (negative margins), so the figure stands where an unpressable meter's would.
-  return <Tip align="end" className={cn("p-3", conversations?.changes.length ? "w-80 max-w-[calc(100vw-1rem)]" : "w-64")} onClick={event => event.stopPropagation()}
+  return <Tip align="end" className={cn("p-3", conversations?.changes.length ? "w-80 max-w-[calc(100vw-1rem)]" : "w-64")}
     body={<>
       <p className="m-0 text-xs font-medium text-muted">{t("context.title")}{figure.percent !== null && ` ${percentText(figure.percent)}`}</p>
       <ContextFigures words={words} />
@@ -113,9 +114,9 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
       <HelpTip label={t("context.help")} side="top">
           {/* Each term with the mark it has in the list and History, then what the list's figures are. */}
           <dl data-conversation-help className="m-0 grid gap-2">
-            <div><dt className="flex items-center gap-1 font-medium"><Icon name="reload" className="size-3.5 text-conversation" />{t("context.change.compacted")}</dt>
+            <div><dt className="flex items-center gap-1 font-medium"><ConversationMark kind="compacted" />{t("context.change.compacted")}</dt>
               <dd className="m-0 mt-0.5">{t("context.helpCompacted")}</dd></div>
-            <div><dt className="flex items-center gap-1 font-medium"><Icon name="chat" className="size-3.5 text-conversation" />{t("context.change.new")}</dt>
+            <div><dt className="flex items-center gap-1 font-medium"><ConversationMark kind="new" />{t("context.change.new")}</dt>
               <dd className="m-0 mt-0.5">{t("context.helpNew")}{" "}
                 <a href={LOST_IN_CONVERSATION} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ink">{t("context.source")}</a></dd></div>
           </dl>
@@ -131,10 +132,11 @@ function ConversationList({ conversations }: { conversations: TaskConversations 
         const cut = compactionCut(change);
         return <li key={index} data-conversation-change={change.change} className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 py-1 tabular-nums">
           <span className="text-muted">{when(change.at)}</span>
-          <Icon name={change.change === "new" ? "chat" : "reload"} className="size-3.5 text-conversation" />
+          <ConversationMark kind={change.change} />
           {change.change === "new"
             ? <span className="min-w-0 truncate">{t("context.change.new")}{change.because && <span className="text-muted"> · {{ handoff: t("context.because.handoff"), asked: t("context.because.asked"),
-              another_ai: t("context.because.another_ai"), unresumable: t("context.because.unresumable") }[change.because]}</span>}</span>
+              another_ai: t("context.because.another_ai"), directory_gone: t("context.because.directory_gone"),
+              unresumable: t("context.because.unresumable") }[change.because]}</span>}</span>
             : <span className="inline-flex min-w-0 items-center gap-1">{t("context.change.compacted")}{change.beforeTokens !== null && change.afterTokens !== null &&
               <span className="inline-flex items-center gap-1 text-muted">{fill(change.beforeTokens, change.windowTokens)}<Icon name="arrowRight" className="size-3" />{fill(change.afterTokens, change.windowTokens)}</span>}</span>}
           <span className="text-right text-muted">{cut !== null ? `−${compact(cut)}` : ""}</span>

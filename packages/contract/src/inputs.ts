@@ -7,8 +7,6 @@ import { projectColorSchema } from '@alpacawork/raw/project-settings';
 import { coordinatorMessageSetShape } from './coordinator-contract.js';
 import { isAbsolutePath, isHomeRelativePath } from './paths.js';
 import { folderNameProblem } from './workspace-contract.js';
-import { parseDocument } from 'yaml';
-import { MAX_DOCUMENT } from '@alpacawork/raw/values';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { ANSWER_DECISIONS, ASPECTS, CAUSES, PLACED_AS, REQUEST_DECISIONS, TAKEN, TRIGGERS, aspectsSchema, causeNoteProblem, needsCause, reasonNoteSchema } from '@alpacawork/raw/reasons';
 import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSchema, instructionSchema,
@@ -17,9 +15,8 @@ import { descriptionSchema, reportTitleSchema, digestSchema, estimateMinutesSche
 import { runFileKindSchema } from './control-contract.js';
 import { FIELD_TYPES, fieldIdSchema, valuesInputSchema } from './task-schema.js';
 import { historyCursorSchema } from './history-events.js';
-import { pushSubscriptionSchema } from './push-contract.js';
+import { notificationSubscriptionSchema } from './push-contract.js';
 import { noticeStateSchema, pauseChoices, personalSettings, readSettingValue, validSetting, validSettingWrite, validTimeZone } from './personal-settings.js';
-import { addAgentsIssues, configEditSchema } from './server-settings.js';
 
 const nonempty = z.string().min(1);
 const revision = z.number().int().positive();
@@ -319,26 +316,6 @@ export const makeFolderInput = z.object({ path: z.string().trim(), name: z.strin
   { message: 'This folder name cannot be used', params: { kind: 'folder_name' } }) });
 /** Where this PC's own chooser opens (a folder that is not there opens where listing starts) and the title it shows. */
 export const chooseFolderInput = z.object({ path: z.string().trim().optional(), title: z.string().trim().min(1).max(200) });
-export const configSetInput = configSetShape.transform((value, context) => {
-  const bytes = new TextEncoder().encode(value.config).length + new TextEncoder().encode(value.agents).length;
-  if (bytes > MAX_DOCUMENT) issue(context, '', 'too_big', 'Settings must be at most 1 MiB');
-  let edit: z.output<typeof configEditSchema> | undefined;
-  try {
-    const document = parseDocument(value.config, { uniqueKeys: true });
-    for (const problem of [...document.errors, ...document.warnings])
-      issue(context, '', 'yaml', problem.message);
-    if (!document.errors.length && !document.warnings.length) {
-      const parsed = configEditSchema.safeParse(document.toJS({ maxAliasCount: 0 }));
-      if (parsed.success) edit = parsed.data;
-      else for (const problem of parsed.error.issues) context.addIssue({ ...problem });
-    }
-  } catch (error) {
-    issue(context, '', 'yaml', error instanceof Error ? error.message : 'Invalid YAML');
-  }
-  addAgentsIssues(value.agents, context);
-  return edit === undefined ? z.NEVER : { ...value, edit };
-});
-export type ConfigSetValues = z.output<typeof configSetInput>;
 export const validTaskFileName = (name: string): boolean =>
   !!name && !name.includes('\\') && !isAbsolutePath(name) && name.split('/').every(part =>
     !!part && part !== '.' && part !== '..' && !part.includes('\0'));
@@ -348,7 +325,7 @@ export const taskFileInput = z.object({ task: taskIdSchema,
 export const PUBLIC_HOST_PATTERN = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[1-9][0-9]{0,4})?$/;
 export const serveInput = z.object({ port: z.string().transform(Number).pipe(z.number().int().min(0).max(65535)),
   'public-host': z.string().regex(PUBLIC_HOST_PATTERN).optional(), timing: z.boolean().optional(), mcp: z.boolean().optional() });
-export const pushSubscribeInput = z.object({ subscription: pushSubscriptionSchema,
+export const pushSubscribeInput = z.object({ subscription: notificationSubscriptionSchema,
   label: z.string().min(1).max(80) });
 export const pushUnsubscribeInput = z.object({ id: z.string().min(1).max(64) });
 export const taskViewInput = z.union([
@@ -373,14 +350,6 @@ export const taskFinishedInput = z.object({ parent: z.union([taskIdSchema, z.lit
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
 export const taskShelvedInput = z.object({ scope: projectScope,
   after: z.string().min(1).max(1024).optional(), limit: pageLimit.optional() });
-export const taskTimelineAxisInput = z.object({ lanes: z.string().max(8192) });
-export const taskTimelineInput = z.object({
-  lanes: z.string().max(8192),
-  /** The strips the reader holds, as `<row>:<token>` by commas: those rows are answered with what changed since. */
-  bases: z.string().max(32768).optional(),
-  from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }),
-  limit: z.string().regex(/^[0-9]+$/).transform(Number).pipe(z.number().int().min(1).max(2000)).optional(),
-}).refine(value => Date.parse(value.from) <= Date.parse(value.to), 'Invalid time range');
 export const personSettingsSetShape = z.object({ key: nonempty, value: z.union([z.string(), z.boolean(), z.null()]),
   expectedRevision: nonempty, timeZone: z.string().optional() });
 /** A setting's value is read by its kind first (`readSettingValue`): the command line's `true`, `null` or `ja-jp`. */

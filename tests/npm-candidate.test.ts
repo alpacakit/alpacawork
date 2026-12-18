@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { observeNpmCandidate as observeActual, stageConfirmedNpmCandidate as stageActual } from '../apps/backend/test-dist/release/npm-candidate.js';
-import type { CandidateResult, NpmCandidate, HumanConfirmedNpmCandidate } from '../apps/backend/src/release/npm-candidate.ts';
+import type { CandidateResult, NpmCandidate, AuthorizedNpmCandidate } from '../apps/backend/src/release/npm-candidate.ts';
 const observeNpmCandidate: typeof import('../apps/backend/src/release/npm-candidate.ts').observeNpmCandidate = observeActual;
 const stageConfirmedNpmCandidate: typeof import('../apps/backend/src/release/npm-candidate.ts').stageConfirmedNpmCandidate = stageActual;
 import { runNpmProcess } from '../apps/backend/test-dist/release/npm-process.js';
@@ -82,18 +82,18 @@ async function setup(t: TestContext, payload: Buffer = Buffer.from('raw fixed by
   const observe = (candidateId = 'candidate-1', expectedActive: string | null = null) => observeNpmCandidate({ releases, candidateId, expectedActive, registry, environment });
   const defaultOperation = randomUUID(), operationIds = new Map<string,string>();
   // This fixture is the synthetic internal human boundary; production acquisition cannot bootstrap authority.
-  const confirm = (candidate: NpmCandidate, alias: string = defaultOperation): HumanConfirmedNpmCandidate => {
+  const confirm = (candidate: NpmCandidate, alias: string = defaultOperation): AuthorizedNpmCandidate => {
     if(!operationIds.has(alias))operationIds.set(alias,randomUUID());const opId=operationIds.get(alias)!;
     const unlock=holdReleases(releases);
     try{const state=readUpdateRecord(releases);
       if(state.operation?.opId!==opId){const digest='d'.repeat(64);
-        state.operation={opId,workspace:root,candidate,reviewDigest:digest,phase:'fetching',controller:null,failure:null,
+        state.operation={opId,workspace:root,candidate,reviewDigest:digest,origin:'manual',stagedAt:null,requiresNoRuns:false,phase:'fetching',controller:null,failure:null,
           skills:{root:join(root,'skills'),place:['alpacawork']}};
         saveUpdateRecord(releases,state);}
     }finally{unlock();}
     return {candidateId:candidate.candidateId,metadataDigest:candidate.metadataDigest,expectedActive:candidate.expectedActive,opId};
   };
-  const stage = (confirmation: HumanConfirmedNpmCandidate, extra = {}) => stageConfirmedNpmCandidate({ releases, confirmation, registry, ...extra });
+  const stage = (confirmation: AuthorizedNpmCandidate, extra = {}) => stageConfirmedNpmCandidate({ releases, confirmation, registry, ...extra });
   const tarRequests = () => requests.filter(r => r.path.endsWith('.tgz')).length;
   const checkClean = () => { assert.deepEqual(readdirSync(join(root, 'temp')), []); assert.equal(readdirSync(releases).filter(n => n.startsWith('.npm-stage-')).length, 0); };
   const ownedFixtures: string[] = [];
@@ -495,7 +495,7 @@ test('schema metadata delegates control reader/history validation to DB without 
     writeFileSync(file, source.replace("'./npm-records.js'", JSON.stringify('./' + mutatedRecords.split('/').pop())));
     const mutated = await import(pathToFileURL(file).href);
     for (const schema of [
-      { ...manifest.alpacawork.schema, control: { ...currentControl, version: '16' } },
+      { ...manifest.alpacawork.schema, control: { ...currentControl, version: String(current.version) } },
       { ...manifest.alpacawork.schema, control: { ...currentControl, history: 'invalid' } },
       { ...manifest.alpacawork.schema, host: [{ name: 'baseline', hash: 'bad' }] },
       { ...manifest.alpacawork.schema, control: { ...currentControl, history: undefined } },

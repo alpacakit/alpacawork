@@ -1,8 +1,9 @@
 import { captureReadBoundary, sameReadSession } from '@/data/read-model';
 import { queryClient } from '@/data/query-client';
-import { isLiveWrite, useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
+import { isLiveWrite, retainedInput, useWriteIntentStore, type WriteIntent } from '@/data/write-intent';
 import { taskIdSchema } from '@alpacawork/contract';
 import { editProjectedInput, projectInput, remapInputOwnership, type InputEdit } from '@/features/coordinator/editor/input-ownership';
+import { composing } from "@/features/coordinator/editor/lifecycle";
 import { documentSchema } from "@/features/coordinator/editor/document";
 import { useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -19,7 +20,7 @@ const entrySchema = z.object({
   status: z.enum(["editing", "saved"]),
 }).strict();
 export type DraftEntry = z.infer<typeof entrySchema>;
-const storageKey = "alpacawork-input-drafts-v10";
+const storageKey = "alpacawork-input-drafts-v11";
 const STORED_VERSION = 6;
 /** The inputs a draft is kept for; one of another (an input since removed, such as the body editor) is let go. */
 const INPUTS = ["coordinator", "project"] as const;
@@ -80,6 +81,15 @@ export function writeDrafts(entries: Record<string, DraftEntry>, edit?: { input:
   useDraftStore.setState({ entries });
   return stored;
 }
+/** Work a reload would keep but replacing the desktop window would leave behind. */
+export function hasOriginBoundInput(): boolean {
+  return Object.entries(useDraftStore.getState().entries).some(([key, draft]) =>
+    draft.status === "editing" && (draftIdentity(key)[1] !== "coordinator" || composing(draft.values))
+  ) || Object.values(useWriteIntentStore.getState().entries).some(intent =>
+    isLiveWrite(intent.status) || retainedInput(intent) !== undefined
+  );
+}
+
 /** Several entries change in one storage write, published only after it succeeds (`writeDrafts` keeps them in memory instead). */
 export function commitDrafts(entries: Record<string, DraftEntry>): boolean {
   entries = remapInputOwnership(useDraftStore.getState().entries, entries);
@@ -115,6 +125,14 @@ export function discardDraft(key: string): boolean {
   delete entries[key];
   return writeDrafts(entries);
 }
+/** Open a stored draft entry once committed, creating or refreshing its editing revision without touching existing edits. */
+export function openStoredDraft(key: string, initial: () => Omit<DraftEntry, "status">): boolean {
+  const existing = useDraftStore.getState().entries[key];
+  // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
+  // but cannot mark this opening saved (or clear it), even before the person types again.
+  const retained: DraftEntry = !existing || existing.status === "saved" ? { ...initial(), status: "editing" } : existing;
+  return writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
+}
 export function useStoredDraft(operation: string, task: string | null, initial: () => Omit<DraftEntry, "status">) {
   const root = useWorkspaceInfo((info) => info.root);
   const key = draftKey(root, operation, task);
@@ -123,11 +141,7 @@ export function useStoredDraft(operation: string, task: string | null, initial: 
   const fresh = useMemo((): DraftEntry => ({ ...initial(), status: "editing" }), [key]);
   // Opened once committed, before the page is painted or anything else (an event, an effect) writes the draft.
   useLayoutEffect(() => {
-    const existing = useDraftStore.getState().entries[key];
-    // Opening retained words starts another editing opportunity. An older operation can settle its closed draft,
-    // but cannot mark this opening saved (or clear it), even before the person types again.
-    const retained: DraftEntry = !existing || existing.status === "saved" ? fresh : existing;
-    writeDrafts({ ...useDraftStore.getState().entries, [key]: { ...retained, revision: crypto.randomUUID() } });
+    openStoredDraft(key, () => fresh);
   }, [key]);
   const entry = useDraftStore((state) => state.entries[key]) ?? fresh;
   const unavailable = useDraftStore((state) => state.unavailable);

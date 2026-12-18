@@ -14,7 +14,7 @@ test("a picture on its way shows the upload's own progress as a ring over it, an
   const { rerender } = render(<AttachmentCards cards={[{ ...picture, progress: 0.42 }]} remove={remove} />);
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("42");
   expect(arcs()[0]!.getAttribute("stroke-dasharray")).toBe("42 100");
-  fireEvent.click(screen.getByRole("button", { name: "shot.png を外す" }));
+  fireEvent.click(screen.getByRole("button", { name: "shot.png を削除" }));
   expect(remove).toHaveBeenCalledWith("p");
   // Nothing gone yet is said as nothing: the track alone, not a sliver.
   rerender(<AttachmentCards cards={[{ ...picture, progress: 0 }]} remove={remove} />);

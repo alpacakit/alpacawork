@@ -8,7 +8,7 @@
     "run": "Run",
     "takes": "Takes",
     "throws": "Fails when",
-    "trigger": "Condition",
+    "condition": "Condition",
     "when": "Trigger",
     "specs": "Inputs and outputs",
     "cliDetails": "CLI instructions",
@@ -21,9 +21,11 @@
     "disable": "Turn off"
   },
   "ai": {
-    "judge": "Judge AI: {{ai}}",
-    "named": "{{name}}: {{ai}}",
-    "task": "Assigns tasks to {{ai}}"
+    "agent": "Agent run: {{ai}}",
+    "coordinator": "Coordinator run: {{ai}}",
+    "ownerOrDefault": "assigned AI, otherwise {{ai}}",
+    "purpose": "{{purpose}}: {{ai}}",
+    "taskRequest": "Task request: {{ai}}"
   },
   "attention": {
     "failedOff": "Off after failures",
@@ -40,18 +42,20 @@
     "checkDestination": "Check the destination settings and whether it is responding before trying again.",
     "checkProgram": "Check the failed step in History and ask the coordinator to fix it if needed.",
     "checkTimeout": "Ask the coordinator to shorten the work or raise the time limit.",
+    "coordinator": "Coordinator",
+    "coordinatorNote": "Reads the coordinator’s memo and messages, and creates and requests tasks as the coordinator (choosing from enabled AI agents).",
     "destinationsMissing": "Set the destination to turn it on.",
-    "diff": "See changes",
-    "direct": "Direct",
+    "diff": "View changes",
+    "direct": "Direct operations",
     "directNote": "Operations the program performs directly cannot be stopped.",
     "discard": "Discard new version",
     "instruction": "Instruction: {{text}}",
     "intentNothing": "No tasks created or external sends",
-    "madeByAsk": "Your request: “{{words}}”",
+    "madeByAsk": "Request: “{{words}}”",
     "readRuns": "View history",
-    "review": "Review",
+    "review": "AI review",
     "switchVersion": "Switch to the new version",
-    "tried": "Trial",
+    "tried": "Trial result",
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version."
   },
@@ -59,7 +63,7 @@
   "calendar": {
     "day": "Day",
     "empty": "No scheduled or completed runs in this period",
-    "failed": "Couldn’t load the calendar",
+    "failed": "Could not load the calendar",
     "loading": "Loading calendar…",
     "month": "Month",
     "more_one": "+{{count}} more",
@@ -72,24 +76,24 @@
     "today": "Today",
     "truncated": "Some runs are hidden. Choose a shorter period.",
     "week": "Week",
-    "scopeWithInactive": "Showing {{active}} active scheduled automation(s) ({{inactive}} draft/off excluded)",
-    "scope": "Showing {{active}} active scheduled automation(s)"
+    "scopeWithInactive": "Active scheduled automations: {{active}} ({{inactive}} draft or off excluded)",
+    "scope": "Active scheduled automations: {{active}}"
   },
   "code": {
     "compareLive": "Compare with running version",
     "entry": "main",
-    "failed": "Couldn’t load the files",
-    "noDiff": "No code changes.",
+    "failed": "Could not load the files",
+    "noDiff": "No code changes",
     "running": "Running",
     "timeLimit": "Time limit {{duration}}",
     "versionNumber": "Version {{number}}",
     "versions": "Switch version",
-    "versionsFailed": "Couldn’t load versions"
+    "versionsFailed": "Could not load versions"
   },
   "colon": ": ",
   "delete": "Delete",
   "deleteDialog": {
-    "final": "A deleted automation can’t be restored.",
+    "final": "A deleted automation cannot be restored.",
     "keeps": "Tasks created by this automation stay.",
     "section": "Delete this automation",
     "title": "Delete {{id}} “{{name}}”?"
@@ -125,13 +129,12 @@
   },
   "empty": {
     "title": "No automations yet",
-    "lead": "Write what you want to automate in the input and send it. You can trigger on schedules, task events, or external calls.",
-    "create": "Create an automation",
-    "examplesTitle": "Examples you can try",
+    "lead": "Describe what you want to automate in the input box. Automations can run on a schedule, on task events, or from external calls.",
+    "examplesTitle": "Examples",
     "examples": {
-      "schedule": "Every Monday at 9:00, summarize tasks in progress",
-      "state": "When a task is done, post the result to Slack",
-      "signal": "When a CI failure arrives, create a task to investigate the cause"
+      "schedule": "Create an automation to summarize tasks in progress every Monday at 9:00",
+      "state": "Create an automation to post results to Slack when a task is done",
+      "signal": "Create an automation to investigate the cause when a CI failure arrives"
     },
     "customTitle": "No custom automations yet"
   },
@@ -158,7 +161,7 @@
     "rest": "Drafts & off"
   },
   "hook": {
-    "cli": "You can also trigger this via CLI from this PC ({{command}}).",
+    "cli": "You can also trigger this via CLI from this machine ({{command}}).",
     "copy": "Copy receiving URL",
     "example": "Example call (read the URL from a secret)",
     "exampleCopy": "Copy example call",
@@ -168,13 +171,13 @@
     "remade": "Created a new URL. The previous URL now returns 404, so update the caller’s configuration.",
     "remake": "Regenerate",
     "remakeBody": "Generates a new URL and invalidates the current one immediately. Use this if the URL leaked or when switching callers.",
-    "remakeCaller": "“{{name}}” won’t run via HTTP until the caller updates to the new URL.",
-    "remakeCallerAt": "Last called via HTTP at {{time}}. “{{name}}” won’t run via HTTP until the caller updates to the new URL.",
+    "remakeCaller": "“{{name}}” will not run via HTTP until the caller updates to the new URL.",
+    "remakeCallerAt": "Last called via HTTP at {{time}}. “{{name}}” will not run via HTTP until the caller updates to the new URL.",
     "remakeTitle": "Regenerate receiving URL",
     "secret": "Anyone with this URL can trigger it. Do not paste it in conversations or repositories. Reachable only within the VPN (external services like GitHub cannot reach it).",
     "show": "Show",
     "url": "Receiving URL",
-    "urlFailed": "Couldn’t load the receiving URL"
+    "urlFailed": "Could not load the receiving URL"
   },
   "join": " · ",
   "limits": {
@@ -199,14 +202,13 @@
     "waitsForPrevious": "Wait until it finishes"
   },
   "list": {
-    "failed": "Couldn’t load automations",
+    "failed": "Could not load automations",
     "tabList": "List",
     "title": "Automations",
     "views": "Switch view",
     "viewList": "List",
     "noMatches": "No automations match these filters",
     "clearFilters": "Clear filters",
-    "colName": "Automation",
     "dayTasks_one": "{{count}} task",
     "dayTasks_other": "{{count}} tasks",
     "dayDone_one": "{{count}} done",
@@ -215,18 +217,9 @@
     "daySkipped_other": "{{count}} skipped",
     "nextAt": "Next: {{time}}",
     "lastArrivedAt": "Last received {{time}}",
-    "notArrived": "Nothing received yet",
+    "notArrived": "Not received",
     "col": {
-      "trigger": "Trigger",
-      "action": "Action",
-      "condition": "Condition",
-      "recent": "Last 24 hours",
-      "when": "Schedule",
-      "next": "Next run",
-      "change": "Change",
-      "hook": "Source",
-      "lastArrived": "Last received",
-      "stats": "Totals"
+      "hook": "Source"
     },
     "runs_other": "{{count}} runs",
     "runs_one": "{{count}} run"
@@ -243,23 +236,38 @@
     "tomorrow": "Tomorrow {{time}}"
   },
   "operation": {
-    "ask": "Asked {{model}} to judge: {{answer}}",
-    "comment": "Wrote a note on {{task}}",
-    "commentNew": "Write a note on the task it makes",
+    "ask": "Ran {{model}}: {{answer}}",
+    "comment": "Added a note to {{task}}",
+    "commentNew": "Add a note to the new task",
     "create": "Created task {{task}}",
     "createAsk": "Created task {{task}} and assigned it to {{ai}}",
-    "createFailed": "Couldn’t create task “{{title}}”",
+    "createAskDefault": "Created task {{task}} and assigned to AI",
+    "createFailed": "Could not create task “{{title}}”",
     "disable": "Turned this automation off",
     "other": "{{name}}",
     "otherFailed": "{{name}} failed",
     "read": "Read {{host}}",
-    "readFailed": "Couldn’t read from {{host}}",
+    "readFailed": "Could not read from {{host}}",
+    "request": "Sent a request to {{task}}",
+    "requestAi": "Sent a request to {{task}} ({{ai}})",
+    "requestFailed": "Could not send a request to {{task}}",
+    "requestNewFailed": "Could not send a request to the new task",
     "sendFailed": "Could not send to {{host}}",
     "sent": "Sent to {{host}}",
-    "wouldComment": "Write a note on {{task}}",
+    "stop": "Stopped task {{task}}",
+    "stopFailed": "Could not stop task {{task}}",
+    "stopNewFailed": "Could not stop the new task",
+    "wouldComment": "Add a note to {{task}}",
     "wouldCreate": "Create task “{{title}}”",
     "wouldCreateAsk": "Create task “{{title}}” and assign it to {{ai}}",
-    "wouldSend": "Send to {{host}}"
+    "wouldCreateAskDefault": "Create task “{{title}}” and assign to AI",
+    "wouldRequest": "Send a request to {{task}}",
+    "wouldRequestAi": "Send a request to {{task}} ({{ai}})",
+    "wouldRequestNew": "Assign the new task to AI",
+    "wouldRequestNewAi": "Assign the new task to {{ai}}",
+    "wouldSend": "Send to {{host}}",
+    "wouldStop": "Stop task {{task}}",
+    "wouldStopNew": "Stop the new task"
   },
   "origin": {
     "chip": "Auto",
@@ -279,7 +287,7 @@
     "consecutive_failures": "Failed 3 times in a row.",
     "program_contract_changed": "This version can no longer run after an alpacawork update.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "Recognizing reusable guidance requires Claude."
+    "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
   "review": {
     "close": "Close",
@@ -287,73 +295,76 @@
     "note": "Note: {{text}}",
     "ok": "No findings",
     "open": "Details",
-    "running": "AI is reviewing…",
-    "unavailable": "Couldn’t review (AI couldn’t run)",
+    "running": "AI reviewing…",
+    "unavailable": "Could not review (AI could not run)",
     "noRequiredFixes": "No fixes are required"
   },
   "runs": {
     "arrived": "Data",
-    "detailFailed": "Couldn’t load details for this run",
+    "detailFailed": "Could not load details for this run",
     "didFor": "Actions",
     "didNothing": "None",
-    "empty": "Hasn’t run yet",
+    "empty": "No runs yet",
     "error": "Error",
-    "failed": "Couldn’t load history",
+    "failed": "Could not load history",
     "folded_one": " ({{count}} time)",
     "folded_other": " ({{count}} times)",
     "input": {
-      "failed": "Couldn’t load the received data",
-      "handed": "This run received data (not treated as instructions)",
-      "hide": "Hide received data",
-      "none": "No data received",
-      "note": "Reference data for this run. Not treated as instructions.",
-      "show": "View received data"
+      "failed": "Could not load the reference data",
+      "handed": "This request includes reference data (not treated as instructions)",
+      "hide": "Hide reference data",
+      "none": "Reference data has expired and was removed",
+      "note": "Reference data attached to this request. Not treated as instructions.",
+      "show": "View reference data"
     },
-    "judged": "AI check",
+    "judged": "AI call",
     "noLine": "—",
     "output": "View end of output",
     "outputHide": "Hide end of output",
-    "pending_one": "{{count}} external trigger waiting to run once ready",
-    "pending_other": "{{count}} external triggers waiting to run together once ready",
+    "pending_one": "{{count}} external call waiting to run once ready.",
+    "pending_other": "{{count}} external calls waiting to run together once ready.",
     "reason": {
-      "ai_unavailable": "The assigned AI wasn’t available (Settings → AI)",
-      "answered": "The destination answered {{status}}",
+      "aborted": "The operation was cancelled",
+      "ai_unavailable": "The assigned AI was not available (Settings → AI)",
+      "answered": "The destination responded with HTTP {{status}}",
       "automation_expired": "Past its end date",
       "cancelled": "Stopped manually",
+      "conflict": "The task could not accept this action in its current state",
       "cooldown": "Too soon after the previous run",
       "daily_limit": "Reached the daily limit",
       "definition_changed": "The automation was modified",
-      "destination_missing": "A destination is missing.",
+      "destination_missing": "A destination is missing",
       "error": "The program stopped with an error",
-      "forbidden": "The operation wasn’t allowed",
-      "internal_error": "Couldn’t create the task due to an internal error",
+      "forbidden": "The operation was not allowed",
+      "internal_error": "Could not create the task due to an internal error",
       "interrupted": "Interrupted (e.g. by a restart)",
-      "invalid": "The operation parameters weren’t valid",
-      "invalid_result": "Couldn’t read the value returned by the program",
+      "invalid": "The operation parameters were not valid",
+      "invalid_result": "Could not read the value returned by the program",
       "limit": "Reached the limit of {{name}}",
-      "limitAsk": "Reached the daily limit for AI judgments",
+      "limitAsk": "Reached the daily limit for AI calls",
       "limitTasks": "Reached the limit of tasks one run may make",
+      "not_found": "The target was not found",
       "off": "Turned off before running",
-      "other": "Couldn’t run",
+      "other": "Could not run",
       "previous_run_active": "The previous run was still running",
       "previous_task_active": "The previous run’s task is still in progress",
       "previous_task_failed": "The previous run’s task is still failed",
       "program_contract_changed": "Incompatible after an alpacawork update",
       "program_failed": "The program exited with an error",
       "program_no_result": "The program finished without returning a result",
-      "program_start_failed": "Couldn’t start the program",
+      "program_start_failed": "Could not start the program",
       "program_timeout": "Stopped at its time limit",
-      "program_unavailable": "This PC couldn’t run the program",
-      "review_unavailable": "Couldn’t complete AI review",
+      "program_unavailable": "This machine could not run the program",
+      "review_unavailable": "Could not complete AI review",
       "run_cancelled": "Stopped because it was turned off, modified, or cancelled",
       "schedule_expired": "The scheduled time had passed",
       "signal_expired": "Expired after waiting 7 days",
-      "skill_usage_unavailable": "Couldn’t confirm skills used (analysis hadn’t finished counting)",
-      "start_wait_expired": "Waited too long to start",
+      "skill_usage_unavailable": "Could not confirm skills used (analysis had not finished counting)",
+      "start_wait_expired": "Start wait time limit exceeded",
       "task_not_active": "Its project is archived (Settings → Projects)",
       "temporary": "Failed due to a temporary error",
-      "unknown": "Couldn’t create the task",
-      "unknown_result": "Couldn’t confirm the result (check the destination to see if it arrived)",
+      "unknown": "Could not create the task",
+      "unknown_result": "Could not confirm the result (check the destination to see if it arrived)",
       "version_changed": "The version changed"
     },
     "rejected": "Condition not met ({{reason}})",
@@ -382,10 +393,6 @@
     "dayRunning_other": "{{count}} running",
     "dayStopped_one": "{{count}} stopped",
     "dayStopped_other": "{{count}} stopped",
-    "col": {
-      "time": "Time",
-      "body": "Details"
-    },
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}"
   },
@@ -418,7 +425,7 @@
       "question": "question",
       "report": "report",
       "send_back": "send-back",
-      "instruction": "Instruction"
+      "instruction": "instruction"
     },
     "message": {
       "ai": {
@@ -459,8 +466,8 @@
     "run": "When {{who}} {{to}}",
     "runWho": {
       "ai": "an AI run",
-      "owner": "the responsible AI’s run",
-      "member": "a member AI’s run"
+      "owner": "the owner’s AI run",
+      "member": "a member’s AI run"
     },
     "runState": {
       "running": "starts",
@@ -471,8 +478,8 @@
     "role": {
       "user": "You",
       "coordinator": "Coordinator",
-      "owner": "Responsible AI",
-      "member": "Member AI"
+      "owner": "Owner",
+      "member": "Member"
     },
     "signalHttp": "External (HTTP)",
     "signalCli": "External (CLI)",
@@ -490,28 +497,31 @@
     "effectsJoin": ", ",
     "fullText": "Show full text",
     "hideText": "Hide full text",
-    "intent": "What will happen",
+    "intent": "Planned actions",
     "missing": "A destination is missing.",
-    "newVersion": "You’re trying the new version. The current version stays active until you switch.",
-    "noCondition": "This event starts the automation",
+    "newVersion": "You are trying the new version. The current version stays active until you switch.",
+    "noCondition": "No condition (runs on this event)",
     "noEvent": "No matching events in the past 7 days.",
-    "nothing": "Nothing will run",
+    "nothing": "No planned actions",
     "open": "Try",
     "pass": "Condition met ({{reason}})",
     "passes": "Condition",
     "previewAi": "Checking uses AI and may incur a charge.",
     "previewCost": "Checking uses AI and costs about ${{usd}}.",
-    "previewFailed": "Could not check what will happen.",
+    "previewFailed": "Could not check planned actions.",
     "scheduleNow": "This trial runs once now, ahead of the scheduled time.",
     "startFailed": "Could not start the trial.",
     "title": "Try “{{name}}”",
-    "which": "Which event would you like to try?",
-    "willAsk": "create tasks and ask AI · {{number}}",
-    "willComment": "comment on a task",
+    "which": "Event to test",
+    "willAsk": "create tasks and assign to AI · {{number}}",
+    "willComment": "add a note to a task",
     "willCreate": "create tasks · {{number}}",
     "willDisable": "turn off the automation",
+    "willRequest": "request on existing tasks · {{number}}",
+    "willStop": "stop tasks · {{number}}",
+    "willWriteFolder": "write to the automation folder ({{path}})",
     "willSend": "send to {{names}}",
-    "write": "Enter data manually",
+    "write": "Enter JSON manually",
     "writeLabel": "Trial data (JSON)"
   },
   "weekday": {
@@ -524,7 +534,7 @@
     "6": "Sat"
   },
   "window": {
-    "failed": "Couldn’t load {{id}}",
+    "failed": "Could not load {{id}}",
     "label": "Automation {{id}}",
     "next": "Next automation",
     "previous": "Previous automation"
@@ -537,11 +547,11 @@
     "savedBy": "Saved by alpacawork",
     "badge": "Built-in",
     "about": "This automation comes with alpacawork.",
-    "notice": "alpacawork added the built-in automation “Find reusable guidance in instructions”. It picks up reusable checks and snippets from your instructions.",
-    "dismiss": "Got it",
+    "notice": "Added the built-in automation “Propose rules from repeated instructions”. It counts recurring rules in instructions and proposes adding any that reach 3 occurrences to the project policy or checklist.",
+    "dismiss": "Dismiss",
     "changed": "Updates keep your changes. To go back, restore a version saved by alpacawork.",
-    "installClaude": "Install Claude, then turn on this automation.",
-    "instructionLessonsAbout": "Included with alpacawork. Scans your instructions for reusable checks or snippets and creates a task to register them."
+    "configureAi": "Enable an agent in AI settings, then turn on this automation.",
+    "instructionLessonsAbout": "Built-in automation that identifies recurring rules in instructions and proposes adding them to the project policy or checklist."
   },
   "home": {
     "failedCount_one": "{{count}} failed",
@@ -637,5 +647,44 @@
     "duration": "Total time",
     "tokens": "Total tokens",
     "underSecond": "<1s"
+  },
+  "runTab": {
+    "inTask": "Run on {{task}}",
+    "totalTime": "Total {{time}}",
+    "runMissing": "This run was not found",
+    "otherRuns_one": "Run of this automation on {{task}} ({{count}})",
+    "otherRuns_other": "Runs of this automation on {{task}} ({{count}})",
+    "tune": "Adjust {{id}}",
+    "openDetails": "Open {{id}} details",
+    "summary": "Overview",
+    "noRun": "This automation has not run on {{task}} yet.",
+    "stepEvent": "1. Event",
+    "stepCondition": "2. Condition",
+    "stepRun": "3. Run"
+  },
+  "help": {
+    "label": "Automation help"
+  },
+  "docs": {
+    "overview": "How it works & settings",
+    "tutorial": "Tutorial",
+    "japaneseLabel": "{{label}} (Japanese)",
+    "japaneseNote": "Documentation is currently available in Japanese."
+  },
+  "guide": {
+    "start": "Start guide",
+    "progress": "Guide {{current}} / {{total}}",
+    "close": "Close guide",
+    "back": "Back",
+    "next": "Next",
+    "done": "Done",
+    "tryExample": "Insert example",
+    "steps": {
+      "create": "<b>Create automations in plain language from the input.</b> Describe what should run on a schedule, on task events, or from external calls and send it.",
+      "examples": "<b>Start quickly from an example.</b> Selecting an example fills the input so you can adjust the wording and send it.",
+      "filters": "<b>Switch between List and History, and narrow down with filters.</b> Filter by trigger, condition, or action, and check results in History.",
+      "control": "<b>Toggle automations on or off from the list.</b> Open any row for Overview, Code, History, and trial runs. Drafts and new versions are reviewed in the detail panel before turning on.",
+      "safeStart": "<b>Review automations before turning them on.</b> New ones start as drafts, so you can inspect the code and run a trial first."
+    }
   }
 }

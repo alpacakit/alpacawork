@@ -27,6 +27,7 @@ import { setAutoSwipe, useSitting } from "../src/features/reader/next-question";
 import { useViewStore } from "../src/state/view-store";
 import { at, logEntry, decideItem, questionFixture, screenData, taskFixture, TestWorkspace, tree, userBall, viewsOf } from "./fixtures";
 import { WaitingReportActions } from "../src/features/reader/WaitingReportActions";
+import { activateEditor } from "./editor-helper";
 
 // The outbox and its projection keep a request in the conversation it
 // was sent to, take a turn for it only as it was sent, and settle it only where a drawn snapshot holds it.
@@ -378,8 +379,8 @@ for (const replacement of ['all','operation','context-operation','append'] as co
   const entry=useDraftStore.getState().entries[key]!;
   updateDraft(key,{values:{...entry.values,doc:JSON.stringify(labelled(markReaderOperation(textDocument(`${task.id} Approve`)),task))}});
  });
+ const { editor } = await activateEditor();
  await act(async()=>{
-  const editor=(document.querySelector('[data-one-input]') as HTMLElement & {editor:import('@tiptap/react').Editor}).editor;
   if(replacement==='all') editor.commands.setContent(doc);
   else if(replacement==='append') editor.commands.insertContentAt(editor.state.doc.content.size-1,' 追記');
   else {
@@ -719,12 +720,12 @@ test('opening another refused answer parks a recovered original even when its te
   expect(parkedReaderDraft(useDraftStore.getState().entries, root, cid, 'T1')).toBeNull();
 });
 
-test('a file sent with only a new automation badge stays with its send when another badge is put in', () => {
+test('a file sent with only an automation badge stays with its send when another badge is put in', () => {
   const id = setup();
   const files = [{ name: 'a.txt', path: `attachments/${id}/a.txt`, absolutePath: '/a.txt', size: 1 }];
-  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'new', name: '' } }] }] };
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'automationLabel', attrs: { id: 'A1', name: 'Morning' } }] }] };
   updateDraft(key, { values: { ...values('', id), doc: JSON.stringify(doc), attachments: JSON.stringify(files), phase: 'composing' } });
-  freeze(root, { ...fixed(''), automation: 'new', attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
+  freeze(root, { ...fixed(''), automation: 'A1', attachments: ['a.txt'] }, useDraftStore.getState().entries[key]!.values, { from: key });
   mutateInput(key, values => badged(values, { id: 'A7', name: 'Other' }, true));
   const visible = availableInput(useDraftStore.getState().entries, root, key)!;
   expect(attachmentsOf(visible)).toEqual([]);

@@ -1,0 +1,40 @@
+{
+  "name": "@alpacakit/alpacawork-sdk",
+  "version": "0.1.0-beta.1",
+  "description": "Node.js client for alpacawork: create and request tasks, wait for results, read AI runs and coordinator context, and call or inspect automations.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alpacakit/alpacawork.git",
+    "directory": "packages/alpacawork-sdk"
+  },
+  "homepage": "https://github.com/alpacakit/alpacawork/blob/main/docs/ja/automation/sdk/README.md",
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.json && node scripts/rewrite-declaration-imports.ts",
+    "generate": "node scripts/generate.ts"
+  },
+  "devDependencies": {
+    "@alpacawork/contract": "workspace:*",
+    "@alpacawork/core": "workspace:*",
+    "zod": "4.6.6"
+  }
+}

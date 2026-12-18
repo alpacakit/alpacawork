@@ -76,7 +76,7 @@ node apps/backend/dist/backend.js --workspace /absolute/empty-dir workspace init
 node apps/backend/dist/backend.js --workspace /absolute/empty-dir workspace serve --port 0
 ```
 
-`serve` prints the URL it started on and stops with Ctrl-C. Send CLI commands to that server with `node apps/cli/dist/cli.js --server <URL> …`. Start the dev screen with the test backend named explicitly (for example, `ALPACAWORK_DEV_BACKEND=http://127.0.0.1:5688 pnpm dev:web --host 0.0.0.0`). For a screen filled with made-up data, use the tools in [scripts/dev-fixtures/README.md](scripts/dev-fixtures/README.md).
+`serve` prints the URL it started on and stops with Ctrl-C. Send CLI commands to that server with `node apps/cli/dist/cli.js --server <URL> …`. Start the dev screen with the test backend named explicitly (for example, `ALPACAWORK_DEV_BACKEND=http://127.0.0.1:5688 pnpm dev:web --host 0.0.0.0`). For a screen filled with made-up data, use the tools in [scripts/dev-fixtures/README.md](scripts/dev-fixtures/README.md). To run, test, or package the desktop app, see [apps/desktop/README.md](apps/desktop/README.md).
 
 ## Code rules
 

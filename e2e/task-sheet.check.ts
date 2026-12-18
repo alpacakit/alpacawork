@@ -94,6 +94,18 @@ test("a row opens its task in a sheet over two thirds of the screen; the list be
   await expect(reader(page).locator('[data-reader-entry="task"][aria-current="page"]')).toBeVisible();
 });
 
+test("every tab of the sheet runs its text on under the buttons over the input, as History does", async ({ page, runtime }) => {
+  await openList(page, runtime);
+  await row(page, "T111").tap();
+  await expect(shown(page)).toHaveText("T111");
+  const content = reader(page).locator("[data-reader-content]");
+  const bottom = async () => { await settleMotion(page); const box = (await content.boundingBox())!; return box.y + box.height; };
+  const history = await bottom();
+  await openAbout(reader(page));
+  await expect(reader(page).locator("[data-task-about]")).toBeVisible();
+  expect(await bottom()).toBeCloseTo(history, 0);
+});
+
 test("a task named in the sheet's text is the sheet's next step: the URL names it, Back shows the first, Forward the second", async ({ page, runtime }) => {
   await openList(page, runtime);
   await row(page, "T111").tap();
@@ -162,6 +174,25 @@ test("a sheet pulled down from the whole screen keeps its top edge while the fin
   await session.detach();
 });
 
+// History arrives a few lines at a time while the sheet opens. A style rule that makes each line restyle the whole page
+// (a `:has()` that must look for History's ancestors) turns every arrival into a long frame on a phone.
+test("a line added to History in the sheet restyles what is near it, not the whole page", async ({ page, runtime, browser }) => {
+  await openList(page, runtime);
+  await row(page, "T113").tap();
+  await expect(shown(page)).toHaveText("T113");
+  const feed = reader(page).locator("[data-report-feed]");
+  await expect(feed).toBeVisible(); await settleMotion(page);
+  const elements = await page.evaluate(() => document.querySelectorAll("*").length);
+  await browser.startTracing(page, { categories: ["devtools.timeline"] });
+  await feed.evaluate((element) => {
+    const line = document.createElement("p"); line.textContent = "A line that just arrived.";
+    element.append(line); getComputedStyle(line).color;
+  });
+  const events: { name: string; args?: { elementCount?: number } }[] = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
+  const restyled = events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0);
+  expect(restyled).toBeLessThan(elements / 4);
+});
+
 test("dragging the detail sheet keeps the reading place and lets Back restore its own place", async ({ page, runtime }) => {
   patchTask(runtime.root, "T111", { values: { notes: "This fictional field guide describes a sample from the garden.\n\n".repeat(20) } });
   await openList(page, runtime);
@@ -171,7 +202,10 @@ test("dragging the detail sheet keeps the reading place and lets Back restore it
   const scroll = () => content.evaluate(element => Math.round(element.scrollTop));
   const context = reader(page).locator("[data-task-about]");
   await openAbout(reader(page));
+  // Back from Context comes to the summary it was opened from; History is chosen from there.
   await page.goBack();
+  await expect(reader(page).locator("[data-phone-switch]")).toHaveAttribute("aria-current", "page");
+  await reader(page).locator('[data-reader-entry="task"]').click();
   await expect(context).toHaveCount(0);
   await settleMotion(page);
   const historyPlace = await scroll();

@@ -13,9 +13,9 @@
     },
     "globalLinked": "已关联全局检查项（{{entry}}）",
     "how": {
-      "review": "由另一个 AI 审查",
-      "self": "由执行的 AI 自行确认",
-      "test": "运行测试"
+      "review": "其他 AI 审查",
+      "self": "执行 AI 自检",
+      "test": "测试运行"
     },
     "itemExcluded": "已排除清单项（{{item}}）"
   },
@@ -33,6 +33,9 @@
     "preview": "目标位置：{{workspace}}\n{{current}} → {{target}}\n确认码：{{confirmation}}"
   },
   "hostAlert": {
+    "automationPreview": "自动化预览",
+    "automationPreviewOf": "{{id}}（预览）",
+    "automationReviewOf": "{{id}}（AI 复查）",
     "body": "{{parts}}。{{heaviest}}",
     "coordinator": "协调员",
     "cpu": "CPU 占用 {{percent}}% 已持续 {{minutes}} 分钟",

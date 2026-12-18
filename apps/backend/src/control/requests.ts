@@ -1,4 +1,6 @@
-import { recordChecklistReview, requestReviewItems } from './checklist-commands.js';
+import { matchesSavedText, resolveDeliverableText } from './deliverable-markdown.js';
+import { activeDeliverableLines } from './deliverable-summaries.js';
+import { checklistReviewWarnings, recordChecklistReview, requestReviewItems } from './checklist-commands.js';
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
 import { assertRunReservation } from '../release/journal.js';
@@ -9,10 +11,10 @@ import { assertRunReservation } from '../release/journal.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE, type ProblemCode, type ProblemReason } from '@alpacawork/core';
-import { aiStackPrefixSchema, currentReview, reviewTarget, startsEstimateRound } from '@alpacawork/contract';
+import { aiStackPrefixSchema, currentReview, reviewTarget, startsEstimateRound, type ChecklistWarning } from '@alpacawork/contract';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
-import type { RunRecord } from '@alpacawork/contract/run';
+import type { ReadRunRecord, RunRecord } from '@alpacawork/contract/run';
 import { RunStore, admittedDelivery, automaticLimitReached, checkRunLimits, isUnfinished,
   type NewRequest, type RunTransaction, type StoredRequest } from '@alpacawork/runs';
 import { ControlStore } from '@alpacawork/db';
@@ -40,6 +42,11 @@ import { givesLaunchValues, placementReason, type PlacementOptions } from './act
 import { initialPlacementValues } from './placement-launch-values.js';
 import { requestAiPlan } from './request-ai.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
+
+/** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
+export function conversationRequiresReview(head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined): boolean {
+  return head?.state === 'needs_review' || head?.reason === 'conversation_busy';
+}
 
 /**
  * Who sends a Request, and what its admission does besides. A person, the coordinator or a placement's Run sends as
@@ -69,15 +76,16 @@ function sameRequest(saved: StoredRequest, input: RequestInput): boolean {
     saved.placementRevision === input.expectedPlacementRevision && saved.taskHash === input.expectedTaskHash &&
     saved.lentTaskId === input.lendTask &&
     (input.expectedHeadRunId === undefined || saved.headRunId === input.expectedHeadRunId) &&
-    (input.mode === undefined || saved.mode === input.mode) && saved.body === input.body;
+    (input.mode === undefined || saved.mode === input.mode) && matchesSavedText(saved.body, input.body);
 }
-type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true };
-function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync): AdmissionReceipt {
+type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true; warnings?: ChecklistWarning[] };
+function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync,
+  warnings: readonly ChecklistWarning[] = []): AdmissionReceipt {
   const result = requestReceiptSchema.parse({ requestId: saved.id, placementId: saved.placementId, runId: run.id,
     deliveryState: saved.deliveryState, conversationRef: { provider: run.session?.provider ?? null,
       sessionId: run.session?.id ?? null, headRunId: saved.headRunId }, acceptedAt: saved.submittedAt });
   const ignoredDecision = context.purpose === 'instruction' && context.reasons?.decision !== undefined && !sourceDecision(db, saved.id, saved.taskId!);
-  return { ...result, ...(ignoredDecision && { ignoredDecision: true }) };
+  return { ...result, ...(ignoredDecision && { ignoredDecision: true }), ...(warnings.length && { warnings: [...warnings] }) };
 }
 /**
  * The Run of a saved Request, when `input` is a replay of it: the same input, author and launch choices. Anything else
@@ -97,7 +105,7 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   if (!sameRequest(saved, input) || !samePurpose || !isDeepStrictEqual(reviewItems, requestReviewItems(db, saved.id).sort()) ||
     (saved.answersQuestion ?? null) !== (context.purpose === 'instruction' ? context.answersQuestion?.id ?? null : null) ||
     (note?.note_title ?? null) !== (input.title ?? null) ||
-    (note?.note_description ?? null) !== (input.description ?? null))
+    !matchesSavedText(note?.note_description == null ? null : String(note.note_description), input.description ?? null))
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID already has different input', undefined,
       { reason: { kind: 'request_id_already_has_different_input' } });
   if (!isDeepStrictEqual(saved.author, author))
@@ -159,6 +167,7 @@ export class RequestService {
     const writer = new FileWriter(this.root), control = connection ? null : new ControlStore(this.root);
     let store: RunStore | undefined;
     let result: AdmissionReceipt;
+    let reviewWarnings: ChecklistWarning[] = [];
     try {
       const write = <T>(action: (db: DatabaseSync) => T): T => connection ? action(connection) : control!.write(action);
       result = write(db => {
@@ -179,6 +188,7 @@ export class RequestService {
           if (previous) {
             const existingRun = replayedRun(previous, input, context, author, cwd, task?.hash ?? null, db, tx);
             context.onReplay?.(db);
+            reviewWarnings = checklistReviewWarnings(db, input.taskId, requestReviewItems(db, previous.id));
             return { request: previous, run: existingRun };
           }
           assertRunReservation(this.root);
@@ -260,18 +270,21 @@ export class RequestService {
           const setting = settings.config.agents[profile];
           const handoff = placement.responsible ? handoffForRequest({ store: store!, runs: tx }, task, placement.id, runs) : null;
           const previousCwd = head && input.mode !== 'new' ? head.cwd : undefined;
-          const cwdUnavailable = previousCwd !== undefined && !canResumeInDirectory(this.root, previousCwd);
+          const directoryResume = previousCwd === undefined ? 'available' : canResumeInDirectory(this.root, previousCwd);
           const facts: Parameters<typeof conversationForRequest>[0] = { rotation, handoff, resolvesUnknown,
             agent: plan.continuationAgent, explicit: input.compact ? 'continue' : input.mode, head, direct: !fromPlacement,
-            resume: cwdUnavailable ? 'cwd_unavailable' : setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
+            resume: directoryResume === 'gone' ? 'directory_gone' : directoryResume === 'unusable' ? 'directory_unusable'
+              : setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
           const preferred = conversationForRequest(facts);
           const snapshotLaunch = (mode: 'new' | 'continue') => plan.snapshot(mode, process.env.PATH ?? '',
             () => initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode));
           const automaticReset = context.purpose === 'return_continuation' && plan.returnsToConfiguredValues &&
             preferred.mode === 'continue';
           const preparedResume = automaticReset ? launchIfResumable(() => snapshotLaunch('continue')) : undefined;
+          const plannedStart = automaticReset && !preparedResume ? snapshotLaunch('new') : undefined;
           const { mode, rotationFrom, unsentNew, newConversation } = automaticReset && !preparedResume
-            ? conversationForRequest({ ...facts, resume: 'choices_unavailable' }) : preferred;
+            ? conversationForRequest({ ...facts, resume: 'choices_unavailable',
+              next: plannedStart?.ok === true ? { agent: profile, values: plannedStart.launch.values } : undefined }) : preferred;
           // A compaction continues the same conversation, as the sender asked or as the seat's last report prepared it.
           // Asked for, it follows the rules of a new conversation: it is no reservation for after a Run ends.
           if (input.compact && mode !== 'continue')
@@ -295,11 +308,11 @@ export class RequestService {
             if (automaticLimitReached(runSnapshot.requests, placement.id, ancestry, limits.automatic_per_placement))
               refuse(PROBLEM_CODE.automaticLimit, 'Automatic requests reached the placement limit', { kind: 'automatic_requests_reached_placement_limit' });
           }
-          if (head?.state === 'needs_review' || head?.reason === 'conversation_busy')
-            refuse(head.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
+          if (conversationRequiresReview(head))
+            refuse(head!.reason === 'conversation_busy' ? PROBLEM_CODE.conversationBusy : PROBLEM_CODE.handoffPending, 'Conversation requires review before another request', { kind: 'conversation_requires_review_before_another_request' });
           if (mode === 'new' && runs.some(isUnfinished))
             refuse(PROBLEM_CODE.handoffPending, 'Cannot start a new conversation while a Run is unfinished', { kind: 'cannot_start_new_conversation_while_run_unfinished' });
-          if (mode === 'continue' && cwdUnavailable)
+          if (mode === 'continue' && directoryResume !== 'available')
             refuse(PROBLEM_CODE.notResumable, `The previous Run directory is unavailable: ${previousCwd}`,
               { kind: 'continued_conversation_must_use_previous_run_directory' });
           if (mode === 'continue' && head && continuationSessionUnavailable(head))
@@ -319,7 +332,7 @@ export class RequestService {
             { kind: 'request_would_exceed_allowed_child_run_depth_continue_existing_run_or_simplify_delegation_chain' });
           if (limit) refuse(limit, 'This parent has reached its total child-run limit; completed children still count toward this limit.',
             { kind: 'parent_has_reached_total_child_run_limit_completed_children_still_count_toward_limit' });
-          const launch = preparedResume ?? snapshotLaunch(mode);
+          const launch = preparedResume ?? plannedStart ?? snapshotLaunch(mode);
           if (launch.ok === false) refuse(launch.code === 'not_resumable' ? PROBLEM_CODE.notResumable : PROBLEM_CODE.responsibleMissing, 'Responsible profile cannot launch this request', { kind: 'responsible_profile_cannot_launch_request' });
           const session = mode === 'continue' ? head!.session : assignedSession(launch.launch, profile);
           const deliveryState = admittedDelivery(mode === 'continue', session, runs);
@@ -336,7 +349,7 @@ export class RequestService {
             placementRevision: placement.revision, taskHash: task.hash, waitCycleId, headRunId: head?.id ?? null,
             aboutRunId: aboutRun,
             ...(placed ? { reason: { placed } } : {}),
-            mode, body: input.body, purpose: review ? 'review_send_back' : context.purpose, author,
+            mode, body: resolveDeliverableText(db, task.id, input.body), purpose: review ? 'review_send_back' : context.purpose, author,
             submittedAt: new Date().toISOString(), deliveryState,
             aiExplicit: input.aiStack !== undefined || Object.keys(input.selected ?? {}).length > 0,
             aiPrefix: input.aiStack,
@@ -350,7 +363,7 @@ export class RequestService {
           if (input.review !== undefined) {
             if (placement.responsible || !callerRun || callerRun.role !== 'owner' || callerRun.task !== task.id)
               throw new Problem(PROBLEM_CODE.forbidden, 'The task owner assigns review items to a member');
-            recordChecklistReview(db, request.id, task.id, input.review);
+            reviewWarnings = recordChecklistReview(db, request.id, task.id, input.review);
           }
           if (context.purpose === 'instruction') {
             const decisionContext = { task, source: request.id, at: request.submittedAt, actor: author, actorRun: callerRun?.id };
@@ -379,8 +392,8 @@ export class RequestService {
           const admitted = new TaskTransition().appendRequestReference({ store: store!, runs: tx }, task.id, request.id, input);
           const admittedTasks = snapshot.tasks.map(item => item.id === task.id ? admitted : item);
           const body = context.purpose === 'instruction' && context.answersQuestion
-            ? `This message was sent as a reply to the ${context.answersQuestion.state === 'withdrawn' ? 'withdrawn' : 'answered'} question ${context.answersQuestion.id} "${context.answersQuestion.title}". Full text of the question: alpacawork task get --task ${task.id} --question ${context.answersQuestion.id}\n\n${input.body}`
-            : input.body;
+            ? `This message was sent as a reply to the ${context.answersQuestion.state === 'withdrawn' ? 'withdrawn' : 'answered'} question ${context.answersQuestion.id} "${context.answersQuestion.title}". Full text of the question: alpacawork task get --task ${task.id} --question ${context.answersQuestion.id}\n\n${request.body}`
+            : request.body;
           const children: ChildObservations = {};
           let suppliedSnapshot: string | undefined;
           const needsOpenWork = placement.responsible && (mode === 'new' || carriedRows.some(row => row.outcome === 'handover') ||
@@ -392,7 +405,7 @@ export class RequestService {
             decision === 'fix' || decision === 'redo' || taskOutcome(admitted.meta.log, admitted.meta.baseState,
               request.submittedAt, [admitted, ...admittedTree.descendants(task.id)].flatMap(each => userQuestions(each.meta.log)))
               .rework.some(entry => entry.id === request.id));
-          const prompt = startText({ checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
+          const prompt = startText({ deliverables: activeDeliverableLines(db, task.id), checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree), runRecords: allRuns, errors: [],
             responsible: id => tx.responsiblePlacements(project, [id]).length > 0, estimates: () => estimateExamples }, taskId: task.id,
@@ -420,7 +433,7 @@ export class RequestService {
           context.onAdmitted?.(db, placement.id, tx, request, run);
           return { request: tx.getRequest(request.id)!, run };
         });
-        return receipt(saved.request, saved.run, context, db);
+        return receipt(saved.request, saved.run, context, db, reviewWarnings);
       });
     } finally { store?.close(); control?.close(); writer.close(); }
     return result;

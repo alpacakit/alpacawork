@@ -33,8 +33,13 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   useViewStore.setState({ view: "checklist:T9" });
   const { container } = render(<QueryClientProvider client={client}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
     <Today.Provider value={0}><TaskChecklist taskId="T9" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
-  await waitFor(() => expect(container.querySelector("[data-check-catalog-open]")).not.toBeNull());
-  (container.querySelector("[data-check-catalog-open]") as HTMLButtonElement).click();
+  const catalogButton = await waitFor(() => {
+    const found = container.querySelector<HTMLButtonElement>("[data-check-catalog-open]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(catalogButton.getAttribute("aria-label")).toBe("checkCatalog.open");
+  catalogButton.click();
   expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   (container.querySelector("li li button") as HTMLButtonElement).click();
@@ -47,12 +52,9 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1", check: "K7", path: "Screens/Phone" });
 });
 
-test("the list stands over its own task only, opens at a check with the folders on its way, and Escape is the task again", async () => {
+test("the list opens at a check with the folders on its way, and Escape is the task again", async () => {
   act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens/Phone" } }));
-  const other = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer task="T8" /></QueryClientProvider>);
-  expect(other.container.querySelector("[data-check-catalog]")).toBeNull();
-  other.unmount();
-  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer task="T9" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer /></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();

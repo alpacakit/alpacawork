@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { seedReviewRun } from "./fixture-writes.ts";
-import { expect, open, openAbout, readOnlyTest, settleMotion, test } from "./fixtures.ts";
+import { expect, keepShot, open, openAbout, readOnlyTest, saveInboxWidths, settleMotion, test } from "./fixtures.ts";
 import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import { instructionText, seedInstruction } from "./fixture/instruction.ts";
 
@@ -254,7 +254,7 @@ checklistTest('the checklist opens from task details and returns focus when clos
   const before = await center.boundingBox();
   await check.click();
   await expect(center.getByRole('tab', { name: 'Check the saved file', selected: true })).toBeVisible();
-  await expect(center.locator('[data-inbox-check-body]')).toContainText('Check the saved file');
+  await expect(center.locator('[data-check-stage="T111/C1"]')).toContainText('Check the saved file');
   expect(await center.boundingBox()).toEqual(before);
   await center.getByRole('button', { name: 'Close Check the saved file', exact: true }).click();
   await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeVisible();
@@ -266,7 +266,7 @@ checklistTest('the checklist opens from task details and returns focus when clos
   await expect(check).toBeFocused();
 });
 
-checklistTest('the phone checklist opens inside the task sheet at its current height and returns focus when closed', async ({ page, runtime }) => {
+checklistTest('the phone checklist opens inside the task sheet and returns focus when closed', async ({ page, runtime }) => {
   const height = 844;
   await page.setViewportSize({ width: 390, height });
   await page.addInitScript(() => localStorage.setItem('alpacawork.sheetHeight', '0.5'));
@@ -290,18 +290,137 @@ checklistTest('the phone checklist opens inside the task sheet at its current he
   await expect(frame).toHaveCSS('height', `${height / 2}px`);
   await expect(page.locator('[role=dialog][data-slot=sheet]')).toHaveCount(0);
   await checkRow.click();
-  const checkBody = reader.locator('[data-inbox-check-body]');
-  await expect(checkBody).toBeVisible();
+  const checkStage = reader.locator('[data-check-stage="T111/C1"]');
+  await expect(checkStage).toBeVisible();
   await expect(reader.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
   await expectGroundUnder(reader.locator('[data-inbox-tab="checklist"]'));
   expect(new URL(page.url()).searchParams.get('view')).toBe('checklist:T111/C1');
-  await expect(frame).toHaveCSS('height', `${height / 2}px`);
+  // Opening a check stage expands the phone sheet to full height inside the same sheet (no separate modal).
+  await expect(frame).toHaveAttribute('data-whole', 'true');
+  await expect(frame).toHaveCSS('height', `${height}px`);
   await expect(page.locator('[role=dialog][data-slot=sheet]')).toHaveCount(0);
   await reader.locator('[data-inbox-tab="checklist"] [data-inbox-tab-close]').click();
-  await expect(checkBody).toHaveCount(0);
+  await expect(checkStage).toHaveCount(0);
   await expect(historyTab).toHaveAttribute('aria-current', 'page');
   await expect(historyTab).toBeFocused();
-  await expect(frame).toHaveCSS('height', `${height / 2}px`);
+});
+
+// Spanish words make the first figure too wide for the narrowest phones: it is left out whole as well.
+for (const locale of ['en-US', 'es-ES']) checklistTest.describe(locale, () => {
+  checklistTest.use({ locale });
+  checklistTest('the phone summary beside the tabs shows whole figures side by side, leaving out one that does not fit', async ({ page, runtime }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, runtime, '?task=T111&agent=1');
+    const figures = page.locator('aside[data-reader-mode=sheet] [data-phone-figures]');
+    await expect(figures.locator('[data-figure]')).toHaveCount(2);
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const shown = await figures.evaluate(area => {
+        const box = area.getBoundingClientRect();
+        return [...area.querySelectorAll<HTMLElement>('[data-figure]')].map(figure => ({ figure, box: figure.getBoundingClientRect() }))
+          .filter(({ box: own }) => own.top < box.bottom)
+          .map(({ figure, box: own }) => ({ left: own.left, right: own.right, inside: own.left >= box.left - 0.5 && own.right <= box.right + 0.5,
+            whole: figure.scrollWidth <= Math.ceil(own.width) }));
+      });
+      if (locale === 'en-US' && width === 430) expect(shown, 'both fit at 430px').toHaveLength(2);
+      for (const figure of shown) expect(figure, `${width}px`).toMatchObject({ inside: true, whole: true });
+      const [first, second] = shown;
+      if (first && second) expect(first.right, `${width}px`).toBeLessThanOrEqual(second.left);
+    }
+  });
+});
+
+const turnChecklistTest = readOnlyTest(root => {
+  projectRows(root, ['T111']);
+  seedReportRange(root);
+  seedInstruction(root);
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T111'").get()!;
+      appendChecklistEvent(db, String(id), { kind: 'added', item: 1, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
+        detail: { text: 'Check the saved file', pass: 'The file opens', how: 'self', path: null, source: { kind: 'none' } } });
+    });
+  } finally { control.close(); }
+});
+
+turnChecklistTest('a desktop checklist turn reveals its checks in History with one click', async ({ page, browser, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?task=T111&agent=1');
+  const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
+  const link = index.locator('[data-turn-index-row]').first();
+  await expect(link).toBeVisible();
+  const key = await link.getAttribute('data-turn-index-row');
+  const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
+  const toggle = turn.locator('[data-turn-check-toggle]');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const history = page.locator('[data-inbox-center-pane] [data-reader-content]');
+  await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(toggle).not.toBeInViewport();
+  const check = turn.getByRole('button', { name: /Check the saved file/ });
+  await link.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(check).toBeInViewport();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await link.click();
+  await expect(check).toBeInViewport();
+  await keepShot(page, 'desktop-turn-checks-revealed');
+
+  const current = index.locator('[data-turn-index-row]').last();
+  const currentKey = await current.getAttribute('data-turn-index-row');
+  expect(currentKey).not.toBe(key);
+  await current.click();
+  const currentTurn = page.locator(`[data-inbox-center-pane] [data-turn="${currentKey}"]`);
+  const currentToggle = currentTurn.locator('[data-turn-check-toggle]');
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(currentTurn.getByRole('button', { name: /Check the saved file/ })).toBeInViewport();
+  await keepShot(page, 'desktop-current-turn-checks-revealed');
+
+  // At the right panel's minimum width in a longer locale (pt-BR), every metadata token
+  // and the trailing "to history" link stay readable without overlapping or clipping outside the panel.
+  const narrowCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR' });
+  try {
+    const narrowPage = await narrowCtx.newPage();
+    await narrowPage.addInitScript(saveInboxWidths, { right: 280 });
+    await narrowPage.route('**/settings/get*', async route => {
+      const resp = await route.fetch();
+      const body = await resp.json();
+      if (body?.values) body.values.language = 'pt-BR';
+      await route.fulfill({ response: resp, json: body });
+    });
+    await open(narrowPage, runtime, '?task=T111&agent=1');
+    const narrowIndex = narrowPage.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
+    await expect(narrowIndex).toContainText('Em andamento');
+    await expect(narrowIndex).toContainText('Ir ao histórico');
+    const layoutIssues = await narrowPage.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('[data-inbox-right-panel]')!;
+      const panelRect = panel.getBoundingClientRect();
+      const issues: string[] = [];
+      for (const row of panel.querySelectorAll<HTMLElement>('[data-turn-index-row]')) {
+        const rowRect = row.getBoundingClientRect();
+        if (rowRect.right > panelRect.right + 1) issues.push(`row overflows panel: ${row.textContent}`);
+        const meta = row.querySelector<HTMLElement>('[data-turn-summary-meta]');
+        const metaParent = meta?.parentElement ?? row;
+        const tokens = [...(meta?.children ?? []), ...(meta && metaParent !== row ? [...metaParent.children].filter(el => el !== meta) : [])]
+          .filter((el): el is HTMLElement => el instanceof HTMLElement);
+        for (let i = 0; i < tokens.length; i++) {
+          const a = tokens[i]!.getBoundingClientRect();
+          if (a.right > panelRect.right + 1) issues.push(`token overflows panel: ${tokens[i]!.textContent}`);
+          for (let j = i + 1; j < tokens.length; j++) {
+            const b = tokens[j]!.getBoundingClientRect();
+            const overlaps = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+            if (overlaps) issues.push(`overlap: "${tokens[i]!.textContent}" vs "${tokens[j]!.textContent}"`);
+          }
+        }
+      }
+      return { panelWidth: Math.round(panelRect.width), issues };
+    });
+    expect(layoutIssues.panelWidth).toBeLessThanOrEqual(202);
+    expect(layoutIssues.issues).toEqual([]);
+  } finally {
+    await narrowCtx.close();
+  }
 });
 
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
@@ -349,7 +468,7 @@ const checklistPlaceTest = readOnlyTest(root => {
   } finally { control.close(); }
 });
 
-checklistPlaceTest("the desktop checklist restores its selection across navigation", async ({ page, runtime }) => {
+checklistPlaceTest('the desktop checklist switches past verdicts, survives navigation, and opens the project catalog', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const report = page.locator('[data-report-key="log:T111:checklist-viewer-file"]');
@@ -366,99 +485,271 @@ checklistPlaceTest("the desktop checklist restores its selection across navigati
   const check = checks.getByRole('button', { name: /The long comment keeps its place/ });
   await check.click();
   await expect(scroll).toHaveCount(0);
-  const drawer = center.locator('[data-inbox-check-body]');
-  const older = drawer.locator('[data-check-row=result]').nth(1);
-  await older.locator('[data-check-result-head]').click();
-  await expect(older).toHaveAttribute('data-check-selected', 'true');
-  await expect(older).toContainText('End of the first comment.');
+  const stage = center.locator('[data-check-stage="T111/C13"]');
+  await expect(stage).toBeVisible();
+  await stage.locator('[data-check-history-toggle]').click();
+  const older = stage.locator('[data-check-history-row="1"]');
+  await older.click();
+  await expect(older).toHaveAttribute('aria-pressed', 'true');
+  await expect(stage.locator('[data-past-verdict-banner]')).toBeVisible();
+  await expect(stage.locator('[data-verdict-note="ng"]')).toContainText('End of the first comment.');
   await page.goBack();
   await expect(scroll).toBeVisible();
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
   await page.goForward();
   await expect(center.getByRole('tab', { name: 'The long comment keeps its place', selected: true })).toBeVisible();
-  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect(stage).toBeVisible();
 
   await page.setViewportSize({ width: 1000, height: 900 });
-  await expect(drawer).toBeVisible();
+  await expect(stage).toBeVisible();
   await expect(scroll).toHaveCount(0);
   await page.reload();
-  await expect(older).toHaveAttribute('data-check-selected', 'true');
+  await expect(stage).toBeVisible();
 
-  const catalogButton = drawer.locator('[data-check-source-btn]');
-  await catalogButton.click();
-  const catalog = page.locator('[data-check-catalog]');
-  await expect(catalog).toBeVisible();
-  const column = page.locator('[data-inbox-col]', { has: center });
-  await expectMatchingGround(catalog, column);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expectMatchingGround(catalog, column);
-  await page.keyboard.press('Escape');
-  await expect(catalog).toHaveCount(0);
-  await expect(catalogButton).toBeFocused();
   const direct = new URL(page.url());
   direct.searchParams.set('view', 'checklist:T111');
   await page.goto(direct.href);
   await expect(center.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
-  await expect(drawer).toBeVisible();
+  await expect(center.locator('[data-check-stage="T111/C1"]')).toBeVisible();
+
+  // The check catalog is opened from the History checklist bar in a window beside another face.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, '?face=analysis&task=T111&agent=1');
+  const sideWindow = page.locator('aside[data-reader-mode="embedded"]');
+  await sideWindow.locator('[data-checklist-toggle]').click();
+  const drawer = sideWindow.locator('[data-checklist-drawer]');
+  await drawer.getByRole('button', { name: /The long comment keeps its place/ }).click();
+  await settleMotion(page, drawer);
+  const catalogButton = drawer.locator('[data-check-source-btn]');
+  await catalogButton.click();
+  const catalog = sideWindow.locator('[data-check-catalog]');
+  await expect(catalog).toBeVisible();
+  const sideColumn = page.locator('[data-inbox-col]', { has: sideWindow });
+  await expectMatchingGround(catalog, sideColumn);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectMatchingGround(catalog, sideColumn);
+  const catalogCheck = catalog.locator('[data-check="K2"]');
+  await expectWrapped(catalogCheck);
+  await page.keyboard.press('Escape');
+  await expect(catalog).toHaveCount(0);
+  await expect(catalogButton).toBeFocused();
+  await catalogButton.click();
+  await expect(catalog).toBeVisible();
+  const source = catalogCheck.getByRole('button', { name: 'T112' });
+  await source.click();
+  await expect(page).toHaveURL(/task=T112/);
+  await expect(catalog).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/face=analysis.*task=T111|task=T111.*face=analysis/);
+  await expect(catalog).toHaveCount(0);
+  await expect(sideWindow.locator('[data-report-key="log:T111:checklist-viewer-file"]')).toBeVisible();
+  await expect(sideWindow.locator('[data-checklist-toggle]')).toBeVisible();
 });
 
-checklistPlaceTest("a result chosen in a phone's checklist tab survives reload, resize, and returns focus on Back and Escape", async ({ page, runtime }) => {
+checklistPlaceTest.describe('phone task details', () => {
+  checklistPlaceTest.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  checklistPlaceTest('closing a long checklist keeps the pressed row in place and the header out of sight', async ({ page, runtime }) => {
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]');
+    await reader.locator('[data-reader-grow]').tap();
+    await reader.locator('[data-phone-switch]').tap();
+    const checklist = reader.locator('[data-phone-details] [data-inbox-widget="checklist"]');
+    await checklist.locator('[data-widget-fold-head]').tap();
+    const more = checklist.locator('[data-widget-more]').first();
+    await more.tap();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await settleMotion(page, reader, true);
+    const column = reader.locator('[data-reader-content]');
+    await more.evaluate(button => button.scrollIntoView({ block: 'start' }));
+    const header = reader.locator('[data-reader-header]');
+    await expect(header).toHaveAttribute('data-reader-header', 'hidden');
+    await settleMotion(page, reader, true);
+    const firstExtraCheck = checklist.getByRole('button', { name: 'Waiting check 4', exact: true });
+    expect((await firstExtraCheck.boundingBox())!.y).toBeLessThan((await column.boundingBox())!.y);
+    await expect(more).toBeInViewport();
+    const top = (await more.boundingBox())!.y;
+    await keepShot(page, 'phone-checklist-before-close');
+
+    await more.tap();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await settleMotion(page, reader, true);
+    expect(Math.abs((await more.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
+    await expect(header).toHaveAttribute('data-reader-header', 'hidden');
+    await keepShot(page, 'phone-checklist-after-close');
+  });
+});
+
+const shortDetails = readOnlyTest(root => {
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const { id } = db.prepare("SELECT id FROM tasks WHERE external_id='T115'").get()!;
+      for (let item = 1; item <= 38; item++) {
+        appendChecklistEvent(db, String(id), { kind: 'added', item, at: '2026-10-01T12:00:00.000Z', run: null, because: null,
+          detail: { text: `Synthetic check ${item}`, pass: 'The check is complete', how: 'self', path: null, source: { kind: 'none' } } });
+      }
+    });
+  } finally { control.close(); }
+});
+
+async function openLongPhoneChecklist(page: import('@playwright/test').Page, runtime: Parameters<typeof open>[1]) {
+  await open(page, runtime, '?task=T115&agent=1');
+  const reader = page.locator('aside[data-reader-mode="sheet"]');
+  const grow = reader.locator('[data-reader-grow]');
+  if (await grow.isVisible()) await grow.tap();
+  await reader.locator('[data-phone-switch]').tap();
+  const checklist = reader.locator('[data-phone-details] [data-inbox-widget="checklist"]');
+  await checklist.locator('[data-widget-fold-head]').tap();
+  await settleMotion(page, reader, true);
+  const more = checklist.locator('[data-widget-more]');
+  await more.tap();
+  await settleMotion(page, reader, true);
+  await more.evaluate(button => button.scrollIntoView({ block: 'start' }));
+  const header = reader.locator('[data-reader-header]');
+  await expect(header).toHaveAttribute('data-reader-header', 'hidden');
+  await settleMotion(page, reader, true);
+  await expect(more).toBeInViewport();
+  return { reader, more, header };
+}
+
+shortDetails.describe('a checklist that fits after closing', () => {
+  shortDetails.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  shortDetails('the pressed row glides into view when the closed checklist fits on screen', async ({ page, runtime }, info) => {
+    const { reader, more, header } = await openLongPhoneChecklist(page, runtime);
+    const before = (await more.boundingBox())!.y;
+    await keepShot(page, 'fitting-checklist-before-close');
+
+    await more.evaluate(button => {
+      const frames: Array<{ ms: number; y: number }> = [];
+      button.addEventListener('click', () => {
+        const start = performance.now();
+        const sample = () => {
+          const ms = performance.now() - start;
+          frames.push({ ms, y: button.getBoundingClientRect().top });
+          if (ms < 500) requestAnimationFrame(sample);
+          else button.dispatchEvent(new CustomEvent('checklist-position-sampled', { detail: frames }));
+        };
+        requestAnimationFrame(sample);
+      }, { once: true, capture: true });
+    });
+    const [frames] = await Promise.all([
+      more.evaluate(button => new Promise<Array<{ ms: number; y: number }>>(resolve => {
+        button.addEventListener('checklist-position-sampled', event => resolve((event as CustomEvent).detail), { once: true });
+      })),
+      more.tap(),
+    ]);
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(header).toHaveAttribute('data-reader-header', 'shown');
+    const column = reader.locator('[data-reader-content]');
+    const range = await column.evaluate(element => ({ top: element.scrollTop, max: element.scrollHeight - element.clientHeight }));
+    const after = (await more.boundingBox())!.y;
+    await keepShot(page, 'fitting-checklist-after-close');
+    await info.attach('checklist-position', { contentType: 'application/json', body: JSON.stringify({ before, after, range, frames }) });
+    expect(range).toEqual({ top: 0, max: 0 });
+    expect(Math.abs(before - after)).toBeGreaterThan(16);
+    const low = Math.min(before, after);
+    const high = Math.max(before, after);
+    expect(frames.some(({ y }) => y > low + 3 && y < high - 3)).toBe(true);
+    expect(frames.every(({ y }) => y >= low - 1 && y <= high + 1)).toBe(true);
+  });
+
+  shortDetails('interrupting a checklist close keeps the row steady on reopening and on return from History', async ({ page, runtime }, info) => {
+    for (const action of ['reopen', 'reopen-after-glide', 'history'] as const) {
+      const { reader, more } = await openLongPhoneChecklist(page, runtime);
+      // Locator clicks wait for a steady target. Use the live buttons within consecutive browser frames.
+      const trace = await more.evaluate(async (button: HTMLButtonElement, action) => {
+        const column = button.closest<HTMLElement>('[data-reader-content]')!;
+        const history = column.querySelector<HTMLButtonElement>('[data-inbox-tab="history"]')!;
+        const details = column.querySelector<HTMLButtonElement>('[data-phone-switch]')!;
+        const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        const sample = () => {
+          const rect = button.getBoundingClientRect();
+          return { y: rect.top, max: column.scrollHeight - column.clientHeight,
+            visible: button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) };
+        };
+        const expanded = sample();
+        button.click();
+        await frame();
+        const closing = sample();
+        if (action === 'reopen-after-glide') {
+          for (let index = 0; index < 8 && Math.abs(sample().y - expanded.y) < 12; index++) await frame();
+        }
+        const pressed = sample();
+        if (action === 'history') {
+          history.click();
+          await frame();
+          details.click();
+        } else button.click();
+        const frames = [];
+        for (let index = 0; index < 16; index++) {
+          await frame();
+          frames.push(sample());
+        }
+        return { expanded, closing, pressed, frames };
+      }, action);
+      await settleMotion(page, reader, true);
+      const rested = (await more.boundingBox())!.y;
+      await info.attach(`checklist-interruption-${action}`, { contentType: 'application/json', body: JSON.stringify({ ...trace, rested }) });
+      expect(trace.closing.max).toBe(0);
+      if (action !== 'history') {
+        if (action === 'reopen-after-glide') expect(Math.abs(trace.pressed.y - trace.expanded.y)).toBeGreaterThan(8);
+        await expect(more).toHaveAttribute('aria-expanded', 'true');
+        expect.soft(Math.max(...trace.frames.map(({ max }) => max))).toBeLessThanOrEqual(trace.expanded.max);
+        expect.soft(Math.abs(rested - trace.expanded.y)).toBeLessThanOrEqual(1);
+        const low = Math.min(trace.pressed.y, rested) - 2;
+        const high = Math.max(trace.pressed.y, rested) + 2;
+        expect.soft(trace.frames.every(({ y, visible }) => visible && y >= low && y <= high)).toBe(true);
+      } else {
+        await expect(more).toHaveAttribute('aria-expanded', 'false');
+        expect.soft(Math.max(...trace.frames.map(({ y }) => Math.abs(y - rested)))).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+checklistPlaceTest("a phone checklist tab switches past verdicts, survives reload and resize, and returns focus on Back and Escape", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, runtime, '?task=T111&agent=1');
   const reader = page.locator('aside[data-reader-mode=sheet]');
   const detailsTab = reader.locator('[data-phone-switch]');
   const historyTab = reader.locator('[data-reader-entry="task"]');
-  const body = reader.locator('[data-inbox-check-body]');
+  const stage = reader.locator('[data-check-stage="T111/C13"]');
 
   await detailsTab.click();
   const checkSection = reader.locator('[data-inbox-widget="checklist"]');
   // Passed checks are folded under "OK 2".
   await checkSection.locator('[data-widget-more]').last().click();
   await checkSection.getByRole('button', { name: /The long comment keeps its place/ }).click();
-  await expect(body).toBeVisible();
-  // The latest result is open; the older one is a row to pick lower down.
-  const area = reader.locator('[data-reader-content]');
-  const results = body.locator('[data-check-row=result]');
-  await expect(results).toHaveCount(2);
-  const older = results.nth(1).locator('button[data-check-result-head]');
-  await settleMotion(page, area);
-  await older.evaluate((element: HTMLElement) => {
-    const scroller = element.closest<HTMLElement>('[data-reader-content]')!;
-    const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    scroller.scrollTop = top - scroller.clientHeight / 2;
-  });
-  await settleMotion(page, area);
-  const before = (await older.boundingBox())!;
-  await older.click();
-  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
-  await settleMotion(page, area);
-  // Its body uncollapses above it: the chosen row stays where it was pressed, and its comment is read there.
-  expect(Math.abs((await older.boundingBox())!.y - before.y)).toBeLessThanOrEqual(2);
-  await expect(results.nth(1).locator('[data-check-result-body]')).toBeInViewport();
-  await expect(results.nth(1).locator('[data-check-result-body]')).toContainText('End of the first comment.');
+  await expect(stage).toBeVisible();
   expect(new URL(page.url()).searchParams.get('view')).toBe('checklist:T111/C13');
 
-  await page.reload();
-  await expect(body).toBeVisible();
-  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
-  await page.setViewportSize({ width: 1000, height: 900 });
-  await expect(page.locator('[data-inbox-center-pane] [data-inbox-check-body] [data-check-selected]')).toContainText('End of the first comment.');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(body).toBeVisible();
-  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  // Switch to the earlier NG verdict through the inline history toggle, which collapses after picking on phone.
+  const historyToggle = stage.locator('[data-check-history-toggle]');
+  await historyToggle.click();
+  await stage.locator('[data-check-history-row="1"]').click();
+  await expect(stage.locator('[data-check-history-rail]')).toHaveCount(0);
+  await expect(stage.locator('[data-verdict-note="ng"]')).toContainText('End of the first comment.');
 
-  await older.focus();
+  await page.reload();
+  await expect(stage).toBeVisible();
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(page.locator('[data-inbox-center-pane] [data-check-stage="T111/C13"]')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(stage).toBeVisible();
+
+  await historyToggle.focus();
   await page.goBack();
-  await expect(body).toHaveCount(0);
+  await expect(stage).toHaveCount(0);
   await expect(historyTab).toBeFocused();
   expect(new URL(page.url()).searchParams.get('view')).toBeNull();
 
   await detailsTab.focus();
   await page.goForward();
-  await expect(body).toBeVisible();
-  await expect(results.nth(1)).toHaveAttribute('data-check-selected', 'true');
+  await expect(stage).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(body).toHaveCount(0);
+  await expect(stage).toHaveCount(0);
   await expect(reader).toBeVisible();
   await expect(detailsTab).toBeFocused();
 
@@ -466,18 +757,8 @@ checklistPlaceTest("a result chosen in a phone's checklist tab survives reload, 
   const direct = new URL(page.url());
   direct.searchParams.set('view', 'checklist:T111');
   await page.goto(direct.href);
-  await expect(body).toBeVisible();
+  await expect(reader.locator('[data-check-stage="T111/C1"]')).toBeVisible();
   await expect(reader.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
-
-  const next = reader.getByRole('button', { name: 'Next check' });
-  await expect(next).toBeEnabled();
-  await expect(next).toHaveCSS('width', '36px');
-  await expect(next).toHaveCSS('height', '36px');
-  await settleMotion(page, area);
-  const step = (await next.boundingBox())!;
-  // A press above the button's face, in its touch area, must step to the adjacent check.
-  await page.mouse.click(step.x + step.width / 2, step.y - 4);
-  await expect(body).toContainText('Waiting check 2');
 });
 
 const ground = (surface: import('@playwright/test').Locator) => surface.evaluate(element => getComputedStyle(element).backgroundColor);
@@ -486,12 +767,12 @@ async function expectMatchingGround(catalog: import('@playwright/test').Locator,
 }
 
 async function expectWrapped(root: import('@playwright/test').Locator) {
-  const paragraphs = root.locator('p', { hasText: longRoute });
-  expect(await paragraphs.count()).toBeGreaterThan(0);
-  expect(await paragraphs.evaluateAll(elements => elements.filter(each => each.scrollWidth > each.clientWidth + 1).map(each => each.textContent))).toEqual([]);
+  const blocks = root.locator('p, dd', { hasText: longRoute });
+  expect(await blocks.count()).toBeGreaterThan(0);
+  expect(await blocks.evaluateAll(elements => elements.filter(each => each.scrollWidth > each.clientWidth + 1).map(each => each.textContent))).toEqual([]);
 }
 
-checklistPlaceTest('the phone checklist wraps long text and Back from a catalog source restores the checklist tab', async ({ page, runtime }) => {
+checklistPlaceTest('the phone checklist wraps long text and Escape closes the tab before the sheet', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, runtime, '?agent=1');
   const sourceTask = page.locator('[data-read="T111"]');
@@ -499,63 +780,46 @@ checklistPlaceTest('the phone checklist wraps long text and Back from a catalog 
   const reader = page.locator('[data-reader-mode=sheet]');
   const historyTab = reader.locator('[data-reader-entry="task"]');
   const detailsTab = reader.locator('[data-phone-switch]');
-  const body = reader.locator('[data-inbox-check-body]');
-
-  await detailsTab.click();
   const checkSection = reader.locator('[data-inbox-widget="checklist"]');
+
+  // Open an item from Details (or directly for excluded items hidden from Details) and verify wrapping at 390px and 320px.
+  await detailsTab.click();
   await checkSection.locator('[data-widget-more]').last().click();
   await checkSection.getByRole('button', { name: /The long comment keeps its place/ }).click();
-  await expect(body).toBeVisible();
-
-  // Check wrapping across all three items with long URLs (C13, C15, C14 via next stepper, then Back) at 390px and 320px.
-  const nextBtn = reader.locator('[data-inbox-subbar] [data-inbox-icon-button]').nth(1);
+  const stage = reader.locator('[data-check-stage]');
   for (const [width, height] of [[390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height });
-    await expect(body.locator('h2')).toHaveText('The long comment keeps its place');
-    await expectWrapped(body);
-    await nextBtn.click();
-    await expect(body.locator('h2')).toHaveText('The single result wraps its comment');
-    await expectWrapped(body);
-    await nextBtn.click();
-    await expect(body.locator('h2')).toHaveText('A check set aside');
-    await expectWrapped(body);
-    await page.goBack();
-    await expect(body.locator('h2')).toHaveText('The single result wraps its comment');
-    await page.goBack();
-    await expect(body.locator('h2')).toHaveText('The long comment keeps its place');
+    await expect(stage.locator('h2')).toHaveText('The long comment keeps its place');
+    await stage.locator('details summary').click();
+    await expectWrapped(stage);
+    await stage.locator('details summary').click();
   }
-  await page.setViewportSize({ width: 390, height: 844 });
 
-  // Open the project check catalog from this item's catalog source link.
-  await body.locator('[data-check-source-btn]').click();
-  const catalog = reader.locator('[data-check-catalog]');
-  await expect(catalog).toBeVisible();
-  await expectMatchingGround(catalog, reader);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expectMatchingGround(catalog, reader);
-  const catalogCheck = catalog.locator('[data-check="K2"]');
-  const source = catalogCheck.getByRole('button', { name: 'T112' });
-  await expect(source).toBeVisible();
-  await expectWrapped(catalogCheck);
-  await source.click();
-  await expect(page).toHaveURL(/task=T112/);
-  await expect(body).toHaveCount(0);
-  await page.goBack();
-  await expect(page).toHaveURL(/view=checklist%3AT111%2FC13/);
-  await expect(body).toBeVisible();
-  await expect(catalog).toHaveCount(0);
-  await expect(body.locator('h2')).toHaveText('The long comment keeps its place');
-  await body.locator('[data-check-source-btn]').click();
-  await expect(catalog).toBeVisible();
-  await page.goBack();
-  await expect(catalog).toHaveCount(0);
-  await expect(body).toHaveCount(0);
-  await expect(historyTab).toBeFocused();
-  await page.goForward();
-  await expect(body).toBeVisible();
+  await detailsTab.click();
+  await checkSection.getByRole('button', { name: /The single result wraps its comment/ }).click();
+  for (const [width, height] of [[390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(stage.locator('h2')).toHaveText('The single result wraps its comment');
+    await stage.locator('details summary').click();
+    await expectWrapped(stage);
+    await stage.locator('details summary').click();
+  }
+
+  const excludedUrl = new URL(page.url());
+  excludedUrl.searchParams.set('view', 'checklist:T111/C14');
+  await page.goto(excludedUrl.href);
+  for (const [width, height] of [[390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(stage.locator('h2')).toHaveText('A check set aside');
+    await stage.locator('details summary').click();
+    await expectWrapped(stage);
+    await stage.locator('details summary').click();
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
   // First Escape returns from the opened item to History (same rule as desktop); second Escape closes the phone sheet.
   await page.keyboard.press('Escape');
-  await expect(body).toHaveCount(0);
+  await expect(stage).toHaveCount(0);
   await expect(reader).toBeVisible();
   await expect(historyTab).toBeFocused();
   expect(new URL(page.url()).searchParams.get('view')).toBeNull();
@@ -611,6 +875,8 @@ reportLoadingTest('Reader history starts beside its view, reopens from cache, an
       (window as unknown as { retainedReport: Element }).retainedReport = el;
     });
     failingPast = true;
+    // Wait for progressive first-screen mounting to finish so the pagination sentinel observer is armed and bottom stays at the end.
+    await expect(reader.locator('[data-report-feed]')).toHaveAttribute('data-history-ready', 'true');
     const area = reader.locator("[data-reader-content]");
     await area.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await expect.poll(() => calls.some(call => call.includes("before="))).toBe(true);

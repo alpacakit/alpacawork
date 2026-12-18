@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { openAutomation } from "@/features/automations/open";
@@ -11,12 +12,15 @@ type Change = NonNullable<CoordinatorTurn["result"]>["automations"][number];
  * its reply: each automation it created or edited, from the server's record of the change, never from the reply's
  * words. A change to another automation than the message's badge named says so.
  */
-export function AutomationResults({ turns }: { turns: readonly CoordinatorTurn[] }) {
+export const AutomationResults = memo(function AutomationResults({ turn, joined }: { turn: CoordinatorTurn; joined: readonly CoordinatorTurn[] }) {
   const { t } = useTranslation("ui");
-  const lines = turns.flatMap(turn => (turn.result?.automations ?? []).map(change => ({ change, badge: turn.automation })));
+  const lines = [
+    ...(turn.result?.automations ?? []).map(change => ({ change, badge: turn.automation })),
+    ...joined.flatMap(item => (item.result?.automations ?? []).map(change => ({ change, badge: item.automation }))),
+  ];
   if (!lines.length) return null;
-  const other = (change: Change, badge: string | undefined) => change.badgeMatch !== "mismatch" ? null
-    : badge === "new" ? t("coordinatorCard.automationResult.notNew") : t("coordinatorCard.automationResult.notBadge", { id: badge });
+  const other = (change: Change, badge: string | undefined) => change.badgeMatch !== "mismatch" || !badge ? null
+    : t("coordinatorCard.automationResult.notBadge", { id: badge });
   return <ul data-coordinator-automations className="m-0 mt-type-close list-none p-0 text-xs text-muted">
     {lines.map(({ change, badge }) => {
       const note = other(change, badge);
@@ -30,4 +34,4 @@ export function AutomationResults({ turns }: { turns: readonly CoordinatorTurn[]
       </li>;
     })}
   </ul>;
-}
+});

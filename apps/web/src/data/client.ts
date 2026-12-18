@@ -62,6 +62,7 @@ function phrases(parts: string[]): string {
 export function problemReasonText(reason: ProblemReason, issues: readonly Issue[] = []): string {
   const technical = (diagnostic: string) => i18n.t('problem.technical', { diagnostic });
   switch (reason.kind) {
+    case 'task_publication_unavailable': return problemCodeText('unavailable');
     case 'update_refused': return [i18n.t('problem.reason.update_refused', { reason: reason.reason }),
       ...(reason.cause ? [problemReasonText(reason.cause)] : [])].join(': ');
     case 'installation_record_unavailable': return i18n.t('problem.reason.installation_record_unavailable',
@@ -214,9 +215,9 @@ export function createApi() {
     }
     return response;
   }
-  async function request<T>(
+  async function request<S extends z.ZodType>(
     path: string,
-    schema: z.ZodType<T>,
+    schema: S | PromiseLike<S>,
     signal?: AbortSignal,
     data?: unknown,
     opId?: string,
@@ -224,13 +225,18 @@ export function createApi() {
     keepalive = false,
     deadlineMs?: number,
     execution?: Headers,
-  ): Promise<T> {
+  ): Promise<z.output<S>> {
     return withRequestActivity(async () => {
       const deadline = deadlineMs === undefined ? deadlineOf(data) : AbortSignal.timeout(deadlineMs);
+      // Accept a deferred schema promise in flight alongside the HTTP request so fetch begins immediately
+      // without a chunk -> fetch waterfall, and keep a module-load failure distinct from invalid_response.
+      const schemaPromise = "then" in schema ? Promise.resolve(schema) : undefined;
+      schemaPromise?.catch(() => undefined);
       const response = await responseFor(`/api/${path}`, deadline, signal, data, opId, basis, keepalive, execution);
+      const resolvedSchema = schemaPromise ? await schemaPromise : (schema as S);
       try {
         const body: unknown = await response.json();
-        const value = schema.parse(body);
+        const value = resolvedSchema.parse(body);
         return value;
       } catch (cause) {
         throwIfPast(deadline, signal, cause, data);

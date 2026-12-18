@@ -164,7 +164,7 @@ test("on a computer the actions stand in the conversation's row with their words
   view.rerender(<TestWorkspace data={working}><TaskActionSlot /><TaskActions task={working.tasks[0]!} phone={false} /></TestWorkspace>);
   expect(row()).toEqual(["Change state"]);
   view.rerender(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={{ ...child(data), state: "done" }} phone={false} /></TestWorkspace>);
-  expect(row()).toEqual(["Ask for more"]);
+  expect(row()).toEqual(["Continue"]);
   onTestFinished(() => { closeInput(); });
   act(() => openInput({ form: "report", taskId: child(data).id, answerCard: null }));
   expect(document.querySelector("[data-state-host] [data-state-anchor]")).not.toBeNull();
@@ -229,7 +229,7 @@ test("the state form offers only stateChoices, and saving writes that state dire
   for (const [task, names] of [
     [taskFixture({ state: "waiting", ball: review, log: [logEntry(), reported] }), ["Done", "On hold", "Stopped"]],
     // Held from its review: Restore leads back to the review.
-    [taskFixture({ state: "held", baseState: "waiting", ball: review, log: held }), ["Done", "Take off hold (state: Awaiting review)", "Stopped"]],
+    [taskFixture({ state: "held", baseState: "waiting", ball: review, log: held }), ["Done", "Remove hold (state: Awaiting review)", "Stopped"]],
     [taskFixture({ state: "doing", ball: question }), ["On hold", "Stopped"]],
     [taskFixture({ state: "doing" }), ["On hold", "Stopped"]],
     [taskFixture({ state: "done" }), ["On hold"]],
@@ -260,7 +260,7 @@ test("each state choice fills the title and body with its own words; a choice mo
   const held = [logEntry(), reported, logEntry({ id: "L3", kind: "reported", fromState: "waiting", toState: "held" })];
   const heldData = screenData(tree({ tasks: [taskFixture({ state: "held", baseState: "waiting", ball: review, log: held })] }));
   withInput(heldData, reportPopup(heldData.tasks[0]!));
-  for (const [name, key] of [["Done", "approve"], ["Take off hold (state: Awaiting review)", "restore"], ["Stopped", "stop"]] as const) {
+  for (const [name, key] of [["Done", "approve"], ["Remove hold (state: Awaiting review)", "restore"], ["Stopped", "stop"]] as const) {
     pick(name); expect(shown()).toEqual(words(key));
   }
   cleanup(); closeInput();

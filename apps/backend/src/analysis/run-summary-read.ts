@@ -1,6 +1,7 @@
 import type { RunSummary } from '@alpacawork/contract/run-summary';
 import { isRunMoving, runFolder, type RunRecord } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { isTaskRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
 import { supportsTally, type Tally } from '../agents/adapters/tally.js';
 import { runStepIndexOf, type RunStepIndex } from '../runs/run-steps.js';
@@ -44,7 +45,7 @@ export async function readRunSummary(root: string, id: string): Promise<RunSumma
   const store = RunStore.openReadable(root, { busyTimeoutMs: 0 });
   let run;
   try { run = store?.runtimeGet(id); } finally { store?.close(); }
-  if (!run || run.role === 'coordinator')
+  if (!run || !isTaskRun(run))
     throw new Problem(PROBLEM_CODE.notFound, 'Run does not exist', { run: id }, { reason: { kind: 'run_does_not_exist' } });
 
   const { summary, tally, canReadStepEvidence } = readRunSummaryFacts(root, run, readTallyScope(root));

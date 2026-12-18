@@ -6,6 +6,11 @@
   min-height: 0;
 }
 
+/* Forward the non-inheriting --inbox-peek-w from the unpinned strip only to the peeking panel, never its children. */
+[data-inbox] [data-inbox-side="strip"] > [data-inbox-right] {
+  --inbox-peek-w: inherit;
+}
+
 [data-inbox] [data-inbox-right-panel] {
   display: flex;
   flex-direction: column;
@@ -18,10 +23,11 @@
 }
 
 [data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  --inbox-peek-w: inherit;
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
-  width: var(--inbox-right-track);
+  width: var(--inbox-peek-w);
   z-index: var(--layer-inbox-peek);
   background: var(--inbox-raised);
   border-inline-start: var(--inbox-hair) solid var(--inbox-line-strong);
@@ -48,6 +54,11 @@
     opacity var(--inbox-dur-panel-in) var(--inbox-ease-out),
     transform var(--inbox-dur-panel-in) var(--inbox-ease-out),
     visibility 0s;
+}
+
+/* Leave the desk strip reachable while a pointer hover opens its preview. */
+[data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  inset-inline-end: var(--inbox-strip-w);
 }
 
 [data-inbox] [data-inbox-right-panel][data-instant] {
@@ -126,10 +137,6 @@
   text-align: center;
 }
 
-[data-inbox] [data-inbox-right-icon-button][data-tone="working"] :is([data-inbox-right-strip-icon], [data-inbox-right-strip-figure]) {
-  color: var(--working);
-}
-
 [data-inbox] [data-inbox-right-icon-button][data-tone="ng"] :is([data-inbox-right-strip-icon], [data-inbox-right-strip-figure]) {
   color: var(--sent-back);
 }
@@ -144,7 +151,7 @@
   inset-inline-end: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
 }
 
-[data-inbox] [data-inbox-right-panel] [data-widget-right] {
+[data-inbox] [data-widget-right] {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -154,14 +161,14 @@
 }
 
 [data-inbox] [data-inbox-widget-skeleton="primary"] {
-  height: calc(var(--inbox-row-h) * 3 + var(--inbox-pad-section) * 2);
+  min-height: calc(var(--inbox-row-h) * 3 + var(--inbox-pad-section) * 2);
 }
 
 [data-inbox] [data-inbox-widget-skeleton="secondary"] {
-  height: calc(var(--inbox-row-h) * 3);
+  min-height: calc(var(--inbox-row-h) * 3);
 }
 
-[data-inbox] [data-inbox-widget="context"] {
+[data-inbox] :is([data-inbox-widget="context"], [data-inbox-widget="files"]) {
   height: var(--inbox-bar-h);
   padding-block: 0;
 }
@@ -170,8 +177,18 @@
   height: var(--inbox-lh-ui);
 }
 
-[data-inbox] :is([data-widget-caption], [data-inbox-widget="context"]) {
+[data-inbox] :is([data-widget-caption], [data-widget-fold-head], [data-inbox-widget="context"], [data-inbox-widget="files"]) {
   gap: var(--inbox-sp-2);
+}
+
+/* A head mark on a heading's line (HEAD_MARK): its 32px face stands out of the line without making it taller. Ending the
+   line, its icon ends where the line ends; before a folding heading's chevron, its face and the line's gap keep its
+   phone reach (6px round the face) off the chevron, so a press on the chevron folds. */
+[data-inbox] [data-widget-caption-action] {
+  margin-block: calc((var(--inbox-lh-ui) - 2rem) / 2);
+}
+[data-inbox] [data-widget-caption-action]:last-child {
+  margin-inline-end: calc((var(--inbox-list-icon) - 2rem) / 2);
 }
 
 [data-inbox] [data-widget-caption-icon] {
@@ -227,6 +244,10 @@
   overflow: hidden;
 }
 
+[data-inbox] [data-widget-share]:empty {
+  background: var(--line);
+}
+
 [data-inbox] [data-widget-share] [data-part] {
   flex-basis: 0;
   min-width: var(--inbox-sp-1);
@@ -236,9 +257,13 @@
 [data-inbox] [data-widget-share] [data-part="ok"] { background: var(--done); }
 [data-inbox] [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
 [data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--inbox-press); }
+/* A child task's part of the tree's bar says its look, in the colours the tree's own icons take. */
+[data-inbox] [data-widget-share] [data-part="working"] { background: var(--working); }
+[data-inbox] [data-widget-share] [data-part="turn"] { background: var(--turn); }
+[data-inbox] [data-widget-share] [data-part="error"] { background: var(--error); }
 
 /* Extend each side of the wash while keeping the row contents on the caption's line. */
-[data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-static-row], [data-widget-more]) {
+[data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-more]) {
   box-sizing: border-box;
   width: calc(100% + var(--inbox-row-inset) * 2);
   min-height: var(--inbox-row-h);
@@ -247,19 +272,36 @@
   color: var(--inbox-ink);
 }
 
+/* Open or check-origin row that is not the currently focused tab keeps a quiet framed indicator. */
+[data-inbox] [data-widget-right] [data-check-row][data-in-tab]:not([data-active]) {
+  background: var(--inbox-hover);
+  border-color: var(--inbox-line-strong);
+}
+
 [data-inbox] [data-widget-right] [data-widget-more] {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   color: var(--inbox-ink-3);
 }
 
-[data-inbox] [data-widget-running-mark] {
-  width: var(--inbox-mark);
-  height: var(--inbox-mark);
-  margin-top: calc((var(--inbox-lh-body) - var(--inbox-mark)) / 2);
-  margin-inline: calc((var(--inbox-list-icon) - var(--inbox-mark)) / 2);
-  border-radius: var(--inbox-r-mark);
-  background: var(--working);
+/* The folders of a section's files: tabs (system.css) that narrow the rows under them, every one in sight, so they
+   wrap where the column is narrow and a long name is cut inside it. A folder is not a place, so the one chosen stands
+   on the neutral ground of a tab shown and the tint stays with the row that is open; a pointer over another only inks
+   it, as that ground is too near a hover's to tell them apart. They hang out as the rows do, so their words start on
+   the rows' line. */
+[data-inbox] [data-widget-right] [data-widget-tabs] {
+  column-gap: var(--inbox-gap-seg);
+  row-gap: var(--inbox-tabs-row-gap, var(--inbox-gap-seg));
+  margin-inline: calc(var(--inbox-row-inset) * -1);
+}
+[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab] {
+  max-inline-size: min(var(--inbox-file-tab-max), 100%);
+}
+[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab]:not([data-active]):hover {
+  background: transparent;
+}
+[data-inbox] [data-widget-right] [data-widget-tabs] [data-inbox-tab][data-active] {
+  background: var(--color-tab-shown);
 }
 
 [data-inbox] [data-widget-empty] {
@@ -325,10 +367,9 @@
     display: none;
   }
 }
-[data-inbox] [data-widget-tree] [data-family-row]:not([data-family-here]):has([data-family-go]:hover) {
+[data-inbox] [data-widget-tree] [data-family-row]:not([data-family-here]) > [data-family-go]:hover::before {
   background: var(--inbox-hover);
 }
-[data-inbox] [data-widget-tree] [data-family-row][data-family-here],
-[data-inbox] [data-widget-tree] [data-family-row][data-family-here]:has([data-family-go]:hover) {
+[data-inbox] [data-widget-tree] [data-family-row][data-family-here] {
   background: var(--inbox-tint);
 }

@@ -2,7 +2,7 @@
 
 A task's checklist holds the checks the result must pass before it is finished. Each item has one way to verify it and keeps every OK and NG sent to it. The analysis of time, tokens and send-backs reads only what Runs send here, so a result never sent, or an NG without its cause, is lost to it. Each command's options and who may run it are in `alpacawork <group> <verb> -h`.
 
-Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`ok`, `ng`, `test`, `reopen`, `exclude`, `task request --review`) takes the `C` ID.
+Commands come in two groups. `task checklist` works on one task's checklist. `checklist` keeps the checks to reuse: each project's own, and the global ones every project can use. A check to reuse has a `K` ID (`K12`). Adding it to a task makes an item with a `C` ID within that task (`C3`), and every later command on the checklist (`ok`, `ng`, `test`, `reopen`, `exclude`, `link`, `task request --review`) takes the `C` ID.
 
 ## Build the checklist (owner)
 
@@ -11,6 +11,8 @@ Build it before the work it judges: at the start of the task, when a new require
 1. **Required checks.** Pick out every check that the user's words, the request and the project policy require, whether named by ID or written in words. Add a check with its source: `task checklist add K12 --source instruction` when the user's words or the request require it, `--source policy` when only the policy does. One `--source` applies to the whole call. `instruction` records the request your Run took in; when it took in more than one, name the one with `--because <ID>`.
 2. **Checks to reuse.** `checklist list` shows the top folders, each with when it is needed. Open only the fitting ones with `checklist list --under <folder>`, read a candidate with `checklist get K12` when its "when" is not enough, or search with `checklist list --text <part of the wording>`. Add every check whose "when" fits this task: `task checklist add K12 K31`.
 3. **No check to reuse.** Add a task-only item: `task checklist add --new --text "<state to reach>" --pass "<pass condition>" --how test|review|self [--command …] [--path <folder>] [--source …]`. Give `--path` the `checklist list` folder whose "when" fits it, so the user sees it under that folder with related checks; without one it is listed among the task-only checks. If the reply's `similarChecks` has the same check, add that ID and exclude the new item; if `similar` has the same item in another task, register the check (below).
+
+When a check applies to specific deliverables, link them with `task checklist link <deliverable ID> --item <C ID>` (`--remove` to unlink).
 
 ## Writing items
 
@@ -60,6 +62,8 @@ The CLI pins the item's version when the check starts (a review request pins it 
 | `self` | owner or member | `task checklist ok C3` after checking the real thing. |
 
 - `task checklist ok` and `task checklist ng` need `--note`: one line that starts with what you found or what fails, then the evidence. The screen shows it with the result, sometimes only its start.
+- On `task checklist ok` and `task checklist ng`, attach the deliverable versions you checked (`--saw`) and any targeted check evidence such as a cropped screenshot (`--evidence`) when applicable. When adding a deliverable version that fixes an NG, cite the item or NG event with `--addresses` on `deliverable add` (formats in `-h`).
+- When an NG checked a deliverable version, add a new version with `deliverable add --based-on ... --addresses ...` after fixing it and before asking for another check or sending OK, even when the fix is in code or somewhere the pictures do not show, and name the new version in `--saw`. A reviewer or self-check that finds a fix for such an NG has no new version sends NG asking for the new version instead of OK; only a mistaken NG corrected without changing the result may receive OK on the same version.
 - Any Run of the task may send `task checklist ng C3`. After an NG or a reopen, only a new check changes the item: run `test` or `ok` again, or send a new review request.
 
 ## After a send-back or a fault the user found

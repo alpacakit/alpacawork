@@ -7,7 +7,7 @@
     "run": "执行",
     "takes": "接收",
     "throws": "失败时",
-    "trigger": "条件",
+    "condition": "条件",
     "when": "触发器",
     "specs": "输入和输出",
     "cliDetails": "CLI 调用方法",
@@ -19,9 +19,11 @@
     "disable": "关闭"
   },
   "ai": {
-    "judge": "判定 AI：{{ai}}",
-    "named": "{{name}}：{{ai}}",
-    "task": "任务委托：{{ai}}"
+    "agent": "智能体运行：{{ai}}",
+    "coordinator": "协调员运行：{{ai}}",
+    "ownerOrDefault": "已分配的 AI（若无则用 {{ai}}）",
+    "purpose": "{{purpose}}：{{ai}}",
+    "taskRequest": "任务委托：{{ai}}"
   },
   "attention": {
     "failedOff": "因失败关闭",
@@ -35,21 +37,23 @@
     "beforeTitle": "开启之前",
     "checkAi": "请检查 AI 设置，或改用其他 AI。",
     "checkDelivery": "再次尝试前，请先确认发送目标是否已收到。",
-    "checkDestination": "请先确认发送目标的设置及对方状态，再试一次。",
+    "checkDestination": "请检查发送目标的设置及连接状态后重试。",
     "checkProgram": "请在历史中查看失败经过，必要时让协调员修正。",
     "checkTimeout": "请让协调员缩短处理内容或提高时间上限。",
-    "destinationsMissing": "设置发送目标后即可开启",
+    "coordinator": "协调员",
+    "coordinatorNote": "读取协调员的备忘与发言，并以协调员身份创建和委托任务（从已启用的 AI 代理中选择）。",
+    "destinationsMissing": "设置发送目标后即可开启。",
     "diff": "查看差异",
-    "direct": "直接操作",
+    "direct": "直接执行的操作",
     "directNote": "程序直接执行的操作无法阻止。",
     "discard": "丢弃新版本",
     "instruction": "委托内容：{{text}}",
     "intentNothing": "没有创建任务或对外发送等操作",
-    "madeByAsk": "你的委托：“{{words}}”",
+    "madeByAsk": "委托内容：“{{words}}”",
     "readRuns": "查看历史",
-    "review": "复查",
+    "review": "AI 审查",
     "switchVersion": "切换到新版本",
-    "tried": "试运行",
+    "tried": "试运行结果",
     "turnOn": "开启",
     "updateProgram": "请让协调员更新，然后开启新版本。"
   },
@@ -69,14 +73,14 @@
     "today": "今天",
     "truncated": "部分运行未显示，请缩短显示时段。",
     "week": "周",
-    "scopeWithInactive": "显示 {{active}} 个运行中的定时执行（不含 {{inactive}} 个草稿/停用）",
-    "scope": "显示 {{active}} 个运行中的定时执行"
+    "scopeWithInactive": "显示 {{active}} 个已开启的定时执行（不含 {{inactive}} 个草稿/关闭）",
+    "scope": "显示 {{active}} 个已开启的定时执行"
   },
   "code": {
     "compareLive": "与运行中的版本比较",
     "entry": "主文件",
     "failed": "无法加载文件",
-    "noDiff": "代码没有差异",
+    "noDiff": "代码没有变更",
     "running": "运行中",
     "timeLimit": "时间上限 {{duration}}",
     "versionNumber": "第 {{number}} 版",
@@ -89,7 +93,7 @@
     "final": "删除的自动化无法恢复。",
     "keeps": "该自动化创建的任务会保留。",
     "section": "删除此自动化",
-    "title": "要删除 {{id}}“{{name}}”吗？"
+    "title": "删除 {{id}}“{{name}}”？"
   },
   "destination": {
     "enter": "设置",
@@ -105,7 +109,7 @@
   "discard": {
     "body": "将丢弃新版本，当前版本会继续运行。",
     "do": "丢弃",
-    "title": "要丢弃新版本吗？"
+    "title": "丢弃新版本？"
   },
   "duration": {
     "hoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
@@ -120,13 +124,12 @@
   },
   "empty": {
     "title": "暂无自动化",
-    "lead": "在输入框中用文字说明要创建的自动化并发送。支持按定时、任务事件或外部调用触发。",
-    "create": "用自然语言创建自动化",
-    "examplesTitle": "可以试试这样说",
+    "lead": "在输入框中说明想自动化的内容并发送。支持按定时、任务状态变化或外部调用触发。",
+    "examplesTitle": "指令示例",
     "examples": {
-      "schedule": "每周一早上 9 点，汇总进行中的任务并报告",
-      "state": "任务完成后，将结果通知到 Slack",
-      "signal": "收到 CI 失败通知时，创建排查原因的任务"
+      "schedule": "创建一个每周一早上 9 点汇总进行中任务并报告的自动化",
+      "state": "创建一个任务完成后将结果通知到 Slack 的自动化",
+      "signal": "创建一个收到 CI 失败通知时建立原因排查任务的自动化"
     },
     "customTitle": "暂无自定义自动化"
   },
@@ -153,7 +156,7 @@
     "rest": "草稿 · 关闭"
   },
   "hook": {
-    "cli": "在此 PC 上也可以通过 CLI 调用（{{command}}）。",
+    "cli": "也可以在本机通过 CLI 调用（{{command}}）。",
     "copy": "复制接收 URL",
     "example": "调用示例（URL 从密钥读取）",
     "exampleCopy": "复制调用示例",
@@ -199,24 +202,14 @@
     "viewList": "列表",
     "noMatches": "没有符合条件的自动化",
     "clearFilters": "清除筛选",
-    "colName": "自动化",
-    "dayTasks_other": "{{count}} 个任务",
-    "dayDone_other": "{{count}} 次完成",
-    "daySkipped_other": "{{count}} 次跳过",
+    "dayTasks_other": "任务 {{count}}",
+    "dayDone_other": "完成 {{count}}",
+    "daySkipped_other": "跳过 {{count}}",
     "nextAt": "下次：{{time}}",
     "lastArrivedAt": "最近收到：{{time}}",
-    "notArrived": "尚未收到",
+    "notArrived": "无接收记录",
     "col": {
-      "trigger": "触发条件",
-      "action": "操作",
-      "condition": "筛选条件",
-      "recent": "过去 24 小时",
-      "when": "运行时间",
-      "next": "下次运行",
-      "change": "变化",
-      "hook": "来源",
-      "lastArrived": "最近收到",
-      "stats": "累计"
+      "hook": "来源"
     },
     "runs_other": "{{count}} 次"
   },
@@ -232,23 +225,38 @@
     "tomorrow": "明天 {{time}}"
   },
   "operation": {
-    "ask": "已请 {{model}} 判定：{{answer}}",
-    "comment": "在 {{task}} 写了记录",
-    "commentNew": "在要创建的任务中写记录",
+    "ask": "已运行 {{model}}：{{answer}}",
+    "comment": "已在 {{task}} 添加记录",
+    "commentNew": "向新任务添加记录",
     "create": "创建了任务 {{task}}",
     "createAsk": "创建了任务 {{task}} 并委托给 {{ai}}",
+    "createAskDefault": "创建了任务 {{task}} 并委托给 AI",
     "createFailed": "未能创建任务“{{title}}”",
     "disable": "已关闭此自动化",
     "other": "{{name}}",
     "otherFailed": "{{name}} 失败",
     "read": "读取了 {{host}}",
     "readFailed": "未能读取 {{host}}",
+    "request": "向 {{task}} 发送了委托",
+    "requestAi": "通过 {{ai}} 向 {{task}} 发送了委托",
+    "requestFailed": "未能向 {{task}} 发送委托",
+    "requestNewFailed": "未能向新任务发送委托",
     "sendFailed": "未能发送到 {{host}}",
     "sent": "已发送到 {{host}}",
-    "wouldComment": "在 {{task}} 写记录",
+    "stop": "已停止任务 {{task}}",
+    "stopFailed": "未能停止任务 {{task}}",
+    "stopNewFailed": "未能停止新任务",
+    "wouldComment": "向 {{task}} 添加记录",
     "wouldCreate": "创建任务“{{title}}”",
     "wouldCreateAsk": "创建任务“{{title}}”并委托给 {{ai}}",
-    "wouldSend": "发送到 {{host}}"
+    "wouldCreateAskDefault": "创建任务“{{title}}”并委托给 AI",
+    "wouldRequest": "向 {{task}} 发送委托",
+    "wouldRequestAi": "通过 {{ai}} 向 {{task}} 发送委托",
+    "wouldRequestNew": "将新任务委托给 AI",
+    "wouldRequestNewAi": "将新任务委托给 {{ai}}",
+    "wouldSend": "发送到 {{host}}",
+    "wouldStop": "停止任务 {{task}}",
+    "wouldStopNew": "停止新任务"
   },
   "origin": {
     "chip": "自动化",
@@ -268,7 +276,7 @@
     "consecutive_failures": "已连续失败 3 次。",
     "program_contract_changed": "由于 alpacawork 更新，此版本已无法运行。",
     "withDetail": "{{reason}}{{detail}}",
-    "builtinAiUnavailable": "需要 Claude 才能识别可复用的指示。"
+    "builtinAiUnavailable": "从指示中提取规则需要已启用的 AI。"
   },
   "review": {
     "close": "收起",
@@ -276,8 +284,8 @@
     "note": "意见：{{text}}",
     "ok": "无意见",
     "open": "查看详情",
-    "running": "AI 正在复查…",
-    "unavailable": "无法复查（AI 未能运行）",
+    "running": "AI 审查中…",
+    "unavailable": "无法审查（AI 未能运行）",
     "noRequiredFixes": "无需修改"
   },
   "runs": {
@@ -285,32 +293,34 @@
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "执行内容",
     "didNothing": "无",
-    "empty": "尚未运行",
+    "empty": "暂无运行记录",
     "error": "错误",
     "failed": "无法加载历史",
     "folded_other": "（{{count}} 次）",
     "input": {
-      "failed": "无法加载收到的数据",
-      "handed": "此次运行附带了收到的数据（不作为指示处理）",
-      "hide": "隐藏收到的数据",
-      "none": "没有收到数据",
-      "note": "运行时的参考数据，不作为指示处理。",
-      "show": "查看收到的数据"
+      "failed": "无法加载参考数据",
+      "handed": "此请求附带参考数据（不作为指示处理）",
+      "hide": "隐藏参考数据",
+      "none": "参考数据已超过保存期限并被删除",
+      "note": "此请求附带的参考数据，不作为指示处理。",
+      "show": "查看参考数据"
     },
-    "judged": "AI 判定",
+    "judged": "AI 调用",
     "noLine": "—",
     "output": "查看输出末尾",
     "outputHide": "隐藏输出末尾",
-    "pending_other": "{{count}} 次外部调用正在合并等待，就绪后将运行一次",
+    "pending_other": "{{count}} 次外部调用正在等待，就绪后将合并执行 1 次。",
     "reason": {
+      "aborted": "操作已中止",
       "ai_unavailable": "负责的 AI 不可用（设置 → AI）",
       "answered": "目标返回了 HTTP {{status}}",
       "automation_expired": "已过截止日期",
       "cancelled": "手动停止",
+      "conflict": "任务在当前状态下无法接受此操作",
       "cooldown": "距上一次间隔不足",
       "daily_limit": "已达每日次数上限",
       "definition_changed": "自动化内容已修改",
-      "destination_missing": "尚未设置发送目标。",
+      "destination_missing": "尚未设置发送目标",
       "error": "程序因错误停止",
       "forbidden": "该操作未被允许",
       "internal_error": "因内部错误未能创建任务",
@@ -318,8 +328,9 @@
       "invalid": "操作参数无效",
       "invalid_result": "无法读取程序返回的值",
       "limit": "已达 {{name}} 的上限",
-      "limitAsk": "已达 AI 判定的每日上限",
+      "limitAsk": "已达 AI 调用的每日上限",
       "limitTasks": "已达单次可创建任务数的上限",
+      "not_found": "未找到目标",
       "off": "运行前已关闭",
       "other": "未能运行",
       "previous_run_active": "上一次运行仍在进行中",
@@ -330,9 +341,9 @@
       "program_no_result": "程序未返回结果就结束了",
       "program_start_failed": "未能启动程序",
       "program_timeout": "达到时间上限后停止",
-      "program_unavailable": "此 PC 无法运行该程序",
-      "review_unavailable": "未能完成 AI 复查",
-      "run_cancelled": "因关闭、修改或停止而已中止",
+      "program_unavailable": "当前环境无法运行该程序",
+      "review_unavailable": "未能完成 AI 审查",
+      "run_cancelled": "因被关闭、修改或停止而中止",
       "schedule_expired": "已过预定时间",
       "signal_expired": "等待超过 7 天已失效",
       "skill_usage_unavailable": "无法确认使用的技能（分析尚未统计完成）",
@@ -340,7 +351,7 @@
       "task_not_active": "所属项目已归档（设置 → 项目）",
       "temporary": "因临时错误失败",
       "unknown": "未能创建任务",
-      "unknown_result": "无法确认结果（请在对方处确认是否送达）",
+      "unknown_result": "无法确认结果（请在发送目标确认是否送达）",
       "version_changed": "版本已更新"
     },
     "rejected": "未满足条件（{{reason}}）",
@@ -362,10 +373,6 @@
     "dayDone_other": "完成 {{count}}",
     "dayRunning_other": "运行中 {{count}}",
     "dayStopped_other": "已停止 {{count}}",
-    "col": {
-      "time": "时间",
-      "body": "详情"
-    },
     "filterCount_other": "{{label}} {{count}}"
   },
   "schedule": {
@@ -467,12 +474,12 @@
     "effectsJoin": "、",
     "fullText": "查看全文",
     "hideText": "收起全文",
-    "intent": "将执行的操作",
+    "intent": "计划执行的操作",
     "missing": "尚未设置发送目标。",
     "newVersion": "将试运行新版本。切换前，当前版本仍会继续运行。",
-    "noCondition": "此事件会启动自动化",
+    "noCondition": "无条件（收到该事件即执行）",
     "noEvent": "过去 7 天没有符合条件的事件。",
-    "nothing": "不会执行任何操作",
+    "nothing": "没有计划执行的操作",
     "open": "试运行",
     "pass": "符合条件（{{reason}}）",
     "passes": "条件",
@@ -482,13 +489,16 @@
     "scheduleNow": "现在立即试运行一次，无需等待预定时间。",
     "startFailed": "无法开始试运行。",
     "title": "试运行「{{name}}」",
-    "which": "要用哪个事件试运行？",
-    "willAsk": "创建 {{number}} 个任务并交给 AI",
-    "willComment": "在任务中发表评论",
+    "which": "测试事件",
+    "willAsk": "创建 {{number}} 个任务并委托 AI",
+    "willComment": "向任务添加记录",
     "willCreate": "创建 {{number}} 个任务",
     "willDisable": "关闭自动化",
+    "willRequest": "向 {{number}} 个现有任务发送委托",
+    "willStop": "停止 {{number}} 个任务",
+    "willWriteFolder": "写入自动化文件夹（{{path}}）",
     "willSend": "发送给{{names}}",
-    "write": "手动输入数据",
+    "write": "手动输入 JSON",
     "writeLabel": "试运行数据（JSON）"
   },
   "weekday": {
@@ -513,12 +523,12 @@
   "builtin": {
     "savedBy": "由 alpacawork 保存",
     "badge": "内置",
-    "about": "此自动化由 alpacawork 提供。",
-    "notice": "alpacawork 新增了一项自动化，用来识别指示中可复用的检查项和片段。",
-    "dismiss": "知道了",
+    "about": "此自动化内置于 alpacawork。",
+    "notice": "已添加内置自动化“从重复指示中提议规则”。它会统计指示中反复出现的规则，同一规则达到 3 次时提议添加到项目准则或检查清单。",
+    "dismiss": "关闭",
     "changed": "更新会保留你的修改。如需还原，请选择由 alpacawork 保存的版本并还原。",
-    "installClaude": "安装 Claude 后，再开启此自动化。",
-    "instructionLessonsAbout": "此自动化由 alpacawork 内置提供。它会从你的指示中识别可复用的检查项或片段候选，并创建任务协助登记。"
+    "configureAi": "在 AI 设置中启用智能体后，再开启此自动化。",
+    "instructionLessonsAbout": "内置自动化，用于发现指示中反复出现的规则，并提议将其添加到项目准则或检查清单。"
   },
   "home": {
     "failedCount_other": "{{count}} 个失败",
@@ -533,8 +543,8 @@
   "filter": {
     "all": "全部",
     "stage": {
-      "trigger": "触发条件",
-      "condition": "筛选条件",
+      "trigger": "触发器",
+      "condition": "条件",
       "action": "操作",
       "result": "结果"
     },
@@ -608,5 +618,43 @@
     "duration": "总运行时间",
     "tokens": "总 Token 数",
     "underSecond": "不足 1 秒"
+  },
+  "runTab": {
+    "inTask": "在 {{task}} 上的执行",
+    "totalTime": "总计 {{time}}",
+    "runMissing": "未找到此执行",
+    "otherRuns_other": "此自动化在 {{task}} 上的执行（{{count}}）",
+    "tune": "调整 {{id}}",
+    "openDetails": "打开 {{id}} 详情",
+    "summary": "概览",
+    "noRun": "此自动化尚未在 {{task}} 上运行。",
+    "stepEvent": "1. 事件",
+    "stepCondition": "2. 条件判定",
+    "stepRun": "3. 执行"
+  },
+  "help": {
+    "label": "自动化帮助"
+  },
+  "docs": {
+    "overview": "机制与设置",
+    "tutorial": "教程",
+    "japaneseLabel": "{{label}}（日文）",
+    "japaneseNote": "文档目前仅提供日文版本。"
+  },
+  "guide": {
+    "start": "开始引导",
+    "progress": "引导 {{current}} / {{total}}",
+    "close": "关闭引导",
+    "back": "上一步",
+    "next": "下一步",
+    "done": "完成",
+    "tryExample": "填入示例",
+    "steps": {
+      "create": "<b>可在输入框用自然语言创建自动化。</b>直接发送想按定时、任务状态变化或外部调用触发的内容即可。",
+      "examples": "<b>可以从指令示例快速开始。</b>点击示例会将内容填入输入框，按需修改后即可发送。",
+      "filters": "<b>可在列表与历史之间切换，并按条件筛选。</b>可按触发器、条件或执行内容筛选，并在历史标签页查看执行结果。",
+      "control": "<b>可在列表中直接切换启停。</b>打开条目可查看概览、代码、历史和测试运行。草稿和新版本需在详情面板确认后再启用。",
+      "safeStart": "<b>创建的自动化需确认后再启用。</b>新建项会先保存为草稿，可查看代码并测试运行。"
+    }
   }
 }

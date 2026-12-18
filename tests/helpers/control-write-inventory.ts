@@ -27,19 +27,22 @@ export function writeSites(repo: string): WriteSite[] {
   return sites;
 }
 export const siteId = (site: Pick<WriteSite, 'file' | 'sql'>) => `${site.file}: ${site.sql}`;
-export const maintenanceFiles = new Set(['packages/db/src/control-migration-snapshot.ts',
-  'packages/db/src/recovery-evidence.ts', 'apps/backend/src/agents/migration-storage.ts',
-  'apps/backend/src/control/task-values-migration.ts', 'apps/backend/src/control/checklist-migration.ts',
-  'apps/backend/src/control/placement-adapters-migration.ts', 'apps/backend/src/maintenance.ts']);
+// The version migration writes a stopped workspace's new database, not live control state.
+export const maintenanceFiles = new Set(['packages/db/src/recovery-evidence.ts', 'apps/backend/src/maintenance.ts',
+  'apps/backend/src/migration/transform-v020.ts']);
 export const routingFiles = new Set(['apps/backend/src/control/return-router.ts', 'apps/backend/src/control/return-lifecycle.ts',
   'apps/backend/src/control/task-reports.ts', 'apps/backend/src/runs/event-importer.ts']);
 // Value versions follow task_values touches. Catalog events are read on demand by commands.
 // Review pins and submission snapshots are receipts of the associated request and log entry.
 export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_reservations', 'file_operations',
-  'run_commands', 'task_sequence', 'run_sequence', 'workspace_identity', 'control_migration_sources',
-  'control_migration_evidence', 'automation_cursor', 'automation_bundles', 'automation_save_requests', 'automation_pending_skill_events', 'analysis_run_skills', 'automation_signal_receipts', 'automation_trigger_receipts', 'control_schema_migrations', '__drizzle_migrations', 'task_value_versions',
+  'run_commands', 'task_sequence', 'run_sequence', 'workspace_identity',
+  'automation_cursor', 'automation_bundles', 'automation_save_requests', 'automation_pending_skill_events', 'analysis_run_skills', 'automation_signal_receipts', 'automation_trigger_receipts', 'automation_run_folds', 'control_schema_migrations', '__drizzle_migrations', 'task_value_versions',
   'task_value_versions_since', 'coordinator_reset_ops', 'check_catalog_events',
-  'checklist_reviews', 'checklist_submissions']);
+  'checklist_reviews', 'checklist_submissions',
+  // Audit log populated by SQLite triggers and pruned/reset by server maintenance.
+  'record_changes', 'sqlite_sequence',
+  // Immutable content becomes observable through its version membership.
+  'deliverable_parts', 'blobs']);
 /** These columns carry protocol progress, not screen or seat facts. */
 export const unobservedColumns: Record<string, string[]> = {
   coordinator_conversations: ['visible_turns'],
@@ -57,7 +60,7 @@ export const protocolOnly = (site: WriteSite) => {
 };
 // These writes require a full storage budget. The fixture covers ordinary retention.
 const storageCapSite = (site: WriteSite) => site.file === 'apps/backend/src/automations/bundle-runs.ts'
-  && /^DELETE FROM automation_(?:run_data|signal_items|operation_data|previews|task_inputs) WHERE rowid IN \(SELECT value FROM json_each\(\?\)\)/.test(site.sql);
+  && /^(?:DELETE FROM automation_(?:run_data|signal_items|operation_data|previews)|UPDATE automation_task_inputs SET data = NULL) WHERE rowid IN \(SELECT value FROM json_each\(\?\)\)/.test(site.sql);
 export const writeSiteStatus = (site: WriteSite) => maintenanceFiles.has(site.file) ? 'maintenance'
   : unobservedTables.has(site.table) || protocolOnly(site) ? 'unobserved'
     : storageCapSite(site) ? 'storage-cap'

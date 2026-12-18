@@ -7,7 +7,8 @@ import { flushSync } from "react-dom";
  *   a box whose row is not drawn yet (content-visibility), so what depends on it is settled before it is seen or reached
  *   by the keys;
  * - after that one observer watches every box, and its callback runs after layout, so its reads cost no layout.
- * What changed is told in one synchronous render, so no frame is painted with the old answer.
+ * All reads finish before any listener runs, and only when at least one box's answer changes do listeners commit in one
+ * synchronous render (`flushSync`), so no frame is painted with the old answer and steady resizes do not touch React.
  */
 type Watched = { tell: (cut: boolean) => void; cut: boolean | null };
 const watched = new Map<Element, Watched>();
@@ -20,6 +21,7 @@ const isCut = (box: Element) => box.scrollHeight > box.clientHeight + 1;
 function read(boxes: Iterable<Element>) {
   const changed: Watched[] = [];
   for (const box of boxes) {
+    fresh.delete(box);
     const each = watched.get(box);
     if (!each || !box.isConnected) continue;
     const cut = isCut(box);

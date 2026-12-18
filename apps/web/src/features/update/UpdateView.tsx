@@ -1,29 +1,31 @@
-/**
- * The update's places on the screen: a mark on the gear (and on Settings' Update), the one card that says where an
- * update stands in every state with at most its presses (Settings' Update, the page an update holds, the stopped
- * workspace), a short confirmation, and the version at the settings' foot. Each draws the one projection
- * (`useUpdateStatus`).
- */
-import { useState } from "react";
+import type { ReactNode } from "react";
+import type { DesktopUpdateState } from "@alpacawork/contract/desktop-workspace";
 import { SKILL_OFFERS } from "@alpacawork/contract";
 import { useSkills } from "@/data/skills";
 import { useDialogStore } from "@/state/dialog-store";
 import { useTranslation } from "react-i18next";
+import { Switch } from "@/components/ui/switch";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { useWriteDisabled } from "@/data/queries";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { desktopShell } from "@/lib/desktop-shell";
 import { APP_VERSION } from "@/lib/app-version";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
 import { Tag } from "@/components/ui/tag";
 import { textClip } from "@/lib/clipboard";
-import { approveStart, continueUpdate, postponeUpdate, pressUpdate, reloadByRequest, retryUpdate, updateHasNews, useUpdateLocal, useUpdateStatus, useUpdateStatusKnown, useUpdateTargets, useWaitingForUpdate,
-  type Confirmation, type UpdateStatus } from "./update-state";
-import { useReloadHolds } from "./reload-holds";
+import { applyDesktopUpdate, approveStart, checkForDesktopUpdate, checkForUpdate, continueUpdate, openDesktopUpdateDownload,
+  pressUpdate, releaseNotesUrl, reloadByRequest, retryUpdate, setAutomaticUpdate, setDesktopAutomaticUpdate,
+  useDesktopUpdateBusy, useDesktopUpdateState, useUpdateLocal, useUpdatePresentation, useUpdateStatus, useUpdateStatusKnown,
+  useUpdateTargets, useWaitingForUpdate,
+  type Confirmation } from "./update-state";
+import { holdsWorkspaceForUpdate, presentDesktopUpdate } from "./update-presentation";
 
 const CUT = "ring-2 ring-[color:var(--bg)]";
 /**
@@ -31,39 +33,35 @@ const CUT = "ring-2 ring-[color:var(--bg)]";
  * drops the keyboard's focus out of the dialog), so the next Tab goes on from it.
  */
 const BUSY_PRESS = "aria-disabled:cursor-default aria-disabled:opacity-38";
-/** What the page an update holds is about: the switch under way, or stopped and needing the person. */
-const HOLDS = new Set<UpdateStatus["kind"]>(["fetching", "applying", "recovering", "attention"]);
-/** Under way: fetched, waiting for Runs, being switched to, or being recovered. */
-const BUSY = new Set<UpdateStatus["kind"]>(["fetching", "waiting", "applying", "recovering"]);
 const AT = "absolute -right-1.5 -top-1.5 inline-flex size-[11px] items-center justify-center rounded-full";
-/**
- * The gear's mark, at its top right, clear of the person's dot at the foot of the icon beside it, says by shape:
- * ↓ an update to start (what comes down to this place), a ring one under way (fetched, waiting, being switched to or
- * recovered), ! one that failed or needs attention, ↻ a new version running that this page shows once loaded again;
- * none otherwise.
- */
+const MARK = {
+  attention: { icon: "warn", style: "bg-warn" },
+  busy: { icon: null, style: "border-2 border-new bg-[color:var(--bg)]" },
+  reload: { icon: "reload", style: "bg-new" },
+  available: { icon: "arrowDown", style: "bg-new" },
+} as const;
+
 export function UpdateMark() {
-  const kind = useUpdateStatus().kind;
-  if (kind === "available") return <span aria-hidden="true" data-update-mark="available" className={cn(AT, CUT, "bg-new")}>
-    <Icon name="arrowDown" className="size-[9px] text-bg" strokeWidth={3} /></span>;
-  if (BUSY.has(kind)) return <span aria-hidden="true" data-update-mark="busy" className={cn(AT, CUT, "border-2 border-new bg-[color:var(--bg)]")} />;
-  if (kind === "done") return <span aria-hidden="true" data-update-mark="done" className={cn(AT, CUT, "bg-new")}>
-    <Icon name="reload" className="size-[9px] text-bg" strokeWidth={3} /></span>;
-  if (kind === "failed" || kind === "attention") return <span aria-hidden="true" data-update-mark={kind} className={cn(AT, CUT, "bg-warn")}>
-    <Icon name="warn" className="size-[9px] text-bg" strokeWidth={3} /></span>;
-  return null;
-}
-/** The gear's name, with what its mark says (its tooltip on a PC). */
-export function useGearLabel() {
-  const { t } = useTranslation("chrome");
-  const status = useUpdateStatus(), kind = status.kind;
-  return kind === "available" ? t("appBar.settingsUpdate.available", { version: status.version }) : BUSY.has(kind) ? t("appBar.settingsUpdate.busy")
-    : kind === "failed" ? t("appBar.settingsUpdate.failed") : kind === "attention" ? t("appBar.settingsUpdate.attention")
-    : kind === "done" ? t("appBar.settingsUpdate.done") : t("appBar.settings");
+  const { mark } = useUpdatePresentation();
+  if (!mark) return null;
+  const { icon, style } = MARK[mark.kind];
+  return <span aria-hidden="true" data-update-mark={mark.kind} className={cn(AT, CUT, style)}>
+    {icon && <Icon name={icon} className="size-[9px] text-bg" strokeWidth={3} />}
+  </span>;
 }
 
-/** Where a published version's notes are: what it changes and what to check before installing it. */
-export const releaseNotesUrl = (version: string) => `https://github.com/alpacakit/alpacawork/releases/tag/v${encodeURIComponent(version)}`;
+export function useGearLabel() {
+  const { t } = useTranslation("chrome");
+  const { mark } = useUpdatePresentation();
+  if (!mark) return t("appBar.settings");
+  switch (mark.label) {
+    case "attention": return t("appBar.settingsUpdate.attention");
+    case "failed": return t("appBar.settingsUpdate.failed");
+    case "busy": return t("appBar.settingsUpdate.busy");
+    case "done": return t("appBar.settingsUpdate.done");
+    case "available": return t("appBar.settingsUpdate.available", { version: mark.version });
+  }
+}
 
 /**
  * The words that ask the coordinator to pause working agents at a good point (hold their tasks, ask running ones to
@@ -84,8 +82,7 @@ function ReleaseNotes({ version }: { version: string }) {
 export function UpdateConfirmDialog() {
   const confirmation = useUpdateLocal((local) => local.confirm);
   if (!confirmation) return null;
-  // One opening per confirmation: its checkbox lives as long as this opening, so an edit cancelled here is gone at the next.
-  return <StartConfirmation key={confirmation.reviewDigest} confirmation={confirmation} />;
+  return <StartConfirmation key={confirmation.request.opId} confirmation={confirmation} />;
 }
 const close = (next: boolean) => { if (!next) useUpdateLocal.setState({ confirm: null }); };
 
@@ -96,14 +93,10 @@ const close = (next: boolean) => { if (!next) useUpdateLocal.setState({ confirm:
  */
 function StartConfirmation({ confirmation }: { confirmation: Confirmation }) {
   const { t } = useTranslation("panels");
-  const [showNextTime, setShowNextTime] = useState(true);
   return <Dialog open onOpenChange={close}>
     <DialogContent data-update-confirm>
       <DialogHeading title={<span className="[word-break:auto-phrase]">{t("update.confirm.title", { version: confirmation.version })}</span>} />
       <DialogBody>
-        {confirmation.changes && confirmation.changes.length > 0 && <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-base">
-          {confirmation.changes.map((change) => <li key={change}>{change}</li>)}
-        </ul>}
         <p data-update-from className="m-0 text-base">{t("update.confirm.from", { current: APP_VERSION, version: confirmation.version })}{" "}
           <ReleaseNotes version={confirmation.version} /></p>
         <p data-update-body className="m-0 mt-type-block text-sm text-muted [word-break:auto-phrase]">
@@ -111,13 +104,9 @@ function StartConfirmation({ confirmation }: { confirmation: Confirmation }) {
             : t("update.confirm.body")} {t("update.confirm.noReturn", { current: APP_VERSION })}</p>
         {confirmation.skills.length > 0 && <ConsequenceNote><span data-update-overwrite>
           {t("update.confirm.overwrite", { count: confirmation.skills.length, skills: confirmation.skills })}</span></ConsequenceNote>}
-        <label className="mt-type-block flex cursor-pointer items-center gap-2 text-sm">
-          <input type="checkbox" checked={showNextTime} onChange={(event) => setShowNextTime(event.target.checked)} className="size-5 cursor-pointer accent-ink" />
-          {t("update.confirm.showNextTime")}
-        </label>
         <DialogFooter>
           <DialogClose asChild><Button variant="outline">{t("update.confirm.cancel")}</Button></DialogClose>
-          <Button data-update-submit onClick={() => void approveStart(confirmation, showNextTime)}>{t("update.start")}</Button>
+          <Button data-update-submit onClick={() => void approveStart(confirmation)}>{t("update.start")}</Button>
         </DialogFooter>
       </DialogBody>
     </DialogContent>
@@ -129,47 +118,71 @@ function StartConfirmation({ confirmation }: { confirmation: Confirmation }) {
  * app this is. A status not read yet, or one that no longer says the switch (it ended, the reads not yet back), says
  * what the page waits for. Read every 3 s while shown.
  */
-export function HeldPage() {
+function UpdateWaiting({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation("panels");
   useWaitingForUpdate();
   const status = useUpdateStatus();
   return <div className="flex w-full flex-col items-center gap-3">
-    {HOLDS.has(status.kind) ? <div className="w-full text-start"><UpdateCard /></div>
-      : <Message size="page" live tone="waiting" title={t("update.held.unread")} description={t("update.held.wait")} />}
+    {holdsWorkspaceForUpdate(status) ? <div className="w-full text-start"><UpdateCard /></div>
+      : <Message size={compact ? "line" : "page"} live tone="waiting" title={t("update.held.unread")} description={compact ? undefined : t("update.held.wait")} />}
+  </div>;
+}
+
+export function HeldPage() {
+  return <div className="flex w-full flex-col items-center gap-3">
+    <UpdateWaiting />
     <p data-version-line className="m-0 text-xs text-muted">alpacawork {APP_VERSION}</p>
   </div>;
 }
 
+export function HeldUpdateOverlay() {
+  return <aside className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+    <div className="pointer-events-auto w-full max-w-lg rounded-lg border border-line bg-bg p-3 shadow-float">
+      <UpdateWaiting compact />
+    </div>
+  </aside>;
+}
+
 /** Settings' foot: the version this page runs, small and muted, the same on every tab. */
 export function VersionLine() {
-  return <p data-version-line className="mt-8 mb-0 text-xs text-muted">alpacawork {APP_VERSION}</p>;
+  const { t } = useTranslation("panels");
+  const desktop = useDesktopUpdateState();
+  // The server version is known while the shell returns its initial update state.
+  const version = desktop
+    ? t("update.appAndServerVersion", { app: desktop.version, server: APP_VERSION })
+    : desktopShell() ? t("update.serverVersion", { version: APP_VERSION }) : `alpacawork ${APP_VERSION}`;
+  return <p data-version-line className={cn("mt-8 mb-0 text-xs text-muted", desktop && "whitespace-nowrap")}>{version}</p>;
 }
 
-/** Whether the gear's mark asks for the person: the settings then open on Update, where it is read and pressed. */
-/** Whether Update's place in the settings carries the gear's mark: something there waits for the person. */
-export const useUpdateMarked = () => updateHasNews(useUpdateStatus());
-/** What pressing the gear opens: Update while its mark shows something, else the section last open. */
+export const useUpdateMarked = () => useUpdatePresentation().mark !== null;
+
 export function useOpenSettingsFromGear() {
-  const status = useUpdateStatus();
-  return () => useDialogStore.getState().open("settings", updateHasNews(status) ? { tab: "update" } : undefined);
+  const marked = useUpdateMarked();
+  return () => useDialogStore.getState().open("settings", marked ? { tab: "update" } : undefined);
 }
 
-/**
- * Settings' Update: the one place the app's update is read and done. On top, where this PC stands: a new version
- * offered (from which to which, its release notes, the one press), the latest running, or the switch under way or
- * needing the person. Under it, everything an update replaces, by name: alpacawork itself
- * and each skill that comes with it, so none of them is looked for or updated on its own.
- */
 export function UpdateSettingsTab() {
   const { t } = useTranslation("panels");
+  if (!desktopShell()) return <ServerUpdateSettings />;
+  return <div data-settings-update className="space-y-8">
+    <section aria-labelledby="server-update-title">
+      <h4 id="server-update-title" className="m-0 mb-3 text-base font-semibold">{t("update.serverTitle")}</h4>
+      <ServerUpdateSettings nested />
+    </section>
+    <DesktopUpdateSettings />
+  </div>;
+}
+
+function ServerUpdateSettings({ nested = false }: { nested?: boolean }) {
+  const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
-  const status = useUpdateStatus(), known = useUpdateStatusKnown();
+  const { card, automatic } = useUpdatePresentation(), known = useUpdateStatusKnown();
+  const sending = useUpdateLocal((local) => local.sending);
+  const disabled = useWriteDisabled();
   const skills = useSkills().data?.skills;
-  const latest = !updateHasNews(status);
-  // The version an update offered or under way brings, whatever its state; none once it is running or none is offered.
-  const next = !latest && status.kind !== "done" && "version" in status ? status.version : null;
-  // What a candidate replaces is what its confirmation names; with none offered, what this PC has that comes with alpacawork.
-  const targets = useUpdateTargets("candidateId" in status ? status.candidateId : null)
+  const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
+  // The release review names the candidate's targets. Otherwise show the installed bundled targets.
+  const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
     ?? (skills ? ["alpacawork", ...SKILL_OFFERS.filter(offer => offer.from.kind === "bundled" && skills.find(each => each.name === offer.name)?.installed).map(offer => offer.name)] : null);
   const skillTitle = (name: string) => name === "alpacawork" ? t("update.page.appSkill")
     : SKILL_OFFERS.some(offer => offer.name === name) ? setup(`skills.items.${name}.title`) : null;
@@ -177,10 +190,17 @@ export function UpdateSettingsTab() {
   const items = [{ key: "app", title: t("update.page.app"), isSkill: false, name: null },
     ...(targets ?? []).map(name => { const title = skillTitle(name); return { key: name, title: title ?? name, isSkill: true, name: title ? name : null }; })];
   if (!known) return <RegionSkeleton shape="settingRows" rows={4} />;
-  return <div data-settings-update className="space-y-8">
-    <UpdateCard />
+  const TargetsHeading = nested ? "h5" : "h4";
+  return <div data-settings-update={nested ? undefined : true} className="space-y-8">
+    <div>
+      <UpdateCard showCheck nested={nested} />
+      {automatic !== null && <SettingRow id="automatic-update" label={nested ? t("update.automaticServer") : t("update.automatic")} className="mt-2 border-t-0">
+        <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
+          onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
+      </SettingRow>}
+    </div>
     <section>
-      <h4 className="m-0 text-base font-semibold">{t("update.page.targets")}</h4>
+      <TargetsHeading className="m-0 text-base font-semibold">{t("update.page.targets")}</TargetsHeading>
       <p className="m-0 mt-1 text-sm text-muted [word-break:auto-phrase]">{t("update.page.targetsNote")}</p>
       {targets === null ? <RegionSkeleton shape="settingRows" rows={3} className="mt-3" /> : <ul className="m-0 mt-3 list-none border-t border-line p-0">
         {items.map(item => <li key={item.key} data-update-target={item.key} className="flex min-h-12 items-center gap-3 border-b border-line py-2">
@@ -192,7 +212,7 @@ export function UpdateSettingsTab() {
             </span>}
           </span>
           <span className="w-28 flex-none text-end text-xs text-soft tabular-nums">
-            {status.kind === "done" ? status.version : next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>
+            {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>
         </li>)}
       </ul>}
       <p className="m-0 mt-3 text-xs text-soft [word-break:auto-phrase]">{t("update.page.handEdits")}</p>
@@ -200,62 +220,138 @@ export function UpdateSettingsTab() {
   </div>;
 }
 
+function DesktopUpdateSettings() {
+  const { t } = useTranslation("panels");
+  const desktop = useDesktopUpdateState();
+  const sending = useDesktopUpdateBusy();
+  return <section data-desktop-update-section aria-labelledby="desktop-update-title">
+    <h4 id="desktop-update-title" className="m-0 mb-3 text-base font-semibold">{t("update.desktop.title")}</h4>
+    {desktop ? <>
+      <DesktopUpdateCard desktop={desktop} sending={sending} />
+      {desktop.supportsAutoInstall && <SettingRow id="automatic-desktop-update" label={t("update.desktop.automatic")} className="mt-2 border-t-0">
+        <Switch id="automatic-desktop-update" checked={desktop.automatic} disabled={sending}
+          onCheckedChange={(enabled) => void setDesktopAutomaticUpdate(enabled)} />
+      </SettingRow>}
+    </> : <RegionSkeleton shape="settingRows" rows={1} />}
+  </section>;
+}
+
+function DesktopUpdateCard({ desktop, sending }: { desktop: DesktopUpdateState; sending: boolean }) {
+  const { card: state } = presentDesktopUpdate(desktop);
+  const card = useDesktopCard(desktop.version, state);
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending} nested />;
+}
+
+function useDesktopCard(version: string, state: ReturnType<typeof presentDesktopUpdate>["card"]): Card {
+  const { t } = useTranslation("panels");
+  switch (state.kind) {
+    case "current":
+      return state.checkOverdue
+        ? { tone: "info", title: t("update.card.checkOverdue"), from: null, to: version,
+          action: { label: t("update.checkNow"), run: () => void checkForDesktopUpdate() } }
+        : { tone: "ok", title: t("update.card.latest"), from: null, to: version };
+    case "checking":
+      return { tone: "busy", title: t("update.desktop.checking"), from: null, to: version };
+    case "downloading":
+      return { tone: "busy", title: t("update.card.preparing"), from: version, to: state.version };
+    case "ready": {
+      const download = state.wait === "download";
+      const title = state.wait === "idle" ? t("update.desktop.autoIdle")
+        : state.wait === "overdue" ? t("update.card.overdue") : t("update.card.available");
+      return { tone: "new", title, from: version, to: state.version,
+        body: state.wait === "overdue" ? t("update.desktop.overdueBody") : undefined,
+        action: download ? { label: t("update.desktop.download"), run: () => void openDesktopUpdateDownload() }
+          : { label: t("update.desktop.restartNow"), run: () => void applyDesktopUpdate() } };
+    }
+    case "failed": {
+      const body = {
+        "not-in-applications": t("update.desktop.notInApplications"),
+        signature: t("update.desktop.signature"),
+        disk: t("update.card.failedBody.disk"),
+        other: t("update.card.failedBody.other"),
+      };
+      return { tone: "warn", title: t("update.card.failed"), from: state.version ? version : null, to: state.version ?? version,
+        body: body[state.code], action: state.code === "not-in-applications" ? undefined
+          : { label: t("update.retry"), run: () => void checkForDesktopUpdate() } };
+    }
+  }
+}
+
 /**
  * Where an update of this PC stands, as one card in every state: a mark of its tone (done, new, under way, needs the
  * person), a title saying the state, the versions from and to with the release notes, what to do or what happens next,
  * and its presses. Only the mark and the title take the warning colour; the words under them stay readable.
  */
-type Card = { tone: "ok" | "new" | "busy" | "warn"; title: string; from: string | null; to: string; body?: string;
-  action?: { label: string; run: () => void; secondary?: boolean }; pause?: string };
-function useCard(status: UpdateStatus): Card {
+type Card = { tone: "ok" | "new" | "busy" | "warn" | "info"; title: string; from: string | null; to: string; body?: string;
+  action?: { label: string; run: () => void }; pause?: string };
+function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], checkOverdue: boolean): Card {
   const { t } = useTranslation("panels");
-  const held = useReloadHolds((state) => state.holds.size > 0);
   const now = APP_VERSION;
-  switch (status.kind) {
-    case "none": return { tone: "ok", title: t("update.card.latest"), from: null, to: now };
-    case "withdrawn": return { tone: "ok", title: t("update.card.latest"), from: null, to: now, body: t("update.card.withdrawn", { version: status.version }) };
-    case "available": {
-      const later = status.requiresNoRuns && status.runs > 0;
-      return later
-        ? { tone: "new", title: t("update.card.afterRuns"), from: now, to: status.version, body: t("update.card.afterRunsBody", { count: status.runs }), pause: status.version }
-        : { tone: "new", title: t("update.card.available"), from: now, to: status.version,
-          body: status.note?.kind === "withdrawn" ? t("update.card.withdrawnBefore", { version: status.note.version }) : undefined,
-          action: { label: t("update.start"), run: () => void pressUpdate(status) } };
+  switch (state.kind) {
+    case "current": return checkOverdue
+      ? { tone: "info", title: t("update.card.checkOverdue"), from: null, to: now,
+        action: { label: t("update.checkNow"), run: () => void checkForUpdate() } }
+      : { tone: "ok", title: t("update.card.latest"), from: null, to: now };
+    case "withdrawn": return { tone: "ok", title: t("update.card.latest"), from: null, to: now, body: t("update.card.withdrawn", { version: state.version }) };
+    case "available":
+    case "ready": {
+      const { wait, ...candidate } = state;
+      const blocked = candidate.requiresNoRuns && candidate.runs > 0;
+      const manual = wait === "manual";
+      const title = wait === "overdue" || wait === "overdue-runs" ? t("update.card.overdue")
+        : wait === "runs" ? t("update.card.autoRuns", { count: state.runs })
+        : manual ? t("update.card.available") : t("update.card.autoAway");
+      const body = wait === "overdue-runs" ? t("update.card.overdueRuns", { count: state.runs })
+        : manual && blocked ? t("update.card.afterRunsBody", { count: state.runs }) : undefined;
+      return { tone: "new", title, from: now, to: state.version, body, pause: blocked ? state.version : undefined,
+        action: blocked ? undefined : { label: t(manual ? "update.start" : "update.startNow"), run: () => void pressUpdate(candidate) } };
     }
-    case "fetching": return { tone: "busy", title: t("update.card.fetching"), from: now, to: status.version };
-    case "waiting": return { tone: "busy", title: t("update.card.waiting"), from: now, to: status.version, body: t("update.card.waitingBody", { count: status.runs }),
-      action: { label: t("update.postpone"), run: () => void postponeUpdate(status.opId), secondary: true } };
-    case "applying": return { tone: "busy", title: t("update.card.applying"), from: now, to: status.version, body: t("update.card.applyingBody") };
-    case "recovering": return { tone: "busy", title: t("update.card.recovering"), from: now, to: status.version, body: t("update.card.applyingBody") };
-    case "failed": return { tone: "warn", from: now, to: status.version,
-      title: status.runConflict ? t("update.card.runsActive") : t("update.card.failed"),
-      body: status.runConflict ? t("update.card.runsActiveBody", { count: status.runConflict.runs })
-        : t(`update.card.failedBody.${status.category}`),
-      action: { label: t("update.retry"), run: () => void retryUpdate(status) }, pause: status.runConflict ? status.version : undefined };
-    case "attention": return { tone: "warn", title: t("update.card.attention"), from: now, to: status.version ?? "", body: t("update.card.attentionBody"),
-      action: { label: t("update.continue"), run: () => void continueUpdate(status) } };
-    // The page loads the new version by itself; the card stays only while unsaved settings hold it, or a reload failed.
-    case "done": return { tone: "ok", title: t("update.card.done"), from: null, to: status.version, body: held ? t("update.card.doneHeld") : t("update.card.doneBody"),
+    case "preparing": return { tone: "busy", title: t("update.card.preparing"), from: now, to: state.version };
+    case "applying": return { tone: "busy", title: t("update.card.applying"), from: now, to: state.version, body: t("update.card.applyingBody") };
+    case "recovering": return { tone: "busy", title: t("update.card.recovering"), from: now, to: state.version, body: t("update.card.applyingBody") };
+    case "failed": return { tone: "warn", from: now, to: state.version,
+      title: state.runConflict ? t("update.card.runsActive") : t("update.card.failed"),
+      body: state.runConflict ? t("update.card.runsActiveBody", { count: state.runConflict.runs })
+        : t(`update.card.failedBody.${state.category}`),
+      action: { label: t("update.retry"), run: () => void retryUpdate(state) }, pause: state.runConflict ? state.version : undefined };
+    case "attention": return { tone: "warn", title: t("update.card.attention"), from: now, to: state.version ?? "", body: t("update.card.attentionBody"),
+      action: { label: t("update.continue"), run: () => void continueUpdate(state) } };
+    case "reload": return { tone: "ok", title: t("update.card.done"), from: null, to: state.version ?? "", body: t("update.card.doneBody"),
       action: { label: t("update.reload"), run: () => reloadByRequest() } };
   }
 }
 
 const CARD_MARK: Record<Card["tone"], { icon: IconName; className: string }> = {
   ok: { icon: "check", className: "bg-[color:color-mix(in_oklab,var(--done)_14%,transparent)] text-done" },
+  info: { icon: "info", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
   new: { icon: "arrowDown", className: "bg-[color:color-mix(in_oklab,var(--new)_14%,transparent)] text-new" },
   busy: { icon: "pending", className: "bg-[color:color-mix(in_oklab,var(--ink)_6%,transparent)] text-muted" },
   warn: { icon: "warn", className: "bg-[color:color-mix(in_oklab,var(--warn)_14%,transparent)] text-warn" },
 };
 
 /** `quiet`: nothing while there is nothing to do (the latest running), where the card stands beside other news. */
-export function UpdateCard({ quiet = false }: { quiet?: boolean }) {
-  const status = useUpdateStatus(), sending = useUpdateLocal((local) => local.sending);
-  const card = useCard(status);
-  if (quiet && !updateHasNews(status)) return null;
+export function UpdateCard({ quiet = false, showCheck = false, nested = false }: { quiet?: boolean; showCheck?: boolean; nested?: boolean }) {
+  const { t } = useTranslation("panels");
+  const { card: state, checkOverdue } = useUpdatePresentation();
+  const sending = useUpdateLocal((local) => local.sending);
+  const card = useCard(state, showCheck && checkOverdue);
+  if (quiet && (state.kind === "current" || state.kind === "withdrawn")) return null;
+  const checkNotice = showCheck && checkOverdue && state.kind !== "current"
+    ? <div className="col-span-full mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 [grid-row:5]">
+      <p className="m-0 text-sm text-muted">{t("update.card.checkOverdue")}</p>
+      <Button variant="outline" disabled={sending} onClick={() => void checkForUpdate()}>{t("update.checkNow")}</Button>
+    </div> : null;
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending} nested={nested}>{checkNotice}</UpdateCardShell>;
+}
+
+function UpdateCardShell({ kind, card, sending, nested, children }: {
+  kind: string; card: Card; sending: boolean; nested: boolean; children?: ReactNode;
+}) {
   const mark = CARD_MARK[card.tone];
+  const Heading = nested ? "h5" : "h4";
   // One row carries the mark, the state with its versions, and the press, centred on each other: the mark on the two
   // lines boxed to their capitals and baseline, not on the card. What to do or what happens next reads under them.
-  return <section data-update-card={status.kind} role="status" aria-live="polite"
+  return <section data-update-card={kind} role="status" aria-live="polite"
     className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-lg border border-line px-5 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
     {/* On a phone the mark stands in the title's line, so the words keep the card's width. */}
     <span className={cn("grid size-9 place-items-center rounded-full [grid-area:mark] narrow:hidden", mark.className)}>
@@ -263,12 +359,12 @@ export function UpdateCard({ quiet = false }: { quiet?: boolean }) {
     <div data-update-state className="contents">
       {/* Boxed to the title's capitals and the versions' baseline for the mark beside them; on a phone, where the mark
           stands in the title's line, the lines keep their whole height. */}
-      <div className="cap-box [grid-area:head] narrow:[text-box:normal]"><h4 className={cn("m-0 text-base font-semibold [word-break:auto-phrase]", card.tone === "warn" && "text-warn")}>
+      <div className="cap-box [grid-area:head] narrow:[text-box:normal]"><Heading className={cn("m-0 text-base font-semibold [word-break:auto-phrase]", card.tone === "warn" && "text-warn")}>
         <TextMark className="me-2 hidden narrow:inline-grid"><span className={cn("grid size-6 place-items-center rounded-full", mark.className)}>
-          <Icon name={mark.icon} className={cn("size-3.5", card.tone === "busy" && "animate-spin [animation-duration:1.4s]")} strokeWidth={2.5} /></span></TextMark>{card.title}</h4>
+          <Icon name={mark.icon} className={cn("size-3.5", card.tone === "busy" && "animate-spin [animation-duration:1.4s]")} strokeWidth={2.5} /></span></TextMark>{card.title}</Heading>
         {/* Running text, not a flex line, so the box above trims its last line and a wrapped line keeps its leading. */}
         <p className="m-0 mt-0.5 text-sm text-muted tabular-nums">
-          <span className="me-2 whitespace-nowrap">alpacawork {card.from ? <>{card.from}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3.5" /></TextMark><span className="font-semibold text-ink">{card.to}</span></> : card.to}</span>
+          {card.to && <span className="me-2 whitespace-nowrap">alpacawork {card.from ? <>{card.from}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3.5" /></TextMark><span className="font-semibold text-ink">{card.to}</span></> : card.to}</span>}
           {card.to && <>{" "}<ReleaseNotes version={card.to} /></>}
         </p></div>
       {card.body && <p className="m-0 mt-3 text-sm text-muted [grid-area:body] [word-break:auto-phrase]">{card.body}</p>}
@@ -277,12 +373,13 @@ export function UpdateCard({ quiet = false }: { quiet?: boolean }) {
     {card.pause && <div className="mt-3 flex flex-wrap items-center gap-2 [grid-area:steps] narrow:[&>*]:flex-1">
       <PauseInstruction version={card.pause} />{card.action && <CardPress card={card} sending={sending} />}</div>}
     {card.action && !card.pause && <div className="[grid-area:press] narrow:mt-4 narrow:[&>*]:w-full"><CardPress card={card} sending={sending} /></div>}
+    {children}
   </section>;
 }
 
 /** A card's press: the way forward in ink, a step aside (put off) outlined; held while its answer is awaited. */
 function CardPress({ card, sending }: { card: Card; sending: boolean }) {
   const action = card.action!;
-  return <Button data-update-action variant={action.secondary ? "outline" : "default"} className={cn("narrow:min-h-11", BUSY_PRESS)}
+  return <Button data-update-action className={cn("narrow:min-h-11", BUSY_PRESS)}
     aria-disabled={sending || undefined} onClick={() => { if (!sending) action.run(); }}>{action.label}</Button>;
 }

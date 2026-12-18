@@ -1,14 +1,12 @@
-import { RunStore } from '@alpacawork/runs';
-import { createTimelineScene } from './timeline-scene.ts';
 import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { runRecordSchema } from '@alpacawork/contract/run';
 import { createOriginal, copyWorkspace, profiles, removeWorkspace } from './fixture.ts';
@@ -37,7 +35,7 @@ test('small and perf generate exact counts, valid contracts and independent writ
         assert.notEqual(statSync(controlDatabasePath(a.root)).ino, statSync(controlDatabasePath(b.root)).ino);
         const config = parseAgentsSettings(readFileSync(join(a.root, 'config.yaml'), 'utf8'));
         assert.equal(config.agents.fixture.enabled, false, 'a served sample cannot launch a provider');
-        const db = new DatabaseSync(controlDatabasePath(a.root));
+        const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(a.root)));
         try {
           assert.equal(db.prepare('SELECT count(*) n FROM tasks').get()!.n, spec.tasks);
           assert.equal(db.prepare('SELECT count(*) n FROM task_log').get()!.n, spec.logs);
@@ -89,26 +87,4 @@ test('refuse unmarked removal, links and damaged originals without touching exis
   assert.throws(() => copyWorkspace(a.root, join(sandbox, 'damaged-copy')), /changed/);
   assert.equal(readFileSync(join(unrelated, 'keep'), 'utf8'), 'keep');
   rmSync(link); removeWorkspace(a.root);
-});
-
-test('timeline scene reloads every Task and Coordinator Run with its conversation reply', t => {
-  const sandbox = mkdtempSync(join(tmpdir(), 'dev-fixture-timeline-'));
-  const cache = join(sandbox, 'cache'), destination = join(sandbox, 'timeline');
-  t.after(() => {
-    if (existsSync(destination)) removeWorkspace(destination);
-    if (existsSync(cache)) for (const entry of readdirSync(cache)) removeWorkspace(join(cache, entry));
-    rmSync(sandbox, { recursive: true, force: true });
-  });
-  const scene = createTimelineScene(destination, cache);
-  const store = new RunStore(scene.root, { busyTimeoutMs: 0 });
-  try {
-    const runs = store.read();
-    assert.ok(runs.some(run => run.role !== 'coordinator'));
-    const dialogue = runs.filter(run => run.role === 'coordinator');
-    assert.equal(dialogue.length, 1);
-    const reply = dialogue[0]!;
-    assert.equal(reply.state, 'succeeded');
-    assert.equal(reply.message.context, scene.open.middle);
-    assert.ok(store.getText(reply.id)?.result, 'the conversation keeps its reply');
-  } finally { store.close(); }
 });

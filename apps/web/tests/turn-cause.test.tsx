@@ -6,7 +6,6 @@ import { failureCause, titleTurn, reasonedTurn } from "../src/domain/lead";
 import { BriefLine } from "../src/features/reader/BriefLine";
 import { TurnReason } from "../src/features/reader/TurnReason";
 import { RowKindWord } from "../src/features/tree/RowStatus";
-import { advanceNow } from "../src/state/clock";
 import { at, logEntry, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 beforeAll(() => startI18n());
@@ -71,25 +70,22 @@ test("a limit whose reset is still ahead says when it lifts, on the opened task 
 
 test("a stopped row shows the reset until the exact instant even when its clock label is rounded up", () => {
   const now = new Date(2026, 10, 24, 15).getTime();
-  const resetAt = now + 29_000;
+  const resetAt = now + 30_000;
   const errorCause = { cause: "model_limit" as const, resetsAt: new Date(resetAt).toISOString() };
   const { data, task } = failedTask([failedRun("R2", { errorCause })]);
   const stopped = { ...task, rowFacts: { ...task.rowFacts, kind: { kind: "stopped" as const, failure: "exit", errorCause } } };
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
   try {
-    vi.setSystemTime(now);
-    advanceNow();
     const { container } = render(<TestWorkspace data={data}><RowKindWord task={stopped} /></TestWorkspace>);
     const row = container.querySelector<HTMLElement>('[data-row-kind="stopped"]')!;
     expect(row.querySelector("[data-row-until]")?.textContent).toContain("15:01");
     expect(row.title).toContain(i18n.t("chrome:limits.reset.inMinutes", { count: 1 }));
-    act(() => { vi.setSystemTime(resetAt); advanceNow(); });
+    act(() => vi.advanceTimersByTime(resetAt - now));
     expect(row.querySelector("[data-row-until]")).toBeNull();
     expect(row.title).toBe(i18n.t("ui:run.cause.modelLimit"));
   } finally {
     cleanup();
     vi.useRealTimers();
-    advanceNow();
   }
 });
 

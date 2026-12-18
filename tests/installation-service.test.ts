@@ -2,16 +2,15 @@
 import assert from 'node:assert/strict';
 import { after, before, test, type TestContext } from 'node:test';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { drizzle } from 'drizzle-orm/node-sqlite';
-import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 import { platform } from '@alpacawork/core';
-import { controlDatabasePath, openControlDatabase, holdControlWriter } from '@alpacawork/db';
+import { installationPath } from '@alpacawork/core/installation-path';
+import { controlDatabasePath, holdControlWriter } from '@alpacawork/db';
 import { assertWorkspaceStopped } from '@alpacawork/backend/test-dist/release/switch.js';
-import { InstallationStore, installationPath } from '@alpacawork/backend/test-dist/installation/store.js';
+import { InstallationStore } from '@alpacawork/backend/test-dist/installation/store.js';
 import { initializeInstallation, registerInstallation, inspectInstallationService, serviceDefinition, recordInstallationService, readInstallationService, installationService, checkedInstallationService, managedInstallation } from '@alpacawork/backend/test-dist/installation/setup.js';
 import { createOriginal, copyWorkspace, removeWorkspace, profiles } from '../scripts/dev-fixtures/fixture.ts';
 import { cleanCliEnv } from './helpers/http-cli.ts';
@@ -69,23 +68,10 @@ for (const version of [1, 2, 3, 99]) test(`old or unknown installation version $
   await assert.rejects(f.approve(), /Invalid installation record/);
   assert.equal(hash(f.store.path), before);
 });
-test('service identity reads known stopped history without migration and refuses changed or unreadable workspaces', async t => {
+test('service identity reads the stopped baseline without migration and refuses changed or unreadable workspaces', async t => {
   const f = await fixture(t); await f.approve();
-  const record = f.store.read()!, filename = controlDatabasePath(f.workspace), migrationsFolder = join(f.root, 'old-migrations');
-  // The real 94ecb47 release had these two ordinary migrations. Build that image through
-  // the standard migrator, rather than deleting receipts from a current schema.
-  const names = ['20261031000000_control_baseline', '20261103000000_dependency_history'];
-  for (const name of names) cpSync(new URL(`../packages/db/drizzle/control/${name}`, import.meta.url), join(migrationsFolder, name), { recursive: true });
-  rmSync(filename);
-  const db = new DatabaseSync(filename);
-  try {
-    migrate(drizzle({ client: db }), { migrationsFolder });
-    db.prepare('UPDATE workspace_identity SET id=? WHERE singleton=1').run(record.workspaceIdentity);
-    assert.deepEqual(db.prepare('SELECT name FROM __drizzle_migrations ORDER BY id').all().map(row => row.name), names);
-  } finally { db.close(); }
+  const record = f.store.read()!, filename = controlDatabasePath(f.workspace);
   const before = readFileSync(filename), configBefore = hash(join(f.workspace, 'config.yaml')), recordBefore = hash(f.store.path);
-  assert.throws(() => openControlDatabase(f.workspace, { busyTimeoutMs: 1000 }, true), /explicit stopped-server maintenance migration/,
-    'ordinary readers still require explicit migration');
   const got = f.read();
   assert.deepEqual(got.installation, record); assert.deepEqual(got.definition, serviceDefinition(record, f.store.path));
   assert.deepEqual(readFileSync(filename), before, 'identity read does not advance history or change DB bytes');
@@ -94,7 +80,7 @@ test('service identity reads known stopped history without migration and refuses
     "UPDATE workspace_identity SET id='00000000-0000-4000-8000-000000000000'",
     'DELETE FROM workspace_identity',
     "UPDATE workspace_identity SET id='invalid-uuid'",
-    "UPDATE __drizzle_migrations SET hash='" + 'f'.repeat(64) + "' WHERE id=2",
+    "UPDATE __drizzle_migrations SET hash='" + 'f'.repeat(64) + "' WHERE id=(SELECT max(id) FROM __drizzle_migrations)",
     'DELETE FROM __drizzle_migrations',
     'PRAGMA user_version=999',
   ]) {

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { onReadingMove } from '@/features/reader/reading-move';
+import { isDisclosureMoving, onFoldSettled } from '@/components/ui/disclosure';
 import { glideReading, reducedMotion } from '@/lib/motion';
 import { layoutTop } from '@/lib/reading-scroll';
 import { sizeObserver } from '@/lib/surface';
@@ -79,17 +80,14 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       if (give <= 0) return;
       unfoldRoom -= give; setRoom(bottomRoom - give);
     };
-    const unfolding = () => body.getAnimations({ subtree: true }).some(move => move.playState === 'running'
-      && move.effect instanceof KeyframeEffect && move.effect.target instanceof Element && move.effect.target.matches('[data-disclosure-body]'));
-    const unfolded = (event: Event) => {
-      if (unfoldRoom <= 0 || !(event.target instanceof Element) || !event.target.matches('[data-disclosure-body]') || unfolding()) return;
+    const unfolding = () => isDisclosureMoving(body);
+    const stopFolds = onFoldSettled(body, () => {
+      if (unfoldRoom <= 0 || unfolding()) return;
       const from = area.scrollTop;
       setRoom(bottomRoom - unfoldRoom); unfoldRoom = 0;
       glideReading(body, area.scrollTop - from, 'in-out');
       note();
-    };
-    body.addEventListener('transitionend', unfolded);
-    body.addEventListener('transitioncancel', unfolded);
+    });
     area.style.overflowAnchor = 'none';
     const topIn = (element: HTMLElement) => layoutTop(element) - layoutTop(area);
     // How far a drawn point is below the area's drawn top, in layout pixels: the area may be drawn scaled while it comes in.
@@ -335,7 +333,7 @@ export function useThreadPosition(body: HTMLElement, host: HTMLElement | null, a
       for (const [type, listener] of handEvents) view.removeEventListener(type, listener, true);
       view.clearTimeout(later);
       area.style.overflowAnchor = oldAnchoring; area.removeAttribute('data-thread-away');
-      body.removeEventListener('transitionend', unfolded); body.removeEventListener('transitioncancel', unfolded);
+      stopFolds();
       releaseRoom();
     };
   }, [body, host, active, surface, openingId, scope]);

@@ -2,12 +2,12 @@ import { ENTRY_ROW, EntryFace } from "./EntryFace";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type IconName } from "@/components/ui/icon";
+import { bringIntoRow } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
 import type { Task, TaskDetail } from "@/data/types";
 import { relatedListsOf } from "./related-lists";
 import { panelEntry, toggleReaderPanel, useReaderPanel, type ReaderPanelKind } from "./reader-panel";
-import { useFileShelves } from "./files/file-shelves";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
 import { useReaderIndex } from "@/data/queries";
 
@@ -37,11 +37,8 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
   };
   // Clear of the fade, not only inside the row; at an end of the row there is none to clear.
   const bringShown = (box: HTMLDivElement) => {
-    const shown = box.querySelector<HTMLElement>("[aria-current]");
-    if (!shown) return;
-    const bounds = box.getBoundingClientRect(), place = shown.getBoundingClientRect();
-    if (place.left < bounds.left + FADE) box.scrollLeft -= bounds.left + FADE - place.left;
-    else if (place.right > bounds.right - FADE) box.scrollLeft += place.right - bounds.right + FADE;
+    const shown = box.querySelector("[aria-current]");
+    if (shown) bringIntoRow(box, shown, FADE);
   };
   // Again when the row or what it holds changes size (a count or a related list arriving, a phone turned), and only
   // then: a row scrolled by hand stays where it was left.
@@ -68,8 +65,7 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
     entries.observe(box, { childList: true });
     return () => { entries.disconnect(); observer.disconnect(); };
   }, []);
-  // The tab stands for any file; its number counts only the deliverables, the files the user looks at.
-  const deliverables = useFileShelves(detail)?.deliverables.length ?? 0;
+  const deliverableCount = detail?.deliverableCount;
   const mounted = useRef(false);
   useLayoutEffect(() => {
     const first = !mounted.current;
@@ -87,7 +83,7 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
         so it gives that room back to keep the same space beside its word. */}
     <PaneEntry pane="about" shown={pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />
-    <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={deliverables ? t("entries.count", { count: deliverables }) : undefined} />
+    <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={deliverableCount ? t("entries.count", { count: deliverableCount }) : undefined} />
     <PaneEntry pane="stats" shown={pane} icon="activity" label={t("entries.stats")} />
     <RelatedEntries task={task} />
   </div>;

@@ -1,3 +1,5 @@
+import { awaitUpdateDecision } from './update-operation.js';
+import { changeUpdatePolicyLocked, policyAfterInstallation } from './update-settings.js';
 import { atomicJson } from './atomic-json.js';
 import { completeUpdateSkills } from './update-skills.js';
 import { backendEntry } from '../app-paths.js';
@@ -32,9 +34,10 @@ import { DATABASES, readGroup, readGroupReceipt, restoreGroupMember, restoreGrou
 export class ServiceStartRequired extends Problem {
   constructor(readonly service: string) { super(PROBLEM_CODE.unavailable, 'Current points at the target but it is not ready'); }
 }
+export class AutoSwitchDeferred extends Error {}
 export class SwitchRunsActive extends Problem {
   constructor(readonly runConflict: UpdateRunConflict, users: Inspection['contractUsers'] = []) {
-    super(PROBLEM_CODE.conflict, `${runConflict.reason === 'format' ? 'Execution FORMAT differs' : 'Database migration requires all Runs to naturally end'} (${runConflict.runs} remaining); retry after natural completion`, { runConflict, ...(runConflict.reason === 'format' ? { users, remaining: runConflict.runs } : {}) });
+    super(PROBLEM_CODE.conflict, `${runConflict.reason === 'format' ? 'Execution FORMAT differs' : runConflict.reason === 'stops' ? 'Committed stops have not all been published' : 'Database migration requires all Runs to naturally end'} (${runConflict.runs} remaining); retry after natural completion`, { runConflict, ...(runConflict.reason === 'format' ? { users, remaining: runConflict.runs } : {}) });
   }
 }
 /** Shared stopped-workspace guard for initial setup preview and the actual initial switch. */
@@ -47,8 +50,8 @@ export async function assertWorkspaceStopped(workspace: string): Promise<void> {
   assertControlWriterAvailable(workspace);
 }
 export type SwitchPlace = { releases: string; workspace: string; service: string; say: (line: string) => void };
-export type Serving = { release: string; url: string; generation: string };
-type Inspection = { workspace: string; schema: number; unfinishedRuns?: string[]; control?: ControlSchema; host?: MigrationIdentity[] | null; agentSettingsPending?: boolean; contractUsers: { runId: string; attemptId: string; format: string }[]; unpublishedStops: number };
+export type Serving = { release: string; url: string; generation: string; webBuild?: string };
+type Inspection = { workspace: string; schema: number; unfinishedRuns?: string[]; control?: ControlSchema; host?: MigrationIdentity[] | null; contractUsers: { runId: string; attemptId: string; format: string }[]; unpublishedStops: number };
 /** Every service operation is bound to the installation Owner's approved definition. */
 function managedService(place: SwitchPlace) {
   return installationService(place.releases, place.workspace, place.service);
@@ -59,8 +62,7 @@ const parseManifest = (value: { control?: unknown; host?: unknown }) => ({ contr
 function sameHost(actual: MigrationIdentity[] | null | undefined, expected: MigrationIdentity[]): boolean {
   return actual === null || actual !== undefined && actual.length === expected.length && migrationPrefix(actual, expected);
 }
-function matches(state: Pick<Inspection, 'schema' | 'control' | 'host' | 'agentSettingsPending'>, release: string): boolean {
-  if (state.agentSettingsPending) return false;
+function matches(state: Pick<Inspection, 'schema' | 'control' | 'host'>, release: string): boolean {
   const target = manifest(release);
   const control = state.control;
   return control !== undefined && sameControlSchema(parseControlSchema(control), target.control) &&
@@ -91,21 +93,28 @@ export function switchNeedsNoRuns(state: Pick<Inspection, 'contractUsers' | 'con
   const expected = parseManifest(target.schema as { control?: unknown; host?: unknown });
   return !sameControlSchema(state.control, expected.control) || !sameHost(state.host, expected.host) ? 'database' : null;
 }
+/** A candidate preview uses the selected release's host schema. Reservation inspects the live files. */
+export function plannedSwitchNeedsNoRuns(control: ControlSchema, target: { format: string; schema: unknown }, current: string): boolean {
+  return switchNeedsNoRuns({ control, host: manifest(current).host, contractUsers: [] }, target, current) !== null;
+}
+
 function switchRunConflict(state: Inspection, target: string, old: string | null = null): 'format' | 'database' | 'stops' | null {
   const format = readFormat(target);
   if (!format) throw new Error('Target release has no execution FORMAT');
   const need = switchNeedsNoRuns(state, { format, schema: JSON.parse(schemaText(target)) }, old);
-  if (need === 'format' && (state.unfinishedRuns?.length || state.contractUsers.some(user => user.format !== format))) return 'format';
+  const runs = Math.max(state.unfinishedRuns?.length ?? 0, state.contractUsers.length);
+  // A FORMAT change waits for all unfinished Runs, including those without a live contract user.
+  if (need === 'format' && runs > 0) return 'format';
   if (state.unpublishedStops) return 'stops';
   if (state.control === undefined) throw new Problem(PROBLEM_CODE.conflict, 'Database history is missing');
-  if (need === 'database' && state.unfinishedRuns?.length) return 'database';
+  if (need === 'database' && runs > 0) return 'database';
   return null;
 }
 function compatible(state: Inspection, target: string, old: string | null = null): void {
   const reason = switchRunConflict(state, target, old), expected = manifest(target);
   if (reason === 'format') throw new SwitchRunsActive({reason, runs: Math.max(state.unfinishedRuns?.length ?? 0, state.contractUsers.length)}, state.contractUsers);
-  if (reason === 'stops') throw new Problem(PROBLEM_CODE.unavailable, 'Committed stops have not all been published');
-  if (reason === 'database') throw new SwitchRunsActive({reason, runs: state.unfinishedRuns!.length});
+  if (reason === 'stops') throw new SwitchRunsActive({reason, runs: state.unpublishedStops});
+  if (reason === 'database') throw new SwitchRunsActive({reason, runs: Math.max(state.unfinishedRuns?.length ?? 0, state.contractUsers.length)});
   const actual = parseControlSchema(state.control!);
   if (actual.version !== state.schema || !canMigrateControlSchema(actual, expected.control))
     throw new Problem(PROBLEM_CODE.conflict, 'Target cannot open this database schema/history');
@@ -136,9 +145,9 @@ async function serving(place: SwitchPlace, release: string, before: string | nul
       const connection = readConnection(connectionPath(place.workspace));
       if (connection.generation !== before && connection.runManager === manager) {
         const response = await fetch(new URL('/api/runtime/readiness', connection.url), { signal: AbortSignal.timeout(5000) });
-        const ready = await response.json() as { state: string; workspace: string; generation: string; schema: number; control?: ControlSchema; host?: MigrationIdentity[] | null };
+        const ready = await response.json() as { state: string; workspace: string; generation: string; schema: number; control?: ControlSchema; host?: MigrationIdentity[] | null; webBuild?: string };
         if (response.ok && (ready.state === 'accepting' || recovery && ready.state === 'recovery_ready') && ready.workspace === place.workspace && ready.generation === connection.generation && matches(ready, release))
-          return { release: basename(release), url: connection.url.href, generation: connection.generation };
+          return { release: basename(release), url: connection.url.href, generation: connection.generation, ...(ready.webBuild ? { webBuild: ready.webBuild } : {}) };
       }
     } catch { /* Wait only within this bounded readiness deadline. */ }
     // Readiness is one local file read and one loopback request; a short interval ends the user's wait sooner.
@@ -278,7 +287,16 @@ export async function replaceService(place: SwitchPlace, replaces: ServiceDefini
     (platform.service.observe(definition).state !== 'matching' || platform.service.unregister(definition)));
 }
 type SwitchTarget = string | { link: 'previous' } | { release: string; prepare: () => Promise<string> };
-type SwitchOptions = { opId?: string; reservePrepared?: (journal: SwitchJournal) => Promise<void>; afterStopped?: (journal: SwitchJournal) => Promise<Serving> };
+/** Evaluate preflight once at the boundary that owns reservation. */
+export function prepareSwitch(place: SwitchPlace, target: string, current: string | null, prior: SwitchJournal | null,
+    opId: string, state: Inspection): SwitchJournal {
+  compatible(state, target, current);
+  return { version: newJournalVersion(prior), opId, workspace: place.workspace, old: current, target,
+    previous: linkTarget(place.releases, 'previous'), phase: 'prepared', skillsWriteStarted: false,
+    schema: state.schema, control: state.control, host: state.host };
+}
+
+type SwitchOptions = { opId?: string; reserveAutomatically?: () => Promise<SwitchJournal>; reservePrepared?: (journal: SwitchJournal) => Promise<void>; afterStopped?: (journal: SwitchJournal) => Promise<Serving> };
 export async function switchTo(place: SwitchPlace, selection: SwitchTarget, requested?: ReleaseKind, options: SwitchOptions = {}): Promise<Serving> {
   const { releases, service, say } = place;
   const prior = load(place);
@@ -331,20 +349,22 @@ export async function switchTo(place: SwitchPlace, selection: SwitchTarget, requ
     return continueStoppedSwitch(place, journal);
   }
   if (!journal || journal.phase === 'waiting_runs') {
-    // Live preflight is target-workspace-only. It includes unimported completion and uncertain input.
-    let state: Inspection;
-    if (initial) {
-      if (prior || workspaceJournal(place.workspace) || linkTarget(releases, 'previous') !== null || observed?.running) throw new Error('Initial switch is not stopped and unselected');
-      // The workspace writer and version-matched reader certify stopped DB state, independently of HTTP.
-      await assertWorkspaceStopped(place.workspace);
-      state = await inspect(place, target);
+    if (options.reserveAutomatically) {
+      journal = await options.reserveAutomatically();
+      if (journal.opId !== options.opId || journal.target !== target || journal.phase !== 'prepared')
+        throw new Error('Automatic reservation differs from the accepted operation');
+      assertSwitchLinks(place, journal);
     } else {
-      state = await liveInspection(place);
+      // Initial setup certifies stopped DB state; existing releases require a live preflight.
+      if (initial) {
+        if (prior || workspaceJournal(place.workspace) || linkTarget(releases, 'previous') !== null || observed.running)
+          throw new Error('Initial switch is not stopped and unselected');
+        await assertWorkspaceStopped(place.workspace);
+      }
+      const state = initial ? await inspect(place, target) : await liveInspection(place);
+      journal = prepareSwitch(place, target, current, prior, options.opId ?? journal?.opId ?? randomUUID(), state);
+      if (options.reservePrepared) await options.reservePrepared(journal); else save(place, journal);
     }
-    compatible(state, target, current);
-    journal = { version: newJournalVersion(prior), opId: options.opId ?? journal?.opId ?? randomUUID(), workspace: place.workspace, old: current, target,
-      previous: linkTarget(releases, 'previous'), phase: 'prepared', skillsWriteStarted: false, schema: state.schema, control: state.control, host: state.host };
-    if(options.reservePrepared)await options.reservePrepared(journal);else save(place,journal);
   }
   if (journal.phase === 'prepared') {
     await stopOld(place, journal);
@@ -363,7 +383,14 @@ export async function continueStoppedSwitch(place: SwitchPlace, journal: SwitchJ
     // The target inspection executable understands the supported pre-migration schema without changing it.
     const state = await inspect(place, target);
     try {
-      compatible(state, target);
+      compatible(state, target, journal.old);
+    } catch (error) {
+      // No migration was entered. Only a proved and completed restoration can return to automatic waiting.
+      if (await restoreOld(place, journal) && error instanceof SwitchRunsActive &&
+          updateFor(releases, journal.opId)?.origin === 'auto') throw new AutoSwitchDeferred();
+      throw error;
+    }
+    try {
       if (journal.old && !journal.backup) {
         journal.backup = await backupStoppedWorkspace(place, target, journal); save(place, journal);
       }
@@ -410,7 +437,17 @@ export async function continueStoppedSwitch(place: SwitchPlace, journal: SwitchJ
   if (operation) await completeUpdateSkills(place, journal, operation);
   const ready = await serving(place, target, journal.drained?.generation ?? null, 5);
   if (!ready) throw new Problem(PROBLEM_CODE.unavailable, 'Target readiness was lost before commit');
-  journal.phase = 'committed'; journal.ready=ready; save(place, journal);
+  const commit = () => {
+    const { release, url, generation } = ready;
+    journal.phase = 'committed'; journal.ready = { release, url, generation }; save(place, journal);
+  };
+  if (operation) {
+    await awaitUpdateDecision(releases, () => {
+      const method = updateFor(releases, journal.opId)?.installationMethod;
+      if (method) changeUpdatePolicyLocked(releases, policy => policyAfterInstallation(policy, method));
+      commit();
+    });
+  } else commit();
   return ready;
 }
 /** The caller holds the release-operation lock, shared with reservation through manager spawn.

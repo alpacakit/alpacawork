@@ -1,7 +1,7 @@
 /** The outbox's portions of the one input. Wire context is not evidence of a body's position. */
 import { z } from 'zod';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Mapping, StepMap } from '@tiptap/pm/transform';
+import type { Mapping } from '@tiptap/pm/transform';
 import { diffArrays } from 'diff';
 import type { DraftEntry } from '@/features/forms/draft-store';
 import { attachmentsOf } from '@/domain/attachments';
@@ -18,8 +18,8 @@ export const INPUT_PORTION = 'inputPortion';
 export type InputEdit = { before: ProseMirrorNode; mapping: Mapping };
 const portion = (values: Values): Portion | null => values[INPUT_PORTION] ? portionSchema.parse(JSON.parse(values[INPUT_PORTION])) : null;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-/** What stays as the next message's context: Task labels, and an automation's badge (a new one's is the message's own). */
-const context = (unit: DocumentUnit) => unit.type === 'taskLabel' || unit.type === 'automationLabel' && unit.attrs.id !== 'new';
+/** What stays as the next message's context: Task labels and an automation's badge. */
+const context = (unit: DocumentUnit) => unit.type === 'taskLabel' || unit.type === 'automationLabel';
 /** A reply or badge a newer one has taken the place of leaves the send's own words and files to retain. */
 const replaceable = (unit: DocumentUnit) => unit.type === 'replyLabel' || unit.type === 'automationLabel';
 const hasBody = (values: Values) => documentUnits(draftDocument(values)).some(unit => !context(unit) && !replaceable(unit));
@@ -54,7 +54,7 @@ export function claimInput(entries: Entries, input: string): string {
  * park another Task's draft, or refuse to overwrite newer unowned writing.
  */
 export function retainedInput(sent: Values, draft: DraftEntry): boolean {
-  const labels = (values: Values) => documentUnits(draftDocument(values)).flatMap(unit => (unit.type === 'taskLabel' || unit.type === 'automationLabel') && context(unit) ? [unit.attrs.id] : []);
+  const labels = (values: Values) => documentUnits(draftDocument(values)).flatMap(unit => unit.type === 'taskLabel' || unit.type === 'automationLabel' ? [unit.attrs.id] : []);
   return validSpans(sent, draft) !== null
     && same(labels(sent), labels(draft.values))
     && attachmentsOf(sent).every(file => attachmentsOf(draft.values).some(each => same(file, each)))
@@ -75,10 +75,8 @@ export function recoverRetainedInput(sent: Values, draft: DraftEntry): ReturnTyp
   for (const part of diffArrays(documentUnits(draftDocument(sent)), held, { comparator: same })) {
     if (part.added) return null; // A changed body cannot prove the original is still retained.
     if (!part.removed) { at += part.count; continue; }
-    // Recipient labels are shared input context, never restored over the person's current recipients.
-    // An automation badge comes back over the visible input instead (outbox.ts restore), never shifting another
-    // message's held words.
-    const missing = part.value.filter(unit => !context(unit) && unit.type !== 'automationLabel');
+    // Recipient and automation badges are shared input context, never restored over the person's current context.
+    const missing = part.value.filter(unit => !context(unit));
     const position = positions[at] ?? (positions.at(-1) ?? -1) + 1;
     insertions.set(position, [...insertions.get(position) ?? [], ...missing]);
   }
@@ -93,15 +91,35 @@ function withoutFiles(sent: Values, draft: Values): Values {
   if (sent.uploadOps === draft.uploadOps) delete values.uploadOps;
   return values;
 }
+const projectedCache = new WeakMap<Entries, Map<string, Values>>();
 /** Read-only next-send projection from the same body ranges that admission will consume. */
 export function projectInput(entries: Entries, input: string, override = entries[input]?.values): Values | undefined {
   const original = entries[input];
   if (!original || !override) return override;
-  const draft = { ...original, values: override }, spans = pendingSpans(entries, input, draft);
+  const cacheable = override === original.values;
+  if (cacheable) {
+    const cached = projectedCache.get(entries)?.get(input);
+    if (cached) return cached;
+  }
+  const draft = { ...original, values: override };
   let values = override;
-  for (const entry of Object.values(entries)) if (bound(entry.values, input, draft) && retainingInput(entry.values)
-    && validSpans(entry.values, draft) !== null) values = withoutFiles(entry.values, values);
-  return { ...values, doc: JSON.stringify(unitsDocument(documentUnits(draftDocument(values)).filter((_, at) => !spans.some(span => covers(span, at))))) };
+  let spans: Span[] | null = null;
+  for (const entry of Object.values(entries)) {
+    if (!bound(entry.values, input, draft) || !retainingInput(entry.values)) continue;
+    const owned = validSpans(entry.values, draft);
+    if (owned === null) continue;
+    values = withoutFiles(entry.values, values);
+    if (owned.length) (spans ??= []).push(...owned);
+  }
+  const result = spans
+    ? { ...values, doc: JSON.stringify(unitsDocument(documentUnits(draftDocument(values)).filter((_, at) => !spans!.some(span => covers(span, at))))) }
+    : values.doc !== undefined ? values : { ...values, doc: JSON.stringify(draftDocument(values)) };
+  if (cacheable) {
+    let byInput = projectedCache.get(entries);
+    if (!byInput) { byInput = new Map(); projectedCache.set(entries, byInput); }
+    byInput.set(input, result);
+  }
+  return result;
 }
 function saved(entry: DraftEntry, owned: Portion): DraftEntry {
   return { ...entry, values: { ...entry.values, [INPUT_PORTION]: JSON.stringify(owned) } };
@@ -181,6 +199,25 @@ export function consumeInput(entries: Entries, entry: DraftEntry): boolean {
   return true;
 }
 
+/**
+ * Maps a unit boundary with association -1 through non-overlapping [start, oldSize, newSize] triples.
+ * Kept ProseMirror-free because `editProjectedInput` runs synchronously on startup paths (e.g. capsule send +
+ * programmatic draft mutations) before the lazy `LabelEditor` chunk has loaded.
+ */
+export function mapUnitPosition(ranges: readonly number[], pos: number): number {
+  let diff = 0;
+  for (let i = 0; i < ranges.length; i += 3) {
+    const start = ranges[i]!, oldSize = ranges[i + 1]!, newSize = ranges[i + 2]!;
+    if (start > pos) break;
+    const end = start + oldSize;
+    if (pos <= end) {
+      const side = !oldSize ? -1 : pos === start ? -1 : pos === end ? 1 : -1;
+      return start + diff + (side < 0 ? 0 : newSize);
+    }
+    diff += newSize - oldSize;
+  }
+  return pos + diff;
+}
 /** Map a programmatic change in visible units. Retained originals never participate in this diff. */
 function visibleMapping(left: DocumentUnit[], right: DocumentUnit[]) {
   const ranges: number[] = [];
@@ -191,7 +228,7 @@ function visibleMapping(left: DocumentUnit[], right: DocumentUnit[]) {
     if (part.added) ranges[ranges.length - 1]! += part.count;
     else { ranges[ranges.length - 2]! += part.count; at += part.count; }
   }
-  return new StepMap(ranges);
+  return { map: (pos: number) => mapUnitPosition(ranges, pos) };
 }
 /** All visible edits, with or without an editor, preserve the same hidden originals atomically. */
 export function editProjectedInput(entries: Entries, input: string, values: Values, edit?: InputEdit): Entries {
@@ -210,7 +247,7 @@ export function editProjectedInput(entries: Entries, input: string, values: Valu
   if (edit && !same(documentUnits(parseDocument(edit.before.toJSON())), left)) throw new Error('Visible input changed before its edit');
   const mapping = edit ? null : visibleMapping(left, right);
   const move = (at: number) => {
-    if (!edit) return mapping!.map(at, -1);
+    if (!edit) return mapping!.map(at);
     const position = edit.mapping.map(oldPositions[at]!, -1);
     if (position < 0 || position > newPositions.at(-1)! + 1) throw new Error('Cannot map visible input boundary');
     // Native whole-document replacements can map to 0 or the closing boundary; between paragraphs

@@ -5,7 +5,7 @@ import { urgentRecipient } from '@alpacawork/contract/access-boundaries';
  * functions over the facts typed here; the return lifecycle, the ball and the wake rules read them.
  */
 import { createHash } from 'node:crypto';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { deepFreeze, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { hasRequesterSeat, isSeatContinuation, type RETURN_CLOSURES, type RETURN_NOTICES } from '@alpacawork/contract';
 import { DELIVERY_STATE, type DeliveryState, type RequestPurpose } from '@alpacawork/contract/control';
 import { carrierOf, isRunEnded, runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
@@ -24,9 +24,15 @@ export type RequestFacts = { id: string; taskId: string; purpose: RequestPurpose
 /** A Run as these rules read it: the Run that carried a Request, and the Run that called it. */
 export type RunFacts = Pick<ReadRunRecord, 'id' | 'task' | 'role' | 'requestId' | 'caller' | 'state' | 'reason' | 'into' |
   'stop_requested' | 'ended_at' | 'attempt' | 'supersededBy'>;
+/** One log entry that can close a child Request, pre-parsed for `closureOf`. */
+export type Closing = { readonly id: string; readonly at: number; readonly outcome: 'moved' | 'succeeded' | 'stopped' | 'failed' };
 /** A Task as these rules read it; `responsible` is whether an active responsible placement holds it now. */
 export type TaskFacts = { id: string; kind: TaskKind; parentId: string | null; lifecycle: TaskLifecycle;
-  userRequested: boolean; log: readonly TaskLog[]; responsible: boolean; baseState?: TaskBaseState };
+  userRequested: boolean; closings: readonly Closing[]; responsible: boolean; baseState?: TaskBaseState };
+/** Minimal Task metadata needed to construct `TaskFacts`. */
+export type TaskMetaForReturnFacts = Pick<TaskFacts, 'id' | 'kind' | 'parentId' | 'lifecycle' | 'userRequested' | 'baseState'> & {
+  readonly log: readonly TaskLog[];
+};
 /** One read point's facts, indexed once: Runs by ID and by the Request each carried, Tasks by ID. */
 export type ReturnFacts = { runs: ReadonlyMap<string, RunFacts>; runOf: ReadonlyMap<string, RunFacts>;
   tasks: ReadonlyMap<string, TaskFacts>; closedRequests: ReadonlySet<string> };
@@ -163,8 +169,9 @@ export function urgentTarget(taskId: string, requests: readonly RequestFacts[], 
   return requester;
 }
 
-const CHILD_CLOSURES: Partial<Record<TaskState, ReturnClosure>> = { done: 'succeeded', stopped: 'stopped', error: 'failed' };
-function logClosure(entry: TaskLog): ReturnClosure | undefined {
+const CHILD_CLOSURES: Partial<Record<TaskState, Closing['outcome']>> = { done: 'succeeded', stopped: 'stopped', error: 'failed' };
+/** Whether and how one record of a Task can close an instruction to its responsible. */
+function logClosure(entry: TaskLog): Closing['outcome'] | undefined {
   if (entry.stage?.action === 'hold' || entry.stage?.action === 'unhold') return undefined;
   return entry.kind === 'moved' ? 'moved' : entry.toState === null ? undefined : CHILD_CLOSURES[entry.toState];
 }
@@ -173,6 +180,33 @@ function logClosure(entry: TaskLog): ReturnClosure | undefined {
 export function mayCloseRequest(entry: TaskLog): boolean {
   return logClosure(entry) !== undefined || entry.kind === 'archived' || entry.kind === 'deleted' ||
     entry.placementEffect === 'released' || entry.stage?.boundary === 'settled_end';
+}
+
+const EMPTY_CLOSINGS: readonly Closing[] = deepFreeze([]);
+const closingCache = new WeakMap<readonly TaskLog[], readonly Closing[]>();
+
+/** The closing candidates of a Task's log in log order (logClosure); frozen log arrays are memoized by identity. */
+export function closingsOf(log: readonly TaskLog[]): readonly Closing[] {
+  const frozen = Object.isFrozen(log);
+  if (frozen) {
+    const cached = closingCache.get(log);
+    if (cached) return cached;
+  }
+  let closings: Closing[] | undefined;
+  for (const entry of log) {
+    const outcome = logClosure(entry);
+    // Most history entries cannot close a Request. Parse timestamps only for closing candidates.
+    if (outcome) (closings ??= []).push({ id: entry.id, at: Date.parse(entry.causeAt ?? entry.at), outcome });
+  }
+  const result = closings ? deepFreeze(closings) : EMPTY_CLOSINGS;
+  if (frozen) closingCache.set(log, result);
+  return result;
+}
+
+/** Build `TaskFacts` from Task metadata, extracting closing candidates through `closingsOf`. */
+export function taskFactsOf(meta: TaskMetaForReturnFacts, responsible: boolean): TaskFacts {
+  return { id: meta.id, kind: meta.kind, parentId: meta.parentId, lifecycle: meta.lifecycle, userRequested: meta.userRequested,
+    closings: closingsOf(meta.log), responsible, baseState: meta.baseState };
 }
 
 /**
@@ -194,12 +228,10 @@ export function closureOf(request: RequestFacts, facts: ReturnFacts): Closure | 
   if (!task) return { outcome: 'closed', runId: null, causeLogId: null };
   const since = Date.parse(request.submittedAt);
   const cancelled = run.state === 'cancelled' && run.reason === 'scope_invalidated' && run.ended_at !== null;
-  for (const entry of task.log) {
-    const outcome = logClosure(entry);
-    // Most history entries cannot close a Request. Compare times only for a closing candidate.
-    if (outcome && !(Date.parse(entry.causeAt ?? entry.at) < since)) {
-      if (cancelled && Date.parse(run.ended_at!) < Date.parse(entry.causeAt ?? entry.at)) break;
-      return { outcome, runId: null, causeLogId: entry.id };
+  for (const entry of task.closings) {
+    if (!(entry.at < since)) {
+      if (cancelled && Date.parse(run.ended_at!) < entry.at) break;
+      return { outcome: entry.outcome, runId: null, causeLogId: entry.id };
     }
   }
   if (cancelled) return { outcome: 'stopped', runId: run.id, causeLogId: null };

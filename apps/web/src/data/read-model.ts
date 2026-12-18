@@ -9,8 +9,7 @@ import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, ty
 import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskProjectedSearchSchema, closedPageScope,
   livePlacementOf, liveRunOf, type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type LiveRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
-import { analysisTasksBreakdownViewSchema, analysisTasksViewSchema, analysisUsageBreakdownViewSchema, analysisUnitListSchema,
-  analysisUsageViewSchema, analysisChangesViewSchema } from '@alpacawork/contract/analysis';
+import { analysisCodecsModule } from '@/features/analysis/codecs-lazy';
 import type { QueryCacheNotifyEvent } from '@tanstack/react-query';
 
 type Query = QueryRecord<any, any, any, any>;
@@ -82,6 +81,7 @@ function pages(schema: z.ZodType) {
   pageSchemas.add(schema);
   return codec;
 }
+export { pages as pageReadCodec };
 // The view's own row is part of this very view, never a second version of the Task's identity or body facts.
 export const readViewSchema = taskProjectedViewSchema.refine(view =>
   (['id', 'parentId', 'path', 'kind', 'lifecycle', 'title', 'state', 'version', 'hash'] as const)
@@ -97,9 +97,34 @@ const taskReadSchema = z.union([readViewSchema, writtenReadSchema]);
 const historyPages = pages(taskHistorySchema).refine(value => value.pages.length === 1
   && (value.pages as z.infer<typeof taskHistorySchema>[]).every(page => page.events.every(event => event.taskId.length > 0)));
 const taskPages = pages(taskProjectedPageSchema), searchPages = pages(taskProjectedSearchSchema);
-/** The analysis's reads kept as the list's are, by the command each reads. */
-const analysisViews = { tasks: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]), usage: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]),
-  list: pages(analysisUnitListSchema), changes: analysisChangesViewSchema };
+type ReadCodecResolver = (key: QueryKey) => z.ZodType | undefined;
+const registeredCodecs = new Map<string, ReadCodecResolver>();
+const lazyCodecLoaders: Record<string, () => Promise<ReadCodecResolver>> = {
+  'analysis-view': () => analysisCodecsModule.load().then(mod => mod.resolveAnalysisViewCodec),
+};
+export type UnloadedReadCodec = { kind: string; error: unknown };
+/**
+ * Loads and explicitly registers deferred read codecs for keys that need them.
+ * Returns any kinds whose deferred module failed to load without throwing, so callers can
+ * skip unverified slots rather than mistaking a chunk fetch error for storage corruption.
+ */
+export async function ensureReadCodecs(keys: readonly QueryKey[]): Promise<readonly UnloadedReadCodec[]> {
+  const needed = new Set<string>();
+  for (const key of keys) {
+    const kind = String(key[0]);
+    if (!registeredCodecs.has(kind) && Object.hasOwn(lazyCodecLoaders, kind)) needed.add(kind);
+  }
+  if (!needed.size) return [];
+  const kinds = [...needed];
+  const results = await Promise.allSettled(kinds.map(kind => lazyCodecLoaders[kind]!()));
+  const failed: UnloadedReadCodec[] = [];
+  for (let i = 0; i < kinds.length; i += 1) {
+    const kind = kinds[i]!, result = results[i]!;
+    if (result.status === 'fulfilled') registeredCodecs.set(kind, result.value);
+    else failed.push({ kind, error: result.reason });
+  }
+  return failed;
+}
 /** A turn's work as held (null: the turn is gone), and a Task's figures with the version of what its Runs used they were read for. */
 export const heldTurnSchema = z.object({ work: turnWorkSchema.nullable() }).strict();
 export const heldRunStatsSchema = z.object({ of: z.string(), stats: taskRunStatsSchema }).strict();
@@ -119,8 +144,8 @@ export function readCodec(key: QueryKey): z.ZodType | undefined {
   if (['person-settings', 'person-notices'].includes(String(kind)) && key.length === 2)
     return kind === 'person-settings' ? personalSettingsResponseSchema : noticeStateResponseSchema;
   if (kind === 'project-shelf' && key.length === 2) return projectShelfSchema;
-  // The analysis as its face draws it: what its tasks and the AI's use count for one choice of days and steps.
-  if (kind === 'analysis-view' && key.length === 4 && typeof id === 'string' && Object.hasOwn(analysisViews, id)) return analysisViews[id as keyof typeof analysisViews];
+  const registered = registeredCodecs.get(String(kind));
+  if (registered) return registered(key);
   if (kind === 'coordinator' && key.length === 2) return keyedCodec(`coordinator\0${root}`, () => coordinatorSnapshotSchema.refine(value => value.root === root));
   if (kind === 'task' && key.length === 3 && typeof id === 'string') return keyedCodec(`task\0${id}`, () => taskReadSchema.refine(view => view.task.id === id));
   if (kind === 'task-files' && key.length === 3 && typeof id === 'string') return taskProjectedFilesSchema;
@@ -151,7 +176,7 @@ function parseReadData(key: QueryKey, data: unknown): NormalizedRead | undefined
   return parsed?.success ? { data: parsed.data } : undefined;
 }
 /** Structure only. Current authority, demand and freshness never enter this memo. */
-function proveReadStructure(key: QueryKey, value: unknown, normalize = false): ReadStructure | undefined {
+function proveReadStructure(key: QueryKey, value: unknown, normalize = false, trusted = false): ReadStructure | undefined {
   // Compare primitive key parts, not their hash: structure depends on the full
   // semantic key, while both Query reads and checkpoint slots share JSON data.
   if (!key.every(part => part === null || ['string', 'number', 'boolean'].includes(typeof part))) return;
@@ -162,7 +187,14 @@ function proveReadStructure(key: QueryKey, value: unknown, normalize = false): R
   if (!freezeReadJson(value)) return;
   const codec = readCodec(key), paged = codec && pageCodecs.get(codec);
   let normalized: NormalizedRead | undefined;
-  if (paged && !normalize) {
+  if (trusted) {
+    if (!codec || !data || Array.isArray(data)) return;
+    if (paged) {
+      const list = (value as { pages?: unknown }).pages;
+      if (!Array.isArray(list)) return;
+      for (const page of list) rememberPage(paged.page, page);
+    }
+  } else if (paged && !normalize) {
     if (!paged.envelope.safeParse(value).success) return;
     for (const page of (value as { pages: unknown[] }).pages) {
       const known = !!page && typeof page === 'object' && pageProofs.get(paged.page)?.has(page);
@@ -199,11 +231,15 @@ export function readNormalized(key: QueryKey, data: unknown): NormalizedRead | u
 }
 /** Checkpoint selection reads normalized fields without publishing a mutable copy. The same structure owner
  * retains its frozen snapshot, sharing unchanged JSON with the input; mutable normalization still parses afresh. */
-export function readCheckpointIndex(data: unknown): ProjectedIndexDTO | undefined {
-  const proof = proveReadStructure(indexReadKey, data, true);
+export function readCheckpointIndex(data: unknown, trusted = false): ProjectedIndexDTO | undefined {
+  const proof = proveReadStructure(indexReadKey, data, !trusted, trusted);
   if (!proof) return;
   const parse = projectedIndexSchema.safeParse;
   if (proof.checkpoint?.parse === parse) return proof.checkpoint.data;
+  if (trusted) {
+    proof.checkpoint = { parse, data: data as ProjectedIndexDTO };
+    return proof.checkpoint.data;
+  }
   const normalized = proof.pendingParser === parse ? proof.pending ?? parseReadData(indexReadKey, data) : parseReadData(indexReadKey, data);
   delete proof.pending; delete proof.pendingParser;
   if (!normalized) return;
@@ -242,7 +278,7 @@ function readShape(read: ReadEntry): boolean {
   const data = read.data !== null && typeof read.data === 'object' ? read.data : undefined;
   // A Query's frozen key is an identity index into this same structure proof.
   if (actual && data && shapes.get(data)?.queries.get(query) === read.key) return true;
-  if (!proveReadStructure(read.key, read.data)) return false;
+  if (!proveReadStructure(read.key, read.data, false, read.trusted)) return false;
   if (actual && data) { Object.freeze(read.key); shapes.get(data)?.queries.set(query, read.key); }
   return true;
 }
@@ -502,12 +538,6 @@ export function hasCurrentReadGet(query: Query): boolean {
   const ticket = readGetTicket(query);
   return !!ticket?.started && admitsGet(ticket);
 }
-/** A basis floor covers both completed acquisitions and transports still in the reducer window. */
-export function readGetCoveredByBasis(query: Query, through: number): boolean {
-  const acquired = readAcquisition(query), pending = readGetTicket(query);
-  return !readRefused(query) && (acquired?.source === 'get' && acquired.issued <= through
-    || !!pending?.started && pending.issued <= through && admitsGet(pending));
-}
 /** Failure reducers, like success reducers, may be overtaken after queryFn settles. */
 export function failedGetAccepted(query: Query, error: unknown): boolean {
   const ticket = object(error) ? failedResults.get(error) : undefined;
@@ -617,7 +647,7 @@ function settleTicket(query: Query, ticket: GetTicket) {
 function acceptedGetTarget(ticket: GetTicket) {
   return !!ticket.accepted && ticket.accepted.deref() === ticket.query.state.data && sameGetContext(ticket);
 }
-export type ReadEntry = { key: QueryKey; data: unknown; proof?: ReadProof; active?: boolean; pending?: boolean; refused?: boolean; query?: Query };
+export type ReadEntry = { key: QueryKey; data: unknown; proof?: ReadProof; active?: boolean; pending?: boolean; refused?: boolean; query?: Query; trusted?: boolean };
 export type ReadAssessment = { state: 'current' | 'unverified' | 'obsolete' | 'invalid' | 'refused' | 'missing';
   display: boolean; project: boolean; persist: boolean; acquiredAt: number | null; needsRead: boolean };
 export const isDatedRead = (read: ReadAssessment) => read.display && read.state !== 'current';

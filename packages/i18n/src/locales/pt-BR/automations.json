@@ -9,7 +9,7 @@
     "run": "Execução",
     "takes": "Recebe",
     "throws": "Falha quando",
-    "trigger": "Condição",
+    "condition": "Condição",
     "when": "Gatilho",
     "specs": "Entradas e saídas",
     "cliDetails": "Instruções para a CLI",
@@ -17,15 +17,17 @@
     "madeTasks_many": "Tarefas criadas ({{count}})",
     "madeTasks_one": "Tarefas criadas ({{count}})",
     "madeTasks_other": "Tarefas criadas ({{count}})",
-    "ai": "AI"
+    "ai": "IA"
   },
   "actions": {
     "disable": "Desligar"
   },
   "ai": {
-    "judge": "IA de avaliação: {{ai}}",
-    "named": "{{name}}: {{ai}}",
-    "task": "Atribui tarefas a {{ai}}"
+    "agent": "Execução de agente: {{ai}}",
+    "coordinator": "Execução do coordenador: {{ai}}",
+    "ownerOrDefault": "IA atribuída; se não houver, {{ai}}",
+    "purpose": "{{purpose}}: {{ai}}",
+    "taskRequest": "Solicitação de tarefa: {{ai}}"
   },
   "attention": {
     "failedOff": "Desligada por falhas",
@@ -42,18 +44,20 @@
     "checkDestination": "Verifique as configurações do destino e se ele está respondendo antes de tentar novamente.",
     "checkProgram": "Veja a etapa que falhou no Histórico e peça ao coordenador para corrigir, se necessário.",
     "checkTimeout": "Peça ao coordenador para encurtar o processo ou aumentar o limite de tempo.",
+    "coordinator": "Coordenador",
+    "coordinatorNote": "Lê as notas e mensagens do coordenador e cria e solicita tarefas como coordenador (escolhendo entre os agentes de IA habilitados).",
     "destinationsMissing": "Configure o destino para poder ligar.",
     "diff": "Ver alterações",
-    "direct": "Direto",
+    "direct": "Operações diretas",
     "directNote": "Operações executadas diretamente pelo programa não podem ser interrompidas.",
     "discard": "Descartar nova versão",
     "instruction": "Instrução: {{text}}",
     "intentNothing": "Nenhuma tarefa criada ou envio externo",
-    "madeByAsk": "Seu pedido: “{{words}}”",
+    "madeByAsk": "Pedido: “{{words}}”",
     "readRuns": "Ver histórico",
-    "review": "Revisão",
+    "review": "Revisão de IA",
     "switchVersion": "Trocar para a nova versão",
-    "tried": "Teste",
+    "tried": "Resultado do teste",
     "turnOn": "Ligar",
     "updateProgram": "Peça ao coordenador para atualizá-la e depois ligue a nova versão."
   },
@@ -75,14 +79,14 @@
     "today": "Hoje",
     "truncated": "Algumas execuções estão ocultas. Escolha um período mais curto.",
     "week": "Semana",
-    "scopeWithInactive": "Exibindo {{active}} automação(ões) agendada(s) ativa(s) ({{inactive}} rascunho/desativada excluída)",
-    "scope": "Exibindo {{active}} automação(ões) agendada(s) ativa(s)"
+    "scopeWithInactive": "Automações agendadas ligadas: {{active}} ({{inactive}} em rascunho ou desligadas excluídas)",
+    "scope": "Automações agendadas ligadas: {{active}}"
   },
   "code": {
     "compareLive": "Comparar com a versão em uso",
     "entry": "principal",
     "failed": "Não foi possível carregar os arquivos",
-    "noDiff": "Não há alterações no código.",
+    "noDiff": "Sem alterações no código",
     "running": "Em uso",
     "timeLimit": "Limite de tempo: {{duration}}",
     "versionNumber": "Versão {{number}}",
@@ -130,15 +134,14 @@
   },
   "empty": {
     "title": "Ainda não há automações",
-    "lead": "Escreva no campo de entrada o que você quer automatizar e envie. Você pode acionar por agenda, eventos de tarefas ou chamadas externas.",
-    "create": "Criar automação",
-    "examplesTitle": "Exemplos para testar",
+    "lead": "Descreva o que deseja automatizar no campo de entrada. As automações podem rodar por agenda, eventos de tarefas ou chamadas externas.",
+    "examplesTitle": "Exemplos",
     "examples": {
-      "schedule": "Toda segunda às 9h, resuma as tarefas em andamento",
-      "state": "Quando uma tarefa for concluída, envie o resultado para o Slack",
-      "signal": "Quando chegar uma falha de CI, crie uma tarefa para investigar a causa"
+      "schedule": "Crie uma automação para resumir as tarefas em andamento toda segunda às 9h",
+      "state": "Crie uma automação para enviar o resultado ao Slack quando uma tarefa for concluída",
+      "signal": "Crie uma automação para investigar a causa quando chegar uma falha de CI"
     },
-    "customTitle": "Você ainda não criou automações"
+    "customTitle": "Ainda não há automações personalizadas"
   },
   "field": {
     "by": "De",
@@ -163,7 +166,7 @@
     "rest": "Rascunhos e desligadas"
   },
   "hook": {
-    "cli": "Você também pode acioná-la pela CLI deste PC ({{command}}).",
+    "cli": "Você também pode acioná-la pela CLI nesta máquina ({{command}}).",
     "copy": "Copiar URL de recebimento",
     "example": "Exemplo de chamada (a URL é lida de um segredo)",
     "exampleCopy": "Copiar exemplo de chamada",
@@ -213,7 +216,6 @@
     "viewList": "Lista",
     "noMatches": "Nenhuma automação corresponde aos filtros",
     "clearFilters": "Limpar filtros",
-    "colName": "Automação",
     "dayTasks_many": "{{count}} tarefas",
     "dayTasks_one": "{{count}} tarefa",
     "dayTasks_other": "{{count}} tarefas",
@@ -225,18 +227,9 @@
     "daySkipped_other": "{{count}} ignoradas",
     "nextAt": "Próxima: {{time}}",
     "lastArrivedAt": "Último recebimento: {{time}}",
-    "notArrived": "Nenhuma chamada recebida",
+    "notArrived": "Sem recebimentos",
     "col": {
-      "trigger": "Gatilho",
-      "action": "Ação",
-      "condition": "Condição",
-      "recent": "Últimas 24 horas",
-      "when": "Quando",
-      "next": "Próxima execução",
-      "change": "Mudança",
-      "hook": "Origem",
-      "lastArrived": "Último recebimento",
-      "stats": "Totais"
+      "hook": "Origem"
     },
     "runs_other": "{{count}} execuções",
     "runs_one": "{{count}} execução",
@@ -254,23 +247,38 @@
     "tomorrow": "Amanhã {{time}}"
   },
   "operation": {
-    "ask": "Pediu avaliação a {{model}}: {{answer}}",
-    "comment": "Escreveu uma nota em {{task}}",
-    "commentNew": "Escrever uma nota na tarefa criada",
+    "ask": "Executou {{model}}: {{answer}}",
+    "comment": "Adicionou uma nota em {{task}}",
+    "commentNew": "Adicionar uma nota à nova tarefa",
     "create": "Criou a tarefa {{task}}",
     "createAsk": "Criou a tarefa {{task}} e atribuiu a {{ai}}",
+    "createAskDefault": "Criou a tarefa {{task}} e atribuiu à IA",
     "createFailed": "Não foi possível criar a tarefa “{{title}}”",
     "disable": "Desligou esta automação",
     "other": "{{name}}",
     "otherFailed": "{{name}} falhou",
     "read": "Leu de {{host}}",
     "readFailed": "Não foi possível ler de {{host}}",
+    "request": "Enviou uma solicitação para {{task}}",
+    "requestAi": "Enviou uma solicitação para {{task}} ({{ai}})",
+    "requestFailed": "Não foi possível enviar a solicitação para {{task}}",
+    "requestNewFailed": "Não foi possível enviar a solicitação para a nova tarefa",
     "sendFailed": "Não foi possível enviar para {{host}}",
     "sent": "Enviou para {{host}}",
-    "wouldComment": "Escrever uma nota em {{task}}",
+    "stop": "Interrompeu a tarefa {{task}}",
+    "stopFailed": "Não foi possível interromper a tarefa {{task}}",
+    "stopNewFailed": "Não foi possível interromper a nova tarefa",
+    "wouldComment": "Adicionar uma nota em {{task}}",
     "wouldCreate": "Criar a tarefa “{{title}}”",
     "wouldCreateAsk": "Criar a tarefa “{{title}}” e atribuir a {{ai}}",
-    "wouldSend": "Enviar para {{host}}"
+    "wouldCreateAskDefault": "Criar a tarefa “{{title}}” e atribuir à IA",
+    "wouldRequest": "Enviar uma solicitação para {{task}}",
+    "wouldRequestAi": "Enviar uma solicitação para {{task}} ({{ai}})",
+    "wouldRequestNew": "Atribuir a nova tarefa à IA",
+    "wouldRequestNewAi": "Atribuir a nova tarefa a {{ai}}",
+    "wouldSend": "Enviar para {{host}}",
+    "wouldStop": "Interromper a tarefa {{task}}",
+    "wouldStopNew": "Interromper a nova tarefa"
   },
   "origin": {
     "chip": "Auto",
@@ -290,7 +298,7 @@
     "consecutive_failures": "Falhou 3 vezes seguidas.",
     "program_contract_changed": "Esta versão não pode mais ser executada após uma atualização do alpacawork.",
     "withDetail": "{{reason}} {{detail}}",
-    "builtinAiUnavailable": "É preciso ter Claude para identificar instruções reutilizáveis."
+    "builtinAiUnavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
   },
   "review": {
     "close": "Fechar",
@@ -298,7 +306,7 @@
     "note": "Nota: {{text}}",
     "ok": "Sem apontamentos",
     "open": "Ver detalhes",
-    "running": "A IA está revisando…",
+    "running": "Revisão de IA em andamento…",
     "unavailable": "Não foi possível revisar (a IA não pôde executar)",
     "noRequiredFixes": "Não há correções obrigatórias"
   },
@@ -307,36 +315,38 @@
     "detailFailed": "Não foi possível carregar os detalhes desta execução",
     "didFor": "Ações",
     "didNothing": "Nada",
-    "empty": "Ainda não foi executada",
+    "empty": "Nenhuma execução",
     "error": "Erro",
     "failed": "Não foi possível carregar o histórico",
     "folded_many": " ({{count}} vezes)",
     "folded_one": " ({{count}} vez)",
     "folded_other": " ({{count}} vezes)",
     "input": {
-      "failed": "Não foi possível carregar os dados recebidos",
-      "handed": "Esta execução recebeu dados (não são tratados como instruções)",
-      "hide": "Ocultar dados recebidos",
-      "none": "Nenhum dado recebido",
-      "note": "Dados de referência para esta execução. Não são tratados como instruções.",
-      "show": "Ver dados recebidos"
+      "failed": "Não foi possível carregar os dados de referência",
+      "handed": "Esta solicitação inclui dados de referência (não são tratados como instruções)",
+      "hide": "Ocultar dados de referência",
+      "none": "Os dados de referência passaram do prazo de retenção e foram removidos",
+      "note": "Dados de referência anexados a esta solicitação. Não são tratados como instruções.",
+      "show": "Ver dados de referência"
     },
-    "judged": "Avaliação IA",
+    "judged": "Chamada à IA",
     "noLine": "—",
     "output": "Ver final da saída",
     "outputHide": "Ocultar final da saída",
     "pending_many": "{{count}} chamadas externas aguardando para executar juntas uma vez",
     "pending_one": "{{count}} chamada externa aguardando para executar quando estiver pronta",
-    "pending_other": "{{count}} chamadas externas aguardando para executar juntas uma vez",
+    "pending_other": "{{count}} chamadas externas aguardando; serão executadas juntas em uma única execução quando possível.",
     "reason": {
+      "aborted": "A operação foi cancelada",
       "ai_unavailable": "A IA atribuída não estava disponível (Configurações → IA)",
       "answered": "O destino retornou HTTP {{status}}",
       "automation_expired": "Passou da data limite",
       "cancelled": "Interrompida manualmente",
+      "conflict": "A tarefa não pôde aceitar esta ação no estado atual",
       "cooldown": "Cedo demais após a execução anterior",
       "daily_limit": "Atingiu o limite diário",
       "definition_changed": "A automação foi modificada",
-      "destination_missing": "Falta configurar um destino.",
+      "destination_missing": "Falta configurar um destino",
       "error": "O programa parou com erro",
       "forbidden": "A operação não era permitida",
       "internal_error": "Não foi possível criar a tarefa devido a um erro interno",
@@ -344,8 +354,9 @@
       "invalid": "Os parâmetros da operação não eram válidos",
       "invalid_result": "Não foi possível ler o valor retornado pelo programa",
       "limit": "Atingiu o limite de {{name}}",
-      "limitAsk": "Atingiu o limite diário de avaliações de IA",
+      "limitAsk": "Atingiu o limite diário de chamadas à IA",
       "limitTasks": "Atingiu o limite de tarefas por execução",
+      "not_found": "O item não foi encontrado",
       "off": "Foi desligada antes de executar",
       "other": "Não pôde executar",
       "previous_run_active": "A execução anterior ainda estava em andamento",
@@ -356,9 +367,9 @@
       "program_no_result": "O programa terminou sem retornar resultado",
       "program_start_failed": "Não foi possível iniciar o programa",
       "program_timeout": "Parada ao atingir o limite de tempo",
-      "program_unavailable": "Este PC não conseguiu executar o programa",
+      "program_unavailable": "Esta máquina não conseguiu executar o programa",
       "review_unavailable": "Não foi possível concluir a revisão da IA",
-      "run_cancelled": "Parada por desativação, alteração ou cancelamento",
+      "run_cancelled": "Parada por desligamento, alteração ou cancelamento",
       "schedule_expired": "O horário previsto já havia passado",
       "signal_expired": "Expirou após aguardar 7 dias",
       "skill_usage_unavailable": "Não foi possível confirmar as skills usadas (a análise não terminou a tempo)",
@@ -402,10 +413,6 @@
     "dayStopped_many": "{{count}} paradas",
     "dayStopped_one": "{{count}} parada",
     "dayStopped_other": "{{count}} paradas",
-    "col": {
-      "time": "Hora",
-      "body": "Detalhes"
-    },
     "filterCount_many": "{{label}} {{count}}",
     "filterCount_one": "{{label}} {{count}}",
     "filterCount_other": "{{label}} {{count}}"
@@ -441,7 +448,7 @@
       "question": "pergunta",
       "report": "relatório",
       "send_back": "devolução",
-      "instruction": "Instrução"
+      "instruction": "instrução"
     },
     "message": {
       "ai": {
@@ -482,8 +489,8 @@
     "run": "Quando {{who}} {{to}}",
     "runWho": {
       "ai": "uma execução de IA",
-      "owner": "a execução da IA responsável",
-      "member": "a execução de uma IA da equipe"
+      "owner": "a execução de IA do responsável",
+      "member": "a execução de IA de um membro"
     },
     "runState": {
       "running": "começa",
@@ -494,8 +501,8 @@
     "role": {
       "user": "Você",
       "coordinator": "Coordenador",
-      "owner": "IA responsável",
-      "member": "IA da equipe"
+      "owner": "Responsável",
+      "member": "Membro"
     },
     "signalHttp": "Externa (HTTP)",
     "signalCli": "Externa (CLI)",
@@ -513,12 +520,12 @@
     "effectsJoin": ", ",
     "fullText": "Ver texto completo",
     "hideText": "Ocultar texto completo",
-    "intent": "O que vai acontecer",
+    "intent": "Ações previstas",
     "missing": "Falta configurar um destino.",
     "newVersion": "Você vai testar a nova versão. A versão atual fica ativa até a troca.",
-    "noCondition": "Este evento inicia a automação",
+    "noCondition": "Sem condição (executa com este evento)",
     "noEvent": "Nenhum evento correspondente nos últimos 7 dias.",
-    "nothing": "Nada será executado",
+    "nothing": "Nenhuma ação prevista",
     "open": "Testar",
     "pass": "Condição atendida ({{reason}})",
     "passes": "Condição",
@@ -528,13 +535,16 @@
     "scheduleNow": "O teste será executado uma vez agora, antes do horário agendado.",
     "startFailed": "Não foi possível iniciar o teste.",
     "title": "Testar “{{name}}”",
-    "which": "Qual evento você quer usar no teste?",
-    "willAsk": "criar tarefas e pedir à IA · {{number}}",
-    "willComment": "comentar em uma tarefa",
+    "which": "Evento de teste",
+    "willAsk": "criar tarefas e atribuir à IA · {{number}}",
+    "willComment": "adicionar uma nota a uma tarefa",
     "willCreate": "criar tarefas · {{number}}",
-    "willDisable": "desativar a automação",
+    "willDisable": "desligar a automação",
+    "willRequest": "solicitar em tarefas existentes · {{number}}",
+    "willStop": "interromper tarefas · {{number}}",
+    "willWriteFolder": "gravar na pasta da automação ({{path}})",
     "willSend": "enviar para {{names}}",
-    "write": "Inserir dados manualmente",
+    "write": "Inserir JSON manualmente",
     "writeLabel": "Dados de teste (JSON)"
   },
   "weekday": {
@@ -558,13 +568,13 @@
   },
   "builtin": {
     "savedBy": "Salva pelo alpacawork",
-    "badge": "Inclusa",
-    "about": "Esta automação vem com o alpacawork.",
-    "notice": "O alpacawork adicionou uma automação que identifica verificações e trechos reutilizáveis em instruções.",
-    "dismiss": "Entendi",
+    "badge": "Integrada",
+    "about": "Esta automação está integrada ao alpacawork.",
+    "notice": "Adicionada a automação integrada “Propor regras de instruções repetidas”. Ela conta regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações quando atingem 3 ocorrências.",
+    "dismiss": "Fechar",
     "changed": "As atualizações preservam suas alterações. Para voltar ao conteúdo anterior, restaure uma versão salva pelo alpacawork.",
-    "installClaude": "Instale o Claude e depois ative esta automação.",
-    "instructionLessonsAbout": "Vem inclusa com o alpacawork. Analisa suas instruções em busca de verificações ou trechos reutilizáveis e cria uma tarefa para registrá-los."
+    "configureAi": "Ative um agente nas configurações de IA e depois ligue esta automação.",
+    "instructionLessonsAbout": "Automação integrada que identifica regras recorrentes nas instruções e propõe adicioná-las à política do projeto ou à lista de verificações."
   },
   "home": {
     "failedCount_many": "{{count}} falhas",
@@ -666,5 +676,45 @@
     "duration": "Tempo total",
     "tokens": "Tokens totais",
     "underSecond": "<1 s"
+  },
+  "runTab": {
+    "inTask": "Execução em {{task}}",
+    "totalTime": "Total {{time}}",
+    "runMissing": "Esta execução não foi encontrada",
+    "otherRuns_many": "Execuções desta automação em {{task}} ({{count}})",
+    "otherRuns_one": "Execução desta automação em {{task}} ({{count}})",
+    "otherRuns_other": "Execuções desta automação em {{task}} ({{count}})",
+    "tune": "Ajustar {{id}}",
+    "openDetails": "Abrir detalhes de {{id}}",
+    "summary": "Resumo",
+    "noRun": "Esta automação ainda não foi executada em {{task}}.",
+    "stepEvent": "1. Evento",
+    "stepCondition": "2. Condição",
+    "stepRun": "3. Execução"
+  },
+  "help": {
+    "label": "Ajuda de automações"
+  },
+  "docs": {
+    "overview": "Como funciona e configurações",
+    "tutorial": "Tutorial",
+    "japaneseLabel": "{{label}} (em japonês)",
+    "japaneseNote": "A documentação está disponível atualmente em japonês."
+  },
+  "guide": {
+    "start": "Iniciar guia",
+    "progress": "Guia {{current}} / {{total}}",
+    "close": "Fechar guia",
+    "back": "Voltar",
+    "next": "Avançar",
+    "done": "Concluir",
+    "tryExample": "Inserir exemplo",
+    "steps": {
+      "create": "<b>Crie automações em linguagem natural pelo campo de entrada.</b> Descreva o que deve rodar por agenda, eventos de tarefas ou chamadas externas e envie.",
+      "examples": "<b>Comece rápido com um exemplo.</b> Ao escolher um exemplo, o texto entra no campo para você ajustar e enviar.",
+      "filters": "<b>Alterne entre Lista e Histórico e use os filtros.</b> Filtre por gatilho, condição ou ação e acompanhe os resultados no Histórico.",
+      "control": "<b>Ative ou desative automações pela lista.</b> Abra uma linha para ver Visão geral, Código, Histórico e testes. Rascunhos e novas versões são revisados no painel de detalhes antes de ativar.",
+      "safeStart": "<b>Revise as automações antes de ativá-las.</b> As novas começam como rascunho para você conferir o código e testar antes."
+    }
   }
 }

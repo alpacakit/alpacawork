@@ -319,12 +319,12 @@ test("how the numbers are counted is always open under the breakdown, and the wa
   const page = render(<><ChartHead /><p>charts</p>
     <Rules><RuleCard><Rule name="手直しなし">受け入れたタスクのうち</Rule></RuleCard><RuleCard><Rule name="全期間">記録の最初の日から</Rule></RuleCard></Rules></>);
   // Nothing opens or closes: the rules are read as they stand, a section named by its heading, cards of names and what each counts.
-  const region = page.getByRole("region", { name: "数え方" });
+  const region = page.getByRole("region", { name: "集計基準" });
   expect(region.querySelectorAll("dl")).toHaveLength(2);
   expect([...region.querySelectorAll("dt")].map(name => name.textContent)).toEqual(["手直しなし", "全期間"]);
   expect(page.container.querySelector("[aria-expanded]")).toBeNull();
-  fireEvent.click(page.getByRole("link", { name: "数え方" }));
-  expect(document.activeElement).toBe(page.getByRole("heading", { name: "数え方" }));
+  fireEvent.click(page.getByRole("link", { name: "集計基準" }));
+  expect(document.activeElement).toBe(page.getByRole("heading", { name: "集計基準" }));
 });
 
 test("a list's next page stands as rows while it is read, and one that could not be read says so and is asked again", async () => {

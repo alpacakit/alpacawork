@@ -113,7 +113,7 @@ test("a status left from another workspace does not silence this workspace's off
   queryClient.clear();
   const index = indexOf(tree());
   applyReadEvidence(queryClient, { ...index, root: "/previous-workspace" });
-  queryClient.setQueryData(["update-status"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
+  queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, completion: null });
   applyReadEvidence(queryClient, index);
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
@@ -124,7 +124,7 @@ test("a status left from another workspace does not silence this workspace's off
 test("a switch under way in this workspace silences the offline notice", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();
-  queryClient.setQueryData(["update-status"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" });
+  queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, completion: null });
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
   expect(line()).toBe("offline");
@@ -134,15 +134,15 @@ test("a switch under way in this workspace silences the offline notice", () => {
 test("an offline notice already shown ends once the switch is known to be under way", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();
-  queryClient.setQueryData(["update-status"], { kind: "none" });
+  queryClient.setQueryData(["update-status"], { kind: "unmanaged" });
   mount();
   set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
   expect(offlineToasts()).toHaveLength(1);
-  act(() => { queryClient.setQueryData(["update-status"], { kind: "applying", opId: "4f9c2c1e-8a8b-4a43-9a4d-6f1d2f0b9c11", version: "0.10.0" }); });
+  act(() => { queryClient.setQueryData(["update-status"], { kind: "managed", automatic: true, phase: { kind: "applying", version: "0.10.0" }, checkOverdue: false, completion: null }); });
   expect(offlineToasts()).toHaveLength(0);
 });
 
-test("a place's read again draws nothing while quick; a slow one shows, stays through slow reads that follow, then fades", () => {
+test("a place's read again draws nothing while quick; a slow one shows, stays through slow reads that follow, then fills and goes", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const reading = () => document.querySelector("[data-reading-line]")?.getAttribute("data-reading-line") ?? null;
   const view = render(<ReadingLine reading={false} />);
@@ -160,15 +160,15 @@ test("a place's read again draws nothing while quick; a slow one shows, stays th
   read(false);
   wait(READING_HELD_MS - 1);
   expect(reading()).toBe("loading");
-  // Quick reads after it do not keep it: it fades on time, then goes.
+  // Quick reads after it do not keep it: it fills on time, as the screen's line does going live, then goes.
   wait(1);
-  expect(reading()).toBe("leaving");
-  fireEvent(document.querySelector("[data-reading-line] > *")!, new Event("webkitAnimationEnd", { bubbles: true }));
+  expect(reading()).toBe("done");
+  fireEvent(document.querySelector("[data-reading-line] > * > *")!, new Event("webkitAnimationEnd", { bubbles: true }));
   expect(reading()).toBeNull();
   // A quick read under way when the hold runs out keeps the line only until it ends.
   read(true); wait(READING_SHOWN_AFTER_MS); read(false);
   wait(READING_HELD_MS - 100); read(true); wait(200);
   expect(reading()).toBe("loading");
   read(false);
-  expect(reading()).toBe("leaving");
+  expect(reading()).toBe("done");
 });

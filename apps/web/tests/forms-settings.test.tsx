@@ -5,7 +5,8 @@ import { indexOf } from './fixtures';
 import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { parse } from "yaml";
-import { adapterCatalog, checkAgentsText, DEFAULT_LIMITS } from "@alpacawork/contract";
+import { adapterCatalog, DEFAULT_LIMITS } from "@alpacawork/contract";
+import { checkAgentsText } from "@alpacawork/contract/config-yaml";
 import { i18n } from "@alpacawork/i18n";
 import { Problem, errorBody } from "@alpacawork/core";
 import { parseAgentsSettings } from "@alpacawork/backend/test-dist/agents-settings.js";
@@ -60,7 +61,7 @@ function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unk
     }
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     // Settings read the update status; it is no save.
-    if (String(url).includes("/api/update/status")) return answer({ kind: "none" });
+    if (String(url).includes("/api/update/status")) return answer({ kind: "unmanaged" });
     if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", digest: null });
     if (String(url).includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
     if (!String(url).includes("/api/commands/config/set")) throw new Error(`Unexpected settings request: ${String(url)}`);
@@ -424,7 +425,7 @@ test("a hidden AI row serve refuses opens and takes focus, though saved from Gen
   const coordinatorAiStack = ['opus', 'sonnet', 'opus'].map(model => ({ agent: 'claude', values: { model, effort: 'low' } }));
   serverFetch([issueRefusal('coordinatorAiStack.2.values.model')], [{ ...serverSettings(), coordinatorAiStack }]);
   await openServer();
-  const stack = screen.getByRole('list', { name: 'AI for the input box (coordinator)' });
+  const stack = screen.getByRole('list', { name: 'Coordinator AI' });
   expect(await within(stack).findAllByRole('listitem')).toHaveLength(2);
   showTab('General');
   openAdvanced();

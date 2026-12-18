@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { foldSnippet, matchSnippet, type CatalogCheck, type checkPromoteInput } from '@alpacawork/contract';
+import { checkListScopeOf, foldSnippet, matchSnippet, type CatalogCheck, type CheckListScope, type checkPromoteInput } from '@alpacawork/contract';
+import { runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverText } from '@alpacawork/i18n/server';
 import { MAX_DETAIL_LENGTH, now, type TaskActor } from '@alpacawork/raw';
@@ -32,16 +33,20 @@ const catalogLine = ({ id, path, text, when, project, global, howText, pass, aut
   ({ id, path, text, when, project, ...(global && { global, pass }), ...(howText && { howText }), ...(auto && { auto }) });
 const suggestionOf = (check: CatalogCheck) => ({ ...catalogLine(check), revision: check.revision, pass: check.pass, how: check.how });
 
-export function listChecks(db: DatabaseSync, project: string, options: { under?: string; text?: string }) {
+export function listChecks(db: DatabaseSync, project: string, options: { under?: string; text?: string; scope?: CheckListScope }) {
   const scopes = catalogProjects(db, project), { folders, checks, revisions } = catalogView(db, scopes);
   const under = options.under ?? '', query = options.text === undefined ? undefined : foldSnippet(options.text);
-  const direct = checks.filter(check => check.path === under);
-  const listed = [...folders.values()].filter(folder => query === undefined ? pathParent(folder.path) === under :
-    foldSnippet(folder.path + ' ' + folder.when).includes(query)).map(folder => ({
-    ...folder, count: checks.filter(check => check.path === folder.path || check.path.startsWith(folder.path + '/')).length,
-  }));
+  const scoped = options.scope === undefined ? checks : checks.filter(check => checkListScopeOf(check.project) === options.scope);
+  const direct = scoped.filter(check => check.path === under);
+  const underFolder = (path: string) => scoped.filter(check => check.path === path || check.path.startsWith(path + '/'));
+  const listed = [...folders.values()].flatMap(folder => {
+    const found = query === undefined ? pathParent(folder.path) === under : foldSnippet(folder.path + ' ' + folder.when).includes(query);
+    if (!found) return [];
+    const count = underFolder(folder.path).length;
+    return options.scope !== undefined && count === 0 ? [] : [{ ...folder, count }];
+  });
   return { projects: scopes.map(scope => ({ project: scope.id, revision: revisions.get(scope)! })), folders: listed,
-    checks: (query === undefined ? direct : checks.filter(check => matchSnippet(snippetOf(check), query) !== null ||
+    checks: (query === undefined ? direct : scoped.filter(check => matchSnippet(snippetOf(check), query) !== null ||
       foldSnippet(check.when).includes(query) || check.global?.check.toLowerCase() === query)).map(catalogLine),
     splitSuggested: direct.length > 15,
   };
@@ -144,7 +149,7 @@ function catalogChange(db: DatabaseSync, actor: TaskActor, caller: Caller) {
   return { at, run, append(scope: Scope, event: CatalogEvent, id?: string) {
     const seq = ++sequence, entry = id ?? 'K' + seq;
     insert.run(seq, scope.uuid, entry, event.kind, event.detail === null ? null : JSON.stringify(event.detail), at,
-      JSON.stringify(actor), source?.id ?? null, run);
+      JSON.stringify(actor), source?.id ?? null, run === null ? null : runNumber(run));
     return entry;
   } };
 }

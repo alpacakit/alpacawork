@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { automationEventDisplay, automationEventMatches, automationEventSchema, automationEvents, automationSignalDataDisplay, automationSignalDisplay, automationSignalTitleKeys,
+import { AUTOMATION_MAX_BYTES, automationEventDisplay, automationEventInputSchema, automationEventMatches, automationEvents, automationSignalDataDisplay, automationSignalDisplay, automationSignalTitleKeys,
   type AutomationConfig, type ProgramAutomationEvent, type ProgramAutomationOn } from '@alpacawork/contract/automation-program';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { recentTaskEvents, readTaskEventReference, type TaskEvent } from './events.js';
@@ -19,7 +19,7 @@ export function wordsPrefix(value: string, bytes: number) {
   const encoded = Buffer.from(value);
   if (encoded.length <= bytes) return { text: value, truncated: false };
   let end = bytes;
-  while ((encoded[end]! & 0xc0) === 0x80) end--;
+  while (end > 0 && (encoded[end]! & 0xc0) === 0x80) end--;
   return { text: encoded.subarray(0, end).toString('utf8'), truncated: true };
 }
 
@@ -27,10 +27,10 @@ export function programTaskEvent(on: ProgramAutomationOn, source: TaskEvent): Ta
   const reader = automationEvents[on.event];
   if (reader.taskRecord?.event !== source.event) return null;
   const fields = Object.fromEntries(reader.taskRecord.fields.map(field => [field, source[field as keyof TaskEvent]]));
-  const text = wordsPrefix(source.description, 65_536);
+  const text = wordsPrefix(source.description, AUTOMATION_MAX_BYTES);
   const common = {
     ref: source.key, at: source.at, manual: false, title: source.title, description: text.text,
-    ...(text.truncated ? { descriptionTruncated: true as const } : {}),
+    descriptionTruncated: text.truncated,
     task: { id: source.fields['task.id']!, title: source.fields['task.title']!, state: source.fields['task.state'],
       userRequested: source.userRequested, origin: source.origin },
   };
@@ -56,9 +56,7 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
   automation: BundleAutomation | null, choice: EventSource, now: Date): ProgramAutomationEvent | null {
   const { on } = config;
   if (choice.syntheticEvent !== undefined) {
-    const source = choice.syntheticEvent;
-    const parsed = automationEventSchema.parse(source && typeof source === 'object' && !Array.isArray(source)
-      ? { ...source, manual: true } : source);
+    const parsed = parseInput(automationEventInputSchema, choice.syntheticEvent);
     if (parsed.kind !== on.event) throw new Problem(PROBLEM_CODE.invalidInput, 'Use the event kind declared in config');
     if ('task' in parsed) {
       const owner = bundleTaskProject(db, parsed.task.id);

@@ -12,7 +12,7 @@ import { useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { useInputDraft } from "@/features/coordinator/editor/draft";
+import { currentInputDraftValues, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasContent, inlines } from "@/features/coordinator/editor/document";
 import { outgoing } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
@@ -227,18 +227,31 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, reads: Readonly
   // send", included), and the conversation's own messages.
   const root = useConversation(state => state.root);
   const turns = useConversation(state => state.conversation?.turns) ?? NO_TURNS;
-  const entries = useDraftStore(state => state.entries);
-  const leaving = useMemo(() => outgoing(entries, root)
-    .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId)), [entries, root, turns]);
-  const sending = useMemo(() => leaving.map(item => item.requestId), [leaving]);
-  // Still within the moment it can be taken back in (it leaves that stage as the moment ends, which redraws this).
-  const soon = leaving.some(item => item.stage === "queued" && !graceReady(item.due));
+  const { sendingKey, soon } = useDraftStore(useShallow(state => {
+    const leaving = outgoing(state.entries, root)
+      .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId));
+    return {
+      sendingKey: leaving.map(item => item.requestId).join("\0"),
+      // Still within the moment it can be taken back in (it leaves that stage as the moment ends, which redraws this).
+      soon: leaving.some(item => item.stage === "queued" && !graceReady(item.due)),
+    };
+  }));
+  const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
   // What the input holds now: anything to send (foundDraft), and a label.
-  const { doc } = useInputDraft();
-  const found = useRef<FoundDraft>(null);
-  found.current = foundDraft(stage, JSON.stringify(doc), found.current);
-  const drafting = hasContent(doc) && !found.current?.same;
-  const labelled = inlines(doc).some(node => node.type === "taskLabel");
+  const draftKey = useInputDraftKey();
+  const introAt = stage.stage === "started" && stage.intro ? stage.at : null;
+  // Snapshot what the input held when the intro began; depend only on introAt and draftKey so
+  // unrelated progress fields on `stage` (cursor, active, seen) do not overwrite the baseline mid-typing.
+  const baseline = useMemo<FoundDraft>(() => introAt === null ? null
+    : foundDraft({ stage: "started", at: introAt, intro: true, seen: [] }, currentInputDraftValues(draftKey).doc ?? "", null), [introAt, draftKey]);
+  const { drafting, labelled } = useInputDraftSelector(draftKey, (values, doc) => {
+    const current = doc();
+    const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
+    return {
+      drafting: hasContent(current) && !same,
+      labelled: inlines(current).some(node => node.type === "taskLabel"),
+    };
+  });
   // Settings hold the app and phone steps wherever the pointer is not a touch (SettingsDialog).
   const apps = !useCoarsePointer();
   // Read only while a step left reads it (stepsLeft).

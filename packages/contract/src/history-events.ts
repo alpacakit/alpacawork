@@ -1,5 +1,5 @@
 /**
- * Browser-safe: one row of a Task's history and time view, made from exactly one record (a log entry, a Request, a
+ * Browser-safe: one row of a Task's History, made from exactly one record (a log entry, a Request, a
  * failed Run, or a dialogue with the coordinator). The server projects the rows; none is made up to fill a gap.
  */
 import { z } from 'zod';
@@ -40,8 +40,6 @@ export const historyLinksSchema = z.object({
   }).strict().nullable().optional(),
   /** The Coordinator's Run at the record's Coordinator end (what answered a screen message); omitted when none is linked. */
   coordinator: z.object(historyAgentFields).strict().optional(),
-  /** Equal dialogue words have the same key; lets the text-free time line use the same grouping rule. */
-  wordsKey: z.string().min(1).optional(),
   answers: z.string().min(1).optional(), message: z.string().min(1).optional(),
   askedTo: z.union([z.literal('user'), taskIdSchema]).optional(),
   /** Membership in humanDecisionViews' userQuestions, not inferred from an open question's recipient. */
@@ -98,7 +96,7 @@ export const historyEventSchema = z.object({
   carriedOn: z.literal(true).optional(),
   /** Independent Task annotation, never part of the body delivered to the agent. */
   note: z.object({ title: z.string().min(1), description: z.string().nullable() }).strict().optional(),
-  /** Its turn and what part of it this is; absent on an event read outside a History window (the time view's notes). */
+  /** Its turn and the role of this event, attached when building a History window. */
   turn: eventTurnSchema.optional(),
 }).strict().refine(event => (event.open !== undefined) === (event.kind === 'question' || event.kind === 'review'),
   { path: ['open'], message: 'Questions and reviews say whether they are open' }).refine(event =>
@@ -151,8 +149,7 @@ const LOG_EVENTS: { readonly [Kind in LogKind]: { event: HistoryEventKind | null
   created: { event: null, noticed: false, stateLog: false },
   reported: { event: 'report', noticed: true, stateLog: true },
   retitled: { event: 'changed', noticed: false, stateLog: false },
-  // A state set by the Task's Run starting or ending, or by a change below it: the time view draws it from the stateLog;
-  // an entry into error is the failure's row (eventOf).
+  // A state set by a Run or a descendant change. An entry into error is the failure's row (eventOf).
   linked: { event: null, noticed: false, stateLog: false },
   moved: { event: 'changed', noticed: true, stateLog: false },
   archived: { event: 'changed', noticed: true, stateLog: false },
@@ -205,16 +202,16 @@ export function eventOf(entry: Pick<TaskLog, 'kind' | 'fromState' | 'toState' | 
 export const PARENT_VISIBLE_EVENTS: ReadonlySet<HistoryEventKind> = new Set(
   ['question', 'answer', 'report', 'review', 'urgent', 'error', 'run_end']);
 
-/** One log identity across the index line, History list and review target. */
+/** One log identity across History and review targets. */
 export const logKey = (taskId: string, logId: string): string => `log:${taskId}:${logId}`;
-/** One identity for each phase of a Run, in both the line and the reports. */
+/** One identity for each phase of a Run in History. */
 export const runPhaseKey = (runId: string, phase: 'accepted' | 'started' | 'finished') => `run:${runId}:${phase}`;
 /** Kept only for tests on a pending branch that import it; goes once that branch is in. */
 export const runFinishedKey = (runId: string) => runPhaseKey(runId, 'finished');
 /** A Request's row, wherever it is read from: its History event, or its log line. */
 export const requestKey = (requestId: string) => `request:${requestId}`;
 /**
- * A History event's identity, the same as the line's for the same record: a Request's (which its accepting log entry
+ * A History event's identity: a Request's (which its accepting log entry
  * shares), a failed or scope-invalidated Run's end, a dialogue, or a log entry's. A failure is a Run's when it set no state (a record that
  * is not a log entry), and otherwise the log entry's that put the Task into error (no report, a person's stop).
  */

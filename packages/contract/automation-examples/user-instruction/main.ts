@@ -1,4 +1,4 @@
-import type { Config, RunInput, RunResult } from 'alpacawork';
+import type { Config, RunHandler } from 'alpacawork';
 
 export const config = {
   on: { event: 'task.message', where: { by: 'human', type: 'instruction', role: 'user' } },
@@ -6,6 +6,6 @@ export const config = {
 } satisfies Config;
 
 /** Record that a task received a direct instruction. */
-export function run({ event }: RunInput<typeof config>): RunResult {
+export const run: RunHandler<typeof config> = event => {
   return { summary: 'A direct instruction arrived for ' + event.task.id + '.' };
-}
+};

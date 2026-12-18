@@ -11,12 +11,13 @@ import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-ty
 import { excerpt, wordChanges } from "../src/features/reader/diff/word-changes";
 import { belowSurface, surfacesOf } from "../src/state/history-step";
 import { viewerTarget } from "../src/domain/viewer-target";
+import { queryClient } from "../src/data/query-client";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace, dto, screenData, tree } from "./fixtures";
 
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); useViewStore.setState({ view: null }); });
 
 // Fictional seed text keeps Japanese word-diff boundaries and long-paragraph elision.
 const BEFORE = "図鑑の見本は架空の植物を描いた。" + "葉の色は青と緑を交互に並べ、花の形は丸と星で区別する。見本番号を説明の先頭に添え、初めて読む人が図と本文を読み比べられるようにする。図の並びは catalog.md に載せる。";

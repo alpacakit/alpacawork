@@ -23,7 +23,7 @@
  * The part of the browser's Navigation API the page uses: the entry it stands on and those of this page it keeps, each
  * by its key, and a move to one by its key. Missing it (an old browser), the page has none of that to go by.
  */
-type NavigationEntry = { key: string; url: string | null };
+type NavigationEntry = { key: string; url: string | null; index?: number };
 type Navigation = {
   currentEntry: NavigationEntry | null;
   entries: () => NavigationEntry[];
@@ -36,6 +36,7 @@ const navigationApi = (): Navigation | null => {
 
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
+export const currentStepIndex = () => navigationApi()?.currentEntry?.index;
 
 /** The actual preceding browser entry, when the browser exposes it to this page. */
 export function previousStep() {

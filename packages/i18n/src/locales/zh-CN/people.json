@@ -32,6 +32,7 @@
     "because": {
       "another_ai": "其他 AI",
       "asked": "请求指定",
+      "directory_gone": "之前的工作已收尾",
       "handoff": "工作的节点",
       "unresumable": "无法继续"
     },

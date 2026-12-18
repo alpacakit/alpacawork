@@ -1,14 +1,15 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
-import { analysisChangesViewSchema, analysisUnitListSchema } from "@alpacawork/contract/analysis";
-import { AGENT_CHECK_READ_MS, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
+import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
+import { AGENT_CHECK_READ_MS, DESKTOP_PUSH_HEADER, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
+import { desktopShell } from "@/lib/desktop-shell";
 import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
 import { ApiError, createApi, retryOf } from "./client";
 import { readCoordinator, type CoordinatorSnapshot } from './coordinator';
 import { historyResource, missingHistoryRange, trimClosedHistory } from './history-resource';
 import { pendingReadPage, readDemandPending, readDemandReady, readExecution, readHasLaterDemand, readPageFailed, readRecoveryPending, requestRead, requestReadRecovery } from './read-demand';
-import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
+import { acceptedGet, admitsRead, anchorReadScope, beginReadReceipt, beginResourceGet, captureReadBoundary, captureReadProof, deriveReadAcquisition, displayReadFacts, ensureReadCodecs, evaluateRead, readSelfVersioned, failedGetAccepted, getReadProof, hasCurrentReadGet, holdsRowPages, isWrittenRead, minimumTaskVersion, observeReadProofs, pageRow, preserveReadProof, readAcquisition, readCodec, readEntry, readGetTicket, readIndex, readMarker, readQuery, readRefusalCovers, readRefused, readScope, readSerial, readStartedProof, readViewSchema, receiveReadScope, recordIndexGetResult, unlistedAggregates, viewRow, writtenFloors, rowsOfPages, recordIndexProof, recordReadAcquired, recordReadError, recordReadProof, recordReadResult, recordIndexStructure, recordCheckedRead, refuseRead, requireTaskVersion, requiredReadKeys, requiredVersion, responseSource, sameReadSession, serverReadFacts, taskReadState, verifiedReadAcquisition, type TaskRead } from './read-model';
 
 import { decodeText } from "@/domain/text-bytes";
 import { isWorking } from "@/domain/working";
@@ -140,7 +141,11 @@ export const resources = {
     return infiniteQueryOptions({
       queryKey: ['analysis-view', root, 'list', query.toString()] as const,
       queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, analysisUnitListSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+          analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
+          signal,
+        )),
       initialPageParam: null as string | null,
       getNextPageParam: page => page.cursor ?? undefined,
     });
@@ -152,7 +157,11 @@ export const resources = {
     return queryOptions({
       queryKey: ['analysis-view', root, 'changes', query.toString()] as const,
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute('analysis/changes')}?${queryKey[3]}`, analysisChangesViewSchema, signal)),
+        () => api.request(
+          `${commandRoute('analysis/changes')}?${queryKey[3]}`,
+          analysisCodecsModule.load().then(mod => mod.analysisChangesViewSchema),
+          signal,
+        )),
       placeholderData: keepPreviousData,
     });
   },
@@ -182,7 +191,11 @@ export const resources = {
     staleTime: 0, retry: false,
   }),
   pushDevices: () => queryOptions({ queryKey: ["push-devices"] as const,
-    queryFn: ({ signal }) => api.request("notify/devices", pushDevicesSchema, signal), staleTime: 0 }),
+    queryFn: ({ signal }) => {
+      const token = desktopShell()?.notifications?.token;
+      const headers = token ? new Headers({ [DESKTOP_PUSH_HEADER]: token }) : undefined;
+      return api.request("notify/devices", pushDevicesSchema, signal, undefined, undefined, undefined, false, undefined, headers);
+    }, staleTime: 0 }),
   /** The folders in one folder of this PC (null: where projects' code usually is), for a folder field. */
   folders: (root: string, path: string | null, prefix = "") => queryOptions({ queryKey: ["folders", root, path, prefix] as const,
     queryFn: ({ signal }) => api.request(`workspace/folders?${new URLSearchParams({ ...(path === null ? {} : { path }),
@@ -317,12 +330,13 @@ export function applyIndexPatch(index: ProjectedIndexDTO, patch: IndexPatchDTO):
   const { counts, requiredPv } = patch;
   return { ...index, ...patch.meta, rev: patch.rev, sourcePv: patch.sourcePv,
     tasks: merge(index.tasks, patch.tasks), placements: merge(index.placements, patch.placements), runs, home,
+    liveTurnStarts: patchRecord(index.liveTurnStarts, patch.liveTurnStarts),
     counts: { closed: patchRecord(index.counts.closed, counts.closed), home: patchRecord(index.counts.home, counts.home),
       tasks: patchRecord(index.counts.tasks, counts.tasks), children: patchRecord(index.counts.children, counts.children),
       all: counts.all ?? index.counts.all },
     requiredPv: { view: patchRecord(index.requiredPv.view, requiredPv.view), files: patchRecord(index.requiredPv.files, requiredPv.files),
       history: patchRecord(index.requiredPv.history, requiredPv.history),
-      page: patchRecord(index.requiredPv.page, requiredPv.page), timeline: patchRecord(index.requiredPv.timeline, requiredPv.timeline),
+      page: patchRecord(index.requiredPv.page, requiredPv.page),
       search: patchRecord(index.requiredPv.search, requiredPv.search) } };
 }
 
@@ -482,6 +496,7 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
   const expectedMarker = index ? readMarker(index, key) : undefined;
   const postAhead = heldRevision !== undefined && heldRevision !== expectedMarker && getReadProof(query!)?.precedingMarker !== undefined && getReadProof(query!)?.precedingMarker === expectedMarker;
   const ticket = query && readGetTicket(query);
+  const codecs = ensureReadCodecs([key]);
   let value: T;
   try { value = await fetch(); } catch (cause) {
     const shelving = shelvedReadDetail(cause);
@@ -490,6 +505,7 @@ export async function readResource<T>(client: QueryClient, key: QueryKey, fetch:
       ? new ApiError('Invalid shelving facts', 'invalid_response', 'later') : cause;
     recordReadError(ticket, error); throw error;
   }
+  await codecs;
   if (value && typeof value === 'object' && 'task' in value && key[0] === 'task' && (value.task as { id: string }).id !== key[2])
     throw new ApiError('Task read answered a different identity', 'invalid_response', 'later');
   // A server that restarted or was replaced answers from another generation. That answer cannot be read against the list
@@ -694,6 +710,14 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   const connection = useConnection.getState();
   if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
+    if (before && read.queryKey[0] === 'deliverables') {
+      const snapshot = read.state.data as { deliverable?: { task_id?: string } } | undefined;
+      const task = read.queryKey[3] ?? snapshot?.deliverable?.task_id;
+      if (typeof task === 'string' && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
+        void client.invalidateQueries({ queryKey: read.queryKey, exact: true });
+      }
+      continue;
+    }
     if (!readCodecManaged(read.queryKey)) continue;
     if (before && before.projectShelfVersion !== index.projectShelfVersion && readRefused(read)
       && shelvedReadDetail(read.state.error)) {

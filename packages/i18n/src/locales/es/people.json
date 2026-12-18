@@ -32,6 +32,7 @@
     "because": {
       "another_ai": "otra IA",
       "asked": "solicitado",
+      "directory_gone": "trabajo anterior cerrado",
       "handoff": "punto de corte",
       "unresumable": "no se pudo retomar"
     },
@@ -164,9 +165,9 @@
         "running": "En curso",
         "unknown": "Resultado desconocido"
       },
-      "unknown": "No se pudo leer el registro de finalización, así que no se sabe si este paso salió bien",
+      "unknown": "No se pudo leer el registro de finalización, por lo que no se puede confirmar si este paso tuvo éxito",
       "unreadable": "No se pudieron leer los pasos",
-      "unreadableOne": "No se pudo leer lo que ejecutó este paso"
+      "unreadableOne": "No se pudieron cargar los detalles de este paso"
     },
     "toolEvent": "{{tool}}: {{kind}}"
   },

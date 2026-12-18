@@ -2,7 +2,7 @@
   "aspect": {
     "behavior": "Comportamento errado",
     "look_feel": "Aparência e uso",
-    "presentation": "Como foi mostrado",
+    "presentation": "Apresentação",
     "scope": "Escopo adicionado",
     "speed": "Velocidade",
     "wording": "Redação"
@@ -13,7 +13,7 @@
     "all_other": "Mostrar as {{count}} linhas",
     "since": "Desde {{date}}",
     "title": "Detalhamento",
-    "top": "Mostrar só as primeiras"
+    "top": "Mostrar apenas os primeiros"
   },
   "bucket": {
     "day": "Por dia",
@@ -33,14 +33,14 @@
     "days_many": "{{count}} dias",
     "days_other": "{{count}} dias",
     "drawFailed": "Não foi possível criar a imagem",
-    "grass": "Calendário",
-    "hero": "Número principal",
-    "kicker": "Trabalho entregue à IA",
+    "grass": "Grade de atividade",
+    "hero": "Métrica principal",
+    "kicker": "Resumo de tarefas com IA",
     "light": "Claro",
     "make": "Compartilhar",
     "model": "Modelo mais usado",
     "more": "Outros apps",
-    "numbers": "Números exibidos (até {{limit}})",
+    "numbers": "Métricas exibidas (até {{limit}})",
     "passed": "Concluídas sem correções",
     "postCancel": "Cancelar",
     "postClose": "OK",
@@ -71,7 +71,7 @@
     "save": "Salvar",
     "saved": "Imagem salva",
     "shareFailed": "Não foi possível compartilhar",
-    "theme": "Cor"
+    "theme": "Tema"
   },
   "cause": {
     "external": "Fator externo",
@@ -86,16 +86,16 @@
     "choice": "Respondidas com uma opção",
     "firstRound": "Primeira rodada",
     "firstRoundTip": "Tokens usados até a primeira revisão de cada tarefa e sua resposta",
-    "laterRound": "Rodadas após a primeira revisão",
+    "laterRound": "Rodadas de correção",
     "laterRoundTip": "Tokens usados após a primeira revisão de cada tarefa: o trabalho refeito",
     "laterTime": "Do total de {{total}}, as rodadas após a primeira revisão levaram {{time}} ({{share}})",
     "laterTip": "Tempo de correção e espera após a primeira revisão de cada tarefa",
-    "meant": "Como você queria",
+    "meant": "Causas de correção",
     "noFixes": "Nenhuma correção classificada neste período.",
     "none": "Nada a mostrar neste período.",
-    "noQuestions": "Aceitas sem perguntas nem correções",
-    "ofFixes_one": "De {{count}} correção que você pediu, por tipo",
-    "ofFixes_other": "Das {{count}} correções que você pediu, por tipo",
+    "noQuestions": "Aceitas sem perguntas",
+    "ofFixes_one": "Detalhamento de {{count}} correção solicitada",
+    "ofFixes_other": "Detalhamento de {{count}} correções solicitadas",
     "ofItems_one": "De {{count}} item respondido",
     "ofItems_other": "De {{count}} itens respondidos",
     "ofQuestions_one": "De {{count}} pergunta para você",
@@ -143,7 +143,7 @@
   "colon": ": ",
   "day": "{{weekday}} {{day}}",
   "def": {
-    "acceptedText": "Tarefas que você aceitou. A taxa sem correções, o tempo, as revisões, as perguntas para você e os PRs relacionados contam só tarefas aceitas",
+    "acceptedText": "Tarefas que você aceitou. A taxa sem correções, o tempo, as revisões, as perguntas para você e os PRs relacionados contam apenas tarefas aceitas",
     "acceptsText": "Vezes que você marcou uma tarefa como concluída, mesmo quando ela não aguardava sua revisão",
     "after": "Instruções adicionadas durante o trabalho não contam. A taxa aparece a partir de 10 tarefas aceitas.",
     "aiText": "Tempo em andamento com uma IA trabalhando",
@@ -176,14 +176,14 @@
     "perFinishedText": "Quantidade do intervalo ÷ tarefas concluídas nele. Inclui o trabalho em tarefas não concluídas, então varia por dia",
     "perTaskName": "Por tarefa",
     "perTaskText": "Total do intervalo ÷ tarefas aceitas nele. Ponto vazado: menos de 10",
-    "prName": "PRs relacionados",
-    "prText": "PRs que aparecem nas tarefas aceitas; o mesmo PR conta uma vez",
+    "prName": "PRs de entregáveis",
+    "prText": "PRs vinculados aos entregáveis das tarefas aceitas; o mesmo PR conta uma vez",
     "questionsText": "Perguntas que a IA fez a você entre o pedido e o fim, incluindo as retiradas",
     "runName": "Tempo de execução",
     "runText": "Tempo total em execução da IA, somando cada execução simultânea",
     "sendBacksText": "Vezes que você devolveu um resultado que aguardava sua revisão para correções",
     "sinceName": "Contado desde",
-    "sinceText": "Skills, ferramentas e MCP contam só os inícios a partir de {{date}}",
+    "sinceText": "Skills, ferramentas e MCP contam apenas os inícios a partir de {{date}}",
     "skillName": "Skills",
     "skillText": "Inícios que chamaram a skill ou leram seus documentos; cada início conta uma vez por skill",
     "stopsText": "Vezes que você parou ou adiou uma tarefa. Retomar uma tarefa adiada não conta",
@@ -208,7 +208,7 @@
     "analysis": "Análise",
     "empty": "Ainda não há registros. Quando você pedir uma tarefa, as tarefas concluídas e o uso da IA aparecem aqui a partir desse dia.",
     "label": "Tela",
-    "use": "Usar"
+    "use": "Tarefas"
   },
   "history": {
     "accepted": "Aceita",
@@ -267,11 +267,11 @@
     "stopped": "Parada"
   },
   "part": {
-    "child-working": "Só subtarefas trabalhando",
+    "child-working": "Apenas subtarefas em execução",
     "held": "Adiada",
-    "idle": "Nada em andamento",
-    "member-working": "Só membros trabalhando",
-    "owner-working": "Responsável trabalhando",
+    "idle": "Inativo",
+    "member-working": "Apenas membros em execução",
+    "owner-working": "Responsável em execução",
     "queued": "Aguardando para começar",
     "waiting-answer": "Aguardando resposta",
     "waiting-review": "Aguardando revisão"
@@ -302,15 +302,15 @@
   "rule": {
     "failed-run": "Execução com falha",
     "fan-out": "Operação dividida que caberia em uma só",
-    "idle": "Nada em andamento",
+    "idle": "Inativo",
     "large-output": "Resultado extenso da ferramenta",
     "limit-hit": "Parado no limite de tempo",
     "long-step": "Etapa longa",
     "long-wait": "Longa espera por resposta",
     "outputChars": "{{count, number}} caracteres",
     "queue-wait": "Esperou para começar",
-    "repeated-failure": "A mesma falha de novo",
-    "repeated-question": "A mesma pergunta de novo",
+    "repeated-failure": "Mesma falha repetida",
+    "repeated-question": "Mesma pergunta repetida",
     "rework": "Trabalho refeito",
     "same-result": "Operação repetida com o mesmo resultado",
     "same-test-same-commit": "Mesmo teste na mesma cópia de trabalho"
@@ -351,19 +351,19 @@
     "grassTip_one": "{{day}}  {{count}} tarefa concluída",
     "grassTip_many": "{{day}}  {{count}} tarefas concluídas",
     "grassTip_other": "{{day}}  {{count}} tarefas concluídas",
-    "howCounted": "Como é contado",
+    "howCounted": "Regras de contagem",
     "noAgent": "Sem IA designada",
     "passed": "Sem correções",
     "reworked": "Precisaram de correções",
     "stopped": "Paradas"
   },
   "time": {
-    "ai": "IA trabalhando",
+    "ai": "IA ativa",
     "answer": "Aguardando sua resposta",
-    "other": "IA parada",
+    "other": "IA inativa",
     "review": "Aguardando sua revisão",
     "total": "Tempo total",
-    "you": "Sua vez"
+    "you": "Aguardando você"
   },
   "unit": {
     "conversations_one": "conversa",
@@ -396,9 +396,9 @@
     "tokenWords": "no"
   },
   "until": {
+    "deliverablePrs": "PRs de entregáveis",
+    "deliverablePrsList": "Com PRs de entregáveis",
     "lead": "Tempo (mediana)",
-    "prs": "PRs relacionados",
-    "prsList": "Com PRs relacionados",
     "questions": "Perguntas para você",
     "questionsList": "Com perguntas",
     "submits": "Revisões"
@@ -417,7 +417,7 @@
     "cache": "Cache",
     "cacheWithin": "Desses, cache {{value}}",
     "calls": "Chamadas",
-    "callsWhat": "O que contar",
+    "callsWhat": "Métrica",
     "effortNone": "Não registrado",
     "heads": {
       "agent": "Agente",
@@ -459,7 +459,7 @@
     "under1Day": "Menos de 1 dia"
   },
   "waitingForUser": {
-    "title": "Tarefas que aguardam você"
+    "title": "Tarefas aguardando ação"
   },
   "waits": {
     "away": "Ausente",
@@ -467,8 +467,8 @@
     "otherTasks": "Em outras tarefas",
     "otherTasksTip": "Esperas enquanto você respondia ou instruía outras tarefas",
     "thisTask": "Presente, sem outra tarefa",
-    "thisTaskTip": "Esperas enquanto você estava presente, sem mexer em outras tarefas",
-    "title": "Sua vez (onde você estava)"
+    "thisTaskTip": "Esperas enquanto você estava presente, sem atuar em outras tarefas",
+    "title": "Detalhamento do tempo de espera"
   },
   "window": {
     "accepted_one": "{{count}} aceita",

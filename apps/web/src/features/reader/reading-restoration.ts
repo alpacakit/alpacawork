@@ -1,16 +1,39 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
 import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
+import { isDisclosureMoving, onFoldSettled } from "@/components/ui/disclosure";
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
 import { onReadingMove } from "./reading-move";
-import { atHeldScrollLimit, restoreHeldScrollLimit } from "./reading-position";
+import { atHeldScrollLimit, cancelResetReadingScroll, resetReadingScroll, restoreHeldScrollLimit, takeResumedPlace, writeReadingScroll } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 
 /** The file the view shows, if its pane shows one: what both a read request and "here" hold a file place to. */
 const shownFile = (view: ReturnType<typeof useViewStore.getState>) => view.reader.pane === "files" ? view.filePath?.path || null : null;
 
 type ReadRequest = { moved: boolean; key: string; event: string | null; position: NonNullable<ReturnType<typeof readerHistoryPosition>> };
+
+const restoringByOwner = new Map<object, string>();
+const restoringListeners = new Set<() => void>();
+function setRestoringTask(owner: object, taskId: string | null) {
+  const before = restoringByOwner.get(owner) ?? null;
+  if (before === taskId) return;
+  if (taskId === null) restoringByOwner.delete(owner);
+  else restoringByOwner.set(owner, taskId);
+  for (const listener of restoringListeners) listener();
+}
+function subscribeRestoring(listener: () => void) {
+  restoringListeners.add(listener);
+  return () => { restoringListeners.delete(listener); };
+}
+function isTaskRestoring(taskId: string) {
+  for (const active of restoringByOwner.values()) if (active === taskId) return true;
+  return false;
+}
+/** True while `useReaderRestoration` is placing a saved reading position for `taskId`. */
+export function useRestoringReading(taskId: string): boolean {
+  return useSyncExternalStore(subscribeRestoring, () => isTaskRestoring(taskId), () => false);
+}
 
 /** Owns the original reading request and the lifetime of each automatic restoration attempt.
  * Human movement cancels only the attempt. Explicit Retry can restart the same unfinished acquisition;
@@ -25,8 +48,10 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   // has been drawn, so each record out of sight keeps the height it was drawn at, not the room one never drawn holds.
   // The wait for the sizes of the records last put back: a newer one (a quick Back, Forward and Back) replaces it.
   const reported = useRef<{ sizes: ResizeObserver | null; frame: number } | null>(null);
-  const holdPlace = useCallback((key: string | null) => {
+  const restoringOwner = useRef<object>({});
+  const holdPlace = useCallback((key: string | null, taskId?: string) => {
     placing.current = key;
+    setRestoringTask(restoringOwner.current, key !== null ? taskId ?? null : null);
     const area = content.current;
     if (reported.current) { reported.current.sizes?.disconnect(); cancelAnimationFrame(reported.current.frame); reported.current = null; }
     if (key !== null) { area?.setAttribute("data-placing", ""); return; }
@@ -53,7 +78,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
     noteReaderPlace();
     noteReaderPosition(original.position);
     original.moved = false;
-    holdPlace(original.key);
+    holdPlace(original.key, original.position.task);
     setAttempt(value => value + 1);
   }, [holdPlace]);
   const saveScroll = useCallback((scroll: number) => {
@@ -73,17 +98,30 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
   useEffect(() => {
     restoredScroll.current = null;
     noteReaderPlace();
-    const position = open && task ? readerHistoryPosition(task, pane, shownPath) : null;
-    request.current = position ? { moved: false, key: `${task}/${pane}/${shownPath ?? ""}`,
-      event: useViewStore.getState().event, position: { ...position } } : null;
-    holdPlace(request.current?.key ?? null);
+    const placeKey = open && task ? `${task}/${pane}/${shownPath ?? ""}` : null;
     const area = content.current;
-    area?.scrollTo(0, 0);
-    onStart(false);
-    resetHeader();
+    // Showing the same mounted place again (e.g. returning from another tab via `<Activity>`) keeps the live
+    // anchored position owned by `useReaderReportPosition` instead of re-running initial history restoration.
+    const resumedTop = takeResumedPlace(area, placeKey);
+    const resumed = resumedTop !== null;
+    const position = open && task && !resumed ? readerHistoryPosition(task, pane, shownPath) : null;
+    request.current = position ? { moved: false, key: placeKey!,
+      event: useViewStore.getState().event, position: { ...position } } : null;
+    holdPlace(request.current?.key ?? null, request.current?.position.task);
+    let cancelReset: (() => void) | null = null;
+    if (resumed) {
+      onStart(resumedTop > 0);
+      resetHeader();
+      if (resumedTop > 0) saveScroll(resumedTop);
+    } else {
+      cancelReset = area ? resetReadingScroll(area) : null;
+      onStart(false);
+      resetHeader();
+    }
     if (!area) return;
     const taken = () => { if (placing.current) { holdPlace(null); resetHeader(); } };
     const offMove = onReadingMove(area, () => {
+      cancelResetReadingScroll(area);
       cancelWorkAfterSend();
       restoredScroll.current = null;
       if (!request.current) return;
@@ -113,7 +151,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         saveScroll(area.scrollTop);
       event = view.event;
     });
-    return () => { offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null); };
+    return () => { cancelReset?.(); offMove(); offView(); cancelWorkAfterSend(); request.current = null; holdPlace(null); };
   }, [open, task, pane, shownPath, resetHeader, onStart, content, placing, holdPlace, retry, saveScroll]);
   // Back on a place the reader left (Back, the browser's Back): it stands where it was read. What it shows may still be
   // coming (a file's text read after the task, older reports, pictures): it is placed again whenever that grows, until it
@@ -161,13 +199,12 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
         if (pane !== "task" && area.scrollHeight - area.clientHeight < place.scroll) return;
         request.current = null; stop(); return;
       }
-      area.scrollTop = place.scroll;
+      writeReadingScroll(area, place.scroll);
       const reference = place.referenceId === undefined ? undefined
         : target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId)}"]`)[place.occurrence ?? 0];
       if (!marked && reference) { tint(reference, "turn", true); marked = true; }
-      // Disclosure transitions still change where that pixel falls. Their final transitionend also retries restore.
-      const unfolding = [...area.querySelectorAll<HTMLElement>("[data-disclosure-body]")]
-        .some(body => body.getAnimations?.().some(animation => animation.playState === "running"));
+      // Disclosure folds still change where that pixel falls. Their settled callback also retries restore.
+      const unfolding = isDisclosureMoving(area);
       if (!marked || unfolding) return;
       // Re-create the range of an already acquired report after leaving its pane cleared the old range.
       if (place.heldRange && feed && acquired() && area.scrollTop < place.scroll - 1) restoreHeldScrollLimit(area, place.scroll);
@@ -185,14 +222,15 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       if (placing.current === key) { holdPlace(null); resetHeader(); }
       // Keep watching acquisition only: a late success retires the request without restoring its pixels.
     }, 30_000);
+    let stopFolds: (() => void) | null = null;
     function stop() {
       observer.disconnect(); sizes?.disconnect(); clearTimeout(cap);
-      area.removeEventListener("transitionend", restore);
+      stopFolds?.(); stopFolds = null;
     }
     observer.observe(area, { childList: true, subtree: true, attributes: true });
     // A sheet can make a previously clamped position reachable without changing the content.
     sizes?.observe(area);
-    area.addEventListener("transitionend", restore);
+    stopFolds = onFoldSettled(area, restore);
     recheck.current = restore;
     const frame = requestAnimationFrame(restore);
     return () => { recheck.current = null; cancelAnimationFrame(frame); stop(); };

@@ -1,5 +1,6 @@
-import { currentStepKey, navigate, previousStep, pushStep, replaceStep, traverse } from "@/lib/history";
-import { gathering, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
+import { currentStepKey, goBack, navigate, previousStep, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
+import { placeFor } from "@/features/inbox/desk-layout";
+import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 
@@ -93,7 +94,9 @@ export function surfacesOf(search: string): string[] {
   const automation = task ? null : readOpenAutomation(url);
   if (automation) return [...face, `automation:${automation.id}`];
   if (!task) return face;
-  return [...face, task, ...overReader(url).map(([kind, value]) => `${kind}:${value}`)];
+  return [...face, task, ...overReader({
+    task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
+  }).map(([kind, value]) => `${kind}:${value}`)];
 }
 /** The face's own surfaces, under the reader's window: on the analysis face, its layers (a list, a task's values, the card). */
 const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAnalysis(url));
@@ -101,14 +104,23 @@ const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAn
 const faceDepth = (navigation: Navigation) => navigation.analysis ? analysisSurfaces(navigation.analysis).length : 0;
 /** Where the reader's window stands in the stack (`surfacesOf`): over the face's own surfaces. */
 const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)).length;
-/**
- * The surfaces over the reader, bottom first, as the URL names them: a picture, or the viewer. The
- * one order `surfacesOf` stacks and `belowSurface` takes them away in.
- */
-const OVER_READER = ["image", "view"] as const;
-type OverReader = typeof OVER_READER[number];
-const overReader = (url: URLSearchParams): [OverReader, string][] =>
-  OVER_READER.flatMap(kind => { const value = url.get(kind); return value ? [[kind, value] as [OverReader, string]] : []; });
+
+function paneAt(url: URLSearchParams): ReaderPane {
+  const pane = url.get("tab");
+  return pane === "files" || pane === "stats" || pane === "about" ? pane : "task";
+}
+
+type OverReader = "panel" | "image" | "view";
+type ReaderAddress = Pick<Navigation, "task" | "pane" | "path" | "view" | "image">;
+
+/** The resource panel is one phone surface, even as its tab or folder changes. Image zoom can sit above it. */
+function overReader({ task, pane, view, image, path }: ReaderAddress): [OverReader, string][] {
+  const pictures: [OverReader, string][] = image ? [["image", image]] : [];
+  if (task && isNarrow() && placeFor("phone", { task, pane, view, path: path ?? undefined })) {
+    return [["panel", task], ...pictures];
+  }
+  return view ? [...pictures, ["view", view]] : pictures;
+}
 /** What a surface is (`surfacesOf`): its name before the colon (`automation`, `image`…), an analysis layer, or a task's reader. */
 const surfaceKind = (surface: string) => {
   const kind = surface.includes(":") ? surface.slice(0, surface.indexOf(":")) : surface === "card" ? surface : "task";
@@ -126,7 +138,7 @@ export function subscribeStep(notify: () => void) {
   return () => { window.removeEventListener(STEP_WRITTEN, notify); window.removeEventListener("popstate", notify); };
 }
 
-/** The viewer can go one step back while the same frame stays open. Its opening belongs to the frame's close. */
+/** The viewer can go one step back while its surface stays open. */
 export function viewerBackStep(): string | null {
   const current = new URL(location.href);
   const stack = surfacesOf(current.search);
@@ -161,13 +173,13 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   const previous = currentEntry();
   const prior = previous?.opened ?? [];
   const before = new URLSearchParams(location.search), after = new URL(url, location.href).searchParams;
-  // The viewer's reading belongs to a browser entry, even when the same document is opened twice.
-  const viewer = after.has("view")
+  const was = surfacesOf(location.search);
+  const now = surfacesOf(new URL(url, location.href).search);
+  // The desk viewer saves its reading with the history entry. Phone tabs own their own reading positions.
+  const viewer = after.has("view") && !now.some(surface => surface.startsWith("panel:"))
     ? (!push && before.get("view") === after.get("view") && before.get("task") === after.get("task") && previous?.viewer)
       || { id: crypto.getRandomValues(new Uint32Array(4)).join("-") }
     : undefined;
-  const was = surfacesOf(location.search);
-  const now = surfacesOf(new URL(url, location.href).search);
   // The step written over keeps its key; a pushed one comes after it.
   const here = currentStepKey();
   const opened = now.map((surface, depth): Opened => {
@@ -190,8 +202,9 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
  * and says when it is there (the Navigation API, by `traverse` in lib/history.ts); without the API, or with that step
  * gone from it, the current step is written over (`apply`): it closes, and Back may show what it showed before.
  */
-function closeSurface(depth: number, apply: () => void, landed?: () => void) {
+function closeSurface(depth: number, apply: () => void, landed?: () => void, adjacent = false) {
   const opened = surfacesOf(location.search).length > depth ? currentEntry()?.opened?.[depth] : undefined;
+  if (adjacent && opened?.here && !opened.key) { goBack(); return; }
   if (!opened?.key || opened.key === currentStepKey()) { apply(); return; }
   traverse(opened.key, opened.here ? landed : apply, apply);
 }
@@ -200,10 +213,15 @@ function closeSurface(depth: number, apply: () => void, landed?: () => void) {
 function closeOver(kind: OverReader, apply: () => void) {
   const depth = surfacesOf(location.search).findIndex(surface => surface.startsWith(`${kind}:`));
   if (depth <= readerDepth(location.search)) { apply(); return; }
-  navigate(() => closeSurface(depth, apply), { bound: true });
+  navigate(() => closeSurface(depth, apply, undefined, kind === "panel"), { bound: true });
 }
 export const closeImage = () => closeOver("image", () => useViewStore.getState().setImage(null));
 export const closeView = () => closeOver("view", () => useViewStore.getState().setView(null));
+export const closePhonePanel = () => closeOver("panel", () => {
+  const state = useViewStore.getState();
+  if (state.reader.pane === "task" && !state.image) state.setView(null);
+  else state.setReaderPane("task");
+});
 
 /** The reader's ×, Esc, and every other way a person closes it (a finger sliding a phone's sheet away, a press behind it). */
 export function closeReaderStep() {
@@ -225,11 +243,15 @@ export function belowSurface(navigation: Navigation, depth: number): Navigation 
   if (depth < face && navigation.analysis) navigation = { ...navigation, analysis: belowLayer(navigation.analysis, depth) };
   depth -= face;
   if (depth <= 0) return { ...navigation, task: null, taskAddress: null, automation: null, image: null, view: null, event: null, path: null, pane: "task" };
-  // The surfaces over the reader the navigation shows, bottom first (`overReader`): those below `depth` stay.
-  const shown = new URLSearchParams();
-  for (const kind of OVER_READER) if (navigation[kind]) shown.set(kind, navigation[kind]);
-  const kept = new Set(overReader(shown).slice(0, depth - 1).map(([kind]) => kind));
-  return { ...navigation, image: kept.has("image") ? navigation.image : null, view: kept.has("view") ? navigation.view : null };
+  const over = overReader({ ...navigation, task: readerOn(navigation) });
+  const kept = new Set(over.slice(0, depth - 1).map(([kind]) => kind));
+  const panelClosed = over.some(([kind]) => kind === "panel") && !kept.has("panel");
+  return {
+    ...navigation,
+    image: kept.has("image") ? navigation.image : null,
+    view: kept.has("view") || kept.has("panel") ? navigation.view : null,
+    ...(panelClosed ? { pane: "task", path: null } : {}),
+  };
 }
 
 /**
@@ -239,8 +261,16 @@ export function belowSurface(navigation: Navigation, depth: number): Navigation 
  * current step: a picture turned, a row opened, a search typed on, a surface closed (its × goes back instead:
  * `closeSurface`).
  */
-export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, afterUrl: URL): boolean {
+export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, afterUrl: URL, write?: Write): boolean {
   const was = surfacesOf(beforeUrl.search), now = surfacesOf(afterUrl.search);
+  const panel = now.findIndex(surface => surface.startsWith("panel:"));
+  // Links normally ask for a history step. On a phone, opening the panel gets one step;
+  // selecting a different resource in that panel replaces the URL in the same step.
+  if (panel >= 0 && before.project === after.project && before.image === after.image
+    && sameStack(was.slice(0, panel), now.slice(0, panel))) {
+    return was[panel] !== now[panel];
+  }
+  if (write) return write === "step";
   const opened = now.length > was.length && sameStack(now.slice(0, was.length), was);
   const moved = before.project !== after.project
     || automationsMoved(before.automations, after.automations)

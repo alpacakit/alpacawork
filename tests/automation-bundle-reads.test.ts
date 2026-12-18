@@ -29,7 +29,7 @@ async function fixture(t: TestContext, options: { destinations?: string[] } = {}
   const prepared = prepareAutomationVersion(root, [{
     path: 'main.ts', source: `
       export const config = { on: { event: 'signal' }, timezone: 'Asia/Tokyo', limits: { perDay: 5 },
-        uses: { send: ${JSON.stringify(options.destinations ?? [])} } };
+        uses: { destinations: ${JSON.stringify(options.destinations ?? [])} } };
       /** Record a synthetic result. */
       export function run() { return { summary: 'Recorded' }; }
     `,
@@ -74,8 +74,13 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   const { root, write, create } = await fixture(t);
   const error = { code: null, message: 'Synthetic failure', file: 'main.ts', line: 4 };
   const report = 'Synthetic report';
-  const input = { name: 'alerts', body: 'Synthetic payload' };
-  const result = { status: 503, body: 'Synthetic response' };
+  const nested = (depth: number) => {
+    let value: unknown = 0;
+    for (let index = 0; index < depth; index++) value = [value];
+    return value;
+  };
+  const input = { to: 'alerts', method: 'POST', body: nested(64) };
+  const result = { status: 503, body: 'Synthetic response', detail: nested(65) };
   const { id, number } = await write(db => {
     const draft = create(db, 'Synthetic delivery');
     updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
@@ -84,7 +89,7 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
     const failedAt = '2026-01-08T12:00:01.000Z';
     const failed = admit(db, a, 'failure', failedAt);
     db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
-      VALUES ('failed-send',?,?,?,1,'send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failedAt);
+      VALUES ('failed-send',?,?,?,1,'destinations.send',?,'2026-01-08','2026-01-08','failed')`).run(a.projectUuid, a.uuid, failed.number, failedAt);
     db.prepare("INSERT INTO automation_operation_data(operation_id,data) VALUES ('failed-send',?)").run(JSON.stringify({ input, result }));
     settleBundleRun(db, a, failed.number, when('2026-01-08T12:00:02Z'), { state: 'failed', kind: 'program_failed', error, report });
     const later = admit(db, a, 'later', '2026-01-08T12:00:03Z');
@@ -104,6 +109,7 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   assert.equal(run.report, report);
   assert.equal(event?.ref, 'failure');
   assert.deepEqual(run.operations.map(item => [item.input, item.result]), [[input, result]]);
+  assert.deepEqual(run.operations[0]?.input, input);
 });
 
 test('shared automation reads show only execution evidence from the caller’s project', async t => {
@@ -129,7 +135,8 @@ test('shared automation reads show only execution evidence from the caller’s p
       const time = new Date(start.getTime() + number * 1000), recordedAt = time.toISOString();
       const run = enqueueBundleRun(db, a, a.latest, {
         kind: 'task.state_changed', ref: String(number), at: recordedAt, manual: false, from: 'doing', to: 'done',
-        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '', description: 'Event content',
+        task: { id: taskId, title: '', state: 'done', userRequested: true, origin: null }, title: '',
+        description: 'Event content', descriptionTruncated: false,
       }, 'live', time);
       settleBundleRun(db, a, run.number, time, { state, report: `Report ${number}`,
         ...(state === 'failed' ? { reason: 'Nested failure', error: { code: null, message: 'Nested failure', file: null, line: null } }
@@ -301,7 +308,7 @@ test('the directory checkpoint returns changed rows and deletions, with a full r
   assert.deepEqual(full.automations.map(automation => automation.id), [first.id]);
 });
 
-test('automation stats aggregate live runs, ai.ask tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
+test('automation stats aggregate live runs, agent.run tokens, and descendant task runs, and refresh when a descendant run finishes', async t => {
   const flow = await taskFlow(t);
   const { root, project, store, plan, task, request } = flow;
   const journal = keepControlChanges(root);
@@ -319,7 +326,7 @@ test('automation stats aggregate live runs, ai.ask tokens, and descendant task r
       at: '2025-12-31T00:00:00.000Z', acknowledged: null });
     const live = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, human, when('2025-12-31T00:00:00Z'));
 
-    // 1. Live done run (5s own duration) + live ai.ask (100 in + 50 out = 150 tokens) + trial/preview ai.ask (ignored)
+    // 1. Live done run (5s own duration) + live agent.run (100 in + 50 out = 150 tokens) + trial/preview agent.run (ignored)
     const run1 = admit(db, live, 'live-1', '2026-01-08T01:00:00Z');
     db.prepare('UPDATE automation_runs SET started_at=?,run_started_at=? WHERE automation_id=? AND number=?')
       .run('2026-01-08T01:00:00.000Z', '2026-01-08T01:00:01.000Z', live.uuid, run1.number);

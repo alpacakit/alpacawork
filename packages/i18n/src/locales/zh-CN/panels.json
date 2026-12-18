@@ -22,10 +22,10 @@
       "lead": "如果 AI 的可执行文件无法启动，或模型因达到用量上限、繁忙而停止，备选 AI 会按顺序接手。如果全部停止，工作也会停止并通知你。",
       "remove": "删除“{{role}}”",
       "repeated": "与“{{role}}”相同，因此这一行不会被使用。",
-      "saveRefused": "未保存：“{{list}}”中有需要修正的地方。请修正标红的地方后再次保存。",
+      "saveRefused": "未保存：“{{list}}”中存在输入错误。请修正标红项后重新保存。",
       "showMore_other": "显示另外 {{count}} 项",
       "showRow": "前往该行",
-      "title": "推进任务的 AI",
+      "title": "任务执行 AI",
       "up": "将“{{role}}”上移",
       "valueFor": "“{{role}}”的{{row}}"
     },
@@ -53,8 +53,8 @@
       "windowOf": "{{model}} 的上限（令牌）"
     },
     "coordinatorStack": {
-      "lead": "接收你从输入框发送的请求，整理成任务，交给推进任务的 AI。",
-      "title": "在输入框对话的 AI（协调员）"
+      "lead": "将来自输入框的请求整理为任务，并分配给任务执行 AI。",
+      "title": "协调员 AI"
     },
     "defaultsChanged": "此适配器的默认启动选项已更新",
     "disabled": "已停用",
@@ -114,7 +114,7 @@
     "removeRow": "删除 {{key}} 行",
     "reset": "恢复默认",
     "resetDescription": "移除编辑过的启动选项，改用此适配器的默认值。可选值的各行和额外的环境变量名会保留。",
-    "resetTitle": "要恢复 {{name}} 的默认启动选项吗？",
+    "resetTitle": "恢复 {{name}} 的默认启动选项？",
     "restoreDefault": "恢复默认值",
     "restoreDefaultFor": "恢复 {{name}} 的默认值",
     "resume": "继续对话",
@@ -137,7 +137,7 @@
       "restore": "恢复方法",
       "restoreValue": "设置 → 项目",
       "submit": "归档",
-      "title": "要归档“{{title}}”吗？"
+      "title": "归档“{{title}}”？"
     },
     "empty": {
       "open": "打开项目列表",
@@ -274,6 +274,9 @@
     "system": "每个项目都需要此字段，因此无法移除"
   },
   "host": {
+    "automationPreview": "自动化预览",
+    "automationPreviewOf": "{{id}}（预览）",
+    "automationReviewOf": "{{id}}（AI 复查）",
     "calm": "余量充足",
     "cpu": "CPU",
     "disk": "磁盘可用空间",
@@ -287,7 +290,7 @@
     "from": "自 {{time}} 起",
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
-    "heavy": "当前占用最高",
+    "heavy": "负载明细",
     "lineCpu": "CPU · 90% 线",
     "lineMemory": "可用内存 · 10% 线",
     "loadError": "无法读取主机状态。",
@@ -351,6 +354,10 @@
     "title": "新建项目"
   },
   "push": {
+    "unsupportedDesktop": "这台电脑无法接收通知。",
+    "desktopDevice": "桌面应用",
+    "desktopHint": "应用窗口打开时，可以在这台电脑上接收通知。",
+    "desktopSubscribed": "应用窗口打开时，这台电脑会接收通知。点击任务通知即可打开相应任务。",
     "denied": "此网站的通知已被阻止。请在浏览器设置中允许通知，然后重试。",
     "devices": "已注册的设备",
     "hint": "即使关闭了界面，也会把在“{{events}}”中选择的变化通知你。",
@@ -366,6 +373,11 @@
     "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。"
   },
   "settings": {
+    "desktopConnection": {
+      "change": "更改",
+      "label": "连接",
+      "openFailed": "无法打开连接设置。请重试。"
+    },
     "apps": {
       "askBody": "在运行 alpacawork 的电脑上，用终端打开 Claude Code 或 Codex 等 AI 智能体，粘贴下面这段指示（按使用 Tailscale 的情况编写）。它会准备好供手机打开的 HTTPS URL。",
       "askPrompt": "请让我能在手机上使用 alpacawork。按照 alpacawork 技能的设置指南（references/setup.md 中的“Connect”，以及这台电脑的操作系统对应的部分）操作：在这台电脑上创建 HTTPS 入口，并用 setup 把它的名称告诉 alpacawork。VPN 应用（Tailscale）已在这台电脑和我的手机上安装并登录。如果有只有我才能做的事（例如需要 sudo 的命令），请告诉我。不要把它暴露到互联网上。",
@@ -417,18 +429,18 @@
     "leave": {
       "description": "如果现在离开，未保存的更改将丢失。",
       "keepEditing": "继续编辑",
-      "title": "要放弃未保存的更改吗？"
+      "title": "放弃未保存的更改？"
     },
     "personal": {
       "aiLanguage": "与 AI 对话的语言",
       "builtinNoticeSeen": "已关闭内置自动化通知",
-      "awayAfter": "无操作时视为离开",
+      "awayAfter": "判定离开的无操作时间",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "教程",
       "guideHelp": "从头再次显示首次使用时的教程。",
       "guideShow": "再次显示",
-      "howItWorks": "工作方式按钮",
-      "howItWorksHelp": "在屏幕上方显示一个说明谁做什么的按钮。仅对此浏览器生效。",
+      "howItWorks": "角色说明按钮",
+      "howItWorksHelp": "在屏幕顶部显示“角色说明”按钮。仅对此浏览器生效。",
       "issue": {
         "conflict": "已在别处更改。请查看最新的值。",
         "error": "无法保存。请重试。",
@@ -453,9 +465,9 @@
         "zh-CN": "简体中文"
       },
       "previousShown": "当前显示的是之前的设置。",
-      "pushDevices": "接收设备",
+      "pushDevices": "通知接收设备",
       "pushDone": "任务完成时",
-      "pushEvents": "通知时机",
+      "pushEvents": "通知条件",
       "pushFollowup": "收到需要你处理的回复时",
       "pushHost": "主机高负载时",
       "pushQuestion": "任务向你提问时",
@@ -464,18 +476,17 @@
       "pushStopped": "任务被停止时",
       "pushTiming": "免打扰",
       "quiet": "每日免打扰时段",
-      "quietFrom": "暂停时间",
+      "quietFrom": "开始时间",
       "quietHelp": "时段结束后，仍在等待的通知会合并为一条发送。",
       "quietResumedUntil": "免打扰时段内恢复通知至",
       "quietSeparator": "–",
-      "quietTo": "恢复时间",
+      "quietTo": "结束时间",
       "reloadFailed": "无法重新加载设置。",
       "retry": "重新加载",
       "saving": "正在保存…",
       "theme": "主题",
       "themeHelp": "“跟随系统”会采用此设备的外观设置",
-      "timeZone": "时区",
-      "updateConfirm": "更新前确认"
+      "timeZone": "时区"
     },
     "scope": {
       "server": "界面语言或主题的更改会自动保存，并对使用此服务器的所有人生效。"
@@ -516,8 +527,8 @@
         "context_compaction_percent": "对话压缩阈值（%）",
         "context_compaction_tokens": "对话压缩阈值（令牌数）",
         "coordinator_attachment_days": "协调员附件保留期限（天）",
-        "coordinator_command_seconds": "在输入框对话的 AI 的命令时限（秒）",
-        "coordinator_run_minutes": "在输入框对话的 AI 的运行时限（分钟）",
+        "coordinator_command_seconds": "协调员 AI 命令时限（秒）",
+        "coordinator_run_minutes": "协调员 AI 运行时限（分钟）",
         "depth": "最大委托层级",
         "parallel": "最大并发运行数",
         "run_minutes": "每次运行时限（分钟）"
@@ -533,7 +544,7 @@
       "save": "保存",
       "saveUnconfirmed": "无法确认保存结果。确认时，若更改尚未应用，将保存相同的更改。",
       "saveUnproven": "无法核实保存结果。关闭设置前，请复制仍需要的内容。",
-      "yamlExample": "将要保存的内容（YAML）"
+      "yamlExample": "保存内容（YAML）"
     },
     "skills": {
       "install": "安装",
@@ -653,8 +664,8 @@
       "shape_top": "一个项目下直接任务的最大数量",
       "shape_turns": "AI 在一个任务上工作的最多次数",
       "times": "界面显示所需时间（大致范围）",
-      "times_open": "从打开界面到显示列表（一般、最慢）",
-      "times_task": "从打开任务到显示内容（一般、最慢）",
+      "times_open": "从打开界面到显示列表（中位数、最慢）",
+      "times_task": "从打开任务到显示内容（中位数、最慢）",
       "version": "alpacawork 版本"
     },
     "fieldsNote": "各字段的含义：",
@@ -695,34 +706,56 @@
     "waiting": "等待发送（{{time}} 之后发送）"
   },
   "update": {
+    "serverVersion": "服务器 {{version}}",
+    "serverTitle": "服务器更新",
+    "automatic": "自动更新",
+    "appAndServerVersion": "应用 {{app}} · 服务器 {{server}}",
+    "automaticServer": "自动更新服务器",
+    "desktop": {
+      "title": "桌面应用（此设备）",
+      "automatic": "自动更新桌面应用",
+      "checking": "正在检查更新…",
+      "autoIdle": "电脑空闲时或下次启动时更新",
+      "overdueBody": "有未保存的更改或确认、设置窗口处于打开状态时，应用会等待重启。",
+      "restartNow": "立即重启并更新",
+      "download": "下载",
+      "notInApplications": "请将 alpacawork 移到“应用程序”文件夹，然后重新打开。",
+      "signature": "无法验证更新签名。请重试。",
+      "restartFailed": "无法重启以更新。请重试。",
+      "downloadFailed": "无法打开下载页面。请重试。"
+    },
+    "automaticFailed": "无法更改自动更新设置。请重试。",
     "card": {
-      "afterRuns": "智能体停止后即可安装",
-      "afterRunsBody_other": "此版本需在正在工作的智能体（{{count}} 个）停止后才能安装。把暂停指示发给协调员，它会通知正在工作的智能体在合适的时机停下，并停止工作期间无法接收指示的智能体。",
+      "afterRunsBody_other": "此版本需在运行中的智能体（{{count}} 个）停止后才能安装。向协调员发送暂停指示，它会通知运行中的智能体在合适节点停止，并终止无法在运行中接收指示的智能体。",
       "applying": "正在切换到新版本…",
       "applyingBody": "界面会暂时不可用，结束后恢复。",
       "attention": "切换中途停止了",
-      "attentionBody": "继续会从停下的地方接着进行。",
+      "attentionBody": "继续将从停止处恢复执行。",
+      "autoAway": "将在你离开时更新",
+      "autoRuns_other": "智能体停止且你离开后更新（{{count}} 个正在运行）",
       "available": "有新版本",
+      "checkOverdue": "暂时无法检查更新",
       "done": "已是新版本",
-      "doneBody": "重新加载后此界面也会变为新版本。如果为更新暂停了智能体，请让协调员恢复它们。",
-      "doneHeld": "此页面会重新加载为新版本。由于有尚未保存的输入，正在等待：请保存或放弃后重新加载。",
+      "doneBody": "重新加载页面即可使用新版本。",
       "failed": "更新未完成",
       "failedBody": {
         "disk": "这台电脑的磁盘空间不足。请腾出空间后重试。你可以继续使用当前版本。",
         "network": "下载失败。请检查这台电脑的网络连接后重试。你可以继续使用当前版本。",
         "other": "请重试。你可以继续使用当前版本。"
       },
-      "fetching": "正在下载…",
       "latest": "已是最新版本",
+      "overdue": "更新已等待超过 24 小时",
+      "overdueRuns_other": "仍有 {{count}} 个智能体正在运行。请复制暂停指示并发送给协调员，待其停止后即可更新。",
+      "preparing": "正在准备新版本…",
       "recovering": "正在撤销切换…",
       "runsActive": "智能体工作期间无法切换",
-      "runsActiveBody_other": "正在工作的智能体（{{count}} 个）完成后即可切换。把暂停指示发给协调员，待它们停下后重试。你可以继续使用当前版本。",
-      "waiting": "正在等待智能体完成工作",
-      "waitingBody_other": "正在工作的智能体（{{count}} 个）完成后会自动切换。",
-      "withdrawn": "{{version}} 已撤回，因此保持当前版本。",
-      "withdrawnBefore": "之前的 {{version}} 已撤回。"
+      "runsActiveBody_other": "运行中的智能体（{{count}} 个）完成后即可切换。向协调员发送暂停指示，待其停止后重试。你可以继续使用当前版本。",
+      "withdrawn": "{{version}} 已撤回，因此保持当前版本。"
     },
     "changed": "更新状态已变化。请查看当前显示的内容。",
+    "checkFailed": "无法检查更新。请重试。",
+    "checkNow": "立即检查",
+    "completed": "已更新至 alpacawork {{version}}",
     "confirm": {
       "body": "切换期间界面会暂时无法使用。",
       "bodyNoRuns": "此更新只能在没有智能体工作时进行。切换期间界面会暂时无法使用。",
@@ -731,8 +764,7 @@
       "from": "{{current}} → {{version}}",
       "noReturn": "更新后无法再回到 {{current}}。",
       "overwrite_other": "技能 {{skills, list}} 会被新版本覆盖，你手动做的更改将会丢失。",
-      "showNextTime": "下次仍显示此确认",
-      "title": "要更新到 {{version}} 吗？"
+      "title": "更新到 {{version}}？"
     },
     "continue": "继续",
     "continueFailed": "无法继续。请稍后重试。",
@@ -746,21 +778,17 @@
     "page": {
       "app": "alpacawork 本体",
       "appSkill": "使用 alpacawork 的技能",
-      "handEdits": "如果你手动改过这些技能，新版本会覆盖你的修改。",
+      "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
       "skill": "技能",
-      "targets": "更新后会换新的内容",
-      "targetsNote": "alpacawork 及其附带的技能会一起换成新版本，无需逐个更新技能。"
+      "targets": "更新内容",
+      "targetsNote": "alpacawork 及其附带技能将一同更新至新版本，无需逐个更新。"
     },
-    "pauseInstruction": "我要把 alpacawork 更新到 {{version}}。请搁置有智能体正在工作的任务，并通知正在工作的智能体在合适的时机停下。请停止工作期间无法接收指示的智能体。",
-    "postpone": "推迟",
+    "pauseInstruction": "即将把 alpacawork 更新到 {{version}}。请搁置有智能体运行中的任务，并通知运行中的智能体在合适节点停止。请停止无法在运行中接收指示的智能体。",
     "reload": "重新加载",
-    "resumeHint": "如果你为了更新暂停了智能体，请让协调员恢复它们。",
+    "resumeHint": "如果更新前暂停了智能体，请让协调员恢复它们。",
     "retry": "重试",
-    "settingNotSaved": {
-      "off": "未能保存关闭“下次仍显示此确认”这一更改。请先检查之前的保存，下次出现确认时再关闭一次。",
-      "on": "未能保存开启“下次仍显示此确认”这一更改。请先检查之前的保存，然后在“通用”标签页开启“更新前确认”。"
-    },
     "start": "更新",
+    "startNow": "立即更新",
     "unavailable": "现在无法开始更新。请稍后重试。"
   },
   "workspaceStop": {

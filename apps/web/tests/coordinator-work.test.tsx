@@ -35,7 +35,7 @@ test('every place shows one paced work name and the seconds since sending: held 
   const shown = (text: string) => expect(screen.getAllByText(`${text} ${Math.floor(Date.now() / 1000)}s`)).toHaveLength(2);
   const until = (ms: number) => act(() => { vi.advanceTimersByTime(ms - Date.now()); });
   const view = render(page(at(null)));
-  shown('Working on it…');
+  shown('Working…');
   until(2490);
   view.rerender(page(at({})));
   shown('Command');
@@ -54,14 +54,14 @@ test('every place shows one paced work name and the seconds since sending: held 
   shown('File read');
   view.rerender(page(at({ name: 'file' })));
   act(() => useConnection.setState({ offline: true }));
-  shown('Working on it…');
+  shown('Working…');
   until(5000);
-  shown('Working on it…');
+  shown('Working…');
   // The feed's resumed stream is live once open, with no delta and no whole index: the held work returns after the
   // usual hold, its count as serve has it.
   act(() => useConnection.setState({ offline: false }));
   until(6999);
-  shown('Working on it…');
+  shown('Working…');
   until(7000);
   shown('File read');
   // A delta is an ordinary work update under the same hold.
@@ -71,7 +71,7 @@ test('every place shows one paced work name and the seconds since sending: held 
   until(9000);
   shown('File read');
   view.rerender(page({ ...at({ name: 'file' }), info: { ...at({}).info, coordinatorWork: { ...at({}).info.coordinatorWork!, turn: 'another' } } }));
-  shown('Working on it…');
+  shown('Working…');
   view.rerender(page(at({ name: 'file' })));
   until(11_100);
   shown('File read');
@@ -93,17 +93,17 @@ test('each message counts from its own sending, also when drawn again', () => {
   const page = (running: CoordinatorTurn) => <TestWorkspace data={screenData()}><LastWordsPill style={{}} /><Thinking turn={running} /></TestWorkspace>;
   const shown = (text: string) => expect(screen.getAllByText(text)).toHaveLength(2);
   const view = render(page(turn));
-  shown('Working on it… 32s');
+  shown('Working… 32s');
   act(() => { vi.advanceTimersByTime(600); });
-  shown('Working on it… 33s');
+  shown('Working… 33s');
   // Drawn again (a reload or reconnect draws the same message), it counts from the same sending.
   view.unmount();
   const again = render(page(turn));
-  shown('Working on it… 33s');
+  shown('Working… 33s');
   const next = { ...turn, id: 'next', at: new Date(30_000).toISOString() };
   act(() => setConversationState({ conversation: { ...conversation, turns: [{ ...turn, status: 'succeeded', answer: 'Done.', answeredAt: turn.at }, next] } }));
   again.rerender(page(next));
-  shown('Working on it… 3s');
+  shown('Working… 3s');
 });
 
 test('operation and work-name wording is available in Japanese and English', async () => {

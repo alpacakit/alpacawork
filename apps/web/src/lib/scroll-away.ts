@@ -1,4 +1,5 @@
 import { followReading } from "./reading-scroll";
+import type { ScrollSource } from "./scroll-hub";
 
 /**
  * Tells `measured` a layer's laid-out height now and whenever it changes, for the room kept for it under it. The height
@@ -33,7 +34,7 @@ function layoutHeight(box: HTMLElement) {
 
 /** The bar and reader header share visibility policy; reading-scroll alone owns direction, thresholds and baselines. */
 export function watchScrollAway({ source, accepts, height, hidden, setHidden, controls }: {
-  source: Document | HTMLElement;
+  source: ScrollSource;
   accepts: (element: HTMLElement) => boolean;
   height: () => number;
   hidden: () => boolean;
@@ -41,8 +42,13 @@ export function watchScrollAway({ source, accepts, height, hidden, setHidden, co
   controls: () => ParentNode | null;
 }) {
   const protectedControl = () => controls()?.querySelector('[aria-expanded="true"], :focus-visible, form');
-  const tracking = followReading({ source, accepts, topRoom: height,
+  const tracking = followReading({
+    source,
+    accepts,
+    topRoom: height,
     // Reserved space can anchor the position; report text growing while the person reads is still reading.
+    // Runs in scroll-hub's read phase (before any DOM writes) so reading computed padding never forces layout,
+    // while keeping scroll-anchoring order ahead of ResizeObserver intact.
     layoutSize: (list, viewportHeight) => {
       const style = getComputedStyle(list);
       // Its own foot padding changes the content box while a coordinator is resized, even if it does not scroll.

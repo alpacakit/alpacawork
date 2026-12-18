@@ -1,10 +1,9 @@
 import type { AutomationListEntry } from '@alpacawork/contract/automation-program';
 import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents, automationJudgeAiSchema,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents,
   automationProgramDocsSchema, automationSavedPreviewSchema, automationReviewResultSchema,
   type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
@@ -12,15 +11,17 @@ import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import type { TaskActor } from '@alpacawork/raw';
-import { judgeClaudeExecutable } from '../agents/adapters/judge-claude.js';
-import { launchSnapshot, readAgentsSettings } from '../agents-settings.js';
 import { restoreId } from '../release/journal.js';
-import { analyzeAutomationBundle } from './bundle-source.js';
+import {
+  checkBuiltinAi, frozenBundleAi, resolveCoordinatorBundleAiStack, resolveDefaultBundleAi,
+} from './bundle-ai-selection.js';
+import { analyzeAutomationBundle, type RecordedAiUses } from './bundle-source.js';
 import { checkAutomationTimezone } from './schedule.js';
 import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
-import { bundleRunScope } from './bundle-run-scope.js';
+import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
+export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
@@ -50,34 +51,10 @@ const orderedBundle = (files: AutomationBundle) => [...files].sort((a, b) => a.p
 export const automationBundleDigest = (files: AutomationBundle, version = AUTOMATION_SDK_CONTRACT_VERSION) =>
   createHash('sha256').update(JSON.stringify([version, orderedBundle(files)])).digest('hex');
 
-export function frozenBundleAi(root: string, selection: AutomationAi) {
-  const settings = readAgentsSettings(root);
-  if (settings.ok === false) throw settings.error;
-  const { agent, model, effort } = selection;
-  const snap = launchSnapshot(settings.config, agent, 'start', process.env.PATH ?? '', { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });
-  if (!snap.ok || !isDeepStrictEqual({ model, effort }, {
-    model: snap.launch.values.model ?? null, effort: snap.launch.values.effort ?? null,
-  })) throw new Error('Choose an available agent, model and effort');
-  return snap.launch;
-}
-
-function checkBuiltinAi(root: string, config: AutomationConfig): void {
-  const choices = config.uses?.ai;
-  try {
-    if (choices?.worker && choices.judge && judgeClaudeExecutable() &&
-      frozenBundleAi(root, choices.judge).adapter === 'claude') {
-      frozenBundleAi(root, choices.worker);
-      return;
-    }
-  } catch { /* A bundled program stays off if its configured launch is unavailable. */ }
-  throw new Problem(PROBLEM_CODE.unavailable, 'A configured task AI and Claude are required to judge instructions',
-    undefined, { reason: { kind: 'automation_builtin_ai_unavailable' } });
-}
-
 export function prepareAutomationVersion(root: string, input: AutomationBundle, now = new Date(), checkAvailability = true) {
   const files = orderedBundle(input);
   let checked: (AutomationConfig & { timezone: string }) | undefined;
-  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine, declaredUses) => {
+  const { docs, parts, aiUses, directFetch } = analyzeAutomationBundle(files, (config, configPath, configLine) => {
     const decoded = automationConfigSchema.safeParse(config);
     const issues: Issue[] = [];
     const issue = (keys: readonly PropertyKey[], message: string) => issues.push({
@@ -98,12 +75,8 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
           throw new Error('The schedule has no upcoming occurrence');
       } catch (error) { issue(['on', 'where', 'cron'], (error as Error).message); }
     }
-    for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
-      const uses = declaredUses.get(name);
-      const asks = uses?.has('trigger.ai.ask') || uses?.has('run.ai.ask');
-      if ((!uses?.has('tasks.create') || asks) && !automationJudgeAiSchema.safeParse(selection).success) {
-        issue(['uses', 'ai', name], 'Specify the model and effort for an AI unless it is used only to request a task');
-      } else if (checkAvailability) {
+    if (checkAvailability) {
+      for (const [name, selection] of Object.entries(value.uses?.ai ?? {})) {
         try { frozenBundleAi(root, selection); }
         catch (error) { issue(['uses', 'ai', name], (error as Error).message); }
       }
@@ -170,12 +143,6 @@ export function activeBundlePrograms(db: DatabaseSync) {
   }));
 }
 
-export function bundleProject(db: DatabaseSync, project: string): string {
-  const row = db.prepare("SELECT id FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
-  return String(row.id);
-}
-
 function assertEditable(automation: BundleAutomation, expectedHash: string): void {
   if (automation.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
   if (expectedHash !== automation.hash) throw new Problem(PROBLEM_CODE.conflict, 'Automation changed; read it again', { hash: automation.hash });
@@ -204,21 +171,10 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
   return { digest, contractVersion: Number(row.contract_version), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
     files: automationBundleSchema.parse(JSON.parse(String(row.files))),
     config: JSON.parse(String(row.config)) as AutomationConfig & { timezone: string },
-    docs: automationProgramDocsSchema.parse(JSON.parse(String(row.docs))), parts: JSON.parse(String(row.parts)), aiUses: JSON.parse(String(row.ai_uses)),
+    docs: automationProgramDocsSchema.parse(JSON.parse(String(row.docs))), parts: JSON.parse(String(row.parts)),
+    aiUses: JSON.parse(String(row.ai_uses)) as RecordedAiUses,
     directFetch: Boolean(row.direct_fetch),
     review: automationReviewResultSchema.parse(JSON.parse(String(row.review))) };
-}
-
-export function bundleVersionConfig(db: DatabaseSync, uuid: string, digest: string): SavedVersion['config'] {
-  const row = db.prepare('SELECT config FROM automation_versions WHERE automation_id=? AND digest=?').get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
-  return JSON.parse(String(row.config));
-}
-
-export function bundleVersionDestinations(db: DatabaseSync, uuid: string, digest: string): string[] {
-  const row = db.prepare("SELECT config -> '$.uses.send' AS names FROM automation_versions WHERE automation_id=? AND digest=?").get(uuid, digest);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
-  return typeof row.names === 'string' ? JSON.parse(row.names) : [];
 }
 
 export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: string) {
@@ -237,10 +193,22 @@ export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: stri
   return { config, directEffects };
 }
 
+export const CONTRACT_CHANGED_MESSAGE = 'Save with the current SDK';
+
+/** Whether a saved version's SDK contract matches the current runtime. */
+export function isCurrentAutomationContract(contractVersion: number): boolean {
+  return contractVersion === AUTOMATION_SDK_CONTRACT_VERSION;
+}
+
+export function assertCurrentAutomationContract(contractVersion: number): void {
+  if (!isCurrentAutomationContract(contractVersion)) throw new Problem(PROBLEM_CODE.conflict, CONTRACT_CHANGED_MESSAGE);
+}
+
 export function bundleRunnableVersion(db: DatabaseSync, uuid: string, digest: string): RunnableAutomationVersion {
-  const row = db.prepare(`SELECT v.config,b.files FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
+  const row = db.prepare(`SELECT v.config,b.files,b.contract_version FROM automation_versions v JOIN automation_bundles b ON b.digest=v.digest
     WHERE v.automation_id=? AND v.digest=?`).get(uuid, digest);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
+  assertCurrentAutomationContract(Number(row.contract_version));
   return { digest, config: JSON.parse(String(row.config)), files: automationBundleSchema.parse(JSON.parse(String(row.files))) };
 }
 function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: BundleChange, actor: BundleReviewer, at: string,
@@ -330,6 +298,12 @@ export function bundleDestinationReadiness(db: DatabaseSync, root: string, proje
   return { outside, missingDestinations: outside.filter(row => !row.ready).map(row => row.name) };
 }
 
+export function bundleMissingDestinations(db: DatabaseSync, root: string, project: string | null, names: readonly string[]): string[] {
+  if (!names.length) return [];
+  if (project === null) return [...names];
+  return bundleDestinationReadiness(db, root, project, names).missingDestinations;
+}
+
 function bundleWhen(config: AutomationConfig, filter: string | null) {
   return { event: config.on.event, where: config.on.where ?? null, textKey: automationEvents[config.on.event].textKey, filter };
 }
@@ -344,21 +318,47 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
   }));
 }
 
+function isReviewPending(review: { state: string; acknowledged?: unknown }): boolean {
+  return review.state === 'running' || (review.state !== 'ok' && !review.acknowledged);
+}
+
+/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, or missing destinations). */
+export function bundleNeedsBeforeEnable(options: {
+  latestEverEnabled: boolean;
+  review: { state: string; acknowledged?: unknown };
+  missingDestinations: readonly string[];
+}): boolean {
+  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0;
+}
+
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
-  const versions = new Map<string, Map<string, { savedAt: string; view: AutomationListEntry['latest'] }>>();
-  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.trigger.summary') AS trigger_summary,
-    json_type(v.docs,'$.trigger')='object' AS has_condition
+  const versions = new Map<string, Map<string, {
+    savedAt: string;
+    review: AutomationVersion['review'];
+    destinations: string[];
+    view: AutomationListEntry['latest'];
+  }>>();
+  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,v.review,json_extract(v.docs,'$.condition.summary') AS condition_summary,
+    json_type(v.docs,'$.condition')='object' AS has_condition,
+    json_array_length(v.ai_uses,'$.default')>0 AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
       ON v.automation_id=a.id AND v.digest IN (a.latest_digest,a.live_digest)`).all(uuids);
   for (const row of rows) {
     const uuid = String(row.id);
     const config = JSON.parse(String(row.config)) as AutomationConfig & { timezone: string };
+    const destinations = [...(config.uses?.destinations ?? [])];
     const byDigest = versions.get(uuid) ?? new Map();
-    byDigest.set(String(row.digest), { savedAt: String(row.saved_at), view: {
-      when: bundleWhen(config, row.trigger_summary as string | null), timezone: config.timezone,
-      hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
-      hasAi: Object.keys(config.uses?.ai ?? {}).length > 0, hasDestinations: (config.uses?.send?.length ?? 0) > 0,
-    } });
+    byDigest.set(String(row.digest), {
+      savedAt: String(row.saved_at),
+      review: automationReviewResultSchema.parse(JSON.parse(String(row.review))),
+      destinations,
+      view: {
+        when: bundleWhen(config, row.condition_summary as string | null), timezone: config.timezone,
+        hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
+        hasAi: Object.keys(config.uses?.ai ?? {}).length > 0 || Boolean(row.has_default_ai),
+        hasDestinations: destinations.length > 0,
+      },
+    });
     versions.set(uuid, byDigest);
   }
   return versions;
@@ -393,17 +393,43 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   const costs = choices.length ? db.prepare(`SELECT json_extract(o.target,'$.name') AS alias,sum(o.cost_usd)/count(DISTINCT o.call_id) AS mean
     FROM automation_operations o JOIN json_each(?) i ON json_extract(o.target,'$.name')=i.key
       AND json_extract(o.target,'$.agent')=json_extract(i.value,'$.agent')
-      AND json_extract(o.target,'$.model')=coalesce(json_extract(i.value,'$.model'),'')
-      AND json_extract(o.target,'$.effort')=coalesce(json_extract(i.value,'$.effort'),'')
-    WHERE o.name='ai.ask' AND o.at>=? AND o.cost_usd IS NOT NULL
+      AND coalesce(json_extract(o.target,'$.model'),'')=coalesce(json_extract(i.value,'$.model'),'')
+      AND coalesce(json_extract(o.target,'$.effort'),'')=coalesce(json_extract(i.value,'$.effort'),'')
+    WHERE o.name IN (${AUTOMATION_AI_CALL_OPERATIONS_SQL}) AND o.at>=? AND o.cost_usd IS NOT NULL
       ${project === null ? '' : 'AND o.project_task_id=?'} AND ${read.operation('o')} GROUP BY alias`)
     .all(read.params, JSON.stringify(ai), recent, ...(project === null ? [] : [project])) : [];
   const meanByAlias = new Map(costs.map(row => [row.alias, row.mean]));
   const { outside, missingDestinations } = project === null
-    ? { outside: [], missingDestinations: [...(config.uses?.send ?? [])] }
-    : bundleDestinationReadiness(db, root, project, config.uses?.send ?? []);
+    ? { outside: [], missingDestinations: [...(config.uses?.destinations ?? [])] }
+    : bundleDestinationReadiness(db, root, project, config.uses?.destinations ?? []);
   const effects = bundleOutsideEffects(saved);
   const findings = saved.review.findings;
+  const defaultUses = saved.aiUses.default;
+  const aiFacts: AutomationVersion['facts']['ai'] = [];
+  for (const [name, row] of choices) {
+    const mean = meanByAlias.get(name);
+    const costHint = typeof mean === 'number' ? { perCallUsd: mean } : null;
+    const calls = Object.hasOwn(saved.aiUses.named, name) ? saved.aiUses.named[name]! : [];
+    if (!calls.length) aiFacts.push({ name, ...row, uses: null, purpose: null, costHint });
+    else for (const call of calls) aiFacts.push({ name, ...row, uses: [call.use], purpose: call.purpose, costHint });
+  }
+  if (defaultUses.length) {
+    const taskDefault = defaultUses.some(call => call.use !== 'coordinator.run') ? resolveDefaultBundleAi(root) : null;
+    const coordinatorDefault = defaultUses.some(call => call.use === 'coordinator.run')
+      ? resolveCoordinatorBundleAiStack(root, db, null, now.getTime())[0] ?? null : null;
+    for (const call of defaultUses) {
+      const resolved = call.use === 'coordinator.run' ? coordinatorDefault : taskDefault;
+      aiFacts.push({
+        name: null,
+        agent: resolved?.agent ?? 'default',
+        model: resolved?.model ?? null,
+        effort: resolved?.effort ?? null,
+        uses: [call.use],
+        purpose: call.purpose,
+        costHint: null,
+      });
+    }
+  }
   return {
     digest, contractVersion: saved.contractVersion, savedAt: saved.savedAt, savedBy: saved.savedBy,
     files: saved.files.map(({ path, source }) => ({ path, bytes: Buffer.byteLength(source) })), docs: saved.docs, parts: saved.parts,
@@ -411,17 +437,14 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     outsideEffects: effects,
     sourceRequest: includeSource ? versionSourceRequest(db, automation.uuid, digest) : null,
     facts: {
-      when: bundleWhen(config, saved.docs.trigger?.summary ?? null),
+      when: bundleWhen(config, saved.docs.condition?.summary ?? null),
       limits: { perDay: config.limits.perDay, cooldownMinutes: config.limits.cooldownMinutes ?? 0, waitForPrevious: config.limits.waitForPrevious ?? true,
         until: config.limits.until ?? null, timeoutMinutes: config.limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
-      ai: choices.map(([name, row]) => {
-        const mean = meanByAlias.get(name);
-        const uses = Object.hasOwn(saved.aiUses, name) ? saved.aiUses[name]! : null;
-        return { name, ...row, uses, costHint: typeof mean === 'number' ? { perCallUsd: mean } : null };
-      }),
+      ai: aiFacts,
       outside,
       directNetwork: findings.some(finding => finding.outsideEffect === 'network') || effects.some(effect => effect.kind === 'network'),
+      coordinator: Boolean(config.uses?.coordinator),
     },
     missingDestinations, review: saved.review, preview: latestPreview ? automationSavedPreviewSchema.parse(JSON.parse(String(latestPreview.summary))) : null,
   };
@@ -438,23 +461,23 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
   switch (command.kind) {
     case 'enabled': {
       const version = bundleVersion(db, automation.uuid, automation.latest);
-      if (version.contractVersion !== AUTOMATION_SDK_CONTRACT_VERSION) throw new Problem(PROBLEM_CODE.conflict, 'Save with the current SDK');
+      assertCurrentAutomationContract(version.contractVersion);
       if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
         throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
       if (automation.builtin && version.savedBy.kind === 'system') {
-        checkBuiltinAi(root, version.config);
+        checkBuiltinAi(root, version.config, version.aiUses);
       } else {
         for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
       }
-      const { missingDestinations } = automation.projectUuid === null
-        ? { missingDestinations: [...(version.config.uses?.send ?? [])] }
-        : bundleDestinationReadiness(db, root, automation.projectUuid, version.config.uses?.send ?? []);
+      const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
       if (missingDestinations.length)
         throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
           undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
-      if (version.review.state === 'running' || (version.review.state !== 'ok' && !command.acknowledge))
-        throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling');
-      if (version.review.state !== 'ok') {
+      const reviewPending = isReviewPending(version.review);
+      if (version.review.state === 'running' || (reviewPending && !command.acknowledge))
+        throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling',
+          undefined, { reason: { kind: 'automation_review_unacknowledged' } });
+      if (reviewPending) {
         acknowledgement = { by: actor, at, reviewAt: version.review.at };
         updateBundleReview(db, automation, automation.latest, { ...version.review, acknowledged: { by: actor, at } });
       }

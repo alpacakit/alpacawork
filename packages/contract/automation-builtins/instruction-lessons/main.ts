@@ -1,52 +1,104 @@
-import type { Config, RunInput, RunResult, TriggerInput, TriggerResult } from 'alpacawork';
+import type { Config, RunHandler, ConditionHandler } from 'alpacawork';
 
 import { words } from './words.ts';
 
 export const config = {
   on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
-  limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
-  uses: { ai: { judge: { agent: 'claude', model: 'haiku', effort: 'low' }, worker: { agent: 'claude', model: 'opus', effort: 'low' } } },
+  // Count instructions even while an earlier proposal task is still active or failed.
+  limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
 } satisfies Config;
 
-function instructionPrefix(value: string) {
-  const bytes = new TextEncoder().encode(value);
-  if (bytes.length <= 12288) return { text: value, truncated: false };
-  let end = 12288;
-  while ((bytes[end] & 0xc0) === 0x80) end--;
-  return { text: new TextDecoder().decode(bytes.subarray(0, end)), truncated: true };
-}
+/** @conditionDescription */
+export const condition: ConditionHandler<typeof config> = async event => {
+  if (event.descriptionTruncated) return { run: false, reason: words.truncated };
+  if ([...event.description.trim()].length < 30) return { run: false, reason: words.tooShort };
+  return { run: true, reason: words.longEnough };
+};
 
-async function atLimit(sdk: TriggerInput['sdk']) {
-  const { tasks } = await sdk.tasks.list({ createdByThis: true, createdToday: true, limit: 3 });
-  return tasks.length === 3;
-}
+type Rule = { rule: string; count: number; tasks: string[]; askedIn: string | null };
+const PATH = 'rules.json';
+const MAX_RULE_CHARS = 240;
+const MAX_RULES_BYTES = 60_000;
+const encoder = new TextEncoder();
 
-/** @triggerDescription */
-export async function trigger({ event, sdk }: TriggerInput): Promise<TriggerResult> {
-  const instruction = event.kind === 'task.message' ? event.description.trim() : '';
-  if ([...instruction].length < 30 || /^\d+\s*[-：:.、)\s]+[^\n。.!?！？]{1,25}$/.test(instruction))
-    return { run: false, reason: words.short };
-  if (await atLimit(sdk)) return { run: false, reason: words.limit };
-  const sample = instructionPrefix(instruction);
-  // Bound serialized data too, even when escaping the text would otherwise exceed the request budget.
-  const data = new TextEncoder().encode(JSON.stringify(sample)).length <= 14000
-    ? sample : instructionPrefix([...instruction].slice(0, 2000).join(''));
-  const { z } = sdk;
-  const result = await sdk.ai.ask({ ai: 'judge', prompt: words.prompt, data: {
-    text: data.text, ...(data.truncated || data.text !== instruction ? { truncated: true } : {}),
-  }, schema: z.object({ found: z.enum(['none', 'check', 'snippet', 'both']), lasting: z.boolean(),
-    quote: z.string().max(600), why: z.string().max(300) }) });
-  return result.found === 'none' ? { run: false, reason: words.none } : { run: true, reason: words.found, context: result };
+/** Drop oldest entries from the front until serialized JSON stays under the 64 KiB file limit. */
+function fitRules(rules: Rule[]): { rules: Rule[]; content: string } {
+  const kept = [...rules];
+  let content = JSON.stringify(kept, null, 2);
+  while (encoder.encode(content).length > MAX_RULES_BYTES && kept.length > 0) {
+    kept.shift();
+    content = JSON.stringify(kept, null, 2);
+  }
+  return { rules: kept, content };
 }
 
 /** @runDescription */
-export async function run({ event, context, sdk }: RunInput): Promise<RunResult> {
-  if (await atLimit(sdk)) return { summary: words.limit };
-  if (event.kind !== 'task.message') return { summary: words.none };
-  const task = await sdk.tasks.create({
-    ai: 'worker', awaitReview: false, title: words.title + ' (' + event.task.id + ')',
-    instruction: words.request + '\n\n' + event.task.id,
-    data: { task: event.task.id, instruction: instructionPrefix(event.description).text, candidate: context },
+export const run: RunHandler<typeof config> = async (event, aw) => {
+  const { z } = aw;
+
+  // 1. Read memory (empty when absent).
+  const file = await aw.folder.get({ path: PATH });
+  const rules: Rule[] = JSON.parse(file.content ?? '[]');
+
+  // 2. Ask the AI to answer only; the program owns memory writes.
+  const { reply } = await aw.agent.run({
+    purpose: '__AGENT_PURPOSE__',
+    prompt: words.prompt,
+    data: {
+      instruction: event.description,
+      known: rules.map((r, index) => ({ index, rule: r.rule })),
+    },
+    schema: z.object({
+      found: z.array(z.object({ rule: z.string(), known: z.number().int().nullable() })),
+    }),
   });
-  return { summary: words.requested + ' (' + task.id + ')' };
-}
+  if (reply.found.length === 0) return { summary: words.none };
+
+  // 3. Tally in code (normalizing rule text and moving counted rules to the end) and save under the 64 KiB limit.
+  const knownCount = rules.length;
+  const seenKnown = new Set<number>();
+  const touched: Rule[] = [];
+  const added: Rule[] = [];
+  for (const item of reply.found) {
+    const rule = [...item.rule.trim()].slice(0, MAX_RULE_CHARS).join('');
+    if (!rule) continue;
+    if (item.known !== null && item.known >= 0 && item.known < knownCount) {
+      if (seenKnown.has(item.known)) continue;
+      seenKnown.add(item.known);
+      const hit = rules[item.known]!;
+      hit.count += 1;
+      // Keep only the 5 most recent task IDs so rules.json stays bounded.
+      hit.tasks = [...hit.tasks.filter(id => id !== event.task.id), event.task.id].slice(-5);
+      touched.push(hit);
+    } else {
+      added.push({ rule, count: 1, tasks: [event.task.id], askedIn: null });
+    }
+  }
+  const counted = touched.length + added.length;
+  if (counted === 0) return { summary: words.none };
+  const ordered = [...rules.filter((_, index) => !seenKnown.has(index)), ...touched, ...added];
+  const fitted = fitRules(ordered);
+  const saved = await aw.folder.put({
+    path: PATH, content: fitted.content, expectedDigest: file.digest,
+  });
+
+  // 4. Propose a task only for kept rules that reached 3 occurrences and were not asked yet.
+  const ripe = fitted.rules.filter(r => r.count >= 3 && r.askedIn === null);
+  if (ripe.length === 0) {
+    return { summary: counted === 1 ? words.countedOne : words.counted.replace('{count}', String(counted)) };
+  }
+  const { taskId } = await aw.tasks.createAndRequest({
+    purpose: '__TASK_PURPOSE__',
+    title: words.title,
+    instruction: words.instruction,
+    data: { rules: ripe.map(({ rule, count, tasks }) => ({ rule, count, tasks })) },
+    awaitReview: true,
+  });
+
+  // 5. Mark rules as asked only after task creation succeeded.
+  for (const r of ripe) r.askedIn = taskId;
+  await aw.folder.put({
+    path: PATH, content: fitRules(fitted.rules).content, expectedDigest: saved.digest,
+  });
+  return { summary: words.asked.replace('{taskId}', taskId), notify: true };
+};

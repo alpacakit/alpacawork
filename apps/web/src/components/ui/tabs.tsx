@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { duration, easing, reducedMotion } from "@/lib/motion";
+import { scheduleFrame } from "@/lib/scroll-hub";
 import { sizeObserver } from "@/lib/surface";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
@@ -48,35 +49,63 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
     const self = marker.current, row = self?.parentElement;
     if (!self || !row) return;
     let shown: HTMLElement | null = null, at = { x: 0, y: 0, width: 0, height: 0 }, sliding: Animation | null = null;
+    let pendingSlide = false;
+    let cancelRead: (() => void) | null = null;
+    let cancelWrite: (() => void) | null = null;
+    const readKey = {};
+    const writeKey = {};
     const drawn = () => {
       if (sliding?.playState !== "running") return at;
       const matrix = new DOMMatrix(getComputedStyle(self).transform);
       return { x: matrix.e, width: matrix.a * at.width };
     };
-    const place = (slide: boolean) => {
-      const next = row.querySelector<HTMLElement>(current);
-      if (!next) {
+    const apply = (
+      next: HTMLElement | null,
+      to?: { x: number; y: number; width: number; height: number },
+      from?: { x: number; width: number } | null,
+    ) => {
+      if (!next || !to) {
         if (!self.hidden) self.hidden = true;
         shown = null;
         return;
       }
-      // The whole box: a tab that only grows taller (a row of larger tabs on a phone) or moves down a line is placed again.
-      const to = { x: next.offsetLeft, y: next.offsetTop, width: next.offsetWidth, height: next.offsetHeight }, y = to.y;
-      if (shown === next && to.x === at.x && to.y === at.y && to.width === at.width && to.height === at.height) return;
-      const from = slide && shown && shown !== next && !reducedMotion() ? drawn() : null;
       sliding?.cancel();
       sliding = null;
       shown = next; at = to;
       self.style.width = `${to.width}px`;
       self.style.height = `${to.height}px`;
-      self.style.transform = `translate(${to.x}px, ${y}px)`;
+      self.style.transform = `translate(${to.x}px, ${to.y}px)`;
       if (self.hidden) self.hidden = false;
       if (from && to.width) sliding = self.animate([
-        { transform: `translate(${from.x}px, ${y}px) scaleX(${from.width / to.width})` },
-        { transform: `translate(${to.x}px, ${y}px)` },
+        { transform: `translate(${from.x}px, ${to.y}px) scaleX(${from.width / to.width})` },
+        { transform: `translate(${to.x}px, ${to.y}px)` },
       ], { duration: duration("base"), easing: easing("out") });
     };
-    const sized = sizeObserver(row, () => place(false));
+    // ResizeObserver runs after layout and after rAF, so deferring its write would delay initial paint and resize
+    // updates by a frame; because the marker is position:absolute, writing immediately affects no sibling layout.
+    // MutationObserver runs mid-commit where synchronous layout reads would force reflow, so selection changes
+    // defer through the shared frame's read -> write phases.
+    const place = (immediate: boolean) => {
+      cancelRead?.();
+      cancelRead = null;
+      cancelWrite?.();
+      cancelWrite = null;
+      const shouldSlide = pendingSlide;
+      pendingSlide = false;
+      const next = row.querySelector<HTMLElement>(current);
+      if (!next) {
+        if (immediate) apply(null);
+        else cancelWrite = scheduleFrame(writeKey, "write", () => { cancelWrite = null; apply(null); });
+        return;
+      }
+      // The whole box: a tab that only grows taller (a row of larger tabs on a phone) or moves down a line is placed again.
+      const to = { x: next.offsetLeft, y: next.offsetTop, width: next.offsetWidth, height: next.offsetHeight };
+      if (shown === next && to.x === at.x && to.y === at.y && to.width === at.width && to.height === at.height) return;
+      const from = shouldSlide && shown && shown !== next && !reducedMotion() ? drawn() : null;
+      if (immediate) apply(next, to, from);
+      else cancelWrite = scheduleFrame(writeKey, "write", () => { cancelWrite = null; apply(next, to, from); });
+    };
+    const sized = sizeObserver(row, () => place(true));
     const watch = () => {
       sized.disconnect();
       sized.observe(row);
@@ -84,12 +113,19 @@ export const TabMarker = React.memo(function TabMarker({ current }: { current: s
     };
     const changed = new MutationObserver((records) => {
       if (records.some(record => record.type === "childList")) watch();
-      place(true);
+      pendingSlide = true;
+      cancelRead = scheduleFrame(readKey, "read", () => place(false));
     });
     changed.observe(row, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current", "aria-selected"] });
-    // The first resize observation already has a laid-out row, before it is painted.
+    // The first resize observation already has a laid-out row, so initial measurement avoids a pre-layout rAF read.
     watch();
-    return () => { changed.disconnect(); sized.disconnect(); sliding?.cancel(); };
+    return () => {
+      cancelRead?.();
+      cancelWrite?.();
+      changed.disconnect();
+      sized.disconnect();
+      sliding?.cancel();
+    };
   }, [current]);
   return <span ref={marker} hidden aria-hidden data-tab-marker className="pointer-events-none absolute top-0 left-0 origin-left rounded-md bg-tab-shown" />;
 });
@@ -151,21 +187,23 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * One shape for every segmented switch across the app, reusing the tab row: 28px high, 6px corners, the chosen one
  * bold on the grey ground that slides to it.
  */
-function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled }: {
+function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, size = "base" }: {
   label: string; items: readonly (readonly [K, string])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
   /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
   disabled?: readonly K[];
+  /** Compact (`sm`) keeps the tab text size for secondary filters inside panes; `base` is for top-level view switches. */
+  size?: "base" | "sm";
 }) {
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center gap-x-0.5 gap-y-1", className)}>
     <TabMarker current='[aria-current="true"]' />
-    {items.map(([key, name]) => <button key={key} type="button" aria-current={key === value ? "true" : undefined}
+    {items.map(([key, name]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB, "text-base aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
+      className={cn(TAB, size === "base" && "text-base", "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
   </div>;
 }
 

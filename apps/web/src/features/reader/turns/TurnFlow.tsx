@@ -1,10 +1,11 @@
-import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { reducedMotion } from "@/lib/motion";
+import { useWidthBucket } from "@/lib/element-width";
 import { useNarrow } from "@/state/view-store";
 import { flowParticipants } from "@/domain/flow-participants";
 import { seatsOfWork, workItems } from "@/domain/history-turns";
@@ -12,10 +13,10 @@ import type { HistoryRow } from "@/domain/history-rows";
 import { conversationBySeat, workRows, type ConversationMark, type WorkRow } from "@/domain/work-rows";
 import { flowSizes, workingAmong } from "@/domain/turn-flow-layout";
 import { keepPressedRow, noteExplicitScroll } from "../reading-position";
+import { useRestoringReading } from "../reading-restoration";
 import { lightRow } from "../scroll-report";
-import { Narrowing } from "./Narrowing";
 import { SeatNames, WorkDetailRow, type SeatName, type WorkReading } from "./TurnJob";
-import { ResultTag, SeatMark, seatModel, useTurnWords, WorkingTag } from "./turn-words";
+import { SeatMark, seatModel, useTurnWords, WorkingTag } from "./turn-words";
 import { TurnFlowTrack, type FlowColumn, type GraphFocus } from "./TurnFlowGraph";
 import { ConversationSummary } from "./TurnConversation";
 
@@ -24,23 +25,18 @@ const touches = (row: WorkRow, seat: string) => row.seat === seat || row.to === 
 const jobOf = (row: WorkRow) => row.kind === "note" ? row.note.of === "note" ? null : row.note.job : row.job;
 
 /** The work's events and execution intervals share a timeline, by the people who did the work. */
-export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow, surface = "history", openRows, onRowOpenChange }: {
+export const TurnFlow = memo(function TurnFlow({ work: told, records, named, task, taskId, turnKey, onFollow, surface = "history",
+  openRows, onRowOpenChange, oldFirst, onOldFirstChange, filter, onFilterChange }: {
   work: TurnWork; records: readonly HistoryRow[]; named: string | null; task: WorkReading["task"]; taskId: string; turnKey: string; onFollow: WorkReading["onFollow"];
-  surface?: WorkReading["surface"]; openRows?: ReadonlySet<string>; onRowOpenChange?: (rowKey: string, open: boolean) => void;
+  surface?: WorkReading["surface"]; openRows: ReadonlySet<string>; onRowOpenChange: (rowKey: string, open: boolean) => void;
+  oldFirst: boolean; onOldFirstChange: (oldFirst: boolean) => void; filter: string; onFilterChange: (filter: string) => void;
 }) {
   const { t, role, length } = useTurnWords();
   const narrow = useNarrow();
-  const [oldFirst, setOldFirst] = useState(false), [filter, setFilter] = useState("");
+  const restoring = useRestoringReading(taskId);
+  const [showAll, setShowAll] = useState(false);
   const [attention, setAttention] = useState<Attention | null>(null);
-  const [available, setAvailable] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = root.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width) setAvailable(Math.floor(entry.contentRect.width)); });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
   const work = useMemo(() => flowParticipants(seatsOfWork(told, records)), [told, records]);
   const allRows = useMemo(() => {
     const endings = new Set(work.jobs.flatMap(job => job.ending ? [runPhaseKey(job.ending.run, "finished")] : []));
@@ -83,18 +79,31 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
   }, [columns, filter, rows]);
   const count = visibleColumns.length;
   const size = narrow ? count > 6 ? flowSizes.tight : flowSizes.dense : count > 8 ? flowSizes.dense : flowSizes.wide;
-  // Gracefully compress the track for turns with unusually many simultaneous participants.
-  const budget = (available || (narrow ? 320 : 550)) * (narrow ? .46 : .53);
-  const pitch = Math.min(size.pitch, Math.max(1, (budget - 2 * size.inset) / Math.max(1, count - 1)));
+  // Gracefully compress the track for turns with unusually many simultaneous participants; stays constant while uncompressed.
+  const pitch = useWidthBucket(
+    root,
+    (measured) => {
+      const budget = (Math.floor(measured) || (narrow ? 320 : 550)) * (narrow ? .46 : .53);
+      return Math.min(size.pitch, Math.max(1, (budget - 2 * size.inset) / Math.max(1, count - 1)));
+    },
+    { ignoreZero: true },
+  );
   const width = count ? 2 * size.inset + (count - 1) * pitch : 0;
   const active = visibleColumns.filter(column => column.since).length;
-  const tallies = { adopted: 0, sentBack: 0, dropped: 0 };
-  for (const row of rows) if (row.kind === "report" && row.result && row.result.kind !== "held") tallies[row.result.kind]++;
+  const seatMarks = visibleColumns.length > 1 || !!filter;
   const orders = allRows.length > 3;
   const jobsFilter = allRows.some(row => row.kind === "request" || row.kind === "report") && allRows.some(row => !jobOf(row));
-  const choices = columns.filter(({ seat }) => rows.length !== 0 && (seat.key === filter || allRows.some(row => !touches(row, seat.key))));
+  const choices = columns.filter(({ seat }) => allRows.length !== 0 && (seat.key === filter || allRows.some(row => !touches(row, seat.key))));
+  const canFilter = jobsFilter || choices.length > 1 || !!filter;
   const read = useMemo(() => ({ task, taskId, turnKey, onFollow, surface }), [task, taskId, turnKey, onFollow, surface]);
   const ordered = useMemo(() => oldFirst ? rows : [...rows].reverse(), [oldFirst, rows]);
+  const requiredCount = useMemo(() => {
+    if (!openRows.size) return 0;
+    let max = -1;
+    for (let i = 0; i < ordered.length; i++) if (openRows.has(ordered[i]!.key)) max = i;
+    return max + 1;
+  }, [ordered, openRows]);
+  const mountAll = named !== null || showAll || restoring;
   const focus = useMemo(() => focusOf(rows, attention), [rows, attention]);
 
   /** Keep the controls under the pointer when the list below them changes. */
@@ -105,12 +114,12 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
     if (past < 0) { area.scrollTop += past; noteExplicitScroll(area); }
     keepPressedRow(el);
   };
-  const choose = (next: string) => { hold(); setAttention(null); setFilter(next); };
+  const choose = (next: string) => { hold(); setAttention(null); setShowAll(false); onFilterChange(next); };
   const jump = useCallback((id: string, kind?: "report") => {
     const escaped = CSS.escape(id);
     const find = () => root.current?.querySelector<HTMLElement>(kind === "report" ? `[data-flow-row="report:${escaped}"]`
       : `[data-turn-job="${escaped}"], [data-turn-piece="${escaped}"]`);
-    if (!find()) setFilter("");
+    if (!find()) { onFilterChange(""); setShowAll(true); }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = find(), container = row?.closest<HTMLElement>("[data-reader-content]"), area = container?.getBoundingClientRect();
       if (!row || !container || !area) return;
@@ -121,34 +130,29 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
       }
       lightRow(row);
     }));
-  }, []);
+  }, [onFilterChange]);
 
+  // Nothing went between anyone and nobody is at work: the list of who worked above it says all there is, so no empty
+  // lanes and no word of their absence stand under it. Narrowed to nothing, it keeps its head, the way back to all.
+  if (!allRows.length && !active) return null;
   return <div ref={root} data-turn-flow className="turn-lines @container px-4 pb-3 narrow:px-3" style={{
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
-    {count > 1 || orders || choices.length > 1 || jobsFilter || filter || active > 0 || Object.values(tallies).some(Boolean)
+    {seatMarks || orders || canFilter
       ? <div data-lane-head className="lane-head flow-head text-xs -mx-4 border-y border-line px-4 narrow:-mx-3 narrow:px-3">
-        {(active > 0 || Object.values(tallies).some(Boolean)) && <div data-flow-summary className="col-span-full flex flex-wrap items-center gap-1.5 pt-1.5">
-          {active > 0 && <span className="flow-working-label text-xs"><span aria-hidden className="flow-working-bar" />{t("turns.head.working")} {active}</span>}
-          {Object.entries(tallies).map(([kind, total]) => total > 0 && <ResultTag key={kind} kind={kind as keyof typeof tallies} count={total} />)}
-        </div>}
-        <Heads columns={visibleColumns} all={columns} {...{ narrow, filter, focus, choose, marks }} setAttention={setAttention} />
-        <span data-lane-controls className="col-start-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-2">
-          {orders && <button type="button" data-flow-order onClick={() => { hold(); setOldFirst(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
-            className="flex min-h-8 flex-none items-center gap-1 rounded-sm whitespace-nowrap text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ink narrow:min-h-11">
+        {seatMarks && <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention} />}
+        {/* Offset the button's horizontal padding so the trailing icon aligns with the row chevrons. */}
+        {(orders || canFilter) && <span className="col-start-2 -mr-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-1">
+          {orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAll(false); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
+            className="flow-head-button flex-none text-soft">
             {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
           </button>}
-          {(jobsFilter || filter || !narrow && choices.length > 1) &&
-            <Narrowing aria-label={t("turns.filter.label")} value={filter} onChange={event => choose(event.target.value)} clear={() => choose("")} clearLabel={t("turns.filter.clear")}>
-              <option value="">{t("turns.filter.all")}</option>
-              {(jobsFilter || filter === "@jobs") && <option value="@jobs">{t("turns.filter.jobs")}</option>}
-              {choices.map(({ seat, label }) => <option key={seat.key} value={seat.key}>{label}</option>)}
-            </Narrowing>}
-        </span>
+          {canFilter && <FlowFilter filter={filter} jobsFilter={jobsFilter} choices={choices} all={columns} marks={marks} choose={choose} />}
+        </span>}
       </div> : <div aria-hidden className="-mx-4 border-t border-line narrow:-mx-3" />}
     {ordered.length || active > 0 ? <SeatNames.Provider value={seatName}>
-      <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans }} rows={ordered} columns={visibleColumns}
-        later={oldFirst ? 1 : -1} nowLabel={active > 0 ? t("turns.flow.now") : null}
+      <TurnFlowTrack {...{ marks, size, width, pitch, focus, narrow, spans, requiredCount }} rows={ordered} columns={visibleColumns}
+        all={mountAll} later={oldFirst ? 1 : -1} resetKey={`${oldFirst ? 1 : -1}:${filter}`} nowLabel={active > 0 ? t("turns.flow.now") : null} seatMarks={seatMarks}
         onAttention={row => setAttention(current => row ? current && "row" in current && current.row === row ? current : { row } : null)}
         renderRow={(row, index) => {
           const before = ordered[index - 1];
@@ -157,10 +161,10 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, named, tas
           return <Fragment>
             {gap >= 600000 && <li className="flow-gap text-xs"><span>{t("turns.flow.gap", { duration: length(gap) })}</span></li>}
             <WorkDetailRow row={row} sender={sender} receiver={receiver} home={row.kind === "report" ? sender?.task ?? taskId : taskId}
-              named={row.kind === "record" && named === row.row.key} reading={read} emphasized={focus?.rows.has(row.key)}
+              named={row.kind === "record" && named === row.row.key} reading={read} emphasized={!!focus?.rows.has(row.key)}
               firstRequest={firstRequests.has(row.key)} prior={row.kind === "request" && row.previous ? bySeat.get(row.previous.seat) : undefined}
               judge={row.kind === "report" ? bySeat.get(row.result?.judge ?? "") : undefined}
-              open={openRows ? openRows.has(row.key) : undefined} onOpenChange={onRowOpenChange} jump={jump}
+              open={openRows.has(row.key)} onOpenChange={onRowOpenChange} jump={jump}
               canJump={row.kind === "request" ? !!row.previous?.report : row.kind === "report" ? !!row.result?.next : row.kind === "note" ? false : byJob.has(row.verdict?.next?.job ?? "")} />
           </Fragment>;
         }} />
@@ -194,47 +198,84 @@ function focusOf(rows: readonly WorkRow[], attention: Attention | null): GraphFo
   return { rows: new Set(related.map(each => each.key)), seats: new Set(related.flatMap(each => [each.seat, each.to].filter(key => key !== null))) };
 }
 
-function Heads({ columns, all, narrow, filter, focus, choose, setAttention, marks }: {
-  columns: readonly FlowColumn[]; all: readonly FlowColumn[]; narrow: boolean; filter: string; focus: GraphFocus | null;
-  choose: (key: string) => void; setAttention: (target: Attention | null) => void;
-  marks: ReadonlyMap<string, ConversationMark[]>;
+const seatGlyph = ({ seat, number }: FlowColumn) => number === undefined ? <SeatMark role={seat.role} /> : <span>{number}</span>;
+
+/** Column legend aligned over the timeline lanes; desktop hover highlights the lane without duplicating filter controls. */
+function LaneMarks({ columns, narrow, focus, setAttention }: {
+  columns: readonly FlowColumn[]; narrow: boolean; focus: GraphFocus | null;
+  setAttention: (target: Attention | null) => void;
+}) {
+  const { t, clock } = useTurnWords();
+  const withAgentMarks = !narrow && columns.length <= 8;
+  return <span className="flow-seats" aria-hidden={narrow || undefined}>
+    {columns.map((column, index) => {
+      const { seat, label, since, last } = column, model = seatModel(seat);
+      const at = { left: `calc(var(--lane-inset) + var(--lane-pitch) * ${index})` };
+      const description = !narrow ? [label, model, seat.aim, since ? `${t("turns.head.working")} · ${clock(since)}` : last ? clock(last) : null].filter(Boolean).join(" · ") : undefined;
+      return <span key={seat.key} className="flow-seat text-micro" style={at} data-lane-mark-of={seat.key} data-live={!!since || undefined}
+        title={description}
+        onPointerEnter={narrow ? undefined : event => { if (event.pointerType !== "touch") setAttention({ seat: seat.key }); }}
+        onPointerLeave={narrow ? undefined : () => setAttention(null)}>
+        {withAgentMarks && seat.agent && <span className="flow-seat-agent"><AgentMark name={seat.agent} model={seat.modelId ?? undefined} className="size-2.5" /></span>}
+        <span className={focus && !focus.seats.has(seat.key) && seat.role !== "owner" ? "flow-dim" : undefined}>{seatGlyph(column)}{since && <i className="flow-head-bar" />}</span>
+      </span>;
+    })}
+  </span>;
+}
+
+/** Single entry point for filtering the flow across desktop and mobile: everything, requests & results, or any participant. */
+function FlowFilter({ filter, jobsFilter, choices, all, marks, choose }: {
+  filter: string; jobsFilter: boolean; choices: readonly FlowColumn[]; all: readonly FlowColumn[];
+  marks: ReadonlyMap<string, ConversationMark[]>; choose: (key: string) => void;
 }) {
   const { t, clock } = useTurnWords();
   const [opened, setOpened] = useState(false);
-  if (columns.length < 2 && !filter) return null;
-  const mark = ({ seat, number }: FlowColumn) => number === undefined ? <SeatMark role={seat.role} /> : <span>{number}</span>;
-  const strip = columns.map((column, index) => {
-    const { seat, label, since, last } = column, model = seatModel(seat);
-    const at = { left: `calc(var(--lane-inset) + var(--lane-pitch) * ${index})` };
-    const appearance = { className: "flow-seat text-micro", style: at, "data-live": !!since || undefined };
-    const description = [label, model, column.seat.aim, since ? `${t("turns.head.working")} · ${clock(since)}` : last ? clock(last) : null].filter(Boolean).join(" · ");
-    const inner = <>
-      {!narrow && columns.length <= 8 && <span className="flex h-3.5 items-center">{seat.agent && <AgentMark name={seat.agent} model={seat.modelId ?? undefined} className="size-3.5" />}</span>}
-      <span className={focus && !focus.seats.has(seat.key) && seat.role !== "owner" ? "flow-dim" : undefined}>{mark(column)}{since && <i className="flow-head-bar" />}</span>
-    </>;
-    return narrow ? <span key={seat.key} {...appearance} aria-hidden>{inner}</span>
-      : <button type="button" key={seat.key} {...appearance} data-lane-mark-of={seat.key}
-        aria-label={label} aria-pressed={filter === seat.key} title={description}
-        onPointerEnter={() => setAttention({ seat: seat.key })} onPointerLeave={() => setAttention(null)}
-        onFocus={() => setAttention({ seat: seat.key })} onBlur={() => setAttention(null)}
-        onClick={() => choose(filter === seat.key ? "" : seat.key)}>{inner}</button>;
-  });
-  if (!narrow) return <span className="flow-seats">{strip}</span>;
-  return <Popover open={opened} onOpenChange={setOpened}>
-    <PopoverTrigger type="button" aria-label={t("turns.flow.participants")} className="flow-seats flow-participants">{strip}</PopoverTrigger>
-    <PopoverContent className="max-h-[60dvh] p-1" data-flow-participants>
-      <button type="button" className="flow-participant text-xs" onClick={() => { choose(""); setOpened(false); }}>{t("turns.filter.all")}</button>
-      {all.map(column => {
-        const { seat, label, since, last } = column;
-        return <button key={seat.key} type="button" aria-pressed={filter === seat.key} className="flow-participant text-xs" onClick={() => { choose(seat.key); setOpened(false); }}>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-semibold">{mark(column)}
-            {seat.agent && <AgentMark name={seat.agent} model={seat.modelId ?? undefined} />}
-            {label}<span className="min-w-0 wrap-anywhere font-normal text-soft">{seatModel(seat)}</span>
-            {since ? <WorkingTag since={since} /> : last && <time dateTime={last} className="ml-auto text-soft">{clock(last)}</time>}</span>
-          {seat.aim && <span className="block truncate text-soft">{seat.aim}</span>}
-          <ConversationSummary events={marks.get(seat.key)} />
-        </button>;
-      })}
-    </PopoverContent>
-  </Popover>;
+  const selected = filter === "@jobs" ? t("turns.filter.jobs") : all.find(column => column.seat.key === filter)?.label ?? t("turns.filter.all");
+  const pick = (next: string) => { choose(next); setOpened(false); };
+  return <span className="inline-flex min-w-0 max-w-full items-center">
+    <Popover open={opened} onOpenChange={setOpened}>
+      <PopoverTrigger type="button" data-flow-filter aria-label={t("turns.filter.label")}
+        className={`flow-head-button min-w-0 max-w-full ${filter ? "font-semibold text-ink" : "text-soft"}`}>
+        <span className="truncate">{selected}</span>
+        <Icon name="down" className="size-3 flex-none text-muted" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 max-h-[60dvh] p-1">
+        <button type="button" data-flow-filter-option="" aria-pressed={filter === ""} className="flow-filter-option text-xs" onClick={() => pick("")}>
+          <span className="min-w-0 flex-1 truncate">{t("turns.filter.all")}</span>
+          {filter === "" && <Icon name="check" className="size-3.5 flex-none text-ink" />}
+        </button>
+        {(jobsFilter || filter === "@jobs") && <button type="button" data-flow-filter-option="@jobs" aria-pressed={filter === "@jobs"} className="flow-filter-option text-xs" onClick={() => pick("@jobs")}>
+          <span className="min-w-0 flex-1 truncate">{t("turns.filter.jobs")}</span>
+          {filter === "@jobs" && <Icon name="check" className="size-3.5 flex-none text-ink" />}
+        </button>}
+        {choices.length > 0 && <div role="group" aria-label={t("turns.flow.participants")} className="mt-1 border-t border-rule pt-1">
+          <div className="px-2.5 pt-0.5 pb-1 text-micro font-medium text-soft">{t("turns.flow.participants")}</div>
+          {choices.map(column => {
+            const { seat, label, since, last } = column, model = seatModel(seat), picked = filter === seat.key;
+            return <button key={seat.key} type="button" data-flow-filter-option={seat.key} aria-pressed={picked}
+              className="flow-filter-option flow-filter-participant text-xs" onClick={() => pick(picked ? "" : seat.key)}>
+              <span className="flex w-full min-w-0 items-center gap-1.5">
+                <span className="flex w-4 flex-none items-center justify-center font-semibold text-soft tabular-nums">{seatGlyph(column)}</span>
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+                  {seat.agent && <AgentMark name={seat.agent} model={seat.modelId ?? undefined} />}
+                  <span className="font-semibold text-ink">{label}</span>
+                  {model && <span className="min-w-0 wrap-anywhere font-normal text-soft">{model}</span>}
+                </span>
+                <span className="ml-auto flex flex-none items-center gap-1.5">
+                  {since ? <WorkingTag since={since} /> : last && <time dateTime={last} className="text-soft">{clock(last)}</time>}
+                  {picked && <Icon name="check" className="size-3.5 flex-none text-ink" />}
+                </span>
+              </span>
+              {seat.aim && <span className="block w-full truncate pl-5.5 text-soft">{seat.aim}</span>}
+              {marks.get(seat.key)?.length ? <span className="block w-full pl-5.5"><ConversationSummary events={marks.get(seat.key)} /></span> : null}
+            </button>;
+          })}
+        </div>}
+      </PopoverContent>
+    </Popover>
+    {filter && <button type="button" aria-label={t("turns.filter.clear")} onClick={() => choose("")}
+      className="flow-head-button flow-head-icon flex-none text-soft">
+      <Icon name="close" className="size-3.5" />
+    </button>}
+  </span>;
 }

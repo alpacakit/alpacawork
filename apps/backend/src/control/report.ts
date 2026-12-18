@@ -1,4 +1,5 @@
 import { assertChecklistSettled, checklistSubmission } from './checklist-events.js';
+import { runNumber } from '@alpacawork/contract/run';
 import { currentReview } from '@alpacawork/contract';
 import { sourceDecision } from './result-decisions.js';
 import { directionReason } from './action-reasons.js';
@@ -57,7 +58,11 @@ export class TaskReportService {
       const tasks = new TaskRepository(this.root, db);
       const result = this.record(tx, tasks.get(taskId), input, actor, caller);
       const checklist = checklistSubmission(db, input.opId);
-      return { task: controlTaskHead(tasks.get(taskId)), ...(checklist && { checklist }), outcome: result.confirmed
+      const unversioned = caller.kind === 'run' ? db.prepare(`SELECT d.id,d.name FROM tasks t JOIN deliverables d ON d.task_id=t.id
+        WHERE t.external_id=? AND d.for_item IS NULL AND d.dropped_at IS NULL AND NOT EXISTS
+        (SELECT 1 FROM deliverable_versions v WHERE v.run_id=? AND v.deliverable_id=d.id) ORDER BY d.id`)
+        .all(taskId, runNumber(caller.runId)).map(row => ({ id: 'D' + row.id, name: String(row.name) })) : [];
+      return { ...(unversioned.length && { unversionedDeliverables: unversioned }), task: controlTaskHead(tasks.get(taskId)), ...(checklist && { checklist }), outcome: result.confirmed
         ? { kind: 'accepted' as const, opId: input.opId } : { kind: 'recorded' as const, opId: input.opId },
         ...(result.ignoredTrigger && { ignoredTrigger: true as const }),
         ...(result.ignoredDecision && { ignoredDecision: true as const }) };

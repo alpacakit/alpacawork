@@ -3,10 +3,11 @@ import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/re
 import { startI18n } from "@alpacawork/i18n";
 import { PushSection } from "../src/features/panels/PushSection";
 import { SettingsDialog } from "../src/features/panels/SettingsDialog";
-import { deviceLabel } from "../src/data/push";
+import { deviceLabel, registerServiceWorker } from "../src/data/push";
 import { queryClient } from "../src/data/query-client";
 import { PROJECT_TASK, TestWorkspace, tree, viewsOf } from "./fixtures";
 import { adapterCatalog, DEFAULT_LIMITS } from "@alpacawork/contract";
+import { desktopBridge } from "./desktop-shell-fixture";
 
 beforeAll(() => startI18n());
 afterEach(() => { cleanup(); queryClient.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -15,6 +16,17 @@ test("without a Service Worker or the Push API the section only explains", () =>
   render(<TestWorkspace><PushSection /></TestWorkspace>);
   expect(screen.getByText(/Not available here/)).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("only the browser registers the service worker", () => {
+  const register = vi.fn(async () => undefined);
+  vi.stubGlobal("navigator", { serviceWorker: { register } });
+  registerServiceWorker();
+  expect(register).toHaveBeenCalledExactlyOnceWith("/sw.js");
+
+  vi.stubGlobal("alpacaworkDesktop", desktopBridge());
+  registerServiceWorker();
+  expect(register).toHaveBeenCalledOnce();
 });
 
 /** A browser with push: `navigator.serviceWorker`, `PushManager`, `Notification`. */

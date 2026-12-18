@@ -102,6 +102,7 @@ export async function settleMotion(page: Page, area?: Locator, finiteOnly = fals
       name: 'animationName' in animation ? String(animation.animationName) : null,
       placeholder: target instanceof Element && target.matches('.animate-placeholder') && !!target.closest('[data-skeleton]'),
       liveMark: target instanceof Element && target.matches('svg') && target.parentElement?.matches('[data-live-mark]') === true,
+      flowLive: target instanceof Element && target.matches('circle[data-flow-live]'),
       runningStep: target instanceof Element && target.matches('[data-run-step-mark]') && target.closest('[data-run-step="running"]') !== null,
       workMark: target instanceof Element && target.closest('[data-work-mark]') !== null,
       workingPill: target instanceof Element && target.closest('[data-coordinator-pill-state="running"]') !== null,
@@ -198,6 +199,16 @@ export async function revealReaderHeader(reader: Locator) {
   await reader.locator('[data-reader-content]').evaluate(element => element.scrollBy(0, -80));
   await expect(reader.locator('[data-reader-header]')).toHaveAttribute('data-reader-header', 'shown');
   await settleMotion(reader.page());
+}
+
+export function saveInboxWidths({ left, right }: { left?: number | null; right?: number | null }) {
+  for (const [column, width] of Object.entries({ left, right })) {
+    if (width === undefined) continue;
+    const key = `alpacawork.inbox.${column}Width`;
+    if (width === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(width));
+    dispatchEvent(new StorageEvent("storage", { key }));
+  }
 }
 
 /**

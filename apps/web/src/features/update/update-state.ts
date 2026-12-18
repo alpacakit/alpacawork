@@ -1,25 +1,22 @@
-/**
- * The screen's side of updates: the one projection it reads (`update/status`, owned by the release Owner) and the
- * person's intents it sends through the existing update entries. Nothing here decides which candidate is valid, fixed or
- * retryable; every place (the gear's mark, the update button, the status line, the confirmation) draws `useUpdateStatus`.
- */
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
-import { updateOperationSchema, updateReviewSchema, updateStatusSchema, type UpdateStatus } from "@alpacawork/contract";
+import { updateOperationSchema, updateReviewSchema, updateStatusSchema, type UpdatePhase, type UpdateStatus } from "@alpacawork/contract";
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError, createApi } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
-import { usePersonalSettings, visibleSettingValue } from "@/data/personal-settings";
-import { intentKey, isLiveWrite, useWriteIntentStore } from "@/data/write-intent";
 import { queryClient } from "@/data/query-client";
 import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
-import { notify, recordFailure, useToasts } from "@/lib/notify";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { useDraftStore } from "@/features/forms/draft-store";
+import { notify, recordFailure } from "@/lib/notify";
+import { createElement, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { hasOriginBoundInput, useDraftStore } from "@/features/forms/draft-store";
 import { APP_VERSION } from "@/lib/app-version";
-import { useReloadHolds } from "./reload-holds";
+import { desktopShell } from "@/lib/desktop-shell";
+import { deviceValue, type DeviceValue } from "@/lib/device-storage";
+import { hasVolatileDrafts, hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "./reload-holds";
+import { isSwitchingUpdate, presentUpdates } from "./update-presentation";
+import type { DesktopLeave, DesktopUpdateState, DesktopUpdatesBridge } from "@alpacawork/contract/desktop-workspace";
 
 const api = createApi();
 
@@ -29,8 +26,6 @@ export type { UpdateStatus };
 /** New versions are looked for regularly; a switch under way is followed closely; one stopped for a person changes
  * only by what that person does elsewhere, so it is read again now and then. */
 const CHECK_MS = 10 * 60_000, FOLLOW_MS = 3_000, ATTENTION_MS = 30_000;
-const FOLLOWED = new Set<UpdateStatus["kind"]>(["fetching", "waiting", "applying", "recovering"]);
-const NONE: UpdateStatus = { kind: "none" };
 /**
  * Until when the status is followed closely whatever it says: a press is answered before the release has started on
  * it, so the status read just after may still show what was before (a failure, the version offered) for a moment.
@@ -55,16 +50,16 @@ export const updateStatusQuery = queryOptions({
   // Polling owns freshness even when the workspace feed is unavailable.
   staleTime: Infinity,
   refetchOnReconnect: "always",
-  refetchInterval: (query) => { const kind = query.state.data?.kind;
+  refetchInterval: (query) => { const status = query.state.data;
+    const phase = status?.kind === "managed" ? status.phase : undefined;
+    const kind = phase?.kind;
     // Not read (the serve restarting in a switch, say): asked again soon, not at the next regular check.
-    // A version that switches only while no agent works is read as often as one stopped for a person, whatever the count
-    // read last: its button comes the moment none works and goes the moment one starts.
-    return kind && FOLLOWED.has(kind) || Date.now() < followUntil || waiting > 0 ? FOLLOW_MS
-      : kind === "attention" || needsNoRuns(query.state.data) || query.state.status === "error" ? ATTENTION_MS : CHECK_MS; },
-  refetchIntervalInBackground: true,
+    if (isSwitchingUpdate(kind) || Date.now() < followUntil || waiting > 0) return FOLLOW_MS;
+    return kind === "attention" || kind === "preparing"
+      || ((phase?.kind === "ready" || phase?.kind === "available") && phase.requiresNoRuns) || query.state.status === "error" ? ATTENTION_MS : CHECK_MS; },
+  refetchIntervalInBackground: false,
 });
 
-const needsNoRuns = (status: UpdateStatus | undefined) => status?.kind === "available" && status.requiresNoRuns;
 /** Presses and the held page can read the status immediately, between automatic checks. */
 const rereadStatus = () => queryClient.invalidateQueries({ queryKey: updateStatusQuery.queryKey });
 
@@ -84,77 +79,114 @@ export function useUpdateTargets(candidateId: string | null): string[] | null {
   return review.data?.kind === "ready" ? review.data.skills : null;
 }
 
-export function useUpdateStatus(): UpdateStatus {
-  const status = useQuery(updateStatusQuery).data ?? NONE;
-  // "Done" stays recorded; once this page itself runs that version there is nothing left to load again.
-  return status.kind === "done" && status.version === APP_VERSION ? NONE : status;
+export function useUpdateStatus(): UpdateStatus | undefined {
+  return useQuery(updateStatusQuery).data;
 }
 
-/**
- * Whether an update's switch is under way as the status was last read for the workspace shown: the serve
- * restarts in it, so being out of reach meanwhile is expected. Read from the shared cache, wherever it is drawn.
- */
+export function useUpdatePresentation() {
+  const status = useUpdateStatus();
+  const reloadRequired = useUpdateLocal((local) => local.reloadRequired);
+  const desktop = useDesktopUpdateState();
+  return presentUpdates({ status, reloadRequired, desktop });
+}
+
+function createDesktopUpdateStore(updates: DesktopUpdatesBridge) {
+  let state: DesktopUpdateState | null = null;
+  const listeners = new Set<() => void>();
+  let disconnect: () => void;
+
+  function connect() {
+    let active = true;
+    const publish = (next: DesktopUpdateState) => {
+      if (!active) return;
+      state = next;
+      for (const listener of listeners) listener();
+    };
+    const unsubscribe = updates.subscribe(publish);
+    // The first push may arrive before the read, or before Electron promotes the
+    // renderer to the connected workspace and allows its requests.
+    void updates.read().then((initial) => { if (state === null) publish(initial); }, () => {});
+    return () => {
+      active = false;
+      unsubscribe();
+      state = null;
+    };
+  }
+
+  return {
+    getSnapshot: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      if (listeners.size === 1) disconnect = connect();
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) disconnect();
+      };
+    },
+  };
+}
+
+const desktopUpdateStores = new WeakMap<DesktopUpdatesBridge, ReturnType<typeof createDesktopUpdateStore>>();
+const emptyDesktopUpdates = { getSnapshot: () => null, subscribe: () => () => {} };
+
+function desktopUpdateStore(updates: DesktopUpdatesBridge | undefined) {
+  if (!updates) return emptyDesktopUpdates;
+  let store = desktopUpdateStores.get(updates);
+  if (!store) {
+    store = createDesktopUpdateStore(updates);
+    desktopUpdateStores.set(updates, store);
+  }
+  return store;
+}
+
+export function useDesktopUpdateState(): DesktopUpdateState | null {
+  const { subscribe, getSnapshot } = desktopUpdateStore(desktopShell()?.updates);
+  return useSyncExternalStore(subscribe, getSnapshot, emptyDesktopUpdates.getSnapshot);
+}
+
+export const useDesktopUpdateBusy = create<boolean>(() => false);
+
+async function sendDesktopUpdate(work: (updates: DesktopUpdatesBridge) => Promise<unknown>, about: string, text: () => string) {
+  const updates = desktopShell()?.updates;
+  if (!updates || useDesktopUpdateBusy.getState()) return;
+  useDesktopUpdateBusy.setState(true);
+  try {
+    await work(updates);
+  } catch (error) {
+    notify.failure(error, { about, text: text(), detail: "" });
+  } finally {
+    useDesktopUpdateBusy.setState(false);
+  }
+}
+
+export function setDesktopAutomaticUpdate(enabled: boolean) {
+  return sendDesktopUpdate((updates) => updates.setAutomatic(enabled), "desktop update automatic",
+    () => i18n.t("panels:update.automaticFailed"));
+}
+
+export function checkForDesktopUpdate() {
+  return sendDesktopUpdate(async (updates) => {
+    const { phase } = await updates.check();
+    if (phase.kind === "failed" && phase.code === "network") throw new Error("Desktop update check could not reach the server");
+  }, "desktop update check", () => i18n.t("panels:update.checkFailed"));
+}
+
+export function applyDesktopUpdate() {
+  return sendDesktopUpdate((updates) => updates.applyNow(), "desktop update restart",
+    () => i18n.t("panels:update.desktop.restartFailed"));
+}
+
+export function openDesktopUpdateDownload() {
+  return sendDesktopUpdate((updates) => updates.openDownload(), "desktop update download",
+    () => i18n.t("panels:update.desktop.downloadFailed"));
+}
+
+/** A switching server can temporarily disappear from the feed. */
 export function useUpdateSwitching() {
   return useSyncExternalStore((changed) => queryClient.getQueryCache().subscribe(changed), () => {
-    const kind = queryClient.getQueryData(updateStatusQuery.queryKey)?.kind;
-    // Done just after a press here: the serve restarts into the new version right after saying so.
-    return kind === "fetching" || kind === "applying" || kind === "recovering" || kind === "done" && Date.now() < followUntil;
+    const status = queryClient.getQueryData(updateStatusQuery.queryKey);
+    return status?.kind === "managed" && isSwitchingUpdate(status.phase.kind);
   });
-}
-
-/**
- * Whether a start asks first: as the settings row shows it (a save under way counts as its value), and while a save of
- * it is not known to have landed, it asks. Only a setting shown and known as off starts without asking.
- */
-export function confirmSettingOn() {
-  const state = usePersonalSettings.getState();
-  const entry = state.root ? useWriteIntentStore.getState().entries[intentKey(state.root, "personal-setting:update.confirm", null)] : undefined;
-  return isLiveWrite(entry?.status) || visibleSettingValue("update.confirm", state) !== false;
-}
-
-/**
- * The dialog's "show next time", saved through the personal settings' one save, which lets an earlier save of the same
- * setting end first. When that save does not take it (an earlier save of it not known, settings not read again), the
- * person is told which way to choose again, rather than lose the choice silently.
- */
-async function saveConfirmSetting(on: boolean) {
-  // A new choice supersedes the last one: its notice and watch end now, and an older save ending later says nothing.
-  const mine = ++choices;
-  watching?.(); notify.dismiss(NOT_SAVED);
-  // The choice belongs to the read session it is made in, captured before its save is awaited.
-  const boundary = captureReadBoundary(queryClient), root = usePersonalSettings.getState().root;
-  const saved = await usePersonalSettings.getState().save("update.confirm", on);
-  if (saved || mine !== choices) return;
-  notify.error(on ? i18n.t("panels:update.settingNotSaved.on") : i18n.t("panels:update.settingNotSaved.off"), { id: NOT_SAVED });
-  if (root && sameReadSession(queryClient, boundary)) closeOnceKept(on, boundary, root);
-}
-const NOT_SAVED = "update-confirm-not-saved";
-/** Choices of "show next time" made so far; the latest one is the person's current intent. */
-let choices = 0;
-/** The one "not saved" notice's watcher; a later choice's replaces it. */
-let watching: (() => void) | null = null;
-/**
- * The "not saved" notice says the choice is not known to be kept. It belongs to the read session the choice was made
- * in: once that session's setting shows the choice with no save of it left open, the notice has nothing left to say and
- * closes. Another session (a restore, another workspace, the reads cleared), a later choice or closing it by hand ends
- * the watch; a value read in another session is never taken as this choice kept.
- */
-function closeOnceKept(on: boolean, boundary: ReturnType<typeof captureReadBoundary>, root: string) {
-  watching?.();
-  const key = intentKey(root, "personal-setting:update.confirm", null);
-  const check = () => {
-    if (!useToasts.getState().toasts.some((toast) => toast.id === NOT_SAVED) || !sameReadSession(queryClient, boundary)) return stop();
-    const state = usePersonalSettings.getState();
-    // Only a value the settings' read Owner holds as current proves the choice kept; one still shown from an older read
-    // (ready but not fresh) proves nothing yet.
-    if (state.root !== root || isLiveWrite(useWriteIntentStore.getState().entries[key]?.status) || state.status !== "ready" || !state.fresh) return;
-    if ((visibleSettingValue("update.confirm", state) !== false) !== on) return;
-    notify.dismiss(NOT_SAVED); stop();
-  };
-  const stops = [useWriteIntentStore.subscribe(check), usePersonalSettings.subscribe(check), queryClient.getQueryCache().subscribe(check),
-    useToasts.subscribe(check)];
-  function stop() { stops.forEach((each) => each()); if (watching === stop) watching = null; }
-  watching = stop;
 }
 
 const readReview = (candidateId?: string) =>
@@ -175,20 +207,32 @@ export const placeHere = (): Place => ({ root: readIndex(queryClient)?.root ?? "
 const stillAt = (place: Place) => (readIndex(queryClient)?.root ?? "") === place.root
   && (place.boundary ? sameReadSession(queryClient, place.boundary) : !captureReadBoundary(queryClient));
 /** What one confirmation starts: this version, from its review, overwriting the skills it names on this machine. */
-export type Confirmation = { at: Place; candidateId: string; version: string; runs: number; requiresNoRuns: boolean; changes: string[] | null;
-  skills: string[]; reviewDigest: string };
+export type Confirmation = { at: Place; version: string; runs: number; requiresNoRuns: boolean;
+  skills: string[]; request: Resume };
 /** What this screen has under way: the confirmation open, and a press whose answer has not come. */
-type Local = { confirm: Confirmation | null; sending: boolean };
-export const useUpdateLocal = create<Local>(() => ({ confirm: null, sending: false }));
+type Local = { confirm: Confirmation | null; sending: boolean; reloadRequired: boolean };
+export const useUpdateLocal = create<Local>(() => ({ confirm: null, sending: false, reloadRequired: false }));
 
 /** The one sentence a refused press says (each a literal key, so the translations are kept by their extraction). */
 const startFailed = () => i18n.t("panels:update.failed");
-async function send(work: () => Promise<unknown>, about: string, failed: () => string = startFailed) {
+async function send(work: () => Promise<UpdateStatus | void>, about: string, failed: () => string = startFailed) {
   if (useUpdateLocal.getState().sending) return;
   useUpdateLocal.setState({ sending: true });
   // Followed closely from the press itself: the status may change before the answer comes (a switch restarts the serve).
   followUntil = Date.now() + AFTER_PRESS_MS;
-  try { await work(); }
+  const at = placeHere();
+  let refreshed = false;
+  try {
+    const status = await work();
+    if (status) {
+      // A poll may have started before the mutation committed.
+      await queryClient.cancelQueries({ queryKey: updateStatusQuery.queryKey });
+      if (stillAt(at)) {
+        queryClient.setQueryData(updateStatusQuery.queryKey, status);
+        refreshed = true;
+      }
+    }
+  }
   catch (error) {
     // Not known whether it was taken (no answer within the write's time, the serve restarting in a switch): nothing is
     // said, the status line says what became of it. Otherwise the one sentence for the person; why the release refused
@@ -200,55 +244,55 @@ async function send(work: () => Promise<unknown>, about: string, failed: () => s
   finally {
     useUpdateLocal.setState({ sending: false });
     followUntil = Date.now() + AFTER_PRESS_MS;
-    await rereadStatus();
+    if (!refreshed) await rereadStatus();
   }
 }
-const confirmUpdate = (body: Resume) =>
-  api.request("update/confirm", updateOperationSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
+async function confirmUpdate(body: Resume): Promise<void> {
+  await api.request("update/confirm", updateOperationSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
+}
 
-/**
- * Start, or go on with, the update to `candidateId`, as its review now says. An operation already started for it is
- * resumed with the same three values (a retry never makes a new one). Otherwise a new one: asked once in the
- * confirmation, or at once when "confirm before updating" is off.
- */
-type Shown = Pick<Confirmation, "version" | "runs" | "requiresNoRuns" | "changes">;
+type Shown = Pick<Confirmation, "runs" | "requiresNoRuns">;
 async function begin(candidateId: string, shown: Shown, at = placeHere()) {
   const review = await readReview(candidateId);
   if (!stillAt(at)) throw moved();
-  if (review.kind !== "ready") throw unavailable();
-  if (review.resume) return confirmUpdate(review.resume);
-  const confirmation: Confirmation = { at, candidateId, ...shown, skills: review.skills, reviewDigest: review.reviewDigest };
-  if (!confirmSettingOn()) return startConfirmed(confirmation);
-  useUpdateLocal.setState({ confirm: confirmation });
+  if (review.kind !== "ready" || review.candidateId !== candidateId) throw unavailable();
+  const request = review.resume ?? { opId: crypto.randomUUID(), candidateId, reviewDigest: review.reviewDigest };
+  if (!review.confirmationRequired) return confirmUpdate(request);
+  useUpdateLocal.setState({ confirm: { at, version: review.version, ...shown, skills: review.skills, request } });
 }
-const startConfirmed = (c: Confirmation) => confirmUpdate({ opId: crypto.randomUUID(), candidateId: c.candidateId, reviewDigest: c.reviewDigest });
 
-/** Put off an update waiting for Runs: its operation is cancelled and the same version is offered again. */
-export function postponeUpdate(opId: string) {
-  return send(() => api.request("update/cancel", updateOperationSchema, undefined, { opId }, crypto.randomUUID(), workspaceWriteBasis()), "update postpone");
+const readUpdatedStatus = (path: "automatic" | "check", body: object, deadlineMs?: number) =>
+  api.request(`update/${path}`, updateStatusSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis(), false, deadlineMs);
+
+export function setAutomaticUpdate(enabled: boolean) {
+  return send(() => readUpdatedStatus("automatic", { enabled }), "update automatic", () => i18n.t("panels:update.automaticFailed"));
 }
-/** The update button's press: the review first, then the one confirmation (or the start itself). */
-export function pressUpdate(status: Extract<UpdateStatus, { kind: "available" }>) {
-  return send(() => begin(status.candidateId, { version: status.version, runs: status.runs, requiresNoRuns: status.requiresNoRuns, changes: status.changes }), "update start");
+
+export function checkForUpdate() {
+  return send(() => readUpdatedStatus("check", {}, 60_000), "update check", () => i18n.t("panels:update.checkFailed"));
 }
-/** Try a failed update again: the same operation when the release still holds it, else a new one confirmed anew. */
-export function retryUpdate(status: Extract<UpdateStatus, { kind: "failed" }>) {
-  // A refusal for working agents is tried again after they ended: this version is the one that needs none.
-  return send(() => begin(status.candidateId, { version: status.version, runs: 0, requiresNoRuns: !!status.runConflict, changes: null }), "update start");
+
+export function pressUpdate(status: Extract<UpdatePhase, { kind: "available" | "ready" }>) {
+  return send(() => begin(status.candidateId, status), "update start");
 }
-/** The confirmation's Update: and (only from the dialog) whether to ask next time. */
-export function approveStart(c: Confirmation, showNextTime: boolean) {
+
+/** Try a failed update again, reusing its confirmed operation when the review allows it. */
+export function retryUpdate(status: Extract<UpdatePhase, { kind: "failed" }>) {
+  return send(() => begin(status.candidateId, { runs: status.runConflict?.runs ?? 0, requiresNoRuns: !!status.runConflict }), "update start");
+}
+
+export function approveStart(c: Confirmation) {
   useUpdateLocal.setState({ confirm: null });
-  // Read in another workspace or session: nothing of it is saved or sent; the person is told and the status re-read.
-  if (!stillAt(c.at)) return send(async () => { throw moved(); }, "update start");
-  void saveConfirmSetting(showNextTime);
-  return send(() => startConfirmed(c), "update start");
+  return send(async () => {
+    if (!stillAt(c.at)) throw moved();
+    await confirmUpdate(c.request);
+  }, "update start");
 }
 /**
  * An update that needs attention goes on with the same operation, as the release's review resumes it (its three values
  * as they were). When the review names no such operation, it cannot go on from here: said so, nothing sent.
  */
-export function continueUpdate(status: Extract<UpdateStatus, { kind: "attention" }>) {
+export function continueUpdate(status: Extract<UpdatePhase, { kind: "attention" }>) {
   return send(async () => {
     const at = placeHere();
     const review = await readReview();
@@ -258,35 +302,83 @@ export function continueUpdate(status: Extract<UpdateStatus, { kind: "attention"
   }, "update continue", () => i18n.t("panels:update.continueFailed"));
 }
 
-/** Whether an update has anything to show: offered, under way, stopped, failed or done (not the latest, not withdrawn). */
-export const updateHasNews = (status: UpdateStatus) => status.kind !== "none" && status.kind !== "withdrawn";
+export const releaseNotesUrl = (version: string) => `https://github.com/alpacakit/alpacawork/releases/tag/v${encodeURIComponent(version)}`;
+
+const documentBuild = () => document.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_META}"]`)?.content || null;
+const completionNotices = new Map<string, DeviceValue<string>>();
+
+/** Announce the last successful operation once per workspace, on the matching document. */
+export function useUpdateCompletion(root: string | null, status: UpdateStatus | undefined) {
+  const completion = status?.kind === "managed" ? status.completion : null;
+  useEffect(() => {
+    if (!root || !completion) return;
+    const build = documentBuild();
+    if (build ? build !== completion.webBuild : completion.version !== APP_VERSION || completion.webBuild !== null) return;
+    const key = `alpacawork.update-completion.${root}` as const;
+    const lifetime = new AbortController();
+    const announce = () => {
+      if (document.hidden || lifetime.signal.aborted) return;
+      let notified = completionNotices.get(key);
+      if (!notified) {
+        notified = deviceValue(key, { read: String, write: String }, "");
+        completionNotices.set(key, notified);
+      }
+      if (notified.get() === completion.opId) return;
+      notified.set(completion.opId);
+      notify.info(i18n.t("panels:update.completed", { version: completion.version }), {
+        detail: createElement("span", null,
+          createElement("a", { href: releaseNotesUrl(completion.version), target: "_blank", rel: "noreferrer" }, i18n.t("panels:update.notes")),
+          completion.requiresNoRuns ? ` ${i18n.t("panels:update.resumeHint")}` : null),
+      });
+    };
+    const showWhenVisible = () => {
+      if (document.hidden) return;
+      // Several tabs can become ready to announce the same completion together.
+      if (navigator.locks) {
+        void navigator.locks.request(key, { signal: lifetime.signal }, announce).catch((error: unknown) => {
+          if (!lifetime.signal.aborted) recordFailure(error, "announce update completion");
+        });
+      } else announce();
+    };
+    showWhenVisible();
+    document.addEventListener("visibilitychange", showWhenVisible);
+    return () => {
+      lifetime.abort();
+      document.removeEventListener("visibilitychange", showWhenVisible);
+    };
+  }, [root, completion]);
+}
 
 /**
  * The page and the live feed name the browser build they serve. That also catches a CLI deployment whose package
  * version is unchanged. A development page has no packaged build identity, so it uses the update status instead.
  */
 export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }: {
-  serverBuild: string | null; status: UpdateStatus; incompatible: boolean; held: boolean;
+  serverBuild: string | null; status: UpdateStatus | undefined; incompatible: boolean; held: boolean;
 }) {
-  const [pageBuild] = useState(() => document.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_META}"]`)?.content);
+  useHoldRecentInput();
+  const [pageBuild] = useState(documentBuild);
   const [reloading, setReloading] = useState(false);
   const [manualTarget, setManualTarget] = useState<string | null>(null);
   const editing = useReloadHolds((state) => state.holds.size > 0);
   const draftUnavailable = useDraftStore((state) => state.unavailable);
   const draftAtRisk = useDraftStore(hasVolatileDrafts);
   const loaded = pageBuild ? `build:${pageBuild}` : `version:${APP_VERSION}`;
-  const nextBuild = pageBuild && serverBuild !== pageBuild ? serverBuild : null;
-  const target = nextBuild ? `build:${nextBuild}` : pageBuild ? null
-    : status.kind === "done" ? `version:${status.version}` : incompatible ? "unknown" : null;
+  const completion = status?.kind === "managed" ? status.completion : null;
+  const liveBuild = serverBuild ?? completion?.webBuild;
+  const nextBuild = pageBuild && liveBuild && liveBuild !== pageBuild ? liveBuild : null;
+  const target = nextBuild ? `build:${nextBuild}` : !pageBuild && completion && completion.version !== APP_VERSION
+    ? `version:${completion.version}` : incompatible ? "unknown" : null;
+  const reloadRequired = !!target && !reloading && !held;
+  useLayoutEffect(() => {
+    useUpdateLocal.setState({ reloadRequired });
+    return () => useUpdateLocal.setState({ reloadRequired: false });
+  }, [reloadRequired]);
 
   useEffect(() => {
     // A matching document proves the reload worked and re-arms this target for a future switch back to it.
-    const key = reloadKey(loaded);
-    try {
-      if (sessionStorage.getItem(key) === null) return;
-      sessionStorage.removeItem(key);
-    } catch { return; }
-    notify.info(i18n.t("panels:update.card.done"), { detail: i18n.t("panels:update.resumeHint") });
+    try { sessionStorage.removeItem(reloadKey(loaded)); }
+    catch { /* The tab cannot reserve a reload either. */ }
   }, [loaded]);
   useEffect(() => {
     if (!target || reloading || held || hasWorkAtRisk() || manualTarget === target) return;
@@ -294,8 +386,7 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
       setReloading(true);
       return;
     }
-    if (!nextBuild) return;
-    if (draftUnavailable) {
+    if (!nextBuild || draftUnavailable) {
       setManualTarget(target);
       return;
     }
@@ -309,7 +400,7 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
   }, [target, reloading, held, editing, draftAtRisk, draftUnavailable, nextBuild, manualTarget]);
   useEffect(() => {
     if (pageBuild && pageBuild === serverBuild && manualTarget) setManualTarget(null);
-    if (!target || manualTarget !== target || incompatible || held || reloading) return;
+    if (!reloadRequired || incompatible || (manualTarget !== target && !editing && !draftAtRisk)) return;
     const id = "browser-reload-required";
     notify.info(i18n.t("panels:workspaceStop.updated"), {
       id, kept: true,
@@ -317,22 +408,18 @@ export function useReloadWhenUpdated({ serverBuild, status, incompatible, held }
       action: { label: i18n.t("panels:update.reload"), run: () => reloadByRequest() },
     });
     return () => notify.dismiss(id);
-  }, [target, manualTarget, incompatible, held, reloading, pageBuild, serverBuild]);
+  }, [target, manualTarget, incompatible, reloadRequired, editing, draftAtRisk, pageBuild, serverBuild]);
   return reloading;
-}
-
-function hasVolatileDrafts({ unavailable, entries }: ReturnType<typeof useDraftStore.getState>): boolean {
-  return unavailable && Object.keys(entries).length > 0;
-}
-
-function hasWorkAtRisk(): boolean {
-  return useReloadHolds.getState().holds.size > 0 || hasVolatileDrafts(useDraftStore.getState());
 }
 
 /** Every reload button lets the person protect work that became unsaved after the button appeared. */
 export function reloadByRequest(reload: () => void = () => location.reload()): void {
   if (hasWorkAtRisk() && !window.confirm(i18n.t("panels:workspaceStop.reloadDiscard"))) return;
   reload();
+}
+
+export function desktopWorkAtRisk(action: DesktopLeave): boolean {
+  return hasWorkAtRisk() || (action === "switch" && hasOriginBoundInput());
 }
 
 /**

@@ -1,4 +1,4 @@
-/** Packaged SQL and the standard Drizzle migrator own every ordinary schema transition. */
+/** Packaged SQL and authenticated Drizzle history define every ordinary schema transition. */
 import { DatabaseSync } from 'node:sqlite';
 import { databaseAsset } from './assets.js';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
@@ -7,18 +7,9 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { CONTROL_VERSION } from './control-migrations.js';
 import { PROBLEM_CODE, Problem, type ProblemReason } from '@alpacawork/core';
 
-const rebuildsReferencedTables = new Set([
-  '20261122000000_request_attempts',
-  '20261210000001_global_automations',
-  '20261213010000_project_responsible',
-]);
-
 export const MIGRATIONS_TABLE = '__drizzle_migrations';
 export type DatabaseKind = 'control' | 'host';
 export type MigrationIdentity = { name: string; hash: string };
-/** SQL invokes stopped inspection and transformation inside the standard migrator's
- * transaction, before the history receipt commits. */
-export type DataMigration = (name: string, db: DatabaseSync) => void;
 function unavailable(message: string, reason: ProblemReason): never {
   throw new Problem(PROBLEM_CODE.databaseUnavailable, message + '; existing database is preserved', undefined, { reason });
 }
@@ -40,7 +31,10 @@ function packaged(kind: DatabaseKind) {
       i > 0 && m.name <= migrations[i - 1]!.name)) throw new Error('Invalid packaged migration order/name');
   packagedByKind.set(kind, migrations); return migrations;
 }
+export type PackagedMigrationFile = MigrationIdentity & { folderMillis: number; sql: string[] };
 export const packagedMigrations = (kind: DatabaseKind): MigrationIdentity[] => packaged(kind).map(({ name, hash }) => ({ name, hash }));
+export const packagedMigrationFiles = (kind: DatabaseKind): PackagedMigrationFile[] =>
+  packaged(kind).map(({ name, hash, folderMillis, sql }) => ({ name, hash, folderMillis, sql: [...sql] }));
 export function parseMigrationHistory(input: unknown): MigrationIdentity[] {
   if (!Array.isArray(input) || input.some(row => !row || typeof row !== 'object' ||
       Object.keys(row).sort().join(',') !== 'hash,name' || typeof row.name !== 'string' || !/^\d{14}_[a-zA-Z0-9_-]+$/.test(row.name) ||
@@ -62,8 +56,9 @@ export function standardMigrationHistorySQL(kind: DatabaseKind): string {
   if (cached) return cached;
   const scratch = new DatabaseSync(':memory:');
   try {
-    scratch.function('alpacawork_data_migration', (_name) => 0); // Empty schema derivation has no application data.
-    migrate(drizzle({ client: scratch }), { migrationsFolder: migrationsFolder(kind) });
+    // Drizzle's init mode builds the history schema without executing migration SQL.
+    const config = { migrationsFolder: migrationsFolder(kind), init: true };
+    migrate(drizzle({ client: scratch }), config);
     const sql = String(scratch.prepare('SELECT sql FROM sqlite_schema WHERE name=?').get(MIGRATIONS_TABLE)!.sql);
     historyDefinitions.set(kind, sql); return sql;
   } finally { scratch.close(); }
@@ -75,7 +70,7 @@ function assertControlReaderHistory(raw: DatabaseSync): void {
     unavailable(`Unsupported control database version ${version}; supported version is ${CONTROL_VERSION}; unknown or mixed control reader marker/history; explicit maintenance migration required`,
       { kind: 'unknown_or_modified_migration_history' });
 }
-/** Strict prefix validation always precedes the migrator, whose RC implementation checks only names. */
+/** Only an exact prefix of the packaged history is eligible for migration. */
 export function databaseMigrationHistory(raw: DatabaseSync, kind: DatabaseKind): MigrationIdentity[] {
   const migrations = packaged(kind);
   if (!hasMigrationHistory(raw)) return [];
@@ -94,35 +89,47 @@ export function assertCurrentMigrations(raw: DatabaseSync, kind: DatabaseKind): 
   if (kind === 'control') assertControlReaderHistory(raw);
   if (history.length !== packaged(kind).length) throw new ExplicitMigrationRequired(kind);
 }
-export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync }, kind: DatabaseKind, dataMigration?: DataMigration): void {
+export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync }, kind: DatabaseKind): void {
+  const raw = db.$client;
+  if (raw.isTransaction)
+    unavailable('Cannot migrate inside an active transaction', { kind: 'database_migration_failed_existing_database_preserved' });
+  const foreignKeys = Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys) === 1;
+  // A migration that renames a referenced table sets legacy_alter_table; a failure part way must not leave it set.
+  const legacyAlter = Number(raw.prepare('PRAGMA legacy_alter_table').get()?.legacy_alter_table ?? 0);
   try {
-    const raw = db.$client, migrations = packaged(kind), history = databaseMigrationHistory(raw, kind);
-    if (history.length === migrations.length) return;
-    if (!history.length && (raw.prepare('PRAGMA user_version').get()?.user_version !== 0 ||
-        raw.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND name != ? LIMIT 1").get(MIGRATIONS_TABLE)))
-      unavailable('Unsupported database schema', { kind: 'database_schema_unsupported' });
-    raw.function('alpacawork_data_migration', (name) => {
-      if (!history.length) return 0; // Fresh database: schema only; no saved config or history to transform.
-      if (!dataMigration) throw new ExplicitMigrationRequired(kind);
-      dataMigration(String(name), raw); return 0;
-    });
-    // SQLite requires foreign keys off while rebuilding a referenced table. The rebuilding migration checks
-    // every foreign key before its transaction commits, and this connection restores enforcement on either exit.
-    const rebuildsReferencedTable = kind === 'control' && migrations.slice(history.length)
-      .some(migration => rebuildsReferencedTables.has(migration.name));
-    const foreignKeys = rebuildsReferencedTable && raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys === 1;
-    const legacyAlter = rebuildsReferencedTable ? Number(raw.prepare('PRAGMA legacy_alter_table').get()?.legacy_alter_table ?? 0) : null;
-    if (foreignKeys) raw.exec('PRAGMA foreign_keys=OFF');
-    try { migrate(db, { migrationsFolder: migrationsFolder(kind) }); }
-    finally {
-      if (legacyAlter !== null) raw.exec(`PRAGMA legacy_alter_table=${legacyAlter}`);
-      if (foreignKeys) raw.exec('PRAGMA foreign_keys=ON');
+    // SQLite only changes enforcement outside a transaction. Rebuild tables with
+    // enforcement disabled, then check the new data before making it durable.
+    if (foreignKeys) raw.exec('PRAGMA foreign_keys = OFF');
+    raw.exec('BEGIN IMMEDIATE');
+    const migrations = packaged(kind), history = databaseMigrationHistory(raw, kind);
+    if (history.length < migrations.length) {
+      if (!history.length && (raw.prepare('PRAGMA user_version').get()?.user_version !== 0 ||
+          raw.prepare("SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND name != ? LIMIT 1").get(MIGRATIONS_TABLE)))
+        unavailable('Unsupported database schema', { kind: 'database_schema_unsupported' });
+      if (!hasMigrationHistory(raw)) raw.exec(standardMigrationHistorySQL(kind));
+      const record = raw.prepare(`INSERT INTO ${MIGRATIONS_TABLE}(hash,created_at,name,applied_at) VALUES (?,?,?,?)`);
+      for (const migration of migrations.slice(history.length)) {
+        for (const sql of migration.sql) raw.exec(sql);
+        record.run(migration.hash, migration.folderMillis, migration.name, new Date().toISOString());
+      }
+      assertCurrentMigrations(raw, kind);
+      const violations = raw.prepare('PRAGMA foreign_key_check').all();
+      if (violations.length)
+        unavailable(`Database migration failed foreign key check (${violations.length} violation(s))`,
+          { kind: 'database_migration_failed_existing_database_preserved' });
     }
-    assertCurrentMigrations(raw, kind);
+    raw.exec('COMMIT');
   } catch (error) {
-    // A data step's own refusal says why; the migrator wraps it in its failed query.
-    for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) if (cause instanceof Problem) throw cause;
+    if (raw.isTransaction) raw.exec('ROLLBACK');
+    if (error instanceof Problem) throw error;
     throw new Problem(PROBLEM_CODE.databaseUnavailable, 'Database migration failed; existing database is preserved', undefined,
       { reason: { kind: 'database_migration_failed_existing_database_preserved' }, cause: error });
+  } finally {
+    raw.exec(`PRAGMA legacy_alter_table=${legacyAlter}`);
+    if (foreignKeys) raw.exec('PRAGMA foreign_keys = ON');
   }
+}
+/** Apply remaining packaged migrations directly to an open SQLite connection through the standard migrator. */
+export function migrateDatabaseConnection(raw: DatabaseSync, kind: DatabaseKind): void {
+  migrateDatabase(drizzle({ client: raw }), kind);
 }

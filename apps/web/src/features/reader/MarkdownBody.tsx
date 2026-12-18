@@ -1,3 +1,6 @@
+import { openReaderFile } from "../inbox/state";
+import { deliverableReference } from "@alpacawork/contract/report-media";
+import { DeliverableFrame, DeliverableLink } from "./DeliverableFrame";
 import { openView } from "./viewer/Viewer";
 import { Message } from "@/components/ui/message";
 import { markdownDocument, markdownMediumId, type InlineContent, type List } from "@/domain/markdown";
@@ -5,26 +8,26 @@ import { CodeBlock } from "./CodeBlock";
 import { CELL_FLOOR, TableFrame } from "./TableFrame";
 import type { DiffSource } from "./diff/DiffSummary";
 import { FENCE_PARTS, FILE_PARTS, fenceLabel } from "./embeds";
-import { useQuery } from "@tanstack/react-query";
-import { createContext, createElement, useContext, useMemo, Fragment, useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createElement, memo, useCallback, useContext, useMemo, Fragment, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { TASK_ID_PATTERN, fenceKind, fileKind, reportEmbed } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
 
-import { resolveReference, taskAtAddress } from "@/domain/tasks";
-import { useEveryTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { resolveReference } from "@/domain/tasks";
+import { useTaskExists, useWorkspaceInfo } from "@/data/queries";
 import { savedFileLink, taskFilesLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "./FileLinkAnchor";
 import { mediaKind } from "@/domain/task-files";
-import { ExpandVideo, mediaUnavailable, pauseTaskMedia, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
+import { ExpandableTaskVideo, mediaUnavailable, TaskAudio, VideoPoster } from "./TaskMedia";
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
 import { openScreenLink } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
 import { followReference } from "@/state/reader-position";
+import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
@@ -36,13 +39,15 @@ import { PROSE_MEASURE } from "@/components/ui/prose";
 import { CapCentred } from "@/components/ui/text-mark";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
+import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
+import { deliverableFrameKey, DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
 
 /** What Markdown reads of the Task it is written in: its ID, title and files. Narrow, so a row holding the same three
  * is not drawn again when anything else of its Task changes (ReportFeed). */
 export type MarkdownTask = Pick<TaskDetail, "id" | "title" | "files">;
 
-export type GalleryImage = SliderImage & { reportKey: string };
+export type GalleryImage = SliderImage & { reportKey: string; rowKey?: string };
 export type ReadGallery = () => GalleryImage[];
 
 /** A managed file's display contract, independent of the Task or conversation that owns it. */
@@ -50,12 +55,11 @@ export type ReadGallery = () => GalleryImage[];
 /** A published file a body names. `removed`: it was there and has been cleaned away (said so, with nothing to open). */
 export type MarkdownFile = { path: string; name: string; src: string | null; href: string | null; size: number; readable?: false; removed?: true };
 
-/** One body owns opening; the feed can supply its wider gallery and URL identity. */
-const MarkdownGallery = createContext<{
-  open: (from: HTMLElement | null, medium: string | SliderImage) => boolean;
-} | null>(null);
-
 type EmbedScope = ReferenceScope & { root: string; report: boolean; files?: MarkdownFile[] };
+
+const EMPTY_CODE_ROOTS: readonly string[] = [];
+const EMPTY_SLIDES: SliderImage[] = [];
+const ABSOLUTE_PATH = /(?:^|[\s(\[`"'|>])(?:\/|file:\/\/)[^\s/]/;
 
 /** A press that is the page's to take: a modified or other-button press stays the browser's. */
 const plainPress = (event: React.MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -119,6 +123,10 @@ export { parseMarkdown } from "@/domain/markdown";
  * screenshot from the panel, in dark the ground does. An image written inside a sentence (`inlineFigure`) stands
  * on its own lines too: the words before it end above it and the words after it start under it, rather than the
  * picture sitting in one line with the sentence split to its sides.
+ * A deliverable's frame is a box among the words: written inside a paragraph it starts half a line under the words
+ * before it (`frameInText`; alone, it takes the block's own space), and the words after it start a full line under
+ * it (`frameAfter`), so a bold line written over the next frame reads as heading that frame, not as the end of this one;
+ * a frame the body ends on keeps none.
  * The time note (`note`) is the same in small.
  */
 const BULLETS = ["list-disc", "list-[circle]", "list-[square]"];
@@ -137,6 +145,8 @@ const FLOW = {
     caption: "mt-type-close text-xs text-muted",
     figure: "w-fit max-w-full rounded-sm border border-line bg-bg p-2",
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
+    frameInText: "mt-type-block",
+    frameAfter: "mb-type-section",
     imageButton: "block w-fit max-w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
@@ -157,6 +167,8 @@ const FLOW = {
     caption: "mt-type-close text-xs text-muted",
     figure: "",
     inlineFigure: "my-1.5 flex w-fit max-w-full flex-col",
+    frameInText: "mt-type-block",
+    frameAfter: "mb-type-section",
     imageButton: "block w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
     image: "block h-auto max-h-40 max-w-full rounded-sm border border-line object-contain object-left",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
@@ -181,45 +193,68 @@ const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 /** A cell's words as they read (the line's one tree, inlineNodes): its marks and tags left out, a link's and an image's label kept. */
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
 
-export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files }: {
+export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files, inHistory }: {
   text: string; task: MarkdownTask | null; onFollow: (id: string, href?: string) => void;
   /** Shown under the task's title (the reader's header): a first heading that only repeats the title is left out. */
-  underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; files?: MarkdownFile[];
+  underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; inHistory?: boolean; files?: MarkdownFile[];
 }) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
+  const queryClient = useQueryClient();
+  const feedOverrides = useContext(DeliverableOverrideStoreContext);
+  const [standaloneOverrides] = useState(() => new DeliverableOverrideStore());
+  const overrides = feedOverrides ?? standaloneOverrides;
   const { open: openViewer, viewer } = useImageViewer();
   const openUrl = useOpenUrlImage();
   const document = useMemo(() => markdownDocument(text), [text]);
+  const hasAbsolute = useMemo(() => !!task && ABSOLUTE_PATH.test(text), [task, text]);
+  // The places the task's words may name code files in (its projects' code locations and their worktrees): read once
+  // per body that names an absolute path and distributed down to every inline block.
+  const codeRootsQuery = useQuery({ ...resources.codeRoots(root, hasAbsolute ? task!.id : ""), enabled: hasAbsolute });
+  const codeRoots = hasAbsolute ? (codeRootsQuery.data?.roots ?? EMPTY_CODE_ROOTS) : EMPTY_CODE_ROOTS;
   const key = galleryReportKey ?? "body";
   const origin = location.origin;
   const scope = useMemo(() => ({ task, root, sourceFile, origin, report, files }), [task, root, sourceFile, origin, report, files]);
-  const bodyImages = useMemo(() => {
-    if (gallery) return [];
+  const readBodyImages = useCallback((): SliderImage[] => {
+    if (!document.media.length) return EMPTY_SLIDES;
     const slides: SliderImage[] = [];
     for (const medium of document.media) {
-      const id = markdownMediumId(key, medium);
       if ("source" in medium) {
-        slides.push({ id, path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
+        slides.push({ id: markdownMediumId(key, medium), path: "", src: "", source: medium.source, alt: fenceLabel(t, medium) });
         continue;
+      }
+      if (medium.kind === "file") {
+        const ref = deliverableReference(medium.path);
+        if (ref) {
+          slides.push(...resolveCachedDeliverableSlides(ref, {
+            key,
+            occurrence: medium.occurrence,
+            caption: medium.alt,
+            root,
+            queryClient,
+            override: overrides.get(deliverableFrameKey(key, medium.occurrence)),
+            t,
+          }));
+          continue;
+        }
       }
       if (medium.kind === "link" && !sourceFile) continue;
       const source = imageSource(imageTarget(medium.path, scope));
-      const slide = source && fileMediaSlide(id, medium.alt, source);
+      const slide = source && fileMediaSlide(markdownMediumId(key, medium), medium.alt, source);
       if (slide) slides.push(slide);
     }
-    return slides;
-  }, [gallery, document, key, scope, sourceFile, t]);
-  const open = (from: HTMLElement | null, medium: string | SliderImage) => {
-    const images = typeof medium === "string" ? gallery?.() ?? bodyImages : [medium];
+    return slides.length ? slides : EMPTY_SLIDES;
+  }, [document, key, scope, sourceFile, root, queryClient, overrides, t]);
+  const open = useCallback((from: HTMLElement | null, medium: string | SliderImage) => {
+    const images = typeof medium === "string" ? (gallery?.() ?? readBodyImages()) : [medium];
     const active = typeof medium === "string" ? images.findIndex(image => image.id === medium) : 0;
     if (active < 0) return false;
-    pauseTaskMedia();
     if (typeof medium === "string" && gallery && from?.closest("[data-report-feed]")) openUrl(from, medium);
     else openViewer(from, images, active);
     return true;
-  };
-  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }) => <InlineMarkdown content={value} html={html} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
+  }, [gallery, readBodyImages, openUrl, openViewer]);
+  const galleryValue = useMemo(() => ({ open, overrides }), [open, overrides]);
+  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown inHistory={inHistory} content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
   const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
     const Tag = block.ordered ? "ol" : "ul";
@@ -256,7 +291,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
     return block.type === "code" && block.closed && next ? FILE_PARTS[next.kind].standsFor?.(block.text) ?? null : null;
   });
   return (
-    <MarkdownGallery.Provider value={{ open }}><div data-markdown-body="" data-report-variant={variant} className={cn(flow.root, FOLD, "[&>:first-child]:mt-0")}>
+    <MarkdownGallery.Provider value={galleryValue}><div data-markdown-body="" data-report-variant={variant} className={cn(flow.root, FOLD, "[&>:first-child]:mt-0")}>
       {nest(shown.flatMap((block, i) => block.type === "html"
         // An HTML block in pieces where it closes a fold an earlier one left open: one piece inside, the next outside.
         ? htmlPieces(block.text).map((piece, j) => ({ closes: piece.closes, opens: piece.opens, draw: (inners: Inners = []) =>
@@ -281,10 +316,10 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
             return <Heading key={i} data-anchor={anchors.get(i)} className={cn(space, flow.heading(block.level))}>{inline(block.text)}</Heading>;
           }
           case "p":
-            if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <Fragment key={i}>{inline(block.text, space)}</Fragment>;
+            if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <Fragment key={i}>{inline(block.text, space, undefined, i === shown.length - 1)}</Fragment>;
             return (
               <p key={i} className={cn(space, flow.prose)}>
-                {inline(block.text)}
+                {inline(block.text, undefined, undefined, i === shown.length - 1)}
               </p>
             );
           case "quote":
@@ -328,7 +363,7 @@ export function MarkdownBody({ text, task, onFollow, underTitle = false, sourceF
       } }]))}
     </div>{viewer}</MarkdownGallery.Provider>
   );
-}
+});
 
 /**
  * The blocks as drawn, those under an HTML piece that leaves folds or sections open (`opens`) drawn inside the
@@ -377,10 +412,14 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
       ? <button ref={trigger} type="button" onClick={open} {...triggerProps} className="block max-w-full cursor-zoom-in">
           <VideoPoster src={src} onError={() => setBroken(true)} className={flow.video} />
         </button>
-      : <span className="relative block w-fit max-w-full">
-          <TaskVideo src={src} aria-label={alt || path} onError={() => setBroken(true)} className={flow.video} />
-          <ExpandVideo buttonRef={trigger} onClick={open} triggerProps={triggerProps} />
-        </span>
+      : <ExpandableTaskVideo
+          src={src}
+          label={alt || path}
+          onError={() => setBroken(true)}
+          className={flow.video}
+          onExpand={mediaId ? from => gallery?.open(from, mediaId) : undefined}
+          triggerProps={triggerProps}
+        />
     : <button ref={trigger} type="button" className={flow.imageButton} {...triggerProps} onClick={open}>
         <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} className={flow.image} />
       </button>;
@@ -413,21 +452,21 @@ const TASK_ID = new RegExp(
  * code, or bare) go through `localTarget`: a Task-folder path opens as it opens (fileOpening: a file in the viewer), any other place
  * shows its whole path with a copy button. Other code stays literal.
  */
-function InlineMarkdown({ content, html: block, scope, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey }: {
+const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey, endsBody, inHistory }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
-  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
+  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; codeRoots: readonly string[]; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
+  /** These words close the body: a frame they end with keeps no space after it. */
+  endsBody?: boolean;
+  inHistory?: boolean;
 }) {
   const { t } = useTranslation("reader");
-  // A text may name a task outside the project in view; opening it widens the list to every project.
-  const index = useEveryTaskIndex();
-  const { task, root, files, origin } = scope;
+  const { task, files, origin } = scope;
+  const tree = block ? htmlNodes(content.text) : inlineNodes(content.text, { markdown: true });
+  // The node the body ends on, when it does: no words follow a frame drawn for it, so it keeps no space after it.
+  const closing = endsBody ? [...tree].reverse().find(node => node.kind !== "text" || node.text.trim()) : undefined;
   const view = useSurfaceDocument().defaultView ?? window;
-  // The places the task's words may name code files in (its projects' code locations and their worktrees): a path in
-  // one opens in the viewer; the server judges the file again where it really is.
-  const absolute = /(?:^|[\s(\[`"'])(?:\/|file:\/\/)[^\s/]/.test(content.text);
-  const codeRoots = useQuery({ ...resources.codeRoots(root, task?.id ?? ""), enabled: !!task && absolute }).data?.roots ?? [];
   const reference = (id: string, label: ReactNode = id) => {
-    const target = resolveReference(id, index);
+    const target = resolveReference(id);
     return target ? <TaskReference id={target.id} label={label} onFollow={onFollow} /> : label;
   };
   // An address of another origin opens in a new tab, shown as written (folding as the body folds). One of this origin
@@ -437,14 +476,8 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     if (target.kind === "away") return <a href={href} target="_blank" rel="noreferrer noopener">{label ?? href}</a>;
     const managed = addressTarget(href, scope);
     if (managed) return place(managed, label);
-    const found = target.task && taskAtAddress(target.task.address, index);
-    if (found) return <TaskReference id={found.id} label={label ?? found.id}
-      onFollow={target.screen ? id => onFollow(id, href) : onFollow} />;
-    return <a href={href} onClick={target.screen ? (event) => {
-      if (!plainPress(event)) return;
-      event.preventDefault();
-      openScreenLink(href);
-    } : undefined}>{label ?? href}</a>;
+    if (target.task) return <WebTaskLink address={target.task.address} href={href} label={label} screen={target.screen} onFollow={onFollow} />;
+    return <ScreenLink href={href} label={label} screen={target.screen} />;
   };
   const gallery = useContext(MarkdownGallery);
   const place = (target: LocalTarget, label: ReactNode, image = false, mediaId?: string): ReactNode => {
@@ -479,11 +512,12 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
         if (!plainPress(event)) return;
         event.preventDefault();
         const from = event.currentTarget;
-        if (mediaId && gallery?.open(from, mediaId)) return;
-        // Every managed path in a file viewer is resolved here, including paths without a gallery occurrence.
-        const slide = scope.sourceFile && fileMediaSlide(href, from.textContent || path, taskMediaSource(owner, path, file));
-        if (slide && gallery?.open(from, slide)) return;
-        useViewStore.getState().openTaskFile(owner, path);
+        if (gallery && fileOpeningInReader(owner, path).image) {
+          if (mediaId && gallery.open(from, mediaId)) return;
+          const slide = scope.sourceFile && fileMediaSlide(href, from.textContent || path, taskMediaSource(owner, path, file));
+          if (slide && gallery.open(from, slide)) return;
+        }
+        openReaderFile(owner, path);
       }}>{name}</a>;
   };
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
@@ -526,6 +560,17 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
   const link = (node: Extract<InlineNode, { kind: "link" }>, label: ReactNode) => {
     const { image, href } = node;
     const medium = content.media.find(item => item.at === node.at)?.medium;
+    const ref = deliverableReference(href);
+    if (ref) {
+      const props = { deliverable: ref.id, version: ref.version, part: ref.part, against: ref.against, show: ref.show };
+      const flow = FLOW[variant ?? "page"];
+      return image
+        ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline"
+            mediaKey={mediaKey} galleryReportKey={galleryReportKey} inHistory={inHistory}
+            occurrence={medium?.kind === "file" ? medium.occurrence : undefined}
+            className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />
+        : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
+    }
     const mediaId = medium && markdownMediumId(mediaKey, medium);
     if (image) {
       const target = imageTarget(href, scope);
@@ -584,11 +629,28 @@ function InlineMarkdown({ content, html: block, scope, onFollow, variant, galler
     });
     return nodes(tree, "", { asWritten: plain, inLink: false });
   };
-  if (block) return <>{draw(htmlNodes(content.text), { plain: true, inners: block.inners })}</>;
-  return <>{draw(inlineNodes(content.text, { markdown: true }), { plain: false })}</>;
-}
+  return <>{draw(tree, block ? { plain: true, inners: block.inners } : { plain: false })}</>;
+});
 
 const safeDecode = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
+
+/** Same-origin anchor that intercepts plain clicks for screen routes while preserving browser navigation otherwise. */
+function ScreenLink({ href, label, screen }: { href: string; label: ReactNode; screen: boolean }) {
+  return <a href={href} onClick={screen ? (event) => {
+    if (!plainPress(event)) return;
+    event.preventDefault();
+    openScreenLink(href);
+  } : undefined}>{label ?? href}</a>;
+}
+
+/** Subscribes only to the presence of one task address referenced by a same-origin URL. */
+function WebTaskLink({ address, href, label, screen, onFollow }: {
+  address: string; href: string; label: ReactNode; screen: boolean; onFollow: (id: string, href?: string) => void;
+}) {
+  const exists = useTaskExists(address);
+  if (exists) return <TaskReference id={address} label={label ?? address} onFollow={screen ? id => onFollow(id, href) : onFollow} />;
+  return <ScreenLink href={href} label={label} screen={screen} />;
+}
 
 /** Parts of a table where the line breaks between its tags are no words. */
 const TABLE_PARTS = new Set(["table", "thead", "tbody", "tfoot", "tr", "colgroup"]);
@@ -627,7 +689,7 @@ const HTML_LOOK: Record<string, string> = {
   h3: "mt-type-section text-md font-semibold first:mt-0", h4: "mt-type-section font-semibold first:mt-0",
   h5: "mt-type-section font-semibold first:mt-0", h6: "mt-type-section font-semibold first:mt-0",
   p: "mt-type-block first:mt-0", ul: "mt-type-block list-disc pl-5 first:mt-0", ol: "mt-type-block list-decimal pl-5 first:mt-0",
-  blockquote: cn("mt-type-block first:mt-0", QUOTE), details: "mt-type-block first:mt-0", summary: "cursor-pointer",
+  blockquote: `mt-type-block first:mt-0 ${QUOTE}`, details: "mt-type-block first:mt-0", summary: "cursor-pointer",
   pre: "mt-type-block overflow-x-auto font-[monospace] text-sm whitespace-pre first:mt-0",
   code: "font-[monospace] text-sm", tt: "font-[monospace] text-sm", samp: "font-[monospace] text-sm",
   kbd: "rounded-sm border border-line px-1 font-[monospace] text-sm", u: "underline", hr: "my-3 border-line",

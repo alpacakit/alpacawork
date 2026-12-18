@@ -1,4 +1,5 @@
 /** All Task walks, watch registration and missed-notification repair run off the serving event loop. */
+import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -6,11 +7,11 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { TASK_ID_PATTERN, type RunId } from '@alpacawork/contract';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { TaskFileIndex } from '../control/task-files.js';
+import { compareTaskFiles, visitTaskFiles, type TaskFile } from '../control/task-files.js';
 import { FileWriter } from '../raw/storage.js';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
 import { WorkspaceWatch } from './workspace-watch.js';
-import type { FileObservationFault, FileWorkerMessage, FileWorkerRequest, WatchedRun, WorkspaceFileObservation } from './workspace-file-thread.js';
+import type { FileObservationFault, FileWorkerMessage, FileWorkerRequest, TaskFileListing, WatchedRun, WorkspaceFileObservation } from './workspace-file-thread.js';
 
 const root = resolve((workerData as { root: string }).root);
 const validTask = new RegExp(`^${TASK_ID_PATTERN}$`);
@@ -19,13 +20,12 @@ const personFiles = new Map([
   ['.alpacawork/personal-settings.json', 'settings'], ['.alpacawork/notice-state.json', 'notices'],
   ['.alpacawork/snippets.json', 'snippets'], ['.alpacawork/coordinator-read.json', 'coordinator'],
 ]);
-const post = (message: FileWorkerMessage) => parentPort!.postMessage(message);
+const post = (message: FileWorkerMessage, transfer: ArrayBuffer[] = []) => parentPort!.postMessage(message, transfer);
 const faultOf = (error: unknown, detail: { task?: string; path?: string } = {}): FileObservationFault => {
   const fault = error as NodeJS.ErrnoException;
   return { ...detail, message: fault?.message ?? String(error), ...fault?.code ? { code: fault.code } : {} };
 };
-const fileIndex = new TaskFileIndex();
-const listed = new Map<string, string>();
+const versions = new Map<string, string>();
 const unreadable = new Set<string>();
 const observedStamps = new Map<string, string>();
 const pendingPaths = new Set<string>();
@@ -34,10 +34,14 @@ const runs = new Map<RunId, WatchedRun>();
 let execution: readonly string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
 let work: Promise<void> = Promise.resolve();
+let repairing: Promise<void> | undefined;
+let nextRepair: Promise<void> | undefined;
+let registered = false;
 
-function batch(repair = false): { fileLists: WorkspaceFileObservation['fileLists'][number][];
+function batch(repair = false): { fileVersions: WorkspaceFileObservation['fileVersions'][number][];
+  runFileVersions: WorkspaceFileObservation['runFileVersions'][number][];
   keys: WorkspaceFileObservation['keys'][number][]; paths: string[]; faults: FileObservationFault[]; repair: boolean } {
-  return { fileLists: [], keys: [], paths: [], faults: [], repair };
+  return { fileVersions: [], runFileVersions: [], keys: [], paths: [], faults: [], repair };
 }
 type Batch = ReturnType<typeof batch>;
 function emit(value: Batch) {
@@ -46,20 +50,22 @@ function emit(value: Batch) {
     healthy: watcher.healthy && unreadable.size === 0 && value.faults.length === 0 } });
 }
 function enqueue(operation: () => Promise<void>) {
-  work = work.then(async () => { if (!stopped) await operation(); }).catch(error => {
-    post({ kind: 'failed', fault: faultOf(error) });
-    stopped = true;
-    clearInterval(pollTimer); clearInterval(repairTimer); clearTimeout(flushTimer);
-    void watcher.close().finally(() => parentPort!.close());
-  });
+  work = work.then(async () => { if (!stopped) await operation(); }).catch(fail);
+}
+function fail(error: unknown) {
+  if (stopped) return;
+  post({ kind: 'failed', fault: faultOf(error) });
+  stopped = true;
+  clearInterval(pollTimer); clearInterval(repairTimer); clearTimeout(flushTimer);
+  void watcher.close().finally(() => parentPort!.close());
 }
 function changed(path?: string) {
-  if (stopped) return;
+  if (stopped || !registered) return; // The first repair covers notifications during registration.
   if (path === undefined) fullRepair = true;
   else pendingPaths.add(path);
   if (!flushTimer) flushTimer = setTimeout(() => {
     flushTimer = undefined;
-    enqueue(flush);
+    void flush().catch(fail);
   }, 25);
 }
 const watcher = new WorkspaceWatch(root, changed, {
@@ -76,42 +82,62 @@ const watcher = new WorkspaceWatch(root, changed, {
   },
 });
 
-/** The established reader retains classification, unreadable markers and no-follow file access policy. */
-function scan(task: string, value: Batch) {
+function publishVersion(task: string, version: string | null, value: Batch) {
+  const previous = unreadable.has(task) ? null : versions.get(task) ?? '';
+  if (version !== previous) {
+    value.fileVersions.push({ task, version });
+    value.keys.push({ kind: 'files', id: task });
+  }
+  if (version === null) unreadable.add(task);
+  else {
+    unreadable.delete(task);
+    if (version) versions.set(task, version);
+    else versions.delete(task);
+  }
+}
+
+/** Repairs and opens fingerprint the same walk. Only an open collects and sorts the files. */
+function scan(task: string, value: Batch, files?: TaskFile[]): string | undefined {
   const folder = `tasks/${task}`;
   try {
     const writer = new FileWriter(root);
     try {
-      fileIndex.invalidate(folder);
-      const files = fileIndex.read(writer, [folder]).get(folder)!;
-      const stamp = JSON.stringify(files);
-      if ((listed.get(task) ?? '[]') !== stamp || unreadable.has(task)) {
-        value.fileLists.push({ task, files });
-        value.keys.push({ kind: 'files', id: task });
-      }
-      listed.set(task, stamp);
-      unreadable.delete(task);
+      const hash = createHash('sha256');
+      let found = false;
+      visitTaskFiles(writer, [folder], {}, (_folder, file) => {
+        found = true;
+        // The revision includes size and the unreadable marker. None of these fields contains a NUL.
+        hash.update(`${file.name}\0${file.revision}\0${file.at}\0`);
+        files?.push(file);
+      });
+      const version = found ? hash.digest('base64url') : '';
+      publishVersion(task, version, value);
+      return version;
     } finally { writer.close(); }
   } catch (error) {
-    unreadable.add(task);
+    publishVersion(task, null, value);
     value.faults.push(faultOf(error, { task, path: folder }));
+    return undefined;
   }
 }
-async function scanAll(value: Batch) {
+async function scanAll() {
   let discovered: string[];
+  const value = batch(true);
   try {
     discovered = readdirSync(join(root, 'tasks'), { withFileTypes: true })
       .filter(entry => entry.isDirectory() && validTask.test(entry.name)).map(entry => entry.name);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') discovered = [];
-    else { unreadable.add('tasks'); value.faults.push(faultOf(error, { path: 'tasks' })); return; }
+    else { unreadable.add('tasks'); value.faults.push(faultOf(error, { path: 'tasks' })); emit(value); return; }
   }
   unreadable.delete('tasks');
-  // Previously observed folders remain included so deletion publishes an empty list.
-  for (const task of new Set([...listed.keys(), ...unreadable].filter(id => validTask.test(id)).concat(discovered))) {
-    if (stopped) return;
-    scan(task, value);
+  // Previously observed folders remain included so deletion advances their version to empty.
+  for (const task of new Set([...versions.keys(), ...unreadable].filter(id => validTask.test(id)).concat(discovered))) {
     await turn();
+    if (stopped) return;
+    const changed = batch(true);
+    scan(task, changed);
+    if (changed.fileVersions.length || changed.faults.length) emit(changed);
   }
 }
 function stamp(path: string, value: Batch): string {
@@ -149,8 +175,16 @@ function probeRuns(value: Batch, every = false) {
     const files: readonly string[] = run.state === 'failed' ? [RUN_FILES.activity, RUN_FILES.recentWork, RUN_FILES.stdout]
       : [RUN_FILES.activity, RUN_FILES.recentWork];
     let differs = false;
-    for (const file of files) if (observe(`.alpacawork/runs/${run.id}/${file}`, value)) differs = true;
-    if (differs) value.keys.push({ kind: 'activity', id: run.id });
+    const stamps: string[] = [];
+    for (const file of files) {
+      const path = `.alpacawork/runs/${run.id}/${file}`;
+      if (observe(path, value)) differs = true;
+      stamps.push(observedStamps.get(path) ?? '');
+    }
+    if (differs) {
+      value.runFileVersions.push({ run: run.id, version: stamps.join('\0') });
+      value.keys.push({ kind: 'activity', id: run.id });
+    }
   }
   for (const path of execution) observe(path, value);
 }
@@ -162,19 +196,43 @@ function removeRun(id: RunId) {
   for (const file of [RUN_FILES.activity, RUN_FILES.recentWork, RUN_FILES.stdout])
     observedStamps.delete(`.alpacawork/runs/${id}/${file}`);
 }
-async function repair() {
-  const value = batch(true);
-  await scanAll(value);
-  observePersonal(value);
-  probeRuns(value, true);
-  emit(value);
+function repair(): Promise<void> {
+  if (nextRepair) return nextRepair;
+  if (repairing) {
+    // A newer request can concern a folder this pass has already visited.
+    nextRepair = repairing.then(() => {
+      nextRepair = undefined;
+      return repair();
+    }, error => {
+      nextRepair = undefined;
+      throw error;
+    });
+    return nextRepair;
+  }
+  // Each synchronous scan publishes before yielding. A foreground open cannot wait behind an entire repair
+  // or be followed by an older observation collected earlier in the sweep.
+  repairing = (async () => {
+    await scanAll();
+    if (stopped) return;
+    const value = batch(true);
+    observePersonal(value);
+    probeRuns(value, true);
+    emit(value);
+  })().finally(() => { repairing = undefined; });
+  return repairing;
 }
 async function flush() {
   const paths = [...pendingPaths]; pendingPaths.clear();
   const all = fullRepair || paths.some(path => path === 'tasks'); fullRepair = false;
-  const value = batch(all);
-  if (all) await scanAll(value);
-  else for (const task of new Set(paths.flatMap(path => taskPath.exec(path)?.[1] ?? []))) scan(task, value);
+  if (all) void repair().catch(fail);
+  const value = batch();
+  for (const task of new Set(paths.flatMap(path => taskPath.exec(path)?.[1] ?? []))) {
+    scan(task, value);
+    if (value.fileVersions.length || value.faults.length) emit(value);
+    value.fileVersions.length = value.keys.length = value.faults.length = 0;
+    await turn();
+    if (stopped) return;
+  }
   for (const path of paths) {
     if (path === CONFIG_FILE) {
       if (observe(path, value)) value.keys.push({ kind: 'config', id: path });
@@ -182,8 +240,7 @@ async function flush() {
       if (observe(path, value)) value.keys.push({ kind: 'person', id: personFiles.get(path)! });
     } else if (path === '.alpacawork/local-stops' || path.startsWith('.alpacawork/local-stops/')) value.paths.push(path);
   }
-  if (all) { observePersonal(value); probeRuns(value, true); }
-  if (value.fileLists.length || value.keys.length || value.paths.length || value.faults.length || all) emit(value);
+  if (value.fileVersions.length || value.keys.length || value.paths.length || value.faults.length) emit(value);
 }
 
 const pollTimer = setInterval(() => {
@@ -200,18 +257,24 @@ const pollTimer = setInterval(() => {
         scan(active[nextTask++ % active.length]!, value);
         nextFolderProbe = Date.now() + Math.max(POLL_INTERVAL_MS, (performance.now() - started) * 20);
       }
-      if (value.fileLists.length || value.keys.length || value.paths.length || value.faults.length) emit(value);
+      if (value.fileVersions.length || value.runFileVersions.length || value.keys.length || value.paths.length || value.faults.length) emit(value);
     } finally { pollQueued = false; }
   });
 }, POLL_INTERVAL_MS);
-const repairTimer = setInterval(() => enqueue(repair), 300_000);
+const repairTimer = setInterval(() => { void repair().catch(fail); }, 300_000);
 
 enqueue(async () => {
   await watcher.initialized;
+  registered = true;
   await repair();
-  post({ kind: 'ready' }); // The initial lists are delivered before initialized resolves on the serving thread.
+  if (!stopped) post({ kind: 'ready' }); // The initial versions are delivered before initialized resolves.
 });
 parentPort!.on('message', (message: FileWorkerRequest) => {
+  if (message.kind === 'repair') {
+    void repair().then(() => { if (!stopped) post({ kind: 'reply', id: message.id }); },
+      error => { if (!stopped) post({ kind: 'reply', id: message.id, fault: faultOf(error) }); });
+    return;
+  }
   enqueue(async () => {
     if (message.kind === 'runs') {
       const initial = message.runs.filter(validRun);
@@ -240,12 +303,16 @@ parentPort!.on('message', (message: FileWorkerRequest) => {
         parentPort!.close();
         return;
       }
-      if (message.kind === 'repair') await repair();
-      else if (message.kind === 'opened') {
-        const task = taskPath.exec(message.task)?.[1] ?? message.task;
-        if (!validTask.test(task)) throw new Error('Invalid Task identity for file observation');
-        const value = batch(); scan(task, value); emit(value);
-        if (value.faults.length) { post({ kind: 'reply', id: message.id, fault: value.faults[0]! }); return; }
+      const task = message.task;
+      if (!validTask.test(task)) throw new Error('Invalid Task identity for file observation');
+      const files = message.kind === 'read' ? [] as TaskFile[] : undefined;
+      const value = batch(), version = scan(task, value, files);
+      if (value.fileVersions.length || value.faults.length) emit(value);
+      if (version === undefined) { post({ kind: 'reply', id: message.id, fault: value.faults[0]! }); return; }
+      if (files) {
+        const listing: TaskFileListing = { version, json: new TextEncoder().encode(JSON.stringify(files.sort(compareTaskFiles))) };
+        post({ kind: 'reply', id: message.id, listing }, [listing.json.buffer]);
+        return;
       }
       post({ kind: 'reply', id: message.id });
     } catch (error) { post({ kind: 'reply', id: message.id, fault: faultOf(error) }); }

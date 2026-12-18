@@ -3,6 +3,11 @@
     "back": "Voltar",
     "close": "Fechar"
   },
+  "lazy": {
+    "reloadAction": "Recarregar página",
+    "reloadMessage": "Não foi possível carregar esta visualização. Recarregue a página para tentar novamente.",
+    "retryMessage": "Não foi possível carregar esta visualização. Tente novamente."
+  },
   "offline": {
     "acquired": "obtido em {{time}}",
     "mark": "Offline",
@@ -17,6 +22,8 @@
   "problem": {
     "authorization": {
       "condition": {
+        "automation_commentable": "na tarefa disparadora ou em uma tarefa criada por esta automação",
+        "automation_direct": "em uma tarefa criada diretamente por esta automação",
         "held": "enquanto a tarefa está adiada",
         "project": "em um projeto",
         "project_above": "para um projeto acima do seu",
@@ -31,6 +38,8 @@
       "required": "Somente {{grants}} pode executar {{action}}",
       "seat": {
         "asked": "o destinatário da pergunta",
+        "automation_ai": "uma execução de IA de automação",
+        "automation_coordinator": "uma execução de coordenador de automação",
         "human": "o usuário",
         "own": "a execução do responsável pela tarefa",
         "parent": "a execução do responsável pela tarefa pai",
@@ -41,7 +50,7 @@
     },
     "code": {
       "attachment_request_replaced": "O destino do anexo foi atualizado.",
-      "automatic_limit": "As trocas automáticas atingiram o limite. Elas são retomadas com uma instrução de uma pessoa ou do $t(ui:role.coordinator).",
+      "automatic_limit": "As execuções automáticas atingiram o limite. Uma instrução de uma pessoa ou do $t(ui:role.coordinator) as retoma.",
       "conflict": "Outra alteração entra em conflito com esta.",
       "finished_branch": "Uma tarefa encerrada não pode ter tarefas não encerradas abaixo dela.",
       "forbidden": "Você não tem permissão para esta operação.",
@@ -288,7 +297,6 @@
       "invalid_task_file_path": "Caminho do arquivo da tarefa inválido",
       "invalid_task_file_path_2": "Caminho do arquivo da tarefa inválido",
       "invalid_time_zone": "Fuso horário inválido",
-      "invalid_visible_task_ids": "IDs de tarefas visíveis inválidos",
       "invalid_x_alpacawork_cwd": "X-Alpacawork-Cwd inválido",
       "keeps_responsible_while_it_has_children_or_work_under_way_hand_it_over_with_agent_handover_or_replace_it_with": "{{uncoveredTaskId}} tem subtarefas ou trabalho em andamento; por isso, precisa de um responsável. Transfira com agent handover ou substitua com agent assign --replace",
       "launch_choices_come_with_instruction_or_send_back_field_left_out_keeps_conversation_s_value": "Envie as opções de inicialização junto com uma instrução ou uma devolução. Os campos omitidos mantêm os valores atuais da conversa",
@@ -559,6 +567,7 @@
       "workspace_location_synced_folder": "{{path}} está dentro de uma pasta sincronizada pelo OneDrive ou outro serviço em nuvem. Escolha uma pasta local que não seja sincronizada (por exemplo, C:\\Users\\<nome>\\alpacawork)",
       "workspace_location_unc": "{{path}} está em um local de rede (como uma pasta compartilhada ou unidade de rede mapeada). Escolha uma pasta em uma unidade local deste computador",
       "workspace_location_unsupported_filesystem": "{{path}} está em uma unidade cujo formato não oferece suporte aos arquivos do workspace do alpacawork. Escolha uma pasta em uma unidade NTFS, como a unidade onde o Windows está instalado (geralmente C:)",
+      "migration_verifying": "A verificação da migração está em andamento. As gravações estão desativadas até você começar a usar o workspace migrado",
       "workspace_root_permissions_failed": "Não foi possível definir permissões exclusivas do proprietário em {{path}}. Verifique se é uma pasta de sua propriedade cujas permissões você pode alterar ou escolha uma nova pasta vazia de sua propriedade",
       "workspace_has_no_active_project": "O workspace não tem nenhum projeto ativo",
       "workspace_identity_history_required": "Ler a identidade do workspace exige um histórico de migrações conhecido do banco de dados de controle",
@@ -569,8 +578,10 @@
       "workspace_root_moved_during_initialization": "O diretório do workspace inicializado foi movido. Nenhum registro de instalação foi criado",
       "workspace_selection_changed": "O workspace selecionado mudou antes da inicialização",
       "write_requires_operation_id": "Esta gravação exige um ID de operação",
-      "automation_builtin_delete": "Uma automação inclusa não pode ser excluída. Desative-a.",
-      "automation_builtin_ai_unavailable": "É preciso ter Claude e uma IA configurada para tarefas para avaliar as instruções."
+      "automation_builtin_delete": "Uma automação integrada não pode ser excluída. Desative-a.",
+      "automation_tasks_per_run_limit": "Esta execução da automação atingiu o limite de tarefas ({{limit}}).",
+      "automation_builtin_ai_unavailable": "É necessário ter uma IA ativada para extrair regras das instruções.",
+      "automation_review_unacknowledged": "Revise e confirme os resultados da revisão antes de ativar esta automação."
     },
     "retry": {
       "check": "Verifique se a alteração foi salva.",

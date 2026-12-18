@@ -17,7 +17,7 @@ import { ballSourceOf, ballsOf } from './ball-source.ts';
 import { endedOwnWork } from '@alpacawork/backend/test-dist/control/return-rules.js';
 import { seatSettings, seatSourceOf } from '@alpacawork/backend/test-dist/control/wake.js';
 import { tasksSchema } from '@alpacawork/backend/test-dist/control/task-values-store.js';
-import { taskFiles, type TaskFileIndex } from '@alpacawork/backend/test-dist/control/task-files.js';
+import { taskFiles } from '@alpacawork/backend/test-dist/control/task-files.js';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { coordinatorRunsOf, dialoguesOf, markMessages, requestedByUser, saidAt } from '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { controlRuns, projectPlacements, readControlEnvironment } from '@alpacawork/backend/test-dist/control/tree.js';
@@ -63,7 +63,7 @@ function readWords(root: string, tasks: readonly ControlTask[], requests: readon
  * questions asked before it.
  */
 export async function readControlTree(root: string,
-  { project, source, fileIndex, checked = true }: { project?: string; source?: () => RunStore; fileIndex?: TaskFileIndex;
+  { project, source, checked = true }: { project?: string; source?: () => RunStore;
     /** Off, the finished tree is not checked against its contract again. Every part of it was read through its own schema. */
     checked?: boolean } = {}):
   Promise<ControlTreeDTO> {
@@ -126,7 +126,7 @@ export async function readControlTree(root: string,
     const writer = new FileWriter(root);
     try {
       const folders = tasks.tasks.map(view => view.path);
-      const files = fileIndex ? fileIndex.read(writer, folders) : taskFiles(writer, folders);
+      const files = taskFiles(writer, folders);
       fileTasks = tasks.tasks.map(view => ({ ...view, files: files.get(view.path) ?? [] }));
     }
     finally { writer.close(); }

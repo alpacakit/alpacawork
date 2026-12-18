@@ -1,3 +1,4 @@
+import { fileFormat } from "@alpacawork/contract";
 import { isHtml } from "./files/HtmlFrame";
 
 /**
@@ -15,8 +16,17 @@ export const COLUMN = {
   title: "px-[max(1rem,calc((100%-var(--reading-column))/2+1rem))]",
 };
 
+/** Desktop split layout shared by deliverable and check stages when their history rail is open. */
+export const STAGE_HISTORY_SPLIT = "grid-cols-[minmax(10.5rem,12.5rem)_minmax(0,1fr)]";
+
 /**
- * An HTML page lays itself out for the width it is given, so it takes the reader's whole width instead of the column.
- * (A picture or a video in the files opens in the image viewer over the screen, never as the shown file.)
+ * Surfaces that lay out for the full available width (HTML pages, and inline images/videos shown directly inside a
+ * stage) take the pane's whole width instead of the reading column. Tables (CSV/TSV) stay inside the column and scroll
+ * sideways when wider than `--reading-column`.
  */
-export const looksWide = (path: string | null) => !!path && isHtml(path);
+export const looksWide = (path: string | null) => {
+  if (!path) return false;
+  if (isHtml(path)) return true;
+  const kind = fileFormat(path)?.kind;
+  return kind === "image" || kind === "video";
+};

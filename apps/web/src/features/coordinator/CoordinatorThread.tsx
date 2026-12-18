@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useId, useMemo, useState, useRef, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
@@ -33,7 +33,7 @@ import { useActionFocus } from "./use-action-focus";
 import { ConversationStart } from "./ConversationStart";
 import { ResetLine } from "./ResetLine";
 import { useEarlierHistory } from "./earlier-history";
-import { handoffs, type Handoff } from "./handoff";
+import { handoffs, sameHandoff, type Handoff } from "./handoff";
 import { HandoffLines } from "./HandoffLines";
 
 /**
@@ -59,17 +59,22 @@ function Message({ turn, open, skills, mark, fold }: { turn: SentTurn; open: Ope
   const copy = useMessageCopy(parts);
   return <div data-coordinator-said className="mt-type-block first:mt-0">
     <MessageHead turn={turn} mark={mark} more={fold} />
-    <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-md bg-bg px-2.5 py-1.5", HELD)}>
-      {(turn.ask || turn.replyTo || turn.automation === 'new') && <p {...copy.props} data-sent-message className="m-0 whitespace-pre-wrap">{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} automation={turn.automation} /></p>}
+    {/* Your words stand on the app's ground. Not --bg: inside the screen it is the surface's own colour (inbox/system.css). */}
+    <div data-coordinator-origin={turn.id} data-held={copy.held || undefined} className={cn("w-fit max-w-full rounded-md bg-(--app-bg) px-2.5 py-1.5", HELD)}>
+      {(turn.ask || turn.replyTo) && <p {...copy.props} data-sent-message className="m-0 whitespace-pre-wrap">{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>}
       {!!turn.attachments.length && <div className={turn.ask ? "mt-1.5" : undefined}><MessageFiles turn={turn} open={open} /></div>}
     </div>
   </div>;
 }
-// The answer's document is unchanged by opening or folding the conversation. Its time and controls still render.
-const AnswerBody = memo(function AnswerBody({ turn }: { turn: CoordinatorTurn }) {
+// The answer's document is unchanged by opening or folding the conversation, or by unrelated turn metadata updates.
+const AnswerBody = memo(function AnswerBody({ id, answer, answerFiles, filesExpired }: Pick<CoordinatorTurn, "id" | "answerFiles" | "filesExpired"> & { answer: string }) {
+  const files = useMemo(
+    () => answerBodyFiles({ id, answerFiles, filesExpired }),
+    [id, answerFiles, filesExpired],
+  );
   // Scrolled to, it stops clear of the head (--pane-head, CoordinatorCard) and the 16px its edge fades over, 48px from
   // the top at least.
-  return <div data-ask-answer className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={turn.answer!} task={null} variant="note" onFollow={followTask} files={answerBodyFiles(turn)} /></div>;
+  return <div data-ask-answer className="scroll-mt-[max(3rem,calc(var(--pane-head,1.25rem)+1rem))]"><MarkdownBody text={answer} task={null} variant="note" onFollow={followTask} files={files} /></div>;
 });
 /**
  * One message open: its words, the messages joined to it, and the one reply place under them. A press's own row and serve's
@@ -99,7 +104,7 @@ function Answer({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn:
   if (turn.status === "succeeded" && turn.answer !== null) {
     const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
     return <div>
-      <AnswerBody turn={turn} />
+      <AnswerBody id={turn.id} answer={turn.answer} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} />
       <HandoffLines handoff={handoff} apart />
       <div data-coordinator-answer-meta className={cn(handoff ? ANSWER_FOOT.slips : ANSWER_FOOT.words, "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
         {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
@@ -132,7 +137,7 @@ const HELD = "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:n
 function FoldedMessage({ turn, skills }: { turn: SentTurn; skills: readonly { name: string }[] }) {
   const parts = useMessageParts(turn.ask, skills, turn);
   const copy = useMessageCopy(parts);
-  return <p {...copy.props} data-sent-message className={cn("m-0 line-clamp-2 rounded-sm text-ink", HELD)}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} automation={turn.automation} /></p>;
+  return <p {...copy.props} data-sent-message className={cn("m-0 line-clamp-2 rounded-sm text-ink", HELD)}>{turn.replyTo && <ReplyLabel reply={turn.replyTo} origin={{ id: turn.id, at: turn.at }} />}<SentMessage parts={parts} /></p>;
 }
 
 /** A folded exchange sent with files and no words: their names stand where the words would, so its answer is not read as yours. */
@@ -277,7 +282,7 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
     return <li data-action-focus-place tabIndex={-1} data-coordinator-turn={turn.status} data-coordinator-waiting={turn.waiting ? turn.id : undefined} data-coordinator-message={turn.id} data-exchange={open ? "open" : "folded"}
       className="relative animate-rise border-b border-rule py-3 pl-(--gutter) last:border-b-0">
       {open ? <Exchange key={EXCHANGE} turn={turn} open={viewer} skills={skills} joined={joined} mark={mark} fold={turn.waiting ? undefined : button}
-        reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} />}<Attempts turn={turn} /><AutomationResults turns={[turn, ...joined]} /></>} />
+        reply={<><TurnWork turn={turn} />{delivering(turn) ? <MessageDelivery turn={turn} /> : <Answer turn={turn} retry={retry} handoff={handoff} />}<Attempts turn={turn} /><AutomationResults turn={turn} joined={joined} /></>} />
       : <div className="cursor-pointer" onClick={event => {
         // A press opens it, on a slip that reached no Task too; a press on what it holds (a task's label, a handed slip and
         // its words), or a drag that selects its words, does not.
@@ -300,10 +305,10 @@ const ThreadRow = memo(function ThreadRow({ served, local, waiting, open, joined
 const EARLIER = "earlier";
 
 /** Latest exchange and new arrivals stay shown; older history has one independent fold. */
-export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent, retry, skills = NO_SKILLS, clock }: {
+export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent, retry, skills = NO_SKILLS, clock, empty }: {
   // The Card's render remains an opportunity to notice a local day/zone change,
   // even when this memo's conversation inputs are otherwise unchanged.
-  turns: CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; skills?: readonly { name: string }[]; clock?: string;
+  turns: CoordinatorTurn[]; retry: (turn: CoordinatorTurn) => void; skills?: readonly { name: string }[]; clock?: string; empty: boolean;
 }) {
   const { t, i18n } = useTranslation("ui");
   const viewer = useImageViewer();
@@ -330,17 +335,32 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   }, [earlier.turns, recent]);
   const grouped = useMemo(() => turns === recent ? null : partitionTurns(turns), [turns, recent]);
   const work = grouped?.thread ?? shown.thread;
-  const joinedTo = grouped?.joined ?? shown.joined;
+  const rawJoinedTo = grouped?.joined ?? shown.joined;
+  // Keep each turn's joined array reference while its items are unchanged so memoized ThreadRows skip re-rendering on arrivals.
+  const keptJoined = useRef<ReadonlyMap<string, readonly CoordinatorTurn[]>>(new Map());
+  const joinedTo = useMemo(() => {
+    const next = new Map<string, readonly CoordinatorTurn[]>();
+    for (const [id, list] of rawJoinedTo) {
+      const before = keptJoined.current.get(id);
+      const same = !!before && before.length === list.length && before.every((item, i) => item === list[i]);
+      next.set(id, same ? before : list);
+    }
+    return next;
+  }, [rawJoinedTo]);
   // Where each message's words went; one unchanged keeps its object, so its row is not drawn again for another's.
   const kept = useRef<ReadonlyMap<string, Handoff>>(new Map());
   const handed = useMemo(() => {
     const next = new Map(handoffs(turns, joinedTo));
     for (const [id, handoff] of next) {
       const before = kept.current.get(id);
-      if (before !== undefined && JSON.stringify(before) === JSON.stringify(handoff)) next.set(id, before);
+      if (before !== undefined && sameHandoff(before, handoff)) next.set(id, before);
     }
-    return kept.current = next;
+    return next;
   }, [turns, joinedTo]);
+  useLayoutEffect(() => {
+    keptJoined.current = joinedTo;
+    kept.current = handed;
+  }, [joinedTo, handed]);
   // The store's opening (coordinator.ts owns when it is taken); drawn outside one, as an opening of what is here would be.
   const opened = taken ?? opening(work);
   // History folds at the opening's latest exchange; read facts never change this boundary.
@@ -414,7 +434,6 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   // pixels; a turn's mark stands on it from its head, a gutter further in. A word with no place to fold (a path, an
   // address, a file's name) folds at any letter where it would outrun the conversation, as in the reader.
   // Empty is no message at all: the first one sent stands in the greeting's place as any message does.
-  const empty = !!served.id && !work.length && !shown.tail.length && !served.earlier;
   return <>
     <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn("relative m-0 list-none px-3 pt-1 pb-2 [overflow-wrap:anywhere] [--gutter:--spacing(6)] [--rail:7px] before:absolute before:top-5 before:bottom-5 before:left-[calc(--spacing(3)+var(--rail))] before:w-px before:bg-rule", empty && "before:hidden")}>
       {empty && <ConversationStart />}

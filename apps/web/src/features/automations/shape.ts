@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
+import { automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
- * its entry exports `config` (values the server reads before running anything), an optional `trigger` and `run`, each
+ * its entry exports `config` (values the server reads before running anything), an optional `condition` and `run`, each
  * described by its JSDoc. The server turns `config` into the facts the screen shows (`Facts`) and the JSDoc into words
  * (`Docs`); the screen draws them and never works out on its own what may be done or what a sentence says.
  *
@@ -23,17 +23,23 @@ export type Doc = z.infer<typeof docSchema>;
 
 /** The four lines of facts the server makes from `config`: when, the limits, the AI it may use, where it may send. */
 export const factsSchema = z.object({
-  /** The kind of event and how it is narrowed (`textKey` picks the words), and the first line of `trigger`, if any. */
-  when: z.object({ event: z.string(), where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
+  /** The kind of event and how it is narrowed (`textKey` picks the words), and the first line of `condition`, if any. */
+  when: z.object({ event: automationEventKindSchema, where: z.record(z.string(), json), textKey: z.string(), filter: z.string().nullable() }),
   limits: z.object({ perDay: z.number(), cooldownMinutes: z.number(), waitForPrevious: z.boolean(), until: z.string().nullable(),
     timeoutMinutes: z.number(), aiCallsPerDay: z.number(), tasksPerRun: z.number(), timezone: z.string() }),
-  /** Each AI it may use, by its name in the program: a short question (`ai.ask`) or a task's agent. The cost is the last 7 days' average per call. */
-  ai: z.array(z.object({ name: z.string(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
-    use: z.enum(["ask", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(), costHint: z.object({ perCallUsd: z.number() }).nullable() })),
+  /** Each AI it may use: one row per call (with its purpose) or an unused declaration. The cost is the last 7 days' average per call. */
+  ai: z.array(z.object({ name: z.string().nullable(), agent: z.string(), model: z.string().nullable(), effort: z.string().nullable(),
+    purpose: z.string().nullable(),
+    /** True when the call is `tasks.request` with `ai` omitted: the task's owner if present, else the default model. */
+    ownerOrDefault: z.boolean().optional(),
+    use: z.enum(["agent", "coordinator", "task"]).optional(), stage: z.enum(["condition", "run", "both"]).optional(),
+    costHint: z.object({ perCallUsd: z.number() }).nullable() })),
   /** Where it may send: a destination's name and its host (null, and not ready, until a person enters it). */
   outside: z.array(z.object({ name: z.string(), host: z.string().nullable(), ready: z.boolean() })),
   /** The program reaches the network itself (not through a destination). */
   directNetwork: z.boolean().optional(),
+  /** The program declares `uses.coordinator` to read coordinator context or run as the coordinator. */
+  coordinator: z.boolean().optional(),
 });
 export type Facts = z.infer<typeof factsSchema>;
 
@@ -54,12 +60,14 @@ export const operationSchema = z.object({
   /** It was asked and did not go through (refused, or failed on the way). */
   failed: z.boolean().optional(),
   usage: z.object({ model: z.string(), costUsd: z.number().nullable() }).nullable(),
+  at: at.optional(),
 });
 export type Operation = z.infer<typeof operationSchema>;
 
 /** The event a run or a preview went by. `title` is its line in words; `fields` what arrived, as names and values. */
 export const eventSchema = automationEventReferenceSchema.extend({ at: at.optional(),
-  title: z.string().nullable().optional(), fields: z.array(z.tuple([z.string(), z.string()])).optional() });
+  title: z.string().nullable().optional(), fields: z.array(z.tuple([z.string(), z.string()])).optional(),
+  description: z.string().optional() });
 export type RunEvent = z.infer<typeof eventSchema>;
 
 export type Preview = Omit<AutomationTrialPreview, "intents"> & {
@@ -72,7 +80,7 @@ export const versionSchema = z.object({
   /** Who saved it, and from what: a person, or the coordinator asked in these words (`request`). */
   savedBy: z.object({ kind: z.enum(["person", "coordinator", "agent", "system"]), name: z.string().nullable(), request: z.string().nullable() }),
   files: z.array(z.object({ path: z.string(), bytes: z.number() })),
-  facts: factsSchema, docs: z.object({ run: docSchema, trigger: docSchema.nullable() }),
+  facts: factsSchema, docs: z.object({ run: docSchema, condition: docSchema.nullable() }),
   /** The `node:` parts it uses, and what it does that does not go through alpacawork (files, the network, other programs). */
   parts: z.array(z.string()), missingDestinations: z.array(z.string()).optional(), direct: z.array(z.object({ kind: z.enum(["file", "network", "process", "other"]), text: z.string() })).nullable(),
   review: reviewSchema, preview: z.object({ intents: z.array(operationSchema) }).nullable(),
@@ -83,21 +91,22 @@ export type Version = z.infer<typeof versionSchema>;
 export const runStateSchema = z.enum(["waiting", "skipped", "running", "done", "failed", "stopped"]);
 export type RunState = z.infer<typeof runStateSchema>;
 
-/** One run, as listed: its event, how far it went, what `trigger` said, the line `run` returned or why it failed. */
+/** One run, as listed: its event, how far it went, what `condition` said, the line `run` returned or why it failed. */
 export const runSchema = z.object({
-  automationId: z.string(), number: z.number(), version: z.number(), at, lastAt: at.optional(),
-  kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["trigger", "run", "stopping"]).nullable(),
+  automationId: z.string(), number: z.number(), version: z.number(), at, lastAt: at,
+  kind: z.enum(["real", "trial"]), state: runStateSchema, phase: z.enum(["condition", "run", "stopping"]).nullable(),
   event: eventSchema, digest: z.string(),
-  trigger: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
+  condition: z.object({ run: z.boolean(), reason: z.string() }).nullable(),
   summary: z.string().nullable(), notify: z.boolean(),
   /** Why it was skipped or failed: a kind the screen has words for, and the server's own sentence. */
   reasonKind: z.string().nullable(), reasonText: z.string().nullable(),
   error: automationProgramErrorSchema.nullable(),
   startedAt: at.nullable(), endedAt: at.nullable(),
+  runStartedAt: at.nullable().optional(),
   /** The tasks it made (from their origin), each with its state as the run last read it. */
   tasks: z.array(z.object({ id: z.string(), title: z.string(), state: z.string().nullable() })),
   /** The status a destination answered with when a send or a read did not go through. */
-  httpStatus: z.number().nullable().optional(),
+  httpStatus: z.number().nullable(),
   /** Skipped runs folded into this one (the same reason, one after another). */
   folded: z.number().optional(),
 });
@@ -139,10 +148,14 @@ export const automationSchema = z.object({
   /** The hash a write to it is checked against: it moves with every change. */
   hash: z.string(),
   latest: versionSchema, live: versionSchema.nullable(),
-  /** On, with a newer version than the one running: it waits for a person to turn it on. */
+  /** Digest of the most recently enabled version, even when currently paused (used to diff an unenabled latest version). */
+  lastEnabledDigest: z.string().nullable(),
+  /** Previously enabled, with a newer version than the live or last-enabled one waiting to be turned on. */
   awaitingEnable: z.boolean(),
   /** Whether it was ever on (a draft never was). */
   everEnabled: z.boolean(),
+  /** Whether turning the latest version on requires the before-on band (unenabled version, pending/unacknowledged review, or missing destinations). */
+  needsBeforeEnable: z.boolean(),
   hook: z.object({ exists: z.boolean() }),
   pendingSignal: z.object({ count: z.number(), firstAt: at, lastAt: at }).nullable(),
   lastRun: runSchema.pick({ number: true, state: true, at: true, lastAt: true, event: true, httpStatus: true })
@@ -150,8 +163,8 @@ export const automationSchema = z.object({
   /** The next times it runs by the clock (on), or would (off). */
   next: z.array(at),
   attention: z.array(attentionSchema),
-  day: daySchema.nullable().optional(),
-  week: weekSchema.nullable(),
+  day: daySchema,
+  week: weekSchema,
   stats: statsSchema.nullable(),
 });
 export type Automation = z.infer<typeof automationSchema>;

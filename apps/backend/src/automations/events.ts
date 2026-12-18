@@ -1,9 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionText, type FieldItem, type RunRecord } from '@alpacawork/contract';
 import type { automationMessages, automationMessageRoles, ProgramAutomationEvent } from '@alpacawork/contract/automation-program';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import type { TaskBaseState } from '@alpacawork/raw';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
+import { publicOrigin } from './bundle-run-scope.js';
 
 type MessageTypes = typeof automationMessages;
 type Words = { [By in keyof MessageTypes]: { by: By; type: MessageTypes[By][number]; role: (typeof automationMessageRoles)[By][number] } }[keyof MessageTypes];
@@ -36,9 +38,9 @@ export function advanceEvents(db: DatabaseSync, through: number): void {
 const baseState = (row: string) => `CASE WHEN json_extract(${row}.entry,'$.toState') IS NOT NULL
   THEN coalesce(json_extract(${row}.entry,'$.stage.baseState'),nullif(json_extract(${row}.entry,'$.toState'),'held')) END`;
 const taskOrigin = "(SELECT json_extract(entry,'$.origin') FROM task_log WHERE task_id=t.id AND ordinal=0)";
-const eventColumns = (includeWords: boolean) => `${includeWords ? TASK_RECORD_COLUMNS : TASK_RECORD_COLUMNS
-    .replace('l.entry', "json_set(l.entry,'$.description',NULL) AS entry")
-    .replace('l.note_description', 'NULL AS note_description')},l.event_sequence,t.external_id,t.title AS task_title,
+// Keep TASK_RECORD_COLUMNS intact so taskEvent() validates stored TaskLog invariants;
+// decodeEvent() owns omitting words from the decoded event, while SQL skips extra body columns when unneeded.
+const eventColumns = (includeWords: boolean) => `${TASK_RECORD_COLUMNS},l.event_sequence,t.external_id,t.title AS task_title,
   p.external_id AS project,${baseState('l')} AS state,${includeWords ? 'x.text' : 'NULL'} AS answer_body,${includeWords ? 'q.body' : 'NULL'} AS request_body,
   (SELECT ${baseState('prev')} FROM task_log prev WHERE prev.task_id=l.task_id AND prev.ordinal<l.ordinal
     AND ${baseState('prev')} IS NOT NULL ORDER BY prev.ordinal DESC LIMIT 1) AS previous_state,
@@ -46,8 +48,8 @@ const eventColumns = (includeWords: boolean) => `${includeWords ? TASK_RECORD_CO
   (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=l.task_id AND ordinal<=l.ordinal
     AND kind IN ('created','user_request_changed') ORDER BY ordinal DESC LIMIT 1) AS task_requested,
   author.task_id=t.external_id AND author.responsible=0 AS member_message,t.base_state AS task_base_state`;
-const eventRows = `FROM task_log l JOIN tasks t ON t.id=l.task_id JOIN tasks p ON p.id=t.project_task_id
-  ${TASK_RECORD_JOINS} LEFT JOIN log_texts x ON x.log_id=l.id
+const eventRows = (includeWords: boolean) => `FROM task_log l JOIN tasks t ON t.id=l.task_id JOIN tasks p ON p.id=t.project_task_id
+  ${TASK_RECORD_JOINS}${includeWords ? ' LEFT JOIN log_texts x ON x.log_id=l.id' : ''}
   LEFT JOIN placements author ON author.id=coalesce(json_extract(q.author,'$.placementId'),json_extract(l.entry,'$.actor.placementId'))`;
 const relevantRecords = `(json_extract(l.entry,'$.toState') IS NOT NULL
   OR l.kind IN ('reported','asked','answered','review_approved')
@@ -75,8 +77,7 @@ function words(entry: TaskLog, source: Record<string, unknown>): Message | null 
   if (entry.kind === 'reported') {
     const action = entry.stage?.action;
     // A comment or administrative state change is not a report of the AI's work.
-    if (action === 'report_doing' || action === 'report_done' || action === undefined &&
-        (entry.toState === 'doing' || entry.toState === 'waiting' || entry.toState === 'done'))
+    if (action === 'report_doing' || action === 'report_done')
       return { ...ai, type: 'report' };
   }
   return null;
@@ -89,13 +90,7 @@ function descriptionOf(entry: TaskLog, source: Record<string, unknown>): string 
   return entry.description ?? '';
 }
 
-function readOrigin(value: unknown): TaskEvent['origin'] {
-  if (typeof value !== 'string') return null;
-  const { automationId, name, runNumber } = JSON.parse(value);
-  return { automationId, name, runNumber };
-}
-
-function decodeEvent(source: Record<string, unknown>): TaskEvent[] {
+function decodeEvent(source: Record<string, unknown>, includeWords = true): TaskEvent[] {
   const from = source.previous_state as TaskBaseState | null;
   const to = (source.state ?? null) as TaskBaseState | null;
   const entry = taskEvent(source, from);
@@ -104,11 +99,11 @@ function decodeEvent(source: Record<string, unknown>): TaskEvent[] {
     ? { event: 'state_changed', from, to } : null;
   if (!message && !transition) return [];
   const title = entry.title ?? String(source.task_title);
-  const description = descriptionOf(entry, source);
+  const description = includeWords ? descriptionOf(entry, source) : '';
   const common = { kind: 'task_event' as const, key: entry.id, sequence: Number(source.event_sequence),
     project: String(source.project), at: new Date(entry.at).toISOString(), title, description,
     userRequested: source.task_requested === 1, automated: source.task_origin != null || entry.actor.kind === 'automation',
-    origin: readOrigin(source.task_origin),
+    origin: publicOrigin(source.task_origin),
     fields: { 'task.id': String(source.external_id), 'task.title': String(source.task_title), 'task.state': to ?? from ?? String(source.task_base_state),
       'event.title': entry.title ?? '', 'event.description': description } };
   const events: TaskEvent[] = [];
@@ -140,13 +135,14 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
   const description = typeof row.run_words === 'string' ? row.run_words : '';
   const title = started && typeof row.instruction_title === 'string' ? row.instruction_title
     : (description.trim().split(/\r?\n/, 1)[0] ?? '').slice(0, 120);
+  const { modelId, effort } = launchModelAndEffort(record.launch);
   const run = { id: record.firstRunId ?? record.id, role: record.role === 'owner' ? 'owner' : 'member', agent: record.agent,
-    model: record.launch.values.model ?? null, effort: record.launch.values.effort ?? null,
+    model: modelId, effort,
     reason: to === 'failed' ? record.reason as RunEvent['run']['reason'] : null,
     startedAt: isoOrNull(record.started_at), endedAt: started ? null : isoOrNull(record.ended_at) } as const;
   return { kind: 'task_event', event: 'run_state_changed', to, run, key: String(row.id), sequence: Number(row.event_sequence),
     project: String(row.project), at: new Date(String(row.run_at)).toISOString(), title, description,
-    userRequested: row.run_requested === 1, automated: row.run_origin != null, origin: readOrigin(row.run_origin),
+    userRequested: row.run_requested === 1, automated: row.run_origin != null, origin: publicOrigin(row.run_origin),
     fields: { 'task.id': String(row.external_id), 'task.title': String(row.task_title), 'task.state': String(row.run_task_state),
       'event.title': title, 'event.description': description } };
 }
@@ -159,14 +155,14 @@ function readRunEvent(db: DatabaseSync, where: string, ...values: (number | stri
 
 /** A report can both change state and deliver words, with one position in the immutable history. */
 export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] {
-  const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
+  const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows(true)} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
   return row ? decodeEvent(row) : readRunEvent(db, 'e.event_sequence=?', sequence);
 }
 
 export function readTaskEventReference(db: DatabaseSync, project: string | null, ref: string): TaskEvent[] {
   if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref))
     return readRunEvent(db, '(? IS NULL OR p.external_id=?) AND e.id=?', project, project, ref);
-  const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows} WHERE (? IS NULL OR p.external_id=?) AND l.id=? AND ${relevantRecords}`)
+  const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows(true)} WHERE (? IS NULL OR p.external_id=?) AND l.id=? AND ${relevantRecords}`)
     .get(project, project, ref);
   return row ? decodeEvent(row) : [];
 }
@@ -174,14 +170,15 @@ export function readTaskEventReference(db: DatabaseSync, project: string | null,
 export function* recentTaskEvents(db: DatabaseSync, project: string | null, since: string, until: string,
   display?: { event: TaskEvent['event']; matchWords: boolean }): Iterable<TaskEvent> {
   const projectFilter = project === null ? '' : 'p.external_id=$project AND ';
+  const includeWords = !display || display.matchWords;
   const taskRecords = display?.event === 'state_changed' ? "json_extract(l.entry,'$.toState') IS NOT NULL" : relevantRecords;
-  const task = `SELECT ${eventColumns(!display || display.matchWords)},NULL AS run_record,NULL AS run_words,NULL AS instruction_title,
-    NULL AS run_origin,NULL AS run_requested,NULL AS run_task_state,NULL AS run_at,${recordedAt} AS sort_time ${eventRows}
+  const task = `SELECT ${eventColumns(includeWords)},NULL AS run_record,NULL AS run_words,NULL AS instruction_title,
+    NULL AS run_origin,NULL AS run_requested,NULL AS run_task_state,NULL AS run_at,${recordedAt} AS sort_time ${eventRows(includeWords)}
     WHERE ${projectFilter}${recordedAt} BETWEEN julianday($since) AND julianday($until) AND ${taskRecords}`;
   const run = `SELECT ${runColumns(!display)},e.at AS run_at,julianday(e.at) AS sort_time ${runRows}
     WHERE ${projectFilter}julianday(e.at) BETWEEN julianday($since) AND julianday($until)`;
   const queries = display ? [display.event === 'run_state_changed' ? run : task] : [task, run];
   const params = { $since: since, $until: until, ...(project === null ? {} : { $project: project }) };
   const rows = db.prepare(`${queries.join(' UNION ALL ')} ORDER BY sort_time DESC,event_sequence DESC`).iterate(params);
-  for (const row of rows) yield* typeof row.run_record === 'string' ? [decodeRunEvent(row)] : decodeEvent(row);
+  for (const row of rows) yield* typeof row.run_record === 'string' ? [decodeRunEvent(row)] : decodeEvent(row, includeWords);
 }

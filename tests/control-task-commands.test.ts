@@ -7,7 +7,7 @@ import { taskFlow } from './task-flow.fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { questionsOf, type TaskActor } from '@alpacawork/raw';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
@@ -217,7 +217,7 @@ test('a failed Task insert leaves no title-only row or consumed number', async t
 test('project rows require settings.color on creation and decode, for every lifecycle', async t => {
   const f = await taskFlow(t);
   assert.throws(() => f.commands.create({ kind: 'project', parentId: null, userRequested: null, tasks: [{ title: 'No color' }] }), /#rrggbb/);
-  const db = new DatabaseSync(controlDatabasePath(f.root));
+  const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(f.root)));
   try {
     for (const lifecycle of ['active', 'archived', 'deleted']) {
       for (const settings of [null, '{}', '{"extracts":[]}', '{"color":"#ABCDEF"}']) {

@@ -17,7 +17,7 @@ const taskAttrs = z.object({ id: taskIdSchema, title: z.string() });
 /** An answer names the question it answers (its asking record): what it asks is fixed there. */
 const answerAttrs = z.object({ ...coordinatorAnswersInputSchema.element.shape, n: z.string(), name: z.string(), answer: z.string() });
 const replyAttrs = z.object({ id: z.string().min(1).max(256), answeredAt: z.string() });
-/** The automation a draft is about: an automation's number and its name as the screen showed it, or `new` (no name). */
+/** The automation a draft is about: an automation's number and its name as the screen showed it. */
 const automationAttrs = z.object({ id: automationBadgeTargetSchema, name: z.string() });
 export const READER_OPERATION_MARK = 'readerOperation';
 const inline = z.discriminatedUnion('type', [
@@ -205,9 +205,8 @@ export function serialize(doc: Document, mark: (name: string) => '/' | '$' | und
       else if (node.type === 'taskLabel') { badge(formatTask(node.attrs.id, node.attrs.title)); task = node.attrs.id; }
       else if (node.type === 'answerLabel') { badge(`${task === node.attrs.task ? '' : node.attrs.task + ' '}${node.attrs.answer}`); task = node.attrs.task; }
       else if (node.type === 'skillLabel') { badge(`${mark(node.attrs.name) ?? node.attrs.invocation}${node.attrs.name}`); task = null; }
-      // An automation's label is written as its number: its name, which may hold any character, is read where it is
-      // shown. A new one has no number to write, only the message's badge.
-      else if (node.type === 'automationLabel') { if (node.attrs.id !== 'new') badge(node.attrs.id); task = null; }
+      // An automation's label is written as its number: its name, which may hold any character, is read where it is shown.
+      else if (node.type === 'automationLabel') { badge(node.attrs.id); task = null; }
     }
     return text.trimEnd();
   }).join('\n').trim();

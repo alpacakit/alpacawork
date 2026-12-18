@@ -2,35 +2,35 @@ import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import type { DatabaseSync } from 'node:sqlite';
 import { touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary } from '@alpacawork/contract';
+import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary, type ChecklistVerdictVersionRef } from '@alpacawork/contract';
 import type { z } from 'zod';
-import type { ReadRunRecord } from '@alpacawork/contract/run';
+import { runIdOf, runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
 
 type ChecklistEvent = z.output<typeof checklistEventSchema>;
 type EventPayload<T> = T extends ChecklistEvent ? Omit<T, 'seq'> : never;
 export type NewChecklistEvent = EventPayload<ChecklistEvent>;
 export type { ChecklistEvent };
 
-export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): void {
+export function appendChecklistEvent(db: DatabaseSync, uuid: string, event: NewChecklistEvent): number {
   if (!db.isTransaction) throw new Error('Checklist events require a transaction');
   const { lastInsertRowid } = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,because,detail) VALUES (?,?,?,?,?,?,?)')
-    .run(uuid, event.item, storedKind(event.kind), event.at, event.run, event.because, JSON.stringify(event.detail));
+    .run(uuid, event.item, event.kind, event.at, event.run === null ? null : runNumber(event.run), event.because, JSON.stringify(event.detail));
   touch(db, { kind: 'checklist', id: JSON.stringify([uuid, Number(lastInsertRowid)]) });
+  return Number(lastInsertRowid);
 }
 
-/** The table keeps the name exclusions were first stored under; readers see `excluded`, as the item's status says. */
-const storedKind = (kind: string) => kind === 'excluded' ? 'dropped' : kind;
-const eventOf = (row: Record<string, unknown>) => ({ seq: Number(row.seq), item: Number(row.item), kind: row.kind === 'dropped' ? 'excluded' : String(row.kind), at: String(row.at),
-  run: row.run_id, because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent;
+const eventOf = (row: Record<string, unknown>) => ({ seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
+  run: runIdOf(row.run_id), because: row.because, detail: JSON.parse(String(row.detail)) }) as ChecklistEvent;
 
 export function eventsOf(db: DatabaseSync, uuid: string, item?: number, through = Number.MAX_SAFE_INTEGER): ChecklistEvent[] {
   return db.prepare(`SELECT * FROM checklist_events WHERE task_id=? AND seq<=?
     ${item === undefined ? '' : 'AND item=?'} ORDER BY seq`).all(uuid, through, ...item === undefined ? [] : [item]).map(eventOf);
 }
 
-/** A Task's events by its public ID, as the screen's records hold them. */
-export function taskChecklistEvents(db: DatabaseSync, task: string): ChecklistEvent[] {
-  return db.prepare(`SELECT e.* FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE t.external_id=? ORDER BY e.seq`).all(task).map(eventOf);
+/** A Task's events by its public ID (one item's only, with `item`), as the screen's records hold them. */
+export function taskChecklistEvents(db: DatabaseSync, task: string, item?: number): ChecklistEvent[] {
+  return db.prepare(`SELECT e.* FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE t.external_id=?
+    ${item === undefined ? '' : 'AND e.item=?'} ORDER BY e.seq`).all(task, ...item === undefined ? [] : [item]).map(eventOf);
 }
 
 export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem[] {
@@ -38,15 +38,21 @@ export function checklistItems(events: readonly ChecklistEvent[]): ChecklistItem
 }
 
 /**
- * The items the events leave, and why an event did not count: it came after the item was set aside, or it was pinned to
- * an earlier round of the item (reopened or sent back since).
+ * The items the events leave, why an event did not count (it came after the item was set aside, or it was pinned to
+ * an earlier round of the item), each counted verdict, the verdict that decides each item's current state, and its
+ * last counted NG.
  */
-function foldChecklist(events: readonly ChecklistEvent[]) {
+export function foldChecklist(events: readonly ChecklistEvent[]) {
   const items = new Map<number, ChecklistItem>();
   const uncounted = new Map<number, 'excluded' | 'earlier'>();
+  const counted = new Map<number, 'ok' | 'ng'>();
+  const currentVerdictSeq = new Map<number, number>();
+  const lastNgSeq = new Map<number, number>();
   for (const event of events) {
     if (event.kind === 'added') {
       items.set(event.item, { ...event.detail, id: checklistId(event.item), version: 1, generation: 0, status: 'unchecked' });
+      currentVerdictSeq.delete(event.item);
+      lastNgSeq.delete(event.item);
       continue;
     }
     const item = items.get(event.item);
@@ -54,13 +60,61 @@ function foldChecklist(events: readonly ChecklistEvent[]) {
     if (item.status === 'excluded') { uncounted.set(event.seq, 'excluded'); continue; }
     if (item.version !== event.detail.version || item.generation !== event.detail.generation) { uncounted.set(event.seq, 'earlier'); continue; }
     switch (event.kind) {
-      case 'excluded': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; break;
-      case 'reopened': item.status = 'unchecked'; item.generation++; break;
-      case 'ok': item.status = 'ok'; break;
-      case 'ng': item.status = 'ng'; item.generation++; break;
+      case 'excluded': item.status = 'excluded'; item.version++; item.reason = event.detail.reason; currentVerdictSeq.delete(event.item); break;
+      case 'reopened': item.status = 'unchecked'; item.generation++; currentVerdictSeq.delete(event.item); break;
+      case 'ok': item.status = 'ok'; counted.set(event.seq, 'ok'); currentVerdictSeq.set(event.item, event.seq); break;
+      case 'ng': item.status = 'ng'; item.generation++; counted.set(event.seq, 'ng'); currentVerdictSeq.set(event.item, event.seq);
+        lastNgSeq.set(event.item, event.seq); break;
     }
   }
-  return { items: [...items.values()], uncounted };
+  return { items: [...items.values()], uncounted, counted, currentVerdictSeq, lastNgSeq };
+}
+
+export type ChecklistVersionLink = { seq: number; role: string; versionId: number };
+export type ChecklistVersionResult = { seq: number; kind: 'ok' | 'ng'; inEffect: boolean };
+
+/**
+ * The final counted verdict for each checklist item and subject deliverable version, and whether that verdict still
+ * decides the item's current state. Versions seen only as evidence, and verdicts that did not count, leave no result.
+ * Keys are `item:versionId` within one Task.
+ */
+export function checklistVersionResults(events: readonly ChecklistEvent[], links: readonly ChecklistVersionLink[],
+  folded = foldChecklist(events)) {
+  const eventsBySeq = new Map(events.map(event => [event.seq, event]));
+  const results = new Map<string, ChecklistVersionResult>();
+  for (const link of links) {
+    if (link.role !== 'subject') continue;
+    const event = eventsBySeq.get(link.seq);
+    const kind = event && folded.counted.get(event.seq);
+    if (!event || !kind) continue;
+    const key = `${event.item}:${link.versionId}`;
+    if ((results.get(key)?.seq ?? 0) < event.seq) results.set(key, { seq: event.seq, kind, inEffect: false });
+  }
+  for (const result of results.values()) {
+    const event = eventsBySeq.get(result.seq)!;
+    result.inEffect = folded.currentVerdictSeq.get(event.item) === result.seq;
+  }
+  return results;
+}
+
+/** The subject links of one Task's verdict events, across all its deliverables. */
+export function taskVerdictVersionLinks(db: DatabaseSync, taskUuid: string): ChecklistVersionLink[] {
+  const rows = db.prepare(`SELECT vv.event_seq AS seq, vv.role, vv.version_id AS versionId
+    FROM verdict_versions vv JOIN checklist_events e ON e.seq=vv.event_seq
+    WHERE e.task_id=? ORDER BY vv.event_seq, vv.version_id`).all(taskUuid);
+  return rows.map(row => ({ seq: Number(row.seq), role: String(row.role), versionId: Number(row.versionId) }));
+}
+
+export function checklistVersionResultsForTask(db: DatabaseSync, taskUuid: string, events = eventsOf(db, taskUuid)) {
+  return checklistVersionResults(events, taskVerdictVersionLinks(db, taskUuid));
+}
+
+/** The newest version of each deliverable a verdict event saw as its subject. */
+export function subjectVersionsOfEvent(db: DatabaseSync, seq: number) {
+  const rows = db.prepare(`SELECT dv.deliverable_id AS deliverable, max(dv.number) AS version
+    FROM verdict_versions vv JOIN deliverable_versions dv ON dv.id=vv.version_id
+    WHERE vv.event_seq=? AND vv.role='subject' GROUP BY dv.deliverable_id ORDER BY dv.deliverable_id`).all(seq);
+  return rows.map(row => ({ deliverable: Number(row.deliverable), version: Number(row.version) }));
 }
 
 /** The list's two levels: a group per top folder of the catalog (null: this task only), in the order items were added. */
@@ -77,7 +131,8 @@ export function checklistGroups<Item extends ChecklistItem>(items: readonly Item
  * What the screen shows of a checklist: each item with every event sent to it, marked why one did not count, and how
  * many counted NGs it has; `senders` names, by Run, who sent them, as the Run was launched.
  */
-export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[]) {
+export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[],
+  verdictVersions?: readonly (ChecklistVerdictVersionRef & { seq: number })[]) {
   const { items, uncounted } = foldChecklist(events);
   const groups = checklistGroups(items.map(item => {
     const own = events.filter(event => checklistId(event.item) === item.id).map(event => ({ ...event, uncounted: uncounted.get(event.seq) ?? null }));
@@ -85,7 +140,13 @@ export function checklistView(events: readonly ChecklistEvent[], runs: readonly 
   }));
   const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,
     ...launchModelAndEffort(run.launch) }]));
-  return { summary: checklistSummary(items), groups, senders };
+  if (!verdictVersions?.length) return { summary: checklistSummary(items), groups, senders };
+  const bySeq: Record<string, ChecklistVerdictVersionRef[]> = {};
+  for (const { seq, ...ref } of verdictVersions) {
+    const key = String(seq);
+    (bySeq[key] ??= []).push(ref);
+  }
+  return { summary: checklistSummary(items), groups, senders, verdictVersions: bySeq };
 }
 
 type SenderRun = Pick<ReadRunRecord, 'id' | 'role' | 'agent' | 'launch'>;

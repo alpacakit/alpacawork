@@ -3,20 +3,59 @@
  * derivations read them (RecordsReader), what a change affects (affected), each Task's derived values (deriveTask), the
  * aggregates kept by difference (aggregate), the frame published at once (PublishedFrame) and the work handed to return
  * routing. Which input reaches which Task is the dependency ledger's; the reverse indexes below are the ones it names.
- * Nothing here is wired yet: the implementations replace the per-project tree reads piece by piece.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
+import type { ChangeKey, ChangeSeq, ReadPointMarks } from '@alpacawork/db';
 export type { ChangeSeq } from '@alpacawork/db';
 import type { ControlTask } from '@alpacawork/raw';
 import type { Ball, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTotal, RunActivityView } from '@alpacawork/contract';
 import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, PlacementDTO, ProjectionVersion,
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
-import type { RunSnapshot, StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
+import type { ResetPosition, RunSnapshot, StoredPlacement, StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
+import type { RowPresentation } from './row-facts.js';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
+import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
+import type { Closing } from '../control/return-rules.js';
+
+export const PROOF_PART_NAMES = [
+  'task', 'placements', 'runs', 'runFiles', 'resultStates', 'headRunIds',
+  'requests', 'unclosedSent', 'returnCauseTasks', 'returns', 'waitCycles',
+  'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser',
+  'deliverableCount', 'fileVersion', 'checklist', 'checklistVerdictVersions',
+  'taskLog', 'reset', 'unfinished', 'schema', 'bundle',
+] as const;
+export type ProofPartName = TaskRecordPart | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
+export const TASK_SUMMARY_FIELDS = [
+  'id', 'parentId', 'kind', 'lifecycle', 'state', 'baseState', 'hold',
+  'title', 'userRequested', 'analysisSubject', 'path', 'fileVersion', 'color',
+] as const;
+export const PROOF_OWNER_INDEXES = [
+  'logOwner', 'placementOwner', 'requestOwner', 'returnOwner', 'closingReturnOwner',
+] as const;
+export type ProofOwnerIndex = (typeof PROOF_OWNER_INDEXES)[number];
+/**
+ * Flat exact-length derivation proof arrays. Layout is owned solely by `ProofRecorder.finalize` / `mergeFlat`
+ * (writer) and `forEachProofInput` (reader):
+ * - `tasks`: `[taskId, partMask, fieldMask, ...partTags (popcount(partMask)), ...fieldTags (popcount(fieldMask)), ...]`
+ * - `runs`: `[runId, runTag, ...]`
+ * - `runByRequest`: `[requestId, runId | undefined, ...]`
+ * - `owners`: per `PROOF_OWNER_INDEXES` in fixed order, `[count, key, owner, frozenTag, ...]` (or `[]` when all groups are empty)
+ */
+export interface TaskProof {
+  readonly tasks: readonly unknown[];
+  readonly runs: readonly unknown[];
+  readonly runByRequest: readonly unknown[];
+  readonly owners: readonly unknown[];
+  readonly hasSettings: boolean;
+  readonly settingsTag: object | undefined;
+  readonly runErrors: object | undefined;
+  readonly shelf: object | undefined;
+  readonly heldDerived: object | undefined;
+  readonly heldRecords: object | undefined;
+}
 
 /** A Task's public ID (T42, P3). */
 export type TaskId = string;
@@ -25,10 +64,10 @@ export type DatabaseChangeKind = Exclude<ChangeKey['kind'], 'files' | 'activity'
 
 /**
  * What a change can make old, by surface: a Task's row in the list, its opened view, its History window, its files, its
- * membership in the home list, pages and counts, a closed page's rows and order, search, the timeline, return routing's
+ * membership in the home list, pages and counts, a closed page's rows and order, search, return routing's
  * seat facts, and push's holding keys.
  */
-export const FACETS = ['row', 'view', 'history', 'files', 'membership', 'page', 'search', 'timeline', 'seat', 'push'] as const;
+export const FACETS = ['row', 'view', 'history', 'files', 'membership', 'page', 'search', 'seat', 'push'] as const;
 export type Facet = typeof FACETS[number];
 
 /** Optional folder facts captured by the records layer, never reread during derivation. */
@@ -48,10 +87,13 @@ export interface TaskBundle {
   readonly resultStates: ReadonlyMap<RunId, RunResultState>;
   /** By its placement, the newest Run of the placement's conversation that is neither joined nor aborted, every role. */
   readonly headRunIds: ReadonlyMap<string, RunId | null>;
-  /** The Requests it received. */
-  readonly requests: readonly StoredRequest[];
+  /**
+   * The Requests it received, without their bodies: only the per-Task reads show a body, and they fetch it with
+   * `requestBodies` instead of every frame keeping every body.
+   */
+  readonly requests: readonly StoredRequestFacts[];
   /** Sent candidates without a permanent close, with mutable rows captured at this frame. */
-  readonly unclosedSent?: readonly StoredRequest[];
+  readonly unclosedSent?: readonly StoredRequestFacts[];
   readonly returnCauseTasks?: ReadonlyMap<string, string>;
   /** The returns addressed to it, with their deliveries and resolution. */
   readonly returns: readonly StoredReturn[];
@@ -64,24 +106,89 @@ export interface TaskBundle {
   /** The fixed texts of the answers in its log, by log ID. */
   readonly answerTexts: Readonly<Record<string, string>>;
   readonly requestedByUser: ControlTreeDTO['requestedByUser'][string] | null;
-  readonly files: ControlTreeDTO['tasks'][number]['files'];
+  readonly deliverableCount: number;
+  readonly fileVersion: string | null;
   /** Every event of its checklist, oldest first. Present on database-backed bundles. */
   readonly checklist?: readonly ChecklistEvent[];
+  /** Deliverable versions linked to this task's checklist verdicts. Present on database-backed bundles. */
+  readonly checklistVerdictVersions?: readonly TaskChecklistVerdictVersion[];
 }
+
+/** Task attributes available for every Task in a frame, including Tasks whose records can be released. */
+export type TaskSummary = Readonly<Pick<ControlTask['meta'],
+  'id' | 'parentId' | 'kind' | 'lifecycle' | 'state' | 'baseState' | 'hold' | 'title' | 'userRequested' | 'analysisSubject'>
+  & Pick<ControlTask, 'path'> & Pick<TaskBundle, 'fileVersion'> & {
+    color: NonNullable<ControlTask['settings']>['color'] | undefined;
+  }>;
+
+export interface TaskSummaryFacts {
+  unfinished: boolean;
+  menuRunning: boolean;
+  watchedRuns: readonly { id: RunId; state: 'running' | 'failed' }[];
+  searchText: string;
+  finishedAt: string | null;
+  reset: ResetPosition | null;
+  closings: readonly Closing[];
+}
+
+export interface TaskSummaryReader {
+  taskIds(): Iterable<TaskId>;
+  summary(task: TaskId): TaskSummary | undefined;
+  taskFact<K extends keyof TaskSummaryFacts>(task: TaskId, fact: K): TaskSummaryFacts[K] | undefined;
+  runErrorCause(task: TaskId, run: RunId): ControlRunDTO['errorCause'];
+}
+
+/** The ball and seat rules read their inputs directly from the records at one projection point. */
+export type BallRecordsReader = Pick<RecordsReader,
+  'summary' | 'parent' | 'recordParts' | 'run' | 'placementOwner' | 'runOwner' | 'runByRequest' | 'closedRequest'
+  | 'seatSettings' | 'logOwner' | 'sentRequests' | 'taskFact'>;
+
 /** What a coordinator Run that took a screen message shows of it (History's coordinator end). */
 export type CoordinatorRunFact = ControlTreeDTO['historyFacts']['coordinatorRuns'][string] & {
   execution?: DeepReadonly<CoordinatorRunRecord>;
 };
 
+/** Immutable screen message headline fields kept per coordinator request row. */
+export type ScreenMessage = Readonly<{ at: string; text: string }>;
+
+/** Scope-independent screen message facts cached per published records version. */
+export type MessageRow = Readonly<{
+  screen: ScreenMessage | undefined;
+  tasks: readonly TaskId[];
+  trials: readonly DeepReadonly<CoordinatorRunRecord>[];
+  next: readonly string[];
+  reply: DeepReadonly<CoordinatorRunRecord> | undefined;
+}>;
+
 /**
- * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page, search and timeline reads read the
+ * The only way `deriveTask`, `affected`, `aggregate` and the view, History, page and search reads use the
  * records. A test substitutes an implementation that records what was read, and checks each read against `affected`.
  */
-export interface RecordsReader {
+export type TaskRecordPart = keyof TaskBundle | 'taskLog';
+export const runPresentationParts = new Set(['taskLog', 'placements', 'runs', 'runFiles', 'headRunIds', 'requests'] as const);
+export type TaskRecordParts<K extends TaskRecordPart> =
+  Pick<TaskBundle, Exclude<K, 'taskLog'> | ('taskLog' extends K ? 'task' : never)>;
+
+const recordVersions = new WeakMap<object, object>();
+export function recordVersionOf(record: object | undefined): object | undefined {
+  if (!record) return undefined;
+  let version = recordVersions.get(record);
+  if (!version) { version = {}; recordVersions.set(record, version); }
+  return version;
+}
+
+export interface RecordsReader extends TaskSummaryReader {
   /** The projection version of the frame these records belong to. */
   readonly pv: ProjectionVersion;
-  taskIds(): Iterable<TaskId>;
+  /** The full records of one Task at this projection point. */
+  /** Read inside an operation. A published frozen Task may need its stored rows. */
   bundle(task: TaskId): TaskBundle | undefined;
+  /** Read only the selected parts inside the operation. */
+  recordParts<K extends TaskRecordPart>(task: TaskId, parts: ReadonlySet<K>): TaskRecordParts<K> | undefined;
+  /** An opaque map key for facts from one released record version. */
+  frozenVersion(task: TaskId): object | undefined;
+  /** Version of selected Task records, without a reference back to them. */
+  recordVersion(task: TaskId): object | undefined;
   run(run: RunId): ReadRunRecord | undefined;
 
   // The tree.
@@ -99,8 +206,14 @@ export interface RecordsReader {
   logOwner(log: string): TaskId | undefined;
   runOwner(run: RunId): TaskId | null;
   requestOwner(request: string): TaskId | null;
+  /**
+   * The bodies of these Requests, by ID. A Request's body never changes and its row is never deleted, so a read after
+   * this frame was published returns the text the frame's Request had.
+   */
+  requestBodies(requests: readonly string[]): ReadonlyMap<string, string>;
   placementOwner(placement: string): TaskId | undefined;
   returnOwner(returnId: string): TaskId | undefined;
+  returnCauseLog(returnId: string): string | undefined;
 
   // The reverse indexes of the dependency ledger (§3).
   /** The Tasks that start after `task`. */
@@ -113,11 +226,11 @@ export interface RecordsReader {
   /** The Tasks `task` ever sent a Request to, closed ones included. */
   targetsFromAll(task: TaskId): readonly TaskId[];
   /** Requests sent by this seat, including closed ones; the Request rules decide which still wait for a return. */
-  sentRequests(task: TaskId): readonly StoredRequest[];
+  sentRequests(task: TaskId): readonly StoredRequestFacts[];
   /** Whether a closing return exists for the Request. */
   closedRequest(request: string): boolean;
   /** The Tasks a return caused by one of `task`'s log entries is addressed to. */
-  returnsByCauseTask(task: TaskId): readonly TaskId[];
+  returnsByCauseTask(task: TaskId, otherTasksOnly?: true): readonly TaskId[];
   /** The returns a wake Request delivered. */
   deliveriesByWakeRequest(request: string): readonly string[];
   /** The Tasks with a question addressed to `task`. */
@@ -140,11 +253,14 @@ export interface RecordsReader {
   // Facts that belong to no Task.
   /** A new tally published in this workspace session; older files are read on demand. */
   tallyReady?(run: RunId): boolean;
-  coordinatorRequestOfRun?(run: RunId): string | undefined;
-  screenMessage?(id: string): { at: string; text: string } | undefined;
-  coordinatorTrials?(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
+  coordinatorRequestOfRun(run: RunId): string | undefined;
+  screenMessage(id: string): ScreenMessage | undefined;
+  coordinatorTrials(message: string): readonly DeepReadonly<CoordinatorRunRecord>[];
+  messageRow(message: string): MessageRow;
   coordinatorRun(message: string): CoordinatorRunFact | undefined;
   catalog(): FieldCatalog;
+  /** The project's own declared schema fields, or undefined when inherited from an ancestor or default. */
+  schemaPart?(project: TaskId): readonly string[] | undefined;
   /** The schema a project's Tasks use and the project it comes from (null for the default). */
   schemaOf(project: TaskId): ControlTreeDTO['projectSchemas'][string];
   seatSettings(): ReturnType<typeof seatSettings>;
@@ -163,6 +279,8 @@ export interface RecordsChange {
    * written from it) are its owners here.
    */
   readonly owners: ReadonlySet<TaskId>;
+  /** Owners of changed deliverables, whose contents are read separately from the Task bundle. */
+  readonly deliverableOwners?: ReadonlySet<TaskId>;
 }
 /**
  * The records serve keeps. `load` reads everything in one read transaction (startup, resynchronization); `advance`
@@ -170,7 +288,7 @@ export interface RecordsChange {
  * the frame that holds these keeps reading them until the next one is published.
  */
 export interface WorkspaceRecords extends RecordsReader {
-  load(db: DatabaseSync, pv: ProjectionVersion): WorkspaceRecords;
+  load(db: DatabaseSync, pv: ProjectionVersion, marks: ReadPointMarks): WorkspaceRecords;
   advance(db: DatabaseSync, keys: readonly ChangeKey[], pv: ProjectionVersion): RecordsChange & { readonly next: WorkspaceRecords };
 }
 export function emptyWorkspaceRecords(): WorkspaceRecords {
@@ -185,7 +303,7 @@ export type OwnerLookup = { readonly [Kind in DatabaseChangeKind]: (db: Database
 /** What a batch of changes makes old: each Task's surfaces, the scopes whose resources changed, and the index's small fields. */
 export interface AffectedSet {
   readonly tasks: ReadonlyMap<TaskId, ReadonlySet<Facet>>;
-  readonly scopes: { readonly page: ReadonlySet<string>; readonly search: ReadonlySet<string>; readonly timeline: ReadonlySet<string> };
+  readonly scopes: { readonly page: ReadonlySet<string>; readonly search: ReadonlySet<string> };
   /** The index's small fields (projects, profiles, errors, person) need making again. */
   readonly meta: boolean;
 }
@@ -208,7 +326,7 @@ export interface AggregateContribution {
   readonly running: boolean;
   /** An active placement with a running or queued Run (workingBelow). */
   readonly working: boolean;
-  /** A running Run (the home list's working). */
+  /** Work running or ready to proceed (home placement and its propagation to ancestors). */
   readonly homeWorking: boolean;
   /** Its ended Runs' usage, known and unknown Runs counted. */
   readonly usage: UsageTotal;
@@ -248,32 +366,47 @@ export type AggregateUpdate = (previous: ScreenAggregate,
   => { readonly next: ScreenAggregate; readonly changed: AggregateChanges };
 
 /** Everything one Task's own records decide (no aggregate), made again only when `affected` names one of its facets. */
-export interface TaskDerived {
+export interface TaskDerived extends ProjectedTaskSummary {
   readonly id: TaskId;
-  /** Its row without what descendants decide: the view's row, and the list row before the aggregates are added. */
-  readonly row: TaskViewRowDTO;
   readonly ball: Ball | null;
   /** Every placement and Run of the Task as the screen shows them. */
   readonly placements: readonly PlacementDTO[];
   readonly runs: readonly ControlRunDTO[];
   /** The placements and Runs the live index carries of it while it is live (computed whether or not it is). */
   readonly live: { readonly placements: ReadonlySet<string>; readonly runs: ReadonlySet<RunId> };
-  readonly contribution: AggregateContribution;
   /** Push's holding keys of the Task. */
   readonly pushKeys: readonly string[];
 }
 export type DeriveTask = (records: RecordsReader, task: TaskId) => TaskDerived;
 
+/** The per-Task row and aggregate input, independent of the seat and Run lists used to build them. */
+export interface ProjectedTaskSummary {
+  readonly row: TaskViewRowDTO;
+  readonly rowPresentation: RowPresentation;
+  readonly contribution: AggregateContribution;
+  /** Whether the live turn marker needs this Task's own Runs. */
+  readonly movingRun: boolean;
+}
+
+export interface ProjectedSummaryReader {
+  projectedSummary(task: TaskId): ProjectedTaskSummary | undefined;
+}
+
 /**
  * One published projection, swapped in at once: readers (opened Tasks, routing, SSE) see one frame whole. `applied` is
  * the change log position its records reach; `requiredPv` is every resource's version as of it.
  */
-export interface PublishedFrame {
+export interface PublishedFrame extends ProjectedSummaryReader {
   readonly generation: string;
   readonly pv: ProjectionVersion;
   readonly applied: ChangeSeq;
   readonly records: RecordsReader;
+  /** Read inside an operation. Full placement and Run presentation can require stored rows. */
   derived(task: TaskId): TaskDerived | undefined;
+  /** Optional derivation proof for lightweight audit; absent on synthetic test frames. */
+  proof?(task: TaskId): TaskProof | undefined;
+  /** Whether this Task received a partial or delta read since its last full bundle check (C9). */
+  hasC9Mark?(task: TaskId): boolean;
   readonly aggregate: ScreenAggregate;
   readonly requiredPv: RequiredPvDTO;
   /** What this frame changed from the previous one; null for the first frame of a generation or a resynchronization. */

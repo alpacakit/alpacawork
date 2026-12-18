@@ -3,7 +3,7 @@ import { RUN_COMPACTION_LIMIT, RUN_FILES, RUN_NOTE_LIMIT, RUN_STEP_LIMIT, RUN_TO
   clipRunText, runActivitySchema, type RunActivity, type RunStep } from '@alpacawork/contract/run';
 import { mergeContext, type AgentContext, type ContextUpdate, type CompactionObservation } from '@alpacawork/contract/agent-context';
 import { optionalRunFile, readRunFile, writeRunFile } from './files.js';
-import { INLINE_MARKDOWN_LINK } from '@alpacawork/contract';
+import { inlineLinkSpans } from '@alpacawork/contract';
 import { JsonlReader, STEP_LINE_LIMIT } from './readers/jsonl.js';
 import type { AgentAdapter } from '../agents/adapters/types.js';
 import { RecentWork, recentWorkName, runStepKind } from './recent-work.js';
@@ -23,13 +23,19 @@ const words = (value: unknown): string | null => {
   if (!text) return null;
   // Keep a complete inline construct on the retained side of the display bound. Fenced code
   // may remain open: the shared renderer already draws an unfinished fence as code.
-  let end = RUN_NOTE_LIMIT;
-  const spans = new RegExp('`[^`\\n]+`|\\*\\*[^\\n]+?\\*\\*|' + INLINE_MARKDOWN_LINK.source, 'g');
-  for (const match of text.matchAll(spans)) {
+  if (text.length <= RUN_NOTE_LIMIT) return text;
+  const start = text.lastIndexOf('\n', RUN_NOTE_LIMIT - 1) + 1;
+  const newline = text.indexOf('\n', RUN_NOTE_LIMIT);
+  const line = text.slice(start, newline < 0 ? undefined : newline);
+  let end = RUN_NOTE_LIMIT - start;
+  for (const link of inlineLinkSpans(line)) {
+    if (link.at < end && link.end > end) end = link.at;
+  }
+  for (const match of line.matchAll(/`[^`]+`|\*\*.+?\*\*/g)) {
     if (match.index >= end) break;
     if (match.index + match[0].length > end) { end = match.index; break; }
   }
-  return clipRunText(text, end).trimEnd() || null;
+  return clipRunText(text, start + end).trimEnd() || null;
 };
 
 function stepFields(event: ActivityEvent, id: string, name: string) {

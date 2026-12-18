@@ -100,8 +100,7 @@ test('a question to a completed project reopens it and survives a hold until it 
   writeFileSync(config, 'agents: {}\n');
   const gated = await router.pass(undefined, { project: project.id });
   assert.deepEqual(gated.held, [{ taskId: project.id, reason: 'no_profile' }]);
-  const projection = await readWorkspaceProjection(flow.root);
-  assert.equal(projection.view(project.id).row.ball?.holder, 'user');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(project.id).row.ball?.holder), 'user');
   writeFileSync(config, saved);
   const revision = flow.store(store => store.getPlacement(seat.placementId)!.revision);
   const { placement } = await new PlacementCommands(flow.root).placeNewResponsible({
@@ -127,8 +126,7 @@ test('a moved child failure reaches the current project responsible after its ol
   await flow.commands.move({ id: child.id, parentId: project.id, expectedTaskHash: (await flow.get(child.id)).hash });
   flow.end(child, 'failed');
   const failure = (await flow.get(child.id)).meta.log.findLast(entry => entry.toState === 'error');
-  const projection = await readWorkspaceProjection(flow.root);
-  assert.equal(projection.view(child.id).row.ball?.holder, 'parent');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(child.id).row.ball?.holder), 'parent');
   assert.ok(flow.store(store => store.readReturns()).some(row => row.causeLogId === failure?.id && row.toTaskId === project.id));
   await flow.request(child, project);
 
@@ -137,7 +135,7 @@ test('a moved child failure reaches the current project responsible after its ol
   flow.end(failed, 'failed');
   await flow.commands.move({ id: failed.id, parentId: project.id, expectedTaskHash: (await flow.get(failed.id)).hash });
   const moved = (await flow.get(failed.id)).meta.log.findLast(entry => entry.kind === 'moved');
-  assert.equal((await readWorkspaceProjection(flow.root)).view(failed.id).row.ball?.holder, 'parent');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(failed.id).row.ball?.holder), 'parent');
   assert.ok(flow.store(store => store.readReturns()).some(row => row.causeLogId === moved?.id && row.toTaskId === project.id));
 
   // A failure of work the user asked for directly is the user's: its move tells the project's responsible nothing.
@@ -146,7 +144,7 @@ test('a moved child failure reaches the current project responsible after its ol
   flow.end(users, 'failed');
   await flow.commands.move({ id: users.id, parentId: project.id, expectedTaskHash: (await flow.get(users.id)).hash });
   const usersMove = (await flow.get(users.id)).meta.log.findLast(entry => entry.kind === 'moved');
-  assert.equal((await readWorkspaceProjection(flow.root)).view(users.id).row.ball?.holder, 'user');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(users.id).row.ball?.holder), 'user');
   assert.ok(!flow.store(store => store.readReturns()).some(row => row.causeLogId === usersMove?.id));
 });
 
@@ -241,9 +239,9 @@ test('a project uses the ordinary rows and question detail when the user needs t
   await new TaskReportService(flow.root).report({ task: seat.id, state: 'waiting', askTo: 'user', title: 'Publish the catalog',
     description: 'Choose the publication time', values: { decide: [{ decide_kind: 'choose', decide_question: 'Which date?' }] },
     expectedTaskHash: (await flow.get(seat.id)).hash, opId: question }, { kind: 'placement', placementId: seat.placementId }, owner(run));
-  const projection = await readWorkspaceProjection(flow.root);
-  assert.equal(projection.view(seat.id).row.state, 'doing');
-  assert.deepEqual(projection.view(seat.id).userQuestions?.map(each => each.id), [question]);
+  const view = await readWorkspaceProjection(flow.root, read => read.view(seat.id));
+  assert.equal(view.row.state, 'doing');
+  assert.deepEqual(view.userQuestions?.map(each => each.id), [question]);
   await flow.answer(seat.id, question);
   assert.equal((await readTaskView(flow.root, seat.id, {}, null)).questions.length, 0);
 });
@@ -257,7 +255,7 @@ test('a failed user request stays the user\'s when the retry has not started bef
   assert.equal(flow.run(retry).state, 'queued');
   await flow.commands.move({ id: users.id, parentId: project.id, expectedTaskHash: (await flow.get(users.id)).hash });
   const moved = (await flow.get(users.id)).meta.log.findLast(entry => entry.kind === 'moved');
-  assert.equal((await readWorkspaceProjection(flow.root)).view(users.id).row.ball?.holder, 'user');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(users.id).row.ball?.holder), 'user');
   assert.ok(!flow.store(store => store.readReturns()).some(row => row.causeLogId === moved?.id));
   await assert.rejects(flow.request(users, project), { code: 'forbidden' });
 });
@@ -275,7 +273,7 @@ test('a failed user request stays the user\'s after a later one was cancelled by
   flow.end(first, 'failed');
   await flow.commands.move({ id: users.id, parentId: project.id, expectedTaskHash: (await flow.get(users.id)).hash });
   const moved = (await flow.get(users.id)).meta.log.findLast(entry => entry.kind === 'moved');
-  assert.equal((await readWorkspaceProjection(flow.root)).view(users.id).row.ball?.holder, 'user');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(users.id).row.ball?.holder), 'user');
   assert.ok(!flow.store(store => store.readReturns()).some(row => row.causeLogId === moved?.id));
   await assert.rejects(flow.request(users, project), { code: 'forbidden' });
 });
@@ -287,8 +285,7 @@ test('a shared failure returns to the project while the user decides how to retr
   await flow.request(child);
   flow.end(failed, 'failed');
 
-  const projection = await readWorkspaceProjection(flow.root);
-  assert.equal(projection.view(child.id).row.ball?.holder, 'user');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(child.id).row.ball?.holder), 'user');
   await assert.rejects(flow.request(child, project), { code: 'forbidden' });
   const resumed = await flow.receive(project);
   assert.ok(flow.store(store => store.readReturns()).some(row => row.requestId === flow.run(failed).requestId &&

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { formatLogTime } from "@/domain/time";
+import { REF_TOUCH } from "./AutomationMark";
 import type { Review } from "./shape";
 
 export function ReviewSummary({ review }: { review: Review }) {
@@ -18,7 +19,7 @@ export function ReviewSummary({ review }: { review: Review }) {
       <p className="m-0 font-semibold">{t("review.must", { text: finding.title ?? finding.text })}</p>
       {finding.title && finding.text !== finding.title && <p className="m-0">{finding.text}</p>}
     </div>)}
-    <Button variant="ref" data-automation-review-open aria-expanded={open} className="narrow:min-h-11" onClick={() => setOpen(!open)}>
+    <Button variant="ref" data-automation-review-open aria-expanded={open} className={REF_TOUCH} onClick={() => setOpen(!open)}>
       {t(open ? "review.close" : "review.open")}
     </Button>
     {open && <div className="mt-1">

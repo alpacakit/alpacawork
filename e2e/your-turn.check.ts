@@ -1,6 +1,7 @@
 import { seedTask } from './fixture/tasks.ts';
 import { placeResponsible } from './fixture/responsible.ts';
-import { expect, open, test } from "./fixtures.ts";
+import { expect, open, openCoordinator, settleMotion, test } from "./fixtures.ts";
+import { configureCoordinator } from './coordinator-fixture.ts';
 import { patchTask } from "./fixture/task-state.ts";
 import { decideValues } from '../tests/helpers/task-values.ts';
 
@@ -44,4 +45,67 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   const detail = await (await page.request.get(`${runtime.origin}/api/task/view?task=${asking.id}`)).json();
   expect(detail.questions.some((item: { id: string }) => item.id === question)).toBe(true);
   await keepShot(page, `your-turn-question-${width}`);
+});
+
+// The waiting count stays on the inbox header button across scroll, open conversation, and other faces; pressing it folds the conversation and returns to the top.
+test('inbox badge stays on the header button across scroll and views, and pressing it folds the conversation to the list top', async ({ browser, runtime }) => {
+  for (let i = 0; i < 18; i++) {
+    const task = seedTask(runtime.root, 'P1', `Waiting task ${i + 1}`);
+    patchTask(runtime.root, task.id, { state: 'error', logs: [{ id: crypto.randomUUID(), kind: 'linked', at: new Date().toISOString(),
+      title: null, description: null, actor: { kind: 'human' }, fromState: 'doing', toState: 'error' }] });
+  }
+  configureCoordinator(runtime.root);
+  for (const [phone, viewport] of [[false, { width: 1440, height: 900 }], [true, { width: 390, height: 844 }]] as const) {
+    const context = await browser.newContext({ viewport, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+    const page = await context.newPage();
+    await open(page, runtime, '?agent=1');
+    const inboxButton = page.locator('header [data-face="inbox"]');
+    const badge = inboxButton.locator('[data-inbox-view-count]');
+    const scroller = page.locator('[data-inbox-list-scroll]').first();
+    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+    await expect(badge).toHaveText('19');
+    await expect(inboxButton).toHaveAttribute('aria-label', /\b19\b/);
+    const atTop = (await inboxButton.boundingBox())!;
+
+    await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));
+    expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+    await expect(badge).toHaveText('19');
+    expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
+
+    if (phone) await page.locator('[data-coordinator-expand], [data-one-input]').first().click();
+    else await openCoordinator(page);
+    await settleMotion(page);
+    await expect(page.locator('[data-coordinator-fold]').first()).toBeVisible();
+    await expect(badge).toHaveText('19');
+
+    await inboxButton.click();
+    await settleMotion(page);
+    await expect(page.locator('[data-coordinator-fold]')).toHaveCount(0);
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeLessThanOrEqual(2);
+
+    if (phone) {
+      await page.locator('[data-bar-menu-trigger]').click();
+      await page.locator('[data-bar-menu] [data-face="analysis"]').click();
+    } else {
+      await page.locator('header [data-face="analysis"]').click();
+    }
+    await settleMotion(page);
+    await expect(badge).toHaveText('19');
+    expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
+    await inboxButton.click();
+    await settleMotion(page);
+    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+
+    if (phone) {
+      await page.locator('[data-read]').first().click();
+      await settleMotion(page);
+      await expect(page).toHaveURL(/task=/);
+      await inboxButton.click();
+      await settleMotion(page);
+      await expect(page).not.toHaveURL(/task=/);
+      await page.goBack();
+      await expect(page).toHaveURL(/face=analysis/);
+    }
+    await context.close();
+  }
 });

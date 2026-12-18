@@ -8,7 +8,7 @@
       "check": "Não foi possível verificar os agentes neste PC.",
       "save": "Não foi possível salvar as configurações dos agentes."
     },
-    "first": "Primeira IA a usar",
+    "first": "IA padrão",
     "firstHint": "Esta IA é usada tanto nas conversas com você quanto no trabalho das tarefas. Você pode mudá-la depois nas configurações.",
     "found": "Instalado. Funciona com login feito ou chave de API",
     "how": "Execute este comando em um terminal e siga as instruções para fazer login.",
@@ -16,22 +16,22 @@
     "missing": "O comando {{command}} não foi encontrado. Instale-o para usar este agente",
     "noneOn": "Ative pelo menos um agente.",
     "noneOnTitle": "Nenhum agente está ativado",
-    "noneReady": "Instale um agente ou faça login em um deles e depois escolha “Verificar de novo”.",
+    "noneReady": "Instale um agente ou faça login em um deles e depois escolha “Verificar novamente”.",
     "noneReadyTitle": "Nenhum agente está pronto ainda",
     "off": "Desativado",
     "on": "Ativado",
     "ready": "Login feito",
-    "recheck": "Verificar de novo",
+    "recheck": "Verificar novamente",
     "signedOut": "Login necessário",
-    "stillSignedOut": "{{name}} ainda está sem login. Faça login pelo terminal e verifique de novo.",
+    "stillSignedOut": "{{name}} ainda está sem login. Faça login pelo terminal e verifique novamente.",
     "title": "Agentes para suas tarefas"
   },
   "back": "Voltar",
   "changedElsewhere": "Alterado em outra tela. Mostrando a configuração atual.",
   "consent": {
-    "body": "Os dados de uso incluem a versão, o sistema operacional e contagens de uso dos recursos. Conversas, conteúdo das tarefas, nomes de arquivos e o nome do PC nunca são enviados. Nada é enviado até você ir para a próxima etapa, e o alpacawork funciona do mesmo jeito com esta opção desativada. Em Configurações, você pode ver o que é enviado e mudar isso a qualquer momento.",
+    "body": "Os dados de uso incluem a versão, o sistema operacional e contagens de uso dos recursos. Conversas, conteúdo das tarefas, nomes de arquivos e o nome do PC nunca são enviados. Nada é enviado até você avançar para a próxima etapa, e o alpacawork funciona da mesma forma com esta opção desativada. Em Configurações, você pode ver os dados enviados e alterar isso a qualquer momento.",
     "close": "Fechar",
-    "detail": "O que é enviado",
+    "detail": "Dados enviados",
     "failed": "Não foi possível salvar sua escolha sobre os dados de uso. Tente novamente.",
     "label": "Enviar dados de uso aos desenvolvedores",
     "rows": {
@@ -48,7 +48,7 @@
     }
   },
   "display": {
-    "lead": "Escolha o idioma e as cores da tela do alpacawork.",
+    "lead": "Escolha o idioma e o tema do alpacawork.",
     "title": "Idioma e tema"
   },
   "done": {
@@ -57,7 +57,7 @@
     "browser": "Começar no navegador",
     "install": "Instalar e começar",
     "later": "Você também pode instalar depois em {{settings}} → {{apps}}.",
-    "menuBody": "Instale com <ui>Arquivo</ui> → <ui>Adicionar ao Dock</ui> no menu (macOS Sonoma ou posterior) e você poderá abri-lo de novo pelo ícone no Dock.",
+    "menuBody": "Instale com <ui>Arquivo</ui> → <ui>Adicionar ao Dock</ui> no menu (macOS Sonoma ou posterior) para abri-lo novamente pelo ícone no Dock.",
     "start": "Começar",
     "title": "Configuração concluída"
   },
@@ -116,7 +116,7 @@
         "what": "A IA pergunta a você só o que apenas você pode decidir, e descobre o resto sozinha."
       }
     },
-    "lead": "As skills mudam o jeito de a IA trabalhar e o que ela consegue fazer.",
+    "lead": "As skills alteram a forma como a IA trabalha e o que ela consegue fazer.",
     "maker": "Por {{maker}}",
     "reason": {
       "link_conflict": "Já existe outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Ele foi mantido como estava.",

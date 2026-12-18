@@ -26,7 +26,9 @@ export type SwitchJournal = { version: typeof JOURNAL_VERSION; opId: string; wor
 const phases: Phase[] = ['waiting_runs','prepared','old_stopped','restoring_old','aborted','maintenance_complete',
   'target_selected','target_ready','committed','recovery_intent','recovery_stopped','recovery_saved',
   'recovery_replacing','recovery_floor','recovery_check','recovery_ready','recovered'];
-export const terminal = (journal: SwitchJournal) => ['committed','aborted','recovered'].includes(journal.phase);
+/** Phases at which a switch journal no longer blocks serving. */
+export const TERMINAL_PHASES: readonly Phase[] = ['committed','aborted','recovered'];
+export const terminal = (journal: SwitchJournal) => TERMINAL_PHASES.includes(journal.phase);
 /** The durable stopped boundary, including restoration, selects the update-side process after a crash. */
 export function stoppedContinuationTarget(journal:SwitchJournal|null):string|null {
  return journal&&['old_stopped','maintenance_complete','target_selected','target_ready','restoring_old'].includes(journal.phase)?journal.target:null;
@@ -72,6 +74,23 @@ export function saveJournal(place: { releases: string; workspace: string }, jour
   atomicJson(join(place.releases, 'switch.json'), journal);
   if(readFileSync(join(place.releases,'switch.json'),'utf8')!==JSON.stringify(journal))throw new Error('Switch journal readback differs');
 }
+/** The finished 0.2.0 journal handed over by the 0.1.x -> 0.2.0 migration. */
+export function migrationCommittedJournal(input: {
+  opId: string; workspace: string; old: string | null; target: string; previous: string | null;
+}): SwitchJournal {
+  return {
+    version: JOURNAL_VERSION,
+    opId: input.opId,
+    workspace: input.workspace,
+    old: input.old,
+    target: input.target,
+    previous: input.previous,
+    skillsWriteStarted: true,
+    phase: 'committed',
+    schema: null,
+  };
+}
+
 function workspaceLocation(root: string): { releases: string } | null {
   const path = join(root, '.alpacawork/release-location.json');
   try { return z.object({ releases: z.string() }).strict().parse(JSON.parse(readFileSync(path, 'utf8'))); }

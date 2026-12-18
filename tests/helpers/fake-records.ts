@@ -8,7 +8,10 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import { hasRequesterSeat, isSeatContinuation } from '@alpacawork/contract';
 import type { StoredPlacement, StoredRequest, StoredReturn } from '@alpacawork/runs';
 import type { ProjectionVersion } from '@alpacawork/contract/control';
+import { recordVersionOf } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
 import type { RecordsReader, TaskBundle } from '@alpacawork/backend/test-dist/receiver/projection-contract.js';
+import { messageRowOf } from '@alpacawork/backend/test-dist/receiver/record-queries.js';
+import { runErrorCauseOfTask, summarizeTask, taskFactOf } from '@alpacawork/backend/test-dist/receiver/task-summary.js';
 import { record } from '../runs-fixtures.ts';
 
 export const time = (minute: number) => `2026-10-19T09:${String(minute).padStart(2, '0')}:00.000Z`;
@@ -36,7 +39,7 @@ export const returned = (id: string, toTaskId: string, fields: Partial<StoredRet
 export function bundle(of: ControlTask, parts: Partial<Omit<TaskBundle, 'task'>> = {}): TaskBundle {
   return { task: of, placements: [], runs: [], resultStates: new Map(), headRunIds: new Map(), requests: [], returns: [],
     waitCycles: [], inputs: { uncertain: new Map(), closed: new Set() }, after: [], dialogues: [], answerTexts: {},
-    requestedByUser: null, files: [], ...parts };
+    requestedByUser: null, deliverableCount: 0, files: [], ...parts };
 }
 
 /** What the bundles alone do not say: the coordinator's links, the History references and the schema users. */
@@ -67,14 +70,26 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
   return {
     pv: 0 as ProjectionVersion,
     taskIds: () => byId.keys(),
+    summary: id => {
+      const bundle = byId.get(id);
+      return bundle && summarizeTask(bundle);
+    },
+    taskFact: (id, fact) => taskFactOf(byId.get(id), fact),
+    runErrorCause: (id, run) => runErrorCauseOfTask(byId.get(id), run),
     bundle: id => byId.get(id),
+    recordParts: id => byId.get(id),
+    recordVersion: id => recordVersionOf(byId.get(id)),
+    frozenVersion: () => undefined,
     run: id => runs().find(item => item.id === id),
     parent, children, ancestors, subtree,
     projectOf: id => [id, ...ancestors(id)].find(each => kind(each) === 'project') ?? id,
     scopes: id => ['root', ...[id, ...ancestors(id)].filter(each => kind(each) === 'project').reverse()],
     logOwner, runOwner,
     requestOwner: id => requests().find(item => item.id === id)?.taskId ?? null,
+    // The synthetic bundles keep each stored Request whole, as the database row a real reader takes the body from.
+    requestBodies: ids => new Map(ids.map(id => [id, (requests().find(item => item.id === id) as StoredRequest).body])),
     placementOwner: id => all().find(item => item.placements.some(each => each.id === id))?.task.id,
+    returnCauseLog: id => returns().find(row => row.id === id)?.causeLogId ?? undefined,
     returnOwner: id => returns().find(row => row.id === id)?.toTaskId,
     dependents: id => all().filter(item => item.after.includes(id)).map(item => item.task.id),
     runByRequest: id => runs().find(item => item.requestId === id)?.id,
@@ -83,7 +98,8 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     targetsFromAll: id => unique(requests().filter(item => callerTask(item) === id).map(item => item.taskId)),
     sentRequests: id => requests().filter(item => !isSeatContinuation(item.purpose) && hasRequesterSeat(item) && callerTask(item) === id),
     closedRequest: closed,
-    returnsByCauseTask: id => unique(returns().filter(row => row.causeLogId !== null && logOwner(row.causeLogId) === id).map(row => row.toTaskId)),
+    returnsByCauseTask: (id, otherTasksOnly) => unique(returns().filter(row =>
+      row.causeLogId !== null && logOwner(row.causeLogId) === id && (!otherTasksOnly || row.toTaskId !== id)).map(row => row.toTaskId)),
     deliveriesByWakeRequest: id => returns().filter(row => row.deliveries.some(each => each.wakeRequestId === id)).map(row => row.id),
     questionsByDestination: id => all().filter(item => item.task.meta.log.some(log => log.kind === 'asked' && log.askedTo === id)).map(item => item.task.id),
     dialogueTasks: id => list(extras.dialogueTasks, id),
@@ -94,11 +110,15 @@ export function records(bundles: readonly TaskBundle[], extras: Extras = {}): Re
     historyReferrers: id => list(extras.historyReferrers, id),
     schemaUsers: id => list(extras.schemaUsers, id),
     fieldUsers: id => list(extras.fieldUsers, id),
+    coordinatorRequestOfRun: () => undefined,
+    screenMessage: () => undefined,
+    coordinatorTrials: () => [],
+    messageRow(id: string) { return messageRowOf(this, id); },
     coordinatorRun: () => undefined,
     catalog: () => new Map(),
     schemaOf: () => ({ fields: [], from: null }),
     seatSettings: () => ({ profiles: new Set(['fake']), automaticLimit: 20 }),
-    // Every project these records hold is listed: the strips and searches above a Task read only that.
+    // Treat every fixture project as listed for scoped searches.
     shelf: () => ({ listed: new Set([...byId.keys()].filter(id => kind(id) === 'project')) }) as unknown as ReturnType<RecordsReader['shelf']>,
     environment: () => ({ root: '/workspace', profiles: [], attachmentBytes: 0, errors: [], writable: true }),
   };

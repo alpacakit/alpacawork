@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 
@@ -12,9 +12,10 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
     queryFn: async () => ({ of: last, checklist: await read.checklist(last) }), staleTime: Infinity, retry: false }),
 } }));
 import { useRef } from "react";
-import { checklistOpening, TaskChecklist } from "@/features/reader/turns/Checklist";
-import { TurnCheckFold } from "@/features/reader/turns/TurnChecks";
+import { checklistOpening, Folders, TaskChecklist } from "@/features/reader/turns/Checklist";
+import { PastTurnCheckFooter, QuestionTurnChecks, TurnCheckList } from "@/features/reader/turns/TurnChecks";
 import { ChecklistOf, turnChecks } from "@/features/reader/turns/turn-checks";
+import { FeedChosenContext, FeedChosenStore, FeedTurnKey } from "@/features/reader/feed-chosen";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 import { heldReport, keepPressedRow, useReaderReportPosition } from "../src/features/reader/reading-position";
 import { useViewStore } from "@/state/view-store";
@@ -35,7 +36,14 @@ const summary = (items: Item[]) => Object.fromEntries((["unchecked", "ok", "ng",
   [status, items.filter(each => each.status === status).length])) as TaskChecklistView["summary"];
 const group = (path: string, items: Item[]) => ({ path, summary: summary(items), items });
 const ui = (children: React.ReactNode) => <QueryClientProvider client={new QueryClient()}>
-  <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}><Today.Provider value={0}>{children}</Today.Provider></FeedWords.Provider></QueryClientProvider>;
+  <FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
+    <Today.Provider value={0}>
+      <FeedChosenContext.Provider value={new FeedChosenStore("T1")}>
+        <FeedTurnKey.Provider value="turn:test">{children}</FeedTurnKey.Provider>
+      </FeedChosenContext.Provider>
+    </Today.Provider>
+  </FeedWords.Provider>
+</QueryClientProvider>;
 function HistoryChecklist() {
   const area = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
@@ -46,7 +54,10 @@ function renderChecklist() {
   useViewStore.setState({ view: "checklist:T1" });
   return render(ui(<HistoryChecklist />));
 }
-const rowWords = (root: ParentNode) => [...root.querySelectorAll("li li button")].map(row => row.textContent!.replace(/turns\.checklist\.status\.(ng|ok|unchecked|excluded)/g, ""));
+const rowWords = (root: ParentNode) => [...root.querySelectorAll("li li button")].map(row => {
+  const origin = row.querySelector("[data-check-origin]")?.textContent ?? "";
+  return row.textContent!.replace(origin, "").replace(/turns\.checklist\.status\.(ng|ok|unchecked|excluded)/g, "");
+});
 
 test("the checklist lists NG items, then unchecked ones, within each group, and the groups with open items first", async () => {
   const settled = group("Settled", [item("settledOk", "ok"), item("settledOut", "excluded")]);
@@ -74,79 +85,21 @@ const again = item("again", "ok", [added("2026-12-04T09:00:00Z"), sent(9, "ok", 
 const waiting = item("waiting", "ok", [added("2026-12-04T09:00:00Z"), sent(5, "ok", "2026-12-04T11:20:00Z")]);
 
 /** Each folder of a list of checks: its name, then each check's name and the results its line shows. */
-const foldersOf = (list: Element) => [...list.querySelectorAll(":scope > li:not(:has(> [data-passed-before]))")].map(folder => [folder.querySelector("div")!.textContent,
+const foldersOf = (list: Element) => [...list.querySelectorAll(":scope > li")].map(folder => [folder.querySelector("div")!.textContent,
   ...[...folder.querySelectorAll(":scope > ul > li > button")].map(row => {
     const runs = row.querySelector("[data-check-runs]");
     const name = row.textContent!.replace(runs?.textContent ?? "", "").replace(/turns\.checklist\.status\.(ng|ok|unchecked)/g, "");
     return runs ? `${name}: ${[...runs.children].map(run => run.lastElementChild!.textContent).join(" > ")}` : name;
   })]);
 
-test("a record's count opens to the checks it counts under their folders, each with the results it had then", async () => {
-  const list = { summary: summary([passed, retried, again, kept, waiting, fixed]), senders: {},
-    groups: [group("Screen", [passed, retried, again]), group("Words", [kept, waiting, fixed])] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  const count = fold.querySelector(":scope > button") as HTMLButtonElement;
-  expect(count.getAttribute("aria-expanded")).toBe("false");
-  count.click();
-  await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
-  // The folder with what it left NG or to check first, and in it the NG first. A check sent back once then shows no
-  // results of its own, though it passed since; one sent back twice before it passed in the request says so.
-  expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Words", "sentBack", "waiting"],
-    ["Screen", "passed", "retried: turns.checklist.times 2 > turns.checklist.status.ok", "again"]]);
-  // Under them, what had passed before the request, under its folder too, opened in place rather than on another page.
-  const before = fold.querySelector("[data-passed-before]") as HTMLButtonElement;
-  expect(before.textContent).toBe("turns.checklist.passedBefore 1");
-  expect(before.getAttribute("aria-expanded")).toBe("false");
-  const pane = useViewStore.getState().reader.pane;
-  before.click();
-  await waitFor(() => expect(before.getAttribute("aria-expanded")).toBe("true"));
-  expect(useViewStore.getState().reader.pane).toBe(pane);
-  expect(foldersOf(before.parentElement!.querySelector("ul")!)).toEqual([["Words", "kept"]]);
-});
-
-test("a record whose check is still NG opens to every check it counts", () => {
-  const items = [passed, kept, waiting, sentBack];
-  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("true");
-  expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Screen", "sentBack", "waiting", "passed"]]);
-  expect(fold.querySelector("[data-passed-before]")!.textContent).toBe("turns.checklist.passedBefore 1");
-});
-
-test("a still-NG record's checks that come while it stands open come closed", () => {
-  const items = [passed, sentBack];
-  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} ngFirst={false} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  expect(fold.querySelector(":scope > button")!.getAttribute("aria-expanded")).toBe("false");
-});
-
-test("a record whose request added no check says so, and opens straight to every check", async () => {
-  const list = { summary: summary([kept]), senders: {}, groups: [group("Screen", [kept])] };
-  const checks = turnChecks(list, from, to)!;
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={checks} /></ChecklistOf.Provider>));
-  const fold = container.querySelector("[data-turn-check-fold]")!;
-  const count = fold.querySelector(":scope > button") as HTMLButtonElement;
-  expect(count.textContent).toBe("turns.checklist.turn.none");
-  count.click();
-  await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
-  expect(fold.querySelector("[data-passed-before]")).toBeNull();
-  expect(foldersOf(fold.querySelector("ul")!)).toEqual([["Screen", "kept"]]);
-});
-
-const said = (row: Element) => row.parentElement!.querySelector("[data-check-said]")?.textContent ?? "";
-const shown = (row: Element) => row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")?.textContent ?? "";
-const trail = (row: Element) => row.querySelector("[data-check-trail]");
-const tryMarks = (row: Element) => [...row.parentElement!.querySelectorAll("[data-check-tries] button")] as HTMLButtonElement[];
-
 test("a check in a record opens to the result that set its mark then, and every result can be read in its place", async () => {
   const list = { summary: summary([fixed]), senders: {}, groups: [group("Screen", [fixed])] };
-  const { container } = render(ui(<ChecklistOf.Provider value={list}><TurnCheckFold checks={turnChecks(list, from, to)!} /></ChecklistOf.Provider>));
-  (container.querySelector("[data-turn-check-fold] > button") as HTMLButtonElement).click();
-  await waitFor(() => expect(container.querySelector("[data-turn-check-fold] ul ul > li > button")).not.toBeNull());
-  const row = container.querySelector("[data-turn-check-fold] ul ul > li > button") as HTMLButtonElement;
+  const checks = turnChecks(list, { from, to, inclusive: true })!;
+  const statusOf = new Map(checks.active.map(entry => [entry.item.id, entry.status] as const));
+  const { container } = render(ui(<ChecklistOf.Provider value={list}>
+    <Folders list={list} shown={item => { const status = statusOf.get(item.id); return status ? { item, status, at: to } : undefined; }} />
+  </ChecklistOf.Provider>));
+  const row = container.querySelector<HTMLButtonElement>('[data-check-item="sentBack"]')!;
   row.click();
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(said(row)).toContain("turns.checklist.nth 1");
@@ -169,6 +122,76 @@ test("a check in a record opens to the result that set its mark then, and every 
   await waitFor(() => expect(said(row)).toContain("ng said at 2026-12-04T10:10:00Z"));
   expect(tryMarks(row).map(mark => mark.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
 });
+
+test("a turn lists targets before added checks, tags transitions, and selects a check when its row is pressed", () => {
+  const items = [
+    item("fixed", "ok", [added("2026-12-04T09:00:00Z"), sent(1, "ng", "2026-12-04T10:10:00Z"), sent(2, "ok", "2026-12-04T10:50:00Z")]),
+    item("retried", "ok", [added("2026-12-04T09:00:00Z"), sent(3, "ng", "2026-12-04T10:05:00Z"), sent(4, "ng", "2026-12-04T10:10:00Z"), sent(5, "ok", "2026-12-04T10:40:00Z")]),
+    item("reopened", "ng", [added("2026-12-04T09:00:00Z"), sent(6, "ok", "2026-12-04T09:30:00Z"), { ...pin, kind: "reopened", seq: 7, item: 1,
+      at: "2026-12-04T10:05:00Z", run: null, because: null, uncounted: null, detail: pin }, sent(8, "ng", "2026-12-04T10:20:00Z")]),
+    item("added", "ok", [{ ...added("2026-12-04T10:10:00Z"), seq: 9 }, { ...sent(10, "ok", "2026-12-04T10:30:00Z") }]),
+    kept,
+  ];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const checks = turnChecks(list, { from, to, inclusive: true })!;
+  const selected: string[] = [];
+  const { container } = render(ui(<TurnCheckList checks={checks} cap={6} onSelectItem={id => selected.push(id)} />));
+  const text = container.textContent!;
+  expect(text).toContain("turns.checklist.turnView.targetSection 3");
+  expect(text).toContain("turns.checklist.turnView.addedSection 1");
+  const rows = [...container.querySelectorAll<HTMLButtonElement>("[data-turn-check-row]")];
+  expect(rows.map(row => row.dataset.turnCheckRow)).toEqual(["reopened", "fixed", "retried", "added"]);
+  expect(container.querySelector('[data-turn-check-row="retried"] [data-turn-check-tag="ok"]')?.textContent).toBe("turns.checklist.turnView.tagNgTimesOk 2");
+  expect(container.querySelector('[data-turn-check-row="fixed"] [data-turn-check-tag="ok"]')?.textContent).toBe("turns.checklist.turnView.tagNgOk");
+  expect(container.querySelector('[data-turn-check-row="reopened"] [data-turn-check-tag="recheck"]')?.textContent).toBe("turns.checklist.turnView.tagRecheck");
+  container.querySelector<HTMLButtonElement>('[data-turn-check-row="retried"]')!.click();
+  expect(selected).toEqual(["retried"]);
+});
+
+test("a question's checks stay folded until pressed, and a turn with no active checks draws a static empty footer", async () => {
+  const items = [passed, kept, waiting, sentBack];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const checks = turnChecks(list, { from, to, inclusive: true });
+  const { container, unmount } = render(ui(<QuestionTurnChecks checks={checks} onSelectItem={() => {}} />));
+  const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(container.querySelector("[data-turn-check-row]")).toBeNull();
+  toggle.click();
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+  expect([...container.querySelectorAll<HTMLElement>("[data-turn-check-row]")].map(row => row.dataset.turnCheckRow))
+    .toEqual(["sentBack", "waiting", "passed"]);
+  unmount();
+
+  const onlyKept = { summary: summary([kept]), senders: {}, groups: [group("Screen", [kept])] };
+  const emptyChecks = turnChecks(onlyKept, { from, to, inclusive: true });
+  expect(emptyChecks.total).toBe(0);
+  const empty = render(ui(<PastTurnCheckFooter checks={emptyChecks} turnNumber={1} onSelectItem={() => {}} />));
+  expect(empty.container.querySelector("[data-turn-check-footer]")).not.toBeNull();
+  expect(empty.container.querySelector('[data-turn-check-static="past"]')).not.toBeNull();
+  expect(empty.container.querySelector("[data-turn-check-empty]")?.textContent).toBe("turns.checklist.turnView.noneInTurn");
+  expect(empty.container.querySelector("[data-turn-check-toggle]")).toBeNull();
+});
+
+test("a past turn's checks footer expands beside the record and selects a check from its list", async () => {
+  const items = [passed, kept];
+  const list = { summary: summary(items), senders: {}, groups: [group("Screen", items)] };
+  const checks = turnChecks(list, { from, to, inclusive: true })!;
+  const selected: string[] = [];
+  const { container } = render(ui(<PastTurnCheckFooter checks={checks} turnNumber={2} onSelectItem={id => selected.push(id)} />));
+  const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(container.textContent).toContain("turns.checklist.turnView.turnLabel");
+  toggle.click();
+  await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+  const row = container.querySelector<HTMLButtonElement>('[data-turn-check-row="passed"]')!;
+  row.click();
+  expect(selected).toEqual(["passed"]);
+});
+
+const said = (row: Element) => row.parentElement!.querySelector("[data-check-said]")?.textContent ?? "";
+const shown = (row: Element) => row.parentElement!.querySelector("[data-check-row=result][data-check-selected]")?.textContent ?? "";
+const trail = (row: Element) => row.querySelector("[data-check-trail]");
+const tryMarks = (row: Element) => [...row.parentElement!.querySelectorAll("[data-check-tries] button")] as HTMLButtonElement[];
 
 test("a check opens to the last thing said of it once, numbered among its results, each earlier one a press away", async () => {
   const list = { summary: summary([retried, passed]), senders: {}, groups: [group("Screen", [retried, passed])] };
@@ -360,7 +383,7 @@ test("opening and jumping inside the desktop checklist scrolls History", async (
   try {
     lower.click();
     const well = await waitFor(() => {
-      const found = lower.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div");
+      const found = lower.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] .flow-root > div");
       expect(found).toBeTruthy(); return found!;
     });
     well.getBoundingClientRect = () => new DOMRect(0, 304 - scroller.scrollTop, 300, 220);
@@ -391,8 +414,22 @@ test("opening a check glides its disclosure height when async timeline entries a
   const callbacks: (() => void)[] = [];
   vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { callbacks.push(cb); } observe() {} unobserve() {} disconnect() {} });
   let height = 240;
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("flow-root") ? height : 0; });
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ height: 240 } as DOMRect));
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 300, this.classList.contains("flow-root") ? height : Number.parseFloat(this.style.height) || 240);
+  });
+  const animated: { target: Element; frames: Keyframe[]; finish: () => void }[] = [];
+  vi.spyOn(HTMLElement.prototype, "animate").mockImplementation(function (this: HTMLElement, frames, options) {
+    let state: AnimationPlayState = "running";
+    let resolveFinished!: () => void;
+    const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
+    animated.push({ target: this, frames: Array.isArray(frames) ? frames : [], finish: () => {
+      if (state !== "running") return;
+      state = "finished";
+      resolveFinished();
+    } });
+    return { id: (options as KeyframeAnimationOptions | undefined)?.id ?? "", get playState() { return state; },
+      startTime: 0, currentTime: 0, finished, cancel() { state = "idle"; } } as unknown as Animation;
+  });
   let resolveTimeline!: (value: Pick<TaskChecklistTimeline, "runs" | "entries">) => void;
   read.timeline.mockImplementationOnce(() => new Promise(resolve => { resolveTimeline = resolve; }));
   read.checklist.mockResolvedValueOnce({ summary: summary([retried]), senders: {}, groups: [group("Screen", [retried])] });
@@ -401,12 +438,19 @@ test("opening a check glides its disclosure height when async timeline entries a
     const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
     row.click();
     const body = await waitFor(() => { const found = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body]"); expect(found?.dataset.open).toBe("true"); return found!; });
-    // Simulate settled initial disclosure height before the async timeline resolves.
+    await act(async () => { for (const move of animated) move.finish(); });
     for (const cb of callbacks) cb();
-    body.style.height = "";
+    animated.length = 0;
     height = 520;
     resolveTimeline({ runs: {}, entries: [{ kind: "run_start", id: "rs1", at: from, run: "R1", actor: { role: "member", agent: "claude" } }] });
-    await waitFor(() => expect(body.style.height).toBe("520px"));
+    await waitFor(() => {
+      const clipMove = animated.find(entry => entry.target.hasAttribute("data-disclosure-clip"));
+      expect(clipMove).toBeDefined();
+      expect(clipMove!.frames[0]).toEqual({ transform: "translate3d(0px, -280px, 0px)" });
+      expect(clipMove!.frames[1]).toEqual({ transform: "translate3d(0px, 0px, 0px)" });
+    });
+    await act(async () => { for (const move of animated) move.finish(); });
+    expect(body.style.height).toBe("");
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -424,7 +468,7 @@ test("opening a check reveals the chosen result with its comment", async () => {
   const row = await waitFor(() => { const found = first.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   row.click();
   await waitFor(() => expect(shown(row)).toContain("ok said at 2026-12-04T10:40:00Z"));
-  const well = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
+  const well = row.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] .flow-root > div")!;
   const lead = checklistOpening(well)!;
   expect(lead).toBe(well.querySelector("[data-check-row=result][data-check-selected]"));
   expect(lead.textContent).toContain("ok said at 2026-12-04T10:40:00Z");
@@ -435,7 +479,7 @@ test("opening a check reveals the chosen result with its comment", async () => {
   const single = await waitFor(() => { const found = second.container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
   single.click();
   await waitFor(() => expect(said(single)).toContain("ok said at 2026-12-04T10:20:00Z"));
-  const singleWell = single.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] > .flow-root > div")!;
+  const singleWell = single.parentElement!.querySelector<HTMLElement>("[data-disclosure-body] .flow-root > div")!;
   expect(checklistOpening(singleWell)).toBe(singleWell.querySelector("[data-check-said]"));
 });
 
@@ -460,34 +504,66 @@ test("a single result with its Run keeps its place in the timeline while its rec
   expect(said(row)).toBe("");
 });
 
-test("the chosen result names its Run's skills as a work's details do, or says why it cannot, without a showing badge", async () => {
-  const check = item("runSkills", "ng", [added("2026-12-04T09:00:00Z"),
-    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]);
-  const run = (tally: Record<string, unknown>) => ({ R1: { id: "R1", role: "worker" as const, agent: "claude", modelId: null, effort: null,
-    startedAt: null, endedAt: null, resumes: "R0", tally: { skills: [], resumedFrom: "R0", priorSkills: [], stepSkillsUntimed: [], ...tally } } });
-  const opened = async (tally: Record<string, unknown>) => {
+test("a chosen result shows the skills confirmed before its judgment inline with the check details, without later names", async () => {
+  const check = { ...item("runSkills", "ng", [added("2026-12-04T09:00:00Z"),
+    runSent(1, "ng", "2026-12-04T10:05:00Z", "R1", { note: "Run result note." })]),
+    pass: "Pass for runSkills", reason: "Reason for runSkills", how: "self" as const };
+  const opened = async (entries: unknown[]) => {
     cleanup();
     read.checklist.mockResolvedValueOnce({ summary: summary([check]), senders: sendersOf("R1"), groups: [group("Screen", [check])] });
-    read.timeline.mockResolvedValueOnce({ runs: run(tally), entries: [] } as never);
+    read.timeline.mockResolvedValueOnce({ runs: {}, entries } as never);
     const { container } = renderChecklist();
     const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
     row.click();
-    return await waitFor(() => { const skills = row.parentElement!.querySelector("[data-check-row=result][data-check-selected] [data-check-tally]"); expect(skills).toBeTruthy(); return skills!.textContent!; });
+    const well = row.parentElement!;
+    await waitFor(() => expect(well.querySelector("[data-check-row=result][data-check-selected]")?.textContent).toContain("Run result note."));
+    return well;
   };
-  // None read in this Run, a skill read earlier in its conversation: said in words, with the skills' own word first.
-  const none = await opened({ status: "empty", priorSkills: ["alpacawork"] });
-  expect(none).toContain("turns.skills turns.checklist.timeline.skillsNone");
-  expect(none).toContain("turns.checklist.timeline.skillsEarlier");
-  expect(document.body.textContent).not.toContain("turns.checklist.timeline.showing");
-  // A Run whose whole record cannot tell still names what its steps read.
-  const steps = await opened({ status: "out_of_scope", stepSkillsUntimed: ["askmeclearly"] });
-  expect(steps).toContain("turns.skills askmeclearly");
-  expect(steps).not.toContain("skillsUntracked");
-  // Part of a record read without a skill in it does not say none were read.
-  const part = await opened({ status: "partial" });
-  expect(part).toContain("turns.skills turns.checklist.timeline.skillsNoneInPart");
-  expect(part).not.toContain("skillsNone ");
-  expect(part).not.toContain("skillsPartial");
+  const runStart = { kind: "run_start", id: "start", at: "2026-12-04T09:59:00Z", run: "R1", actor: { role: "owner" } };
+  const readSkill = (id: string, at: string, skills: string[], state: "done" | "failed", endedAt = at) =>
+    ({ kind: "skill_read", id, at, endedAt, run: "R1", actor: { role: "owner" }, skills, timeSource: "reported", state });
+  const timeline = [
+    readSkill("skill", "2026-12-04T10:00:00Z", ["timed-skill"], "done", "2026-12-04T10:01:00Z"),
+    readSkill("spanning", "2026-12-04T10:04:00Z", ["spanning-skill"], "done", "2026-12-04T10:06:00Z"),
+    readSkill("failed", "2026-12-04T10:01:00Z", ["failed-skill"], "failed"),
+    readSkill("later", "2026-12-04T10:10:00Z", ["later-skill"], "done"),
+  ];
+  const well = await opened([runStart, ...timeline]);
+  // Pass criteria, reason, and method are open without pressing anything, even while the skills row is there.
+  expect(well.textContent).toContain("Pass for runSkills");
+  expect(well.textContent).toContain("Reason for runSkills");
+  expect(well.textContent).toContain("turns.checklist.how.self");
+  const skills = await waitFor(() => { const found = well.querySelector<HTMLElement>("[data-check-skills]"); expect(found).toBeTruthy(); return found!; });
+  expect(skills.textContent).toContain("turns.checklist.skillsLabel");
+  expect(within(skills).getAllByRole("listitem").map(item => item.textContent)).toEqual(["timed-skill"]);
+  // The old book button and popup are gone; the spanning, failed and later reads stay out.
+  expect(within(well).queryByRole("button", { name: "turns.skills" })).toBeNull();
+  expect(within(document.body).queryByRole("dialog", { name: "turns.skills" })).toBeNull();
+  expect(skills.textContent).not.toContain("spanning-skill");
+  expect(skills.textContent).not.toContain("failed-skill");
+  expect(skills.textContent).not.toContain("later-skill");
+  // No confirmed skill leaves no skills row, while the rest of the details stay open.
+  const none = await opened([runStart]);
+  await waitFor(() => expect(none.querySelector("[data-check-row=gap]")).toBeTruthy());
+  expect(none.querySelector("[data-check-skills]")).toBeNull();
+  expect(within(none).queryByRole("button", { name: "turns.skills" })).toBeNull();
+  expect(none.textContent).toContain("Pass for runSkills");
+  expect(none.textContent).toContain("Reason for runSkills");
+  expect(none.textContent).not.toContain("skillsNone");
+});
+
+test("opening a check shows its full pass condition under its heading when it matches a long item text", async () => {
+  const longText = "Sample Cedar Supplies と Sample Maple Delivery の請求書番号と金額を元の伝票で確かめ、再発行された請求書かどうかと重複か別請求かの判断を、根拠となる伝票とともに最後まで書き残している";
+  const same = { ...item("sameText", "ok", [added("2026-12-04T09:00:00Z"), sent(1, "ok", "2026-12-04T10:05:00Z")]), text: longText, pass: longText };
+  read.checklist.mockResolvedValueOnce({ summary: summary([same]), senders: {}, groups: [group("Screen", [same])] });
+  const { container } = renderChecklist();
+  const row = await waitFor(() => { const found = container.querySelector<HTMLButtonElement>("li li > button"); expect(found).toBeTruthy(); return found!; });
+  row.click();
+  const well = row.parentElement!;
+  const notes = await waitFor(() => { const found = well.querySelector<HTMLElement>("[data-check-notes]"); expect(found).toBeTruthy(); return found!; });
+  expect(notes.textContent).toContain("turns.checklist.pass");
+  expect(within(notes).getByText(longText)).toBeTruthy();
+  expect(within(notes).getByText(longText).className).toContain("whitespace-pre-wrap");
 });
 
 test("a single result with its Run keeps its place when its records fail and are retried", async () => {

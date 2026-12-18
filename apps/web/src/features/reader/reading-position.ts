@@ -1,10 +1,102 @@
-import { useEffect, type RefObject } from "react";
-import type { Held } from "@/lib/motion";
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
+import { settleFolds } from "@/components/ui/fold-motion";
+import { glideReading, type Held } from "@/lib/motion";
 import { layoutTop } from "@/lib/reading-scroll";
+import { flushScroll, hasPendingScroll, scheduleFrame, subscribeScroll } from "@/lib/scroll-hub";
+import { observeSubtree } from "./observe-subtree";
 
 /** Each reading column's way to hold the row a person pressed (keepPressedRow), while its position is owned here. */
 const pressedIn = new WeakMap<HTMLElement, (row: HTMLElement) => void>();
+/**
+ * Canonical per-column scroll and transition state owned by `reading-position.ts`.
+ * Retained across same-commit place switches and retired via microtask once inactive with no pending reset or resume.
+ */
+type ColumnState = {
+  /** Last known scrollTop for this column. */
+  top: number;
+  /** True while `useReaderReportPosition`'s layout effect owns this column. */
+  active: boolean;
+  /** Place whose live anchored position was just resumed on reveal from a hidden `<Activity>` period. */
+  resumedPlace: string | null;
+  /** Pending shared-frame scroll-to-top reset, canceled if a human move, explicit scroll, or reveal supersedes it. */
+  cancelReset: (() => void) | null;
+  /** Pending wait for folds triggered by a pressed row to arrive before releasing the press anchor. */
+  cancelPressArrival: (() => void) | null;
+  /** Unsubscribe handle for this column's fold-anchor or fold-settled subscription while active. */
+  stopFoldAnchor: (() => void) | null;
+  /** Active column hook to clear anchors and scroll floor when switching places resets scroll to top. */
+  clearState: (() => void) | null;
+};
+const columnsIn = new WeakMap<HTMLElement, ColumnState>();
 const READING_SCOPE = "[data-reader-content]";
+
+function columnOf(area: HTMLElement): ColumnState {
+  let col = columnsIn.get(area);
+  if (!col) {
+    col = { top: 0, active: false, resumedPlace: null, cancelReset: null, cancelPressArrival: null, stopFoldAnchor: null, clearState: null };
+    columnsIn.set(area, col);
+  }
+  return col;
+}
+
+function clearPressArrival(col: ColumnState): void {
+  const cancel = col.cancelPressArrival;
+  col.cancelPressArrival = null;
+  cancel?.();
+}
+
+function retireColumn(area: HTMLElement, col: ColumnState): void {
+  if (!col.active && !col.cancelReset && !col.cancelPressArrival && !col.stopFoldAnchor
+      && col.resumedPlace === null && columnsIn.get(area) === col) {
+    columnsIn.delete(area);
+  }
+}
+
+/** Cancels any pending shared-frame top reset on `area`. */
+export function cancelResetReadingScroll(area: HTMLElement): void {
+  columnsIn.get(area)?.cancelReset?.();
+}
+
+/** Writes an explicit scrollTop through the reading-position owner, canceling any pending top reset. */
+export function writeReadingScroll(area: HTMLElement, top: number): void {
+  cancelResetReadingScroll(area);
+  area.scrollTop = top;
+  const col = columnsIn.get(area);
+  if (col) col.top = area.scrollTop;
+}
+
+/**
+ * Resets a reading column back to the top in the shared animation frame's write phase.
+ * When this owner already tracks `area` at `scrollTop === 0` with no queued scroll event, skips the write completely
+ * so task switches never force a synchronous layout. Returns a cancel callback for effect teardown.
+ */
+export function resetReadingScroll(area: HTMLElement): () => void {
+  cancelResetReadingScroll(area);
+  const existing = columnsIn.get(area);
+  existing?.clearState?.();
+  if (existing?.active && existing.top === 0 && !hasPendingScroll(area, area)) return () => {};
+  const col = existing ?? columnOf(area);
+  const writeKey = {};
+  let active = true;
+  const stop = () => {
+    if (!active) return;
+    active = false;
+    if (col.cancelReset === stop) col.cancelReset = null;
+    cancelWrite();
+    retireColumn(area, col);
+  };
+  const cancelWrite = scheduleFrame(writeKey, "write", () => {
+    if (!active) return;
+    active = false;
+    if (col.cancelReset === stop) col.cancelReset = null;
+    area.scrollTo(0, 0);
+    col.top = 0;
+    retireColumn(area, col);
+  });
+  col.cancelReset = stop;
+  return stop;
+}
 
 /**
  * A row a person pressed opens where it was pressed, in any pane of the reader: in History only one report card stands
@@ -13,7 +105,10 @@ const READING_SCOPE = "[data-reader-content]";
  */
 export function keepPressedRow(row: HTMLElement): void {
   const area = row.closest<HTMLElement>(READING_SCOPE);
-  if (area) pressedIn.get(area)?.(row);
+  if (area) {
+    cancelResetReadingScroll(area);
+    pressedIn.get(area)?.(row);
+  }
 }
 
 /** A row or opened reading target a column holds where it stands, how far down the column's screen it stood, and the keys it moves by, if any. */
@@ -22,6 +117,8 @@ type Anchor = {
   offset: number;
   keys: readonly string[];
   readingKey?: string;
+  /** Index of the visible block inside `[data-reading-anchor]` when reading mid-body without inner scroll. */
+  readingBlock?: number;
   /** Captured at scrollTop === 0 for an opened live report: activates only when relocated to a replacement element. */
   handoffOnly?: boolean;
   /** True once a reading/motion anchor has relocated to a replacement element and is awaiting settle() to apply scroll. */
@@ -31,24 +128,40 @@ type Anchor = {
 const HELD_ROWS = 3;
 /** Each reading column's report it keeps still on the screen as the column changes (heldReport). */
 const heldIn = new WeakMap<HTMLElement, () => Held | null>();
-/** Each reading column's way to restore a scrollTop clamped during a transient shrink whose height was just braced back. */
-const restoredIn = new WeakMap<HTMLElement, (restored: number) => void>();
+/** Each reading column's way to restore a scrollTop clamped during a transient shrink whose height was just restored. */
+const restoredIn = new WeakMap<HTMLElement, { apply: (restored: number) => void; active: () => boolean }>();
 /** Each reading column's explicit-scroll owner: tracks active programmatic jumps and records intentional scroll writes. */
 const explicitIn = new WeakMap<HTMLElement, { begin: () => () => void; note: () => void }>();
 /** The scrollport range used by both a held report and restoration of a previously held position. */
 const scrollRangeIn = new WeakMap<HTMLElement, { keep: (top: number) => void; covers: (top: number) => boolean }>();
+
+/**
+ * Consumes whether `area` just resumed its live anchored position for `place` after being hidden,
+ * returning the owner's restored scrollTop (or `null` when this place was not resumed).
+ */
+export function takeResumedPlace(area: HTMLElement | null, place: string | null): number | null {
+  const col = area ? columnsIn.get(area) : undefined;
+  if (!col || place === null || col.resumedPlace !== place) return null;
+  col.resumedPlace = null;
+  const top = col.top;
+  retireColumn(area!, col);
+  return top;
+}
 
 export function atHeldScrollLimit(area: HTMLElement, top: number): boolean {
   return scrollRangeIn.get(area)?.covers(top) ?? false;
 }
 
 export function restoreHeldScrollLimit(area: HTMLElement, top: number) {
+  cancelResetReadingScroll(area);
   scrollRangeIn.get(area)?.keep(top);
   area.scrollTop = top;
+  const col = columnsIn.get(area);
+  if (col) col.top = area.scrollTop;
 }
 
 /** Display surface carrying an opened report body (`data-reading-surface`), distinct from report identity (`data-reading-anchor`). */
-export type ReadingSurface = "live-done" | "live-flow" | "history";
+export type ReadingSurface = "live-flow" | "history";
 const DEFAULT_SURFACE: ReadingSurface = "history";
 
 type InnerScrollState = {
@@ -80,8 +193,8 @@ function isSurfaceLive(area: HTMLElement, readingAnchor: string, surface: string
 
 /**
  * Remembers the scrollTop inside an opened report body (`data-turn-whole`) scoped to its reading column, report
- * identity (`readingAnchor`), and display surface (`surface`), so handing off from either the working card's person
- * row (`live-done`) or its flow (`live-flow`) to History (`history`) restores the exact surface the user was reading.
+ * identity (`readingAnchor`), and display surface (`surface`), so handing off from the working card's exchange flow
+ * (`live-flow`) to History (`history`) restores the exact surface the user was reading.
  */
 export function rememberInnerScroll(area: HTMLElement, readingAnchor: string, top: number, surface: string = DEFAULT_SURFACE): void {
   let map = innerScrollsIn.get(area);
@@ -133,7 +246,22 @@ export function heldReport(area: HTMLElement): Held | null {
  * explicit scroll move owns the column.
  */
 export function restoreClampedScroll(area: HTMLElement, restored: number): void {
-  restoredIn.get(area)?.(restored);
+  restoredIn.get(area)?.apply(restored);
+}
+
+/**
+ * Runs a DOM write on a reading column whose layout is already current; if the column was scrolled away from the top
+ * and the write increases its scrollHeight (e.g. expanding newly marked `data-near` rows from stand-in height),
+ * passes the restored height to `restoreClampedScroll` so a browser bottom-clamp during the prior read is not mistaken
+ * for user scrolling. At the top (`col.top <= 0` and no dropped scroll), runs `write` with no extra layout read.
+ */
+export function preserveClampedScroll(area: HTMLElement, write: () => void): void {
+  const entry = restoredIn.get(area);
+  if (!entry?.active()) { write(); return; }
+  const before = area.scrollHeight;
+  write();
+  const restored = area.scrollHeight - before;
+  if (restored > 0) entry.apply(restored);
 }
 
 /**
@@ -141,6 +269,7 @@ export function restoreClampedScroll(area: HTMLElement, restored: number): void 
  * release function is called. While active, transient bottom-clamp restoration yields to the explicit move.
  */
 export function holdExplicitScroll(area: HTMLElement): () => void {
+  cancelResetReadingScroll(area);
   return explicitIn.get(area)?.begin() ?? (() => {});
 }
 
@@ -149,6 +278,7 @@ export function holdExplicitScroll(area: HTMLElement): () => void {
  * restoration never rewinds the explicit destination.
  */
 export function noteExplicitScroll(area: HTMLElement): void {
+  cancelResetReadingScroll(area);
   explicitIn.get(area)?.note();
 }
 
@@ -158,18 +288,46 @@ export function noteExplicitScroll(area: HTMLElement): void {
  * row the person last pressed, until they move the column themselves, otherwise the first visible report (History's). Where the column's
  * end is too near to keep it (the oldest rows), room is lent under the end and taken back once it is out of view.
  * Explicit Back restoration remains the owner until it finishes. At the top a new report is allowed to appear normally.
+ * An inline fold flow moves only where it is seen and glides into the available scroll range after a fold.
  */
 export function useReaderReportPosition(content: RefObject<HTMLElement | null>, place: string | null,
-  placing: RefObject<string | null>, rebaseDirection: () => void) {
-  useEffect(() => {
-    const area = content.current;
-    if (!area || !place) return;
+  placing: RefObject<string | null>, rebaseDirection: () => void, foldFlow?: RefObject<HTMLElement | null>) {
+  const rebaseRef = useRef(rebaseDirection);
+  rebaseRef.current = rebaseDirection;
+  // Snapshot of the live anchored position captured when `<Activity>` suspends this place, restored before paint on return.
+  const suspended = useRef<{
+    place: string;
+    top: number;
+    left: number;
+    anchors: Anchor[];
+    scrollFloor: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const node = content.current;
+    const area = node?.matches(READING_SCOPE) ? node : node?.closest<HTMLElement>(READING_SCOPE) ?? node;
+    const saved = suspended.current;
+    suspended.current = null;
+    if (!area || !place) {
+      if (area) {
+        const existing = columnsIn.get(area);
+        if (existing) { existing.resumedPlace = null; retireColumn(area, existing); }
+        innerScrollsIn.delete(area);
+      }
+      return;
+    }
+    if (saved && saved.place !== place) innerScrollsIn.delete(area);
+    const hadColumn = columnsIn.get(area);
+    const col = hadColumn ?? columnOf(area);
+    col.active = true;
+    col.resumedPlace = null;
     // The row held and, after it, the next ones in view, each with the key it moves by: one taken into another (a request
     // its reply takes in, the reply naming its key) is held as the row that took it; one that goes leaves the next to be
     // held, so the column still keeps what is read where it stands.
     let anchors: Anchor[] = [];
     let pressed: HTMLElement | null = null;
-    let rememberedTop = 0;
+    // The view's layout boundary keeps its drawn glide out of the scroll range the anchor uses.
+    const flow = foldFlow?.current;
+    let foldGlide: Animation | undefined;
     // A sudden scrollTop drop seen in settle() before any scroll event: kept through the current frame in case a
     // sibling MutationObserver (useListMotion) runs right after and braces the shrunken content back to its prior height.
     let dropped: { top: number; to: number; anchors: Anchor[] } | null = null;
@@ -211,7 +369,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return cachedReadingAnchors;
     };
     const keepScrollRange = (top: number) => {
-      const next = Math.ceil(Math.max(0, top));
+      const next = foldFlow ? 0 : Math.ceil(Math.max(0, top));
       if (next === scrollFloor) return;
       scrollFloor = next;
       if (next > 0) area.style.setProperty("--reader-scroll-floor", `${next}px`);
@@ -226,13 +384,68 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     const live = (row: HTMLElement) => isLiveIn(area, row);
     const motionKeysOf = (row: HTMLElement): readonly string[] =>
       row.closest<HTMLElement>("[data-motion-key]")?.dataset.motionKey?.split(" ").filter(Boolean) ?? [];
-    const anchorAt = (row: HTMLElement, offset: number, handoffOnly = false): Anchor => ({
+    const anchorAt = (row: HTMLElement, offset: number, handoffOnly = false,
+      reading?: { key: string; block?: number }): Anchor => ({
       row,
       offset,
       keys: motionKeysOf(row),
-      readingKey: row.dataset.readingAnchor || undefined,
+      readingKey: reading?.key ?? (row.dataset.readingAnchor || undefined),
+      readingBlock: reading?.block,
       handoffOnly: handoffOnly || undefined,
     });
+    const readingBlocks = (anchor: HTMLElement): HTMLElement[] => {
+      const first = anchor.firstElementChild;
+      const host = first instanceof HTMLElement && first.children.length > 1 ? first : anchor;
+      const blocks: HTMLElement[] = [];
+      for (const child of host.children) if (child instanceof HTMLElement) blocks.push(child);
+      return blocks;
+    };
+    const resolveReadingBlock = (anchor: HTMLElement, block?: number): HTMLElement =>
+      block !== undefined ? (readingBlocks(anchor)[block] ?? anchor) : anchor;
+    // Sole owner of turning a `[data-reading-anchor]` into an `Anchor`: when reading mid-body in the outer scroller
+    // (e.g. phone layout where the report expands inline), pin the first visible block below the viewport top so width
+    // changes across surfaces (working card -> History timeline) do not accumulate reflow drift from above.
+    const readingAnchorAt = (
+      node: HTMLElement,
+      nodeTop: number,
+      scrollTop: number,
+      viewBottom: number,
+      columnTop: number,
+      handoffOnly: boolean,
+    ): Anchor => {
+      const readingKey = node.dataset.readingAnchor;
+      if (readingKey && nodeTop < scrollTop) {
+        const scroller = node.closest<HTMLElement>("[data-turn-whole]");
+        const innerScrolls = !!scroller && scroller.scrollHeight > scroller.clientHeight + 2;
+        if (!innerScrolls) {
+          const blocks = readingBlocks(node);
+          if (blocks.length > 1) {
+            let chosen = -1;
+            let chosenTop = 0;
+            for (let i = 0; i < blocks.length; i++) {
+              const block = blocks[i]!;
+              const blockTop = layoutTop(block) - columnTop;
+              const blockBottom = blockTop + block.offsetHeight;
+              if (blockBottom <= scrollTop) continue;
+              if (blockTop > viewBottom) break;
+              if (chosen < 0) {
+                chosen = i;
+                chosenTop = blockTop;
+              }
+              if (blockTop >= scrollTop) {
+                chosen = i;
+                chosenTop = blockTop;
+                break;
+              }
+            }
+            if (chosen >= 0) {
+              return anchorAt(blocks[chosen]!, chosenTop - scrollTop, handoffOnly, { key: readingKey, block: chosen });
+            }
+          }
+        }
+      }
+      return anchorAt(node, nodeTop - scrollTop, handoffOnly);
+    };
     const findReadingAnchor = (readingKey: string) => {
       const matches = [...area.querySelectorAll<HTMLElement>("[data-report-feed] [data-reading-anchor]")]
         .filter(other => live(other) && other.dataset.readingAnchor === readingKey);
@@ -267,7 +480,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
           if (preferred && preferred.overlap >= best.overlap * 0.5) best = preferred;
         }
         if (inner) inner.activeSurface = best.surface;
-        found.push(anchorAt(best.node, best.top - scrollTop, handoffOnly));
+        found.push(readingAnchorAt(best.node, best.top, scrollTop, viewBottom, columnTop, handoffOnly));
         if (found.length === HELD_ROWS) break;
       }
       return found;
@@ -278,7 +491,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         if (live(each.row)) return !each.handoffOnly;
         const next = findReadingAnchor(each.readingKey);
         if (next) {
-          each.row = next;
+          each.row = resolveReadingBlock(next, each.readingBlock);
           each.keys = motionKeysOf(next);
           each.handoffOnly = false;
           each.relocated = true;
@@ -302,19 +515,38 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       }
       return !!row;
     };
-    const syncHandoffAnchors = () => {
+    const handoffReadKey = {};
+    let cancelHandoffRead: (() => void) | null = null;
+    const cancelDeferredReads = () => {
+      cancelHandoffRead?.(); cancelHandoffRead = null;
+    };
+    const syncHandoffAnchors = (scrollTop: number) => {
       const feedEl = getFeed();
-      const next = feedEl ? collectReadingAnchors(feedEl.querySelectorAll<HTMLElement>("[data-working-row] [data-reading-anchor]"), area.scrollTop, true) : [];
+      const next = feedEl ? collectReadingAnchors(feedEl.querySelectorAll<HTMLElement>("[data-working-row] [data-reading-anchor]"), scrollTop, true) : [];
       if (next.length) anchors = next;
       else if (anchors.every(each => each.handoffOnly)) anchors = [];
     };
+    const scheduleHandoffSync = () => {
+      const feedEl = getFeed();
+      if (!feedEl?.querySelector("[data-working-row] [data-reading-anchor]")) {
+        if (anchors.every(each => each.handoffOnly)) anchors = [];
+        return;
+      }
+      cancelHandoffRead = scheduleFrame(handoffReadKey, "read", () => {
+        cancelHandoffRead = null;
+        if (placing.current || col.cancelReset || pressed || col.top > 0) return;
+        syncHandoffAnchors(0);
+      });
+    };
     const remember = (scrollTop: number) => {
-      rememberedTop = scrollTop;
+      cancelDeferredReads();
+      clearPressArrival(col);
+      col.top = scrollTop;
       anchors = []; pressed = null;
       if (placing.current || explicitMoves > 0) { keepScrollRange(0); return; }
       if (scrollTop <= 0) {
         keepScrollRange(0);
-        syncHandoffAnchors();
+        syncHandoffAnchors(0);
         return;
       }
       const feedEl = getFeed();
@@ -334,7 +566,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const parent = row.offsetParent as HTMLElement | null;
         let parentTop = parentTopCache.get(parent);
         if (parentTop === undefined) {
-          parentTop = parent ? layoutTop(parent) : 0;
+          parentTop = parent ? layoutTop(parent) + parent.clientTop : 0;
           parentTopCache.set(parent, parentTop);
         }
         return row.offsetTop + parentTop - layout.columnTop;
@@ -368,18 +600,18 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
     };
     const hasClampHeldAnchor = () =>
       pressed !== null || anchors.some(each => !!(each.readingKey || each.relocated || !live(each.row)));
-    // The column shrank past rememberedTop so the browser clamped scrollTop to the new end.
+    // The column shrank past col.top so the browser clamped scrollTop to the new end.
     const bottomClamped = (top: number) => {
-      if (top >= rememberedTop) return false;
+      if (top >= col.top) return false;
       const max = Math.max(0, area.scrollHeight - area.clientHeight);
-      return max < rememberedTop - 0.5 && top >= max - 1;
+      return max < col.top - 0.5 && top >= max - 1;
     };
     // The row or opened report the column holds where it stands as what is drawn now is settled, if any. An explicit jump
     // can set scrollTop before its scroll event arrives: it has priority over the rows held before it.
     const holding = () => {
       const top = area.scrollTop;
       if (placing.current || explicitMoves > 0) return null;
-      if (top !== rememberedTop) {
+      if (top !== col.top) {
         // Keep an open reading target anchored for the whole layout change, including shrink after its first relocation.
         if (hasClampHeldAnchor() && bottomClamped(top)) return anchors.find(each => (pressed || each.readingKey || each.relocated || !live(each.row)) && held(each)) ?? null;
         return null;
@@ -388,17 +620,18 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       return anchors.find(held) ?? null;
     };
     const settle = () => {
-      if (placing.current) { anchors = []; pressed = null; dropped = null; keepScrollRange(0); return; }
-      // At the top with no active press, only a relocating live reading anchor triggers scroll compensation; normal
-      // mutations merely keep the live anchor's current offset fresh until handoff.
-      if (rememberedTop === 0 && area.scrollTop === 0 && !pressed && !anchors.some(each => !each.handoffOnly || each.relocated)) {
-        const relocated = holding();
-        if (!relocated) { syncHandoffAnchors(); return; }
+      if (placing.current || col.cancelReset) { anchors = []; pressed = null; clearPressArrival(col); dropped = null; keepScrollRange(0); return; }
+      // At the top with no active press or queued scroll event, skip reading scrollTop synchronously during
+      // MutationObserver commits; only a relocating live reading anchor triggers scroll compensation.
+      if (col.top === 0 && !pressed && !hasPendingScroll(area, area)
+          && !anchors.some(each => !each.handoffOnly || each.relocated)) {
+        const relocated = anchors.some(each => each.handoffOnly && !live(each.row)) ? holding() : null;
+        if (!relocated) { scheduleHandoffSync(); return; }
       }
       const top = area.scrollTop, anchor = holding();
       if (!anchor) {
-        if (!explicitMoves && top < rememberedTop) {
-          const snapshot = { top: rememberedTop, to: top, anchors: [...anchors] };
+        if (!explicitMoves && top < col.top) {
+          const snapshot = { top: col.top, to: top, anchors: [...anchors] };
           dropped = snapshot;
           requestAnimationFrame(() => { if (dropped === snapshot) dropped = null; });
         }
@@ -406,62 +639,91 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         return;
       }
       const shift = topIn(anchor.row) - top - anchor.offset;
-      if (Math.abs(shift) >= 1 || top !== rememberedTop) {
-        const want = Math.max(0, top + shift);
-        keepScrollRange(want);
-        area.scrollTop = want;
-        rememberedTop = area.scrollTop;
+      if (Math.abs(shift) >= 1 || top !== col.top) {
+        const target = top + shift;
+        keepScrollRange(target);
+        area.scrollTop = Math.max(0, target);
+        col.top = area.scrollTop;
+        // Draw any shift the scroll range cannot absorb from the held position to its landing.
+        const remaining = col.top - target;
+        if (flow && pressed === anchor.row && Math.abs(remaining) >= 1) {
+          // Settle the layout anchor now so observers do not add the same shift to the running glide.
+          anchor.offset -= remaining;
+          foldGlide = glideReading(flow, remaining, "out");
+        }
         // This is layout compensation, not a person's reading movement that hides the phone's header.
-        rebaseDirection();
+        rebaseRef.current();
       }
       anchor.relocated = false;
       // While a press opens a live report, attach its newly mounted reading anchor behind the pressed row so an immediate
       // handoff before letGo() still preserves the reading position.
+      const finalTop = area.scrollTop;
+      const columnTop = layoutTop(area);
       if (pressed && live(pressed)) {
         const inner = pressed.querySelector<HTMLElement>("[data-reading-anchor]");
         if (inner?.dataset.readingAnchor && !anchors.some(each => each.readingKey === inner.dataset.readingAnchor)) {
-          anchors.push(anchorAt(inner, topIn(inner) - area.scrollTop, area.scrollTop <= 0));
+          const innerTop = layoutTop(inner) - columnTop;
+          anchors.push(readingAnchorAt(inner, innerTop, finalTop, finalTop + area.clientHeight, columnTop, finalTop <= 0));
         }
       }
       // The rows held after it are kept where they are now, not where they were when the column last moved: one that
       // moved under the row held (a row arriving between them) is held there once that row goes.
       anchors = anchors.filter(each => each.handoffOnly ? live(each.row) : held(each));
-      for (const each of anchors) if (each !== anchor) each.offset = topIn(each.row) - area.scrollTop;
+      for (const each of anchors) if (each !== anchor) each.offset = layoutTop(each.row) - columnTop - finalTop;
     };
     // A scroll that is its own compensation echoing back, or a clamp of a held target, is a layout change.
-    const scrolled = () => {
-      const top = area.scrollTop;
-      if (top === rememberedTop) return;
-      if (top < rememberedTop && hasClampHeldAnchor() && holding()) { settle(); return; }
+    const scrolled = (top: number) => {
+      if (col.cancelReset) return;
+      if (top === col.top) return;
+      if (top < col.top && hasClampHeldAnchor() && holding()) { settle(); return; }
       if (dropped && dropped.to !== top) dropped = null;
       remember(top);
     };
+    col.clearState = () => {
+      cancelDeferredReads();
+      clearPressArrival(col);
+      anchors = [];
+      pressed = null;
+      dropped = null;
+      keepScrollRange(0);
+    };
     heldIn.set(area, () => {
+      flushScroll(area);
       const anchor = holding();
       if (!anchor) return null;
       const shift = topIn(anchor.row) - area.scrollTop - anchor.offset;
       const want = Math.max(0, area.scrollTop + shift);
-      return { row: anchor.row, shift, key: anchor.keys[0], scrollDelta: want - rememberedTop };
+      return { row: anchor.row, shift, key: anchor.keys[0], scrollDelta: want - col.top };
     });
-    restoredIn.set(area, restored => {
-      if (placing.current || explicitMoves > 0 || restored <= 0) return;
-      const top = area.scrollTop;
-      const prior = dropped && dropped.to === top ? dropped : null;
-      const was = prior ? prior.top : rememberedTop;
-      const max = area.scrollHeight - area.clientHeight;
-      if (top < was && top + restored >= max - 1) {
-        area.scrollTop = Math.min(was, max);
-        rememberedTop = area.scrollTop;
-        if (prior) { anchors = prior.anchors; dropped = null; }
-        keepScrollRange(anchors.length ? rememberedTop : 0);
-        rebaseDirection();
-      }
+    restoredIn.set(area, {
+      active: () => !placing.current && explicitMoves === 0 && (col.top > 0 || dropped !== null),
+      apply: restored => {
+        if (placing.current || explicitMoves > 0 || restored <= 0) return;
+        const top = area.scrollTop;
+        const prior = dropped && dropped.to === top ? dropped : null;
+        const was = prior ? prior.top : col.top;
+        const max = area.scrollHeight - area.clientHeight;
+        if (top < was && top + restored >= max - 1) {
+          const next = Math.min(was, max);
+          area.scrollTop = next;
+          if (prior) { anchors = prior.anchors; dropped = null; }
+          if (next >= was - 0.5) {
+            col.top = area.scrollTop;
+            keepScrollRange(anchors.length ? col.top : 0);
+          } else {
+            col.top = was;
+            keepScrollRange(anchors.length ? next : 0);
+          }
+          rebaseRef.current();
+        }
+      },
     });
     explicitIn.set(area, {
       begin() {
         explicitMoves++;
         dropped = null;
         pressed = null;
+        clearPressArrival(col);
         keepScrollRange(0);
         let active = true;
         return () => {
@@ -475,23 +737,57 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       note() {
         dropped = null;
         pressed = null;
+        clearPressArrival(col);
         remember(area.scrollTop);
       },
     });
     innerScrolledIn.set(area, () => {
       if (placing.current || pressed) return;
-      if (area.scrollTop <= 0) syncHandoffAnchors();
-      else remember(area.scrollTop);
+      const top = area.scrollTop;
+      if (top <= 0) syncHandoffAnchors(0);
+      else remember(top);
     });
-    pressedIn.set(area, row => {
+    const pressArrivalKey = {};
+    const letGo = () => { clearPressArrival(col); settle(); pressed = null; remember(area.scrollTop); };
+    const press = (row: HTMLElement) => {
       if (placing.current || !area.contains(row)) return;
+      cancelDeferredReads();
+      const cancelledShift = syncFoldsToPinnedRow(area, row);
       pressed = row;
-      rememberedTop = area.scrollTop;
-      anchors = [anchorAt(row, topIn(row) - rememberedTop)];
-      keepScrollRange(rememberedTop);
-      // Where nothing moves (reduced motion), no transition ends: the press has settled by its second frame.
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (pressed === row && !disclosing()) letGo(); }));
-    });
+      col.top = area.scrollTop;
+      anchors = [anchorAt(row, topIn(row) - col.top + cancelledShift)];
+      keepScrollRange(col.top);
+      if (Math.abs(cancelledShift) >= 1) settle();
+      clearPressArrival(col);
+      // Wait one frame for any disclosure toggled by this press to start, then release once all folds in `area` arrive.
+      // Uses the shared scroll-hub frame so arrival checks share one read pass with scroll listeners.
+      let cancelled = false;
+      let cancelStart: (() => void) | null = null;
+      let stopArrival: (() => void) | null = null;
+      const cancel = () => {
+        cancelled = true;
+        cancelStart?.(); cancelStart = null;
+        stopArrival?.(); stopArrival = null;
+        if (col.cancelPressArrival === cancel) col.cancelPressArrival = null;
+      };
+      col.cancelPressArrival = cancel;
+      cancelStart = scheduleFrame(pressArrivalKey, "read", () => {
+        cancelStart = null;
+        if (cancelled) return;
+        stopArrival = onArrival(area, () => {
+          stopArrival = null;
+          if (!cancelled && pressed === row) letGo();
+        });
+      });
+    };
+    pressedIn.set(area, press);
+    // A fold pressed during a glide starts with a fresh anchor, even after the previous disclosure has settled.
+    const pressWhileGliding = (event: MouseEvent) => {
+      if (foldGlide?.playState !== "running" || !(event.target instanceof Element)) return;
+      const row = event.target.closest<HTMLElement>("button[aria-expanded]");
+      if (row) press(row);
+    };
+    flow?.addEventListener("click", pressWhileGliding, true);
     // Title/reason changes above the feed and folding within it both move the report. Only this reader's
     // reading layout is observed; transform animations deliberately do not establish new layout positions.
     const sizes = new ResizeObserver(settle);
@@ -503,42 +799,99 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       for (const node of watched) if (!next.has(node)) { sizes.unobserve(node); watched.delete(node); }
       for (const node of next) if (!watched.has(node)) { sizes.observe(node); watched.add(node); }
     };
-    const ownsDisclosure = (node: EventTarget | null): node is Element =>
-      node instanceof Element && node.matches("[data-disclosure-body]") && node.closest(READING_SCOPE) === area;
-    const disclosing = () => (area.getAnimations?.({ subtree: true }) ?? []).some(each => each.playState === "running"
-      && each.effect instanceof KeyframeEffect && each.effect.target instanceof Element
-      && ownsDisclosure(each.effect.target.closest("[data-disclosure-body]")));
-    const letGo = () => { settle(); pressed = null; remember(area.scrollTop); };
-    // A card closing above while the pressed one opens below can leave the column's height as it was: each moving
-    // disclosure is observed itself while it moves, so the report is held on every frame, after its layout.
-    const unfolding = (event: Event) => {
-      if (ownsDisclosure(event.target)) sizes.observe(event.target);
-    };
-    // Once the press's own disclosures have settled, the pressed row is held no longer than any other: what comes after
-    // (a new report at the top) is placed as it was before the press.
-    const unfolded = (event: Event) => {
-      if (!ownsDisclosure(event.target)) return;
-      if (!watched.has(event.target)) sizes.unobserve(event.target);
-      if (pressed && !disclosing()) letGo();
-    };
-    area.addEventListener("transitionrun", unfolding);
-    area.addEventListener("transitionend", unfolded);
-    area.addEventListener("transitioncancel", unfolded);
-    const mutations = new MutationObserver(records => {
+    // Sole owner of which row stays pinned in this column and synchronous scroll settlement whenever a disclosure
+    // commits a layout height change (opening immediately or closing upon completion).
+    col.stopFoldAnchor?.();
+    col.stopFoldAnchor = registerFoldAnchor(area, {
+      pinnedRow: () => (pressed && live(pressed) ? pressed : holding()?.row ?? null),
+      keepRow: press,
+      onHeightCommit: settle,
+      foldsWhereSeen: !!foldFlow,
+    });
+    const stopMutations = observeSubtree(area, records => {
       invalidateDomCache();
       // Updates within an existing feed still settle its anchor. Only changed layout targets need a new watch.
       if (records.some(({ target, addedNodes, removedNodes }) => target === area
           || Array.from(addedNodes).some(holdsFeed) || Array.from(removedNodes).some(holdsFeed))) watchLayout();
       settle();
     });
-    mutations.observe(area, { childList: true, subtree: true });
     watchLayout();
-    area.addEventListener("scroll", scrolled, { passive: true });
-    remember(area.scrollTop);
+    const unwatchScroll = subscribeScroll(area, (_target, top) => scrolled(top), "read");
+    if (!placing.current && saved && saved.place === place) {
+      cancelResetReadingScroll(area);
+      col.resumedPlace = place;
+      if (saved.left !== 0) area.scrollLeft = saved.left;
+      const resumed = saved.top > 0 || saved.anchors.some(each => each.relocated || (!!each.handoffOnly && !live(each.row)))
+        ? saved.anchors.find(held) : undefined;
+      if (resumed) {
+        const want = Math.max(0, topIn(resumed.row) - resumed.offset);
+        keepScrollRange(saved.scrollFloor);
+        area.scrollTop = want;
+        if (area.scrollTop < want - 1) {
+          keepScrollRange(want);
+          area.scrollTop = want;
+        }
+        col.top = area.scrollTop;
+        resumed.relocated = false;
+        anchors = saved.anchors.filter(each => each.handoffOnly ? live(each.row) : held(each));
+        for (const each of anchors) if (each !== resumed) each.offset = topIn(each.row) - col.top;
+        rebaseRef.current();
+      } else if (saved.top > 0) {
+        keepScrollRange(saved.scrollFloor);
+        area.scrollTop = saved.top;
+        remember(area.scrollTop);
+        rebaseRef.current();
+      } else if (hadColumn && col.top === 0 && !hasPendingScroll(area, area)) {
+        col.top = 0;
+        scheduleHandoffSync();
+      } else {
+        if (area.scrollTop !== 0) {
+          area.scrollTop = 0;
+          rebaseRef.current();
+        }
+        remember(0);
+      }
+    } else if (col.cancelReset) {
+      // A top reset is still queued for the shared frame's write phase; keep canonical `col.top` until it runs.
+    } else if (hadColumn && col.top === 0 && !hasPendingScroll(area, area)) {
+      col.top = 0;
+      scheduleHandoffSync();
+    } else {
+      remember(area.scrollTop);
+    }
     return () => {
-      mutations.disconnect(); sizes.disconnect(); area.removeEventListener("scroll", scrolled);
-      for (const type of ["transitionrun", "transitionend", "transitioncancel"] as const) area.removeEventListener(type, type === "transitionrun" ? unfolding : unfolded);
-      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); innerScrollsIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
+      cancelDeferredReads();
+      if (placing.current || col.cancelReset) {
+        // Initial restoration or a queued top reset had not finished before hiding: drop any live snapshot so reveal restarts cleanly.
+        suspended.current = null;
+      } else {
+        flushScroll(area);
+        if (col.top === 0 && anchors.length === 0 && scrollFloor === 0) {
+          suspended.current = { place, top: 0, left: 0, anchors: [], scrollFloor: 0 };
+        } else {
+          const visible = area.getClientRects().length > 0;
+          if (visible && area.scrollTop !== col.top) remember(area.scrollTop);
+          suspended.current = {
+            place,
+            top: visible ? area.scrollTop : col.top,
+            left: visible ? area.scrollLeft : 0,
+            anchors: anchors.map(each => ({ ...each })),
+            scrollFloor,
+          };
+        }
+      }
+      clearPressArrival(col);
+      col.stopFoldAnchor?.();
+      col.stopFoldAnchor = null;
+      stopMutations(); sizes.disconnect(); unwatchScroll();
+      flow?.removeEventListener("click", pressWhileGliding, true);
+      foldGlide?.cancel();
+      if (flow) settleFolds(flow);
+      col.active = false;
+      col.resumedPlace = null;
+      col.clearState = null;
+      queueMicrotask(() => retireColumn(area, col));
+      pressedIn.delete(area); heldIn.delete(area); restoredIn.delete(area); explicitIn.delete(area); innerScrolledIn.delete(area); scrollRangeIn.delete(area); keepScrollRange(0);
     };
-  }, [content, place, placing, rebaseDirection]);
+  }, [content, place, placing, foldFlow]);
 }

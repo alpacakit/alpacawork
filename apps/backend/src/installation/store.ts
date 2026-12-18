@@ -4,10 +4,10 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { PUBLIC_HOST_PATTERN } from '@alpacawork/contract/inputs';
-import { userConfigDirectory } from '@alpacawork/cli-kit';
 import { faultReason, hasCode, platform, Problem, PROBLEM_CODE, tryLock } from '@alpacawork/core';
+import { absolutePath } from '@alpacawork/core/installation-path';
 import { readControlWorkspaceIdentity } from '@alpacawork/db';
-import { absolutePath, assertProductDirectory } from './files.js';
+import { assertProductDirectory } from './files.js';
 const absolute = z.string().refine(value => {
   try { absolutePath(value); return true; } catch { return false; }
 }, 'Expected an absolute path');
@@ -45,9 +45,6 @@ const installationSchema = z.object({
 export type Installation = z.infer<typeof installationSchema>;
 export type InstallationFacts = Pick<Installation, 'home' | 'owner' | 'nodeExecutable' | 'releases'>;
 
-export function installationPath(env: Readonly<Record<string, string | undefined>>): string {
-  return absolutePath(join(userConfigDirectory(env), 'installation.json'));
-}
 const RECORD_REPAIR = 'Stop serve before changing it; see skills/alpacawork/references/troubleshoot.md#installation-record';
 function parse(data: Buffer): Installation {
   try {
@@ -67,10 +64,13 @@ function assertInstallationUser(record: Installation): void {
   if (record.owner !== platform.user.owner()) throw new Problem(PROBLEM_CODE.unsafePath, `Installation belongs to another user. ${RECORD_REPAIR}`, undefined,
     { reason: { kind: 'installation_user_mismatch' } });
 }
-export function assertInstallationIdentity(record: Installation): void {
+export function assertInstallationIdentity(
+  record: Installation,
+  readIdentity: (root: string) => string = workspaceIdentity,
+): void {
   assertInstallationUser(record);
   try {
-    if (workspaceIdentity(record.workspace) === record.workspaceIdentity) return;
+    if (readIdentity(record.workspace) === record.workspaceIdentity) return;
   } catch (cause) {
     throw new Problem(PROBLEM_CODE.conflict, `Recorded workspace is missing or unreadable: ${record.workspace}. ${RECORD_REPAIR}`, undefined,
       { cause, reason: { kind: 'installation_workspace_changed', path: record.workspace } });
@@ -101,7 +101,10 @@ export class InstallationStore {
       { cause, reason: { kind: 'installation_record_unavailable', path: this.path, cause: faultReason(cause) } }); }
   }
   /** The lock is never unlinked: all concurrent setup invocations lock the same OS file. */
-  async locked<T>(work: (record: Installation | null, publish: (next: Installation) => void) => Promise<T>): Promise<T> {
+  async locked<T>(
+    work: (record: Installation | null, publish: (next: Installation) => void) => Promise<T>,
+    options?: { readIdentity?: (root: string) => string },
+  ): Promise<T> {
     this.read();
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     const lock = openSync(this.lockPath, constants.O_RDWR | constants.O_CREAT, 0o600);
@@ -110,7 +113,7 @@ export class InstallationStore {
         { reason: { kind: 'installation_busy' } });
       const before = this.read();
       return await work(before, next => {
-        const record = installationSchema.parse(next); assertInstallationIdentity(record);
+        const record = installationSchema.parse(next); assertInstallationIdentity(record, options?.readIdentity);
         const check = () => {
           if (JSON.stringify(this.read()) !== JSON.stringify(before))
             throw new Problem(PROBLEM_CODE.conflict, 'Installation record changed; inspect before retrying', undefined,

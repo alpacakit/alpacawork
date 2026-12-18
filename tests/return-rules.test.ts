@@ -5,12 +5,12 @@ import { Problem } from '@alpacawork/core';
 import type { RunRecord } from '@alpacawork/contract/run';
 import type { TaskLog } from '@alpacawork/raw';
 import { record, ended, time } from './runs-fixtures.ts';
-import { closureOf, cycleClosed, failureRequester, openRequests, openRequestsBySeat, requesterOf, requesterSeat, returnFacts, returnIdOf,
+import { closingsOf, closureOf, cycleClosed, failureRequester, openRequests, openRequestsBySeat, requesterOf, requesterSeat, returnFacts, returnIdOf,
   urgentTarget, type RequestFacts, type TaskFacts } from '@alpacawork/backend/test-dist/control/return-rules.js';
 
 const at = (minutes: number) => new Date(Date.parse(time) + minutes * 60_000).toISOString();
 const task = (id: string, fields: Partial<TaskFacts> = {}): TaskFacts => ({ id, kind: 'task', parentId: 'P1',
-  lifecycle: 'active', userRequested: false, log: [], responsible: true, ...fields });
+  lifecycle: 'active', userRequested: false, closings: [], responsible: true, ...fields });
 const request = (id: string, taskId: string, source: 'human' | 'main' | 'placement' | 'review' | 'returns' = 'placement',
   fields: Partial<RequestFacts> = {}): RequestFacts => ({ id, taskId, purpose: source === 'returns' ? 'return_continuation' : source === 'review' ? 'review_send_back' : 'instruction', author: source === 'placement' || source === 'returns' ? { kind: 'placement', placementId: 'P2' } : { kind: 'human' }, submittedAt: time, deliveryState: 'queued', ...fields });
 const log = (id: string, minutes: number, fields: Partial<TaskLog> = {}): TaskLog => ({ id, kind: 'reported',
@@ -30,8 +30,8 @@ test('ordinary history does not add timestamp comparisons to a child Request clo
   const entries = Array.from({ length: 2048 }, (_, i) => log(`Lnote${i}`, i));
   const finish = log('Lfinish', 2049, { toState: 'done' });
   const ask = request('ask', 'T3');
-  const facts = returnFacts([task('T3', { log: [...entries, finish] })], [childRun()]);
   const parse = t.mock.method(Date, 'parse');
+  const facts = returnFacts([task('T3', { closings: closingsOf([...entries, finish]) })], [childRun()]);
   assert.deepEqual(closureOf(ask, facts), { outcome: 'succeeded', runId: null, causeLogId: 'Lfinish' });
   assert.equal(parse.mock.callCount(), 2, 'only the Request and its closing candidate need time comparisons');
 });
@@ -71,7 +71,7 @@ test('a worker Request closes when its actual Run ends, including a stopped star
 test('a child Request closes at the first finish its Task records after the Request came', () => {
   const ask = request('ask', 'T3', 'placement', { submittedAt: at(10) });
   const facts = (child: TaskFacts) => returnFacts([project, task('T2'), child], [seatRun, childRun()]);
-  const close = (...entries: TaskLog[]) => closureOf(ask, facts(task('T3', { parentId: 'T2', log: entries })));
+  const close = (...entries: TaskLog[]) => closureOf(ask, facts(task('T3', { parentId: 'T2', closings: closingsOf(entries) })));
   assert.equal(close(log('Lbefore', 5, { toState: 'done' }),
     log('Llate', 20, { kind: 'linked', toState: 'error', causeAt: at(5) })), null, 'what happened before it came');
   assert.deepEqual(close(log('Ldone', 20, { toState: 'done' })), { outcome: 'succeeded', runId: null, causeLogId: 'Ldone' });
@@ -81,9 +81,13 @@ test('a child Request closes at the first finish its Task records after the Requ
   assert.equal(close(log('Lfailed', 20, { kind: 'linked', toState: 'error', causeAt: at(15) }))?.outcome, 'failed');
   assert.deepEqual(close(log('Lmoved', 20, { kind: 'moved', actor: { kind: 'human' }, formerAncestors: ['T2'] })),
     { outcome: 'moved', runId: null, causeLogId: 'Lmoved' });
+  const stage = (action: 'hold' | 'unhold', hold: boolean): NonNullable<TaskLog['stage']> =>
+    ({ version: 1, action, baseState: 'doing', hold, policyVersion: '1', ruleId: action });
   assert.equal(close(log('Lasked', 20, { kind: 'asked', askedTo: 'T2', title: 'Which one?', description: 'Pick one', decide: [{ decide_kind: 'choose', decide_question: 'Which one?' }] }),
     log('Lreview', 25, { toState: 'waiting' }),
-    log('Lheld', 30, { actor: { kind: 'human' }, toState: 'held' })), null, 'a question, a review wait and a hold');
+    log('Lheld', 30, { actor: { kind: 'human' }, toState: 'held', stage: stage('hold', true) }),
+    log('LholdDone', 31, { actor: { kind: 'human' }, toState: 'done', stage: stage('hold', true) }),
+    log('LunholdDone', 32, { actor: { kind: 'human' }, toState: 'done', stage: stage('unhold', false) })), null, 'a question, a review wait, and hold/unhold transitions');
   assert.equal(close(log('Lfailed', 20, { toState: 'error' }), log('Ldone', 30, { toState: 'done' }))?.outcome, 'failed');
   assert.deepEqual(closureOf(ask, facts(task('T3', { parentId: 'T2', lifecycle: 'archived' }))),
     { outcome: 'closed', runId: null, causeLogId: null });
@@ -109,7 +113,7 @@ test('a seat waits on the Requests it sent until each closes', () => {
   assert.deepEqual(ids(bySeat.get('T2') ?? []), ['work', 'ask']);
   const workerDone = [seatRun, workerRun({ state: 'succeeded', ended_at: time }), childRun({ state: 'running', started_at: time }), ...later];
   assert.deepEqual(ids(openRequests('T2', requests, returnFacts(tasks, workerDone))), ['ask']);
-  const childDone = [project, task('T2'), task('T3', { parentId: 'T2', log: [log('Ldone', 5, { toState: 'done' })] })];
+  const childDone = [project, task('T2'), task('T3', { parentId: 'T2', closings: closingsOf([log('Ldone', 5, { toState: 'done' })]) })];
   assert.deepEqual(ids(openRequests('T2', requests, returnFacts(childDone, workerDone))), []);
 });
 
@@ -133,7 +137,7 @@ test('the requester is the user for the user\'s Task or open Request, else the o
   for (const origin of ['human', 'main', 'review'] as const)
     assert.equal(requesterOf('T3', [ask, request('person', 'T3', origin)], facts({}, personRun)), null, origin);
   assert.equal(requesterOf('T3', [ask, request('person', 'T3', 'human')],
-    facts({ log: [log('Ldone', 5, { toState: 'done' })] }, personRun)), 'T2', 'closed Requests leave the parent');
+    facts({ closings: closingsOf([log('Ldone', 5, { toState: 'done' })]) }, personRun)), 'T2', 'closed Requests leave the parent');
   const otherSeat = [ended('R6', { task: 'T4', requestId: 'top4' }),
     record('R7', { task: 'T3', requestId: 'again', caller: { run: 'R6' } })];
   assert.equal(requesterOf('T3', [request('again', 'T3', 'placement', { submittedAt: at(10) }), ask],
@@ -151,7 +155,7 @@ test('a failure is decided by the seat holding the latest Request it closed, els
   // T2 lent its child T3 to its other child T5, whose Run R5 asked T3 (R3). T3 went on by itself (R6), and that Run failed.
   const failure = log('Lfail', 20, { toState: 'error', runId: 'R6' });
   const facts = (lent: Partial<TaskFacts> = {}) => returnFacts(
-    [project, task('T2'), task('T4'), task('T5', { parentId: 'T2' }), task('T3', { parentId: 'T2', log: [failure], ...lent })],
+    [project, task('T2'), task('T4'), task('T5', { parentId: 'T2' }), task('T3', { parentId: 'T2', closings: closingsOf([failure]), ...lent })],
     [seatRun, record('R5', { task: 'T5', requestId: 'loan', caller: { run: 'R2' } }), childRun({ caller: { run: 'R5' } }),
       record('R6', { task: 'T3', requestId: 'wake', caller: { run: 'R3' }, state: 'failed', reason: 'exit', ended_at: at(20) }),
       record('R7', { task: 'T3', requestId: 'own', caller: { run: 'R2' } })]);
@@ -228,7 +232,7 @@ test('scope-invalidated child work competes with Task closure at its actual boun
   const ask = request('ask', 'T3');
   const cancelled = childRun({ state: 'cancelled', reason: 'scope_invalidated', ended_at: at(20) });
   const close = (run: RunRecord, ...entries: TaskLog[]) => closureOf(ask,
-    returnFacts([project, task('T2'), task('T3', { log: entries })], [seatRun, run]));
+    returnFacts([project, task('T2'), task('T3', { closings: closingsOf(entries) })], [seatRun, run]));
   assert.deepEqual(close(cancelled), { outcome: 'stopped', runId: cancelled.id, causeLogId: null });
   assert.deepEqual(close(cancelled, log('Lbefore', 10, { toState: 'done' })),
     { outcome: 'succeeded', runId: null, causeLogId: 'Lbefore' });

@@ -1,8 +1,11 @@
+import type { CommandInput } from '@alpacawork/contract/commands';
+import { checklistDeliverableReferences, linkDeliverable, recordVerdictVersions, type Evidence } from './deliverable-checks.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
   type checklistAddInput, type checklistExcludeInput, type checklistReopenInput, type checklistOkInput,
-  type checklistTestInput, foldSnippet } from '@alpacawork/contract';
+  type checklistTestInput, type ChecklistWarning, foldSnippet } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { touch } from '@alpacawork/db';
 import { serverText } from '@alpacawork/i18n/server';
 import { now, type TaskActor } from '@alpacawork/raw';
 import { runNumber } from '@alpacawork/contract/run';
@@ -11,7 +14,8 @@ import type { z } from 'zod';
 import { savedHistoryLocale } from '../receiver/person-state.js';
 import type { Caller } from './authorize.js';
 import { findChecks, requireCatalogFolder, similarCatalogChecks, validateCheckMethod } from './check-catalog.js';
-import { appendChecklistEvent, checklistGroups, checklistItems, checklistSummary, eventsOf, type NewChecklistEvent } from './checklist-events.js';
+import { appendChecklistEvent, checklistGroups, checklistItems, checklistSummary, eventsOf, foldChecklist,
+  subjectVersionsOfEvent, type NewChecklistEvent } from './checklist-events.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 
 type Input<T extends z.ZodType> = Omit<z.output<T>, 'task'>;
@@ -19,7 +23,7 @@ type Change =
   | { kind: 'add'; input: Input<typeof checklistAddInput> }
   | { kind: 'exclude'; input: Input<typeof checklistExcludeInput> }
   | { kind: 'reopen'; input: Input<typeof checklistReopenInput> }
-  | { kind: 'ok' | 'ng'; input: Input<typeof checklistOkInput> }
+  | { kind: 'ok' | 'ng'; input: Omit<Input<typeof checklistOkInput>, 'evidence'> & { evidence?: Evidence[] } }
   | { kind: 'test'; input: Input<typeof checklistTestInput> };
 
 function checklistTask(db: DatabaseSync, task: string, write = false) {
@@ -43,16 +47,74 @@ export function requestReviewItems(db: DatabaseSync, request: string): string[] 
   return reviewPins(db, request).map(row => 'C' + row.item);
 }
 
+const versionRefParts = (ref: string) => {
+  const [deliverable, version] = ref.slice(1).split('@').map(Number);
+  return { deliverable: deliverable!, version: version! };
+};
+
+function newerVersionWarning(deliverable: number, version: number, trigger: 'ok' | 'review'): ChecklistWarning {
+  const ref = 'D' + deliverable + '@' + version;
+  return {
+    kind: 'newer_version_after_ng',
+    deliverable: 'D' + deliverable,
+    version,
+    message: trigger === 'ok'
+      ? `The last NG saw ${ref}, and --saw has no newer version of D${deliverable}. If it was fixed, add a new version with deliverable add --addresses ... before sending OK again.`
+      : `The current NG saw ${ref}, and D${deliverable} has no newer version. If it was fixed, add a new version with deliverable add --addresses ... before requesting review again.`,
+  };
+}
+
+function okVersionWarnings(db: DatabaseSync, folded: ReturnType<typeof foldChecklist>, item: number,
+  saw: readonly string[]): ChecklistWarning[] {
+  const ngSeq = folded.lastNgSeq.get(item);
+  if (ngSeq === undefined) return [];
+  const sawVersions = saw.map(versionRefParts);
+  return subjectVersionsOfEvent(db, ngSeq)
+    .filter(seen => !sawVersions.some(version => version.deliverable === seen.deliverable && version.version > seen.version))
+    .map(seen => newerVersionWarning(seen.deliverable, seen.version, 'ok'));
+}
+
+/** Warnings for review requests on NG items whose NG saw a deliverable version with no newer version since. */
+export function checklistReviewWarnings(db: DatabaseSync, task: string, ids: readonly string[]): ChecklistWarning[] {
+  const { uuid } = checklistTask(db, task, true);
+  const folded = foldChecklist(eventsOf(db, uuid));
+  const newest = db.prepare('SELECT max(number) AS n FROM deliverable_versions WHERE deliverable_id=?');
+  const warnings: ChecklistWarning[] = [];
+  for (const id of new Set(ids)) {
+    const item = folded.items.find(each => each.id === id);
+    if (!item || item.status !== 'ng') continue;
+    const ngSeq = folded.currentVerdictSeq.get(checklistNumber(id));
+    if (ngSeq === undefined) continue;
+    for (const seen of subjectVersionsOfEvent(db, ngSeq)) {
+      const latest = Number(newest.get(seen.deliverable)?.n ?? 0);
+      if (latest <= seen.version) warnings.push(newerVersionWarning(seen.deliverable, seen.version, 'review'));
+    }
+  }
+  return warnings;
+}
+
 export function recordChecklistReview(db: DatabaseSync, request: string, task: string, ids: readonly string[]) {
   const { uuid } = checklistTask(db, task, true);
   const items = checklistItems(eventsOf(db, uuid));
   const insert = db.prepare('INSERT INTO checklist_reviews(request_id,item,version,generation) VALUES (?,?,?,?)');
+  const reviewed: string[] = [];
   for (const id of new Set(ids)) {
     const item = requireItem(items, id);
     if (item.status === 'excluded' || item.how !== 'review')
       throw new Problem(PROBLEM_CODE.invalidInput, 'A review request names active independent review items', { item: id });
     insert.run(request, checklistNumber(id), item.version, item.generation);
+    reviewed.push(id);
   }
+  return checklistReviewWarnings(db, task, reviewed);
+}
+
+function touchItemSubjectDeliverables(db: DatabaseSync, taskUuid: string, item: number) {
+  const rows = db.prepare(`SELECT DISTINCT dv.deliverable_id AS id
+    FROM verdict_versions vv
+    JOIN deliverable_versions dv ON dv.id=vv.version_id
+    JOIN checklist_events e ON e.seq=vv.event_seq
+    WHERE e.task_id=? AND e.item=? AND vv.role='subject'`).all(taskUuid, item);
+  for (const row of rows) touch(db, { kind: 'deliverable', id: String(row.id) });
 }
 
 function receivedRequests(db: DatabaseSync, run: string) {
@@ -77,7 +139,7 @@ export function readChecklist(db: DatabaseSync, task: string, item?: string, cal
   const items = checklistItems(events);
   if (item !== undefined) {
     const selected = requireItem(items, item);
-    return { task, item: selected, events,
+    return { task, item: selected, events, ...checklistDeliverableReferences(db, uuid, checklistNumber(item)),
       review: caller?.kind === 'run' && caller.taskId === task ? reviewPinsForRun(db, caller.runId, item)[0] ?? null : null };
   }
   return { task, summary: checklistSummary(items), groups: checklistGroups(items) };
@@ -203,15 +265,28 @@ function resultFor(db: DatabaseSync, caller: Extract<Caller, { kind: 'run' }>, i
     ...(exitCode !== undefined && { exitCode }), ...(kind === 'test' && { trial: change.input.trial }) } };
 }
 
+export function writeChecklistLink(root: string, taskId: string,
+  { item, deliverable, remove }: Omit<CommandInput<'task/checklist/link'>, 'task'>, caller: Extract<Caller, { kind: 'run' }>) {
+  return withControlWrite(root, (_tx, db) => {
+    const task = checklistTask(db, taskId, true);
+    const added = db.prepare("SELECT seq FROM checklist_events WHERE task_id=? AND item=? AND kind='added'")
+      .get(task.uuid, checklistNumber(item));
+    if (!added) throw new Problem(PROBLEM_CODE.notFound, 'Checklist item does not exist');
+    linkDeliverable(db, caller, Number(added.seq), Number(deliverable.slice(1)), !!remove, now(), runNumber(caller.runId));
+    return readChecklist(db, taskId, item, caller);
+  });
+}
+
 export function writeChecklist(root: string, taskId: string, change: Change, actor: TaskActor,
   caller: Extract<Caller, { kind: 'run' }>, opId: string, api = false) {
   return withControlWrite(root, (tx, db) => {
     const task = checklistTask(db, taskId, true);
-    const { input } = change;
     const at = now(), run = caller.runId;
+    const { input } = change;
     const because = change.kind === 'exclude' && input.because === undefined ? null : cause(db, task.uuid, run, input.because);
     const events = eventsOf(db, task.uuid);
-    const items = checklistItems(events);
+    const folded = foldChecklist(events);
+    const items = folded.items;
     if (change.kind === 'add') {
       const activeFromCatalog = new Map<string, string>();
       for (const item of items) if (item.source.kind === 'catalog' && item.status !== 'excluded') {
@@ -265,7 +340,14 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
     } else {
       event = { ...identity, ...resultFor(db, caller, item, change, api) };
     }
-    appendChecklistEvent(db, task.uuid, event);
-    return readChecklist(db, taskId, item.id, caller);
+    const warnings = change.kind === 'ok' ? okVersionWarnings(db, folded, identity.item, change.input.saw ?? []) : [];
+    const seq = appendChecklistEvent(db, task.uuid, event);
+    if ((change.kind === 'ok' || change.kind === 'ng') && (change.input.saw?.length || change.input.evidence?.length)) {
+      const added = events.find(entry => entry.kind === 'added' && entry.item === identity.item)!;
+      recordVerdictVersions(db, caller, taskId, added.seq, seq, at, runNumber(run), change.input.saw ?? [], change.input.evidence ?? []);
+    }
+    touchItemSubjectDeliverables(db, task.uuid, identity.item);
+    const detail = readChecklist(db, taskId, item.id, caller);
+    return warnings.length ? { ...detail, warnings } : detail;
   });
 }

@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { digestBytes, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { installationPath } from '@alpacawork/core/installation-path';
 import { InstalledSkillsStore, bundledSkillSelection } from '@alpacawork/core/installed-skills';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { selectServer } from '@alpacawork/cli-kit';
@@ -21,12 +22,13 @@ import { readUpdateRecord, updateJournal, completedUpdate, controllerAlive } fro
 import { acceptPreparedUpdate } from '../release/update-operation.js';
 import { launchUpdateController } from '../release/update-controller.js';
 import { resolveUpdateRuntime, candidateEnvironment, npmAcquisitionRuntime } from '../release/update-runtime.js';
-import { InstallationStore, installationPath } from './store.js';
+import { InstallationStore } from './store.js';
 import { installationSkillsRoot } from './setup.js';
 import { confirmInstallation, type InstallationTerminal } from './confirmation.js';
 import { readSetupSkills } from './setup-skills.js';
 import { inspectAgentSkillLinks } from './agent-skill-links.js';
 import { inspectSetup, installSetup, requestedInstallationService, serviceDescription, type SetupRequest, type SetupArtifact, type InstallationResult } from './public-setup.js';
+import { inspectControlDatabaseVersion, isVersionV02OrNewer } from '../migration/state.js';
 
 type DeployRequest = SetupRequest & { source: string; confirm?: string; server?: string; kind?: ReleaseKind };
 /** A confirmation binds the destination and both versions, never just a blanket yes. */
@@ -76,11 +78,21 @@ export async function runDeploy(input: DeployRequest, say: (line: string) => voi
       return acquired.value.release;
     }};
   }
-  return applyDeployArtifact(request,artifact,say,terminal);
+  return applyDeployArtifact({...request,method:'deploy'},artifact,say,terminal);
 }
 export async function applyDeployArtifact(request: SetupRequest & {source?:string;confirm?:string}, artifact:SetupArtifact, say:(line:string)=>void, terminal?:InstallationTerminal): Promise<InstallationResult> {
   const kind=artifact.facts.edition;
   const selection = {...request,artifact}, plan = inspectSetup(selection);
+  if (isVersionV02OrNewer(artifact.facts.version)) {
+    const dbInfo = inspectControlDatabaseVersion(plan.workspace);
+    if (dbInfo.kind === '0.1.15' || dbInfo.kind === '0.1.older') {
+      throw new Problem(
+        PROBLEM_CODE.conflict,
+        `Cannot deploy ${artifact.facts.version} directly onto a 0.1.x workspace (${plan.workspace}). Nothing was changed. Use \`alpacawork migrate plan\`, \`copy\`, \`verify\`, and \`switch\` to migrate from 0.1.15 to 0.2.0.`,
+        { workspace: plan.workspace, targetVersion: artifact.facts.version, dbKind: dbInfo.kind },
+      );
+    }
+  }
   if (!plan.installation?.service || readSetupSkills(plan.releases)) return installSetup(selection, say, terminal);
   const managed = requestedInstallationService(plan,request);
   const current = linkTarget(plan.releases,'current');
@@ -107,7 +119,7 @@ export async function applyDeployArtifact(request: SetupRequest & {source?:strin
   const release=await artifact.publish(plan.releases,say);
   const facts=readPackageVersion(release),runtime=resolveUpdateRuntime(plan.workspace,request.env);
   const opId=acceptPreparedUpdate(runtime,{kind:'prepared',origin:request.source ?? 'installed package',candidateId:randomUUID(),exactVersion:facts.version,
-    edition:facts.edition,facts,expectedActive:current},skills,current,plan.installation);
+    edition:facts.edition,facts,expectedActive:current},skills,current,plan.installation,request.method);
   // The controller compacts successful operations; keep the accepted identity to read its readiness proof afterward.
   const accepted = readUpdateRecord(plan.releases).operation;
   await launchUpdateController(plan.workspace,opId);

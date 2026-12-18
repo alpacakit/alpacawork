@@ -1,4 +1,4 @@
-/** Web Push wire contract shared by the screen and server. */
+/** Notification wire contract shared by the screen and server. */
 import { z } from "zod";
 
 /** Browser push services accepted as destinations for subscription and delivery. */
@@ -21,20 +21,36 @@ export const pushSubscriptionSchema = z.object({
 }).strict();
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 
+export const DESKTOP_PUSH_HEADER = 'X-Alpacawork-Desktop-Push';
+export const DESKTOP_PUSH_OPENED_AT_HEADER = 'X-Alpacawork-Desktop-Push-Opened-At';
+export const DESKTOP_PUSH_EVENT = 'desktop-push';
+export const desktopPushTokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const notificationSubscriptionSchema = z.union([
+  pushSubscriptionSchema,
+  z.object({ kind: z.literal('desktop'), token: desktopPushTokenSchema }).strict(),
+]);
+export type NotificationSubscription = z.infer<typeof notificationSubscriptionSchema>;
+
 export const pushKeySchema = z.object({ key: z.string().min(1) }).strict();
 /** One registered device; the endpoint lets the browser recognise its own row. */
-export const pushDeviceSchema = z.object({
+const deviceFields = {
   id: z.string().min(1),
   label: z.string(),
-  endpoint: z.url(),
   created_at: z.string(),
+};
+export const pushDeviceSchema = z.union([
+  z.object({ ...deviceFields, endpoint: z.url() }).strict(),
+  z.object({ ...deviceFields, kind: z.literal('desktop') }).strict(),
+]);
+export const pushDevicesSchema = z.object({
+  devices: z.array(pushDeviceSchema),
+  desktopDeviceId: deviceFields.id.optional(),
 }).strict();
-export const pushDevicesSchema = z.object({ devices: z.array(pushDeviceSchema) }).strict();
 export const pushSubscribeResponseSchema = z.object({ id: z.string().min(1) }).strict();
 export const pushUnsubscribeResponseSchema = z.object({ removed: z.boolean() }).strict();
 export type PushDevice = z.infer<typeof pushDeviceSchema>;
 
-/** The encrypted payload a Service Worker receives; `tag` collapses repeats of one event. */
+/** The payload a browser or desktop app receives. */
 export const pushPayloadSchema = z.object({
   title: z.string().min(1).max(200),
   body: z.string().max(1000),

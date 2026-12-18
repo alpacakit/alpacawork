@@ -4,7 +4,6 @@ import { afterEach,beforeAll,beforeEach,expect,onTestFinished,test,vi } from "vi
 import { startI18n } from "@alpacawork/i18n";
 import { controlRequestSchema,type ControlRequestDTO,type TaskHistoryDTO } from "@alpacawork/contract/control";
 import { Reader } from "../src/features/reader/Reader";
-import { useTaskIndex } from "../src/data/queries";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { useUrlBootstrap } from "../src/state/bootstrap";
@@ -14,7 +13,7 @@ import { TONE } from "../src/components/ui/tone";
 import { TestWorkspace,dto,historyFixture,logEntry,run,screenData,tree,userBall } from "./fixtures";
 
 /** The report row open in the reader is named by the URL's `event`, as a time mark names it. */
-function UrlSync() { useUrlBootstrap(useTaskIndex()); return null; }
+function UrlSync() { useUrlBootstrap(); return null; }
 
 /** Where each jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement) => {} }));

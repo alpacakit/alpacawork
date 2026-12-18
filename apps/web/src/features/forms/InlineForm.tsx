@@ -1,25 +1,48 @@
-import { useContext, useEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useRef, type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { isComposingKey, isComposingTarget } from "@/components/ui/composing";
 import { FieldError } from "@/components/ui/field";
+import { DismissableSurface } from "@/components/ui/surface-scrim";
 import { useWriteDisabled } from "@/data/queries";
 import { continuesInputSession } from "@/state/open-input";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { cn } from "@/lib/utils";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 
-/** The ground of a form that stands as a section under the reader's head (who is responsible, the parent). */
-export const INPUT_SECTION = "mx-5 mt-2 flex-none rounded-sm border border-line bg-bg p-2.5 narrow:mx-4";
+const INPUT_SECTION = "mx-5 mt-2 flex-none rounded-sm border border-line bg-bg p-2.5 narrow:mx-4";
+
+/**
+ * The ground of an in-place form section under the reader's head (who is responsible, the parent).
+ * Uses the shared Radix `DismissableLayer` owner (`DismissableSurface`) for outside-press dismissal so every surface
+ * and in-place form closes through one path; display controls of the same task continue the session.
+ */
+export function InputSection({
+  onDismiss,
+  className,
+  children,
+  ...props
+}: ComponentProps<"div"> & { onDismiss: () => void }) {
+  return (
+    <DismissableSurface
+      {...props}
+      onDismiss={onDismiss}
+      allowOutside={(target) => target instanceof Element && continuesInputSession(target)}
+      className={cn(INPUT_SECTION, className)}
+    >
+      {children}
+    </DismissableSurface>
+  );
+}
 
 type Recovery = { readOnly: boolean; discard: () => boolean; rebase?: (() => boolean | Promise<boolean>) | undefined; status: string };
-/** Shared editing surface and actions. Enter alone never submits; ⌘/Ctrl+Enter does. */
+/** Shared editing surface and actions. Outside-press dismissal belongs to the enclosing surface (`Popup` or `InputSection`). Enter alone never submits; ⌘/Ctrl+Enter does. */
 export function InlineForm({
-  submitLabel, error, pending, disabled = false, note, onSubmit, onCancel, onOutside = onCancel,
+  submitLabel, error, pending, disabled = false, note, onSubmit, onCancel,
   className, children, recovery,
 }: {
   submitLabel: string; error: string | undefined; pending: boolean; disabled?: boolean;
-  note?: ReactNode; onSubmit: () => void; onCancel?: () => void; onOutside?: () => void;
+  note?: ReactNode; onSubmit: () => void; onCancel?: () => void;
   className?: string; children: ReactNode; recovery?: Recovery;
 }) {
   const { t } = useTranslation("forms");
@@ -29,16 +52,6 @@ export function InlineForm({
   const formRef = readerForm ?? localForm;
   useEscapeLayer(!!onCancel, ESCAPE_LAYER.input, () => onCancel?.());
   useOpeningFocus(readerForm ? null : true, () => () => ({ complete: !!formRef.current, focus: () => { focusOpeningForm(formRef.current); } }));
-  useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Element && continuesInputSession(event.target)) return;
-      // The popover or sheet it stands in is its own: a press on its edges (or on a grown popover's guard) is not outside.
-      const surface = formRef.current?.closest("[data-slot=popover-content], [data-slot=sheet]") ?? formRef.current;
-      if (event.target instanceof Node && !surface?.contains(event.target)) onOutside?.();
-    };
-    document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
-  }, [onOutside]);
   // Closing keeps what was typed only where a draft holds it.
   const cancelLabel = recovery ? t("draft.closeKeep") : t("inlineForm.cancel");
   const submit = (event: FormEvent<HTMLFormElement>) => {

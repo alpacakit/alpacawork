@@ -126,7 +126,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
     allow: proxies },
   { act: 'task.request', action: { name: 'task.request', worker: false }, task: review, allow: ['parent', ...proxies],
     note: 'ordinary input to a review uses the same parent/user instruction authority' },
-  { act: 'task.order', action: { name: 'task.order' }, task: child(), allow: ['parent', ...proxies] },
+  { act: 'dependency.write', action: { name: 'dependency.write' }, task: child(), allow: ['parent', ...proxies] },
   { act: 'task.request.worker', action: { name: 'task.request', worker: true }, task: child(), allow: ['own'] },
   { act: 'task.request.worker', action: { name: 'task.request', worker: true }, task: held, allow: [] },
   { act: 'task.answer', action: { name: 'task.answer', askedTo: null }, task: child(), allow: proxies },
@@ -156,7 +156,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
   { act: 'field.delete', action: { name: 'field.delete' }, task: null, allow: proxies },
   { act: 'field.use', action: { name: 'field.use' }, task: project, allow: ['own', 'parent', 'sibling', ...proxies],
     note: 'a responsible Run of a Task in the project, never a member or another project\'s' },
-  ...(['update.review', 'update.confirm', 'update.cancel', 'screen', 'coordinator.screen', 'runtime', 'admin'] as const)
+  ...(['update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check', 'screen', 'coordinator.screen', 'runtime', 'admin'] as const)
     .map(name => ({ act: name, action: { name }, task: null, allow: ['human'] as Who[] })),
   { act: 'release', action: { name: 'release' }, task: child(), allow: ['own', 'human'],
     note: "decided on the Run's own Task: its responsible's Run, never its worker's" },
@@ -185,7 +185,7 @@ test('the sibling a parent lent a Task to instructs it and judges its results, a
     assert.ok(!allowed(as('sibling', action, child())), `${action.name} without a loan`);
     assert.ok(!allowed(as('sibling', action, child({ lentTo: ['T9'] }))), `${action.name} lent to another Task`);
   }
-  assert.ok(!allowed(as('sibling', { name: 'task.order' }, lent)), 'the start order stays with the parent');
+  assert.ok(!allowed(as('sibling', { name: 'dependency.write' }, lent)), 'the start order stays with the parent');
 });
 
 test('the cases try every act in the table', () => {

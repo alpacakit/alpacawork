@@ -141,7 +141,7 @@
     "reason": {
       "kind": "cannot_determine_whether_caller_sandboxed"
     },
-    "en": "Couldn't confirm whether the caller is sandboxed"
+    "en": "Could not confirm whether the caller is sandboxed"
   },
   {
     "reason": {
@@ -309,7 +309,7 @@
     "reason": {
       "kind": "cannot_confirm_settings_were_saved_reload_and_check_saved_content"
     },
-    "en": "Couldn't confirm whether the settings were saved. Reload and check the saved content"
+    "en": "Could not confirm whether the settings were saved. Reload and check the saved content"
   },
   {
     "reason": {
@@ -718,7 +718,7 @@
       "kind": "cannot_confirm_reread_before_retrying",
       "name": "FACT_name"
     },
-    "en": "Couldn't confirm FACT_name. Reload it and try again"
+    "en": "Could not confirm FACT_name. Reload it and try again"
   },
   {
     "reason": {
@@ -976,12 +976,6 @@
       "kind": "parent_task_does_not_exist"
     },
     "en": "Parent task not found"
-  },
-  {
-    "reason": {
-      "kind": "invalid_visible_task_ids"
-    },
-    "en": "Invalid visible task IDs"
   },
   {
     "reason": {
@@ -1328,7 +1322,7 @@
       "action": "FACT_action",
       "task": "FACT_task"
     },
-    "en": "A run whose own task FACT_task is on hold cannot run FACT_action. The parent task's owner, the coordinator, or the user can take FACT_task off hold."
+    "en": "A run whose own task FACT_task is on hold cannot run FACT_action. The parent task's owner, the coordinator, or the user can remove the hold on FACT_task."
   },
   {
     "reason": {

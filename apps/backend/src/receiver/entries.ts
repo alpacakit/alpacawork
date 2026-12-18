@@ -1,12 +1,13 @@
+import { deliverableCommands } from '../deliverable-entries.js';
 import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { bindCliOptions } from '@alpacawork/cli-kit';
 import { commandTree, type Command, type CommandInput } from '@alpacawork/contract/commands';
-import { hostEpisodeInput } from '@alpacawork/contract';
+import { desktopPushTokenSchema, hostEpisodeInput, jsonInput } from '@alpacawork/contract';
 import { DEFAULT_SERVER_PORT } from '@alpacawork/contract/default-server';
-import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput, taskTimelineAxisInput, taskTimelineInput } from '@alpacawork/contract/inputs';
+import { PUBLIC_HOST_PATTERN, agentLimitsReadInput, emptyInput, personNoticesSaveInput, personSettingsSetInput, presencePauseInput, presenceReportInput, pushSubscribeInput, pushUnsubscribeInput, serveInput, taskFinishedInput, taskSearchInput, taskShelvedInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { z } from 'zod';
 import { noticeReadSchema, snippetMarkInput } from '@alpacawork/contract';
@@ -17,7 +18,6 @@ import { SCREEN, authorizeRead, foldersNode, initNode, requireAdmin, requireCall
 import { type HostMonitor } from '../host/monitor.js';
 import type { AgentLimitsMonitor } from '../agents/limits.js';
 import { maintenance } from '../maintenance.js';
-import type { PublishedFrame } from './projection-contract.js';
 import { ProjectedPages } from './index-pages.js';
 const pageReads = new ProjectedPages();
 import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets } from './person-state.js';
@@ -25,7 +25,7 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view } from './task-read-entries.js';
+import { answerOnFrame, checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view, type ProjectedReadContext } from './task-read-entries.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -33,16 +33,15 @@ import type { AnalysisReader } from '../analysis/reads.js';
 import { activeAnalysisWork } from '../analysis/active-work.js';
 import { readAt, readFindings, readTrace } from '../analysis/timeline-reads.js';
 
-export interface Context extends TaskContext {
+export interface Context extends TaskContext, ProjectedReadContext {
   analysis?: AnalysisReader;
   push?: PushStore;
+  desktopPushToken?: string;
   presence?: Presence;
   host?: HostMonitor;
   limits?: AgentLimitsMonitor;
   presenceChanged?: () => void;
   presenceSettings?: () => ReturnType<ReturnType<typeof createPersonSettings>['values']>;
-  /** The screen's index: every active project's Tasks. */
-  readFrame?: () => PublishedFrame | Promise<PublishedFrame>;
   personSettings?: ReturnType<typeof createPersonSettings>;
   noticeState?: ReturnType<typeof createNoticeState>;
   snippets?: ReturnType<typeof createSnippets>;
@@ -105,7 +104,9 @@ const pushKey = withAct(defineEntryEndpoint(defineEntry({ name: 'key', parameter
 const pushDevices = withAct(defineEntryEndpoint(defineEntry({ name: 'devices', parameters: [], project: () => ({}) }), {
   handler: (input: unknown, context: Context) => {
     parseInput(emptyInput, input);
-    return { devices: requirePush(context).devices() };
+    const push = requirePush(context);
+    const token = desktopPushTokenSchema.safeParse(context.desktopPushToken).data;
+    return { devices: push.devices(), desktopDeviceId: push.registeredDesktopDeviceId(token) };
   },
   channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
@@ -113,8 +114,8 @@ const subscribeEntry = defineEntry({
   name: 'subscribe',
   parameters: [
     defineParameter({
-      name: 'subscription', description: 'PushSubscription.toJSON() of this browser', requirement: required(),
-      codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }),
+      name: 'subscription', description: 'Browser subscription or desktop notification token', requirement: required(),
+      codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }),
     }),
     defineParameter({ name: 'label', description: 'Device name shown in the list', requirement: required(), codec: codecs.string() }),
   ],
@@ -174,24 +175,6 @@ const shelved = withAct(defineEntryEndpoint(shelvedEntry, {
     const values = parseInput(taskShelvedInput, input);
     return requireReadFrame(context).then(frame => pageReads.shelved(frame, values.scope ?? null, values.after, values.limit));
   }, channels: [bindHttpEntry({ method: 'GET' })],
-}), SCREEN);
-const timelineAxisEntry = defineEntry({ name: 'timeline-axis', parameters: [
-  query('lanes', 'Row Task IDs'),
-], project: ({ values }) => values });
-const timelineAxis = withAct(defineEntryEndpoint(timelineAxisEntry, {
-  handler: (input: ReturnType<typeof timelineAxisEntry.project>, context: Context) =>
-    requireReadFrame(context).then(frame => pageReads.timelineAxis(frame, parseInput(taskTimelineAxisInput, input))),
-  channels: [bindHttpEntry({ method: 'GET' })],
-}), SCREEN);
-const timelineEntry = defineEntry({ name: 'timeline', parameters: [
-  query('lanes', 'Row Task IDs'), query('from', 'Visible range start'), query('to', 'Visible range end'),
-  defineParameter({ name: 'bases', description: 'Strips held, as row:token by commas, answered with what changed', requirement: optional(), codec: codecs.string() }),
-  defineParameter({ name: 'limit', description: 'Events per answer up to 2000', requirement: optional(), codec: codecs.string() }),
-], project: ({ values }) => values });
-const timeline = withAct(defineEntryEndpoint(timelineEntry, {
-  handler: (input: ReturnType<typeof timelineEntry.project>, context: Context) =>
-    requireReadFrame(context).then(frame => pageReads.timeline(frame, parseInput(taskTimelineInput, input))),
-  channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 const empty = (name: string) => defineEntry({ name, parameters: [], project: () => ({}) });
 const live = withAct(defineEntryEndpoint(empty('live'), {
@@ -254,15 +237,15 @@ const notices = withAct(defineEntryEndpoint(empty('notices'), {
     if (result.state) return result;
     const frame = await requireReadFrame(context);
     return { ...result, initialBaselines: Object.fromEntries([...frame.records.taskIds()].flatMap(id => {
-      const row = frame.derived(id)?.row;
+      const row = frame.projectedSummary(id)?.row;
       return row ? [[id, { log: row.notice.logCount, state: row.state, body: row.notice.bodyHash, turnKey: row.notice.turnKey }]] : [];
     })) };
   },
   channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 const noticesSaveEntry = defineEntry({ name: 'save', parameters: [
-  defineParameter({ name: 'state', description: 'Notice checkpoint or one Task read', requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
-  defineParameter({ name: 'expectedRevision', description: 'Current notice revision', requirement: required(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
+  defineParameter({ name: 'state', description: 'Notice checkpoint or one Task read', requirement: required(), codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }) }),
+  defineParameter({ name: 'expectedRevision', description: 'Current notice revision', requirement: required(), codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }) }),
 ], project: ({ values }) => values });
 const noticeSaveInput = personNoticesSaveInput.extend({
   state: z.union([personNoticesSaveInput.shape.state, noticeReadSchema]),
@@ -282,7 +265,7 @@ const noticesSave = withAct(withRequestLimit(defineEntryEndpoint(noticesSaveEntr
 
 const snippetsMarkEntry = defineEntry({ name: 'mark', parameters: [
   defineParameter({ name: 'used', description: 'Snippet put into the input', requirement: optional(), codec: codecs.string() }),
-  defineParameter({ name: 'seen', description: 'Snippets a list showed', requirement: optional(), codec: codecs.define({ schema: z.json(), shape: { kind: 'string' } }) }),
+  defineParameter({ name: 'seen', description: 'Snippets a list showed', requirement: optional(), codec: codecs.define({ schema: jsonInput, shape: { kind: 'string' } }) }),
 ], project: ({ values }) => values });
 const snippetsMark = withAct(defineEntryEndpoint(snippetsMarkEntry, {
   handler: async (input: ReturnType<typeof snippetsMarkEntry.project>, context: Context) => {
@@ -346,8 +329,6 @@ const sharedNodes = [updateNode, ...firstRunNodes,
     defineEntryNode({ name: 'search', description: 'Find Tasks', endpoints: [search] }),
     defineEntryNode({ name: 'finished', description: 'Finished direct children', endpoints: [finished] }),
     defineEntryNode({ name: 'shelved', description: 'Archived and deleted Tasks', endpoints: [shelved] }),
-    defineEntryNode({ name: 'timeline-axis', description: 'Rows\' full-lifetime time axis activity', endpoints: [timelineAxis] }),
-    defineEntryNode({ name: 'timeline', description: 'Rows\' time strips over a range', endpoints: [timeline] }),
   ] }),
   defineEntryNode({ name: 'person', description: 'Personal state', children: [
     defineEntryNode({ name: 'notices', description: 'Read checkpoints', endpoints: [notices], children: [
@@ -398,17 +379,17 @@ const implementations = {
   'guide': { run: (_root, input) => mcpSkill(input.name) },
   ...taskCommands,
   ...checklistCommands,
+  ...deliverableCommands,
   'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
-    : context.analysis!.tasks(input, requireCaller(context), async (allows, slices) => activeAnalysisWork(await requireReadFrame(context), allows, slices)) },
+    : context.analysis!.tasks(input, requireCaller(context), (allows, slices) => answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices))) },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
     : context.analysis!.usage(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
   'analysis/turns': {
-    run: async (root, input, context) => {
-      const frame = await requireReadFrame(context);
+    run: (root, input, context) => {
       const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
-      return context.analysis!.turns(frame, input, readScope);
+      return answerOnFrame(context, frame => context.analysis!.turns(frame, input, readScope));
     },
   },
   'analysis/trace': {
@@ -440,7 +421,7 @@ const implementations = {
     run: async (_root, input, context) => {
       const values = parseInput(personSettingsSetInput, input);
       const result = await context.personSettings!.set(values.key, values.value, values.expectedRevision, values.timeZone);
-      if (values.key === 'language' || values.key === 'ai.language') context.installBuiltins?.();
+      if (values.key === 'language') context.installBuiltins?.();
       context.personChanged?.('settings', result.revision);
       return result;
     },
@@ -487,9 +468,7 @@ export const serverCommandTree = commandTree<Context>((command, verify) => {
   const implementation = commands[command.id as JsonCommandName];
   if (command.kind !== 'read' && !implementation.act) throw new Error(`Missing write action for ${command.id}`);
   return async (input, context) => {
-    const result = verify(await implementation.run(requireRoot(context), input, context));
-    if (command.kind === 'write') context.changed?.();
-    return result;
+    return verify(await implementation.run(requireRoot(context), input, context));
   };
 });
 

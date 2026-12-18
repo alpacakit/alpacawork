@@ -1,9 +1,14 @@
+import { publicReceipt } from '../deliverable-entries.js';
+import { owner as deliverableOwner } from '../control/deliverable-reads.js';
+import { attachmentLimit } from '../agents-settings.js';
+import { commandUpload, deliverableFileResponse } from './deliverable-transport.js';
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
-import { BundleRuntime } from '../automations/bundle-runtime.js';
+import { CommittedRefusal } from '../control/task-transition.js';
+import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
+import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
 import { BundleReviews } from '../automations/bundle-review.js';
-import type { AutomationJudgeTransport } from '../agents/adapters/judge-claude.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
 import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
@@ -33,7 +38,6 @@ import { priorRecoveryOperation,assertRestoredMutation } from '../release/recove
 import { assertServeAdmission, assertMutationIdentity, restoreId, restoreIdentity, releaseAdmission, RESTORE_HEADER, RECOVERY_PROTOCOL, workspaceJournal } from '../release/journal.js';
 import { awaitRecoveryCommit } from '../release/recovery-readiness.js';
 import { readGroup } from '../release/recovery-data.js';
-import { TASK_ID_PATTERN } from '@alpacawork/raw/task-id';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { publishedProjectLocations } from '../control/project-settings.js';
@@ -53,18 +57,19 @@ import { type ContentfulStatusCode } from 'hono/utils/http-status';
 import { getRequestListener } from '@hono/node-server';
 import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
-import { defaultSettings } from '@alpacawork/contract';
-import { ControlStore, keepControlChanges, keepControlTables, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema } from '@alpacawork/contract';
+import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
+import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
 import { screenTree, serverCommandTree, serverCommands, PUBLIC_HOST_PATTERN, type Context, type ServeOptions } from './entries.js';
-import { historyReads } from './task-read-entries.js';
-import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim } from './request-scope.js';
+import { answerOnFrame, historyReads, requireListedTask } from './task-read-entries.js';
+import { claimOf, identify, jsonHeaders, requestScope, preflightEntryClaim, requireOperationId } from './request-scope.js';
 import { startReadThread, type ReadThread } from './read-thread.js';
 import { errorBody, failure, faultReason, platform, PROBLEM_CODE, Problem, RETRY } from '@alpacawork/core';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { entryActFor, requestLimitFor, SCREEN } from '../entries.js';
+import { entryActFor, entryExecutionFor, requestLimitFor, SCREEN } from '../entries.js';
 import { operationReadActions } from '@alpacawork/contract/access-boundaries';
 import { RunStore } from '@alpacawork/runs';
 import { controlDatabasePath } from '@alpacawork/db';
@@ -72,14 +77,13 @@ import { ExplicitMigrationRequired } from '@alpacawork/db';
 import { refuseSandboxedCaller } from '../runs/entry.js';
 import { RunReviewState } from '../runs/reviews.js';
 import { publishWorkspaceIdentity, importLocalStops } from '../runs/local-stops.js';
-import { StopDeliveryOwner, inspectExecution } from '../runs/execution-control.js';
+import { abortOrphanedAutomationRuns, hasDueAutomationRun } from '../runs/automation-lifetime.js';
+import { StopDeliveryOwner, inspectExecution, updateRunSequence } from '../runs/execution-control.js';
 import { RunEventImporter } from '../runs/event-importer.js';
 import { WorkspaceFileThread, type WatchedRun } from './workspace-file-thread.js';
 import { ProjectionOwner } from './projection-owner.js';
 import { RoutingOwner } from './routing-owner.js';
-import { controlTaskView } from '../control/task-dto.js';
-import type { PublishedFrame, TaskBundle } from './projection-contract.js';
-import type { ChangeSeq } from '@alpacawork/db';
+import type { ChangeKey, ChangeSeq } from '@alpacawork/db';
 import { ServeLifecycle } from './lifecycle.js';
 import { thisRelease } from '../release/location.js';
 import { managerScript, retryBusy, settle } from '../runs/scheduler.js';
@@ -88,7 +92,7 @@ import { createPerformanceReceiver } from '../edition.js';
 import { createWebAssets } from './web-assets.js';
 import { installVoiceRoutes, readVoiceSettings } from '../voice.js';
 import { unreadEnvironmentFile } from '../environment-file.js';
-import { hostPushKey, holdingKeys, PushStore, type PushSender, type HeldNotice } from './push.js';
+import { hostPushKey, pushReevaluationTasks, PushStore, type PushSender, type HeldNotice, type DesktopPushConnection } from './push.js';
 import { HostMonitor } from '../host/monitor.js';
 import { AgentLimitsMonitor } from '../agents/limits.js';
 import type { HostSource } from '../host/measure.js';
@@ -113,12 +117,14 @@ import { resolveCaller, type CallerClaim } from '../control/credentials.js';
 import { authorize, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
 import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
-import { RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
+import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
+import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js';
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
-export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; automationJudge?: AutomationJudgeTransport; hostSource?: HostSource; environmentFile?: EnvironmentFile;
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean };
+export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean;
+  automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
   if (request.headers.get('content-type') !== 'application/json')
@@ -168,6 +174,36 @@ function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
   } finally { runs.close(); }
 }
 /** Recorded words are optional; authorization never reads or verifies their content. */
+function authorizeWriteAct(
+  db: DatabaseSync,
+  caller: Caller,
+  act: import('../entries.js').WriteAct,
+  options?: { withQuote?: boolean; message?: string },
+) {
+  const quote = options?.withQuote ? recordedQuote(caller, act.quote) : null;
+  const decision = authorize(db, caller, act.action, {
+    task: act.task,
+    quote,
+    ...(options?.message !== undefined ? { message: options.message } : {}),
+  });
+  if (decision.readOnly) {
+    throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission');
+  }
+  return decision;
+}
+
+function authorizeWriteCommand(
+  db: DatabaseSync,
+  caller: Caller,
+  command: Pick<import('../entries.js').ServerCommand<Record<string, unknown>>, 'preAct' | 'act'>,
+  input: Record<string, unknown>,
+  reading: import('../entries.js').WriteReading,
+  options?: { withQuote?: boolean; message?: string },
+) {
+  if (command.preAct) authorizeWriteAct(db, caller, command.preAct, options);
+  return authorizeWriteAct(db, caller, command.act!(input, reading), options);
+}
+
 function recordedQuote(caller: Caller, text: string | undefined): string | null {
   if (text === undefined) return null;
   if (caller.kind !== 'coordinator')
@@ -271,11 +307,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const changes = keepControlChanges(root);
   // Keep the journal's bounded history available for automation list cursors.
   const releaseAutomationListReplay = changes.log.register('automation-list-replay');
-  const releaseRecords = keepControlTables(root);
+  let projection: ProjectionOwner;
+  const releaseRecords = keepControlTables(root, task => task === null || projection?.keepsTaskRecords(task) === true);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
-  const bootstrap = new ControlStore(root); bootstrap.close();
-  const walRestored = restoreControlWal(root);
+  let migrationVerifying = isMigrationVerifying(root);
+  const bootstrap = new ControlStore(root, { busyTimeoutMs: 1000 }, migrationVerifying); bootstrap.close();
+  const walRestored = migrationVerifying ? false : restoreControlWal(root);
   const initial = readControlEnvironment(root);
   if (initial.errors.some(error => error.path !== '.alpacawork/alpacawork.sqlite'))
     throw new Problem(PROBLEM_CODE.invalidRoot, 'Workspace requires repair or explicit migration before serve', { errors: initial.errors },
@@ -290,6 +328,18 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } finally { existingRuns?.close(); }
   }
   root = initial.root;
+  migrationVerifying = isMigrationVerifying(root);
+  let closeServerWriter: (() => void) | undefined;
+  const openWriter = () => {
+    if (closeServerWriter) return;
+    closeServerWriter = openServerWriter(root);
+    startupCleanup.push(() => { try { closeServerWriter?.(); } finally { closeServerWriter = undefined; } });
+  };
+  if (!migrationVerifying) {
+    openWriter();
+    const blobStore = new ControlStore(root);
+    try { blobStore.write(db => cleanBlobDirectory(root, db)); } finally { blobStore.close(); }
+  }
   const coordinator = new CoordinatorConversation(root, () => republish('coordinator'));
   // Reading predates recovery: an unfinished Run that ends during startup is new, unread information.
   await coordinator.seedSeen();
@@ -298,14 +348,20 @@ export async function startServer(root: string, port: number, options: ServerOpt
   // A committed reply is safe to clean; a mismatch must remain available for review.
   const runReviews = new RunReviewState();
   let startupRunsReadable = true;
-  if (!initial.errors.length) {
+  if (!initial.errors.length && !migrationVerifying) {
     const existing = RunStore.openReadable(root, { busyTimeoutMs: 0 });
-    try { for (const run of existing?.read() ?? []) runReviews.cleanup(existing!, run); }
+    try {
+      // Validate every stored Run before cleaning any exchange file, keeping only ID and state.
+      const reviewed = existing?.readStates() ?? [];
+      for (const run of reviewed) runReviews.cleanup(existing!, run);
+    }
     catch (error) { startupRunsReadable = false; console.error('Startup Run review could not be read', error); }
     finally { existing?.close(); }
   }
   // Push needs a contact for VAPID (RFC 8292); Apple rejects localhost, so the tailnet name is used when there is one.
-  const push = await PushStore.open(root, { subject: `https://${publicHost ?? 'localhost'}`, sender: options.pushSender });
+  const desktopStreams = new Map<string, Set<DesktopPushConnection>>();
+  const push = await PushStore.open(root, { subject: `https://${publicHost ?? 'localhost'}`, sender: options.pushSender,
+    desktopConnection: token => desktopStreams.get(token)?.values().next().value, readOnly: migrationVerifying });
   startupCleanup.push(() => push.close());
   const telemetry = new TelemetryService(root);
   const presence = new Presence(() => performance.now(), () => telemetry.mark({ kind: 'activity' }));
@@ -353,8 +409,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const analysis = new AnalysisReader(root, tallySince, changes.log);
   startupCleanup.push(() => analysis.close());
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopAnalysisWarm: (() => void) | undefined;
-  const context: Context = { root, push, presence, analysis, agentInspection: options.agentInspection,
-    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root, options.automationJudge) };
+  const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
+    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
   const stopDelivery = new StopDeliveryOwner(runStore());
@@ -363,6 +419,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readAbort.abort(new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } }));
     projection?.pause();
     automationEngine?.close();
+    await context.bundleReviews?.close();
     await context.bundleRuntime?.close();
   });
   /** One read of the control database, on its own connection. */
@@ -379,6 +436,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const personSettings = createPersonSettings(root);
   const noticeState = createNoticeState(root);
   const snippets = createSnippets(root);
+  let updates: ReturnType<typeof monitorUpdates> | undefined;
   let latestSettings = defaultSettings();
   let settingsReadable = false;
   let pushNoticesError = false, automationPushDirty = true;
@@ -398,31 +456,75 @@ export async function startServer(root: string, port: number, options: ServerOpt
   /** The screens subscribed to the index. */
   const streams = new Set<Subscriber>();
   const arrival = new AsyncLocalStorage<{ floor: ChangeSeq }>();
-  const fileObserved = new Map<string, ChangeSeq>();
-  const fileLists = new Map<string, TaskBundle['files']>();
+  const fileVersions = new Map<string, { version: string | null; observed: ChangeSeq }>();
+  const runFileVersions = new Map<import('@alpacawork/contract').RunId, string | null>();
+  type FileReadQueue = { tail: Promise<void>; publication?: { nextVersion?: string } };
+  const fileReads = new Map<string, FileReadQueue>();
+  let fileWorkerAvailable = false, fileAvailabilityObserved = changes.log.latest;
+  const fileVersion = (task: string) => {
+    if (!fileWorkerAvailable) return null;
+    const observation = fileVersions.get(task);
+    return observation ? observation.version : '';
+  };
+  const runFileVersion = (run: import('@alpacawork/contract').RunId): string | null => {
+    if (!fileWorkerAvailable) return null;
+    return runFileVersions.get(run) ?? '';
+  };
   const fileFaults = new Map<string, ControlTreeDTO['errors'][number]>();
   const watchedRuns = new Map<string, Map<string, { id: import('@alpacawork/contract').RunId; task: string; state: string }>>();
-  let projection: ProjectionOwner;
   let routing: RoutingOwner;
   let executionPrompt = true, coordinatorDirty = true;
   let lastDemand = changes.log.latest;
   const watcher = WorkspaceFileThread.start(root, observation => {
     const previousFaults = fileFaults.size;
     if (observation.healthy) fileFaults.delete('');
-    for (const result of observation.fileLists) { fileLists.set(result.task, result.files); fileFaults.delete(result.task); }
+    const availabilityChanged = observation.available !== undefined && observation.available !== fileWorkerAvailable;
+    if (observation.available !== undefined) fileWorkerAvailable = observation.available;
+    if (observation.available === false) {
+      fileVersions.clear();
+      runFileVersions.clear();
+      fileFaults.clear();
+      for (const queue of fileReads.values()) queue.publication = undefined;
+    }
+    for (const result of observation.fileVersions) {
+      if (result.version !== null) fileFaults.delete(result.task);
+      else {
+        const queue = fileReads.get(result.task);
+        if (queue) queue.publication = undefined;
+      }
+    }
     for (const fault of observation.faults) fileFaults.set(fault.task ?? '', { code: PROBLEM_CODE.readFailed,
       path: fault.path ?? (fault.task ? taskFolder(fault.task) : 'tasks'), message: fault.message, reason: faultReason(new Error(fault.message)) });
-    const observed = changes.log.append([...observation.keys, ...(observation.faults.length || fileFaults.size !== previousFaults ? [{ kind: 'person' as const, id: 'file-health' }] : [])]);
-    for (const result of observation.fileLists) fileObserved.set(result.task, observed);
+    const keys: ChangeKey[] = observation.keys.filter(key => key.kind !== 'files' || !fileReads.get(key.id)?.publication);
+    if (availabilityChanged && projection?.current) {
+      for (const task of projection.current.records.taskIds()) {
+        keys.push({ kind: 'files', id: task });
+        for (const run of projection.current.records.taskFact(task, 'watchedRuns') ?? [])
+          keys.push({ kind: 'activity', id: run.id });
+      }
+    }
+    if (observation.faults.length || fileFaults.size !== previousFaults) keys.push({ kind: 'person', id: 'file-health' });
+    for (const { run, version } of observation.runFileVersions) runFileVersions.set(run, version);
+    const observed = changes.log.append(keys);
+    if (availabilityChanged) fileAvailabilityObserved = observed;
+    for (const { task, version } of observation.fileVersions) {
+      const publication = fileReads.get(task)?.publication;
+      if (publication && version !== null) publication.nextVersion = version;
+      else fileVersions.set(task, { version, observed });
+    }
     if (observation.paths.some(path => path.includes('/protocol/') || path.includes('/local-stops/'))) executionPrompt = true;
   });
   const releaseExecutionDemand = changes.log.subscribe(() => {
     const range = changes.log.read('projection');
+    let updateRunsChanged = range.kind === 'overflow';
     if (range.kind === 'overflow') { executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
     else for (const batch of range.batches) if (batch.seq > lastDemand) {
       for (const key of batch.keys) {
         if (key.kind === 'automation' || key.kind === 'automation_run') automationPushDirty = true;
-        if (['request', 'run', 'attempt', 'start_grant', 'stop_epoch'].includes(key.kind)) executionPrompt = true;
+        if (['request', 'run', 'attempt', 'start_grant', 'stop_epoch'].includes(key.kind)) {
+          executionPrompt = true;
+          if (key.kind !== 'request') updateRunsChanged = true;
+        }
         if (['conversation', 'dialogue', 'refusal', 'config'].includes(key.kind) || key.kind === 'person' && key.id === 'coordinator') coordinatorDirty = true;
         if (!coordinatorDirty && ['run', 'activity', 'request'].includes(key.kind)) {
           coordinatorDirty = readControl(db => {
@@ -433,17 +535,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
         }
       }
     }
+    if (updateRunsChanged) updates?.runsChanged();
     lastDemand = range.through;
   });
   startupCleanup.push(() => watcher.close(), () => releaseExecutionDemand());
-  async function openedTask(reference: string | undefined) {
-    const task = reference?.split(/[\\/]/).at(-1);
-    if (!task || !new RegExp(`^${TASK_ID_PATTERN}$`).test(task)) return;
-    await watcher.openedTask(task);
-    const scope = arrival.getStore(), observed = fileObserved.get(task);
-    if (scope && observed !== undefined && observed > scope.floor) scope.floor = observed;
-  }
   function readPersonalSettings() {
+    const previousAwayAfter = settingsReadable ? latestSettings['push.awayAfter'] : null;
     try {
       latestSettings = personSettings.values();
       settingsReadable = true;
@@ -453,6 +550,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!pushSettingsError) console.error('Task Push settings could not be read', error);
       pushSettingsError = true;
     }
+    const awayAfter = settingsReadable ? latestSettings['push.awayAfter'] : null;
+    if (awayAfter !== previousAwayAfter) updates?.changed();
   }
   let observingPush: Promise<void> | undefined;
   const pushPending = new Map<string, number>();
@@ -468,21 +567,17 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } catch (error) { console.error('Coordinator projection could not be read', error); }
     publishedPresence = presence.status(latestSettings);
     return { person: { ...personRevisions }, presence: publishedPresence, host: hostNotice, coordinatorWork,
+      migrationVerify: migrationVerifying,
       errors: [...fileFaults.values(), ...runReviews.issues, ...(settleError ? [{ code: PROBLEM_CODE.readFailed,
         path: '.alpacawork/runs', message: settleError, reason: faultReason(new Error(settleError)) }] : [])] };
   }
   function queuePushObservation() {
-    if (observingPush || lifecycle.state !== 'accepting' || !settingsReadable || !pushPending.size) return;
+    if (migrationVerifying || observingPush || lifecycle.state !== 'accepting' || !settingsReadable || !pushPending.size) return;
     observingPush = lifecycle.run(async () => {
       const frame = projection.current;
       if (!frame || frame.records.environment().errors.length) return;
       const pending = [...pushPending], ids = pending.map(([id]) => id), changed = new Map<string, Map<string, HeldNotice>>();
-      for (const id of ids) {
-        const bundle = frame.records.bundle(id), value = frame.derived(id);
-        const listed = bundle && frame.records.shelf().listed.has(frame.records.projectOf(id));
-        changed.set(id, listed && value ? holdingKeys([controlTaskView(bundle.task)], value.ball ? { [id]: value.ball } : {},
-          parent => frame.records.bundle(parent)?.task.meta) : new Map());
-      }
+      for (const id of ids) changed.set(id, projection.notices(id));
       await push.observeChanged(changed, latestSettings, Date.now());
       for (const [id, version] of pending) if (pushPending.get(id) === version) pushPending.delete(id);
       pushObservationError = false;
@@ -494,22 +589,19 @@ export async function startServer(root: string, port: number, options: ServerOpt
   function republish(id = 'metadata') { changes.log.append([{ kind: 'person', id }]); }
   const newTallies = new Set<string>();
   projection = new ProjectionOwner({ root, generation, log: changes.log, history: historyReads,
-    observations: { files: task => fileLists.get(task) ?? [], tallies: () => newTallies },
-    run: work => lifecycle.run(work), accepting: () => lifecycle.state === 'accepting', personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
+    observations: { fileVersion, runFileVersion, tallies: () => newTallies },
+    run: work => lifecycle.run(work), write: work => ordered(work), accepting: () => lifecycle.state === 'accepting', readOnly: () => migrationVerifying, personal: personalProjection, locations: () => publishedProjectLocations(root), timing,
     fault: error => console.error('Projection catch-up failed', error),
     published: (frame, previous, work, full, fileRuns) => {
-      if (full || work.through > work.after || work.tasks.size) routing.enqueue(work, full);
+      pruneKeptTasks(root);
+      if (!migrationVerifying && (full || work.through > work.after || work.tasks.size)) routing.enqueue(work, full);
       const ids = full ? new Set([...frame.records.taskIds(), ...previous?.records.taskIds() ?? []])
         : new Set([...(frame.patch?.tasks.upsert.map(row => row.id) ?? []), ...(frame.patch?.tasks.remove ?? []), ...work.tasks]);
-      for (const id of ids) {
-        pushPending.set(id, frame.pv);
-        if (previous && previous.records.bundle(id)?.task.meta !== frame.records.bundle(id)?.task.meta)
-          for (const child of new Set([...previous.records.children(id), ...frame.records.children(id)])) pushPending.set(child, frame.pv);
-      }
+      for (const id of pushReevaluationTasks(ids, frame.records, previous?.records)) pushPending.set(id, frame.pv);
       const runUpserts: WatchedRun[] = [...fileRuns.upsert], runRemovals: import('@alpacawork/contract').RunId[] = [...fileRuns.remove];
       for (const id of ids) {
         const old = watchedRuns.get(id) ?? new Map(), next = new Map();
-        for (const run of frame.records.bundle(id)?.runs ?? []) if (run.state === 'running' || run.state === 'failed') {
+        for (const run of frame.records.taskFact(id, 'watchedRuns') ?? []) {
           const fact = { id: run.id, task: id, state: run.state };
           next.set(run.id, fact);
           if (old.get(run.id)?.state !== run.state) runUpserts.push(fact);
@@ -517,9 +609,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
         for (const run of old.keys()) if (!next.has(run)) runRemovals.push(run as import('@alpacawork/contract').RunId);
         if (next.size) watchedRuns.set(id, next); else watchedRuns.delete(id);
       }
-      if (runUpserts.length || runRemovals.length) watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
+      if (runUpserts.length || runRemovals.length) {
+        const upserted = new Set(runUpserts.map(item => item.id));
+        for (const run of runRemovals) if (!upserted.has(run)) runFileVersions.delete(run);
+        watcher.updateRuns({ upsert: runUpserts, remove: runRemovals });
+      }
       const event = full ? 'index' : 'patch', body = full ? projection.index() : frame.patch && JSON.stringify(frame.patch);
-      if (body) for (const subscriber of streams) publish(subscriber, frame, projection.rev, event, body);
+      if (body) for (const subscriber of streams) publish(subscriber, event, body, `${frame.generation}:${projection.rev}`);
       queuePushObservation();
     } });
   startupCleanup.push(() => projection.close());
@@ -534,12 +630,59 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return false;
     });
   startupCleanup.push(() => routing.close());
-  context.readFrame = () => projection.read(arrival.getStore()?.floor ?? changes.log.latest, readAbort.signal);
+  context.readFrame = (floor, retain, after) => projection.read(
+    Math.max(floor ?? 0, arrival.getStore()?.floor ?? changes.log.latest) as ChangeSeq, readAbort.signal, retain, after);
+  context.versionTurns = (task, versions) => answerOnFrame(context, frame => historyReads.versionTurns(frame, task, versions));
+  context.readTaskFiles = async task => {
+    const queue: FileReadQueue = fileReads.get(task) ?? { tail: Promise.resolve() };
+    const prior = queue.tail;
+    let release!: () => void;
+    const turn = new Promise<void>(resolve => { release = resolve; });
+    queue.tail = turn;
+    fileReads.set(task, queue);
+    try {
+      await prior;
+      readAbort.signal.throwIfAborted();
+      // The worker sends the observation from the walk before resolving this request.
+      const listing = await watcher.readFiles(task);
+      if (fileVersion(task) !== listing.version)
+        throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
+      // Let the version read by this request reach a frame before publishing further changes to this Task.
+      // Only the newest pending version is needed. Other Tasks continue to publish normally.
+      const publication: NonNullable<FileReadQueue['publication']> = {};
+      queue.publication = publication;
+      const floor = Math.max(arrival.getStore()?.floor ?? changes.log.latest, fileAvailabilityObserved,
+        fileVersions.get(task)?.observed ?? 0) as ChangeSeq;
+      try {
+        const frame = await projection.read(floor, readAbort.signal);
+        requireListedTask(frame, task);
+        const summary = frame.records.summary(task);
+        if (queue.publication !== publication || summary && summary.fileVersion !== listing.version)
+          throw new Problem(PROBLEM_CODE.readFailed, 'Task files could not be read');
+        return { frame, listing };
+      } finally {
+        if (queue.publication === publication) {
+          queue.publication = undefined;
+          const version = publication.nextVersion;
+          if (version !== undefined && version !== fileVersion(task)) {
+            const observed = changes.log.append([{ kind: 'files', id: task }]);
+            fileVersions.set(task, { version, observed });
+          }
+        }
+      }
+    } finally {
+      release();
+      if (queue.tail === turn) fileReads.delete(task);
+    }
+  };
   /** The one test of whether the screen still shows the person's presence; reports, manual away and the poll ask it. */
   function publishPresence(current: PresenceStatus) {
     if (current.state !== publishedPresence.state || current.until !== publishedPresence.until) republish();
   }
-  context.presenceChanged = () => publishPresence(presence.status(latestSettings));
+  context.presenceChanged = () => {
+    publishPresence(presence.status(latestSettings));
+    updates?.changed();
+  };
   let hostNotice: HostNotice | null = null;
   let automationEngine: BundleEngine | undefined;
   /**
@@ -549,7 +692,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const runningRoots = (): RunRoot[] => {
     const records = projection.current?.records;
     return readUnfinishedRunRecords(root).flatMap(run => run.state === 'running' && run.pids.agent !== null ? [{
-      runId: run.id, taskId: run.task, title: run.task === null ? '' : records?.bundle(run.task)?.task.meta.title ?? '', role: run.role,
+      runId: run.id, taskId: run.task,
+      title: isAutomationRun(run) ? automationRunTitle(run.automation)
+        : run.task === null ? '' : records?.summary(run.task)?.title ?? '',
+      role: run.role,
       model: launchModelAndEffort(run.launch).modelId, pid: run.pids.agent }] : []);
   };
   const host = new HostMonitor({ root, runs: runningRoots, source: options.hostSource,
@@ -565,19 +711,16 @@ export async function startServer(root: string, port: number, options: ServerOpt
   context.limits = new AgentLimitsMonitor({ environment: options.agentInspection,
     config: async () => { const settings = readAgentsSettings(root); return settings.ok ? settings.config : null; } });
   /** One SSE event. A subscriber that has stopped reading is dropped rather than buffered without bound. */
-  function publish(subscriber: Subscriber, feed: Pick<PublishedFrame, 'generation'>, rev: number, event: 'index' | 'patch', data: string) {
+  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT, data: string, id?: string): boolean {
     try {
-      if (subscriber.destroyed() || subscriber.backlog() > 4 * 1024 * 1024) {
-        streams.delete(subscriber);
-        subscriber.end();
-        return;
+      if (!subscriber.destroyed() && subscriber.backlog() <= 4 * 1024 * 1024) {
+        subscriber.write((id ? `id: ${id}\n` : '') + `event: ${event}\ndata: ${data}\n\n`);
+        return true;
       }
-      subscriber.write(`id: ${feed.generation}:${rev}\nevent: ${event}\ndata: ${data}\n\n`);
-    } catch {
-      // A disconnected viewer owns no publication progress and cannot reject a healthy screen read.
-      streams.delete(subscriber);
-      try { subscriber.end(); } catch { /* The socket is already closed. */ }
-    }
+    } catch { /* A disconnected viewer cannot reject a healthy screen read. */ }
+    streams.delete(subscriber);
+    try { subscriber.end(); } catch { /* The socket is already closed. */ }
+    return false;
   }
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
   context.personChanged = (kind, revision) => {
@@ -631,7 +774,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (scopeOf(c.req.raw).claim.program &&
         !automationProgramCommands.some(id => id === command?.id))
       throw new Problem(PROBLEM_CODE.forbidden, 'This operation is outside the automation program grant');
-    const mutation = !['GET','HEAD','OPTIONS'].includes(c.req.method) && url.pathname !== '/api/runtime/quiesce';
+    const isMigrationOpen = c.req.method === 'POST' && url.pathname === '/api/migration/open';
+    const isRuntimeControl = url.pathname === '/api/runtime/quiesce' || url.pathname === '/api/runtime/reserve-update';
+    const isReadOnlyMethod = ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method);
+    if (migrationVerifying && !isReadOnlyMethod && !isRuntimeControl && !isMigrationOpen) {
+      throw new Problem(PROBLEM_CODE.conflict, 'Workspace is in migration verification mode; writes are disabled until opened', undefined,
+        { reason: { kind: 'migration_verifying' } });
+    }
+    const mutation = !isReadOnlyMethod && !isRuntimeControl;
     if (mutation) {
       lifecycle.admit();
       // Resolve credentials without session-import side effects before the common restore gate.
@@ -652,7 +802,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       }
       assertRestoredMutation(root, sentRestoreId, operationId, operationRecorded);
     }
-    if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
+    if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/reserve-update','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
       throw new Problem(PROBLEM_CODE.unavailable,'Release maintenance is incomplete',undefined,{reason:{kind:'release_maintenance_incomplete'}});
     // A command's caller is resolved before it runs: a refused claim reads and writes nothing, and a coordinator Run's
     // session is imported before its write begins (resolveCaller). The screen's routes ask when they need.
@@ -682,7 +832,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   });
   /** Observe the committed file bytes in the worker before publishing their file-list mark. */
   function attachmentChanged(task?: string) {
-    return (task === undefined ? watcher.repair() : openedTask(task))
+    return (task === undefined ? watcher.repair() : watcher.observeTask(task))
       .catch(error => console.error('Written Task files could not be observed', error));
   }
   function authorizeFileWrite(db: DatabaseSync, caller: Caller, task: string, path?: string) {
@@ -713,6 +863,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     links: (request: Request, value: unknown) => commandLinks(value, commandOrigin(request, publicHost)),
     mutate: <T>(work: () => T | Promise<T>) => lifecycle.run(work),
   };
+  api.get('/api/deliverables/:id/versions/:version/parts/:label', c => {
+    const { id, version, label } = c.req.param();
+    return deliverableFileResponse(root, callerOf(c.req.raw), c.req.raw, id, version, label);
+  });
   installTaskFileRoutes(api, root, fileOptions);
   installAttachmentFileRoutes(api, root, fileOptions);
   // The conversation lives in the control database: its writes take the ordered lane, so their commits reach the index
@@ -747,14 +901,18 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const read = (tasks: readonly string[]) => {
           for (const { action, task } of operationReadActions(tasks)) authorize(db, caller, action, { task, quote: null });
         };
-        const row = db.prepare('SELECT status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+        const row = db.prepare('SELECT operation,status,response_json FROM cli_operations WHERE op_id=?').get(opId);
         const file = db.prepare(`SELECT o.state,o.result_json,t.external_id AS task FROM file_operations o
           LEFT JOIN tasks t ON t.id = o.task_uuid WHERE o.op_id=?`).get(opId);
         const fileTasks = file?.task === null || file?.task === undefined ? [] : [String(file.task)];
         if (row) {
           let body: unknown = JSON.parse(String(row.response_json));
           const savedAutomation = automationReceipt.safeParse(body);
-          if (savedAutomation.success) {
+          if (String(row.operation).startsWith('deliverable.')) {
+            const receipt = body as { id: number };
+            read([deliverableOwner(db, receipt.id)]);
+            body = publicReceipt(receipt);
+          } else if (savedAutomation.success) {
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
             if (readScope !== null && readScope !== savedAutomation.data.automation.project)
               throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
@@ -802,16 +960,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     } finally { control.close(); }
   };
   const automationIngress = new AutomationIngress();
-  function requireOperationId(value: string | undefined) {
-    if (!value || value.length > 256 || /[\r\n]/.test(value))
-      throw new Problem(PROBLEM_CODE.unavailable, 'Reload the client before checking or sending this operation: X-Alpacawork-Op-Id is required', undefined,
-        { reason: { kind: 'reload_client_before_checking_or_sending_operation_x_alpacawork_op_id_required' } });
-    return value;
-  }
   function register<Values extends RawValueMap, Input>(route: HttpRegistration<Values, Input, Context, unknown>,
     spec?: ReturnType<typeof serverCommands.get>) {
     const implementation = spec?.implementation;
     const writes = spec?.kind === 'write', runs = spec?.kind === 'run', act = spec ? null : entryActFor(route.handler);
+    const lifecycleEntry = entryExecutionFor(route.handler) === 'lifecycle';
     if (act === undefined) throw new Error(`An HTTP entry that is no CLI command declares its act: ${route.method} /api${route.path}`);
     api.on(route.method, '/api' + route.path, async (c) => {
       const { claim, cwd } = scopeOf(c.req.raw);
@@ -822,20 +975,26 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (act) authorizeRead(callerOf(c.req.raw), act);
       const needsInputEvidence = writes || implementation?.inputEvidence;
       const pinned = needsInputEvidence ? callerOf(c.req.raw) : undefined;
-      const rawValues = route.method === 'GET' ? undefined
+      const multipart = implementation?.uploads && /^multipart\/form-data;/i.test(c.req.header('content-type') ?? '')
+        ? await commandUpload(c.req.raw, attachmentLimit(root)) : undefined;
+      const rawValues = multipart ? multipart.values : route.method === 'GET' ? undefined
         : route.path === '/presence/away' || route.path === '/presence/resume' ? {}
         : await body(c.req.raw, implementation?.limit ?? requestLimitFor(route.handler),
           implementation?.automationIngress ? assertRawSignalDataSize : undefined);
       // Bound trigger writes before they join the write queue, and guard the recursive JSON decoder.
       let checkedValues: Input | undefined;
+      if (implementation?.uploads) {
+        checkedValues = route.input.parse(rawValues!);
+        if (implementation.uploads(checkedValues as Record<string, unknown>) !== (multipart?.uploads.length ?? 0))
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Supply exactly one multipart file per file part');
+      }
       if (implementation?.automationIngress) {
         if (rawValues && typeof rawValues === 'object' && 'data' in rawValues) assertSignalDepth(rawValues.data);
         checkedValues = route.input.parse(rawValues!);
         const caller = pinned!;
         const input = checkedValues as Record<string, unknown>;
         readControl(db => {
-          const act = implementation.act!(input, { root, db, caller, cwd });
-          authorize(db, caller, act.action, { task: act.task, quote: null });
+          authorizeWriteCommand(db, caller, implementation, input, { root, db, caller, cwd });
         });
         automationIngress.take(implementation.automationIngress(input));
       }
@@ -846,17 +1005,17 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const values = checkedValues as Record<string, unknown>, caller = pinned!;
         const { actor } = readControl(db => {
           screenRunning(db, caller);
-          const act = implementation.act!(values, { root, db, caller, cwd });
-          return authorize(db, caller, act.action, { task: act.task, quote: null });
+          return authorizeWriteCommand(db, caller, implementation, values, { root, db, caller, cwd });
         });
-        if (!operationRecorded(opId)) {
+        // Self-journaled commands compare their prepared input with their own receipt.
+        if (implementation.journaled || !operationRecorded(opId)) {
           try {
             prepared = await lifecycle.run(async () => {
               if (caller.kind === 'coordinator' && caller.source === 'screen' && typeof values.sourceRequest === 'string') {
                 await refreshInputEvidence(caller.runId, { sourceRequest: values.sourceRequest });
                 readControl(db => screenRunning(db, caller));
               }
-              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, caller: () => caller });
+              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, uploads: multipart?.uploads, caller: () => caller });
             });
           } catch (error) { preparationFault = { error }; }
         }
@@ -880,7 +1039,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
             });
           }
           const values = checkedValues ?? (route.method === 'GET' ? route.input.parseQuery(c.req.queries()) : route.input.parse(rawValues!));
-          const requestContext = { ...context, ...prepared, caller: () => callerOf(c.req.raw), cwd,
+          const requestContext = { ...context, ...prepared, uploads: multipart?.uploads, caller: () => callerOf(c.req.raw), cwd,
+            desktopPushToken: c.req.header(DESKTOP_PUSH_HEADER),
             hookOrigin: publicHost === undefined ? commandOrigin(c.req.raw) : `https://${publicHost}`,
             cliTransport: c.req.header('x-alpacawork-client') === 'cli',
             readFrame: context.readFrame,
@@ -895,10 +1055,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
             fileChanged: attachmentChanged };
           if (runs) {
             const caller = callerOf(c.req.raw);
-            const { actor } = readControl(db => {
-              const action = implementation!.act!(values as Record<string, unknown>, { root, db, caller, cwd });
-              return authorize(db, caller, action.action, { task: action.task, quote: null });
-            });
+            const { actor } = readControl(db =>
+              authorizeWriteCommand(db, caller, implementation!, values as Record<string, unknown>, { root, db, caller, cwd }));
             const output = await route.handler(values as never, { ...requestContext, actor } as never);
             return c.json(links(output), 200, jsonHeaders);
           }
@@ -911,15 +1069,17 @@ export async function startServer(root: string, port: number, options: ServerOpt
               // It keeps its own operation record, so it is authorized on a read of the control database.
               const { actor } = readControl(db => {
                 screenRunning(db, caller);
-                const act = implementation.act!(values as Record<string, unknown>, { root, db, caller, cwd });
-                return authorize(db, caller, act.action, { task: act.task, quote: null });
+                return authorizeWriteCommand(db, caller, implementation, values as Record<string, unknown>, { root, db, caller, cwd });
               });
+              if (preparationFault) throw preparationFault.error;
               const saved = await route.handler(values as never, { ...requestContext, actor, opId } as never);
               return c.json(links(saved), 200, jsonHeaders);
             }
             const control = new ControlStore(root);
             try {
-              const identity = { operation, input: values, runId: claim.run?.runId ?? null,
+              const identity = { operation, input: values,
+                ...(multipart?.uploads.length && { uploads: multipart.uploads.map(bytes => createHash('sha256').update(bytes).digest('hex')) }),
+                runId: claim.run?.runId ?? null,
                 ...(caller.kind === 'program' ? { programAttempt: caller.attemptId } : {}) };
               const fingerprint = createHash('sha256').update(implementation?.automationIngress
                 ? canonicalTriggerJson(identity as AutomationSignalData) : JSON.stringify(identity)).digest('hex');
@@ -935,9 +1095,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const sourceRequest = values && typeof values === 'object' && 'sourceRequest' in values
                   ? values.sourceRequest as string | undefined : undefined;
                 const message = recordMessage(db, current, sourceRequest);
-                const act = implementation!.act!(values as Record<string, unknown>, { root, db, caller: current, cwd }), action = act.action;
-                const quote = recordedQuote(current, act.quote);
-                const decision = authorize(db, current, action, { task: act.task, quote, message });
+                const decision = authorizeWriteCommand(db, current, implementation!, values as Record<string, unknown>,
+                  { root, db, caller: current, cwd }, { withQuote: true, message });
                 return { current, actor: decision.actor };
               };
               // Operation IDs belong to the program attempt that supplied them.
@@ -950,20 +1109,26 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 const { current, actor } = authorized ?? authorizeWrite();
                 // An in-flight retry must still replay a receipt committed while its preparation was running.
                 if (preparationFault) throw preparationFault.error;
-                const body = await route.handler(values as never,
-                  { ...requestContext, caller: () => current, actor, opId: receiptId, changed: undefined,
-                    afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
-                return { status: 200, body };
+                try {
+                  const body = await route.handler(values as never,
+                    { ...requestContext, caller: () => current, actor, opId: receiptId,
+                      afterCommit: (effect: () => void) => afterCommit.push(effect) } as never);
+                  return { status: 200, body };
+                } catch (error) {
+                  if (error instanceof CommittedRefusal) {
+                    return { status: failure(error).status, body: errorBody(error) };
+                  }
+                  throw error;
+                }
               }, implementation?.automationIngress || caller.kind === 'program' ? () => {
                 authorized = authorizeWrite();
               } : undefined);
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
-              return c.json(links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
+              return c.json(receipt.status >= 400 ? receipt.body : links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
-          if (!spec && route.path === '/task/files' && route.method === 'GET') await openedTask(c.req.query('task'));
           const result = await route.handler(values as never, requestContext as never);
           return result instanceof Response ? result : c.json(links(result), 200, jsonHeaders);
         } catch (error) {
@@ -978,7 +1143,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           throw error;
         }
       };
-      if (runs || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
+      if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
       return writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute();
     });
   }
@@ -993,9 +1158,36 @@ export async function startServer(root: string, port: number, options: ServerOpt
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     return c.json(await lifecycle.quiesce(), 200, jsonHeaders);
   });
+  api.post('/api/runtime/reserve-update', async c => {
+    authorizeRead(callerOf(c.req.raw), RUNTIME);
+    if (!updates || migrationVerifying || lifecycle.state !== 'accepting') return c.json({ kind: 'deferred' }, 200, jsonHeaders);
+    const raw = await body(c.req.raw, 1024);
+    const input = z.object({ opId: z.uuid() }).strict().safeParse(raw);
+    if (!input.success) throw new Problem(PROBLEM_CODE.invalidInput, 'Expected an update operation ID');
+    const result = await orderedWrite(() => {
+      readPersonalSettings();
+      const store = runStore();
+      return updates!.reserve(input.data.opId, () => ({ ...inspectExecution(store), sequence: updateRunSequence(store.connection) }));
+    });
+    return c.json(result, 200, jsonHeaders);
+  });
+  context.checkForUpdates = async () => { await updates?.check(); };
+  context.reconcileUpdates = () => updates?.reconcile();
   api.get('/api/runtime/preflight', c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);
     return c.json(inspectExecution(runStore()), 200, jsonHeaders);
+  });
+  api.post('/api/migration/open', async c => {
+    readControl(db => authorize(db, callerOf(c.req.raw), SCREEN, { task: null, quote: null }));
+    const opened = await orderedWrite(() => {
+      const result = commitMigrationOpen(root);
+      migrationVerifying = false;
+      if (!closeServerWriter) closeServerWriter = openServerWriter(root);
+      activateWritableServices();
+      republish('migration-verify');
+      return result;
+    });
+    return c.json(opened, 200, jsonHeaders);
   });
   api.get('/api/runtime/readiness', async c => {
     authorizeRead(callerOf(c.req.raw), RUNTIME);
@@ -1003,7 +1195,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     let configReadable = !(await readServerSettings(root)).error;
     try { readVoiceSettings(root); } catch { configReadable = false; }
     const execution = inspectExecution(runStore());
-    return c.json({ state: lifecycle.state, configReadable, generation, newRunLaunches:lifecycle.state==='accepting'&&releaseAdmission(root)==='accepting'?'enabled':'paused',
+    return c.json({ state: lifecycle.state, configReadable, generation, webBuild: web.build, migrationVerify: migrationVerifying,
+      newRunLaunches: !migrationVerifying && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting' ? 'enabled' : 'paused',
       ...execution, pending: execution.contractUsers.length }, configReadable ? 200 : 503, jsonHeaders);
   });
   api.get('/api/runtime/diagnostics', c => {
@@ -1057,6 +1250,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (req.headers.origin !== undefined && req.headers.origin !== origin)
         throw new Problem(PROBLEM_CODE.forbidden, 'Cross-origin request rejected', undefined, { reason: { kind: 'cross_origin_request_rejected' } });
       if (isHookIngressPath(url.pathname)) {
+        if (migrationVerifying) {
+          throw new Problem(PROBLEM_CODE.conflict, 'Workspace is in migration verification mode; writes are disabled until opened', undefined,
+            { reason: { kind: 'migration_verifying' } });
+        }
         await handleHook(req, res, url.pathname, {
           read: readControl, ingress: automationIngress, generation: () => restoreId(root),
           admit: () => {
@@ -1094,7 +1291,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         }
         // Choose the first screen language on navigation, before the page reads the settings.
         const language = req.headers['accept-language'];
-        if (language && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting') {
+        if (!migrationVerifying && language && lifecycle.state === 'accepting' && releaseAdmission(root) === 'accepting') {
           try {
             const revision = await lifecycle.run(() => personSettings.initializeLanguage(language));
             if (revision) {
@@ -1117,20 +1314,40 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build);
         // The client may leave during the initial scan. Register cleanup before
         // awaiting it, or that response can enter streams after its close event.
-        res.once('close', () => streams.delete(subscriber));
+        const token = desktopPushTokenSchema.safeParse(req.headers[DESKTOP_PUSH_HEADER.toLowerCase()]).data;
+        const openedAt = z.coerce.number().int().positive().safeParse(req.headers[DESKTOP_PUSH_OPENED_AT_HEADER.toLowerCase()]).data;
+        const connection: DesktopPushConnection | undefined = token && openedAt !== undefined ? {
+          openedAt,
+          send: payload => publish(subscriber, DESKTOP_PUSH_EVENT, JSON.stringify(payload)),
+        } : undefined;
+        res.once('close', () => {
+          streams.delete(subscriber);
+          if (token && connection) {
+            const feeds = desktopStreams.get(token);
+            feeds?.delete(connection);
+            if (feeds?.size === 0) desktopStreams.delete(token);
+          }
+        });
         queuedReads++;
         try { await projection.read(floor, readAbort.signal); }
         finally { queuedReads--; }
         if (res.destroyed) return;
         subscriber.open();
         streams.add(subscriber);
-        publish(subscriber, projection.current!, projection.rev, 'index', projection.index());
+        if (publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`) && token && connection) {
+          // During a rejected switch the original window keeps receiving notices.
+          const feeds = desktopStreams.get(token) ?? new Set();
+          feeds.add(connection);
+          desktopStreams.set(token, feeds);
+        }
         return;
       }
       // Hono answers HEAD with the GET route; this service never registered HEAD, so keep it 404.
       if (req.method === 'HEAD') throw new Problem(PROBLEM_CODE.notFound, 'Unknown endpoint', undefined, { reason: { kind: 'unknown_endpoint' } });
       // Keep ordinary incomplete bodies at five seconds while uploads can use the longer server request deadline.
-      if (url.pathname !== '/api/voice/transcriptions' && !url.pathname.match(/^\/api\/(?:tasks\/[^/]+|coordinator)\/attachments$/) && !(req.method === 'PUT' && url.pathname.match(/^\/api\/tasks\/[^/]+\/file$/)) && !req.complete) {
+      const commandFiles = /^multipart\/form-data;/i.test(req.headers['content-type'] ?? '')
+        && serverCommands.get(`${req.method} ${url.pathname}`)?.implementation.uploads;
+      if (!commandFiles && url.pathname !== '/api/voice/transcriptions' && !url.pathname.match(/^\/api\/(?:tasks\/[^/]+|coordinator)\/attachments$/) && !(req.method === 'PUT' && url.pathname.match(/^\/api\/tasks\/[^/]+\/file$/)) && !req.complete) {
         const deadline = setTimeout(() => {
           if (!req.complete && !res.headersSent) {
             res.writeHead(408, { Connection: 'close' });
@@ -1141,7 +1358,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         res.once('close', () => clearTimeout(deadline));
       }
       const reading = req.method === 'GET' && ['/api/task/view', '/api/task/files', '/api/task/history', '/api/task/turns', '/api/task/run-stats', '/api/task/checklist', '/api/task/checklist/timeline', '/api/commands/analysis/turns', '/api/task/search',
-        '/api/task/finished', '/api/task/shelved', '/api/task/timeline', '/api/task/timeline-axis', '/api/workspace/live'].includes(url.pathname);
+        '/api/task/finished', '/api/task/shelved', '/api/workspace/live'].includes(url.pathname);
       if (reading) {
         queuedReads++;
         let released = false;
@@ -1160,83 +1377,43 @@ export async function startServer(root: string, port: number, options: ServerOpt
   server.headersTimeout = 5000;
   let timer: ReturnType<typeof setInterval> | undefined;
   let closing: Promise<void> | undefined;
-  let stopUpdates:(()=>Promise<void>)|undefined;
   let stopTelemetry:(()=>Promise<void>)|undefined;
   // The address everyone uses: its thread answers reads and passes everything else to `server`, on a port of its own.
   let readThread: ReadThread | undefined;
   let starting = true;
-  function close(): Promise<void> {
-    return (closing ??= (async () => {
-      let drainFault: unknown;
-      if (!starting) try { await lifecycle.quiesce(); } catch (error) { drainFault = error; }
-      try {
-      await stopTelemetry?.();
-      stopAnalysisWarm?.();
-      await stopAnalysisTally?.();
-      analysis.close();
-      await firstRunSkills.close();
-      await stopUpdates?.();
-      clearInterval(timer);
-      automationEngine?.close();
-      await context.bundleRuntime?.close();
-      recordLoopDelay(); loopDelay?.disable();
-      releaseExecutionDemand();
-      await readThread?.stop();
-      await watcher.close();
-      for (const subscriber of streams) subscriber.end();
-      host.close();
-      const deadline = setTimeout(() => settleAbort.abort(new Error('Server is closing')), 10_000);
-      try {
-        await performanceReceiver?.close();
-        if (server.listening) await new Promise<void>((done) => server.close(() => done()));
-        // Only now: a connection it passes on may still be carrying the answer to a write that committed.
-        await readThread?.close();
-        await settling;
-      } finally { clearTimeout(deadline); }
-      // A background read can fail while a caller is closing its fixture root.
-      // Closing still owns every open handle and must finish cleanup.
-      const released = await Promise.allSettled([projection.close(), routing.close(), push.close()]);
-      runs?.close();
-      const rejected = released.find(result => result.status === 'rejected');
-      if (rejected?.status === 'rejected') throw rejected.reason;
-      } finally {
-        releaseRecords();
-        releaseAutomationListReplay(); changes.close();
-        releaseWriter();
-      }
-      if (drainFault) throw drainFault;
-    })().catch(error => { closing = undefined; throw error; }));
-  }
-  try {
-    startupCleanup.length = 0; // close() now owns every allocated serving resource.
+  let startupRecoveryDone = false;
+  let writableServicesStarted = false;
+  let serverBaseUrl = '';
+  function runStartupRecovery() {
+    if (startupRecoveryDone) return;
+    startupRecoveryDone = true;
+    restoreControlWal(root);
     // Publish persisted stop intent before listening, routing or new launch.
     publishWorkspaceIdentity(runStore());
     if (startupRunsReadable) {
       importLocalStops(runStore());
+      abortOrphanedAutomationRuns(runStore());
       stopDelivery.gate();
       new RunEventImporter(runStore()).pass();
     }
-    // The first index includes registration's repair demand. A failed attempt proceeds with the existing poll path.
-    await watcher.initialized;
+    bundleNowWrite(root, settleRecoveredFolderWrites);
     context.installBuiltins?.();
-    await projection.start();
-    await new Promise<void>((done, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => {
-        server.off('error', reject);
-        done();
-      });
+  }
+  function activateWritableServices() {
+    if (writableServicesStarted) return;
+    writableServicesStarted = true;
+    runStartupRecovery();
+    updates = monitorUpdates(root, {
+      accepting: () => lifecycle.state === 'accepting',
+      awayIn: () => presence.updateAwayIn(settingsReadable ? latestSettings : null),
+      ordered: orderedWrite,
+      report: error => console.error('Update needs attention', error),
     });
-    const address = server.address();
-    if (typeof address !== 'object' || !address) throw new Error('No listener address');
-    readThread = await startReadThread({ root, port, publicHost: publicHost ?? null, backendPort: address.port, answers: walRestored });
-    const base = `http://127.0.0.1:${readThread.port}`;
-    const publicUrl = publicHost === undefined ? null : `https://${publicHost}/`;
-    const connection = connectionFile(root, base, publicUrl, generation);
-    stopUpdates=monitorUpdates(root,error=>console.error('Update discovery needs attention',error));
-    stopTelemetry=monitorTelemetry(telemetry);
-    context.bundleRuntime = new BundleRuntime(root, base, ordered, {
-      prepareHttp: options.prepareAutomationHttp, runClaude: options.automationJudge,
+    stopTelemetry = monitorTelemetry(telemetry);
+    context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
+      prepareHttp: options.prepareAutomationHttp,
+      timing: options.automationTiming,
+      changed: attachmentChanged,
     });
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {
@@ -1260,6 +1437,72 @@ export async function startServer(root: string, port: number, options: ServerOpt
       });
     });
     stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
+  }
+  function close(): Promise<void> {
+    return (closing ??= (async () => {
+      let drainFault: unknown;
+      if (!starting) try { await lifecycle.quiesce(); } catch (error) { drainFault = error; }
+      try {
+      await stopTelemetry?.();
+      stopAnalysisWarm?.();
+      await stopAnalysisTally?.();
+      analysis.close();
+      await firstRunSkills.close();
+      await updates?.close();
+      clearInterval(timer);
+      automationEngine?.close();
+      await context.bundleReviews?.close();
+      await context.bundleRuntime?.close();
+      recordLoopDelay(); loopDelay?.disable();
+      releaseExecutionDemand();
+      await readThread?.stop();
+      await watcher.close();
+      for (const subscriber of streams) subscriber.end();
+      host.close();
+      const deadline = setTimeout(() => settleAbort.abort(new Error('Server is closing')), 10_000);
+      try {
+        await performanceReceiver?.close();
+        if (server.listening) await new Promise<void>((done) => server.close(() => done()));
+        // Only now: a connection it passes on may still be carrying the answer to a write that committed.
+        await readThread?.close();
+        await settling;
+      } finally { clearTimeout(deadline); }
+      // A background read can fail while a caller is closing its fixture root.
+      // Closing still owns every open handle and must finish cleanup.
+      const released = await Promise.allSettled([projection.close(), routing.close(), push.close()]);
+      runs?.close();
+      const rejected = released.find(result => result.status === 'rejected');
+      if (rejected?.status === 'rejected') throw rejected.reason;
+      } finally {
+        try { closeServerWriter?.(); } finally { closeServerWriter = undefined; }
+        releaseRecords();
+        releaseAutomationListReplay(); changes.close();
+        releaseWriter();
+      }
+      if (drainFault) throw drainFault;
+    })().catch(error => { closing = undefined; throw error; }));
+  }
+  try {
+    startupCleanup.length = 0; // close() now owns every allocated serving resource.
+    if (!migrationVerifying) runStartupRecovery();
+    // The first index includes registration's repair demand. A failed attempt proceeds with the existing poll path.
+    await watcher.initialized;
+    await projection.start();
+    await new Promise<void>((done, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        server.off('error', reject);
+        done();
+      });
+    });
+    const address = server.address();
+    if (typeof address !== 'object' || !address) throw new Error('No listener address');
+    readThread = await startReadThread({ root, port, publicHost: publicHost ?? null, backendPort: address.port, answers: walRestored });
+    const base = `http://127.0.0.1:${readThread.port}`;
+    serverBaseUrl = base;
+    const publicUrl = publicHost === undefined ? null : `https://${publicHost}/`;
+    const connection = connectionFile(root, base, publicUrl, generation);
+    if (!migrationVerifying) activateWritableServices();
     let lastPeriodicSettle = 0, lastHeartbeat = Date.now(), lastCheck = 0, lastAudit = Date.now();
     let auditing: Promise<void> | undefined;
     loopDelay?.enable();
@@ -1267,8 +1510,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
       const now = Date.now();
       if (lifecycle.state !== 'accepting') return;
       projection.checkCalendar(now);
+      if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
-      const executionDue = executionPrompt || !settling && new RunEventImporter(runStore()).hasPublishedTail();
+      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() || hasDueAutomationRun(runStore(), now));
       if (!settling && (settleDue || executionDue)) {
         executionPrompt = false;
         settling = lifecycle.run(async () => {
@@ -1280,6 +1524,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
             if (settleDue) {
               lastPeriodicSettle = Date.now();
               coordinator.sweepAttachments(lastPeriodicSettle);
+              projection.pruneRecordChanges();
             }
             timing?.({ step: 'settle', settleMs: performance.now() - started });
           });
@@ -1292,7 +1537,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (!auditing && now - lastAudit >= projection.auditInterval) {
         lastAudit = now;
         auditing = lifecycle.run(() => projection.audit(16)).catch(error => console.error('Projection audit failed', error))
-          .finally(() => { auditing = undefined; });
+          .finally(() => {
+            auditing = undefined;
+            if (lifecycle.state === 'accepting') {
+              void lifecycle.run(() => ordered(async () => { projection.pruneRecordChanges(); }))
+                .catch(error => console.error('Record changes prune failed', error));
+            }
+          });
       }
       if (now - lastCheck >= 10_000) {
         lastCheck = now;
@@ -1316,6 +1567,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
           if (!pushNoticesError) console.error('Push notice state could not be read', error);
           pushNoticesError = true;
         });
+      }
       const beat = now - lastHeartbeat >= INDEX_HEARTBEAT_MS;
       if (beat) lastHeartbeat = now;
       for (const subscriber of streams) {
