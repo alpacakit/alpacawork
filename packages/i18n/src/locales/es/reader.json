@@ -12,6 +12,8 @@
     "compareFailed": "No se pudo cargar la comparación con la versión {{n}}",
     "production": "Datos de creación",
     "open": "Abrir",
+    "openInTab": "Abrir en pestaña",
+    "openMaximized": "Abrir maximizado",
     "shownInTab": "Abierto en pestaña",
     "latest": "Última versión: {{n}}",
     "added": "Añadido en la versión {{n}}",

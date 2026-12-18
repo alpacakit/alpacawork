@@ -59,8 +59,13 @@ export function restoreMaximize(layout: DeskLayout): DeskLayout {
   return layout.maximized ? { ...layout, maximized: null } : layout;
 }
 
-/** End maximize when the current task has no tab in that slot, or a tab was placed elsewhere. */
-export function settleMaximize(layout: DeskLayout, task: TaskTabs, placed?: Slot): DeskLayout {
+/** End maximize when the current task has no tab in that slot, or a tab was placed elsewhere; maximize the placed slot when requested. */
+export function settleMaximize(layout: DeskLayout, task: TaskTabs, placed?: Slot, maximize?: boolean): DeskLayout {
+  if (maximize && placed) {
+    return tabsAt(layout, task, placed).length
+      ? (layout.maximized === placed ? layout : { ...layout, maximized: placed })
+      : restoreMaximize(layout);
+  }
   if (!layout.maximized) return layout;
   if (placed && placed !== layout.maximized) return { ...layout, maximized: null };
   return tabsAt(layout, task, layout.maximized).length ? layout : { ...layout, maximized: null };
@@ -134,8 +139,8 @@ function upsert(open: Entry[], entry: Entry): Entry[] {
 }
 
 export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: {
-  from?: Slot; rightVisible: boolean; now: number;
-}): TaskTabs {
+  from?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
+}): { layout: DeskLayout; tabs: TaskTabs; at: Slot } {
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
   const existing = task.open.find((tab) => tab.id === id);
@@ -145,11 +150,12 @@ export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options
   const ordered = kinds[ref.kind].fixed && !existing
     ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
     : task.open;
-  return {
+  const tabs: TaskTabs = {
     open: capItems(upsert(ordered, entry), at, id),
     shown: { ...task.shown, [at]: id },
     previous: id === shown ? task.previous : { ...task.previous, [at]: shown },
   };
+  return { layout: settleMaximize(layout, tabs, at, options.maximize), tabs, at };
 }
 
 function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?: string): TaskTabs {

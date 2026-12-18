@@ -12,6 +12,8 @@
     "compareFailed": "版 {{n}} との比較を読み込めませんでした",
     "production": "作成情報",
     "open": "開く",
+    "openInTab": "タブで開く",
+    "openMaximized": "最大化して開く",
     "shownInTab": "タブで表示中",
     "latest": "最新: 版 {{n}}",
     "added": "版 {{n}} で追加",

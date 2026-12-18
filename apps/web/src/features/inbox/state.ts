@@ -4,11 +4,12 @@ import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target"
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
+import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { reopenDeskTab } from "./desk-tabs";
+import { reopenDeskTab, setPendingDeskMaximize } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -75,7 +76,15 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
 }));
 
-function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null, paneOverride?: ReaderPane) {
+export type OpenItemOptions = { maximize?: boolean };
+
+function openItem(
+  taskId: string | null | undefined,
+  tab: InboxTab,
+  source: { itemId: string; deliverableId: string } | null = null,
+  paneOverride?: ReaderPane,
+  options?: OpenItemOptions,
+) {
   const narrow = isNarrow();
   if (taskId) {
     useInboxStore.getState().setSourceCheck(taskId, source);
@@ -83,10 +92,20 @@ function openItem(taskId: string | null | undefined, tab: InboxTab, source: { it
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
   const pane = paneOverride ?? address.pane;
-  const reader = useViewStore.getState();
-  if (taskId && !narrow && reader.reader.pane === pane && reader.view === view) reopenDeskTab(taskId, tab.id);
-  if (view) reader.setView(view, pane);
-  else reader.setReaderPane(pane);
+  const maximize = !!options?.maximize && !narrow;
+  navigate(() => {
+    const reader = useViewStore.getState();
+    const deskTask = reader.selected || taskId;
+    if (deskTask && !narrow) {
+      if (reader.reader.pane === pane && reader.view === view) {
+        reopenDeskTab(deskTask, tab.id, { maximize });
+      } else {
+        setPendingDeskMaximize(maximize ? { task: deskTask, id: tab.id } : null);
+      }
+    }
+    if (view) reader.setView(view, pane);
+    else reader.setReaderPane(pane);
+  }, { bound: true });
 }
 
 export function openInboxFile(taskId: string, path: string) {
@@ -107,8 +126,8 @@ export function openReaderFile(taskId: string, path: string, sourcePane?: Reader
   reader.openTaskFile(taskId, path);
 }
 
-export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView) {
-  openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options));
+export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView & OpenItemOptions) {
+  openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options), null, undefined, options);
 }
 
 export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView) {
