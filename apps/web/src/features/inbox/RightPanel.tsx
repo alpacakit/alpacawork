@@ -646,8 +646,6 @@ function RightPanel({
       data-inbox-right={mode}
       data-desk-right={desk ? "" : undefined}
       ref={interaction.rootRef}
-      onPointerEnter={interaction.onPointerEnter}
-      onPointerLeave={interaction.onPointerLeave}
     >
       {!pinned && (
         <RightStrip
@@ -670,7 +668,6 @@ function RightPanel({
         data-instant={instant || undefined}
         aria-label={label}
         inert={mode === "closed"}
-        onPointerDown={interaction.onPanelPointerDown}
       >
         {desk ? desk.render(pinButton, pinned || peek) : <>
           <header data-inbox-right-head>
