@@ -126,18 +126,21 @@ export function sheetLanding({ height, from, speed, screen, rests }: {
 }
 
 /**
- * A press on a sheet (sheet-press) as its hand: it follows the finger (past the screen's top it gives way slowly), and
- * let go it goes where sheetLanding says (`land`, with the finger's speed); a press taken back (a second finger, the
- * browser) puts it back where it stood (`stand`), then does what the sheet does back at rest (`rested`). `pull`: a
- * press from what the sheet shows rather than its grip.
+ * A press on a sheet (sheet-press) as its hand: it follows the finger (expandable sheets give way slowly past the top;
+ * fixed-height sheets with `rests: null` accept only downward pulls and stop cleanly at `most()`), and let go it goes
+ * where sheetLanding says (`land`, with the finger's speed); a press taken back (a second finger, the browser) puts it
+ * back where it stood (`stand`), then does what the sheet does back at rest (`rested`). `pull`: a press from what the
+ * sheet shows rather than its grip.
  */
 export function sheetHand(motion: ReturnType<typeof sheetMotion>, { pull, stand, rests, land, rested = () => {} }: {
-  pull: boolean; stand: () => number | null; rests: (from: number) => readonly [number, number] | null;
+  pull: boolean; stand: () => number | null; rests: null | ((from: number) => readonly [number, number] | null);
   land: (landing: SheetLanding, speed: number, from: number) => void;
   rested?: () => void;
 }): SheetPress {
+  const dismissOnly = rests === null;
   return {
     pull,
+    downOnly: dismissOnly,
     take: () => {
       // The pointer reports viewport coordinates. Keep the original edge in that space
       // when browser chrome or orientation changes the distance from the bottom.
@@ -147,7 +150,8 @@ export function sheetHand(motion: ReturnType<typeof sheetMotion>, { pull, stand,
       const height = () => {
         const max = motion.most();
         const raw = from() + rise;
-        return raw > max ? max + (raw - max) / 4 : Math.max(0, raw);
+        if (raw > max) return dismissOnly ? max : max + (raw - max) / 4;
+        return Math.max(0, raw);
       };
       const resize = () => motion.hold(height());
       motion.hold(from());
@@ -161,7 +165,7 @@ export function sheetHand(motion: ReturnType<typeof sheetMotion>, { pull, stand,
           removeEventListener("resize", resize);
           const start = from();
           if (speed === undefined) return motion.settle(stand() ?? start, rested, stand);
-          land(sheetLanding({ height: height(), from: start, speed, screen: motion.most(), rests: rests(start) }), speed, start);
+          land(sheetLanding({ height: height(), from: start, speed, screen: motion.most(), rests: rests ? rests(start) : null }), speed, start);
         },
       };
     },

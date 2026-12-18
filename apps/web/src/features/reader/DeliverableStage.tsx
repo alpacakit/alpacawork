@@ -453,7 +453,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const latestButton = isPast ? (
     <Button
       variant="ref"
-      className="relative h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs narrow:h-(--inbox-ctrl-h) narrow:min-h-(--inbox-ctrl-h) narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-1.5 narrow:after:content-['']"
+      data-deliverable-latest=""
+      className="relative h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs"
       onClick={() => {
         setVersion(undefined);
         setModeOverride(undefined);
@@ -531,6 +532,18 @@ export function DeliverableStage(props: DeliverableStageProps) {
     </>
   );
   const hasModes = availableModes.length >= 2;
+  const panelRowClass = "flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)";
+  const panelToolsGroup = (hasViewToggles || hasActionTools) && (
+    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-0)">
+      {toolControls}
+    </div>
+  );
+  const panelVersionActions = (historyButton || latestButton) && (
+    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
+      {historyButton}
+      {latestButton}
+    </div>
+  );
 
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
@@ -542,38 +555,24 @@ export function DeliverableStage(props: DeliverableStageProps) {
           >
             {hasModes ? (
               <>
-                <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)" data-resource-tools="">
+                <div className={panelRowClass} data-resource-tools="">
                   <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
-                  {(hasViewToggles || hasActionTools) && (
-                    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-0)">
-                      {toolControls}
-                    </div>
-                  )}
+                  {panelToolsGroup}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)" data-resource-tools="">
+                <div className={panelRowClass} data-resource-tools="">
                   <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
-                  {(historyButton || latestButton) && (
-                    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
-                      {historyButton}
-                      {latestButton}
-                    </div>
-                  )}
+                  {panelVersionActions}
                 </div>
               </>
             ) : (
               <>
-                <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)" data-resource-tools="">
+                <div className={panelRowClass} data-resource-tools="">
                   <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
-                  {(hasViewToggles || hasActionTools) && (
-                    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-0)">
-                      {toolControls}
-                    </div>
-                  )}
+                  {panelToolsGroup}
                 </div>
-                {(historyButton || latestButton) && (
-                  <div className="flex flex-wrap items-center justify-end gap-(--inbox-sp-1)" data-resource-tools="">
-                    {historyButton}
-                    {latestButton}
+                {panelVersionActions && (
+                  <div className={panelRowClass} data-resource-tools="">
+                    {panelVersionActions}
                   </div>
                 )}
               </>

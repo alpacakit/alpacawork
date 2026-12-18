@@ -33,14 +33,17 @@ describe('a held sheet', () => {
     const press = sheetHand(motion, {
       pull: true,
       stand: () => null,
-      rests: () => null,
+      rests: null,
       land: (landing) => landings.push(landing),
     });
 
-    // Small pull (30px < 10% of 700px) returns whole.
+    // Small pull (30px < 10% of 700px) returns whole; pushing back past the top clamps at 0 (no negative overshoot).
     const hand1 = press.take();
     hand1.follow(-30, 10);
     expect(el.style.transform).toBe('translateY(30px)');
+    hand1.follow(40, 15);
+    expect(el.style.transform).toBe('translateY(0px)');
+    hand1.follow(-30, 20);
     hand1.release(0);
     expect(landings.at(-1)).toEqual({ to: 'whole' });
 
@@ -98,7 +101,7 @@ describe('DockedViewerSheet pull-to-dismiss', () => {
     Object.defineProperty(scroller, 'scrollHeight', { value: 1200, configurable: true });
     Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
     Object.defineProperty(scroller, 'scrollTop', { value: scrollTop, configurable: true });
-    return { grip, body };
+    return { grip, body, sheet };
   }
 
   it('dismisses when pulled down from the content at scrollTop=0 or from the grip', () => {
@@ -112,6 +115,19 @@ describe('DockedViewerSheet pull-to-dismiss', () => {
     const { grip } = mountDocked(onDismissGrip, 240);
     swipe(grip, { fromY: 70, toY: 230, pointerType: 'mouse' });
     expect(onDismissGrip).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores upward drags on the fixed-height grip without moving above the top edge', () => {
+    const onDismiss = vi.fn();
+    const { grip, sheet } = mountDocked(onDismiss, 0);
+    const mk = (type: string, clientY: number) =>
+      new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerId: 1, pointerType: 'touch', clientX: 160, clientY });
+    grip.dispatchEvent(mk('pointerdown', 70));
+    window.dispatchEvent(mk('pointermove', 54));
+    window.dispatchEvent(mk('pointermove', 20));
+    expect(sheet.style.transform).toBe('');
+    window.dispatchEvent(mk('pointerup', 20));
+    expect(onDismiss).not.toHaveBeenCalled();
   });
 
   it('does not dismiss when the content is scrolled down, swiped horizontally, or swiped upward', () => {

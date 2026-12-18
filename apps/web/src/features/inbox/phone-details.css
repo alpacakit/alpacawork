@@ -526,39 +526,54 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   scrollbar-width: none;
 }
 [data-phone-panel-tabs]::-webkit-scrollbar { display: none; }
-[data-phone-panel-tabs][data-scroll-start] { --tab-fade-start: var(--inbox-sp-8); }
-[data-phone-panel-tabs][data-scroll-end] { --tab-fade-end: var(--inbox-sp-8); }
+[data-phone-panel-tabs][data-scroll-start] {
+  --tab-clear-start: var(--inbox-bar-h);
+  --tab-fade-start: var(--inbox-sp-3);
+}
+[data-phone-panel-tabs][data-scroll-end] {
+  --tab-clear-end: var(--inbox-bar-h);
+  --tab-fade-end: var(--inbox-sp-3);
+}
 [data-phone-panel-tabs]:is([data-scroll-start], [data-scroll-end]) {
-  mask-image: linear-gradient(90deg, transparent,
-    black var(--tab-fade-start, 0px), black calc(100% - var(--tab-fade-end, 0px)), transparent);
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    transparent var(--tab-clear-start, 0px),
+    black calc(var(--tab-clear-start, 0px) + var(--tab-fade-start, 0px)),
+    black calc(100% - var(--tab-clear-end, 0px) - var(--tab-fade-end, 0px)),
+    transparent calc(100% - var(--tab-clear-end, 0px)),
+    transparent
+  );
 }
 [data-phone-panel-tabs]:dir(rtl):is([data-scroll-start], [data-scroll-end]) {
-  mask-image: linear-gradient(270deg, transparent,
-    black var(--tab-fade-start, 0px), black calc(100% - var(--tab-fade-end, 0px)), transparent);
+  mask-image: linear-gradient(
+    270deg,
+    transparent,
+    transparent var(--tab-clear-start, 0px),
+    black calc(var(--tab-clear-start, 0px) + var(--tab-fade-start, 0px)),
+    black calc(100% - var(--tab-clear-end, 0px) - var(--tab-fade-end, 0px)),
+    transparent calc(100% - var(--tab-clear-end, 0px)),
+    transparent
+  );
 }
 [data-phone-hidden-tabs] {
   position: absolute;
   z-index: 1;
   inset-block: 0;
   display: grid;
-  place-items: center;
+  align-items: center;
   inline-size: var(--inbox-bar-h);
+  background: var(--inbox-here);
   color: var(--inbox-ink-2);
   cursor: pointer;
 }
 [data-phone-hidden-tabs="start"] {
   inset-inline-start: 0;
-  background: linear-gradient(90deg, var(--inbox-here) 65%, transparent);
+  justify-items: start;
 }
 [data-phone-hidden-tabs="end"] {
   inset-inline-end: 0;
-  background: linear-gradient(270deg, var(--inbox-here) 65%, transparent);
-}
-[data-phone-hidden-tabs="start"]:dir(rtl) {
-  background: linear-gradient(270deg, var(--inbox-here) 65%, transparent);
-}
-[data-phone-hidden-tabs="end"]:dir(rtl) {
-  background: linear-gradient(90deg, var(--inbox-here) 65%, transparent);
+  justify-items: end;
 }
 [data-phone-hidden-tabs] > span {
   display: grid;
@@ -618,8 +633,8 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   border-block-end: var(--inbox-hair) solid var(--inbox-line);
   font-size: var(--inbox-fs-meta);
 }
-/* Compact 32px visual controls with 44px touch targets across all phone panel toolbars.
-   Wrapped in :where() so center.css remains the sole owner of [data-view-toggle-group] inner buttons. */
+/* Compact 36px (--inbox-ctrl-h) visual controls with 44px touch targets across all phone panel toolbars.
+   Wrapped in :where() so center.css remains the sole owner of [data-view-toggle-group] and [data-stage-toggle] controls. */
 :where([data-viewer-dock] [data-phone-panel] [data-resource-tools]) :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
   position: relative;
   display: inline-flex;

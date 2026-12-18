@@ -21,6 +21,8 @@ const RECENT = 100;
 export type SheetPress = {
   /** Content pulls must go down more than sideways, before selection or a long press. Grips take either vertical way, more than sideways. */
   pull: boolean;
+  /** When true, only downward moves qualify even on a grip (used by fixed-height sheets that cannot expand upward). */
+  downOnly?: boolean;
   take(): SheetHand;
 };
 
@@ -92,7 +94,8 @@ function follow(event: PointerEvent, intent: SheetPress, surface: HTMLElement, d
       const dx = e.clientX - startX, dy = e.clientY - startY;
       if (Math.hypot(dx, dy) < SLOP) return;
       // A press going sideways first is not the sheet's, from its grip either: it is what the sheet shows (a swipe).
-      if ((intent.pull ? dy : Math.abs(dy)) <= Math.abs(dx)
+      const downOnly = intent.pull || intent.downOnly;
+      if ((downOnly ? dy : Math.abs(dy)) <= Math.abs(dx)
         || intent.pull && (!!getSelection()?.toString() || e.timeStamp - event.timeStamp >= LONG_PRESS_MS)) { stop(); return; }
       current.hand = hand = intent.take();
       surface.setPointerCapture(id);

@@ -270,7 +270,7 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
       const stop = listenSheetGrip(surface, pull => sheetHand(motion, {
         pull,
         stand,
-        rests: () => null,
+        rests: null,
         land: (landing, speed) => {
           if (landing.to === "away") {
             dismissSpeedRef.current = speed;
@@ -460,11 +460,7 @@ export function SourceViewToggle({
           aria-pressed={showSource === source}
           title={label}
           onClick={() => onChange(source)}
-          className={
-            isStage
-              ? "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted"
-              : "flex cursor-pointer items-center justify-center"
-          }
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center"
         >
           <Icon name={icon} className={isStage ? "size-3.5" : "size-(--inbox-list-icon)"} />
         </button>
@@ -510,11 +506,7 @@ export function DiffLayoutToggle({
           aria-pressed={split === option}
           title={label}
           onClick={() => onChange(option)}
-          className={
-            isStage
-              ? "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-muted"
-              : "flex cursor-pointer items-center justify-center"
-          }
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center"
         >
           <Icon name={icon} className={isStage ? "size-3.5" : "size-(--inbox-list-icon)"} />
         </button>
