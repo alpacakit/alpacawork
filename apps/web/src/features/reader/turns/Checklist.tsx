@@ -16,6 +16,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useViewStore } from "@/state/view-store";
 import { openInboxCheckCatalog } from "@/features/inbox/state";
 import { CheckRegistration } from "@/features/checks/CheckRegistration";
+import { CheckVerification } from "@/features/checks/CheckVerification";
 import { followingGlobal } from "@/features/checks/check-registration";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
@@ -358,7 +359,6 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
 }) {
   const { t } = useTurnWords();
   const { all, until, chosen, lead, current, leadInTimeline, sayLead } = state;
-  const global = globalCheck(item.source);
   const skillNames = useMemo(() => resultSkillNames(item, timelineRead.data), [item, timelineRead.data]);
   const shownSkills = lead && (lead.kind === "ok" || lead.kind === "ng") ? skillNames.get(lead.seq) ?? [] : [];
   return <>
@@ -372,12 +372,8 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
       {item.reason && <Part label={t("turns.checklist.reasonLabel")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{item.reason}</p></Part>}</div>
     {/* How it is checked and where it comes from, as small print under the rest: each named beside what it says. */}
     <dl data-check-meta={variant} className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-      {/* A check that follows a global one is checked its global way, and this project's own way under it. */}
       <dt className="text-soft">{t("turns.checklist.howLabel")}</dt>
-      <dd data-check-meta-how className="m-0 flex min-w-0 flex-col text-ink"><span>{t(`turns.checklist.how.${item.how}`)}</span>
-        {global && item.howText && <span data-check-meta-note className="whitespace-pre-wrap wrap-anywhere">{t("turns.checklist.howHere", { how: item.howText })}</span>}
-        {global && item.command && <>{!item.howText && <span data-check-meta-note>{t("turns.checklist.howHereCommand")}</span>}
-          <code data-check-code className="font-mono wrap-anywhere whitespace-pre-wrap">{item.command}</code></>}</dd>
+      <dd data-check-meta-how className="m-0 min-w-0"><CheckVerification check={item} t={t} /></dd>
       <CheckSourceMeta item={item} scope={scope} t={t} labelClassName="text-soft" />
     </dl>
     <ResultSkills names={shownSkills} className="border-t border-rule pt-3" />
@@ -547,10 +543,6 @@ export function CheckOrigin({ source }: { source: Item["source"] }) {
 export function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-1"><p className="m-0 text-soft">{label}</p>{children}</div>;
 }
-
-/** The global check an item follows: the one its project check follows, or the check itself when it was taken from the global list. */
-export const globalCheck = (source: Item["source"]) =>
-  source.kind !== "catalog" ? undefined : source.global?.check ?? (source.project === null ? source.check : undefined);
 
 /** Words a shell reads as its own syntax where a command starts, so typed bare there they would not run as the test did. */
 const RESERVED = new Set(["!", "[[", "]]", "{", "}", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in", "select", "then", "time", "until", "while"]);

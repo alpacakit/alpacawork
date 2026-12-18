@@ -9,12 +9,17 @@ const folder = (under: string) => ({ projects: [], splitSuggested: false,
     : under === "Screens" ? [{ id: "K5", project: "P1", path: "Screens", text: "The changed screen was used", when: "When a screen changes" }] : [] });
 vi.mock("@/data/checks", () => ({
   useCheckFolder: (_project: string, under: string) => ({ data: folder(under) }),
-  useCatalogCheck: (_project: string, check: string, enabled: boolean) => ({ data: enabled ? { check: { id: check, project: "P1",
-    path: "Screens/Phone", text: "Nothing runs off a phone's width", when: "When a phone screen changes", pass: "No sideways scroll at 390px",
-    how: "self", sourceTasks: ["T4"], revision: 1, catalogRevision: 3 } } : undefined }),
+  useCatalogCheck: (_project: string, check: string, enabled: boolean) => ({ data: enabled ? {
+    check: { id: check, project: "P1", path: check === "K6" ? "Screens" : "Screens/Phone",
+      text: "Nothing runs off a phone's width", when: "When a phone screen changes", pass: "No sideways scroll at 390px",
+      how: "self", sourceTasks: ["T4"], revision: 1, catalogRevision: 3 },
+    ...(check === "K6" && { replacement: { id: "K7", path: "Screens/Phone" } }),
+  } : undefined }),
 }));
-vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
-import { CheckCatalogPanel } from "@/features/checks/CheckCatalogPanel";
+vi.mock("@/data/queries", async original => ({
+  ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root", useReferenceTask: () => ({}),
+}));
+import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { tabFromView } from "@/features/inbox/tab-kinds";
 import { TaskChecklist } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
@@ -56,11 +61,15 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   });
 });
 
-test("the list opens at a check with the folders on its way", async () => {
+test.each([
+  { check: "K7", path: "Screens/Phone" },
+  { check: "K6", path: "Screens" },
+])("the list opens and focuses the visible row for $check", async view => {
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
-    <CheckCatalogPanel project="P1" view={{ check: "K7", path: "Screens/Phone" }} onScopeChange={() => {}} />
+    <CheckCatalog task={{ id: "T9", projectId: "P1" }} owner="T9" view={{ ...view, scope: "project" }} />
   </QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();
+  expect(document.activeElement).toBe(container.querySelector('[data-check="K7"] button'));
 });

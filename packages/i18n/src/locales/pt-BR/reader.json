@@ -571,8 +571,6 @@
         "self": "Autoverificação da IA responsável",
         "test": "Execução de teste"
       },
-      "howHere": "Neste projeto: {{how}}",
-      "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
       "skillsLabel": "Skills lidas pela IA",
       "made": "Apenas para esta tarefa",

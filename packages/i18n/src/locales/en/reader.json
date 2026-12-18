@@ -549,8 +549,6 @@
         "self": "Self-check by working AI",
         "test": "Test run"
       },
-      "howHere": "In this project: {{how}}",
-      "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
       "skillsLabel": "Skills read by AI",
       "made": "Only for this task",

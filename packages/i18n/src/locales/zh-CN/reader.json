@@ -528,8 +528,6 @@
         "self": "执行 AI 自检",
         "test": "测试运行"
       },
-      "howHere": "在本项目中：{{how}}",
-      "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
       "skillsLabel": "AI 读取的技能",
       "made": "本任务专用的检查",

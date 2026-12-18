@@ -540,14 +540,16 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
   await page.keyboard.press('Escape');
   await expect(catalog).toBeHidden();
+
+  // Open the gear from a known checklist view to exercise closing with the button separately.
+  await open(page, runtime, '?face=analysis&task=T111&agent=1&view=checklist:T111');
   const checklist = sideWindow.locator('[data-checklist-toggle]');
-  await expect(checklist).toBeVisible();
-  if (await checklist.getAttribute('aria-expanded') === 'false') await checklist.click();
+  await expect(checklist).toHaveAttribute('aria-expanded', 'true');
   await drawer.locator('[data-check-catalog-open]').click();
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
   await catalog.locator('[data-viewer-close]').click();
   await expect(catalog).toBeHidden();
-  if (await checklist.getAttribute('aria-expanded') === 'true') await checklist.click();
+  await expect(checklist).toHaveAttribute('aria-expanded', 'false');
   await expect(sideWindow.locator('[data-report-key="log:T111:checklist-viewer-file"]')).toBeVisible();
 });
 

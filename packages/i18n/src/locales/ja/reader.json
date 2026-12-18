@@ -528,8 +528,6 @@
         "self": "作業した AI の自己確認",
         "test": "テスト実行"
       },
-      "howHere": "このプロジェクトでは、{{how}}",
-      "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
       "howLabel": "確認方法",
       "skillsLabel": "AI が読んだスキル",
       "made": "このタスク専用のチェック",

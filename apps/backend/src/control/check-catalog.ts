@@ -63,8 +63,11 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
 }
 
 export function getCheck(db: DatabaseSync, project: string, id: string) {
-  const check = catalogView(db, catalogProjects(db, project)).registrations.get(id);
+  const { registrations, byId } = catalogView(db, catalogProjects(db, project));
+  const check = registrations.get(id);
   if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
+  // Global registrations have their own list. Project registrations appear only when they are effective.
+  const effective = check.project === null ? undefined : byId(id);
   // A change lists the wording it replaced, so that a person can have it put back.
   let previous: Definition | undefined;
   const history = db.prepare(`SELECT seq,kind,at,definition FROM check_catalog_events WHERE entry=?
@@ -80,7 +83,8 @@ export function getCheck(db: DatabaseSync, project: string, id: string) {
     return [{ kind: row.kind, revision, at, global: detail.global ?? check.id,
       ...(detail.original && { original: detail.original }), ...(detail.promoted && { promoted: detail.promoted }) }];
   });
-  return { check, ...(history.length && { history }) };
+  return { check, ...(history.length && { history }),
+    ...(effective && effective.id !== id && { replacement: { id: effective.id, path: effective.path } }) };
 }
 
 export function validateCheckMethod(definition: { how: string; command?: string }): void {

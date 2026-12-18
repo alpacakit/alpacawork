@@ -70,6 +70,7 @@ test('the sole global check stays visible when a project follows it', t => {
   assert.deepEqual(listChecks(db, current, { scope: 'global' }).folders.map(({ path, count }) => ({ path, count })),
     [{ path: 'Quality', count: 1 }]);
   assert.equal(getCheck(db, current, 'K2').check.how, 'self');
+  assert.equal(getCheck(db, current, 'K2').replacement, undefined);
   assert.equal(getCheck(db, current, 'K3').check.command, 'test-quality');
   assert.deepEqual(listChecks(db, current, { under: 'Quality', scope: 'project' }).checks.map(check => check.id), ['K3']);
   assert.equal(findChecks(db, current, ['K2'])[0]?.id, 'K3');
@@ -90,6 +91,10 @@ test('project scope keeps the active override in the same order as all checks', 
   assert.deepEqual(ids('global'), ['K2']);
   assert.deepEqual(listChecks(db, current, { scope: 'project' }).folders.map(({ path, count }) => ({ path, count })),
     [{ path: 'Quality', count: 2 }]);
+  const parent = getCheck(db, current, 'K3');
+  assert.equal(parent.check.id, 'K3');
+  const [effective] = findChecks(db, current, ['K3']);
+  assert.deepEqual(parent.replacement, { id: effective!.id, path: effective!.path });
 });
 
 test('a folder stays listed before it has checks unless a scope filters it out', t => {

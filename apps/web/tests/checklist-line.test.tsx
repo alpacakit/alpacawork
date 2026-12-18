@@ -46,16 +46,17 @@ test("a test's command reads as a shell would need it typed to run the same", ()
   expect(shellCommand(["fixture=trial", "--run"])).toBe(`'fixture=trial' --run`);
 });
 
-test("an item that follows a global check names it and this project's way of checking, and its row looks as any other", async () => {
+test("a check shows its verification instructions and command independently of its origin", async () => {
   useViewStore.setState({ view: "checklist:T1" });
-  const words = ((key: string, values?: { check?: string; how?: string }) => values?.check ? `${key} ${values.check}` : values?.how ? `${key} ${values.how}` : key) as never;
+  const words = ((key: string, values?: { check?: string }) => values?.check ? `${key} ${values.check}` : key) as never;
   const item = { pass: "Every case passes", how: "test" as const, command: "pnpm test", path: null, version: 1, generation: 1,
     status: "unchecked" as const, ngs: 0, events: [] };
   const followed = { ...item, id: "C1", text: "Unit tests pass", howText: "Run pnpm test:web",
     source: { kind: "catalog" as const, check: "K12", project: "P1", revision: 2, catalogRevision: 3, global: { check: "K50", revision: 1 } } };
   const commandOnly = { ...item, id: "C3", text: "Suite passes", command: "suite-target",
     source: { kind: "catalog" as const, check: "K14", project: "P1", revision: 1, catalogRevision: 3, global: { check: "K13", revision: 1 } } };
-  const own = { ...item, id: "C2", text: "Lint passes", source: { kind: "catalog" as const, check: "K13", project: "P1", revision: 1, catalogRevision: 3 } };
+  const own = { ...item, id: "C2", text: "Lint passes", howText: "Run from the repository root", command: "pnpm lint",
+    source: { kind: "catalog" as const, check: "K13", project: "P1", revision: 1, catalogRevision: 3 } };
   const summary = { unchecked: 3, ok: 0, ng: 0, excluded: 0 };
   read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [followed, own, commandOnly] }] });
   const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
@@ -71,18 +72,13 @@ test("an item that follows a global check names it and this project's way of che
   }
   for (const row of [first!, second!, third!]) row.querySelector("button")!.click();
   await waitFor(() => expect(first!.textContent).toContain("turns.checklist.follows K50"));
-  expect(first!.textContent).toContain("turns.checklist.howHere Run pnpm test:webpnpm test");
+  expect(first!.querySelector("[data-check-meta-how]")?.textContent).toContain("Run pnpm test:web");
+  expect(first!.querySelector("[data-check-meta-how] code")?.textContent).toBe("pnpm test");
   expect(third!.textContent).toContain("turns.checklist.follows K13");
-  expect(third!.textContent).toContain("turns.checklist.howHereCommandsuite-target");
+  expect(third!.querySelector("[data-check-meta-how] code")?.textContent).toBe("suite-target");
   expect(second!.textContent).not.toContain("turns.checklist.follows");
-  expect(second!.textContent).not.toContain("turns.checklist.howHere");
-});
-
-test("a check taken straight from the global list is the global check it follows; other sources follow none", async () => {
-  const { globalCheck } = await import("@/features/reader/turns/Checklist");
-  expect(globalCheck({ kind: "catalog", check: "K50", project: null, revision: 1, catalogRevision: 1 })).toBe("K50");
-  expect(globalCheck({ kind: "catalog", check: "K12", project: "P1", revision: 1, catalogRevision: 1 })).toBeUndefined();
-  expect(globalCheck({ kind: "policy", id: "P1" })).toBeUndefined();
+  expect(second!.querySelector("[data-check-meta-how]")?.textContent).toContain("Run from the repository root");
+  expect(second!.querySelector("[data-check-meta-how] code")?.textContent).toBe("pnpm lint");
 });
 
 test("checklist timeline work lines draw ConversationMark for compaction and new conversation without legacy conversation colour", () => {

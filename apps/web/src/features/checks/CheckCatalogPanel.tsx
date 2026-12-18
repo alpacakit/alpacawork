@@ -15,6 +15,7 @@ import { useCatalogCheck, useCheckFolder, type CheckScopeFilter } from "@/data/c
 import { CHECK_LINE, CHECK_WELL, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
+import { CheckVerification } from "./CheckVerification";
 import { useProjects } from "@/data/queries";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
@@ -228,9 +229,7 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
   return <div className={cn(CHECK_WELL, "bg-well")} data-check-detail>
     {full.when.trim() !== when?.trim() && <Part label={t("checkCatalog.when")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.when}</p></Part>}
     <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.pass}</p></Part>
-    <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${full.how}`)}</p>
-      {full.howText && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.howText}</p>}
-      {full.command && <code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{full.command}</code>}</Part>
+    <Part label={t("turns.checklist.howLabel")}><CheckVerification check={full} t={t} /></Part>
     {full.sourceTasks.length > 0 && <Part label={t("checkCatalog.sources")}>
       <div className="flex flex-wrap items-center gap-x-2 narrow:-my-[calc((--spacing(11)-1lh)/2)] narrow:gap-x-4">
         {full.sourceTasks.map(task => <button key={task} type="button" onClick={() => open(task)}
