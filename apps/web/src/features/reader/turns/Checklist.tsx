@@ -315,7 +315,7 @@ function CheckRow({ item, status, at, senders, inWell, reading, openCheckId, ope
       saveChoice(!open, null);
     }} className={CHECK_LINE}>
       <CheckMark status={status} />
-      <CheckOrigin source={item.source} />
+      <span className="flex h-lh flex-none items-center"><CheckOrigin source={item.source} className="text-xs" /></span>
       {/* Its results stand beside its words, or on a phone under them, so the words keep the line's width; the current list
           puts them under the words, where the latest round at the end reads with the run it came from. */}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -528,15 +528,13 @@ function CheckMark({ status }: { status: CheckStatus }) {
  * Where a check comes from at the head of its row: a reused check by its number in the list of checks, or a check made
  * only for this task. The visible word stays short; a screen reader hears the full meaning.
  */
-export function CheckOrigin({ source }: { source: Item["source"] }) {
+export function CheckOrigin({ source, className }: { source: Item["source"]; className?: string }) {
   const { t } = useTurnWords();
-  if (source.kind === "catalog") return <span data-check-origin="catalog" className="flex h-lh flex-none items-center whitespace-nowrap">
-    <span aria-hidden className="font-mono text-xs text-working tabular-nums">{source.check}</span>
-    <span className="sr-only">{t("turns.checklist.source.catalog", { check: source.check })}</span>
-  </span>;
-  return <span data-check-origin="task" className="flex h-lh flex-none items-center whitespace-nowrap">
-    <span aria-hidden className="text-xs text-soft">{t("turns.checklist.taskOnly")}</span>
-    <span className="sr-only">{t("turns.checklist.made")}</span>
+  const catalog = source.kind === "catalog";
+  return <span data-check-origin={catalog ? "catalog" : "task"}
+    className={cn("whitespace-nowrap", catalog ? "font-mono text-working tabular-nums" : "text-soft", className)}>
+    <span aria-hidden>{catalog ? source.check : t("turns.checklist.taskOnly")}</span>
+    <span className="sr-only">{catalog ? t("turns.checklist.source.catalog", { check: source.check }) : t("turns.checklist.made")}</span>
   </span>;
 }
 

@@ -146,7 +146,8 @@ test("working checks are expanded on a computer and folded on a phone with up to
 });
 
 test("review checks open by default in all-passed state, compacting to three rows on a phone", () => {
-  const items = Array.from({ length: 5 }, (_, at) => item(`C${at + 1}`, `Check ${at + 1}`,
+  const longText = "Check that the full result remains readable when this check is opened from a narrow report card";
+  const items = Array.from({ length: 5 }, (_, at) => item(`C${at + 1}`, at === 0 ? longText : `Check ${at + 1}`,
     [added(t(10)), sent(at % 2 ? "ng" : "ok", t(20)), sent("ok", t(30))]));
   const list = checklist(items);
   const checks = turnChecks(list, { from: t(0), to: t(30), inclusive: true })!;
@@ -158,10 +159,13 @@ test("review checks open by default in all-passed state, compacting to three row
 
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === "(max-width: 700px)" }));
-  const phone = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={() => {}} />));
+  const onSelectItem = vi.fn();
+  const phone = render(wrap(<ReviewDoneTurnChecks checks={checks} onSelectItem={onSelectItem} />));
   expect(phone.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(3);
   expect(phone.container.querySelector("[data-turn-check-more]")).not.toBeNull();
   expect(phone.container.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true");
+  phone.getByRole("button", { name: new RegExp(longText) }).click();
+  expect(onSelectItem).toHaveBeenCalledWith("C1", undefined);
 });
 
 test("a waiting question's checks stay folded until pressed, and 0-check turns render static empty bars across turn states", async () => {
