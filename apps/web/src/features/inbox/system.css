@@ -1016,7 +1016,7 @@ html[data-inbox-page] [data-inbox-title-tip] {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
-:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox]):focus-visible {
+:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox], [data-family-fold], [data-family-go], [data-family-more], [data-coordinator-pill]:not(button) button):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */
@@ -1026,6 +1026,18 @@ html[data-inbox-page] [data-inbox-title-tip] {
 }
 :root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row]) [data-inbox-line-open]:focus-visible {
   outline: none;
+}
+/* Writing surfaces: the outer frame owns the focus ring rather than its inner button or contenteditable box,
+   so the ring never collides with neighbouring controls inside the frame. */
+:root[data-input="keyboard"] [data-inbox] [data-coordinator-capsule]:has([data-coordinator-write]:focus-visible) {
+  outline: var(--inbox-ring) solid var(--inbox-accent);
+  outline-offset: calc(-1 * var(--inbox-hair));
+}
+:root[data-input="keyboard"] [data-inbox] :is([data-coordinator-capsule] [data-coordinator-write], [data-composer-frame] [data-one-input]):focus-visible {
+  outline: none;
+}
+:root[data-input="keyboard"] [data-inbox] [data-coordinator-capsule] [data-ask-send]:focus-visible {
+  outline-offset: var(--inbox-hair);
 }
 html:not([data-input="keyboard"]) :is([data-inbox="columns"], [data-inbox-controls]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
 html:not([data-input="keyboard"])[data-inbox-page="columns"] [data-slot="popover-content"] :is(button, a):focus-visible {
