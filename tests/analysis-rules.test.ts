@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
 import { analysisChartStart, analysisListInput, analysisTasksInput, analysisUsageInput } from '@alpacawork/contract/analysis';
 import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analysis/calendar.js';
-import { clocks, conversationKey, firstLaunch, lastEndedAt, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
+import { clocks, conversationKey, firstLaunch, lastEndedAt, laterHistoryOf, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, taskOutcomeFromHistories, unitMarks, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics.js';
@@ -412,8 +412,13 @@ test('a question asking to take a result is a review round, and an instruction i
   const clean = [initial, again, yes, submit, approved];
   assert.equal(taskOutcome(clean, 'done', initial.at, userQuestions(clean)).passed, true);
   // A child's question replaced in the child's own log is the unit's rework too.
-  const child = userQuestions([asked, withdrawn, fix]);
-  assert.equal(taskOutcome(clean, 'done', initial.at, [...userQuestions(clean), ...child]).passed, false);
+  const child = [asked, withdrawn, fix];
+  assert.equal(taskOutcomeFromHistories(clean, 'done', initial.at, [...userQuestions(clean), ...userQuestions(child)],
+    [laterHistoryOf(clean), laterHistoryOf(child)]).passed, false);
+  const lateFix = judged(event('late-fix', 'answered', 61, { questionId: asked.id }),
+    { code: 'fix', cause: 'shortfall', aspects: [], of: null });
+  const lateAnswer = [initial, asked, approved, lateFix];
+  assert.equal(taskOutcome(lateAnswer, 'done', initial.at, userQuestions(lateAnswer)).passed, true);
   // A question with no decide_kind is not a review round, whatever its words say.
   const older = [initial, { ...again, decide: [{ decide_question: 'PR #1 を main にマージしてよいか' }] }, yes, submit, approved];
   assert.deepEqual(userQuestions(older).map(({ accept }) => accept), [false]);
@@ -548,7 +553,8 @@ test('summarizeTaskLog matches full-log analysis rules and preserves unit worker
     unclassifiedInstructions: 1,
     decisions: [{ by: 'user', taken: back.decisions?.[0]?.taken }],
   });
-  assert.deepEqual(taskOutcome(summary.timeline, 'done', created.at, summary.questions), taskOutcome(log, 'done', created.at, rawQuestions));
+  assert.deepEqual(taskOutcomeFromHistories(summary.timeline, 'done', created.at, summary.questions, [summary.later]),
+    taskOutcome(log, 'done', created.at, rawQuestions));
   assert.deepEqual(clocks(summary.timeline, summary.questions, [], [], epoch + 10, epoch + 80, epoch + 80),
     clocks(log, rawQuestions, [], [], epoch + 10, epoch + 80, epoch + 80));
   assert.deepEqual(userWaits(summary.timeline, summary.questions, [], epoch + 10), userWaits(log, rawQuestions, [], epoch + 10));

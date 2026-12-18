@@ -5,8 +5,8 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import type { AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
-import { clocks, conversationKey, EMPTY_TASK_HISTORY, hasCorrectionBeforeAcceptance, laterInstructionsFrom, requestedAtOf, reviewRounds, summarizeTaskLog, taskEnd, type AnalysisLogEntry,
-  type LaterHistory, type Round, firstLaunch, launchOf, modelRun, prLinks, taskOutcome, type TaskHistorySummary,
+import { clocks, conversationKey, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
+  type LaterHistory, type Round, firstLaunch, launchOf, modelRun, prLinks, taskOutcomeFromHistories, type TaskHistorySummary,
   userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
 import type { Activity } from './presence.js';
@@ -177,10 +177,7 @@ export function unitFacts(node: TaskNode, ids: readonly string[], histories: Rea
     for (const link of deliverablePrsByTask.get(id) ?? []) deliverablePrs.add(link);
   }
   const instructions = laterInstructionsFrom(own.later, laterHistories);
-  const requestedAt = requestedAtOf(own.timeline, node.created), { acceptedAt } = taskEnd(own.timeline, node.state);
-  const correctedAtAcceptance = acceptedAt !== null && hasCorrectionBeforeAcceptance(laterHistories,
-    Date.parse(requestedAt), Date.parse(acceptedAt), own.later.initial?.id);
-  const outcome = taskOutcome(own.timeline, node.state, node.created, [...ownQuestions, ...childQuestions], correctedAtAcceptance);
+  const outcome = taskOutcomeFromHistories(own.timeline, node.state, node.created, [...ownQuestions, ...childQuestions], laterHistories);
   // A unit done without acceptance stops at its done time as a finished one does at its end.
   const ended = outcome.finishedAt ?? outcome.doneAt;
   const from = Date.parse(outcome.requestedAt), to = ended ? Date.parse(ended) : null;
