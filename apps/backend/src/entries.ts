@@ -1,6 +1,6 @@
 import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
-import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
+import { getCheck, getReferencedCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
 import { withCoordinatorTaskBudget } from './automations/automation-task-records.js';
 import { bundleCommands, operateProblem } from './automations/bundle-commands.js';
@@ -483,7 +483,12 @@ function checklistCommand<Name extends 'task/checklist/add' | 'task/checklist/ex
 
 export const checklistCommands = {
   'checklist/list': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => listChecks(db, project, input)) },
-  'checklist/get': { run: (root, input, context) => readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check)) },
+  'checklist/get': { run: (root, input, context) => {
+    const caller = requireCaller(context);
+    if (input.project === undefined && (caller.kind === 'human' || caller.kind === 'coordinator'))
+      return readControl(root, db => getReferencedCheck(db, caller, input.check));
+    return readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check));
+  } },
   'checklist/folder/set': catalogCommand('checklist/folder/set', () => true, input => ({ kind: 'folder', ...input })),
   'checklist/set': catalogCommand('checklist/set', () => true, ({ check, sourceTasks, source, ...definition }) => {
     const sources = sourceTasks === undefined ? {} : { from: sourceTasks };

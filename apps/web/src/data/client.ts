@@ -48,6 +48,11 @@ export class ApiError extends Error {
     return typeof this.text === "function" ? this.text() : problemCodeText(this.code, this.retry, this.detail);
   }
 }
+
+/** A missing reference cannot be recovered by asking for it again. */
+export function retryUnlessMissing<T>(error: unknown, retry: () => T): (() => T) | undefined {
+  return error instanceof ApiError && error.code === "not_found" ? undefined : retry;
+}
 /** A bounded file read stopped before retaining a body beyond its caller's byte budget. */
 export class FileReadLimitError extends Error {
   constructor(readonly limit: number) { super(`File read exceeds ${limit} bytes`); }

@@ -575,6 +575,35 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
   assert.ok(cut.length <= 1000 && cut.includes('xaaa') && cut.includes('xbbb'), cut);
   const { history } = JSON.parse((await h.call('human', get(`/api/commands/checklist/get?project=${project}&check=${auto.entry}`))).text);
   assert.equal(history.at(-1).previous.pass, long('a'));
+
+  await t.test('a bare check number finds its registration for a person or coordinator and keeps Run scope', async () => {
+    const read = (who: Who, id: string, scope?: string) => h.call(who, get('/api/commands/checklist/get?' +
+      new URLSearchParams({ check: id, ...(scope && { project: scope }) })));
+    const localId = sources[1]!.entry;
+    for (const who of ['human', 'coordinator'] as const) {
+      const local = await read(who, localId);
+      assert.equal(local.status, 200, local.text);
+      assert.deepEqual(JSON.parse(local.text), JSON.parse((await read(who, localId, h.other)).text));
+      assert.deepEqual(JSON.parse(local.text).check.global.check, global.entry);
+      assert.equal(JSON.parse(local.text).check.project, h.other);
+      const original = await read(who, global.entry);
+      assert.equal(original.status, 200, original.text);
+      assert.equal(JSON.parse(original.text).check.project, null);
+      const missing = await read(who, 'K99999999');
+      assert.equal(missing.status, 404);
+      assert.equal(JSON.parse(missing.text).error.code, 'not_found');
+    }
+    assert.equal((await read('C', auto.entry)).status, 200);
+    assert.equal((await read('C', global.entry)).status, 200);
+    assert.equal((await read('C', localId)).status, 404);
+    assert.equal((await read('C', localId, h.other)).status, 403);
+    assert.equal((await read('AG', localId)).status, 404);
+    await send('human', '/api/commands/checklist/delete', {
+      project: h.other, check: localId, expectedRevision: (await revisions(h.other)).at(-1).revision,
+    });
+    assert.equal((await read('human', localId)).status, 404);
+    assert.equal((await read('human', global.entry)).status, 200);
+  });
 });
 
 test('the services write as the actor authorize decided: who may act is decided there alone', async t => {

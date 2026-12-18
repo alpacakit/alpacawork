@@ -2,7 +2,7 @@ import { useVisibleTaskTab } from "../inbox/desk-tabs";
 import { iconForFile } from "../inbox/side-preview";
 import { baseName } from "@/domain/task-files";
 import { useViewStore } from "@/state/view-store";
-import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -48,22 +48,6 @@ type Props = {
   /** Occurrence index of this embed in `markdownDocument(text).media`. */
   occurrence?: number;
 };
-
-/** Reference to a deliverable version embedded inside report text or cards; opens inline without modals. */
-export function DeliverableLink({
-  children,
-  ...props
-}: Omit<Props, "size" | "caption"> & { children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      className="inline-link inline cursor-pointer p-0 text-left"
-      onClick={() => openInboxDeliverable(undefined, props.deliverable, { version: props.version, mode: props.show, against: props.against, part: props.part })}
-    >
-      {children}
-    </button>
-  );
-}
 
 // Structured two-band surface matching DeliverableStage and SourceCode: a hairline-delimited header for
 // identity and mode switching, over a quiet content body so media and prose never compete with chrome.
