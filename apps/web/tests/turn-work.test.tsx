@@ -360,7 +360,7 @@ test("while its owner has only begun, a turn's work says who and for how long no
   expect(container.querySelector("[data-turn-work-head]")!.textContent).toBe("turns.work");
 });
 
-test("opened, a turn's work lists each agent's time and tokens on a line with nothing to press, its tally counts every row's marks, and everyone's work stands open under it", async () => {
+test("a turn's work summarizes reports when folded and shows each agent's counts, time, and tokens when opened", async () => {
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const adopted = { ...back, code: "adopted" as const, cause: null, origin: "standalone" as const };
   const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), receivedAt: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
@@ -389,12 +389,11 @@ test("opened, a turn's work lists each agent's time and tokens on a line with no
   expect(seats.map(each => each.dataset.turnSeat).sort()).toEqual(["o", ...members].sort());
   expect(container.querySelector("[data-turn-seats] button, [data-turn-seats] [aria-expanded], [data-turn-more], [data-turn-everyone]")).toBeNull();
   expect(seats.find(each => each.dataset.turnSeat === "m2")!.textContent).toContain("1k");
-  // Open, each seat says its own in words beside its name, and the head no longer sums them or says the time again: under
-  // its result, that record says it. The tally stays in the head folded, so its lines stay where they were.
-  const tally = container.querySelector<HTMLElement>("[data-turn-tally]")!;
-  expect(tally).not.toBeNull();
-  expect(tally.closest("[data-disclosure-body]")).toBeNull();
-  expect(tally.closest("[inert]")).not.toBeNull();
+  // Open, the header labels the two columns and each seat shows its own counts.
+  const openedHead = container.querySelector("[data-turn-work-head]")!;
+  expect(openedHead.textContent).toContain("turns.columns.timeturns.columns.tokens");
+  expect(openedHead.textContent).not.toContain("turns.tally.");
+  expect(openedHead.querySelector("[data-turn-tally]")).toBeNull();
   expect(seats.find(each => each.dataset.turnSeat === "m1")!.querySelector("[data-turn-seat-tally]")?.textContent).toBe("turns.tally.backturns.tally.adopted");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toMatch(/turns\.(untilResult|untilLast|total)/);
   // Its seats' tokens together end the list: the head no longer says them.
