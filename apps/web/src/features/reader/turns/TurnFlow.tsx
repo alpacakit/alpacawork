@@ -169,7 +169,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
   if (!projection.hasTimeline) return null;
   const order = orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }}
     aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")} title={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
-    className={`flow-head-button flex-none ${oldFirst ? "text-ink" : "text-soft"}`}>
+    className={`flow-head-button flex-none ${oldFirst ? "bg-(--row-picked) font-semibold text-ink" : "text-soft"}`}>
     <span className="flow-order-label">{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 flex-none rotate-90" />
   </button>;
   const jobsToggle = showJobsToggle && <button type="button" data-flow-jobs-toggle aria-pressed={jobsOnly} onClick={toggleJobs}
