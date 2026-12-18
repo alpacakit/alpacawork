@@ -75,7 +75,7 @@ export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: bo
 
 /**
  * Layer 1 (read on first display): the core accepted-task metrics and the conditions changes.
- * The returned `ref` belongs on the layer's viewport wrapper; `near` gates its reads.
+ * The returned `ref` belongs on the layer's viewport wrapper.
  */
 const coreOptions = (root: string, project: string | null, span: Span) =>
   resources.analysisView<CoreTasksView>(root, "tasks", { ...scope(project, span), view: "core" });
@@ -85,8 +85,8 @@ export function useCoreLayer(project: string | null, span: Span, scrollRoot: HTM
   const taskOptions = coreOptions(root, project, span);
   const changeOptions = resources.analysisChanges(root, { ...scope(project, span), limit: "100" });
   const layer = useAnalysisLayer("core", scrollRoot, [taskOptions.queryKey, changeOptions.queryKey]);
-  const tasks = useQuery({ ...taskOptions, enabled: layer.near });
-  const changes = useQuery({ ...changeOptions, enabled: layer.near });
+  const tasks = useQuery({ ...taskOptions, ...layer.readOptions });
+  const changes = useQuery({ ...changeOptions, ...layer.readOptions });
   return { ...layer, tasks, changes };
 }
 
@@ -95,7 +95,7 @@ export function useReworkLayer(project: string | null, span: Span, scrollRoot: H
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisView<ReworkTasksView>(root, "tasks", { ...scope(project, span), view: "rework" });
   const layer = useAnalysisLayer("rework", scrollRoot, [options.queryKey]);
-  const rework = useQuery({ ...options, enabled: layer.near });
+  const rework = useQuery({ ...options, ...layer.readOptions });
   return { ...layer, rework };
 }
 
@@ -105,8 +105,8 @@ export function useProcessLayer(project: string | null, span: Span, scrollRoot: 
   const processOptions = resources.analysisProcess(root, { ...scope(project, span), order });
   const activityOptions = resources.analysisView<TurnsActivityView>(root, "turns", { ...scope(project, span), view: "activity" });
   const layer = useAnalysisLayer("process", scrollRoot, [processOptions.queryKey, activityOptions.queryKey]);
-  const process = useInfiniteQuery({ ...processOptions, enabled: layer.near });
-  const activity = useQuery({ ...activityOptions, enabled: layer.near });
+  const process = useInfiniteQuery({ ...processOptions, ...layer.readOptions });
+  const activity = useQuery({ ...activityOptions, ...layer.readOptions });
   return { ...layer, process, activity };
 }
 
@@ -117,9 +117,9 @@ export function useOperationsLayer(project: string | null, span: Span, scrollRoo
   const waitingOptions = resources.analysisView<WaitingTasksView>(root, "tasks", { ...scope(project, span), view: "waiting" });
   const dimensionOptions = resources.analysisDimensions(root, { ...scope(project, span), by });
   const layer = useAnalysisLayer("operations", scrollRoot, [operationsOptions.queryKey, waitingOptions.queryKey, dimensionOptions.queryKey]);
-  const operations = useQuery({ ...operationsOptions, enabled: layer.near });
-  const waiting = useQuery({ ...waitingOptions, enabled: layer.near });
-  const dimensions = useInfiniteQuery({ ...dimensionOptions, enabled: layer.near });
+  const operations = useQuery({ ...operationsOptions, ...layer.readOptions });
+  const waiting = useQuery({ ...waitingOptions, ...layer.readOptions });
+  const dimensions = useInfiniteQuery({ ...dimensionOptions, ...layer.readOptions });
   return { ...layer, operations, waiting, dimensions };
 }
 

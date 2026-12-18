@@ -380,6 +380,36 @@ test("a revision refetches only visible layers; an off-screen loaded layer refet
   await waitFor(() => expect(countOf("/analysis/turns", "activity")).toBe(before.activity + 1));
 });
 
+test("entering a prefetched layer during a revision waits for the visible refresh", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  const data = screenData();
+  const { client, surface } = setup(data);
+  const span: Span = { period: "7d" };
+  const view = render(surface(data, { span }));
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+  const process = view.container.querySelector('[data-layer="process"]')!;
+  nearLayer(process);
+  await waitFor(() => expect(output(view, "process")).toBe("ready"));
+  await waitFor(() => expect(output(view, "activity")).toBe("ready"));
+  const count = () => stub.asks.filter(ask => ask.view === "process" || ask.view === "activity").length;
+  expect(count()).toBe(2);
+
+  const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
+  act(() => { receiveFullIndex(client, { ...index, rev: index.rev + 1 }); });
+  view.rerender(surface({ ...data, info: { ...data.info, rev: data.info.rev + 1 } }, { span }));
+
+  farLayer(process);
+  nearLayer(process);
+  showLayer(process);
+  await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+  expect(count()).toBe(2);
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS); });
+  await waitFor(() => expect(count()).toBe(4));
+});
+
 test("a revision does not refetch a panel first opened at the new revision", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const stub = stubAnalysisFetch();

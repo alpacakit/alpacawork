@@ -22,6 +22,8 @@ type LayerState = { visible: boolean; keys: readonly QueryKey[] };
 type LiveController = {
   register(layer: AnalysisLiveLayer, state: LayerState): () => void;
   refreshVisible(): Promise<void>;
+  scheduleRefresh(): void;
+  pauseRefresh(): void;
   watchSettled(): () => void;
 };
 
@@ -32,6 +34,7 @@ function createController(client: QueryClient): LiveController {
   const layers = new Map<AnalysisLiveLayer, LayerState>();
   const pending = new Set<string>();
   const cache = client.getQueryCache();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const visibleQueries = () => new Set([...layers.values()].filter(state => state.visible)
     .flatMap(state => state.keys.flatMap(key => readQuery(client, key) ?? [])));
   const refresh = (query: NonNullable<ReturnType<typeof readQuery>>) => {
@@ -44,17 +47,28 @@ function createController(client: QueryClient): LiveController {
     if (status !== "error" && (data === undefined || (!isInvalidated && !assessRead(client, query).needsRead))) return;
     return query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
   };
+  const pauseRefresh = () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const refreshVisible = async () => {
+    pauseRefresh();
+    await Promise.all([...visibleQueries()].map(refresh));
+  };
   return {
+    refreshVisible,
+    pauseRefresh,
+    scheduleRefresh() {
+      if (!hidden() && timer === undefined) timer = setTimeout(() => void refreshVisible(), FRESH_AFTER_MS);
+    },
     register(layer, state) {
       layers.set(layer, state);
-      if (state.visible) for (const key of state.keys) {
+      if (state.visible && timer === undefined) for (const key of state.keys) {
         const query = readQuery(client, key);
         if (query) refresh(query);
       }
       return () => { if (layers.get(layer) === state) layers.delete(layer); };
-    },
-    async refreshVisible() {
-      await Promise.all([...visibleQueries()].map(refresh));
     },
     watchSettled() {
       let disposed = false;
@@ -65,7 +79,7 @@ function createController(client: QueryClient): LiveController {
         if (event.action.type !== "success" || event.action.manual) return;
         // QueryCache publishes success before the read model records the acquisition proof.
         queueMicrotask(() => {
-          if (!disposed && visibleQueries().has(query)) refresh(query);
+          if (!disposed && timer === undefined && visibleQueries().has(query)) refresh(query);
         });
       });
       return () => { disposed = true; unsubscribe(); pending.clear(); };
@@ -79,30 +93,19 @@ export function AnalysisLiveProvider({ children }: { children: ReactNode }) {
   const workspace = useWorkspaceStore();
   const controller = useMemo(() => createController(client), [client]);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const unwatch = controller.watchSettled();
-    const stopTimer = () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
     const unsubscribe = workspace.subscribe((next, before) => {
-      if (next.info.rev === before.info.rev) return;
-      if (hidden() || timer !== undefined) return;
-      timer = setTimeout(() => {
-        timer = undefined;
-        if (hidden()) return;
-        void controller.refreshVisible();
-      }, FRESH_AFTER_MS);
+      if (next.info.rev !== before.info.rev) controller.scheduleRefresh();
     });
     // The feed reconnects on return. Wait for the restored read scope before assessing the analysis.
-    const stopRecovery = registerAnalysisRecovery(client, () => {
-      stopTimer();
-      return controller.refreshVisible();
-    });
-    const onVisibility = () => { if (hidden()) stopTimer(); };
+    const stopRecovery = registerAnalysisRecovery(client, controller.refreshVisible);
+    const onVisibility = () => { if (hidden()) controller.pauseRefresh(); };
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
     return () => {
       unsubscribe();
       unwatch();
       stopRecovery();
-      stopTimer();
+      controller.pauseRefresh();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [client, controller, workspace]);
@@ -145,7 +148,8 @@ export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null
   }, [supported, node, root]);
   const canRead = layer === "core" || !supported || (!!root && (near || visible));
   useAnalysisLiveReads(layer, canRead && visible, canRead ? keys : []);
-  return { ref: setNode, near: canRead, visible };
+  // Proximity starts the first read. The controller decides when to refresh a held value.
+  return { ref: setNode, readOptions: { enabled: canRead, staleTime: "static" as const }, visible };
 }
 
 export function useAnalysisLiveReads(layer: AnalysisLiveLayer, visible: boolean, keys: readonly QueryKey[]) {
