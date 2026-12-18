@@ -6,7 +6,7 @@ import { indexOf } from './fixtures';
 import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { parse } from "yaml";
-import { adapterCatalog, DEFAULT_LIMITS } from "@alpacawork/contract";
+import { DEFAULT_LIMITS } from "@alpacawork/contract";
 import { checkAgentsText } from "@alpacawork/contract/config-yaml";
 import { i18n } from "@alpacawork/i18n";
 import { Problem, errorBody } from "@alpacawork/core";
@@ -15,7 +15,7 @@ import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
-import { TestWorkspace, dto, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
+import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, viewsOf, PROJECT_TASK } from "./fixtures";
 import { setupForms, errorToasts, refusal, answer, written, deferred } from "./forms-fixture";
 
 setupForms();
@@ -38,7 +38,7 @@ const AGENTS = `agents:\n${CLAUDE}`;
 const goal = (body: string, hash: string): ControlTaskDTO => project({ body, hash });
 /** The project's view as `task/view` answers it. */
 const goalView = (body: string, hash: string) => viewsOf(tree({ tasks: [dto(), goal(body, hash)] })).find((view) => view.task.id === PROJECT_TASK);
-const serverSettings = (hash = OPEN) => ({ hash, agentsText: AGENTS, agents: checkAgentsText(AGENTS).agents!, catalog: adapterCatalog(), limits: { ...DEFAULT_LIMITS },
+const serverSettings = (hash = OPEN) => serverSettingsFixture({ hash, agentsText: AGENTS, agents: checkAgentsText(AGENTS).agents!,
   modelRoots: { tasks: { latestVersion: 1, activeVersion: 10 }, coordinator: { latestVersion: 1, activeVersion: 11 } },
   aiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }], coordinatorAiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'low' } }] });
 
