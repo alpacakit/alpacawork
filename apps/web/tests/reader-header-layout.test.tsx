@@ -24,16 +24,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const dataFor = (parent = 'T2') => screenData(tree({ tasks: [dto({ id: 'T1', parentId: parent }), dto({ id: 'T2' }), dto({ id: 'T3' })] }));
-function Head({ data, walking = false }: { data: ReturnType<typeof dataFor>; walking?: boolean }) {
+function Head({ data }: { data: ReturnType<typeof dataFor> }) {
   return <I18nextProvider i18n={i18n}><TestWorkspace data={data}><ReaderHeader task={data.tasks.find(task => task.id === 'T1')!} mode="sheet"
-    onFollow={() => {}} walking={walking} pane="task" /></TestWorkspace></I18nextProvider>;
+    onFollow={() => {}} /></TestWorkspace></I18nextProvider>;
 }
 
 test('a reader state commit keeps its path observer and does not measure unchanged steps', () => {
   const data = dataFor(); const view = render(<Head data={data} />);
   const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect'); measure.mockClear();
   const previous = observers.length;
-  view.rerender(<Head data={data} walking />);
+  view.rerender(<Head data={data} />);
   expect(observers).toHaveLength(previous);
   expect(measure).not.toHaveBeenCalled();
 });

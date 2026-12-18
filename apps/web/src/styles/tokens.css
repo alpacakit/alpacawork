@@ -56,7 +56,6 @@
      the work is read in (the list's notes, the bar, the reader); what is opened for a moment (a task's card, a toast, an
      edit, a dialog or sheet, a menu, an image) comes over it, so nothing opened is drawn under it while it takes the
      presses. Esc closes in the same order (ESCAPE_LAYER, lib/escape-layer.ts). */
-  --layer-bar: 16;
   --layer-reader: 20;
   /* The reader's column at its widest, for every pane: about 50 characters of Japanese a line at the reading size. */
   --reading-column: 48rem;
@@ -68,6 +67,7 @@
   /* The coordinator's input, one over its conversation, so the conversation's shadow passes under it. */
   --layer-coordinator-input: 26;
   --layer-project-rail: 27;
+  --layer-bar: 28;
   --layer-card: 30;
   --layer-edit-surface: 50;
   /* The answer crosses the folded controls above the coordinator input. */

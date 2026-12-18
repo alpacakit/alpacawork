@@ -13,7 +13,7 @@ import { useState } from "react";
 import { startI18n } from "@alpacawork/i18n";
 import { openScreenLink,useUrlBootstrap } from "../src/state/bootstrap";
 import { closeImage,closeReaderStep } from "../src/state/history-step";
-import { followReference,readerBack } from "../src/state/reader-position";
+import { followReference } from "../src/state/reader-position";
 import { useCloseOnBack } from "../src/lib/close-on-back";
 import { navigate,readerNow } from "../src/lib/history";
 import { awaitedTask,useViewStore } from "../src/state/view-store";
@@ -121,13 +121,12 @@ test("× and then the search typed on: the list with the search, the reader not 
   expect(useViewStore.getState().reader.open).toBe(false); settled();
 });
 
-test("× and then what acts on the reader as it was (×, Back, its row, a tab, the move on after an answer): nothing, the list stands", async () => {
+test("× and then what acts on the reader as it was (×, its row, a tab, the move on after an answer): nothing, the list stands", async () => {
   await mount();
   const length = history.length;
   act(() => closeReaderStep());
   act(() => {
     closeReaderStep();
-    readerBack();
     useViewStore.getState().setEvent("log:T2:L1");
     useViewStore.getState().setReaderPane("about");
     useViewStore.getState().openTask("T3", { reader: true, turnSequence: true });

@@ -76,7 +76,6 @@
     "recommended": "Recommended"
   },
   "checkCatalog": {
-    "back": "Back",
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
@@ -345,6 +344,8 @@
   },
   "readerHeader": {
     "back": "Back",
+    "forward": "Forward",
+    "navigation": "History navigation",
     "close": "Close details",
     "closeShort": "Close",
     "insert": "Add {{id}} to the input box",

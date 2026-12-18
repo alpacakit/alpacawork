@@ -49,7 +49,7 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
   const [focusCheck, setFocusCheck] = useState<string | null>(place.check ?? null);
   const [scope, setScope] = useState<CheckScopeFilter>("all");
   const typing = useTypingPause(value => { setText(value.trim()); });
-  const back = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
   const clearFocus = useCallback(() => setFocusCheck(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
     const next = new Set(current);
@@ -65,15 +65,16 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
     return next;
   }), []);
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
-  useEscapeLayer(true, ESCAPE_LAYER.dialog, () => closeCheckCatalog());
-  // Opened for the whole list the focus starts on its way back; opened at one check, that check's row takes it once.
-  useEffect(() => { if (!place.check) back.current?.focus({ preventScroll: true }); }, [place.check]);
+  useEscapeLayer(true, ESCAPE_LAYER.dialog, closeCheckCatalog);
+  // Opened for the whole list the focus starts on Close; opened at one check, that check's row takes it once.
+  useEffect(() => { if (!place.check) close.current?.focus({ preventScroll: true }); }, [place.check]);
   return <section aria-label={t("checkCatalog.title")} data-check-catalog onFocusCapture={clearFocus}
     className="absolute inset-0 z-20 flex animate-rise flex-col bg-lit">
     <div className="flex min-h-12 flex-none items-center gap-2 border-b border-rule pt-2 pe-3 pb-1.5 ps-4 narrow:ps-3">
-      <button ref={back} type="button" onClick={() => closeCheckCatalog()}
-        className="-ms-2 inline-flex h-8 flex-none items-center gap-0.5 rounded-md ps-1 pe-2.5 text-muted hover:bg-hover hover:text-ink narrow:h-11">
-        <Icon name="left" className="size-3.5" />{t("checkCatalog.back")}</button>
+      <button ref={close} type="button" onClick={closeCheckCatalog} aria-label={t("viewer.close")} title={t("viewer.close")}
+        className="-ms-2 inline-flex size-8 flex-none items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink narrow:size-11">
+        <Icon name="close" className="size-4" />
+      </button>
       <h2 className="m-0 min-w-0 truncate text-base font-semibold">{t("checkCatalog.title")}</h2>
     </div>
     <div data-check-catalog-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">

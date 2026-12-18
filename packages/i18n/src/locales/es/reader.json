@@ -80,7 +80,6 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
-    "back": "Volver",
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
@@ -364,6 +363,8 @@
   },
   "readerHeader": {
     "back": "Atrás",
+    "forward": "Avanzar",
+    "navigation": "Navegación por el historial",
     "close": "Cerrar detalles",
     "closeShort": "Cerrar",
     "insert": "Añadir {{id}} al cuadro de texto",

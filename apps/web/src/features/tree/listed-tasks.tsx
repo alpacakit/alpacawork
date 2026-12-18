@@ -57,7 +57,7 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
   });
 }
 
-export function useListedTasks(mode: "inbox" | "other", show: (mode: "inbox" | "other") => void) {
+export function useListedTasks(mode: "inbox" | "other") {
   const home = useHomeList();
   useEffect(() => { if (home.rows.length) countPageOpened(); }, [home.rows.length]);
   const index = useTaskIndex();
@@ -66,7 +66,7 @@ export function useListedTasks(mode: "inbox" | "other", show: (mode: "inbox" | "
   const project = useViewStore(state => state.project);
   const today = new Date(useToday()).setHours(23, 59, 59, 999);
   const target = useSelectedSection(home.rows, index, root, today);
-  const { openSections, toggleSection } = useSections(target, show);
+  const { openSections, toggleSection } = useSections(target);
   const doneOpen = mode === "other" && openSections.done;
   const finishedOptions = resources.finished(root, null, project);
   const finished = useInfiniteQuery({ ...finishedOptions, enabled: doneOpen });

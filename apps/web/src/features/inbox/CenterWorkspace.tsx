@@ -3,7 +3,6 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { historyCursor } from "@alpacawork/contract";
-import { BackButton } from "@/components/ui/back-button";
 import { Icon } from "@/components/ui/icon";
 import { TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
@@ -24,7 +23,7 @@ import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
-import { activateDeskTab, closeDeskTab, DeskTabsContext, restoreDeskMaximize, toggleDeskMaximize, useDeskNavigation, useDeskTabs } from "./desk-tabs";
+import { activateDeskTab, closeDeskTab, DeskTabsContext, restoreDeskMaximize, toggleDeskMaximize, useDeskTabs } from "./desk-tabs";
 import { tabAddress, tabFromView, type InboxTab, type Slot } from "./tab-kinds";
 import { useInboxStore } from "./state";
 import { usePageFlag } from "./inbox-page";
@@ -76,11 +75,9 @@ export const InboxDesk = memo(function InboxDesk({
   const taskId = useViewStore((state) => state.reader.open ? state.selected : null);
   const pane = useViewStore((state) => state.reader.pane);
   const view = useViewStore((state) => state.view);
-  const event = useViewStore((state) => state.event);
   const path = useViewStore((state) => state.filePath?.taskId === taskId ? state.filePath?.path : undefined);
   const catalogOpen = useCheckCatalog((state) => !!taskId && !!state.place);
   const rightVisible = placement === "pinned";
-  const back = useDeskNavigation(true, rightVisible, taskId, pane, view, event, path);
   const history = useSurface("data-desk-history");
   const overview = useSurface("data-desk-overview");
   const [sourceByTab, setSourceByTab] = useState(EMPTY_SOURCE);
@@ -97,7 +94,7 @@ export const InboxDesk = memo(function InboxDesk({
   const urlEntry = tabs.open.find((entry) => entry.id === urlTab?.id);
   const urlSlot = urlEntry?.at;
   useInboxTabEscape(!!urlSlot && visible.includes(urlSlot) && shownAt(layout, tabs, urlSlot)?.id === urlEntry?.id, () => {
-    if (urlEntry && urlSlot) back({ ...urlEntry, at: urlSlot });
+    if (taskId && urlEntry) closeDeskTab(taskId, urlEntry);
   });
   useEscapeLayer(!!layout.maximized && !!taskId, ESCAPE_LAYER.coordinator - 2, (event) => {
     const target = event.target;
@@ -122,7 +119,6 @@ export const InboxDesk = memo(function InboxDesk({
       historyHasNew={historyHasNew && layout.home.history === at}
       placeHistory={history.place}
       placeOverview={overview.place}
-      onBack={back}
       tabBar={controls.tabBar}
       sourceByTab={sourceByTab}
       onShowSource={setSource}
@@ -216,18 +212,17 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>, hasTabs: bool
 }
 
 const DeskSlot = memo(function DeskSlot({
-  at, layout, data, pin, historyHasNew, placeHistory, placeOverview, onBack, tabBar, sourceByTab, onShowSource,
+  at, layout, data, pin, historyHasNew, placeHistory, placeOverview, tabBar, sourceByTab, onShowSource,
 }: {
   at: Slot; layout: ReturnType<typeof deskLayout.get>; data: TaskData; pin?: ReactNode;
   historyHasNew: boolean;
   placeHistory: (slot: HTMLElement | null) => void;
   placeOverview: (slot: HTMLElement | null) => void;
-  onBack: (entry: Entry) => void;
   tabBar: ReturnType<typeof useDeskTabControls>["tabBar"];
   sourceByTab: Record<string, boolean>;
   onShowSource: (id: string, next: boolean) => void;
 }) {
-  const { t } = useTranslation(["ui", "reader"]);
+  const { t } = useTranslation("ui");
   const { task, detail, deliverables, deliverableEntities } = data;
   const taskId = task?.id;
   const entries = useDeskTabs(useShallow((state) => tabsAt(layout, taskId ? state.tasks[taskId] ?? emptyTabs : emptyTabs, at)));
@@ -268,8 +263,6 @@ const DeskSlot = memo(function DeskSlot({
       </div>
     </div>
     {item && <div data-inbox-context-strip className="relative flex flex-none items-center gap-(--inbox-sp-2)">
-      <BackButton data-reader-back="" label={t("reader:readerHeader.back")} onClick={() => onBack(active)}
-        className="-ms-1.5 h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) text-xs" />
       <TaskId id={task.id} className="flex-none font-medium tabular-nums text-muted" />
       <span aria-hidden className="text-soft">·</span>
       {question ? <span className="flex min-w-0 flex-1 gap-(--inbox-sp-1)">

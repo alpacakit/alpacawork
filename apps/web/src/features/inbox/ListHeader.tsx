@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { useOfflineShown } from "@/data/reach";
+import { HistoryButtons } from "@/features/chrome/HistoryButtons";
 import { LimitsMenu } from "@/features/chrome/LimitsMenu";
 import { OfflineMark } from "@/features/chrome/OfflineMark";
 import { ProjectMenu } from "@/features/chrome/ProjectMenu";
@@ -12,8 +13,9 @@ import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
 
-export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
+export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks", phone = false }: {
   ready: boolean;
+  phone?: boolean;
   lead?: ReactNode;
   trailing?: ReactNode;
   onProjectOpen?: () => void;
@@ -24,9 +26,10 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   const searchShown = useViewStore(isSearchShown);
   const open = scope === "tasks" && face === "automations" ? searchOpen : searchShown;
   const offline = useOfflineShown();
-  if (open) return <SearchLine scope={scope} />;
+  if (open) return <SearchLine scope={scope} phone={phone} />;
   return (
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
+      <HistoryButtons phone={phone} />
       {lead}
       {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />}
       {offline && <OfflineMark />}
@@ -36,13 +39,12 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   );
 });
 
-function SearchLine({ scope }: { scope: SearchScope }) {
+function SearchLine({ scope, phone }: { scope: SearchScope; phone: boolean }) {
   const { t } = useTranslation("ui");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
   }, []);
-  const close = () => dismissSearch(scope);
   return (
     <div
       ref={ref}
@@ -56,9 +58,10 @@ function SearchLine({ scope }: { scope: SearchScope }) {
         const empty = scope === "tasks" && faceOf(view) === "automations"
           ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value
           : !view.query;
-        if (empty) close();
+        if (empty) dismissSearch(scope);
       }}
     >
+      <HistoryButtons phone={phone} />
       <SearchField scope={scope} className="min-w-0 flex-1" />
       <button
         type="button"

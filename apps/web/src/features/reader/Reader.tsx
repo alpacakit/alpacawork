@@ -12,7 +12,7 @@ import { ReaderSwipe } from './swipe-answer';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
-import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
+import { closeReaderStep } from "@/state/history-step";
 import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
@@ -167,7 +167,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
     <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><AwaitedSurface address={awaited} mode={mode} /></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>}{family}{sitting}</>;
 
-  const walking = turnSequence || isTurnSequenceNavigation();
   const inlinePlace = inline?.place ?? null;
   // A task named here is the reader's next step, on a phone too: `follow`.
   // Whether a finger may carry this card sideways (ReaderSwipe): its content then leaves the browser only up and down and
@@ -202,7 +201,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
           people={people}
           detailRead={detailRead}
           stageBody={stageBody}
-          walking={walking}
           swipeable={swipeable}
           titleRef={titleRef}
           box={box}
@@ -239,7 +237,7 @@ type TaskDetailRead = ReturnType<typeof useTaskDetail>;
  */
 function ReaderSurface({
   task, mode, tabs, showUrlViewer, deskOwnsView, inline, pane, shownPath, filePath, people, detailRead,
-  stageBody, walking, swipeable, titleRef, box, readArea, content,
+  stageBody, swipeable, titleRef, box, readArea, content,
 }: {
   task: Task;
   mode: ReaderMode;
@@ -253,7 +251,6 @@ function ReaderSurface({
   people: ReturnType<typeof useReaderPeople>;
   detailRead: TaskDetailRead;
   stageBody: boolean;
-  walking: boolean;
   swipeable: boolean;
   titleRef: RefObject<HTMLHeadingElement | null>;
   box: RefObject<HTMLElement | null>;
@@ -322,7 +319,7 @@ function ReaderSurface({
   // Kept while `follow` is: the viewer reads its document again only when what it read changes.
   const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={follow} />, [follow]);
   const wide = looksWide(shownPath);
-  const header = <ReaderHeader ref={headerRef} task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} ownsWithinBack={!deskOwnsView} />;
+  const header = <ReaderHeader ref={headerRef} task={task} mode={mode} onFollow={follow} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
@@ -563,7 +560,7 @@ function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolea
     [sheet, control.frame, control.grip, control.toggleWhole, whole],
   );
   return <SheetControlContext value={sheetControl}>
-    <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20 } : undefined}>{children}</BottomSheetFrame>
+    <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20, maxHeight: "calc(100dvh - var(--bar-h, 0px))" } : undefined}>{children}</BottomSheetFrame>
   </SheetControlContext>;
 }
 

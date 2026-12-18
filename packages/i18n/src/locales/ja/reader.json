@@ -72,7 +72,6 @@
     "recommended": "推奨"
   },
   "checkCatalog": {
-    "back": "戻る",
     "count_other": "{{count}}件",
     "empty": "まだありません。同じ確認が2つのタスクで要ったときに、AI が登録します。",
     "noMatch": "このキーワードを含むチェックはありません。",
@@ -326,6 +325,8 @@
   },
   "readerHeader": {
     "back": "戻る",
+    "forward": "進む",
+    "navigation": "履歴の移動",
     "close": "詳細を閉じる",
     "closeShort": "閉じる",
     "insert": "{{id}} を入力欄に追加",

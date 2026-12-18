@@ -129,7 +129,6 @@ for (const screen of [
 
     if (screen.phone) {
       // On a phone sheet opened directly from the list, Close details closes the reader (header Back is reserved for cross-task steps).
-      await expect(reader(page).locator('[data-reader-back]')).toHaveCount(0);
       await reader(page).getByRole('button', { name: 'Close details', exact: true }).tap();
       await expect(reader(page)).toHaveCount(0);
       await page.locator('[data-inbox-task-list] [data-read="T11"]').tap();

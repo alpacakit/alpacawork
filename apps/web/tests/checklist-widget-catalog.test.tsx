@@ -5,10 +5,10 @@ import { startI18n } from "@alpacawork/i18n";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { Widgets } from "@/features/inbox/RightPanel";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
-import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
+import { useCheckCatalog } from "@/state/check-catalog";
 
 beforeAll(async () => { document.documentElement.dataset.language = "ja"; await startI18n(); });
-afterEach(() => { cleanup(); closeCheckCatalog(false); });
+afterEach(() => { cleanup(); history.replaceState(null, "", "/"); useCheckCatalog.setState({ place: null }); });
 
 const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
 const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [{

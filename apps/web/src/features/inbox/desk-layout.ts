@@ -26,9 +26,57 @@ export type Entry = { ref: TabRef; id: string; at: Slot; from?: string; lastUsed
 export type TaskTabs = {
   open: Entry[];
   shown: Partial<Record<Slot, string>>;
-  previous: Partial<Record<Slot, string>>;
 };
-export const emptyTabs: TaskTabs = { open: [], shown: {}, previous: {} };
+export const emptyTabs: TaskTabs = { open: [], shown: {} };
+export type DeskStep = {
+  task: string;
+  items: Pick<Entry, "ref" | "at" | "from">[];
+  shown: TaskTabs["shown"];
+};
+
+export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): DeskStep {
+  const shown: TaskTabs["shown"] = {};
+  for (const at of slots) {
+    const tab = shownAt(layout, tabs, at);
+    if (tab) shown[at] = tab.id;
+  }
+  return { task, shown, items: tabs.open.filter(tab => !kinds[tab.ref.kind].fixed)
+    .map(({ ref, at, from }) => ({ ref, at, from })) };
+}
+
+/** Resolve the saved tabs at today's placements. A merge can put two saved selections in one slot. */
+export function deskFromStep(layout: DeskLayout, current: TaskTabs, step: DeskStep, addressed: TabRef | null,
+  options: DeskDestination): TaskTabs {
+  const saved = new Map(step.items.map(item => [tabId(item.ref), item]));
+  const open = current.open.flatMap(tab => {
+    if (kinds[tab.ref.kind].fixed) return [tab];
+    const item = saved.get(tab.id);
+    if (!item) return [];
+    saved.delete(tab.id);
+    return [{ ...tab, ref: item.ref, from: item.from }];
+  });
+  for (const [id, item] of saved) {
+    const available = !item.at.endsWith(".bottom") || layout.split[columnOf(item.at)] !== null;
+    const at = available ? item.at : placeFor(layout, { open, shown: {} }, item.ref, options);
+    open.push({ ...item, id, at, lastUsed: 0 });
+  }
+  let tabs: TaskTabs = { open, shown: {} };
+  const placements = new Map(rowsOf(layout, tabs).map(tab => [tab.id, tab.at]));
+  for (const from of slots) {
+    const id = step.shown[from];
+    const at = id && placements.get(id);
+    if (at && (at === from || !tabs.shown[at])) tabs.shown[at] = id;
+  }
+  if (addressed) {
+    const id = tabId(addressed);
+    const existing = open.find(tab => tab.id === id);
+    tabs = existing
+      ? { open: upsert(open, { ...existing, ref: addressed }), shown: { ...tabs.shown, [existing.at]: id } }
+      : openTab(layout, tabs, addressed, { ...options, now: 0 });
+  }
+  return tabs;
+}
+
 export const MAX_ITEMS = 3;
 export const MIN_SLOT_HEIGHT = 140;
 export const minWidth = { center: 360, right: 280 } as const;
@@ -141,22 +189,20 @@ export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options
   const existing = task.open.find((tab) => tab.id === id);
   const from = existing?.from ?? (options.from ? shownAt(layout, task, options.from)?.id : undefined);
   const entry: Entry = { ref, id, at, from, lastUsed: options.now };
-  const shown = shownAt(layout, task, at)?.id;
   const ordered = kinds[ref.kind].fixed && !existing
     ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
     : task.open;
   return {
     open: capItems(upsert(ordered, entry), at, id),
     shown: { ...task.shown, [at]: id },
-    previous: id === shown ? task.previous : { ...task.previous, [at]: shown },
   };
 }
 
 function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?: string): TaskTabs {
   const choices = tabsAt(layout, task, at).filter((tab) => tab.id !== leaving);
-  const next = choices.find((tab) => tab.id === task.previous[at]) ?? choices[0];
-  const open = !next && leaving ? task.open.filter((tab) => tab.id !== leaving || kinds[tab.ref.kind].fixed) : task.open;
-  return { open, shown: { ...task.shown, [at]: next?.id }, previous: { ...task.previous, [at]: undefined } };
+  const next = choices.reduce<Entry | undefined>((latest, tab) =>
+    !latest || tab.lastUsed > latest.lastUsed ? tab : latest, undefined);
+  return { ...task, shown: { ...task.shown, [at]: next?.id } };
 }
 
 function settleChange(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, placed?: Slot): DeskChange {
@@ -165,10 +211,6 @@ function settleChange(layout: DeskLayout, tasks: DeskChange["tasks"], task: stri
 
 function changeTask(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, tabs: TaskTabs): DeskChange {
   return settleChange(layout, { ...tasks, [task]: tabs }, task);
-}
-
-export function restoreSlot(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, at: Slot, leaving?: string): DeskChange {
-  return changeTask(layout, tasks, task, restoreSelection(layout, tasks[task] ?? emptyTabs, at, leaving));
 }
 
 export function closeTab(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, id: string): DeskChange {
@@ -240,13 +282,11 @@ function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column
     const source = shownAt(layout, tabs, from);
     const destination = shownAt(layout, tabs, to);
     const moves = (entry: Entry) => entry.at === from && (!splittingTask || splittingTask === task || kinds[entry.ref.kind].fixed);
-    const stays = tabsAt(layout, tabs, from).some((entry) => !moves(entry));
     const shown = { ...tabs.shown, [from]: source && !moves(source) ? source.id : undefined,
       [to]: destination?.id ?? (source && moves(source) ? source.id : undefined) };
-    const previous = stays ? tabs.previous : { ...tabs.previous, [from]: undefined, [to]: tabs.previous[to] ?? tabs.previous[from] };
     const moved = rowsOf(layout, tabs).map((tab) => moves(tab) ? { ...tab, at: to } : tab);
     const open = capSlots(moved);
-    nextTasks[task] = { open, shown, previous };
+    nextTasks[task] = { open, shown };
   }
   return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio } }, tasks: nextTasks };
 }
@@ -330,7 +370,7 @@ export function resetLayout(tasks: Record<string, TaskTabs>): DeskChange {
         shown[at] = id;
       }
     }
-    reset[task] = { open, shown, previous: {} };
+    reset[task] = { open, shown };
   }
   return { layout, tasks: reset };
 }

@@ -18,9 +18,9 @@ import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { TaskChecklist } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
 import { FeedWords, Today } from "@/features/reader/feed-context";
-import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
+import { openCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
 
-afterEach(() => { cleanup(); closeCheckCatalog(false); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); history.replaceState(null, "", "/"); useViewStore.setState({ view: null }); });
 const words = ((key: string) => key) as never;
 
 test("the task's checklist opens the list of checks from its heading, and at a check from an item taken from it", async () => {
@@ -53,11 +53,11 @@ test("the task's checklist opens the list of checks from its heading, and at a c
 });
 
 test("the list opens at a check with the folders on its way, and Escape is the task again", async () => {
-  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens/Phone" } }));
+  act(() => openCheckCatalog({ task: "T9", project: "P1", check: "K7", path: "Screens/Phone" }));
   const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer /></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();
   fireEvent.keyDown(document, { key: "Escape" });
-  expect(useCheckCatalog.getState().place).toBeNull();
+  await waitFor(() => expect(useCheckCatalog.getState().place).toBeNull());
 });

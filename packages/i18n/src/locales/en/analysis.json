@@ -232,7 +232,6 @@
   "list": {
     "asOfDay": "As of the end of {{day}}",
     "asOfNow": "As of now",
-    "back": "Back to list",
     "close": "Close",
     "count_one": "{{n}} task",
     "count_other": "{{n}} tasks",

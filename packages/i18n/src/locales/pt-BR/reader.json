@@ -80,7 +80,6 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
-    "back": "Voltar",
     "count_one": "{{count}} verificação",
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",
@@ -364,6 +363,8 @@
   },
   "readerHeader": {
     "back": "Voltar",
+    "forward": "Avançar",
+    "navigation": "Navegação pelo histórico",
     "close": "Fechar detalhes",
     "closeShort": "Fechar",
     "insert": "Adicionar {{id}} ao campo de mensagem",

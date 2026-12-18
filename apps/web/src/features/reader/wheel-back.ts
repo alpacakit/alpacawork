@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from "react";
-import { browserBack } from "@/state/reader-position";
+import { stepBack } from "@/state/reader-position";
 
 /**
  * A sideways trackpad swipe over the reader is the browser's Back. The
@@ -69,7 +69,7 @@ export function useWheelBack(box: RefObject<HTMLElement | null>, on: boolean) {
       const step = wheelBackStep(gesture, wheelOf(event));
       gesture = step.gesture;
       if (step.prevent) event.preventDefault();
-      if (step.back) { addEventListener("wheel", rest, { passive: false }); browserBack(); }
+      if (step.back) { addEventListener("wheel", rest, { passive: false }); stepBack(); }
     };
     area.addEventListener("wheel", wheel, { passive: false });
     return () => area.removeEventListener("wheel", wheel);

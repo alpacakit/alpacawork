@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "re
 import { useTranslation } from "react-i18next";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
-import { BackButton } from "@/components/ui/back-button";
+import { Button } from "@/components/ui/button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { useCheckCatalog } from "@/state/check-catalog";
@@ -21,8 +21,8 @@ type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverabl
 type TabEdge = "start" | "end";
 const noTabs: InboxTab[] = [];
 
-export function PhoneItemPanels({ data, tab, checklist, overview }: {
-  data: PanelData; tab: InboxTab | null; checklist: TaskChecklistView | undefined; overview: boolean;
+export function PhoneItemPanels({ data, tab, checklist }: {
+  data: PanelData; tab: InboxTab | null; checklist: TaskChecklistView | undefined;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const task = data.task.id;
@@ -102,7 +102,6 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
     });
   }
 
-  const rootTitle = t(overview ? "inbox.side" : "inbox.history");
   const catalogOpen = useCheckCatalog(state => !!tab && !!state.place);
   return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}
     overlay={<CheckCatalogLayer />}>
@@ -110,6 +109,10 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
       <header data-viewer-dock-grip inert={catalogOpen || undefined}>
         <span aria-hidden="true" />
         <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
+        <Button variant="ghost" size="icon" data-phone-panel-close aria-label={t("reader:viewer.close")}
+          title={t("reader:viewer.close")} onClick={closePhonePanel}>
+          <Icon name="close" />
+        </Button>
       </header>
       <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}
         inert={catalogOpen || undefined}>
@@ -119,8 +122,6 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
         </ViewerReadingScope>
       </div>
       <div data-phone-panel-footer inert={catalogOpen || undefined}>
-        <BackButton data-phone-panel-back label={rootTitle} labelClassName="truncate"
-          aria-label={`${t("reader:readerHeader.back")} · ${rootTitle}`} onClick={closePhonePanel} />
         <div data-phone-tab-rail>
           <HiddenTabsButton edge="start" count={hiddenTabs.start} onReveal={reveal} />
           <div ref={bar} data-phone-panel-tabs

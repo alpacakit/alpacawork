@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
 import { api } from "@/data/resources";
 import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
+import { useCheckCatalog } from "@/state/check-catalog";
 
 const top = { projects: [], splitSuggested: false, checks: [],
   folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] };
@@ -15,7 +15,7 @@ const found = { projects: [], splitSuggested: false, folders: [],
 /** What `get` finds once it is there. */
 const once = <T,>(get: () => T | null | undefined) => waitFor(() => get() ?? (() => { throw new Error("not there yet"); })());
 
-afterEach(() => { cleanup(); closeCheckCatalog(false); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); history.replaceState(null, "", "/"); useCheckCatalog.setState({ place: null }); vi.restoreAllMocks(); });
 
 test("the list's search asks once the typing rests, keeps the last list until the matches are read, and changes it all at once", async () => {
   // Each read answers when the test says, so what stands between asking and answering can be seen.

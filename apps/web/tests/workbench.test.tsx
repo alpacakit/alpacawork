@@ -69,16 +69,14 @@ test("the reader's title is read, not edited: its whole row is the heading, and 
   expect(useDialogStore.getState().dialog).toBeNull();
 });
 
-test("the path in the full text's header follows the ancestor and offers a return", () => {
+test("the path in the full text's header follows the ancestor", () => {
   pointerCanHover();
   useViewStore.getState().openTask("T11", { reader: true });
   mount();
   fireEvent.click(within(within(reader()).getByRole("navigation")).getByRole("button", { name: /Task one$/ }));
   expect(useViewStore.getState()).toMatchObject({ reader: { open: true }, selected: "T1" });
   expect(useDialogStore.getState().dialog).toBeNull();
-  // Following the ancestor is a step of the reader: its one Back goes back to the task it was followed from.
-  expect(within(reader()).getByRole("button", { name: "Back" })).toBeTruthy();
-  expect(history.state.behind).toMatchObject({ task: "T11", pane: "task" });
+  expect(new URL(location.href).searchParams.get("task")).toBe("T1");
 });
 
 test("a work file can be opened from the right column with just one deliverable", async () => {

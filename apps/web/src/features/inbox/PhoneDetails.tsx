@@ -5,6 +5,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB, TabMarker } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
+import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
@@ -32,10 +33,10 @@ export function usePhoneReaderInline(): ReaderInline {
   }, [open, selected, panel]);
   const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
-  const onChange = useCallback((show: boolean) => {
+  const onChange = useCallback((show: boolean) => navigate(() => {
     if (useViewStore.getState().reader.pane !== "task") showInboxHistory();
     useViewStore.getState().setReaderSummary(show);
-  }, []);
+  }, { bound: true }), []);
   return useMemo(() => ({
     place,
     pane: "task",
@@ -150,7 +151,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
       </div>
       {reading}
     </div>
-    <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} overview={open} />
+    <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} />
     {visited && <TurnWordsScope>
       <div data-phone-fold-view hidden={!open}>
         <div ref={foldFlow} data-widget-right aria-busy={loading}>
