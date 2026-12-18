@@ -160,6 +160,7 @@ export function DeliverableFrame(props: Props) {
   } = frame;
 
   const { review, previous } = useDeliverableReviews(id, current?.number, {
+    task: taskId,
     base: isComparing ? base : undefined,
     enabled: needsChecks,
   });

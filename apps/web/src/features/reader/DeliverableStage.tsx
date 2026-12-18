@@ -207,6 +207,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   } = frame;
 
   const { review, previous } = useDeliverableReviews(id, current?.number, {
+    task: taskId,
     base: isComparing ? base : undefined,
     enabled: policy.loadDeliverableReviews,
   });

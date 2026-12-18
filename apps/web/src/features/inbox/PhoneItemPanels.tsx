@@ -112,8 +112,10 @@ export function PhoneItemPanels({ data, tab, checklist }: {
       </header>
       <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
         <ViewerReadingScope value={reading}>
-          <OpenTaskTabBody key={tab.id} {...data} activeTab={tab} inPanel sourceByTab={sources}
-            onShowSource={(id, next) => setSources((current) => ({ ...current, [id]: next }))} />
+          <OpenTaskTabBody key={tab.id} task={task} project={data.task.projectId}
+            files={tab.kind === "files" ? data.detail : undefined} context={tab.kind === "context" ? data.detail : undefined}
+            deliverables={tab.kind === "file" ? data.deliverables : undefined} activeTab={tab} inPanel showSource={!!sources[tab.id]}
+            onShowSource={(next) => setSources((current) => ({ ...current, [tab.id]: next }))} />
         </ViewerReadingScope>
       </div>
       <div data-phone-panel-footer>

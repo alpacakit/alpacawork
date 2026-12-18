@@ -1,14 +1,14 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { historyCursor } from "@alpacawork/contract";
+import { historyCursor, projectionVersionSchema } from "@alpacawork/contract";
 import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
 import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { usePhoneReaderInline } from "../src/features/inbox/PhoneDetails";
 import { queryClient } from "../src/data/query-client";
-import { assessRead, indexKey, resources } from "../src/data/resources";
+import { applyReadEvidence, assessRead, indexKey, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { viewerTarget } from "../src/domain/viewer-target";
@@ -71,6 +71,34 @@ test("returning to a report reuses the pinned deliverable already read", async (
   view.rerender(<TestWorkspace>{frame}</TestWorkspace>);
   await view.findByText("Updated entrance");
   expect(calls).toHaveLength(1);
+});
+
+test("reopening the latest deliverable shows an update received while its tab was closed", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const body = (name: string, number: number) => ({
+    latest: number, deliverable: { id: "D1", name, note: "", task_id: "T1" },
+    version: { turn: null, number, based_on: null, change: "", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [], preceding: null, following: null, verdicts: [], addresses: [], run: null,
+  });
+  const view = render(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  const reads = () => calls.filter(({ url }) => url.includes("deliverable/get?"));
+  await waitFor(() => expect(reads()).toHaveLength(1));
+  await act(async () => reads()[0]!.answer(body("Visitor guide", 1)));
+  await view.findByText("Visitor guide");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await view.findByText("Visitor guide");
+  expect(reads()).toHaveLength(1);
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  act(() => applyReadEvidence(queryClient, {
+    ...index, rev: index.rev + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) } },
+  }));
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await waitFor(() => expect(reads()).toHaveLength(2));
+  await act(async () => reads()[1]!.answer(body("Updated visitor guide", 2)));
+  await view.findByText("Updated visitor guide");
 });
 
 test("an embed leads with the writer's caption while it is read and after, and its title opens the part it shows", async () => {
