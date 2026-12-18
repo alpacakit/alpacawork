@@ -66,42 +66,31 @@ function TaskDates({ task }: { task: Task }) {
 }
 
 /**
- * Structured explanation of when the context is passed to AIs, laid out as a short bullet list so each recipient or
- * rule can be scanned without reading a block of prose.
+ * Structured explanation of what context is for and when it is passed to AIs, laid out with a short lead sentence and
+ * a bullet list so its purpose and each recipient can be scanned without reading a block of prose.
  */
 function ContextHelpBody({ isProject }: { isProject: boolean }) {
   const { t } = useTranslation("reader");
-  if (isProject) {
-    return <>
-      <p className="m-0 mb-2 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
-      <ul className="m-0 grid list-disc gap-2 ps-3.5">
-        <li>
-          <span className="block font-medium">{t("overview.projectContextHelpWhatTitle")}</span>
-          <span className="mt-0.5 block">{t("overview.projectContextHelpWhatBody")}</span>
-        </li>
-        <li>
-          <span className="block font-medium">{t("overview.projectContextHelpWhoTitle")}</span>
-          <span className="mt-0.5 block">{t("overview.projectContextHelpWhoBody")}</span>
-        </li>
-        <li>
-          <span className="block font-medium">{t("overview.projectContextHelpWhenTitle")}</span>
-          <span className="mt-0.5 block">{t("overview.projectContextHelpWhenBody")}</span>
-        </li>
-      </ul>
-    </>;
-  }
+  const lead = isProject ? t("overview.projectContextHelpLead") : t("overview.contextHelpLead");
+  const items = isProject
+    ? [
+      { title: t("overview.projectContextHelpWhatTitle"), body: t("overview.projectContextHelpWhatBody") },
+      { title: t("overview.projectContextHelpWhoTitle"), body: t("overview.projectContextHelpWhoBody") },
+      { title: t("overview.projectContextHelpWhenTitle"), body: t("overview.projectContextHelpWhenBody") },
+    ]
+    : [
+      { title: t("overview.contextHelpOwnerTitle"), body: t("overview.contextHelpOwnerBody") },
+      { title: t("overview.contextHelpOthersTitle"), body: t("overview.contextHelpOthersBody") },
+    ];
   return <>
-    <p className="m-0 mb-2 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
+    <p className="m-0 mb-1.5 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
+    <p className="m-0 mb-2.5">{lead}</p>
     <ul className="m-0 grid list-disc gap-2 ps-3.5">
-      <li>
-        <span className="block font-medium">{t("overview.contextHelpOwnerTitle")}</span>
-        <span className="mt-0.5 block">{t("overview.contextHelpOwnerBody")}</span>
-      </li>
-      <li>
-        <span className="block font-medium">{t("overview.contextHelpOthersTitle")}</span>
-        <span className="mt-0.5 block">{t("overview.contextHelpOthersBody")}</span>
-      </li>
+      {items.map(item => <li key={item.title}>
+        <span className="block font-semibold">{item.title}</span>
+        <span className="mt-0.5 block text-muted">{item.body}</span>
+      </li>)}
     </ul>
-    <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>
+    {!isProject && <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>}
   </>;
 }
