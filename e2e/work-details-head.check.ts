@@ -1,7 +1,7 @@
 /**
  * The work details under a result: folded, its head says how the members' reports were taken beside how long the turn
  * took. At any width these stay readable, on one line where they fit and on two where they do not, never drawn over one
- * another.
+ * another. Opened, each member says its own, and the head is its title and the columns' names on one line.
  */
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
@@ -14,7 +14,7 @@ import { assignResponsible } from '../tests/helpers/control-fixture.ts';
 import { runningRunsTest as test } from './fixture/running-runs.ts';
 import { expect } from './fixtures.ts';
 
-test('the folded work head keeps its tally and its time apart at phone and PC widths', async ({ page, runtime, scene }) => {
+test('work details keeps its summary and column labels readable at phone and PC widths', async ({ page, runtime, scene }) => {
   const store = new RunStore(scene.root, { busyTimeoutMs: 1000 });
   const taskStore = new ControlTaskStore(scene.root), requests = new TaskRequestService(scene.root);
   const placements = new PlacementCommands(scene.root), reports = new TaskReportService(scene.root);
@@ -50,6 +50,8 @@ test('the folded work head keeps its tally and its time apart at phone and PC wi
   await adopt(second);
   await returned([await ask(first, { decision: 'fix', cause: 'shortfall' })]);
   await adopt(first);
+  const tokens = { input: 1_250_000, cacheRead: 0, cacheWrite: 0, output: 4800 };
+  store.write(tx => tx.update({ ...tx.get(ownerRun)!, usage: { conversation: tokens, run: tokens, includesEarlier: false } }));
   await reports.report({ task: made.id, state: 'done', title: 'The invoices match', description: 'Both totals agree.', opId: randomUUID(), expectedTaskHash: await hash() },
     ownerActor, ownerCall());
   await scene.end(ownerRun, 'The invoices match.');
@@ -57,9 +59,9 @@ test('the folded work head keeps its tally and its time apart at phone and PC wi
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&task=${made.id}`);
-  const head = page.locator('[data-turn-work-head]:has([data-turn-tally])');
-  await expect(head).toHaveCount(1);
-  await expect(head.locator('[data-turn-figures]')).toBeVisible();
+  const head = page.locator('[data-turn-work-head]:has(.history-footer-title)');
+  await expect(head.locator('[data-turn-tally]')).toBeVisible();
+  await expect(head.locator('[data-turn-tokens]')).toBeVisible();
   for (const width of [1440, 600, 480, 412, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await head.scrollIntoViewIfNeeded();
@@ -70,5 +72,18 @@ test('the folded work head keeps its tally and its time apart at phone and PC wi
         && a.box.top < b.box.bottom - 1 && b.box.top < a.box.bottom - 1).map(b => `${a.text} × ${b.text}`));
     });
     expect(overlaps, `at ${width}px`).toEqual([]);
+  }
+  for (const width of [320, 412, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await head.click();
+    await expect(head).toHaveAttribute('aria-expanded', 'true');
+    const title = (await head.locator('.history-footer-title').boundingBox())!;
+    for (const label of ['Worked', 'Tokens']) {
+      const column = (await head.getByText(label, { exact: true }).boundingBox())!;
+      expect(Math.abs(title.y + title.height / 2 - column.y - column.height / 2), `${label} at ${width}px`).toBeLessThan(2);
+      expect(column.x, `${label} at ${width}px`).toBeGreaterThanOrEqual(title.x + title.width);
+    }
+    await head.click();
+    await expect(head).toHaveAttribute('aria-expanded', 'false');
   }
 });

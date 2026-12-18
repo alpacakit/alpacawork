@@ -246,8 +246,6 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       ? <div ref={box} data-turn-work={turnKey} data-row-cut="" className={`${divider} py-2 text-xs text-soft`}><WorkingSince from={head.from} /></div>
       : <div ref={box} data-turn-work={turnKey} />;
   }
-  // How the reports were taken, all together: folded on the head, then each seat says its own when open. It stays in the
-  // head folded open too, unseen and out of the reading, so the head's lines do not change when the body opens.
   const tallies = tallyOf(rows);
   // How its result was answered goes with that result, above the work: never as a part of it. Embedded, the work is
   // inside the result card and the verdicts stay under the record they were given on (HeldVerdicts).
@@ -264,10 +262,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
           <span className="history-footer-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
           {head.live && <span className="text-soft"><WorkingSince from={head.from} /></span>}
         </span>
-        {/* Sized by its words, so where the row is too narrow for all of it the figures wrap to a line of their own. */}
-        {tallies && <span inert={shown || undefined}
-          className={`min-w-0 flex-auto transition-opacity duration-(--motion-base) ${shown ? "opacity-0" : ""}`}>
-          <span data-turn-tally className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums"><Tallies counts={tallies} said /></span></span>}
+        {/* Each seat shows its own counts when opened. Leave room for the column labels instead of reserving
+            space for a hidden tally. When folded, size the tally by its words so the figures can wrap below it. */}
+        {tallies && !shown && <span data-turn-tally className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums"><Tallies counts={tallies} said /></span>}
         <span className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2">
           {!shown && !quiet && figures}
           {columns}
