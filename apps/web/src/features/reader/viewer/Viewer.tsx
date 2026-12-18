@@ -22,7 +22,7 @@ import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
+import { DiffPageHeading, diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
 import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
 import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
@@ -637,9 +637,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
             <button type="button" data-page-toggle="" aria-expanded={shown} onClick={event => toggle(page, event.currentTarget.closest("section")!)}
               className={cn("flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-4 pe-2 text-left text-sm narrow:ps-3", read && "text-muted")}>
               <Icon name={shown ? "down" : "right"} className="size-4 shrink-0 text-muted" />
-              {page.name(true)}
-              {/* After the name, faint: cut at its start, then left out, where the line has no room for it. */}
-              <span dir="rtl" className="min-w-0 flex-1 basis-0 truncate text-left text-xs text-muted"><bdi>{page.place}</bdi></span>
+              <DiffPageHeading name={page.name} place={page.place} />
             </button>
             {/* Open, its path's copy and, on a computer, its Viewed mark last: a page is marked read as it is read, so
                 a closed one holds no mark to press, only a quiet tick in the same place once it was read. No frames,

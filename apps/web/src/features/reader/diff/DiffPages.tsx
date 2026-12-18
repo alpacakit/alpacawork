@@ -41,9 +41,25 @@ export function diffDocument(text: string, path: string, renderProse: (text: str
   const looks = { split: diff.files.some(both), code: diff.files.some(file => both(file) && !readsAsProse(file.path)),
     source: diff.files.some(file => readsAsProse(file.path) && hasDiffRows(readDiffFile(file))) };
   return { kind: "pages", counts: <SummaryCounts summary={summary} quiet />, lines: summary.added + summary.deleted, looks,
-    pages: diff.files.map(file => ({ key: file.key, path: file.path, place: file.oldPath ? `← ${file.oldPath}` : folderOf(file.path),
-      name: line => <FileName file={file} line={line} />,
+    pages: diff.files.map(file => ({ key: file.key, path: file.path, ...diffFilePage(file),
       body: look => <FileChanges file={file} renderProse={renderProse} look={look} /> })) };
+}
+
+/** The name and place a diff file's heading shows: its folder, or where a rename came from. */
+function diffFilePage(file: DiffEntry) {
+  return {
+    place: file.oldPath ? `← ${file.oldPath}` : folderOf(file.path),
+    name: (line: boolean) => <FileName file={file} line={line} />,
+  };
+}
+
+/** A diff page's name and place, shared by the viewer's page heading and a multi-file unified diff. */
+export function DiffPageHeading({ name, place }: { name: (line: boolean) => ReactNode; place: string }) {
+  return <>
+    {name(true)}
+    {/* After the name, faint: cut at its start, then left out, where the line has no room for it. */}
+    <span dir="rtl" className="min-w-0 flex-1 basis-0 truncate text-left text-xs text-muted"><bdi>{place}</bdi></span>
+  </>;
 }
 
 function TooLarge({ name }: { name: string }) {
@@ -150,15 +166,31 @@ export function UnifiedFileDiff({
     );
   }
 
+  const multiple = parsed.files.length > 1;
   const rows = (
     <div
       data-unified-diff=""
       className={cn(
-        "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit py-(--inbox-sp-3)",
+        "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit",
+        !multiple && "py-(--inbox-sp-3)",
         !full && "max-h-[min(70vh,32rem)] overflow-auto",
       )}
     >
-      {parsed.files.map(file => (
+      {parsed.files.map(file => multiple ? (
+        <section key={file.key} className="border-t border-rule first:border-t-0">
+          <div className="flex min-h-11 min-w-0 items-center gap-2 border-b border-rule bg-raised ps-4 pe-2 text-left text-sm narrow:ps-3">
+            <DiffPageHeading {...diffFilePage(file)} />
+          </div>
+          <div className="py-3">
+            <FileChanges
+              file={file}
+              renderProse={renderProse}
+              look={look}
+              textHighlight={textHighlight}
+            />
+          </div>
+        </section>
+      ) : (
         <FileChanges
           key={file.key}
           file={file}
@@ -169,10 +201,19 @@ export function UnifiedFileDiff({
       ))}
     </div>
   );
-  if (!sourceUrl) return rows;
+  if (!multiple) {
+    if (!sourceUrl) return rows;
+    return (
+      <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
+        <ExternalLinkLine href={sourceUrl} />
+        {rows}
+      </div>
+    );
+  }
   return (
     <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
-      <ExternalLinkLine href={sourceUrl} />
+      {sourceUrl && <ExternalLinkLine href={sourceUrl} />}
+      <SummaryCounts summary={summarizeDiffFiles(parsed.files)} />
       {rows}
     </div>
   );

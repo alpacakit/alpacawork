@@ -113,21 +113,38 @@ function show(text: string, names: string[], served: Record<string, string>, rep
   return { ...render(<TestWorkspace data={data}><MarkdownBody task={task} text={text} report={report} onFollow={() => {}} /></TestWorkspace>), asked, task };
 }
 
-test("a diff taken from a page shows its link above the rows; a git command diff has no link", () => {
+test("a multi-file diff names each file with totals under its page link; a one-file diff has neither heading", () => {
   const url = "https://github.com/acme/app/pull/9";
-  const linked = formatReportDiff({ ...REPORT, source: { ...REPORT.source, url } });
+  const linked = formatReportDiff({ ...REPORT, source: { ...REPORT.source, url },
+    files: REPORT.files.map((file, index) => index === 0 ? { ...file, oldPath: "catalog/old.md", change: "renamed" } : file) });
   const withLink = render(<TestWorkspace data={screenData(tree())}>
     <UnifiedFileDiff diff={linked} fileName="pr.diff" split={false} showSource={false} full />
   </TestWorkspace>);
   const link = withLink.container.querySelector<HTMLAnchorElement>(`a[href="${url}"]`);
   expect(link?.textContent).toContain(url);
-  expect(withLink.container.querySelector("[data-unified-diff]")).not.toBeNull();
+  expect(withLink.container.querySelectorAll("[data-diff-counts]")).toHaveLength(1);
+  const names = [...withLink.container.querySelectorAll<HTMLElement>("[data-diff-file-name]")];
+  expect(names.map(name => name.getAttribute("data-diff-file-name"))).toEqual([
+    "catalog/plants/catalog.md", "catalog/plants/guide.md", "catalog/plants/big data.md",
+  ]);
+  expect(names[0]!.parentElement?.textContent).toContain("← catalog/old.md");
+  expect(names[1]!.parentElement?.textContent).toContain("catalog/plants/");
   cleanup();
   const withoutLink = render(<TestWorkspace data={screenData(tree())}>
     <UnifiedFileDiff diff={formatReportDiff(REPORT)} fileName="pr.diff" split={false} showSource={false} full />
   </TestWorkspace>);
   expect(withoutLink.container.querySelector("a")).toBeNull();
-  expect(withoutLink.container.querySelector("[data-unified-diff]")).not.toBeNull();
+  expect(withoutLink.container.querySelectorAll("[data-diff-counts]")).toHaveLength(1);
+  expect(withoutLink.container.querySelectorAll("[data-diff-file-name]")).toHaveLength(3);
+  cleanup();
+  const single = formatReportDiff({ ...REPORT, files: [REPORT.files[0]!],
+    patch: patchOf("catalog/plants/catalog.md", ["-" + BEFORE, "+" + AFTER]) });
+  const one = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={single} fileName="one.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  expect(one.container.querySelector("[data-diff-counts]")).toBeNull();
+  expect(one.container.querySelector("[data-diff-file-name]")).toBeNull();
+  expect(one.container.querySelector("[data-unified-diff]")).not.toBeNull();
 });
 
 test("a report's diffs are a summary in place of their command block, reading no row; opening one names it in the URL's surfaces", async () => {
