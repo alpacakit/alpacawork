@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { giveFocusBackLater, openerChain } from "@/lib/focus-return";
-import { readerShows, useViewStore } from "./view-store";
+import { storedReaderAddress, useViewStore } from "./view-store";
 
 /**
  * The list of checks standing over a task in the reader: the task it stands over, the project whose checks it lists, and
@@ -30,6 +30,6 @@ export function closeCheckCatalog(refocus = true) {
 
 // Return focus when Back closes the view under the catalog. A different task or pane owns its own focus.
 useViewStore.subscribe((state, before) => {
-  if (readerShows(state) !== readerShows(before) || state.reader.pane !== before.reader.pane) closeCheckCatalog(false);
+  if (storedReaderAddress(state) !== storedReaderAddress(before) || state.reader.pane !== before.reader.pane) closeCheckCatalog(false);
   else if (state.view !== before.view) closeCheckCatalog(state.view === null);
 });

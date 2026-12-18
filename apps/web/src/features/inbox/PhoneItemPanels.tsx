@@ -8,7 +8,7 @@ import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { useCheckCatalog } from "@/state/check-catalog";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
@@ -149,7 +149,7 @@ function HiddenTabsButton({ edge, count, onReveal }: { edge: TabEdge; count: num
 }
 
 export function ReopenPhoneTabs() {
-  const task = useViewStore(shownInReader);
+  const task = useViewStore(storedReaderTask);
   const shown = usePhonePanel();
   const open = usePhoneTabs(state => task ? state.tasks[task] : undefined);
   return !shown && task && open ? <KeptTabsButton task={task} tab={open.active} count={open.tabs.length} /> : null;

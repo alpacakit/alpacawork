@@ -10,7 +10,7 @@ import { PUSH_CHANGE, pushSupported } from "@/data/push";
 import { recordFailure } from "@/lib/notify";
 import { useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
-import { useNarrow, useViewStore } from "@/state/view-store";
+import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasContent, inlines } from "@/features/coordinator/editor/document";
@@ -211,7 +211,7 @@ export function useGuide(screen: GuideScreen, stage: GoingStage, reads: Readonly
   const closes = hasClose(screen);
   const fresh = closes ? doneBefore.current.fresh : NO_TASKS;
   // The Task seen in the detail: open there, and not under the card that says every turn is answered.
-  const shown = useViewStore((state) => state.reader.open ? state.selected : null);
+  const shown = useCurrentReader(reader => reader.task);
   const answeredAll = useSitting(state => state.emptied?.taskId ?? null);
   const selected = shown === answeredAll ? null : shown;
   // The rows awaiting the person, and which of them is seen in the detail (awaiting).

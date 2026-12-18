@@ -1,7 +1,26 @@
+import { act, renderHook } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import { expect, test } from "vitest";
 import { settingsGuidance } from "../src/features/panels/settings-guidance";
-import type { ProjectDialogTarget } from "../src/state/dialog-store";
+import { useDialogStore, type ProjectDialogTarget } from "../src/state/dialog-store";
+import { useCurrentReader, useViewStore } from "../src/state/view-store";
+
+test("closing the settings face reveals the same task to the screen controls", () => {
+  const view = useViewStore.getState(), dialogs = useDialogStore.getState();
+  useViewStore.setState({ selected: "T2", reader: { ...view.reader, open: true } });
+  const { result, unmount } = renderHook(() => useCurrentReader(reader => reader.task));
+  try {
+    expect(result.current).toBe("T2");
+    act(() => dialogs.open("settings"));
+    expect(result.current).toBeNull();
+    act(() => dialogs.close());
+    expect(result.current).toBe("T2");
+  } finally {
+    unmount();
+    useViewStore.setState(view);
+    useDialogStore.setState(dialogs);
+  }
+});
 
 test("desktop project guidance follows the project picked by its name", () => {
   const projects = [{ id: "P1", title: "Studio" }, { id: "P2", title: "Workshop" }];

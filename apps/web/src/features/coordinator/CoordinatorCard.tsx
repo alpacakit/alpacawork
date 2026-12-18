@@ -31,7 +31,7 @@ import { composing, emptied } from './editor/lifecycle';
 import { useBar } from '@/state/bar';
 import { PhoneSheet } from './PhoneSheet';
 import { useCoordinatorSkills } from './editor/skills';
-import { readerShows, shownInReader, subscribeVisibleReader, useViewStore, useVisibleReader, visibleReader } from "@/state/view-store";
+import { currentReader, subscribeCurrentReader, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useFrameSelector } from "@/data/workspace-store";
 import { foldConversation, useConversation } from "./coordinator";
 import { useConversationReading } from "./read-boundary";
@@ -86,7 +86,7 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   const revision = useReaderSend(state => state.revision);
   const live = useOutbox(state => state.live);
   const conversation = useConversation(state => state.conversation);
-  const selectedTask = useVisibleReader(shownInReader);
+  const selectedTask = useCurrentReader(reader => reader.task);
   // What the screen shows, on its two layers: the Task the panel shows or awaits, over the project in view (the list's).
   // Nothing is shown before the address is read; then the panel's Task once its read presents it, the project once the
   // index holds it. Until then nothing is observed, so a reload is not taken for the list showing every project, nor a
@@ -97,8 +97,8 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   // place of the Task it was on, which it no longer shows.
   const retired = useSitting(state => state.retired);
   const answered = useSitting(state => state.emptied?.taskId ?? null);
-  const showing = useVisibleReader(readerShows), panel = showing === answered ? null : showing;
-  const automationId = useVisibleReader(state => state.automation?.id ?? null);
+  const showing = useCurrentReader(reader => reader.address), panel = showing === answered ? null : showing;
+  const automationId = useCurrentReader(reader => reader.automation?.id ?? null);
   const shownAutomation = useAutomation(automationId).data;
   const project = useViewStore(state => state.project);
   const behind = useTask(project);
@@ -113,15 +113,15 @@ const CoordinatorFooter = memo(function CoordinatorFooter() {
   // changing from it. A move from one panel item to another, or a panel opening over the list, is an opening alone.
   // The draft decides what leaving does (lifecycle.ts). Before the observing below, which then sees the draft leaving left.
   useEffect(() => {
-    let beforeReader = visibleReader(useViewStore.getState());
+    let beforeReader = currentReader();
     const followReader = () => {
-      const next = visibleReader(useViewStore.getState());
-      const task = readerShows(beforeReader), automation = beforeReader.automation?.id;
-      if (task && !readerShows(next)) closeInputDraft(draftKey, task);
+      const next = currentReader();
+      const task = beforeReader.address, automation = beforeReader.automation?.id;
+      if (task && !next.address) closeInputDraft(draftKey, task);
       if (automation && !next.automation) closeInputDraft(draftKey, automation);
       beforeReader = next;
     };
-    const leaveReader = subscribeVisibleReader(followReader);
+    const leaveReader = subscribeCurrentReader(followReader);
     const leaveView = useViewStore.subscribe((state, before) => {
       if (before.project && before.project !== state.project) closeInputDraft(draftKey, before.project);
     });

@@ -3,7 +3,7 @@ import { atHeldScrollLimit } from "@/features/reader/reading-position";
 import { goBack, navigate, replaceStep, showScreen } from "@/lib/history";
 import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderBehind, type ReaderPosition } from "./history-step";
 import { setUrlValue } from "./screen-settings";
-import { readerPlace, screenNavigation, shownInReader, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
+import { readerPlace, screenNavigation, storedReaderTask, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 
 /**
  * Where the person last read in the place the reader shows (Reader tells it as they scroll; never the scrolls it makes
@@ -99,7 +99,7 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
   navigate(() => {
     const view = useViewStore.getState();
     const entry = currentEntry();
-    if (content && task && shownInReader(view) === task && entry) {
+    if (content && task && storedReaderTask(view) === task && entry) {
       const place = readerPlace(screenNavigation());
       if (place) {
         const scroll = content.scrollTop;
@@ -121,7 +121,7 @@ export function followReference(button: HTMLElement, id: string, follow: () => v
 export function followAway(follow: () => void) {
   const task = useViewStore.getState().selected;
   navigate(() => {
-    if (task && shownInReader(useViewStore.getState()) === task) pendingReference = { task };
+    if (task && storedReaderTask(useViewStore.getState()) === task) pendingReference = { task };
     follow();
   });
 }

@@ -100,7 +100,7 @@ type ViewState = {
   navigationReady: boolean;
   /** An edit before that navigation takes precedence over the initial URL, including an empty query. */
   queryEditedBeforeNavigation: boolean;
-  /** The task selected from the list or shown in the full-text panel. */
+  /** The underlying task selection. Use the current reader for controls beside the face. */
   selected: string | null;
   /** The image named by the URL in either the report or file slider. */
   image: string | null;
@@ -208,18 +208,28 @@ function readerWithoutSelection(state: FaceReader): FaceReader {
   return { selected: null, automation: null, reader: { ...state.reader, open: false, pane: "task", summary: false, returnTo: null, whole: false } };
 }
 
-/** The desktop settings face covers the reader while keeping its place to reveal on close. */
-export function visibleReader(state: FaceReader, dialog = useDialogStore.getState().dialog, narrow = isNarrow()) {
-  return settingsFaceKind(dialog, narrow) ? readerWithoutSelection(state) : state;
+type CurrentReader = { task: string | null; address: string | null; automation: OpenAutomation | null };
+const NO_CURRENT_READER: CurrentReader = { task: null, address: null, automation: null };
+
+function visibleReader(state: FaceReader, covered: boolean): CurrentReader {
+  if (covered) return NO_CURRENT_READER;
+  const task = storedReaderTask(state);
+  return { task, address: task ?? awaitedTask(state), automation: state.automation };
 }
 
-export function useVisibleReader<T>(select: (state: FaceReader) => T): T {
+/** The selection shown beside the current face. A covered reader keeps its own place in the store. */
+export function currentReader() {
+  const covered = settingsFaceKind(useDialogStore.getState().dialog, isNarrow()) !== null;
+  return visibleReader(useViewStore.getState(), covered);
+}
+
+export function useCurrentReader<T>(select: (reader: CurrentReader) => T): T {
   const narrow = useNarrow();
   const covered = useDialogStore(state => settingsFaceKind(state.dialog, narrow) !== null);
-  return useViewStore(state => select(covered ? readerWithoutSelection(state) : state));
+  return useViewStore(state => select(visibleReader(state, covered)));
 }
 
-export function subscribeVisibleReader(onChange: () => void) {
+export function subscribeCurrentReader(onChange: () => void) {
   const fromView = useViewStore.subscribe(onChange);
   const fromDialog = useDialogStore.subscribe(onChange);
   const fromWidth = subscribeNarrow(onChange);
@@ -263,10 +273,10 @@ export const readerStartsWithHeading = ({ reader, event }: Pick<ViewState, "read
 export const awaitedTask = ({ reader, selected }: Pick<ViewState, "reader" | "selected">) =>
   reader.open && !selected ? reader.address ?? null : null;
 
-/** The task the reader shows, once it is known. */
-export const shownInReader = ({ reader, selected }: Pick<ViewState, "reader" | "selected">) => reader.open ? selected : null;
-/** What the reader shows: its task, or the address it waits for. */
-export const readerShows = (state: Pick<ViewState, "reader" | "selected">) => shownInReader(state) ?? awaitedTask(state);
+/** The task kept by the reader, including while covered. Screen controls use the current reader instead. */
+export const storedReaderTask = ({ reader, selected }: Pick<ViewState, "reader" | "selected">) => reader.open ? selected : null;
+/** The stored reader's task or the URL address it waits for. */
+export const storedReaderAddress = (state: Pick<ViewState, "reader" | "selected">) => storedReaderTask(state) ?? awaitedTask(state);
 
 
 /** A search edit made before the first URL navigation takes precedence over that URL (`queryEditedBeforeNavigation`). */
@@ -366,7 +376,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
-      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane });
+      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: storedReaderAddress(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis));
       const nextEvent = event !== undefined ? event : here ? state.event : null;
       return {
@@ -406,7 +416,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: faceIntent((taskId, path) => {
     const opening = fileOpeningInReader(taskId, path);
-    if (opening.view && readerShows(get())) {
+    if (opening.view && storedReaderAddress(get())) {
       set({ view: opening.view });
       return;
     }
@@ -458,7 +468,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
 /** What the screen shows, as the URL would say it: `applyNavigation` the other way round. */
 export function screenNavigation(): Navigation {
   const view = useViewStore.getState();
-  const task = shownInReader(view);
+  const task = storedReaderTask(view);
   const taskAddress = awaitedTask(view);
   const shown = task ?? taskAddress;
   return { project: view.project, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,

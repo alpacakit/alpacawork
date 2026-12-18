@@ -377,9 +377,9 @@
       "label": "在输入框中提出请求",
       "ai": {
         "placeholder": "也可以在这里请求更改 AI 设置",
-        "tasks": "让 Codex 处理任务",
+        "tasks": "将任务执行 AI 设为 Codex",
         "coordinator": "将协调员 AI 设为 Claude",
-        "fallback": "将 Claude 添加为任务的备用 AI"
+        "fallback": "将 Claude 添加为任务执行 AI 的备选"
       },
       "snippets": {
         "placeholder": "也可以在这里请求更改快捷短语",

@@ -395,7 +395,7 @@
         "placeholder": "Aquí puedes pedir cambios en los ajustes de IA",
         "tasks": "Usa Codex como IA de ejecución de tareas",
         "coordinator": "Usa Claude como IA coordinadora",
-        "fallback": "Añade Claude como alternativa para las tareas"
+        "fallback": "Añade Claude como alternativa para la IA de ejecución de tareas"
       },
       "snippets": {
         "placeholder": "Aquí puedes pedir cambios en los fragmentos",
