@@ -4,7 +4,7 @@ export const labels = {
   en: {
     ...updateMessages.en,
     about: 'About alpacawork',
-    aboutKind: 'Desktop app',
+    aboutDescription: 'Run AI agents from one chat, follow progress, and review results.',
     services: 'Services',
     hide: 'Hide alpacawork',
     hideOthers: 'Hide Others',
@@ -37,7 +37,7 @@ export const labels = {
   ja: {
     ...updateMessages.ja,
     about: 'alpacawork について',
-    aboutKind: 'デスクトップアプリ',
+    aboutDescription: 'ひとつのチャットから AI エージェントに仕事を任せ、進み具合と成果を管理します。',
     services: 'サービス',
     hide: 'alpacawork を非表示',
     hideOthers: 'ほかを非表示',
@@ -70,7 +70,7 @@ export const labels = {
   es: {
     ...updateMessages.es,
     about: 'Acerca de alpacawork',
-    aboutKind: 'App de escritorio',
+    aboutDescription: 'Dirige agentes de IA desde un solo chat, sigue su avance y revisa los resultados.',
     services: 'Servicios',
     hide: 'Ocultar alpacawork',
     hideOthers: 'Ocultar otros',
@@ -103,7 +103,7 @@ export const labels = {
   'pt-BR': {
     ...updateMessages['pt-BR'],
     about: 'Sobre o alpacawork',
-    aboutKind: 'App de desktop',
+    aboutDescription: 'Use agentes de IA em um só chat, acompanhe o progresso e revise os resultados.',
     services: 'Serviços',
     hide: 'Ocultar alpacawork',
     hideOthers: 'Ocultar Outros',
@@ -136,7 +136,7 @@ export const labels = {
   'zh-CN': {
     ...updateMessages['zh-CN'],
     about: '关于 alpacawork',
-    aboutKind: '桌面应用',
+    aboutDescription: '在一个聊天中调度 AI 智能体、跟进进度并验收结果。',
     services: '服务',
     hide: '隐藏 alpacawork',
     hideOthers: '隐藏其他',

@@ -607,7 +607,7 @@ function setMenu() {
       item('about'), update, separator, openSettings, separator, item('services'),
       separator, item('hide'), item('hideOthers'), item('unhide'), separator, item('quit'),
     ],
-  } : { label: 'alpacawork', submenu: [openSettings, update, item('quit')] };
+  } : { label: 'alpacawork', submenu: [item('about'), separator, openSettings, update, separator, item('quit')] };
   const editMenu = {
     role: 'editMenu', label: text.edit, submenu: [
       item('undo'), item('redo'), separator, item('cut'), item('copy'), item('paste'),
@@ -628,8 +628,11 @@ function setMenu() {
       role: 'windowMenu', label: text.window,
       submenu: [item('minimize'), item('zoom'), separator, item('front')],
     });
-    app.setAboutPanelOptions(aboutPanelOptions(app.getVersion(), text));
   }
+  const aboutIconPath = mac ? undefined : (
+    app.isPackaged ? join(process.resourcesPath, 'icon.png') : assetsPath('..', 'web', 'public', 'icons', 'icon-512-2c.png')
+  );
+  app.setAboutPanelOptions(aboutPanelOptions(app.getVersion(), text, aboutIconPath));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
 }
 
