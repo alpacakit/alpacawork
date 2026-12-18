@@ -862,6 +862,15 @@ function applyReadRefusal(client: QueryClient, query: Query) {
   for (const read of reads) { void read.cancel({ revert: true }); read.setState({ data: undefined, error: failure, status: 'error', fetchStatus: 'idle' }); }
   emitReadEvent(client, { kind: 'remove' });
 }
+type AnalysisRecovery = () => Promise<void>;
+const analysisRecovery = new WeakMap<QueryClient, AnalysisRecovery>();
+
+/** The analysis screen knows which of its mounted reads should resume after reconnection. */
+export function registerAnalysisRecovery(client: QueryClient, recover: AnalysisRecovery) {
+  analysisRecovery.set(client, recover);
+  return () => { if (analysisRecovery.get(client) === recover) analysisRecovery.delete(client); };
+}
+
 /** One reconnect demand joins standard Queries; it does not cancel an in-flight full/page read. */
 export async function recoverReads(client: QueryClient, keys?: readonly QueryKey[]) {
   await ensureReadAnchor(client);
@@ -869,9 +878,12 @@ export async function recoverReads(client: QueryClient, keys?: readonly QueryKey
   // reads again. Named reads (settings, notices) are kept whatever the scope, so they go on.
   if (!keys && readScope(client)?.anchored === false) return;
   const reads: Promise<unknown>[] = [];
+  const recoverAnalysis = !keys && analysisRecovery.get(client);
+  if (recoverAnalysis) reads.push(recoverAnalysis());
   for (const query of client.getQueryCache().getAll()) {
     const kind = String(query.queryKey[0]);
-    if (kind === 'index' || (keys ? !keys.some(key => JSON.stringify(key) === JSON.stringify(query.queryKey)) : !query.isActive())) continue;
+    if (kind === 'index' || (keys ? !keys.some(key => JSON.stringify(key) === JSON.stringify(query.queryKey))
+      : kind === 'analysis-view' || !query.isActive())) continue;
     // Only index-qualified resources can complete a proof/demand recovery. Files
     // and other ordinary Queries retain Query's own freshness and fetch lifecycle.
     const qualified = !!readCodec(query.queryKey);

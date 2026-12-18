@@ -10,7 +10,7 @@ import {
   analysisUsageBreakdownViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
   type AnalysisDrilldownView, type AnalysisTasksCoreView,
 } from "@alpacawork/contract/analysis";
-import { receiveFullIndex } from "../src/data/resources";
+import { receiveFullIndex, recoverReads } from "../src/data/resources";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
@@ -385,6 +385,10 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
   const layer = (name: string) => view.container.querySelector(`[data-layer="${name}"]`)!;
   nearLayer(layer("rework")); showLayer(layer("rework"));
   await waitFor(() => expect(output(view, "rework")).toBe("error"));
+  nearLayer(layer("process")); showLayer(layer("process"));
+  await waitFor(() => expect(output(view, "process")).toBe("ready"));
+  hideLayer(layer("process"));
+  const processReads = () => stub.asks.filter(ask => ask.view === "process").length;
   const countOf = (path: string, viewName: string | null) => stub.asks.filter(ask => ask.path.endsWith(path) && ask.view === viewName).length;
   const before = { core: countOf("/analysis/tasks", "core"), changes: countOf("/analysis/changes", null), rework: countOf("/analysis/tasks", "rework") };
 
@@ -398,13 +402,14 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
   expect(countOf("/analysis/tasks", "rework")).toBe(before.rework);
 
   setVisibility("visible");
+  await act(async () => { await recoverReads(client); });
   await waitFor(() => expect(output(view, "rework")).toBe("ready"));
   await waitFor(() => expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1));
   await waitFor(() => expect(countOf("/analysis/changes", null)).toBe(before.changes + 1));
   expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1);
 
-  setVisibility("visible");
-  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  expect(processReads()).toBe(1);
+  await act(async () => { await recoverReads(client); });
   expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1);
   expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1);
 });

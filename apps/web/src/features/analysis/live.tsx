@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { assessRead } from "@/data/resources";
+import { assessRead, registerAnalysisRecovery } from "@/data/resources";
 import { readQuery } from "@/data/read-model";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { FRESH_AFTER_MS } from "./today";
@@ -22,7 +22,7 @@ type LayerState = { visible: boolean; keys: readonly QueryKey[] };
 type LiveController = {
   register(layer: AnalysisLiveLayer, state: LayerState): () => void;
   legacy(active: boolean): () => void;
-  refreshVisible(): void;
+  refreshVisible(): Promise<void>;
   watchSettled(): () => void;
 };
 
@@ -46,11 +46,11 @@ function createController(client: QueryClient): LiveController {
     if (hidden()) return;
     if (query.state.fetchStatus !== "idle") {
       pending.add(query.queryHash);
-      return;
+      return query.promise?.catch(() => {});
     }
     const { data, status, isInvalidated } = query.state;
     if (status !== "error" && (data === undefined || (!isInvalidated && !assessRead(client, query).needsRead))) return;
-    void query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
+    return query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
   };
   return {
     register(layer, state) {
@@ -65,8 +65,8 @@ function createController(client: QueryClient): LiveController {
       if (active) legacyCount++;
       return () => { if (active) legacyCount--; };
     },
-    refreshVisible() {
-      for (const query of visibleQueries()) refresh(query);
+    async refreshVisible() {
+      await Promise.all([...visibleQueries()].map(refresh));
     },
     watchSettled() {
       let disposed = false;
@@ -100,21 +100,24 @@ export function AnalysisLiveProvider({ children }: { children: ReactNode }) {
       timer = setTimeout(() => {
         timer = undefined;
         if (hidden()) return;
-        controller.refreshVisible();
+        void controller.refreshVisible();
       }, FRESH_AFTER_MS);
     });
-    const onVisibility = () => {
+    // The feed reconnects on return. Wait for the restored read scope before assessing the analysis.
+    const stopRecovery = registerAnalysisRecovery(client, () => {
       stopTimer();
-      if (!hidden()) controller.refreshVisible();
-    };
+      return controller.refreshVisible();
+    });
+    const onVisibility = () => { if (hidden()) stopTimer(); };
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
     return () => {
       unsubscribe();
       unwatch();
+      stopRecovery();
       stopTimer();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [controller, workspace]);
+  }, [client, controller, workspace]);
   // React 19 reads the context as a provider; the value stays one stable controller.
   return <LiveContext value={controller}>{children}</LiveContext>;
 }
