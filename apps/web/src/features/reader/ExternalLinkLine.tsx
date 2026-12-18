@@ -32,13 +32,24 @@ function splitExternalUrl(href: string): { scheme: string; prefix: string; tail:
 }
 
 /** One HTTP link line, shared by url/pr deliverables and diff parts whose source names a page. */
-export function ExternalLinkLine({ href, className }: { href: string; className?: string }) {
+export function ExternalLinkLine({
+  href,
+  variant = "chip",
+  className,
+}: {
+  href: string;
+  variant?: "chip" | "plain";
+  className?: string;
+}) {
   const { scheme, prefix, tail } = splitExternalUrl(href);
   const isHttps = scheme.toLowerCase() === "https://";
   return (
     <a
       className={cn(
-        "group inline-flex min-h-control-xs max-w-full min-w-0 items-center gap-1.5 rounded-sm border border-line bg-well px-2 py-1 text-xs font-medium text-ink no-underline after:hidden hover:border-lit-line hover:bg-hover active:bg-press narrow:min-h-9 pointer-coarse:min-h-10",
+        "group inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm text-xs font-medium text-ink no-underline after:hidden hover:bg-hover active:bg-press",
+        variant === "chip"
+          ? "min-h-control-xs border border-line bg-well px-2 py-1 hover:border-lit-line narrow:min-h-9 pointer-coarse:min-h-10"
+          : "min-h-7 px-1.5 py-1 narrow:min-h-9",
         className,
       )}
       href={href}

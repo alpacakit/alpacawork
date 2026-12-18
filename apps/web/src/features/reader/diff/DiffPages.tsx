@@ -249,35 +249,55 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
   }, []);
   const counts = <SummaryCounts summary={summary} className="shrink-0 text-xs font-medium text-muted" />;
 
-  return (
-    <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
-      {(sourceUrl || files.length !== 1) && (
+  if (files.length === 0) {
+    return (
+      <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
         <div data-diff-header="" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           {sourceUrl && <ExternalLinkLine href={sourceUrl} />}
-          {multiple ? (
-            <button type="button" aria-label={t("diffCard.openFiles")} aria-expanded={listed} aria-controls={listed ? listId : undefined}
+          {counts}
+        </div>
+      </div>
+    );
+  }
+
+  const showHeader = Boolean(sourceUrl) || multiple;
+
+  return (
+    <div className="min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit">
+      {showHeader && (
+        <div
+          data-diff-header=""
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-b border-line bg-well px-2.5 py-1.5 narrow:px-1.5"
+        >
+          {sourceUrl && <ExternalLinkLine href={sourceUrl} variant="plain" />}
+          {multiple && (
+            <button
+              type="button"
+              aria-label={t("diffCard.openFiles")}
+              aria-expanded={listed}
+              aria-controls={listed ? listId : undefined}
               onClick={() => setNavigation(previous => ({ ...previous, listed: !previous.listed }))}
-              className="flex min-h-7 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 hover:bg-hover narrow:min-h-11">
-              {counts}<DisclosureChevron open={listed} />
+              className="inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 py-1 hover:bg-hover active:bg-press narrow:min-h-9"
+            >
+              {counts}
+              <DisclosureChevron open={listed} />
             </button>
-          ) : files.length === 0 && counts}
+          )}
         </div>
       )}
       {listed && <FileJumpList id={listId} files={files} jump={jump} />}
-      {files.length > 0 && (
-        <div ref={body} data-unified-diff="" className={cn(
-          "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit",
-          !full && "max-h-[min(70vh,32rem)] overflow-auto",
-        )}>
-          {files.map(file => {
-            const expanded = !closed.has(file.key);
-            const showBody = expanded && mounted.has(file.key);
-            return <DiffFileSection key={file.key} file={file} multiple={multiple} expanded={expanded} toggle={toggle}
-              renderProse={renderProse} look={showBody ? look : null} textHighlight={showBody ? textHighlight : undefined}
-              needles={showBody ? needles : EMPTY_NEEDLES} />;
-          })}
-        </div>
-      )}
+      <div ref={body} data-unified-diff="" className={cn(
+        "min-w-0",
+        !full && "max-h-[min(70vh,32rem)] overflow-auto",
+      )}>
+        {files.map(file => {
+          const expanded = !closed.has(file.key);
+          const showBody = expanded && mounted.has(file.key);
+          return <DiffFileSection key={file.key} file={file} multiple={multiple} expanded={expanded} toggle={toggle}
+            renderProse={renderProse} look={showBody ? look : null} textHighlight={showBody ? textHighlight : undefined}
+            needles={showBody ? needles : EMPTY_NEEDLES} />;
+        })}
+      </div>
     </div>
   );
 });
@@ -287,10 +307,10 @@ const FileJumpList = memo(function FileJumpList({ id, files, jump }: {
   files: readonly DiffEntry[];
   jump: (key: string) => void;
 }) {
-  return <ul id={id} className="m-0 max-h-60 min-w-0 list-none overflow-y-auto rounded-(--inbox-r-sm) border border-line bg-lit p-0">
-    {files.map(file => <li key={file.key} className="border-b border-line last:border-b-0">
+  return <ul id={id} className="m-0 max-h-60 min-w-0 list-none overflow-y-auto border-b border-line bg-lit p-0">
+    {files.map(file => <li key={file.key} className="border-b border-rule last:border-b-0">
       <button type="button" onClick={() => jump(file.key)}
-        className="flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-3 px-4 py-1 text-left text-sm hover:bg-hover narrow:min-h-11 narrow:px-3">
+        className="flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-3 px-4 py-1.5 text-left text-sm hover:bg-hover active:bg-press narrow:min-h-10 narrow:px-3">
         <DiffFileHeading layout="inline" name={<DiffFileName file={file} line />} place={folderOf(file.path)} stats={<DiffFileStats file={file} />} />
       </button>
     </li>)}
@@ -503,8 +523,8 @@ function Piece({ piece }: { piece: ExcerptPiece }) {
   if (piece.kind === "gap") return <span className="text-muted">…</span>;
   if (piece.kind === "same") return <>{piece.text}</>;
   return piece.kind === "add"
-    ? <ins className="rounded-sm bg-diff-add-word px-0.5 underline decoration-done decoration-2 underline-offset-4 [text-decoration-skip-ink:none]">{piece.text}</ins>
-    : <del className="rounded-sm bg-diff-del-word px-0.5 line-through decoration-error">{piece.text}</del>;
+    ? <ins className="rounded-xs bg-diff-add-word px-0.5 underline decoration-done decoration-2 underline-offset-4 [text-decoration-skip-ink:none]">{piece.text}</ins>
+    : <del className="rounded-xs bg-diff-del-word px-0.5 line-through decoration-error">{piece.text}</del>;
 }
 
 /** A path of a Task's folder opened as it opens (openTaskFile), in this tab. */

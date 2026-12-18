@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { CODE_CORNER, CodeCopy, CodeFrame } from "../CodeBlock";
 import { LineRows, type DiffSigns, type Line } from "../viewer/LineRows";
 import { WrapToggle } from "../WrapToggle";
-import { DIFF_FILE_HEAD, DiffFileHeading, StructuredDiffRows } from "./DiffParts";
+import { DiffFileHeading, StructuredDiffRows } from "./DiffParts";
 import { useDiffColours } from "./diff-colours";
 import { diffLineText } from "./diff-files";
 import { describeDiff } from "./diff-source";
@@ -31,13 +31,14 @@ export function DiffBlock({ text, signs = "patch", className, codeClassName }: {
     tone: change === "ctx" ? undefined : change, text: diffLineText(diff, i).slice(change === "ctx" ? 0 : 1),
   })) : null, [diff]);
 
-  const marks = <span data-diff-marks="" className="flex shrink-0 items-center gap-2">
-    <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={CODE_CORNER} />
-    <CodeCopy text={text} className={CODE_CORNER} />
-  </span>;
   const banded = diff.kind === "structured" && !preamble;
+  const corner = banded ? CODE_CORNER : cn(CODE_CORNER, "hover:bg-hover");
+  const marks = <span data-diff-marks="" className="flex shrink-0 items-center gap-1.5">
+    <WrapToggle wrapped={wrapped} onWrap={setWrapped} className={corner} />
+    <CodeCopy text={text} className={corner} />
+  </span>;
   return <CodeFrame ref={setFrame} className={cn(className, "overflow-hidden p-0 font-sans whitespace-normal")} data-diff-wrap={wrapped ? "" : undefined}>
-    {!banded && <div className={cn(DIFF_FILE_HEAD, "flex justify-end px-4 py-1 narrow:px-3")}>{marks}</div>}
+    {!banded && <div className="flex items-center justify-end border-b border-rule px-2.5 py-0.5 narrow:px-1.5">{marks}</div>}
     {preamble && <DiffCode><LineRows rows={preamble} wrap={wrapped} className={codeClassName} /></DiffCode>}
     {diff.kind === "structured" && diff.files.map((file, i) => <div key={file.id} data-diff-file="" className="border-t border-line first:border-t-0">
       <DiffFileHeading layout="stacked" file={{

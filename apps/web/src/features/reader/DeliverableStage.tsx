@@ -489,7 +489,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       data-history-toggle=""
       aria-expanded={journal}
       onClick={() => setJournal(prev => !prev)}
-      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1.5 px-(--inbox-sp-2) text-xs whitespace-nowrap"
+      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1 px-1.5 text-xs whitespace-nowrap"
     >
       <Icon name="history" className="size-3.5" />
       <span>{t("deliverable.history")}</span>
@@ -527,8 +527,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      <div data-inbox-subbar="" className={cn("flex flex-none items-center bg-lit", !inPanel && "flex-wrap gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-1) py-(--inbox-sp-1)")}>
-        {!inPanel && <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-(--inbox-sp-2)">
+      <div data-inbox-subbar="" className={cn("flex flex-none items-center bg-lit", !inPanel && "flex-wrap gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) py-(--inbox-sp-1)")}>
+        {!inPanel && <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-(--inbox-sp-2)">
           <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-ink">
             {data.deliverable.name}
           </h2>
@@ -549,13 +549,17 @@ export function DeliverableStage(props: DeliverableStageProps) {
         <div
           data-deliverable-modebar=""
           data-resource-tools={inPanel ? "" : undefined}
-          className="flex flex-none flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
+          className="flex flex-none flex-wrap items-center gap-x-1.5 gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
         >
           <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
           <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
-          {historyButton && <span className="ms-auto">{historyButton}</span>}
-          {latestButton}
-          {restartAction}
+          {(historyButton || latestButton || restartAction) && (
+            <div className={cn("ms-auto flex items-center gap-1", !inPanel && !latestButton && !restartAction && "-me-1.5")}>
+              {historyButton}
+              {latestButton}
+              {restartAction}
+            </div>
+          )}
         </div>
       )}
 
@@ -625,12 +629,12 @@ function VersionMeta({
 }) {
   const { t, i18n } = useTranslation("reader");
   return (
-    <span data-version-meta="" className="inline-flex shrink-0 items-baseline gap-x-(--inbox-sp-2) whitespace-nowrap">
-      <span className="inline-flex items-baseline gap-1 text-xs tabular-nums text-muted">
+    <span data-version-meta="" className="inline-flex shrink-0 items-baseline gap-x-1.5 whitespace-nowrap">
+      <span className="inline-flex items-baseline gap-0.5 text-xs tabular-nums text-muted">
         <strong className="font-semibold text-ink">
           {t("deliverable.version", { n: current.number })}
         </strong>
-        {hasMultipleVersions && latest !== null && <span>/ {latest}</span>}
+        {hasMultipleVersions && latest !== null && <span>/{latest}</span>}
       </span>
       <time className="text-xs tabular-nums text-soft" dateTime={current.created_at}>
         {formatLogTime(current.created_at, i18n.language)}

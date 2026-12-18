@@ -27,7 +27,7 @@ const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number" } as const;
 const FLAG_GROUND = { ng: "bg-verdict-ng-wash", ok: "bg-verdict-ok-wash" } as const;
 const FLAG_EDGE = { ng: "border-l-2 border-(--sent-back)", ok: "border-l-2 border-done" } as const;
 const NUMBER = "select-none pe-2 text-end text-aside tabular-nums";
-const BAND = "col-span-full min-w-0 bg-rule px-4 py-0.5 text-xs text-aside narrow:px-3";
+const BAND = "col-span-full min-w-0 border-y border-rule bg-well px-4 py-1 text-xs text-aside first:border-t-0 narrow:px-3";
 
 export type DiffSigns = "gutter" | "patch";
 
@@ -69,7 +69,7 @@ export function LineRows({ rows, signs, wrap = true, frame, className }: { rows:
           {gutter && <span aria-hidden="true" className={cn("select-none text-center", columns === 0 && "ps-(--pad)", tone && EDGE[tone],
             signColour)}>{tone && SIGN[tone]}</span>}
         </>}
-        <span className={cn("min-w-0 pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter && "ps-(--pad)",
+        <span className={cn("min-w-0 pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
           {patch && tone && tone !== "raw" && <span className={signColour}>{tone === "del" ? "-" : "+"}</span>}
           {/* An empty grid cell contributes no line break to a selection. */}

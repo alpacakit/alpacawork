@@ -28,8 +28,10 @@ function DiffFileBadge({ change }: Pick<DiffHeadingFile, "change">) {
   if (change === "change") return null;
   const label = change === "new" ? t("diff.new") : change === "deleted" ? t("diff.deleted")
     : change === "rename" ? t("diff.renamed") : t("diff.copied");
-  return <><span className={cn("shrink-0 rounded-xs border border-line bg-lit px-1.5 text-xs font-medium",
-    change === "new" ? "text-done" : change === "deleted" ? "text-error" : "text-muted")}>{label}</span>{" "}</>;
+  return <span className={cn("inline-flex shrink-0 items-center rounded-xs border px-1.5 text-xs font-medium",
+    change === "new" ? "border-diff-add-line bg-diff-add text-done"
+      : change === "deleted" ? "border-diff-del-line bg-diff-del text-error"
+        : "border-line bg-transparent text-muted")}>{label}<span className="sr-only"> </span></span>;
 }
 
 const CONTROL: Record<string, string> = { "\t": "\\t", "\n": "\\n", "\r": "\\r" };
@@ -45,7 +47,7 @@ const folded = (path: string) => visible(path).split("/").flatMap((part, index, 
   index < all.length - 1 ? [part + "/", <wbr key={index} />] : [part]);
 
 export function DiffFileName({ file, line, from }: { file: DiffHeadingFile; line: boolean; from?: string }) {
-  return <span data-diff-file-name={file.path} title={visible(file.path)} className="flex min-w-0 items-baseline gap-1.5">
+  return <span data-diff-file-name={file.path} title={visible(file.path)} className={cn("flex min-w-0 gap-1.5", line ? "items-center" : "items-baseline")}>
     <DiffFileBadge change={file.change} />
     <span className={cn("min-w-0 font-semibold", line ? "truncate" : "[overflow-wrap:anywhere]")}>
       {from && <>{folded(from)} → </>}{folded(nameOf(file.path))}
@@ -92,7 +94,7 @@ export type DiffTextHighlight = {
   tone: "ng" | "ok";
 };
 
-const WORD = { add: "rounded-sm bg-diff-add-word", del: "rounded-sm bg-diff-del-word", ctx: "" } as const;
+const WORD = { add: "rounded-xs bg-diff-add-word", del: "rounded-xs bg-diff-del-word", ctx: "" } as const;
 const NO_NEEDLES: readonly string[] = [];
 type BodyRow = Extract<CodeRow, { words: unknown }>;
 
