@@ -90,7 +90,7 @@ function validView(value: string | null, task: string | null, pane: ReaderPane):
   if (!target) return null;
   if (isNarrow()) return placeFor("phone", { task, pane, view: value }) ? value : null;
   if (target.kind === "file") return value;
-  if (target.kind === "deliverable" || target.kind === "automation") return task && pane === "task" ? value : null;
+  if (target.kind === "deliverable" || target.kind === "automation" || target.kind === "check-catalog") return task && pane === "task" ? value : null;
   return target.task === task && pane === "task" ? value : null;
 }
 
@@ -178,7 +178,7 @@ function readNavigation(url: URL, index: TaskIndex, root: string, projects: Proj
   const target = linkedReaderPlace(url);
   const addressedView = target.view ? viewerTarget(target.view) : null;
   const pane = shown ? openingPane({ task: shown, ...target,
-    pane: target.pane ?? (addressedView?.kind === "deliverable" || addressedView?.kind === "automation"
+    pane: target.pane ?? (addressedView?.kind === "deliverable" || addressedView?.kind === "automation" || addressedView?.kind === "check-catalog"
       || (addressedView?.kind === "checklist" && addressedView.task === shown) ? "task" : undefined),
   }, from && { task: readerOn(from), pane: from.pane }) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as

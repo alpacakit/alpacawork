@@ -1,21 +1,25 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import type { checkListResultSchema } from "@alpacawork/contract";
 import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { ProjectTile } from "@/components/ui/project-tile";
+import { Seg } from "@/components/ui/tabs";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useReadFailure, useWaited } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { useCatalogCheck, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
-import { CHECK_LINE, CHECK_WELL, Part, WORDS_MARK } from "@/features/reader/turns/Checklist";
-import { checkRegistration, followingGlobal, registrationWords } from "./check-registration";
+import { ApiError } from "@/data/client";
+import { CHECK_LINE, CHECK_WELL, Part } from "@/features/reader/turns/Checklist";
+import { followingGlobal } from "./check-registration";
+import { CheckRegistration } from "./CheckRegistration";
+import { CheckVerification } from "./CheckVerification";
 import { useProjects } from "@/data/queries";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
-import { closeCheckCatalog, type CheckCatalogPlace } from "@/state/check-catalog";
+import type { CheckCatalogView } from "@/domain/viewer-target";
 import { useViewStore } from "@/state/view-store";
 
 type Listed = z.output<typeof checkListResultSchema>;
@@ -26,58 +30,62 @@ type CatalogState = {
   checks: ReadonlySet<string>;
   focusCheck: string | null;
   toggleFolder: (path: string) => void;
-  toggleCheck: (check: Summary) => void;
+  toggleCheck: (id: string) => void;
   clearFocus: () => void;
 };
 
 /** A folder and its ancestors: opened on the way to a check's folder. */
 const pathTree = (path: string | null | undefined) =>
   path ? path.split("/").map((_part, index, parts) => parts.slice(0, index + 1).join("/")) : [];
-const checkOpen = (checks: ReadonlySet<string>, check: Summary) =>
-  checks.has(check.id) || (!!check.global && checks.has(check.global.check));
 /** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
 const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
-export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
+export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange }: {
+  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void;
+}) {
   const { t } = useTranslation("reader");
-  const project = useProjects().find(({ id }) => id === place.project);
+  const project = useProjects().find(({ id }) => id === projectId);
   const [words, setWords] = useState("");
   // The list searches once the typing rests; until the new matches are read, the last ones stay (useCheckFolder).
   const [text, setText] = useState("");
-  const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(place.path)));
-  const [openChecks, setOpenChecks] = useState(() => new Set(place.check ? [place.check] : []));
-  const [focusCheck, setFocusCheck] = useState<string | null>(place.check ?? null);
-  const [scope, setScope] = useState<CheckScopeFilter>("all");
+  const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(view.path)));
+  const [openChecks, setOpenChecks] = useState<Set<string>>(() => new Set());
+  const [focus, setFocus] = useState<"pending" | { id: string } | null>(view.check ? "pending" : null);
+  const target = useCatalogCheck(projectId, view.check ?? "", focus === "pending");
+  const failure = useReadFailure(target);
+  const destination = target.data?.replacement ?? target.data?.check;
+  // Apply the destination once without remounting the list or moving focus after the user starts browsing.
+  if (focus === "pending" && destination) {
+    setOpenFolders(current => new Set([...current, ...pathTree(destination.path)]));
+    setOpenChecks(current => new Set([...current, destination.id]));
+    setFocus({ id: destination.id });
+  }
+  const missing = failure.error instanceof ApiError && failure.error.code === "not_found";
+  const focusCheck = focus && focus !== "pending" ? focus.id : null;
+  const scope = view.scope ?? "all";
   const typing = useTypingPause(value => { setText(value.trim()); });
-  const back = useRef<HTMLButtonElement>(null);
-  const clearFocus = useCallback(() => setFocusCheck(null), []);
+  const clearFocus = useCallback(() => setFocus(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
     const next = new Set(current);
     if (next.has(path)) next.delete(path); else next.add(path);
     return next;
   }), []);
-  const toggleCheck = useCallback((check: Summary) => setOpenChecks(current => {
+  const toggleCheck = useCallback((id: string) => setOpenChecks(current => {
     const next = new Set(current);
-    if (checkOpen(current, check)) {
-      next.delete(check.id);
-      if (check.global) next.delete(check.global.check);
-    } else next.add(check.id);
+    if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   }), []);
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
-  useEscapeLayer(true, ESCAPE_LAYER.dialog, () => closeCheckCatalog());
-  // Opened for the whole list the focus starts on its way back; opened at one check, that check's row takes it once.
-  useEffect(() => { if (!place.check) back.current?.focus({ preventScroll: true }); }, [place.check]);
-  return <section aria-label={t("checkCatalog.title")} data-check-catalog onFocusCapture={clearFocus}
-    className="absolute inset-0 z-20 flex animate-rise flex-col bg-lit">
-    <div className="flex min-h-12 flex-none items-center gap-2 border-b border-rule pt-2 pe-3 pb-1.5 ps-4 narrow:ps-3">
-      <button ref={back} type="button" onClick={() => closeCheckCatalog()}
-        className="-ms-2 inline-flex h-8 flex-none items-center gap-0.5 rounded-md ps-1 pe-2.5 text-muted hover:bg-hover hover:text-ink narrow:h-11">
-        <Icon name="left" className="size-3.5" />{t("checkCatalog.back")}</button>
-      <h2 className="m-0 min-w-0 truncate text-base font-semibold">{t("checkCatalog.title")}</h2>
-    </div>
-    <div data-check-catalog-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
-      <p className="m-0 text-sm text-soft">{t("checkCatalog.scope", { project: project?.title ?? place.project })}</p>
+  return <section aria-label={t("checkCatalog.title")} data-check-catalog
+    className="flex min-h-0 flex-1 flex-col">
+    {focus === "pending" && failure.failed && <div className="px-4 pt-3 narrow:px-3">
+      <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
+    </div>}
+    <div data-check-catalog-scroll onFocusCapture={clearFocus} className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
+      <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
+        {project && <ProjectTile name={project.title} color={project.color} size={16} />}
+        <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
+      </p>
       <label className="mt-3 mb-2 flex h-9 items-center gap-2 rounded-md border border-line px-2.5 focus-within:border-ink narrow:h-11">
         <Icon name="search" className="size-4 flex-none text-soft" />
         <input type="search" name="check-search" value={words}
@@ -85,30 +93,15 @@ export function CheckCatalog({ place }: { place: CheckCatalogPlace }) {
           onCompositionStart={typing.compositionStarted}
           onCompositionEnd={event => { typing.compositionEnded(); setWords(event.currentTarget.value); typing.settle(event.currentTarget.value); }}
           placeholder={t("checkCatalog.search")} aria-label={t("checkCatalog.search")} className="min-w-0 flex-1 bg-transparent text-base outline-none" /></label>
-      <ScopeTabs value={scope} onChange={next => { clearFocus(); setScope(next); }} />
-      <CheckFolder project={place.project} path="" text={text} scope={scope} state={state} top />
+      <Seg size="sm" label={t("checkCatalog.registration")} value={scope} className="mb-2"
+        items={[
+          ["all", t("checkCatalog.scopeAll")],
+          ["global", t("checkCatalog.scopeGlobal")],
+          ["project", t("checkCatalog.scopeProject")],
+        ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
+      <CheckFolder project={projectId} path="" text={text} scope={scope} state={state} top />
     </div>
   </section>;
-}
-
-/** The checks' registration scope above the folders: one choice for all, the global checks, or the project chain's. */
-function ScopeTabs({ value, onChange }: { value: CheckScopeFilter; onChange: (next: CheckScopeFilter) => void }) {
-  const { t } = useTranslation("reader");
-  const name = useId();
-  const options: { value: CheckScopeFilter; label: string }[] = [
-    { value: "all", label: t("checkCatalog.scopeAll") },
-    { value: "global", label: t("checkCatalog.scopeGlobal") },
-    { value: "project", label: t("checkCatalog.scopeProject") },
-  ];
-  return <fieldset className="m-0 mb-3 flex min-w-0 border-b border-line p-0">
-    <legend className="sr-only">{t("checkCatalog.registration")}</legend>
-    {options.map(option => <label key={option.value}
-      className={cn("relative flex min-h-9 min-w-0 flex-1 cursor-pointer items-center justify-center border-b-2 border-transparent px-1 text-center text-sm whitespace-nowrap text-muted transition-colors narrow:min-h-11 hover:bg-hover hover:text-ink has-[:checked]:border-working has-[:checked]:font-semibold has-[:checked]:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ink")}>
-      <input type="radio" name={name} value={option.value} checked={value === option.value}
-        onChange={() => { if (value !== option.value) onChange(option.value); }} className="sr-only" />
-      {option.label}
-    </label>)}
-  </fieldset>;
 }
 
 /**
@@ -197,16 +190,14 @@ function CheckRow({ project, check, state, flat, when, shown }: {
   project: string; check: Summary; state: CatalogState; flat: boolean; when?: string; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
-  const projects = useProjects();
-  const registration = checkRegistration(check.project, project, projects);
   const follows = followingGlobal(check.project, check.id, check.global);
-  const open = checkOpen(state.checks, check);
+  const open = state.checks.has(check.id);
   const visible = open && shown;
   const read = useCatalogCheck(project, check.id, visible);
   const failure = useReadFailure(read);
   const face = checkFace(read, failure);
   const line = useReadLine(visible, face === "wait");
-  const focusHere = !!state.focusCheck && (state.focusCheck === check.id || state.focusCheck === check.global?.check);
+  const focusHere = visible && state.focusCheck === check.id;
   const row = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const at = row.current;
@@ -219,34 +210,31 @@ function CheckRow({ project, check, state, flat, when, shown }: {
   }, [focusHere, state.clearFocus]);
   return <li data-check={check.id}>
     <button ref={row} type="button" aria-expanded={open} aria-busy={line.busy || undefined}
-      onClick={() => state.toggleCheck(check)} className={CHECK_LINE}>
-      {/* The words take the line's width. An AI's own check leads its words with the mark, as a Task's own check does, so the
-          mark stands at one place on every row; the number ends the line. */}
+      onClick={() => state.toggleCheck(check.id)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("break-words text-ink", !line.shown && "line-clamp-2")}>{check.auto && <span className={WORDS_MARK}><AiAddedMark /></span>}{check.text}</span>
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          {flat && check.path && <span className="min-w-0 text-xs break-words wrap-anywhere">{check.path}</span>}
-          <span data-check-registration className="min-w-0 text-xs break-words">{registrationWords(registration, t)}</span>
-          {follows && <span data-check-follows className="min-w-0 text-xs break-words">{t("turns.checklist.follows", { check: follows })}</span>}
+        <span className={cn("break-words text-ink", !line.shown && "line-clamp-2")}>{check.text}</span>
+        <span className="flex min-w-0 flex-col gap-0.5 text-xs">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+            {flat && check.path && <span className="min-w-0 wrap-anywhere">{check.path}</span>}
+            <CheckRegistration owner={check.project} current={project} />
+          </span>
+          {follows && <span data-check-follows className="min-w-0 wrap-anywhere">
+            {t("turns.checklist.follows", { check: follows })}
+          </span>}
         </span></span>
-      <span className="flex h-lh flex-none items-center"><span className="text-xs tabular-nums">{check.id}</span></span>
+      <span className="flex h-lh flex-none items-center gap-1.5">
+        {check.auto && <AiAddedMark />}
+        <span className="font-mono text-xs tabular-nums">{check.id}</span>
+      </span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
-      <CheckDetail read={read} failure={failure} project={project} check={check} when={flat ? undefined : when} /></DisclosureBody>
+      <CheckDetail read={read} failure={failure} when={flat ? undefined : when} /></DisclosureBody>
   </li>;
 }
 
-/**
- * What a check asks, read when it is opened, named as a Task's checklist names the same parts: when it is needed (unless
- * its folder says the same), the pass condition, how it is checked (with this project's own way, for a check that follows
- * a global one), and where it comes from: the project above or the global check, and the tasks it came from. An AI's own
- * check says so last.
- */
-function CheckDetail({ read, failure, project, check, when }: { read: ReturnType<typeof useCatalogCheck>; failure: Failure; project: string; check: Summary; when?: string }) {
+/** The conditions, verification method and source tasks of an expanded check. */
+function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatalogCheck>; failure: Failure; when?: string }) {
   const { t } = useTranslation("reader");
-  const projects = useProjects();
-  const registration = checkRegistration(check.project, project, projects);
-  const follows = followingGlobal(check.project, check.id, check.global);
   const face = checkFace(read, failure);
   if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
@@ -256,18 +244,13 @@ function CheckDetail({ read, failure, project, check, when }: { read: ReturnType
   return <div className={cn(CHECK_WELL, "bg-well")} data-check-detail>
     {full.when.trim() !== when?.trim() && <Part label={t("checkCatalog.when")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.when}</p></Part>}
     <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.pass}</p></Part>
-    <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${full.how}`)}</p>
-      {full.howText && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.global ? t("checkCatalog.howHere", { how: full.howText }) : full.howText}</p>}
-      {full.global && full.command && !full.howText && <p className="m-0 text-ink">{t("checkCatalog.howHereCommand")}</p>}
-      {full.command && <code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{full.command}</code>}</Part>
-    <Part label={t("turns.checklist.sourceLabel")}>
-      <p className="m-0 text-ink">{registrationWords(registration, t)}</p>
-      {follows && <p className="m-0 text-ink">{t("turns.checklist.follows", { check: follows })}</p>}
-      {/* On a phone each number is 44px to press, standing in the flow so wrapped lines keep apart; the list's own lines
-          keep the room of one line of words above and below, as a row of checks does (CHECK_LINE). */}
-      {full.sourceTasks.length > 0 && <p className="m-0 flex flex-wrap items-baseline gap-x-2 narrow:-my-[calc((--spacing(11)-1lh)/2)] narrow:gap-x-4"><span className="text-soft">{t("checkCatalog.sources")}</span>
+    <Part label={t("turns.checklist.howLabel")}><CheckVerification check={full} t={t} /></Part>
+    {full.sourceTasks.length > 0 && <Part label={t("checkCatalog.sources")}>
+      <div className="flex flex-wrap items-center gap-x-2 narrow:-my-[calc((--spacing(11)-1lh)/2)] narrow:gap-x-4">
         {full.sourceTasks.map(task => <button key={task} type="button" onClick={() => open(task)}
-          className="-mx-1 inline-flex items-center rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:min-h-11"><TaskId id={task} /></button>)}</p>}</Part>
+          className="-mx-1 inline-flex items-center rounded-sm px-1 tabular-nums text-ink underline underline-offset-2 hover:bg-hover narrow:min-h-11"><TaskId id={task} /></button>)}
+      </div>
+    </Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
   </div>;
 }

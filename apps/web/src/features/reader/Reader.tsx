@@ -1,8 +1,6 @@
 import { UrlViewer } from "./viewer/Viewer";
-import { useCheckCatalog } from "@/state/check-catalog";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { TaskAutomationRuns } from "@/features/automations/TaskAutomationRuns";
 import { endTime } from '@/features/telemetry/count';
@@ -87,8 +85,6 @@ export type ReaderInline = {
   pane?: ReaderPane;
   /** True while the item panel renders the URL's view target in place of UrlViewer. */
   handlesUrlView: boolean;
-  /** True while a docked item panel stands over the inline details, owning any overlay opened from it. */
-  itemOpen?: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /**
@@ -129,7 +125,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
   const open = readerOpen && !!task;
-  const coveredByCatalog = useCheckCatalog(state => !!state.place);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
   const stageBody = surfaceShown && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
@@ -186,8 +181,8 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
       className={readerBox(mode)}
     >
       <EmptyDeck taskId={task.id} />
-      {/* Keep the reading layout when a completion card or the catalog covers it, and expose only the visible surface. */}
-      <div className="contents" inert={completed || coveredByCatalog} aria-hidden={completed || coveredByCatalog || undefined}>
+      {/* Keep the reading layout when a completion card covers it, and expose only the visible surface. */}
+      <div className="contents" inert={completed} aria-hidden={completed || undefined}>
       <PreservedSurface shown={surfaceShown}>
         <ReaderSurface
           task={task}
@@ -214,8 +209,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
       {/* The reader owns Change state and Done, drawn in the conversation's row over its input. */}
       <TaskActions task={task} phone={sheet} />
       </div>
-      {/* The reader owns the check catalog when it is outside the three-column workspace's center pane. */}
-      {!inline?.itemOpen && (tabs || sheet) && <CheckCatalogLayer />}
     </aside>
     <PreservedSurface shown={surfaceShown}>
       <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
@@ -334,11 +327,11 @@ function ReaderSurface({
       <StandingGrip />{header}
       <ResponsibleSection task={task} /><MoveSection task={task} />
     </div>
-    {/* Under the head: the reports, and a diff or a file the URL names over them while the reader takes the screen (UrlViewer). */}
+    {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
+        className="reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3">
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />

@@ -4,8 +4,6 @@ import type { TaskChecklistView } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { BackButton } from "@/components/ui/back-button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { useCheckCatalog } from "@/state/check-catalog";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { shownInReader, useViewStore } from "@/state/view-store";
@@ -103,22 +101,19 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
   }
 
   const rootTitle = t(overview ? "inbox.side" : "inbox.history");
-  const catalogOpen = useCheckCatalog(state => !!tab && !!state.place);
-  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}
-    overlay={<CheckCatalogLayer />}>
+  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}>
     {tab ? <>
-      <header data-viewer-dock-grip inert={catalogOpen || undefined}>
+      <header data-viewer-dock-grip>
         <span aria-hidden="true" />
         <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
       </header>
-      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}
-        inert={catalogOpen || undefined}>
+      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
         <ViewerReadingScope value={reading}>
           <OpenTaskTabBody key={tab.id} {...data} activeTab={tab} inPanel sourceByTab={sources}
             onShowSource={(id, next) => setSources((current) => ({ ...current, [id]: next }))} />
         </ViewerReadingScope>
       </div>
-      <div data-phone-panel-footer inert={catalogOpen || undefined}>
+      <div data-phone-panel-footer>
         <BackButton data-phone-panel-back label={rootTitle} labelClassName="truncate"
           aria-label={`${t("reader:readerHeader.back")} · ${rootTitle}`} onClick={closePhonePanel} />
         <div data-phone-tab-rail>
