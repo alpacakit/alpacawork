@@ -200,6 +200,9 @@
 [data-inbox] [data-widget-check-figure] {
   padding-top: var(--inbox-sp-2);
 }
+[data-inbox] [data-widget-check-figure] + [data-turn-check-index] {
+  margin-top: var(--inbox-sp-2);
+}
 
 [data-inbox] :is([data-widget-big], [data-widget-figure]) {
   font-size: var(--inbox-fs-title);

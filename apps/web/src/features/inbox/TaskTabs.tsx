@@ -346,7 +346,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
 
   const hasTurns = !!checklist && (turns.length > 0 || hasOlderTurns);
   return (
-    <div data-widget-page="turns" className="min-h-0 flex-1 overflow-auto">
+    <div data-widget-page="turns" className="min-h-0 flex-1 overflow-auto px-2 py-1 [scrollbar-gutter:stable]">
       <div ref={list} data-reading-column="" className={COLUMN.body}>
         {hasTurns ? <TurnWordsScope>
           <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="index"

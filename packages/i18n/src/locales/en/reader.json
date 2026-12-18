@@ -528,7 +528,7 @@
   "turns": {
     "navigation": {
       "heading": "Turns",
-      "openHint": "Select to open the turn list in a tab.",
+      "openHint": "Open turn list",
       "empty": "No turns yet."
     },
     "tag": "Turn {{n}}",
@@ -665,7 +665,7 @@
         "checksLabel_one": "{{count}} check",
         "checksLabel_other": "{{count}} checks",
         "currentTurn": "In progress",
-        "goToHistory": "To history",
+        "noReport": "No report",
         "loadOlder": "Load older turns",
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"

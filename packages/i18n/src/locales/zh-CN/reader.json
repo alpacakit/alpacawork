@@ -507,7 +507,7 @@
   "turns": {
     "navigation": {
       "heading": "回合列表",
-      "openHint": "选择即可在标签页中打开回合列表。",
+      "openHint": "打开回合列表",
       "empty": "暂无回合。"
     },
     "tag": "第 {{n}} 回合",
@@ -640,7 +640,7 @@
         "workingLabel": "第 {{n}} 回合的检查",
         "checksLabel_other": "检查 {{count}} 项",
         "currentTurn": "进行中",
-        "goToHistory": "前往历史",
+        "noReport": "暂无报告",
         "loadOlder": "加载更早的回合",
         "earlier": "更早通过的项目 ({{n}})",
         "openCheck": "打开 {{id}} 的详情"

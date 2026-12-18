@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { firstReportLine, ownWords, previewWords } from '../src/domain/report-labels';
+import { firstReportLine, ownWords, previewWords, recordHeading } from '../src/domain/report-labels';
+
+test("a record heading uses its note and removes its task address, run references and extra spacing", () => {
+  const record = { taskId: "T1", text: "  First\n  report " };
+  expect(recordHeading(record)).toBe("First report");
+  expect(recordHeading({ ...record, note: { title: "T1（Billing） R123 Confirm\n the receipt", description: null } })).toBe("Confirm the receipt");
+});
 
 test.each([
   ['', ''],

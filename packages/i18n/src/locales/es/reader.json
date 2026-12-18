@@ -550,7 +550,7 @@
   "turns": {
     "navigation": {
       "heading": "Lista de turnos",
-      "openHint": "Selecciona para abrir la lista de turnos en una pestaña.",
+      "openHint": "Abrir la lista de turnos",
       "empty": "Todavía no hay turnos."
     },
     "tag": "Turno {{n}}",
@@ -691,7 +691,7 @@
         "checksLabel_many": "{{count}} comprobaciones",
         "checksLabel_other": "{{count}} comprobaciones",
         "currentTurn": "En curso",
-        "goToHistory": "Ir al historial",
+        "noReport": "Sin informe",
         "loadOlder": "Cargar turnos anteriores",
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"

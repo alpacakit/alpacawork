@@ -90,7 +90,8 @@ export function TaskChecklist({ taskId, projectId, last, emptyReady = false, sho
   const list = last === undefined
     ? (emptyReady ? EMPTY_CHECKLIST : undefined)
     : read.data?.checklist ?? (read.isError ? undefined : null);
-  const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || !!turns?.length)) || (emptyReady && !!turns?.length));
+  const hasTurns = !!turns?.length || !!hasOlderTurns;
+  const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || hasTurns)) || (emptyReady && hasTurns));
   const address = checklistAddress(taskId);
   const open = useViewStore(state => state.view === address);
   const drawerOpen = barVisible && open;
@@ -164,14 +165,14 @@ function ChecklistBody({ taskId, projectId, list: providedList, read, last, turn
   const behind = last !== undefined && read.isError && read.data?.of !== last;
   const catalog = <CheckCatalogButton taskId={taskId} className="ms-auto -me-1.5" />;
   const reading = useViewerReading();
-  const turnMode = !!list && !!turns?.length;
+  const turnMode = !!list && (!!turns?.length || !!hasOlderTurns);
   return <CatalogScope value={{ task: taskId, project: projectId }}>
     {face === "read" ? <>{behind && failure}
       {turnMode ? <>
         <div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
         <TurnCheckIndexList
           checklist={list}
-          turns={turns!}
+          turns={turns ?? []}
           mode="accordion"
           taskId={taskId}
           hasOlderTurns={hasOlderTurns}

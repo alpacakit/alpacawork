@@ -382,7 +382,7 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   );
   const { self } = useTaskMarks(id);
   const hasStats = self !== undefined;
-  const hasTurns = turns.length > 0;
+  const hasTurns = turns.length > 0 || hasOlderTurns;
 
   const widgets = useMemo(
     () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns }),
@@ -1111,7 +1111,7 @@ function ChecklistWidgetCard({
     <WidgetSection card={card} label={label} count={card.count} folds={phone}
       action={<CheckCatalogButton taskId={taskId} />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
-      {checklist && turns.length > 0 ? (
+      {checklist && (turns.length > 0 || hasOlderTurns) ? (
         <TurnCheckIndexList
           taskId={taskId}
           checklist={checklist}

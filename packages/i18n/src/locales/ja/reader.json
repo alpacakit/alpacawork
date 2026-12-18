@@ -507,7 +507,7 @@
   "turns": {
     "navigation": {
       "heading": "ターン一覧",
-      "openHint": "押すとターン一覧をタブで開きます。",
+      "openHint": "ターン一覧を開く",
       "empty": "ターンはまだありません。"
     },
     "tag": "ターン {{n}}",
@@ -640,7 +640,7 @@
         "workingLabel": "ターン {{n}} のチェック",
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
-        "goToHistory": "履歴へ",
+        "noReport": "報告なし",
         "loadOlder": "さらに古いターンを読み込む",
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"

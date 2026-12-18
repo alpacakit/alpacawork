@@ -556,11 +556,11 @@ test("while its owner has only begun, a turn's work says who and for how long no
   await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
   rerender(ui("2", "@all"));
   await waitFor(() => expect(container.querySelector("[data-turn-flow]")).not.toBeNull());
-  expect(container.querySelector("[data-turn-seat], [data-turn-work-head] [aria-hidden].grid")).toBeNull();
+  expect(container.querySelector("[data-turn-seat], [data-turn-seat-columns]")).toBeNull();
   expect(container.querySelector("[data-turn-work-head]")!.textContent).toBe("turns.work");
 });
 
-test("a turn's work summarizes reports when folded and shows each agent's counts, time, and tokens when opened", async () => {
+test("embedded and standalone work keep their totals when opened and label the seat columns in the body", async () => {
   const back = { code: "fix" as const, cause: "shortfall" as const, aspects: [], note: null, at: null, next: null, by: "asker" as const, origin: "request" as const };
   const adopted = { ...back, code: "adopted" as const, cause: null, origin: "standalone" as const };
   const done = (id: string, of: string, verdict: TurnVerdict | null, next: TurnVerdict["next"] = null): TurnJob => ({ ...job(id, +id), seat: of, report: { run: `R${id}` as never, at: at(+id), receivedAt: at(+id), words: `done ${id}`, more: false, failure: null }, verdicts: verdict ? [{ ...verdict, next }] : [] });
@@ -568,7 +568,7 @@ test("a turn's work summarizes reports when folded and shows each agent's counts
   // One sent back and taken in the end, and one taken at once.
   read.work.mockImplementation(async () => ({ ...work([done("1", "m1", back, { end: "adopted", at: at(3), job: "2", later: false, last: { end: "adopted", at: at(3) } } as never), done("2", "m1", adopted), done("3", "m5", adopted)]),
     tokens: 7200, seats: [seat("o", "owner"), ...members.map(key => ({ ...seat(key, "member"), ms: 60_000, tokens: 1200 }))] }));
-  const queries = client(), ui = (open: string | null) => page(queries, <TurnWork embedded inTray figures={<span data-embedded-figures>1m · 7k</span>} turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
+  const queries = client(), ui = (open: string | null, embedded = true) => page(queries, <TurnWork embedded={embedded} inTray={embedded} figures={<span data-embedded-figures>1m · 7k</span>} turnKey="t" head={head("1", 6)} records={records} open={open} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />);
   const { container, rerender } = render(ui(null));
   // Folded under its result, its head line is what a press opens, and it opens with everyone's work in it.
   await waitFor(() => expect(container.querySelector("[data-turn-work-head]")).not.toBeNull());
@@ -579,11 +579,13 @@ test("a turn's work summarizes reports when folded and shows each agent's counts
   // Folded, its head says how the reports were taken, all of them together.
   expect([...container.querySelectorAll("[data-turn-tally] > span > span:last-child")].map(each => each.textContent)).toEqual(["turns.tally.back", "turns.tally.adopted"]);
   expect(container.querySelector("[data-turn-tally]")?.closest("[inert]")).toBeNull();
+  const summary = container.querySelector("[data-turn-work-head]")?.textContent;
+  expect(container.querySelector("[data-turn-seat-columns]")).toBeNull();
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenCalledWith("t", "@all");
   rerender(ui("@all"));
   expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(false);
-  expect(container.querySelector("[data-embedded-figures]")).toBeNull();
+  expect(container.querySelector("[data-embedded-figures]")?.textContent).toBe("1m · 7k");
   // Every agent on a line of its own, with no folded rows left in the list; under a timeline each row is its filter button.
   const seats = [...container.querySelectorAll<HTMLElement>("[data-turn-seats] > [data-turn-seat]")];
   expect(seats.map(each => each.dataset.turnSeat).sort()).toEqual(["o", ...members].sort());
@@ -591,14 +593,13 @@ test("a turn's work summarizes reports when folded and shows each agent's counts
   expect(seats.every(each => each.querySelector('button[aria-pressed="false"]'))).toBe(true);
   expect(container.querySelector("[data-turn-seats-total] button")).toBeNull();
   expect(seats.find(each => each.dataset.turnSeat === "m2")!.textContent).toContain("1k");
-  // Open, the header labels the two columns and each seat shows its own counts.
+  // The summary stays put and the list labels the two columns above the seat figures.
   const openedHead = container.querySelector("[data-turn-work-head]")!;
-  expect(openedHead.textContent).toContain("turns.columns.timeturns.columns.tokens");
-  expect(openedHead.textContent).not.toContain("turns.tally.");
-  expect(openedHead.querySelector("[data-turn-tally]")).toBeNull();
+  expect(openedHead.textContent).toBe(summary);
+  expect(container.querySelector("[data-turn-seats] > :first-child")?.textContent).toBe("turns.columns.timeturns.columns.tokens");
   expect(seats.find(each => each.dataset.turnSeat === "m1")!.querySelector("[data-turn-seat-tally]")?.textContent).toBe("turns.tally.backturns.tally.adopted");
   expect(container.querySelector("[data-turn-work-head]")?.textContent).not.toMatch(/turns\.(untilResult|untilLast|total)/);
-  // Its seats' tokens together end the list: the head no longer says them.
+  // The seat list ends with their total.
   expect(container.querySelector("[data-turn-seats] > :last-child")?.hasAttribute("data-turn-seats-total")).toBe(true);
   expect(container.querySelector("[data-turn-seats-total]")?.textContent).toContain("7k");
   // Under the list, everyone's work stands open: its records are there to read.
@@ -610,12 +611,18 @@ test("a turn's work summarizes reports when folded and shows each agent's counts
   fireEvent.click(container.querySelector("[data-turn-work-head]")!);
   expect(set).toHaveBeenLastCalledWith("t", null);
   // Where no result has come to embed it in, it stands on its own and folds the same until a press opens it.
-  const loose = render(page(queries, <TurnWork turnKey="t" head={head("1", 6)} records={records} open={null} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={set} task={task} onFollow={none} />));
+  const loose = render(ui(null, false));
   await waitFor(() => expect(loose.container.querySelector("[data-turn-work-head]")?.getAttribute("aria-expanded")).toBe("false"));
   expect(loose.container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(true);
   expect(loose.container.querySelector("[data-turn-work-head]")?.className).toContain("aria-expanded:hover:bg-(--card-hover)");
-  // With no record under which its time stands, its folded head line says it; embedded in its result it does not.
-  expect(loose.container.querySelector("[data-turn-work-head]")?.textContent).toContain("turns.untilResult");
+  const looseSummary = () => loose.container.querySelector("[data-turn-work-head]")?.textContent;
+  const folded = looseSummary();
+  expect(folded).toContain("turns.untilResult");
+  expect(folded).toContain("turns.total");
+  expect(folded).toContain("turns.tally.back");
+  loose.rerender(ui("@all", false));
+  expect(looseSummary()).toBe(folded);
+  expect(loose.container.querySelector("[data-turn-seat-columns]")?.textContent).toBe("turns.columns.timeturns.columns.tokens");
 });
 
 /** A working person as the card shows one, reduced to what the turn gives it: what they were asked, what came of it, and its press. */

@@ -125,10 +125,13 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.getAttribute("aria-expanded")).toBe("false");
   // Folded, its title and its chevron share one line at any width: nothing makes the title take a line of its own.
   expect(work.innerHTML).not.toContain("narrow:basis-full");
-  // Opened, the header switches to the column labels and drops the folded compact figures so they are not repeated.
+  // The figures stay with the work summary; the column labels belong to the opened list.
+  const summary = work.textContent;
   fireEvent.click(work);
   await waitFor(() => expect(work.getAttribute("aria-expanded")).toBe("true"));
-  expect(work.querySelector("[data-turn-figures]")).toBeNull();
+  expect(work.textContent).toBe(summary);
+  expect(work.querySelector("[data-turn-figures]")).not.toBeNull();
+  expect(work.closest("[data-turn-work]")?.querySelector("[data-turn-seat-columns]")?.textContent).toContain("Worked");
   expect(work.closest("[data-turn-work]")?.querySelector(".bg-work-frame")).toBeNull();
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
@@ -476,6 +479,7 @@ test("the checklist drawer lists turns and opens a check's results inline from a
   expect(feedList.className).toContain("hidden");
   const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
   expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
+  expect(turnToggle.textContent).toContain("Empty searches show nothing");
   const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
   fireEvent.click(checkRow);
   const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
@@ -543,7 +547,7 @@ test("History turn badges show the shared list hint on hover and keyboard focus"
   const { row } = await twoTurns();
   const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
   const tooltip = () => document.querySelector("[data-inbox-tooltip]");
-  const hint = i18n.t("turns.navigation.openHint", { ns: "reader" });
+  const hint = "Open turn list";
   expect(trigger.getAttribute("title")).toBe(hint);
 
   fireEvent.pointerOver(trigger, { pointerType: "mouse" });
@@ -653,6 +657,8 @@ test("the shared Turns tab opens for zero checks and reuses the same tab for ano
   await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0" });
   const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
   await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
+  expect(tab()?.querySelector('[data-turn-index-row="D1"]')?.textContent).toContain("Empty searches show nothing");
+  expect(tab()?.querySelector('[data-turn-index-row="D0"] [data-turn-tag="1"]')).not.toBeNull();
   expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
   act(() => openInboxTurns("T1", "D1"));
   expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
