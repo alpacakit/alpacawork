@@ -7,6 +7,7 @@ import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
+import * as scroll from "../src/features/reader/scroll-report";
 import { decideItem,dto,historyFixture,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
 import { stylesheet } from "./stylesheet";
 
@@ -465,7 +466,7 @@ test("checks added after a waiting question or report still appear in that turn'
     });
     expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
     expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
-    expect(row.querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
+    expect(row.querySelector("button[data-history-turn-trigger] [data-turn-tag]")?.textContent).toBe("Turn 2");
     expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
     cleanup();
   }
@@ -478,7 +479,7 @@ test("checks added after a waiting question or report still appear in that turn'
   });
   expect(footer.querySelector("[data-turn-check-empty]")).toBeNull();
   expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
-  expect(reported.row("E1").querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
+  expect(reported.row("E1").querySelector("button[data-history-turn-trigger] [data-turn-tag]")?.textContent).toBe("Turn 2");
 });
 
 test("jumping to a zero-check awaiting-review turn re-opens a report the user collapsed", async () => {
@@ -494,10 +495,63 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
   expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
 
-  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1"); });
+  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1", true); });
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
   expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
+});
+
+test("History turn navigation uses the card heading and lands on a waiting report without opening its checks", async () => {
+  const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+  const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null,
+    source: { kind: "none" }, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [
+      { seq: 1, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "added",
+        detail: { text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" } } },
+    ] };
+  const { row } = await twoTurns({ reviewing: true, checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+  const report = row("E1");
+  const head = report.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  const checks = report.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+  if (checks.getAttribute("aria-expanded") === "true") fireEvent.click(checks);
+  fireEvent.click(head);
+  const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
+  expect(trigger.parentElement?.closest("button")).toBeNull();
+  const scrollReport = vi.spyOn(scroll, "scrollReport");
+
+  fireEvent.pointerOver(trigger, { pointerType: "touch" });
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  fireEvent.pointerOut(trigger);
+  fireEvent.pointerOver(trigger, { pointerType: "mouse" });
+  const tip = await waitFor(() => {
+    const tooltip = document.querySelector('[role="tooltip"]');
+    expect(tooltip?.textContent).toContain(row("E0").querySelector("[data-row-words]")?.textContent);
+    return tooltip!;
+  });
+  expect(trigger.getAttribute("aria-describedby")).toBe(tip.id);
+  fireEvent.wheel(trigger);
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  const matches = trigger.matches.bind(trigger);
+  vi.spyOn(trigger, "matches").mockImplementation(selector => selector === ":focus-visible" || matches(selector));
+  act(() => trigger.focus());
+  expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
+
+  fireEvent.click(trigger);
+  const menu = within(document.body).getByRole("menu");
+  const options = within(menu).getAllByRole("menuitem");
+  expect(options.map(option => option.getAttribute("data-history-turn-choice"))).toEqual(["2", "1"]);
+  expect(options[1]?.getAttribute("aria-current")).toBe("location");
+  await waitFor(() => expect(document.activeElement).toBe(options[1]));
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  expect(head.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.click(within(document.body).getAllByRole("menuitem")[0]!);
+  await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
+  expect(head.getAttribute("aria-expanded")).toBe("true");
+  expect(report.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
 });
 
 test("history question rows keep the same surface open and closed and use cool slate hues", async () => {

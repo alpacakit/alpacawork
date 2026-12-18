@@ -542,6 +542,13 @@
     "continueHint": "Añade {{id}} al cuadro de texto. Escribe y envía instrucciones, y esta tarea continúa desde donde quedó"
   },
   "turns": {
+    "navigation": {
+      "heading": "Lista de turnos",
+      "description": "Un turno empieza con una solicitud y termina con un informe o una pregunta.",
+      "openHint": "Selecciona para ver todos los turnos.",
+      "waitingQuestion": "Pendiente de respuesta",
+      "unreported": "Sin informe"
+    },
     "tag": "Turno {{n}}",
     "after": {
       "asked": "corrección solicitada",

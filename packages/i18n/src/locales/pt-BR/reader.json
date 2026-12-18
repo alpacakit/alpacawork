@@ -542,6 +542,13 @@
     "continueHint": "Adiciona {{id}} ao campo de mensagem. Escreva e envie instruções para continuar esta tarefa de onde parou"
   },
   "turns": {
+    "navigation": {
+      "heading": "Lista de turnos",
+      "description": "Um turno começa com uma solicitação e termina com um relatório ou uma pergunta.",
+      "openHint": "Selecione para ver todos os turnos.",
+      "waitingQuestion": "Aguardando resposta",
+      "unreported": "Sem relatório"
+    },
     "tag": "Turno {{n}}",
     "after": {
       "asked": "correção solicitada",

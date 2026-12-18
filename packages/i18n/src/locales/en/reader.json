@@ -520,6 +520,13 @@
     "continueHint": "Add {{id}} to the input box. Send instructions to continue this task from where it stopped"
   },
   "turns": {
+    "navigation": {
+      "heading": "Turns",
+      "description": "A turn starts with a request and ends with a report or a question.",
+      "openHint": "Select to see all turns.",
+      "waitingQuestion": "Awaiting an answer",
+      "unreported": "No report"
+    },
     "tag": "Turn {{n}}",
     "after": {
       "asked": "fix requested",

@@ -499,6 +499,13 @@
     "continueHint": "{{id}} を入力欄に追加します。指示を送信すると、このタスクの続きから実行します"
   },
   "turns": {
+    "navigation": {
+      "heading": "ターン一覧",
+      "description": "依頼から報告・質問までを1ターンと数えます。",
+      "openHint": "押すと一覧が開きます。",
+      "waitingQuestion": "回答待ち",
+      "unreported": "報告なし"
+    },
     "tag": "ターン {{n}}",
     "after": {
       "asked": "修正依頼",
