@@ -190,16 +190,17 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
       journal.append('termination_started', { pid: child.pid! }); await terminateAgent(group);
     }
     groupSettled = true;
-    // Nothing this Run started outlives it, including commands that left the agent's group but stayed in its unit.
-    const unitLeft = await platform.run.cleanupManagerScope(); unitSettled = true;
+    // Nothing this Run started outlives it when the host isolates the Run in a scope or Job.
+    const scopeCleanup = await platform.run.cleanupManagerScope(); unitSettled = true;
     journal.append('exited', exit);
     for (const [inputId, state] of observedInputs) if (state === 'attempted') {
       journal.append('input_uncertain', { inputId, receipt: { evidence: 'process_ended_without_receipt' } });
       observedInputs.set(inputId, 'uncertain');
     }
     const output = adapter.read(adapterInvocation, folder, exit, coordinator ? undefined : { cwd: snapshot.cwd, startedAt });
+    const processCleanup = scopeCleanup === 'contained' ? 'contained' : groupLeft ? 'uncontained_residual' : 'uncontained';
     const end = readEnd({ outcome: endOutcome(cause, output.outcome), observed: output, exit, measured: true,
-      interrupted: !!termination || groupLeft || unitLeft || !!commands?.interrupted });
+      interrupted: !!termination || !!commands?.interrupted, processCleanup });
     finishActivity(end.outcome.state === 'succeeded' ? 'done' : 'failed');
     publishCompletion(journal, end);
   } catch (error) {

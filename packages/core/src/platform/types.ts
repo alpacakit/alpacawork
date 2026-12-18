@@ -132,8 +132,11 @@ export type HostAdapter = {
     receiveManagerLock(): Promise<void>;
     /** Live process IDs in the captured group, for supervision and recovery witnesses. */
     groupProcesses(group: ProcessGroup): number[];
-    /** Sweep processes that left their group but remain inside a POSIX manager's service scope. */
-    cleanupManagerScope(recorded?: { scope: string; ours: (unit: string) => boolean }): Promise<boolean>;
+    /**
+     * Sweep processes that left their group but remain inside this Run's containment unit.
+     * Returns `'contained'` when the host isolated the whole Run and confirmed nothing remains, or `'uncontained'` when no whole-Run scope existed beyond the process group.
+     */
+    cleanupManagerScope(recorded?: { scope: string; ours: (unit: string) => boolean }): Promise<'contained' | 'uncontained'>;
     /** What names this boot of the host, as an opaque value: a recorded PID means nothing on another boot. */
     bootId(): string;
     /** The unit process `pid` runs in, as an opaque value; null when it has ended or the host has none. */
