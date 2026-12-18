@@ -270,7 +270,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     <div data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
       {!overlaid && heading}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
-        className={overlaid ? "isolate me-0 overscroll-y-none" : "pb-(--inbox-sp-4)"}>
+        className={overlaid ? "isolate overscroll-y-none" : "pb-(--inbox-sp-4)"}>
         <div ref={sheet} className="relative">
           {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
           {overlaid && heading}

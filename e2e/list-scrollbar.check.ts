@@ -29,8 +29,19 @@ test('scrolling leaves the task list’s right edge readable and clickable', asy
       // The overlay thumb has its own space beyond the row's full-width hit target.
       expect(clearance).toBeGreaterThanOrEqual(8);
       const box = (await row.boundingBox())!;
+      if (width === 390) expect(width - (box.x + box.width)).toBeCloseTo(box.x, 0);
       await row.click({ position: { x: box.width - 2, y: box.height / 2 } });
       await expect(page).toHaveURL(/[?&]task=T2063(?:&|$)/);
     });
   }
+
+  await test.step('the desktop heading stays on the list’s trailing text line', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, runtime, '?agent=1');
+    await page.locator('[data-inbox-open-other]').click();
+    const heading = (await page.locator('[data-inbox-list-name]').boundingBox())!;
+    const row = (await page.locator('[data-inbox-task-list="other"] [data-row-label]').first().boundingBox())!;
+    expect(heading.x + heading.width).toBeLessThan(row.x + row.width);
+    expect(row.x + row.width - (heading.x + heading.width)).toBeLessThan(16);
+  });
 });

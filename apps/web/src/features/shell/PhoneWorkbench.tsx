@@ -54,7 +54,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </div>
     </Bar>
     {progress}
-    <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col px-3 pb-6">
+    <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col pb-6">
       {regionReady ? <>
         <div inert={covered} className="contents"><PhoneFace widthTier={listTier} /></div>
         <PhoneReader />
