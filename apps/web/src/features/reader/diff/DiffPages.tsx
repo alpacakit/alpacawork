@@ -45,20 +45,24 @@ export function diffDocument(text: string, path: string, renderProse: (text: str
       body: look => <FileChanges file={file} renderProse={renderProse} look={look} /> })) };
 }
 
-/** The name and place a diff file's heading shows: its folder, or where a rename came from. */
+/** The name, place, and line counts a diff file's heading shows: its folder, or where a rename came from. */
 function diffFilePage(file: DiffEntry) {
   return {
     place: file.oldPath ? `← ${file.oldPath}` : folderOf(file.path),
     name: (line: boolean) => <FileName file={file} line={line} />,
+    stats: <FileStats file={file} />,
   };
 }
 
-/** A diff page's name and place, shared by the viewer's page heading and a multi-file unified diff. */
-export function DiffPageHeading({ name, place }: { name: (line: boolean) => ReactNode; place: string }) {
+/** A diff page's name, place, and line counts, shared by the viewer's page heading and a multi-file unified diff. */
+export function DiffPageHeading({ name, place, stats }: { name: (line: boolean) => ReactNode; place: string; stats?: ReactNode }) {
   return <>
-    {name(true)}
-    {/* After the name, faint: cut at its start, then left out, where the line has no room for it. */}
-    <span dir="rtl" className="min-w-0 flex-1 basis-0 truncate text-left text-xs text-muted"><bdi>{place}</bdi></span>
+    <span className="flex min-w-0 flex-1 items-baseline gap-x-2">
+      {name(true)}
+      {/* After the name, quiet: cut at its start, then left out, where the line has no room for it. */}
+      {place && <span dir="rtl" title={place} className="min-w-0 flex-1 basis-0 truncate text-left text-xs text-soft"><bdi>{place}</bdi></span>}
+    </span>
+    {stats}
   </>;
 }
 
@@ -105,19 +109,26 @@ function Lines({ added, deleted }: { added: number | null; deleted: number | nul
 }
 
 /**
- * A file's name on one line: what was done to it (new, deleted, renamed; nothing for a change), its name, its lines
- * added and removed; cut short to its line in a heading (`line`), else folded where it is longer. Its folder is the
- * viewer's to show beside it.
+ * A file's name on one line: what was done to it (new, deleted, renamed; nothing for a change) and its name;
+ * cut short to its line in a heading (`line`), else folded where it is longer. Its folder and counts stand beside it.
  */
 function FileName({ file, line }: { file: DiffEntry; line: boolean }) {
   const { t } = useTranslation("reader");
   const word = file.change === "new" ? t("diff.new") : file.change === "deleted" ? t("diff.deleted")
     : file.change === "rename" ? t("diff.renamed") : file.change === "copy" ? t("diff.copied") : null;
-  return <span data-diff-file-name={file.path} className="flex min-w-0 items-baseline gap-2">
-    {word && <span className="shrink-0 rounded-sm border border-line bg-bg px-1.5 text-xs text-muted">{word}</span>}
+  const badgeTone = file.change === "new" ? "text-done" : file.change === "deleted" ? "text-error" : "text-muted";
+  return <span data-diff-file-name={file.path} title={file.path} className="flex min-w-0 items-baseline gap-1.5">
+    {word && <span className={cn("shrink-0 rounded-xs border border-line bg-lit px-1.5 text-xs font-medium", badgeTone)}>{word}</span>}
     <span className={cn("min-w-0 font-semibold", line ? "truncate" : "[overflow-wrap:anywhere]")}>{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>
-    {/* The counts follow the name, in a heading as in the list, so the eye goes from one to the other. */}
-    <span className="shrink-0 text-xs">{file.binary ? <span className="text-muted">{t("diffCard.binary")}</span> : <Lines added={file.added} deleted={file.deleted} />}</span>
+  </span>;
+}
+
+/** A diff file's trailing line counts or binary mark, right-aligned in headings so change magnitude scans down one edge. */
+function FileStats({ file }: { file: DiffEntry }) {
+  const { t } = useTranslation("reader");
+  if (!file.binary && !file.added && !file.deleted) return null;
+  return <span data-diff-file-stats="" className="shrink-0 text-xs font-medium tabular-nums">
+    {file.binary ? <span className="font-normal text-muted">{t("diffCard.binary")}</span> : <Lines added={file.added} deleted={file.deleted} />}
   </span>;
 }
 
@@ -166,10 +177,25 @@ export function UnifiedFileDiff({
     );
   }
 
+  const showCounts = parsed.files.length !== 1;
+  const showHeader = Boolean(sourceUrl) || showCounts;
+
   return (
     <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
-      {sourceUrl && <ExternalLinkLine href={sourceUrl} />}
-      {parsed.files.length !== 1 && <SummaryCounts summary={summarizeDiffFiles(parsed.files)} />}
+      {showHeader && (
+        <div
+          data-diff-header=""
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5"
+        >
+          {sourceUrl && <ExternalLinkLine href={sourceUrl} />}
+          {showCounts && (
+            <SummaryCounts
+              summary={summarizeDiffFiles(parsed.files)}
+              className="shrink-0 text-xs font-medium text-muted"
+            />
+          )}
+        </div>
+      )}
       {parsed.files.length > 0 && (
         <div
           data-unified-diff=""
@@ -179,11 +205,14 @@ export function UnifiedFileDiff({
           )}
         >
           {parsed.files.map(file => (
-            <section key={file.key} className="border-t border-rule first:border-t-0">
-              <div className="flex min-h-11 min-w-0 items-center gap-2 border-b border-rule bg-raised ps-4 pe-2 text-left text-sm narrow:ps-3">
+            <section key={file.key} className="border-t border-line first:border-t-0">
+              <div
+                data-diff-file-head=""
+                className="flex min-h-9 min-w-0 items-center gap-3 border-b border-rule bg-well px-4 py-1.5 text-left text-sm text-ink narrow:px-3"
+              >
                 <DiffPageHeading {...diffFilePage(file)} />
               </div>
-              <div className="py-3">
+              <div className="py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0">
                 <FileChanges
                   file={file}
                   renderProse={renderProse}

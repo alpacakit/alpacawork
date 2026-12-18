@@ -89,6 +89,8 @@ const paths = {
   /* The same lines kept whole: the middle line runs on past the edge. */
   unwrap: <path d="M4 6.5h16M4 12h16.5M18 9.5l2.5 2.5-2.5 2.5M4 17.5h9" />,
   expand: <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" />,
+  /* Opens an external page: a frame with an arrow leaving its top-right corner. */
+  externalLink: <path d="M14.5 4.5h5v5M10.5 13.5l9-9M18.5 13v4.5a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 17.5V7a1.5 1.5 0 0 1 1.5-1.5H11" />,
   /* Every part opened: two chevrons pointing apart, as code screens draw "expand all". */
   unfold: <path d="m7 9 5-5 5 5M7 15l5 5 5-5" />,
   /* Every part closed: the same two chevrons pointing together. */

@@ -122,6 +122,7 @@ test("a diff names each file under its page link, totals only when not one file,
   </TestWorkspace>);
   const link = withLink.container.querySelector<HTMLAnchorElement>(`a[href="${url}"]`);
   expect(link?.textContent).toContain(url);
+  expect(link?.getAttribute("title")).toBe(url);
   expect(withLink.container.querySelectorAll("[data-diff-counts]")).toHaveLength(1);
   const names = [...withLink.container.querySelectorAll<HTMLElement>("[data-diff-file-name]")];
   expect(names.map(name => name.getAttribute("data-diff-file-name"))).toEqual([
@@ -129,6 +130,9 @@ test("a diff names each file under its page link, totals only when not one file,
   ]);
   expect(names[0]!.parentElement?.textContent).toContain("← catalog/old.md");
   expect(names[1]!.parentElement?.textContent).toContain("catalog/plants/");
+  expect([...withLink.container.querySelectorAll<HTMLElement>("[data-diff-file-stats]")].map(el => el.textContent)).toEqual([
+    "+1 −1", "+2", "+9000",
+  ]);
   cleanup();
   const withoutLink = render(<TestWorkspace data={screenData(tree())}>
     <UnifiedFileDiff diff={formatReportDiff(REPORT)} fileName="pr.diff" split={false} showSource={false} full />

@@ -47,6 +47,8 @@ export type ViewerPage = {
   place: string;
   /** Its name, with what a diff says of it; on one line (`line`: a heading, the list) or folded (the viewer's title). */
   name: (line: boolean) => ReactNode;
+  /** Trailing line counts or binary mark for diff pages, aligned at the end of a heading row. */
+  stats?: ReactNode;
   body: (look: Look) => ReactNode;
 };
 /**
@@ -637,7 +639,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
             <button type="button" data-page-toggle="" aria-expanded={shown} onClick={event => toggle(page, event.currentTarget.closest("section")!)}
               className={cn("flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-4 pe-2 text-left text-sm narrow:ps-3", read && "text-muted")}>
               <Icon name={shown ? "down" : "right"} className="size-4 shrink-0 text-muted" />
-              <DiffPageHeading name={page.name} place={page.place} />
+              <DiffPageHeading name={page.name} place={page.place} stats={page.stats} />
             </button>
             {/* Open, its path's copy and, on a computer, its Viewed mark last: a page is marked read as it is read, so
                 a closed one holds no mark to press, only a quiet tick in the same place once it was read. No frames,
@@ -670,14 +672,14 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
       nav={viewedCount} actions={looks}
       below={<>
         <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2", !desktop && "text-sm text-muted")}>
-          {only ? <>{only.name(false)}<PathCopy path={only.path} className={desktop ? HEAD_MARK : "-me-2"} /></> : doc.counts}
+          {only ? <>{only.name(false)}{only.stats}<PathCopy path={only.path} className={desktop ? HEAD_MARK : "-me-2"} /></> : doc.counts}
           <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1.5"} /></span>
         {desktop && <CommandCopy command={range.command} />}{phoneLooks}</>}
       under={commitsOpen && range.commits && <CommitList commits={range.commits} />} />
     {list}
   </div>;
   return <div data-viewer-pages="" className="relative flex h-full min-h-0 flex-col">
-    <ViewerHead desktop={desktop} takes={takes} title={only ? only.name(false) : doc.counts}
+    <ViewerHead desktop={desktop} takes={takes} title={only ? <>{only.name(false)}{only.stats}</> : doc.counts}
       // A computer: how far the reading has come, on the row of the reader's tabs beside it, as quiet as their words.
       nav={viewedCount}
       actions={looks}
