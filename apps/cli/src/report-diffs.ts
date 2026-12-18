@@ -25,10 +25,21 @@ export type CommitDiffRequest = {
 };
 class DiffRefusal extends Error { constructor(readonly reason: string) { super(reason); } }
 const refuse = (reason: string) => new DiffRefusal(reason);
-/** Suggestions about narrowing paths fit report commands, not a capture asked for one whole comparison. */
-const withoutPathHint = (reason: string) => reason.replace(/; [^;]*-- paths$/, '');
-const refused = (command: string, reason: string) => new Problem(PROBLEM_CODE.invalidInput,
-  `git diff cannot be attached: ${command}: ${reason}. Write an existing literal repository and base..head revisions; commit SHAs remain usable after branch deletion.`);
+const diffReasons = {
+  attachmentLimit: 'the complete file list exceeds the attachment limit',
+  displayLimit: 'the complete file list exceeds the display limit',
+  nonUtf8: 'a changed text file is not UTF-8',
+} as const;
+const pathSuggestions: Partial<Record<string, string>> = {
+  [diffReasons.attachmentLimit]: 'narrow -- paths',
+  [diffReasons.displayLimit]: 'narrow -- paths',
+  [diffReasons.nonUtf8]: 'choose UTF-8 files with -- paths',
+};
+const refused = (command: string, reason: string) => {
+  const suggestion = pathSuggestions[reason];
+  return new Problem(PROBLEM_CODE.invalidInput,
+    `git diff cannot be attached: ${command}: ${reason}${suggestion ? `; ${suggestion}` : ''}. Write an existing literal repository and base..head revisions; commit SHAs remain usable after branch deletion.`);
+};
 
 // Git for Windows maps this spelling to NUL, and git diff recognizes -O/dev/null on every host.
 const gitNull = '/dev/null';
@@ -75,7 +86,7 @@ function git(cwd: string, args: string[], deadline: number, max: number, allowTr
     child.once('close', code => {
       clearTimeout(timer);
       if (timedOut) { reject(refuse('diff collection timed out')); return; }
-      if (truncated && !allowTruncation) { reject(refuse('the complete file list exceeds the attachment limit; narrow -- paths')); return; }
+      if (truncated && !allowTruncation) { reject(refuse(diffReasons.attachmentLimit)); return; }
       if ((code === null || !acceptedExitCodes.includes(code)) && !truncated) { reject(refuse(stderr.trim().split('\n')[0] || 'git failed')); return; }
       const bytes = Buffer.concat(chunks).subarray(0, max);
       let text: string;
@@ -169,7 +180,7 @@ async function rangeCommits(repo: string, base: string, head: string, paths: rea
 /** The header always retains the complete list; only complete, renderable file patches are kept. */
 function boundedDiff(diff: ReportDiff, raw: { text: string; bytes: Buffer; truncated: boolean }): string {
   const header = formatReportDiff(diff);
-  if (!acceptsDiffInput(header)) throw refuse('the complete file list exceeds the display limit; narrow -- paths');
+  if (!acceptsDiffInput(header)) throw refuse(diffReasons.displayLimit);
   const starts = [...raw.text.matchAll(/^diff --git /gm)].map(match => match.index);
   let bytes = Buffer.byteLength(header), lines = header.split('\n').length;
   const kept: string[] = [];
@@ -178,14 +189,14 @@ function boundedDiff(diff: ReportDiff, raw: { text: string; bytes: Buffer; trunc
     if (!file || (raw.truncated && i === starts.length - 1)) continue;
     let patch: string;
     try { patch = new TextDecoder('utf-8', { fatal: true }).decode(raw.bytes.subarray(starts[i], starts[i + 1] ?? raw.bytes.length)); }
-    catch { throw refuse('a changed text file is not UTF-8; choose UTF-8 files with -- paths'); }
+    catch { throw refuse(diffReasons.nonUtf8); }
     const extraBytes = Buffer.byteLength(patch) - 1, extraLines = patch.split('\n').length - 1;
     if (!acceptsDiffInput(patch) || bytes + extraBytes > DIFF_LIMITS.inputBytes || lines + extraLines > DIFF_LIMITS.lines) continue;
     file.kept = true; kept.push(patch); bytes += extraBytes; lines += extraLines;
   }
   diff.patch = kept.join('');
   const formatted = formatReportDiff(diff);
-  if (!acceptsDiffInput(formatted)) throw refuse('the complete file list exceeds the display limit; narrow -- paths');
+  if (!acceptsDiffInput(formatted)) throw refuse(diffReasons.displayLimit);
   return formatted;
 }
 
@@ -235,7 +246,7 @@ async function captureIn(cwd: string, spec: CaptureSpec, deadline: number): Prom
   // The commits listed give way to the file list where both cannot fit; their count and title stay.
   if (commits && !acceptsDiffInput(formatReportDiff(diff))) commits.list = [];
   // Reject a list that cannot fit before taking any patch output.
-  if (!acceptsDiffInput(formatReportDiff(diff))) throw refuse('the complete file list exceeds the display limit; narrow -- paths');
+  if (!acceptsDiffInput(formatReportDiff(diff))) throw refuse(diffReasons.displayLimit);
   const patch = await git(repo, ['diff', '--patch', '-U3', ...compare], deadline, DIFF_LIMITS.inputBytes, true);
   return { text: boundedDiff(diff, patch) };
 }
@@ -260,7 +271,7 @@ export async function captureCommitDiff(cwd: string, request: CommitDiffRequest,
     return await captureIn(cwd, { command: request.command, directories: [], base: request.base, head: request.head,
       mergeBase: request.mergeBase ?? false, paths: request.paths ?? [], pair: false, url: request.url }, deadline);
   } catch (error) {
-    if (error instanceof DiffRefusal) return { reason: withoutPathHint(error.reason) };
+    if (error instanceof DiffRefusal) return { reason: error.reason };
     throw error;
   }
 }

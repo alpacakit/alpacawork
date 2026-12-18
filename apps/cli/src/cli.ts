@@ -1,6 +1,6 @@
-import { prepareParts, encodeParts, exportFiles, type ReadBaseParts } from './deliverables.js';
+import { prepareParts, encodeParts, exportFiles } from './deliverables.js';
 import { z } from 'zod';
-import { checklistIdSchema, checklistTestInput, deliverableFrame, testArgvSchema } from '@alpacawork/contract';
+import { checklistIdSchema, checklistTestInput, testArgvSchema } from '@alpacawork/contract';
 import { runChecklistTest } from './checklist-test.js';
 import { readAutomationBundle, writeAutomationBundle, writeAutomationTypes } from './automation-bundle-files.js';
 import { readPackageVersion } from '@alpacawork/core/package-version';
@@ -408,19 +408,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
       const values = await inputFor(cliOptions, options);
       if (typeof options.dir === 'string' && (spec.id === 'automation/new' || spec.id === 'automation/save' || spec.id === 'automation/preview'))
         values.files = await readAutomationBundle(options.dir);
-      const readBaseParts: ReadBaseParts | undefined = spec.id === 'deliverable/add'
-        ? async (id, version) => {
-            const { server: origin } = await selectedServer();
-            const headers = actorHeaders(process.env);
-            headers.set('X-Alpacawork-Client', 'cli');
-            headers.set(CONTRACT_HEADER, String(CLI_CONTRACT));
-            sendWorkingDirectory(headers);
-            const frame = deliverableFrame.parse(await request(origin, commandPath('deliverable/get'), 'GET',
-              { id, ...(version === undefined ? {} : { version }) }, headers));
-            return frame.parts.map(part => ({ label: part.label, role: part.role, path: part.path }));
-          }
-        : undefined;
-      const { files: uploads, diffs: preparedDiffs } = await prepareParts(spec.id, options, values, readBaseParts);
+      const { files: uploads, diffs: preparedDiffs } = await prepareParts(spec.id, options, values);
       const pinsCheck = spec.id === 'task/checklist/test' || spec.id === 'task/checklist/ok' || spec.id === 'task/checklist/ng';
       const parsed = pinsCheck ? null : spec.parse(values);
       const { server: origin } = await selectedServer();
