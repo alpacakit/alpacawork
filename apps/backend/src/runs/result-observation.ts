@@ -76,7 +76,9 @@ export function publishCompletion(journal: EventJournal, end: EndObservation): v
 export function readEnd(ended: { outcome: Outcome;
   observed: AdapterObservation; exit: AgentExit | null; measured: boolean;
   /** Whether alpacawork stopped the agent while it was running (a stop, timeout or command limit), not post-exit cleanup. */
-  interrupted?: boolean }): EndObservation {
+  interrupted?: boolean;
+  /** Whether post-exit cleanup confirmed that no known residual process could outlive the Run. */
+  processesSettled?: boolean }): EndObservation {
   let { outcome } = ended;
   const observed = ended.observed.outcome;
   let finalResult: FinalResult = absentResult(observed);
@@ -91,7 +93,7 @@ export function readEnd(ended: { outcome: Outcome;
   // Another AI can take the request over only when nothing could be done twice: no tool call was cut off and no turn of
   // the Run finished its work. A process killed by a signal alpacawork did not send is still the AI's own end; a Run whose
   // manager was lost (no exit seen) is not handed over.
-  const handoffSafe = agentFailed && !ended.interrupted && ended.exit !== null &&
+  const handoffSafe = agentFailed && !ended.interrupted && ended.processesSettled !== false && ended.exit !== null &&
     ended.observed.toolsSettled === true && ended.observed.turnCompleted === false;
   return { outcome, finalResult, session: ended.observed.session, availability, usageEvidence: ended.observed.usageEvidence,
     ...(handoffSafe ? { handoffSafe: true as const } : {}),

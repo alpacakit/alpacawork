@@ -454,7 +454,7 @@ test('recovery ends a lost coordinator turn as its manager would: its group gone
   h.store.write(tx => tx.update({ ...tx.runtimeGet(run.id)!, state: 'needs_review', reason: 'manager_lost', stop_requested: true }));
   const stopUnit = platform.run.cleanupManagerScope, asked: NonNullable<Parameters<typeof stopUnit>[0]>[] = [];
   let left = true;
-  platform.run.cleanupManagerScope = async recorded => { if (recorded) asked.push(recorded); if (left) throw new Error('Unit keeps PID 4242 after SIGKILL'); };
+  platform.run.cleanupManagerScope = async recorded => { if (recorded) asked.push(recorded); if (left) throw new Error('Unit keeps PID 4242 after SIGKILL'); return 'contained'; };
   t.after(() => { platform.run.cleanupManagerScope = stopUnit; });
   await recoverExecution(h.store);
   assert.equal(coordinatorRun(h, run.id).state, 'needs_review', 'a unit that keeps a process leaves the end unconfirmed');
@@ -478,7 +478,7 @@ test('lost-manager recovery releases the execution contract once the recorded gr
     .run(JSON.stringify({ pid: 999_999_998, started: 'gone', bootId: bootIdentity(), group: 999_999_998, scope }), runNumber(run.id));
   h.store.write(tx => tx.update({ ...tx.runtimeGet(run.id)!, state: 'needs_review', reason: 'manager_lost', stop_requested: true }));
   const stopUnit = platform.run.cleanupManagerScope;
-  platform.run.cleanupManagerScope = async () => {};
+  platform.run.cleanupManagerScope = async () => 'contained';
   t.after(() => { platform.run.cleanupManagerScope = stopUnit; });
   assert.deepEqual(inspectExecution(h.store).contractUsers.map(user => user.runId), [run.id]);
   await recoverExecution(h.store);

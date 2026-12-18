@@ -131,6 +131,8 @@ test('any error the AI ends with goes to the next AI, unless a tool was cut off 
     { name: 'a crash by a signal', observed: observed({}), exit: { code: null, signal: 'SIGSEGV' }, handoff: true },
     { name: 'a signal alpacawork sent', observed: observed({ failure: error }), exit: { code: null, signal: 'SIGKILL' }, interrupted: true,
       handoff: false },
+    { name: 'residual processes outside a contained scope', observed: observed({ failure: { ...error, cause: 'weekly_limit' } }),
+      processesSettled: false, handoff: false, cause: 'weekly_limit' },
     { name: 'a turn that finished its work', observed: observed({ failure: error, turnCompleted: true }), handoff: false },
     { name: 'an adapter that cannot tell its tools', observed: observed({ failure: error, toolsSettled: undefined }), handoff: false },
     { name: 'a lost manager', observed: observed({ failure: error }), exit: null, handoff: false },
@@ -142,7 +144,7 @@ test('any error the AI ends with goes to the next AI, unless a tool was cut off 
   for (const { name, observed, handoff, ...rest } of cases) {
     const outcome = 'outcome' in rest ? rest.outcome : observed.outcome;
     const end = readEnd({ observed, outcome, exit: 'exit' in rest ? rest.exit : failed, measured: true,
-      interrupted: 'interrupted' in rest });
+      interrupted: 'interrupted' in rest, processesSettled: 'processesSettled' in rest ? rest.processesSettled : undefined });
     assert.equal(end.handoffSafe, handoff ? true : undefined, name);
     assert.equal(end.availability?.cause, 'cause' in rest ? rest.cause : undefined, name);
   }

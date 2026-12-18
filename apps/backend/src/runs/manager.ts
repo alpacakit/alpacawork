@@ -185,20 +185,22 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
     tick(); closeChannel(); takeReceipts();
     if (termination) await termination;
     // A process can leave children behind on natural exit; completion requires the entire group to end.
-    if (platform.run.groupAlive(group)) {
+    const groupLeft = platform.run.groupAlive(group);
+    if (groupLeft) {
       journal.append('termination_started', { pid: child.pid! }); await terminateAgent(group);
     }
     groupSettled = true;
-    // Nothing this Run started outlives it, including commands that left the agent's group but stayed in its unit.
-    await platform.run.cleanupManagerScope(); unitSettled = true;
+    // Nothing this Run started outlives it when the host isolates the Run in a scope or Job.
+    const scopeCleanup = await platform.run.cleanupManagerScope(); unitSettled = true;
     journal.append('exited', exit);
     for (const [inputId, state] of observedInputs) if (state === 'attempted') {
       journal.append('input_uncertain', { inputId, receipt: { evidence: 'process_ended_without_receipt' } });
       observedInputs.set(inputId, 'uncertain');
     }
     const output = adapter.read(adapterInvocation, folder, exit, coordinator ? undefined : { cwd: snapshot.cwd, startedAt });
+    const processesSettled = scopeCleanup === 'contained' || (!groupLeft && !commands?.hasLiveCommands());
     const end = readEnd({ outcome: endOutcome(cause, output.outcome), observed: output, exit, measured: true,
-      interrupted: !!termination || !!commands?.interrupted });
+      interrupted: !!termination || !!commands?.interrupted, processesSettled });
     finishActivity(end.outcome.state === 'succeeded' ? 'done' : 'failed');
     publishCompletion(journal, end);
   } catch (error) {

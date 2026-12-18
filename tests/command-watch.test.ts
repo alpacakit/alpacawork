@@ -74,3 +74,21 @@ test('EPERM and ESRCH leave a diagnostic, continue the session, and stop retryin
   for (const now of [7000, 8000, 100000]) watch.tick(now);
   assert.equal(sent.length, 6); assert.equal(events.length, 2);
 });
+
+test('hasLiveCommands checks original incarnations of observed command sessions', t => {
+  let rows = [row(1), row(2, 1)];
+  let live = new Map<number, string>();
+  t.mock.method(platform.run, 'commandProcesses', () => rows);
+  t.mock.method(platform.run, 'started', (pid: number) => live.get(pid) ?? null);
+  const watch = new CommandWatch(1, 5, null, { append() {} } as any);
+  watch.tick(0);
+  assert.equal(watch.hasLiveCommands(), false);
+  rows = [row(1), row(3, 3, 'cmd-1'), row(4, 3, 'cmd-child')];
+  live = new Map([[3, 'cmd-1'], [4, 'cmd-child']]);
+  watch.tick(100);
+  assert.equal(watch.hasLiveCommands(), true);
+  live = new Map([[4, 'cmd-child']]);
+  assert.equal(watch.hasLiveCommands(), true, 'a surviving session member still counts');
+  live = new Map([[3, 'reused'], [4, 'reused']]);
+  assert.equal(watch.hasLiveCommands(), false, 'reused PIDs do not count as live commands');
+});

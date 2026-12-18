@@ -42,7 +42,7 @@ if (branch) {
   const result = arg('--result') ?? arg('-o');
   // Primary-only controls keep a fallback on the original prompt from repeating this agent's process setup.
   const processGroup = plan.claudeGroup ? format === 'claude' : plan.group;
-  const detached = plan.claudeDetached ? format === 'claude' : plan.detached;
+  const detached = Boolean(plan.claudeDetached && format === 'claude');
   if (processGroup) spawn(process.execPath, [import.meta.filename, '--root', root, '--branch', 'child', '--leader', String(leader), '--stubborn', plan.stubborn ? 'yes' : 'no'], { stdio: 'ignore' });
   if (detached) spawn(process.execPath, [import.meta.filename, '--root', root, '--branch', 'detached'], { detached: true, stdio: 'ignore' }).unref();
   save({ ready: true, env: process.env, prompt, cwd: process.cwd() });

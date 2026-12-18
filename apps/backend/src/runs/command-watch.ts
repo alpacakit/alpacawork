@@ -43,4 +43,14 @@ export class CommandWatch {
       }
     }
   }
+
+  /** Whether any observed command session still has a live incarnation after agent exit. */
+  hasLiveCommands(): boolean {
+    for (const command of this.commands.values()) {
+      for (const [pid, started] of command.members) {
+        if (platform.run.started(pid) === started) return true;
+      }
+    }
+    return false;
+  }
 }
