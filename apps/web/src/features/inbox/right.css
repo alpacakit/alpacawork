@@ -61,15 +61,6 @@
   inset-inline-end: var(--inbox-strip-w);
 }
 
-/* Keep the strip and the open panel in one pointer region across the desk gutter. */
-[data-desk-right][data-inbox-right="peek"]::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: var(--inbox-strip-w);
-  inline-size: var(--desk-gutter);
-}
-
 [data-inbox] [data-inbox-right-panel][data-instant] {
   transition: none;
 }
