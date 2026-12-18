@@ -120,14 +120,13 @@ export function CheckStage({
   const activeRun = !switching && !timelineRead.isError && activeRunId
     ? timelineRead.data?.runs[activeRunId] ?? null
     : null;
-  // A Run still shown at work may have ended in the people index: read the timeline once more for it.
+  // The timeline is read again only when the checklist changes, so a Run that ends while its result is open (as the
+  // people index tells) has the timeline read once more for its time and tokens.
   const people = useReaderPeople(target.task);
   const liveRun = activeRunId ? people.runs.get(activeRunId) : undefined;
-  const runEnded = !!activeRun && activeRun.endedAt === null && !!liveRun && (isRunEnded(liveRun.state) || liveRun.endedAt !== null);
-  useKeptUp(timelineRead,
-    activeRun ? `${activeRun.id}:${activeRun.endedAt === null ? "working" : "ended"}` : undefined,
-    activeRun ? `${activeRun.id}:${activeRun.endedAt === null && runEnded ? "ended" : activeRun.endedAt === null ? "working" : "ended"}` : undefined,
-    !!activeRun);
+  const shownPhase = activeRun ? (activeRun.endedAt === null ? "working" : "ended") : undefined;
+  const livePhase = liveRun && isRunEnded(liveRun.state) ? "ended" : shownPhase;
+  useKeptUp(timelineRead, shownPhase, livePhase, !!activeRun);
 
   useEffect(() => {
     setSelectedSubjectIdx(0);
